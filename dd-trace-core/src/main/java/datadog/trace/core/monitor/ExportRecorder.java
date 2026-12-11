@@ -15,9 +15,10 @@ import javax.annotation.Nullable;
  * }</pre>
  */
 public final class ExportRecorder {
-  /** Reports nothing. */
+  /**
+   * Reports nothing.
+   */
   public static final ExportRecorder NO_OP = new ExportRecorder(HealthMetrics.NO_OP, null);
-
   private final HealthMetrics sink;
   private final OtelExporterId exporter;
 
@@ -37,7 +38,9 @@ public final class ExportRecorder {
     return new ExportRecorder(sink, Objects.requireNonNull(exporter, "exporter"));
   }
 
-  /** Starts one export of {@code itemCount} items. */
+  /**
+   * Starts one export of {@code itemCount} items.
+   */
   public Export start(long itemCount) {
     if (this == NO_OP) {
       return Export.FINISHED;
@@ -51,9 +54,10 @@ public final class ExportRecorder {
    * are ignored.
    */
   public static final class Export {
-    /** Shared by {@link ExportRecorder#NO_OP}: already finished, so it reports nothing. */
+    /**
+     * Shared by {@link ExportRecorder#NO_OP}: already finished, so it reports nothing.
+     */
     static final Export FINISHED = new Export(NO_OP, 0, 0, true);
-
     private final ExportRecorder recorder;
     private final long itemCount;
     private final long startNanos;
@@ -66,12 +70,16 @@ public final class ExportRecorder {
       this.finished = finished;
     }
 
-    /** Finishes the export with the sender's response, which may report a failure. */
+    /**
+     * Finishes the export with the sender's response, which may report a failure.
+     */
     public void finish(@Nullable RemoteApi.Response response) {
       end(response, null);
     }
 
-    /** Fails the export with the exception thrown by the send. */
+    /**
+     * Fails the export with the exception thrown by the send.
+     */
     public void failure(Throwable error) {
       end(null, error);
     }
@@ -82,7 +90,12 @@ public final class ExportRecorder {
       }
       finished = true;
       recorder.sink.onExportEnd(
-          recorder.exporter, itemCount, System.nanoTime() - startNanos, response, error);
+          recorder.exporter,
+          itemCount,
+          System.nanoTime() - startNanos,
+          response,
+          error
+      );
     }
   }
 }

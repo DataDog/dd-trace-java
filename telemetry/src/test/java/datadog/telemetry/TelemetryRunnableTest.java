@@ -12,7 +12,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.telemetry.metric.MetricPeriodicAction;
 import datadog.trace.api.telemetry.MetricCollector;
 import datadog.trace.api.time.TimeSource;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class TelemetryRunnableTest {
-
   private Thread thread;
 
   @AfterEach
@@ -49,11 +47,13 @@ class TelemetryRunnableTest {
     when(metricAction.collector()).thenReturn(metricCollector);
     TelemetryRunnable.TelemetryPeriodicAction periodicAction =
         mock(TelemetryRunnable.TelemetryPeriodicAction.class);
-    TelemetryRunnable runnable =
-        new TelemetryRunnable(
-            telemetryService, asList(metricAction, periodicAction), sleeper, timeSource);
+    TelemetryRunnable runnable = new TelemetryRunnable(
+        telemetryService,
+        asList(metricAction, periodicAction),
+        sleeper,
+        timeSource
+    );
     thread = new Thread(runnable);
-
     // when initial iteration before the first sleep (metrics and heartbeat)
     when(telemetryService.sendAppStartedEvent()).thenReturn(false, false, true);
     when(timeSource.getCurrentTimeMillis()).thenReturn(60L * 1000, 60L * 1000 + 1);
@@ -62,7 +62,6 @@ class TelemetryRunnableTest {
     when(telemetryService.sendTelemetryEvents()).thenReturn(true, true, false);
     thread.start();
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then two unsuccessful attempts to send app-started with the following successful attempt
     verify(telemetryService, times(3)).sendAppStartedEvent();
     verify(timeSource, times(2)).getCurrentTimeMillis();
@@ -75,79 +74,97 @@ class TelemetryRunnableTest {
     verify(sleeperMock, times(1)).sleep(9999);
     verify(telemetryService, atLeast(0)).addConfiguration(any());
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when second iteration (10 seconds, metrics)
     when(timeSource.getCurrentTimeMillis()).thenReturn(70L * 1000, 70L * 1000 + 2);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
     verify(sleeperMock, times(1)).sleep(9998);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when third iteration (20 seconds, metrics)
     when(timeSource.getCurrentTimeMillis()).thenReturn(80L * 1000, 80L * 1000 + 3);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
     verify(sleeperMock, times(1)).sleep(9997);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when fourth iteration (30 seconds, metrics)
     when(timeSource.getCurrentTimeMillis()).thenReturn(90L * 1000, 90L * 1000 + 4);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
     verify(sleeperMock, times(1)).sleep(9996);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when fifth iteration (40 seconds, metrics)
     when(timeSource.getCurrentTimeMillis()).thenReturn(100L * 1000, 100L * 1000 + 5);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
     verify(sleeperMock, times(1)).sleep(9995);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when sixth iteration (50 seconds, metrics)
     when(timeSource.getCurrentTimeMillis()).thenReturn(110L * 1000, 110L * 1000 + 6);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
     verify(sleeperMock, times(1)).sleep(9994);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when seventh iteration (60 seconds, metrics, heartbeat)
     when(timeSource.getCurrentTimeMillis()).thenReturn(120L * 1000, 120L * 1000 + 7);
     sleeper.go.await(10, TimeUnit.SECONDS);
     sleeper.sleeped.await(10, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(metricCollector, times(1)).prepareMetrics();
@@ -157,24 +174,25 @@ class TelemetryRunnableTest {
     verify(telemetryService, times(1)).sendTelemetryEvents();
     verify(sleeperMock, times(1)).sleep(9993);
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when eighth iteration (65 seconds, extended-heartbeat)
     when(timeSource.getCurrentTimeMillis()).thenReturn(125L * 1000, 125L * 1000 + 8);
     sleeper.go.await(5, TimeUnit.SECONDS);
     sleeper.sleeped.await(5, TimeUnit.SECONDS);
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(telemetryService, times(1)).sendExtendedHeartbeat();
     verify(sleeperMock, times(1)).sleep(4992);
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
     clearInvocations(telemetryService, timeSource, metricCollector, periodicAction, sleeperMock);
-
     // when
     thread.interrupt();
     thread.join();
-
     // then
     // flush pending data before shutdown
     verify(metricCollector, times(1)).prepareMetrics();
@@ -184,12 +202,19 @@ class TelemetryRunnableTest {
     verify(telemetryService, times(1)).sendTelemetryEvents();
     verify(telemetryService, times(1)).sendAppClosingEvent();
     verifyNoMoreInteractions(
-        telemetryService, timeSource, sleeperMock, metricCollector, periodicAction);
+        telemetryService,
+        timeSource,
+        sleeperMock,
+        metricCollector,
+        periodicAction
+    );
   }
 
   @Test
   void doNotReattemptAppStartedEventUntilNextCycle()
-      throws InterruptedException, BrokenBarrierException, TimeoutException {
+      throws InterruptedException,
+      BrokenBarrierException,
+      TimeoutException {
     TelemetryRunnable.ThreadSleeper sleeperMock = mock(TelemetryRunnable.ThreadSleeper.class);
     TickSleeper sleeper = new TickSleeper(sleeperMock);
     TimeSource timeSource = mock(TimeSource.class);
@@ -199,11 +224,13 @@ class TelemetryRunnableTest {
     when(metricAction.collector()).thenReturn(metricCollector);
     TelemetryRunnable.TelemetryPeriodicAction periodicAction =
         mock(TelemetryRunnable.TelemetryPeriodicAction.class);
-    TelemetryRunnable runnable =
-        new TelemetryRunnable(
-            telemetryService, asList(metricAction, periodicAction), sleeper, timeSource);
+    TelemetryRunnable runnable = new TelemetryRunnable(
+        telemetryService,
+        asList(metricAction, periodicAction),
+        sleeper,
+        timeSource
+    );
     thread = new Thread(runnable);
-
     // three unsuccessful attempts to send app-started (TelemetryRunnable.MAX_APP_STARTED_RETRIES)
     when(telemetryService.sendAppStartedEvent()).thenReturn(false, false, false);
     when(timeSource.getCurrentTimeMillis()).thenReturn(60L * 1000);
@@ -222,7 +249,6 @@ class TelemetryRunnableTest {
     TelemetryRunnable.ThreadSleeper sleeper = mock(TelemetryRunnable.ThreadSleeper.class);
     TelemetryRunnable.Scheduler scheduler =
         new TelemetryRunnable.Scheduler(timeSource, sleeper, 60 * 1000, 10 * 1000, 0);
-
     // first iteration: run everything
     when(timeSource.getCurrentTimeMillis()).thenReturn(0L);
 
@@ -242,7 +268,6 @@ class TelemetryRunnableTest {
     verify(sleeper, times(1)).sleep(10 * 1000 - 1);
     verifyNoMoreInteractions(timeSource, sleeper);
     clearInvocations(timeSource, sleeper);
-
     // one metrics interval is exceeded
     assertTrue(scheduler.shouldRunMetrics());
     assertFalse(scheduler.shouldRunHeartbeat());
@@ -255,7 +280,6 @@ class TelemetryRunnableTest {
     verify(sleeper, times(1)).sleep(9999);
     verifyNoMoreInteractions(timeSource, sleeper);
     clearInvocations(timeSource, sleeper);
-
     // two metrics intervals are exceeded
     assertTrue(scheduler.shouldRunMetrics());
     assertFalse(scheduler.shouldRunHeartbeat());
@@ -277,45 +301,37 @@ class TelemetryRunnableTest {
     TelemetryRunnable.ThreadSleeper sleeper = mock(TelemetryRunnable.ThreadSleeper.class);
     TelemetryRunnable.Scheduler scheduler =
         new TelemetryRunnable.Scheduler(timeSource, sleeper, 60 * 1000, 10 * 1000, 0);
-
     // first iteration
     when(timeSource.getCurrentTimeMillis()).thenReturn(0L);
     scheduler.init();
-
     // run everything
     assertTrue(scheduler.shouldRunMetrics());
     assertTrue(scheduler.shouldRunHeartbeat());
     verify(timeSource, times(1)).getCurrentTimeMillis();
     verifyNoMoreInteractions(timeSource, sleeper);
     clearInvocations(timeSource, sleeper);
-
     // when
     when(timeSource.getCurrentTimeMillis()).thenReturn(1L, 10L * 1000);
     scheduler.sleepUntilNextIteration();
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(sleeper, times(1)).sleep(10 * 1000 - 1);
     verifyNoMoreInteractions(timeSource, sleeper);
     clearInvocations(timeSource, sleeper);
-
     // when heartbeat interval is exceeded
     assertTrue(scheduler.shouldRunMetrics());
     assertFalse(scheduler.shouldRunHeartbeat());
     when(timeSource.getCurrentTimeMillis()).thenReturn(70L * 1000);
     scheduler.sleepUntilNextIteration();
-
     // then
     verify(timeSource, times(1)).getCurrentTimeMillis();
     verifyNoMoreInteractions(timeSource, sleeper);
     assertTrue(scheduler.shouldRunMetrics());
     assertTrue(scheduler.shouldRunHeartbeat());
     clearInvocations(timeSource, sleeper);
-
     // when metrics interval has been adjusted
     when(timeSource.getCurrentTimeMillis()).thenReturn(70L * 1000 + 1, 80L * 1000);
     scheduler.sleepUntilNextIteration();
-
     // then
     verify(timeSource, times(2)).getCurrentTimeMillis();
     verify(sleeper, times(1)).sleep(10 * 1000 - 1);
@@ -325,13 +341,27 @@ class TelemetryRunnableTest {
   }
 
   @TableTest({
-    "scenario                                              | iters | metricsSecs | heartbeatSecs | extHeartbeatSecs | expectedMetrics | expectedHeartbeats | expectedExtHeartbeats",
-    "no intervals configured                               | 10    | 0           | 0             | 0                | 10              | 10                 | 10                   ",
-    "one second intervals                                  | 10    | 1           | 1             | 1                | 10              | 10                 | 9                    ",
-    "metrics runs more frequently than heartbeat           | 12    | 10          | 60            | 60               | 12              | 2                  | 1                    ",
-    "heartbeat runs more frequently than metrics           | 12    | 60          | 10            | 10               | 2               | 12                 | 11                   ",
-    "metrics and heartbeat intervals close together (3, 5) | 6     | 3           | 5             | 5                | 4               | 3                  | 2                    ",
-    "metrics and heartbeat intervals close together (5, 3) | 6     | 5           | 3             | 3                | 3               | 4                  | 3                    "
+      "scenario                                              | iters | metricsSecs | "
+      + "heartbeatSecs | extHeartbeatSecs | expectedMetrics | expectedHeartbeats | "
+      + "expectedExtHeartbeats",
+      "no intervals configured                               | 10    | 0           | 0   "
+      + "          | 0                | 10              | 10                 | 10          "
+      + "         ",
+      "one second intervals                                  | 10    | 1           | 1   "
+      + "          | 1                | 10              | 10                 | 9           "
+      + "         ",
+      "metrics runs more frequently than heartbeat           | 12    | 10          | 60  "
+      + "          | 60               | 12              | 2                  | 1           "
+      + "         ",
+      "heartbeat runs more frequently than metrics           | 12    | 60          | 10  "
+      + "          | 10               | 2               | 12                 | 11          "
+      + "         ",
+      "metrics and heartbeat intervals close together (3, 5) | 6     | 3           | 5   "
+      + "          | 5                | 4               | 3                  | 2           "
+      + "         ",
+      "metrics and heartbeat intervals close together (5, 3) | 6     | 5           | 3   "
+      + "          | 3                | 3               | 4                  | 3           "
+      + "         "
   })
   void schedulerWithHeartbeatMetricsAndExtendedHeartbeatIntervals(
       int iters,
@@ -340,11 +370,16 @@ class TelemetryRunnableTest {
       int extHeartbeatSecs,
       int expectedMetrics,
       int expectedHeartbeats,
-      int expectedExtHeartbeats) {
+      int expectedExtHeartbeats
+  ) {
     TimeSourceAndSleeper timing = new TimeSourceAndSleeper();
-    TelemetryRunnable.Scheduler scheduler =
-        new TelemetryRunnable.Scheduler(
-            timing, timing, heartbeatSecs * 1000L, metricsSecs * 1000L, extHeartbeatSecs * 1000L);
+    TelemetryRunnable.Scheduler scheduler = new TelemetryRunnable.Scheduler(
+        timing,
+        timing,
+        heartbeatSecs * 1000L,
+        metricsSecs * 1000L,
+        extHeartbeatSecs * 1000L
+    );
     int metricsRunCount = 0;
     int heartbeatsRunCount = 0;
     int extHeartbeatsRunCount = 0;
@@ -405,8 +440,9 @@ class TelemetryRunnableTest {
   }
 
   private static final class TimeSourceAndSleeper
-      implements TimeSource, TelemetryRunnable.ThreadSleeper {
-
+      implements TimeSource,
+      TelemetryRunnable.ThreadSleeper
+  {
     private long currentTime = 0;
 
     @Override

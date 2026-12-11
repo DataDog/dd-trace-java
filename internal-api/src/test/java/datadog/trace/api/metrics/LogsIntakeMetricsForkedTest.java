@@ -7,7 +7,6 @@ import static java.util.Collections.singletonList;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.telemetry.CoreMetricCollector;
 import datadog.trace.api.telemetry.CoreMetricCollector.CoreMetric;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(WithConfigExtension.class)
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 class LogsIntakeMetricsForkedTest {
-
   @Test
   void reportsDroppedLogsSinceTheLastCollection() {
     LogsIntakeMetrics metrics = LogsIntakeMetrics.getInstance();
@@ -38,8 +36,10 @@ class LogsIntakeMetricsForkedTest {
 
   private static List<CoreMetric> collectDroppedLogs(CoreMetricCollector collector) {
     collector.prepareMetrics();
-    return collector.drain().stream()
-        .filter(metric -> LOGS_DROPPED.equals(metric.metricName))
-        .collect(toList());
+    return collector
+      .drain()
+      .stream()
+      .filter(metric -> LOGS_DROPPED.equals(metric.metricName))
+      .collect(toList());
   }
 }

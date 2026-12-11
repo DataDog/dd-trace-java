@@ -6,7 +6,6 @@ import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -17,12 +16,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class InstrumenterIndexTest extends DDJavaSpecification {
-
   private static final InstrumenterModule UNKNOWN_INSTRUMENTATION =
-      new InstrumenterModule("unknown") {};
-
-  private static final Instrumenter UNKNOWN_TRANSFORMATION = new Instrumenter() {};
-
+      new InstrumenterModule("unknown") {
+  };
+  private static final Instrumenter UNKNOWN_TRANSFORMATION = new Instrumenter() {
+  };
   private static StrictnessPolicy previousStrictnessPolicy;
 
   @BeforeAll
@@ -40,7 +38,6 @@ class InstrumenterIndexTest extends DDJavaSpecification {
   void indexKeepsTrackOfInstrumentationAndTransformationIds() {
     // when
     InstrumenterIndex index = InstrumenterIndex.buildIndex();
-
     // then
     assertEquals(4, index.instrumentationCount());
     assertEquals(8, index.transformationCount());
@@ -51,7 +48,6 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     Iterator<InstrumenterModule> moduleIterator = index.modules().iterator();
 
     assertTrue(moduleIterator.hasNext());
-
     // module with order=-100 is applied first
     InstrumenterModule firstModule = moduleIterator.next();
     assertEquals("TestIndexFirstModule", firstModule.getClass().getSimpleName());
@@ -59,7 +55,6 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     assertEquals(0, index.instrumentationId(firstModule));
 
     assertTrue(moduleIterator.hasNext());
-
     // multi-module declares several transformations
     InstrumenterModule multiModule = moduleIterator.next();
     assertEquals("TestIndexMultiModule", multiModule.getClass().getSimpleName());
@@ -81,7 +76,6 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     assertEquals(-1, index.transformationId(UNKNOWN_TRANSFORMATION));
 
     assertTrue(moduleIterator.hasNext());
-
     // self-module just declares itself as a transformation
     InstrumenterModule selfModule = moduleIterator.next();
     assertEquals("TestIndexSelfModule", selfModule.getClass().getSimpleName());
@@ -92,7 +86,6 @@ class InstrumenterIndexTest extends DDJavaSpecification {
     assertFalse(selfIterator.hasNext());
 
     assertTrue(moduleIterator.hasNext());
-
     // module with order=100 is applied last
     InstrumenterModule lastModule = moduleIterator.next();
     assertEquals("TestIndexLastModule", lastModule.getClass().getSimpleName());
@@ -109,10 +102,8 @@ class InstrumenterIndexTest extends DDJavaSpecification {
   void javaModuleOpenProviderOnlyModuleGetsNeedsEarlyLoadFlag() {
     // given
     TestJpmsOnlyModule jpmsOnlyModule = new TestJpmsOnlyModule();
-
     // when
     byte flags = encodeModuleFlags(jpmsOnlyModule, false);
-
     // then
     assertTrue(decodeModuleNeedsEarlyLoad(flags));
   }

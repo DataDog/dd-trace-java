@@ -14,21 +14,23 @@ public enum SpanKind {
   CONSUMER(Tags.SPAN_KIND_CONSUMER),
   INTERNAL(Tags.SPAN_KIND_INTERNAL),
   BROKER(Tags.SPAN_KIND_BROKER);
-
   private static final SpanKind[] VALUES = values();
-
   private final String tagValue;
 
   SpanKind(final String tagValue) {
     this.tagValue = tagValue;
   }
 
-  /** The {@code span.kind} tag value. */
+  /**
+   * The {@code span.kind} tag value.
+   */
   public String tagValue() {
     return tagValue;
   }
 
-  /** The kind whose tag value is {@code value}, or null if it isn't a standard kind. */
+  /**
+   * The kind whose tag value is {@code value}, or null if it isn't a standard kind.
+   */
   public static SpanKind of(final CharSequence value) {
     if (value == null) {
       return null;

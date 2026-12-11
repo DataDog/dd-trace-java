@@ -8,20 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.civisibility.execution.TestExecutionTracker.ExecutionOutcome;
 import org.junit.jupiter.api.Test;
 
 class QuarantineTest {
-
   @Test
   void quarantinePassed() {
     // setup
     Quarantine executionPolicy = new Quarantine();
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(pass, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertTrue(outcome.lastExecution());
@@ -34,10 +30,8 @@ class QuarantineTest {
   void quarantineFailed() {
     // setup
     Quarantine executionPolicy = new Quarantine();
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertTrue(outcome.lastExecution());

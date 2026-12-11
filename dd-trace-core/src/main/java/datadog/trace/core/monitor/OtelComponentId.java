@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class OtelComponentId {
   private static final ConcurrentMap<String, AtomicInteger> SEQUENCES = new ConcurrentHashMap<>();
-
   private final String type;
   private final String name;
 
@@ -20,10 +19,16 @@ public final class OtelComponentId {
     this.name = type + '/' + sequence;
   }
 
-  /** Returns a new identity with the next sequence number for the given component type. */
+  /**
+   * Returns a new identity with the next sequence number for the given component type.
+   */
   public static OtelComponentId next(String type) {
     return new OtelComponentId(
-        type, SEQUENCES.computeIfAbsent(type, t -> new AtomicInteger()).getAndIncrement());
+        type,
+        SEQUENCES
+          .computeIfAbsent(type, t -> new AtomicInteger())
+          .getAndIncrement()
+    );
   }
 
   public String type() {

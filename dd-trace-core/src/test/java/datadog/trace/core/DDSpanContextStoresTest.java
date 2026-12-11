@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.KnownTags;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.common.writer.ListWriter;
@@ -25,11 +24,10 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
 
   @BeforeEach
   void setup() {
-    tracer =
-        tracerBuilder()
-            .writer(new ListWriter())
-            .defaultSpanTags(Collections.singletonMap("global.custom", "from-tracer"))
-            .build();
+    tracer = tracerBuilder()
+      .writer(new ListWriter())
+      .defaultSpanTags(Collections.singletonMap("global.custom", "from-tracer"))
+      .build();
   }
 
   @AfterEach
@@ -111,7 +109,6 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
       assertEquals(5432L, span.getTag("peer.port"));
       assertEquals(1.5f, span.getTag("db.instance"));
       assertEquals(2.5d, span.getTag("db.pool.name"));
-
       // an intercepted tag the interceptor declines is still stored: span.kind records its
       // ordinal and keeps the value
       span.spanContext().setTag(KnownTags.SPAN_KIND, 1);
@@ -169,15 +166,17 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
       span.setTag("custom.chars", "chars");
 
       Map<String, Object> tags = new LinkedHashMap<>();
-      tags.put("http.route", null); // known
-      tags.put("custom.set", null); // custom, set on this span
-      tags.put("global.custom", null); // custom, borrowed from the tracer
+      // known
+      tags.put("http.route", null);
+      // custom, set on this span
+      tags.put("custom.set", null);
+      // custom, borrowed from the tracer
+      tags.put("global.custom", null);
       span.setAllTags(tags);
       span.spanContext().unsafeSetTag("custom.chars", (CharSequence) null);
 
       Map<String, Object> all = span.getTags();
-      for (String tag :
-          new String[] {"http.route", "custom.set", "global.custom", "custom.chars"}) {
+      for (String tag : new String[] {"http.route", "custom.set", "global.custom", "custom.chars"}) {
         assertNull(span.getTag(tag), tag);
         assertFalse(all.containsKey(tag), tag);
       }
@@ -191,7 +190,8 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
     DDSpan span = start();
     try {
       assertEquals("from-tracer", span.getTag("global.custom"));
-      span.removeTag("never.set"); // nothing to hide: the borrowed store stays as it is
+      // nothing to hide: the borrowed store stays as it is
+      span.removeTag("never.set");
       assertEquals("from-tracer", span.getTag("global.custom"));
     } finally {
       span.finish();
@@ -203,7 +203,8 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
     DDSpan span = start();
     DDSpan other = start();
     try {
-      span.removeTag("global.custom"); // copies the borrowed store, then hides the tag
+      // copies the borrowed store, then hides the tag
+      span.removeTag("global.custom");
       assertNull(span.getTag("global.custom"));
       assertEquals("from-tracer", other.getTag("global.custom"), "the tracer-level tag stays");
     } finally {
@@ -214,13 +215,13 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
 
   @Test
   void aPrototypesCustomTagIsSeededOnlyWhereAbsent() {
-    SpanPrototype prototype =
-        SpanPrototype.builder()
-            .initInstrumentationName("test-instr")
-            .initOperationName("stores.proto")
-            .initTag("global.custom", "from-prototype")
-            .initTag("proto.custom", "seeded")
-            .build();
+    SpanPrototype prototype = SpanPrototype
+      .builder()
+      .initInstrumentationName("test-instr")
+      .initOperationName("stores.proto")
+      .initTag("global.custom", "from-prototype")
+      .initTag("proto.custom", "seeded")
+      .build();
     DDSpan span = (DDSpan) tracer.startSpan(prototype, null);
     try {
       // the tracer-level tag is already visible, so the prototype's default doesn't replace it
@@ -231,7 +232,9 @@ class DDSpanContextStoresTest extends DDCoreJavaSpecification {
     }
   }
 
-  /** An EntryReader with no entry and no value, as a caller outside the tracer may pass. */
+  /**
+   * An EntryReader with no entry and no value, as a caller outside the tracer may pass.
+   */
   static final class NoEntryReader implements datadog.trace.api.TagMap.EntryReader {
     private final String tag;
     private final long tagId;

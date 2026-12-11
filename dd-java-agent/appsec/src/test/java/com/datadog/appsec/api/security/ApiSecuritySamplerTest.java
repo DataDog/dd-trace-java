@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.telemetry.WafMetricCollector.WafMetric;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ApiSecuritySamplerTest extends DDJavaSpecification {
-
   private static final String FRAMEWORK = "test-framework";
   private static final String MISSING_ROUTE_METRIC = "api_security.missing_route";
   private static final String USERS_ENDPOINT = "/api/users/{param:int}";
@@ -43,17 +41,13 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertTrue(preSampled);
-
     // when
     ctx.setKeepOpenForApiSecurityPostProcessing(true);
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then
     assertTrue(sampled);
   }
@@ -64,20 +58,16 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx1 = createContext("route1", "GET", 200);
     AppSecRequestContext ctx2 = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled1 = sampler.preSampleRequest(ctx1, FRAMEWORK);
     ctx1.setKeepOpenForApiSecurityPostProcessing(true);
     boolean sampled1 = sampler.sampleRequest(ctx1);
     sampler.releaseOne();
-
     // then
     assertTrue(preSampled1);
     assertTrue(sampled1);
-
     // when
     boolean preSampled2 = sampler.preSampleRequest(ctx2, FRAMEWORK);
-
     // then
     assertFalse(preSampled2);
   }
@@ -89,25 +79,19 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx2 = createContext("route3", "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
     assertTrue(MAX_POST_PROCESSING_TASKS > 0);
-
     // when: exhaust the maximum number of concurrent contexts
     for (int index = 1; index <= MAX_POST_PROCESSING_TASKS; index++) {
       // then
       assertTrue(sampler.preSampleRequest(createContext("route1", "GET", 200 + index), FRAMEWORK));
     }
-
     // and: try to sample one more
     boolean preSampled2 = sampler.preSampleRequest(ctx1, FRAMEWORK);
-
     // then
     assertFalse(preSampled2);
-
     // when: release one context
     sampler.releaseOne();
-
     // and: next can be sampled
     boolean preSampled3 = sampler.preSampleRequest(ctx2, FRAMEWORK);
-
     // then
     assertTrue(preSampled3);
   }
@@ -117,10 +101,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext(null, "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
   }
@@ -131,10 +113,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/users/123");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertTrue(preSampled);
     assertNotNull(ctx.getOrComputeEndpoint());
@@ -147,10 +127,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 404, "http://localhost:8080/unknown/path");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
   }
@@ -160,14 +138,14 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 403, "http://localhost:8080/admin/users");
-    ctx.setWafBlocked(); // Request was blocked by AppSec
+    // Request was blocked by AppSec
+    ctx.setWafBlocked();
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
-    assertFalse(preSampled); // Blocked requests should not be sampled
+    // Blocked requests should not be sampled
+    assertFalse(preSampled);
   }
 
   @Test
@@ -177,12 +155,11 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
         createContextWithUrl(null, "GET", 403, "http://localhost:8080/api/forbidden-resource");
     // NOT calling setWafBlocked() - this is a legitimate API that returns 403
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
-    assertTrue(preSampled); // Legitimate APIs that return 403 should be sampled
+    // Legitimate APIs that return 403 should be sampled
+    assertTrue(preSampled);
     assertNotNull(ctx.getOrComputeEndpoint());
     assertNotNull(ctx.getApiSecurityEndpointHash());
   }
@@ -197,11 +174,9 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
         createContextWithUrl(null, "GET", 500, "http://localhost:8080/attack");
     ctx500.setWafBlocked();
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled200 = sampler.preSampleRequest(ctx200, FRAMEWORK);
     boolean preSampled500 = sampler.preSampleRequest(ctx500, FRAMEWORK);
-
     // then
     // Blocked requests should not be sampled regardless of status code
     assertFalse(preSampled200);
@@ -216,22 +191,19 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx2 =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/users/456");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled1 = sampler.preSampleRequest(ctx1, FRAMEWORK);
     ctx1.setKeepOpenForApiSecurityPostProcessing(true);
     boolean sampled1 = sampler.sampleRequest(ctx1);
     sampler.releaseOne();
-
     // then
     assertTrue(preSampled1);
     assertTrue(sampled1);
-
     // when
     boolean preSampled2 = sampler.preSampleRequest(ctx2, FRAMEWORK);
-
     // then
-    assertFalse(preSampled2); // Same endpoint pattern, so not sampled
+    // Same endpoint pattern, so not sampled
+    assertFalse(preSampled2);
   }
 
   @Test
@@ -239,11 +211,9 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/users/123");
-
     // when
     String endpoint1 = ctx.getOrComputeEndpoint();
     String endpoint2 = ctx.getOrComputeEndpoint();
-
     // then
     assertNotNull(endpoint1);
     assertEquals(endpoint1, endpoint2);
@@ -254,10 +224,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", null, 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
   }
@@ -267,10 +235,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", "GET", 0);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
   }
@@ -279,7 +245,6 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
   void sampleRequestWithNullContextThrows() {
     // given
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when / then
     assertThrows(NullPointerException.class, () -> sampler.preSampleRequest(null, FRAMEWORK));
   }
@@ -289,10 +254,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
     AppSecRequestContext ctx = createContext("route1", "GET", 200);
-
     // when
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then
     assertFalse(sampled);
   }
@@ -308,23 +271,17 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     long expirationTimeInMs = 10L;
     long expirationTimeInNs = expirationTimeInMs * 1_000_000;
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl(10, expirationTimeInMs, timeSource);
-
     // when
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then
     assertTrue(sampled);
-
     // when
     sampled = sampler.sampleRequest(ctx);
-
     // then: second request is not sampled
     assertFalse(sampled);
-
     // when: expiration time has passed
     timeSource.advance(expirationTimeInNs);
     sampled = sampler.sampleRequest(ctx);
-
     // then: request is sampled again
     assertTrue(sampled);
   }
@@ -337,7 +294,6 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     long expirationTimeInMs = 10_000;
     int maxCapacity = 10;
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl(10, expirationTimeInMs, timeSource);
-
     // expect
     for (int index = 0; index < maxCapacity * 10; index++) {
       timeSource.advance(1_000_000);
@@ -357,7 +313,6 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     long expirationTimeInMs = 10_000;
     int maxCapacity = 10;
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl(10, expirationTimeInMs, timeSource);
-
     // expect
     for (int index = 0; index < maxCapacity * 10; index++) {
       AppSecRequestContext ctx = createContext("route1", "GET", 200 + 1);
@@ -377,20 +332,16 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: first request is presampled with tracing disabled
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then: request is sampled and access map is updated immediately
     assertTrue(preSampled);
     assertEquals(1, sampler.accessMap.size());
     assertTrue(sampler.accessMap.containsKey(ctx.getApiSecurityEndpointHash()));
-
     // when: second request for same endpoint is attempted
     AppSecRequestContext ctx2 = createContext("route1", "GET", 200);
     sampler.releaseOne();
     boolean preSampled2 = sampler.preSampleRequest(ctx2, FRAMEWORK);
-
     // then: second request is not sampled because endpoint was already updated in first
     // preSampleRequest
     assertFalse(preSampled2);
@@ -404,10 +355,8 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     ctx.setApiSecurityEndpointHash(42L);
     ctx.setKeepOpenForApiSecurityPostProcessing(true);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: sampleRequest is called with tracing disabled
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then: request is sampled without updating access map
     assertTrue(sampled);
     assertEquals(0, sampler.accessMap.size());
@@ -419,17 +368,13 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: request is presampled with tracing enabled
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then: request is sampled but access map is NOT updated yet
     assertTrue(preSampled);
     assertEquals(0, sampler.accessMap.size());
-
     // when: sampleRequest is called to finalize sampling
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then: access map is updated in sampleRequest
     assertTrue(sampled);
     assertEquals(1, sampler.accessMap.size());
@@ -444,18 +389,14 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     ctx.setApiSecurityEndpointHash(42L);
     ctx.setKeepOpenForApiSecurityPostProcessing(true);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: sampleRequest is called with tracing enabled
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then: request is sampled and access map is updated
     assertTrue(sampled);
     assertEquals(1, sampler.accessMap.size());
     assertTrue(sampler.accessMap.containsKey(42L));
-
     // when: second request for same endpoint is made
     boolean sampled2 = sampler.sampleRequest(ctx);
-
     // then: second request is not sampled
     assertFalse(sampled2);
   }
@@ -467,19 +408,15 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx1 = createContext("route1", "GET", 200);
     AppSecRequestContext ctx2 = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: first request is presampled
     boolean preSampled1 = sampler.preSampleRequest(ctx1, FRAMEWORK);
-
     // then: first request is sampled and access map is updated immediately
     assertTrue(preSampled1);
     assertNotNull(ctx1.getApiSecurityEndpointHash());
     assertEquals(1, sampler.accessMap.size());
-
     // when: concurrent second request tries to presample same endpoint
     sampler.releaseOne();
     boolean preSampled2 = sampler.preSampleRequest(ctx2, FRAMEWORK);
-
     // then: second request is not sampled because endpoint is already in access map
     assertFalse(preSampled2);
   }
@@ -490,24 +427,20 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext("route1", "GET", 200);
     ApiSecuritySamplerImpl sampler = createSamplerWithControllableTime();
-
     // when: request goes through full sampling flow with tracing disabled
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then: preSampleRequest returns true and updates access map
     assertTrue(preSampled);
     assertEquals(1, sampler.accessMap.size());
     Long hash = ctx.getApiSecurityEndpointHash();
     assertTrue(sampler.accessMap.containsKey(hash));
-
     // when: sampleRequest is called
     boolean sampled = sampler.sampleRequest(ctx);
-
     // then: sampleRequest returns true without modifying access map
     assertTrue(sampled);
     assertEquals(1, sampler.accessMap.size());
-    assertEquals(
-        Long.valueOf(0L), sampler.accessMap.get(hash)); // Still has the value from preSampleRequest
+    // Still has the value from preSampleRequest
+    assertEquals(Long.valueOf(0L), sampler.accessMap.get(hash));
   }
 
   // RFC-1076: Verify endpoint is computed and used for sampling but NOT set as a context field for
@@ -518,20 +451,16 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/users/123");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertTrue(preSampled);
     // Endpoint was computed and used for the hash
     assertNotNull(ctx.getApiSecurityEndpointHash());
-
     // Endpoint is available via getOrComputeEndpoint (cached)
     String endpoint = ctx.getOrComputeEndpoint();
     assertNotNull(endpoint);
     assertEquals(USERS_ENDPOINT, endpoint);
-
     // Verify endpoint is NOT transferred to any tag-like structure in AppSecRequestContext
     // AppSecRequestContext doesn't have a method to expose endpoint as a tag
     // The endpoint field is internal and only used for sampling decisions
@@ -545,21 +474,17 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx2 =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/users/456");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when: first request uses endpoint to compute hash
     sampler.preSampleRequest(ctx1, FRAMEWORK);
     Long hash1 = ctx1.getApiSecurityEndpointHash();
     String endpoint1 = ctx1.getOrComputeEndpoint();
-
     // and: second request with same endpoint pattern
     sampler.preSampleRequest(ctx2, FRAMEWORK);
     Long hash2 = ctx2.getApiSecurityEndpointHash();
     String endpoint2 = ctx2.getOrComputeEndpoint();
-
     // then: both endpoints are simplified to the same pattern
     assertEquals(USERS_ENDPOINT, endpoint1);
     assertEquals(USERS_ENDPOINT, endpoint2);
-
     // and: both hashes are identical (computed from endpoint, method, status)
     assertEquals(hash1, hash2);
   }
@@ -572,7 +497,6 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx2 =
         createContextWithUrl(null, "GET", 200, "http://localhost:8080/api/orders/456");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     sampler.preSampleRequest(ctx1, FRAMEWORK);
     sampler.preSampleRequest(ctx2, FRAMEWORK);
@@ -580,11 +504,9 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     Long hash2 = ctx2.getApiSecurityEndpointHash();
     String endpoint1 = ctx1.getOrComputeEndpoint();
     String endpoint2 = ctx2.getOrComputeEndpoint();
-
     // then: endpoints are different
     assertEquals(USERS_ENDPOINT, endpoint1);
     assertEquals("/api/orders/{param:int}", endpoint2);
-
     // and: hashes are different
     assertNotEquals(hash1, hash2);
   }
@@ -596,20 +518,17 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx =
         createContextWithUrl(route, "GET", 200, "http://localhost:8080/api/users/123");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertTrue(preSampled);
     assertNotNull(ctx.getApiSecurityEndpointHash());
-
     // Endpoint was NOT computed (route was used instead)
     // We can verify this by checking that getOrComputeEndpoint returns the computed value
     // but the sampler used the route directly
     String endpoint = ctx.getOrComputeEndpoint();
-    assertEquals(USERS_ENDPOINT, endpoint); // Now it's computed because we called it
-
+    // Now it's computed because we called it
+    assertEquals(USERS_ENDPOINT, endpoint);
     // The hash was computed using the route, not the endpoint
     long hashFromRoute = computeApiHash(route, "GET", 200);
     assertEquals(Long.valueOf(hashFromRoute), ctx.getApiSecurityEndpointHash());
@@ -620,13 +539,15 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx =
         createContextWithUrl(
-            null, "GET", 200, "http://localhost:8080/api/users/123/profile/settings");
-
+            null,
+            "GET",
+            200,
+            "http://localhost:8080/api/users/123/profile/settings"
+    );
     // when: endpoint is computed multiple times
     String endpoint1 = ctx.getOrComputeEndpoint();
     String endpoint2 = ctx.getOrComputeEndpoint();
     String endpoint3 = ctx.getOrComputeEndpoint();
-
     // then: all return the same instance (cached)
     assertNotNull(endpoint1);
     assertSame(endpoint1, endpoint2);
@@ -640,15 +561,14 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     AppSecRequestContext ctx =
         createContextWithUrl(null, "GET", 404, "http://localhost:8080/api/nonexistent/resource");
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
     // Even though endpoint can be computed, 404s are not sampled
     String endpoint = ctx.getOrComputeEndpoint();
-    assertNotNull(endpoint); // Endpoint is computable
+    // Endpoint is computable
+    assertNotNull(endpoint);
     // But hash was never set because sampling failed
     assertNull(ctx.getApiSecurityEndpointHash());
   }
@@ -658,12 +578,11 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx =
         createContextWithUrl(null, "POST", 403, "http://localhost:8080/api/admin/users");
-    ctx.setWafBlocked(); // Request blocked by AppSec WAF
+    // Request blocked by AppSec WAF
+    ctx.setWafBlocked();
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, FRAMEWORK);
-
     // then
     assertFalse(preSampled);
     // Blocked requests represent attacks, not legitimate API endpoints
@@ -675,17 +594,13 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given: no route and no URL, so neither the route nor the endpoint can be resolved
     AppSecRequestContext ctx = createContext(null, "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // expect: the request is neither WAF blocked nor a 404, so it reaches the missing route branch
     assertNull(ctx.getRoute());
     assertNull(ctx.getOrComputeEndpoint());
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, "spring-web");
-
     // then
     assertFalse(preSampled);
-
     // and
     List<WafMetric> metrics = missingRouteMetrics();
     assertEquals(1, metrics.size());
@@ -698,20 +613,19 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     // given
     AppSecRequestContext ctx = createContext(null, "GET", 200);
     ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
-
     // when
     boolean preSampled = sampler.preSampleRequest(ctx, null);
-
     // then
     assertFalse(preSampled);
-
     // and
     List<WafMetric> metrics = missingRouteMetrics();
     assertEquals(1, metrics.size());
     assertEquals(singletonList("framework:unknown"), metrics.get(0).tags);
   }
 
-  /** Returns the {@code api_security.missing_route} metrics reported so far. */
+  /**
+   * Returns the {@code api_security.missing_route} metrics reported so far.
+   */
   private static List<WafMetric> missingRouteMetrics() {
     WafMetricCollector.get().prepareMetrics();
     List<WafMetric> metrics = new ArrayList<>();
@@ -748,7 +662,11 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
   }
 
   private static AppSecRequestContext createContextWithUrl(
-      String route, String method, int statusCode, String url) {
+      String route,
+      String method,
+      int statusCode,
+      String url
+  ) {
     AppSecRequestContext ctx = createContext(route, method, statusCode);
     ctx.setHttpUrl(url);
     return ctx;

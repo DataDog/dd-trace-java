@@ -19,7 +19,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
@@ -58,26 +57,79 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class WriterFactoryTest extends DDJavaSpecification {
-
   @TableTest({
-    "scenario                                    | configuredType                             | hasEvpProxy | evpProxySupportsCompression | isCiVisibilityAgentlessEnabled | expectedWriterClass                              | expectedApiClass                                   | isCompressionEnabled",
-    "LoggingWriter agentless                     | LoggingWriter                              | true        | false                       | true                           | datadog.trace.common.writer.LoggingWriter        |                                                    | false               ",
-    "PrintingWriter agentless                    | PrintingWriter                             | true        | false                       | true                           | datadog.trace.common.writer.PrintingWriter       |                                                    | false               ",
-    "TraceStructureWriter agentless              | TraceStructureWriter                       | true        | false                       | true                           | datadog.trace.common.writer.TraceStructureWriter |                                                    | false               ",
-    "MultiWriter agentless                       | 'MultiWriter:LoggingWriter,PrintingWriter' | true        | false                       | true                           | datadog.trace.common.writer.MultiWriter          |                                                    | false               ",
-    "DDIntakeWriter evp agentless                | DDIntakeWriter                             | true        | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "DDIntakeWriter evp not agentless            | DDIntakeWriter                             | true        | false                       | false                          | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDEvpProxyApi | false               ",
-    "DDIntakeWriter no evp agentless             | DDIntakeWriter                             | false       | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "DDIntakeWriter no evp not agentless         | DDIntakeWriter                             | false       | false                       | false                          | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "DDAgentWriter evp agentless                 | DDAgentWriter                              | true        | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "DDAgentWriter evp not agentless             | DDAgentWriter                              | true        | false                       | false                          | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDEvpProxyApi | false               ",
-    "DDAgentWriter evp compression not agentless | DDAgentWriter                              | true        | true                        | false                          | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDEvpProxyApi | true                ",
-    "DDAgentWriter no evp agentless              | DDAgentWriter                              | false       | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "DDAgentWriter no evp not agentless          | DDAgentWriter                              | false       | false                       | false                          | datadog.trace.common.writer.DDAgentWriter        | datadog.trace.common.writer.ddagent.DDAgentApi     | false               ",
-    "not-found evp agentless                     | 'not-found'                                | true        | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "not-found evp not agentless                 | 'not-found'                                | true        | false                       | false                          | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDEvpProxyApi | false               ",
-    "not-found no evp agentless                  | 'not-found'                                | false       | false                       | true                           | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common.writer.ddintake.DDIntakeApi   | true                ",
-    "not-found no evp not agentless              | 'not-found'                                | false       | false                       | false                          | datadog.trace.common.writer.DDAgentWriter        | datadog.trace.common.writer.ddagent.DDAgentApi     | false               "
+      "scenario                                    | configuredType                      "
+      + "       | hasEvpProxy | evpProxySupportsCompression | "
+      + "isCiVisibilityAgentlessEnabled | expectedWriterClass                              "
+      + "| expectedApiClass                                   | isCompressionEnabled",
+      "LoggingWriter agentless                     | LoggingWriter                       "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.LoggingWriter        |                            "
+      + "                        | false               ",
+      "PrintingWriter agentless                    | PrintingWriter                      "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.PrintingWriter       |                            "
+      + "                        | false               ",
+      "TraceStructureWriter agentless              | TraceStructureWriter                "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.TraceStructureWriter |                            "
+      + "                        | false               ",
+      "MultiWriter agentless                       | 'MultiWriter:LoggingWriter,"
+      + "PrintingWriter' | true        | false                       | true                "
+      + "           | datadog.trace.common.writer.MultiWriter          |                   "
+      + "                                 | false               ",
+      "DDIntakeWriter evp agentless                | DDIntakeWriter                      "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "DDIntakeWriter evp not agentless            | DDIntakeWriter                      "
+      + "       | true        | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDEvpProxyApi | false               ",
+      "DDIntakeWriter no evp agentless             | DDIntakeWriter                      "
+      + "       | false       | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "DDIntakeWriter no evp not agentless         | DDIntakeWriter                      "
+      + "       | false       | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "DDAgentWriter evp agentless                 | DDAgentWriter                       "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "DDAgentWriter evp not agentless             | DDAgentWriter                       "
+      + "       | true        | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDEvpProxyApi | false               ",
+      "DDAgentWriter evp compression not agentless | DDAgentWriter                       "
+      + "       | true        | true                        | false                        "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDEvpProxyApi | true                ",
+      "DDAgentWriter no evp agentless              | DDAgentWriter                       "
+      + "       | false       | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "DDAgentWriter no evp not agentless          | DDAgentWriter                       "
+      + "       | false       | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDAgentWriter        | datadog.trace.common."
+      + "writer.ddagent.DDAgentApi     | false               ",
+      "not-found evp agentless                     | 'not-found'                         "
+      + "       | true        | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "not-found evp not agentless                 | 'not-found'                         "
+      + "       | true        | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDEvpProxyApi | false               ",
+      "not-found no evp agentless                  | 'not-found'                         "
+      + "       | false       | false                       | true                         "
+      + "  | datadog.trace.common.writer.DDIntakeWriter       | datadog.trace.common."
+      + "writer.ddintake.DDIntakeApi   | true                ",
+      "not-found no evp not agentless              | 'not-found'                         "
+      + "       | false       | false                       | false                        "
+      + "  | datadog.trace.common.writer.DDAgentWriter        | datadog.trace.common."
+      + "writer.ddagent.DDAgentApi     | false               "
   })
   void testWriterCreationForCiVisibility(
       String configuredType,
@@ -86,39 +138,39 @@ class WriterFactoryTest extends DDJavaSpecification {
       boolean isCiVisibilityAgentlessEnabled,
       Class<?> expectedWriterClass,
       Class<?> expectedApiClass,
-      boolean isCompressionEnabled)
-      throws Exception {
+      boolean isCompressionEnabled
+  ) throws Exception {
     Config config = mock(Config.class);
     when(config.getApiKey()).thenReturn("my-api-key");
     when(config.getAgentUrl()).thenReturn("http://my-agent.url");
     //noinspection unchecked
     doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+      .when(config)
+      .getEnumValue(
+          eq(PRIORITIZATION_TYPE),
+          (Class<Prioritization>) any(Class.class),
+          any(Prioritization.class)
+      );
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.isCiVisibilityEnabled()).thenReturn(true);
     when(config.isCiVisibilityCodeCoverageEnabled()).thenReturn(false);
     when(config.isCiVisibilityAgentlessEnabled()).thenReturn(isCiVisibilityAgentlessEnabled);
-
     // Mock agent info response
-    Response response =
-        buildHttpResponse(
-            hasEvpProxy, evpProxySupportsCompression, HttpUrl.parse("http://my-agent.url/info"));
-
+    Response response = buildHttpResponse(
+        hasEvpProxy,
+        evpProxySupportsCompression,
+        HttpUrl.parse("http://my-agent.url/info")
+    );
     // Mock HTTP client that simulates delayed response for async feature discovery
     Call mockCall = mock(Call.class);
     OkHttpClient mockHttpClient = mock(OkHttpClient.class);
     when(mockCall.execute())
-        .thenAnswer(inv -> {
-          // Add a delay
-          Thread.sleep(400);
-          return response;
-        });
+      .thenAnswer(inv -> {
+        // Add a delay
+        Thread.sleep(400);
+        return response;
+      });
     when(mockHttpClient.newCall(any(Request.class))).thenReturn(mockCall);
-
     // Create SharedCommunicationObjects with mocked HTTP client
     SharedCommunicationObjects sharedComm = new SharedCommunicationObjects();
     sharedComm.agentHttpClient = mockHttpClient;
@@ -126,9 +178,14 @@ class WriterFactoryTest extends DDJavaSpecification {
     sharedComm.createRemaining(config);
     Sampler sampler = mock(Sampler.class);
 
-    Writer writer =
-        WriterFactory.createWriter(
-            config, sharedComm, sampler, null, HealthMetrics.NO_OP, configuredType);
+    Writer writer = WriterFactory.createWriter(
+        config,
+        sharedComm,
+        sampler,
+        null,
+        HealthMetrics.NO_OP,
+        configuredType
+    );
 
     List<Class<?>> expectedApiClasses =
         expectedApiClass != null ? singletonList(expectedApiClass) : null;
@@ -146,17 +203,32 @@ class WriterFactoryTest extends DDJavaSpecification {
     assertTrue(expectedApiClasses == null || apiClasses.equals(expectedApiClasses));
     assertTrue(
         expectedApiClasses == null
-            || apis.stream().allMatch(api -> api.isCompressionEnabled() == isCompressionEnabled));
+        || apis.stream().allMatch(api -> api.isCompressionEnabled() == isCompressionEnabled)
+    );
   }
 
   @TableTest({
-    "scenario                        | configuredType | agentRunning | hasEvpProxy | isLlmObsAgentlessEnabled | expectedWriterClass                        | expectedLlmObsApiClass                            ",
-    "evp proxy not agentless         | DDIntakeWriter | true         | true        | false                    | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDEvpProxyApi",
-    "no evp not agentless            | DDIntakeWriter | true         | false       | false                    | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDIntakeApi  ",
-    "agent not running not agentless | DDIntakeWriter | false        | false       | false                    | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDIntakeApi  ",
-    "evp proxy agentless             | DDIntakeWriter | true         | true        | true                     | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDIntakeApi  ",
-    "no evp agentless                | DDIntakeWriter | true         | false       | true                     | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDIntakeApi  ",
-    "agent not running agentless     | DDIntakeWriter | false        | false       | true                     | datadog.trace.common.writer.DDIntakeWriter | datadog.trace.common.writer.ddintake.DDIntakeApi  "
+      "scenario                        | configuredType | agentRunning | hasEvpProxy | "
+      + "isLlmObsAgentlessEnabled | expectedWriterClass                        | "
+      + "expectedLlmObsApiClass                            ",
+      "evp proxy not agentless         | DDIntakeWriter | true         | true        | "
+      + "false                    | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDEvpProxyApi",
+      "no evp not agentless            | DDIntakeWriter | true         | false       | "
+      + "false                    | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDIntakeApi  ",
+      "agent not running not agentless | DDIntakeWriter | false        | false       | "
+      + "false                    | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDIntakeApi  ",
+      "evp proxy agentless             | DDIntakeWriter | true         | true        | "
+      + "true                     | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDIntakeApi  ",
+      "no evp agentless                | DDIntakeWriter | true         | false       | "
+      + "true                     | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDIntakeApi  ",
+      "agent not running agentless     | DDIntakeWriter | false        | false       | "
+      + "true                     | datadog.trace.common.writer.DDIntakeWriter | datadog."
+      + "trace.common.writer.ddintake.DDIntakeApi  "
   })
   void testWriterCreationForLlmObservability(
       String configuredType,
@@ -164,22 +236,22 @@ class WriterFactoryTest extends DDJavaSpecification {
       boolean hasEvpProxy,
       boolean isLlmObsAgentlessEnabled,
       Class<?> expectedWriterClass,
-      Class<?> expectedLlmObsApiClass)
-      throws Exception {
+      Class<?> expectedLlmObsApiClass
+  ) throws Exception {
     Config config = mock(Config.class);
     when(config.getApiKey()).thenReturn("my-api-key");
     when(config.getAgentUrl()).thenReturn("http://my-agent.url");
     //noinspection unchecked
     doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+      .when(config)
+      .getEnumValue(
+          eq(PRIORITIZATION_TYPE),
+          (Class<Prioritization>) any(Class.class),
+          any(Prioritization.class)
+      );
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.isLlmObsEnabled()).thenReturn(true);
     when(config.isLlmObsAgentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);
-
     // Mock agent info response
     Response response;
     if (agentRunning) {
@@ -187,18 +259,16 @@ class WriterFactoryTest extends DDJavaSpecification {
     } else {
       response = buildHttpResponseNotOk(HttpUrl.parse("http://my-agent.url/info"));
     }
-
     // Mock HTTP client that simulates delayed response for async feature discovery
     Call mockCall = mock(Call.class);
     OkHttpClient mockHttpClient = mock(OkHttpClient.class);
     when(mockCall.execute())
-        .thenAnswer(inv -> {
-          // Add a delay
-          Thread.sleep(400);
-          return response;
-        });
+      .thenAnswer(inv -> {
+        // Add a delay
+        Thread.sleep(400);
+        return response;
+      });
     when(mockHttpClient.newCall(any(Request.class))).thenReturn(mockCall);
-
     // Create SharedCommunicationObjects with mocked HTTP client
     SharedCommunicationObjects sharedComm = new SharedCommunicationObjects();
     sharedComm.agentHttpClient = mockHttpClient;
@@ -206,33 +276,48 @@ class WriterFactoryTest extends DDJavaSpecification {
     sharedComm.createRemaining(config);
     Sampler sampler = mock(Sampler.class);
 
-    Writer writer =
-        WriterFactory.createWriter(
-            config, sharedComm, sampler, null, HealthMetrics.NO_OP, configuredType);
-    List<Class<?>> llmObsApiClasses =
-        ((RemoteWriter) writer)
-            .getApis().stream()
-                .filter(api -> {
-                  try {
-                    Field trackTypeField = api.getClass().getDeclaredField("trackType");
-                    trackTypeField.setAccessible(true);
-                    return trackTypeField.get(api) == TrackType.LLMOBS;
-                  } catch (Exception e) {
-                    return false;
-                  }
-                })
-                .map(Object::getClass)
-                .collect(Collectors.toList());
+    Writer writer = WriterFactory.createWriter(
+        config,
+        sharedComm,
+        sampler,
+        null,
+        HealthMetrics.NO_OP,
+        configuredType
+    );
+    List<Class<?>> llmObsApiClasses = ((RemoteWriter) writer)
+      .getApis()
+      .stream()
+      .filter(api -> {
+        try {
+          Field trackTypeField = api.getClass().getDeclaredField("trackType");
+          trackTypeField.setAccessible(true);
+          return trackTypeField.get(api) == TrackType.LLMOBS;
+        } catch (Exception e) {
+          return false;
+        }
+      })
+      .map(Object::getClass)
+      .collect(Collectors.toList());
 
     assertEquals(expectedWriterClass, writer.getClass());
     assertEquals(singletonList(expectedLlmObsApiClass), llmObsApiClasses);
   }
 
   @TableTest({
-    "scenario     | protocol      | compression | endpoint                               | expectedSenderClass                           | expectedUrl                                                                             | expectedGzip",
-    "http no gzip | HTTP_PROTOBUF | NONE        | 'http://otel-collector:4318/v1/traces' | datadog.trace.core.otlp.common.OtlpHttpSender | 'http://otel-collector:4318/v1/traces'                                                  | false       ",
-    "http gzip    | HTTP_PROTOBUF | GZIP        | 'http://otel-collector:4318/v1/traces' | datadog.trace.core.otlp.common.OtlpHttpSender | 'http://otel-collector:4318/v1/traces'                                                  | true        ",
-    "grpc no gzip | GRPC          | NONE        | 'http://otel-collector:4317'           | datadog.trace.core.otlp.common.OtlpGrpcSender | 'http://otel-collector:4317/opentelemetry.proto.collector.trace.v1.TraceService/Export' | false       "
+      "scenario     | protocol      | compression | endpoint                             "
+      + "  | expectedSenderClass                           | expectedUrl                   "
+      + "                                                          | expectedGzip",
+      "http no gzip | HTTP_PROTOBUF | NONE        | 'http://otel-collector:"
+      + "4318/v1/traces' | datadog.trace.core.otlp.common.OtlpHttpSender | 'http://otel-"
+      + "collector:4318/v1/traces'                                                  | "
+      + "false       ",
+      "http gzip    | HTTP_PROTOBUF | GZIP        | 'http://otel-collector:"
+      + "4318/v1/traces' | datadog.trace.core.otlp.common.OtlpHttpSender | 'http://otel-"
+      + "collector:4318/v1/traces'                                                  | true "
+      + "       ",
+      "grpc no gzip | GRPC          | NONE        | 'http://otel-collector:4317'         "
+      + "  | datadog.trace.core.otlp.common.OtlpGrpcSender | 'http://otel-collector:"
+      + "4317/opentelemetry.proto.collector.trace.v1.TraceService/Export' | false       "
   })
   void testWriterCreationForOtlpWriter(
       OtlpConfig.Protocol protocol,
@@ -240,8 +325,8 @@ class WriterFactoryTest extends DDJavaSpecification {
       String endpoint,
       Class<?> expectedSenderClass,
       String expectedUrl,
-      boolean expectedGzip)
-      throws Exception {
+      boolean expectedGzip
+  ) throws Exception {
     Config config = mock(Config.class);
     Map<String, String> headers = new HashMap<>();
     headers.put("api-key", "secret");
@@ -253,7 +338,6 @@ class WriterFactoryTest extends DDJavaSpecification {
     when(config.getOtlpTracesCompression()).thenReturn(compression);
     when(config.getOtlpTracesTimeout()).thenReturn(5000);
     stubPrioritization(config, Prioritization.FAST_LANE);
-
     // OTLP branch in WriterFactory does not consult sharedComm or sampler, so nulls are safe here.
     Writer writer =
         WriterFactory.createWriter(config, null, null, null, HealthMetrics.NO_OP, "OtlpWriter");
@@ -269,23 +353,40 @@ class WriterFactoryTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                 | exporter | writerType                             | nativeMetrics | spanMetrics | agentSupportsMetrics | statsWriter | agentWriter",
-    "native default           |          |                                        | true          | false       | true                 | native      | true       ",
-    "native disabled          |          |                                        | false         | false       | true                 | none        | true       ",
-    "agent without stats      |          |                                        | true          | false       | false                | native      | true       ",
-    "OTLP default             | otlp     |                                        | true          | false       | true                 | none        | false      ",
-    "native override          | otlp     | DDAgentWriter                          | true          | false       | true                 | native      | true       ",
-    "native override disabled | otlp     | DDAgentWriter                          | false         | false       | true                 | none        | true       ",
-    "OTLP writer override     |          | OtlpWriter                             | true          | false       | true                 | none        | false      ",
-    "mixed default exporter   |          | 'MultiWriter:DDAgentWriter,OtlpWriter' | true          | false       | true                 | native      | true       ",
-    "mixed OTLP exporter      | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | true          | false       | true                 | native      | true       ",
-    "mixed native disabled    | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | false         | false       | true                 | none        | true       ",
-    "mixed no native writer   | otlp     | 'MultiWriter:OtlpWriter,LoggingWriter' | true          | false       | true                 | none        | false      ",
-    "logging writer           |          | LoggingWriter                          | true          | false       | true                 | none        | false      ",
-    "unknown writer fallback  | otlp     | unknown                                | true          | false       | true                 | native      | true       ",
-    "OTLP stats opt-in        | otlp     |                                        | true          | true        | true                 | otlp        | false      ",
-    "mixed OTLP stats opt-in  | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | true          | true        | true                 | otlp        | true       ",
-    "OTLP stats native off    | otlp     | DDAgentWriter                          | false         | true        | false                | otlp        | true       "
+      "scenario                 | exporter | writerType                             | "
+      + "nativeMetrics | spanMetrics | agentSupportsMetrics | statsWriter | agentWriter",
+      "native default           |          |                                        | "
+      + "true          | false       | true                 | native      | true       ",
+      "native disabled          |          |                                        | "
+      + "false         | false       | true                 | none        | true       ",
+      "agent without stats      |          |                                        | "
+      + "true          | false       | false                | native      | true       ",
+      "OTLP default             | otlp     |                                        | "
+      + "true          | false       | true                 | none        | false      ",
+      "native override          | otlp     | DDAgentWriter                          | "
+      + "true          | false       | true                 | native      | true       ",
+      "native override disabled | otlp     | DDAgentWriter                          | "
+      + "false         | false       | true                 | none        | true       ",
+      "OTLP writer override     |          | OtlpWriter                             | "
+      + "true          | false       | true                 | none        | false      ",
+      "mixed default exporter   |          | 'MultiWriter:DDAgentWriter,OtlpWriter' | "
+      + "true          | false       | true                 | native      | true       ",
+      "mixed OTLP exporter      | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | "
+      + "true          | false       | true                 | native      | true       ",
+      "mixed native disabled    | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | "
+      + "false         | false       | true                 | none        | true       ",
+      "mixed no native writer   | otlp     | 'MultiWriter:OtlpWriter,LoggingWriter' | "
+      + "true          | false       | true                 | none        | false      ",
+      "logging writer           |          | LoggingWriter                          | "
+      + "true          | false       | true                 | none        | false      ",
+      "unknown writer fallback  | otlp     | unknown                                | "
+      + "true          | false       | true                 | native      | true       ",
+      "OTLP stats opt-in        | otlp     |                                        | "
+      + "true          | true        | true                 | otlp        | false      ",
+      "mixed OTLP stats opt-in  | otlp     | 'MultiWriter:OtlpWriter,DDAgentWriter' | "
+      + "true          | true        | true                 | otlp        | true       ",
+      "OTLP stats native off    | otlp     | DDAgentWriter                          | "
+      + "false         | true        | false                | otlp        | true       "
   })
   void statsAggregatorMatchesAgentHeader(
       String exporter,
@@ -294,10 +395,14 @@ class WriterFactoryTest extends DDJavaSpecification {
       boolean spanMetrics,
       boolean agentSupportsMetrics,
       String statsWriter,
-      boolean agentWriter)
-      throws Exception {
-    if (exporter != null) injectSysConfig(TRACE_OTEL_EXPORTER, exporter);
-    if (writerType != null) injectSysConfig(WRITER_TYPE, writerType);
+      boolean agentWriter
+  ) throws Exception {
+    if (exporter != null) {
+      injectSysConfig(TRACE_OTEL_EXPORTER, exporter);
+    }
+    if (writerType != null) {
+      injectSysConfig(WRITER_TYPE, writerType);
+    }
     injectSysConfig(TRACE_STATS_COMPUTATION_ENABLED, Boolean.toString(nativeMetrics));
     injectSysConfig(OTEL_TRACES_SPAN_METRICS_ENABLED, Boolean.toString(spanMetrics));
     Config config = Config.get();
@@ -314,8 +419,7 @@ class WriterFactoryTest extends DDJavaSpecification {
       MetricsAggregator aggregator =
           MetricsAggregatorFactory.createMetricsAggregator(config, comm, HealthMetrics.NO_OP);
       try (Writer writer =
-          WriterFactory.createWriter(
-              config, comm, mock(Sampler.class), null, HealthMetrics.NO_OP)) {
+          WriterFactory.createWriter(config, comm, mock(Sampler.class), null, HealthMetrics.NO_OP)) {
         if ("none".equals(statsWriter)) {
           assertInstanceOf(NoOpMetricsAggregator.class, aggregator);
         } else {
@@ -323,22 +427,26 @@ class WriterFactoryTest extends DDJavaSpecification {
               "otlp".equals(statsWriter),
               readField(
                   assertInstanceOf(ClientStatsAggregator.class, aggregator),
-                  "otlpStatsExportEnabled"));
+                  "otlpStatsExportEnabled"
+              )
+          );
         }
-        Writer[] writers =
-            writer instanceof MultiWriter
-                ? (Writer[]) readField(writer, "writers")
-                : new Writer[] {writer};
+        Writer[] writers = writer instanceof MultiWriter
+            ? (Writer[]) readField(writer, "writers")
+            : new Writer[] {writer};
         boolean sentToAgent = false;
         for (Writer child : writers) {
           if (child instanceof DDAgentWriter) {
             assertTrue(onlyApi(child).sendSerializedTraces(emptyV04Payload()).success());
             assertEquals(
-                "otlp".equals(statsWriter)
-                    || ("native".equals(statsWriter) && agentSupportsMetrics),
-                "true"
-                    .equals(
-                        agent.getLastRequest().getHeaders().get("Datadog-Client-Computed-Stats")));
+                "otlp".equals(statsWriter) || ("native".equals(statsWriter)
+                && agentSupportsMetrics),
+                "true".equals(agent
+                  .getLastRequest()
+                  .getHeaders()
+                  .get("Datadog-Client-Computed-Stats")
+                )
+            );
             sentToAgent = true;
           }
         }
@@ -380,7 +488,8 @@ class WriterFactoryTest extends DDJavaSpecification {
     }
   }
 
-  private interface CustomListenerSampler extends Sampler, RemoteResponseListener {}
+  private interface CustomListenerSampler extends Sampler, RemoteResponseListener {
+  }
 
   @Test
   void skipsResponseListenerRegistrationWhenNoAgentSampler() throws Exception {
@@ -400,9 +509,10 @@ class WriterFactoryTest extends DDJavaSpecification {
   }
 
   private static JavaTestHttpServer tracesAgent() {
-    return JavaTestHttpServer.httpServer(s ->
-        s.handlers(h ->
-            h.put("v0.4/traces", api -> api.getResponse().status(200).send("{\"hello\":{}}"))));
+    return JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.put("v0.4/traces", api -> api
+      .getResponse()
+      .status(200)
+      .send("{\"hello\":{}}"))));
   }
 
   private static Writer createDDAgentWriter(JavaTestHttpServer agent, Sampler sampler)
@@ -410,11 +520,12 @@ class WriterFactoryTest extends DDJavaSpecification {
     Config config = mock(Config.class);
     //noinspection unchecked
     doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+      .when(config)
+      .getEnumValue(
+          eq(PRIORITIZATION_TYPE),
+          (Class<Prioritization>) any(Class.class),
+          any(Prioritization.class)
+      );
 
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
@@ -425,7 +536,13 @@ class WriterFactoryTest extends DDJavaSpecification {
     sharedComm.createRemaining(config);
 
     return WriterFactory.createWriter(
-        config, sharedComm, sampler, null, HealthMetrics.NO_OP, "DDAgentWriter");
+        config,
+        sharedComm,
+        sampler,
+        null,
+        HealthMetrics.NO_OP,
+        "DDAgentWriter"
+    );
   }
 
   private static DDAgentApi onlyApi(Writer writer) {
@@ -437,7 +554,10 @@ class WriterFactoryTest extends DDJavaSpecification {
   }
 
   private static Response buildHttpResponse(
-      boolean hasEvpProxy, boolean evpProxySupportsCompression, HttpUrl agentUrl) {
+      boolean hasEvpProxy,
+      boolean evpProxySupportsCompression,
+      HttpUrl agentUrl
+  ) {
     List<String> endpoints = new ArrayList<>();
     if (hasEvpProxy && evpProxySupportsCompression) {
       endpoints.add(DDAgentFeaturesDiscovery.V4_EVP_PROXY_ENDPOINT);
@@ -449,29 +569,31 @@ class WriterFactoryTest extends DDJavaSpecification {
 
     StringBuilder endpointsJson = new StringBuilder("[");
     for (int i = 0; i < endpoints.size(); i++) {
-      if (i > 0) endpointsJson.append(",");
+      if (i > 0) {
+        endpointsJson.append(",");
+      }
       endpointsJson.append("\"").append(endpoints.get(i)).append("\"");
     }
     endpointsJson.append("]");
     String json = "{\"version\":\"7.40.0\",\"endpoints\":" + endpointsJson + "}";
 
     return new Response.Builder()
-        .code(200)
-        .message("OK")
-        .protocol(Protocol.HTTP_1_1)
-        .request(new Request.Builder().url(agentUrl.resolve("/info")).build())
-        .body(ResponseBody.create(MediaType.parse("application/json"), json))
-        .build();
+      .code(200)
+      .message("OK")
+      .protocol(Protocol.HTTP_1_1)
+      .request(new Request.Builder().url(agentUrl.resolve("/info")).build())
+      .body(ResponseBody.create(MediaType.parse("application/json"), json))
+      .build();
   }
 
   private static Response buildHttpResponseNotOk(HttpUrl agentUrl) {
     return new Response.Builder()
-        .code(500)
-        .message("ERROR")
-        .protocol(Protocol.HTTP_1_1)
-        .request(new Request.Builder().url(agentUrl.resolve("/info")).build())
-        .body(ResponseBody.create(MediaType.parse("application/json"), ""))
-        .build();
+      .code(500)
+      .message("ERROR")
+      .protocol(Protocol.HTTP_1_1)
+      .request(new Request.Builder().url(agentUrl.resolve("/info")).build())
+      .body(ResponseBody.create(MediaType.parse("application/json"), ""))
+      .build();
   }
 
   private static Object readField(Object instance, String fieldName) throws Exception {
@@ -487,7 +609,11 @@ class WriterFactoryTest extends DDJavaSpecification {
     "ensure trace doesn't use it | ENSURE_TRACE   | 20000 | true      | 0            "
   })
   void testSpanBudgetFollowsConfig(
-      Prioritization prioritization, int limit, boolean unlimited, long expectedLimit) {
+      Prioritization prioritization,
+      int limit,
+      boolean unlimited,
+      long expectedLimit
+  ) {
     Config config = mock(Config.class);
     when(config.getTraceWriterSpanBudget()).thenReturn(limit);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
@@ -509,9 +635,14 @@ class WriterFactoryTest extends DDJavaSpecification {
     stubPrioritization(config, Prioritization.ENSURE_TRACE);
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
 
-    OtlpWriter writer =
-        (OtlpWriter)
-            WriterFactory.createWriter(config, null, null, null, healthMetrics, "OtlpWriter");
+    OtlpWriter writer = (OtlpWriter) WriterFactory.createWriter(
+        config,
+        null,
+        null,
+        null,
+        healthMetrics,
+        "OtlpWriter"
+    );
 
     SpanBudget otlpBudget = writer.traceProcessingWorker.spanBudget();
     assertFalse(otlpBudget.isUnlimited());
@@ -525,17 +656,22 @@ class WriterFactoryTest extends DDJavaSpecification {
     Config config = otlpConfig();
     stubPrioritization(config, Prioritization.FAST_LANE);
 
-    MultiWriter writer =
-        (MultiWriter)
-            WriterFactory.createWriter(
-                config, null, null, null, HealthMetrics.NO_OP, "MultiWriter:OtlpWriter,OtlpWriter");
+    MultiWriter writer = (MultiWriter) WriterFactory.createWriter(
+        config,
+        null,
+        null,
+        null,
+        HealthMetrics.NO_OP,
+        "MultiWriter:OtlpWriter,OtlpWriter"
+    );
 
     Writer[] writers = (Writer[]) readField(writer, "writers");
     SpanBudget stalled = ((OtlpWriter) writers[0]).traceProcessingWorker.spanBudget();
     SpanBudget healthy = ((OtlpWriter) writers[1]).traceProcessingWorker.spanBudget();
     assertNotSame(stalled, healthy);
     // a stalled writer fills its own budget ...
-    while (stalled.tryAdmitKept(800)) {}
+    while (stalled.tryAdmitKept(800)) {
+    }
     // ... and the other still admits kept traces
     assertTrue(healthy.tryAdmitKept(800));
     writer.close();
@@ -556,10 +692,11 @@ class WriterFactoryTest extends DDJavaSpecification {
   @SuppressWarnings("unchecked")
   private static void stubPrioritization(Config config, Prioritization prioritization) {
     doReturn(prioritization)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+      .when(config)
+      .getEnumValue(
+          eq(PRIORITIZATION_TYPE),
+          (Class<Prioritization>) any(Class.class),
+          any(Prioritization.class)
+      );
   }
 }

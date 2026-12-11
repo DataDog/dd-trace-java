@@ -5,7 +5,6 @@ import static datadog.context.Context.root;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import javax.annotation.ParametersAreNonnullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -13,13 +12,12 @@ import org.junit.jupiter.api.Test;
 class ContextListenerExceptionTest extends ContextTestBase {
   @Test
   void testListenerExceptionSwallowed() {
-    ContextManager.register(
-        new ContextListener() {
-          @Override
-          public void onUpdate(Context before, Context after) {
-            throw new RuntimeException("listener failure");
-          }
-        });
+    ContextManager.register(new ContextListener() {
+      @Override
+      public void onUpdate(Context before, Context after) {
+        throw new RuntimeException("listener failure");
+      }
+    });
     Context context = root().with(TEST_KEY, "value");
     assertDoesNotThrow(() -> {
       try (ContextScope scope = context.attach()) {
@@ -30,13 +28,12 @@ class ContextListenerExceptionTest extends ContextTestBase {
 
   @Test
   void testListenerExceptionSwallowedOnCapture() {
-    ContextManager.register(
-        new ContextListener() {
-          @Override
-          public void onCapture(Context c) {
-            throw new RuntimeException("listener failure on capture");
-          }
-        });
+    ContextManager.register(new ContextListener() {
+      @Override
+      public void onCapture(Context c) {
+        throw new RuntimeException("listener failure on capture");
+      }
+    });
     Context context = root().with(TEST_KEY, "value");
     try (ContextScope scope = context.attach()) {
       assertDoesNotThrow(() -> {
@@ -50,13 +47,12 @@ class ContextListenerExceptionTest extends ContextTestBase {
 
   @Test
   void testListenerExceptionSwallowedOnRelease() {
-    ContextManager.register(
-        new ContextListener() {
-          @Override
-          public void onRelease(Context c) {
-            throw new RuntimeException("listener failure on release");
-          }
-        });
+    ContextManager.register(new ContextListener() {
+      @Override
+      public void onRelease(Context c) {
+        throw new RuntimeException("listener failure on release");
+      }
+    });
     Context context = root().with(TEST_KEY, "value");
     try (ContextScope scope = context.attach()) {
       ContextContinuation continuation = context.capture();

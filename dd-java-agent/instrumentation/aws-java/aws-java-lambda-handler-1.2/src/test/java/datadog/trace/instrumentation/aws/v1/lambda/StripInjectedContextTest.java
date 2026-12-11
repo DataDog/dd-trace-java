@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.json.JsonMapper;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.ByteArrayInputStream;
@@ -25,9 +24,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Unit tests for {@link StripInjectedContext}. */
+/**
+ * Unit tests for {@link StripInjectedContext}.
+ */
 class StripInjectedContextTest extends DDJavaSpecification {
-
   private static byte[] bytes(String json) {
     return json.getBytes(StandardCharsets.UTF_8);
   }
@@ -47,13 +47,12 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // stripInternal: detail as an object
   // ============================================================================
-
   @Test
   void removesDatadogKeyFromObjectDetail() {
-    byte[] input =
-        bytes(
-            "{\"detail-type\":\"order.created\",\"detail\":{\"orderId\":42,"
-                + "\"_datadog\":{\"x-datadog-trace-id\":\"123\"}}}");
+    byte[] input = bytes(
+        "{\"detail-type\":\"order.created\",\"detail\":{\"orderId\":42,"
+        + "\"_datadog\":{\"x-datadog-trace-id\":\"123\"}}}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -65,13 +64,12 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // stripInternal: detail as a string-encoded JSON object
   // ============================================================================
-
   @Test
   void removesDatadogKeyFromStringEncodedDetail() {
     // "detail" itself is a JSON string containing an escaped JSON object
-    byte[] input =
-        bytes(
-            "{\"detail\":\"{\\\"orderId\\\":42,\\\"_datadog\\\":{\\\"x-datadog-trace-id\\\":\\\"123\\\"}}\"}");
+    byte[] input = bytes(
+        "{\"detail\":\"{\\\"orderId\\\":42,\\\"_datadog\\\":{\\\"x-datadog-trace-id\\\":\\\"123\\\"}}\"}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -83,7 +81,6 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // Fail-open cases: original payload must be returned unchanged
   // ============================================================================
-
   @Test
   void returnsOriginalWhenDatadogKeyIsAbsent() {
     byte[] input = bytes("{\"detail\":{\"orderId\":42}}");
@@ -122,11 +119,10 @@ class StripInjectedContextTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "{\"_datadog\":{},\"x\":\"_datadog",
-        "{\"_datadog\":{\"a\":1},\"x\":\"abc _datadog"
-      })
+  @ValueSource(strings = {
+      "{\"_datadog\":{},\"x\":\"_datadog",
+      "{\"_datadog\":{\"a\":1},\"x\":\"abc _datadog"
+  })
   void returnsOriginalWhenStringIsUnterminatedAfterACarrier(String json) {
     byte[] input = bytes(json);
 
@@ -152,14 +148,12 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // Number type preservation (the whole reason for the custom Moshi adapter)
   // ============================================================================
-
   @Test
   void preservesWholeNumbersAsIntegersAfterStripping() {
     byte[] input =
         bytes("{\"detail\":{\"orderId\":42,\"quantity\":7," + "\"_datadog\":{\"trace\":\"1\"}}}");
 
     String json = toUtf8(StripInjectedContext.stripInternal(input));
-
     // Without the custom adapter, Moshi's default would turn these into "42.0"/"7.0"
     assertTrue(json.contains("\"orderId\":42"));
     assertTrue(json.contains("\"quantity\":7"));
@@ -177,11 +171,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
 
   @Test
   void preservesLargeIntegersBeyondIntRangeAsLong() {
-    byte[] input =
-        bytes("{\"detail\":{\"bigId\":9007199254740993,\"_datadog\":{\"trace\":\"1\"}}}");
+    byte[] input = bytes("{\"detail\":{\"bigId\":9007199254740993,\"_datadog\":{\"trace\":\"1\"}}}");
 
     String json = toUtf8(StripInjectedContext.stripInternal(input));
-
     // A double could not represent this value exactly; Long must be used instead.
     assertTrue(json.contains("\"bigId\":9007199254740993"));
   }
@@ -189,14 +181,13 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // Non-EventBridge payloads: direct top-level _datadog key (SQS, Kinesis, etc.)
   // ============================================================================
-
   @Test
   void removesTopLevelDatadogKeyFromSqsStylePayload() {
     // SQS-style: _datadog appears as a direct top-level property alongside business data.
-    byte[] input =
-        bytes(
-            "{\"orderId\":\"abc-123\",\"amount\":99,"
-                + "\"_datadog\":{\"x-datadog-trace-id\":\"456\",\"x-datadog-parent-id\":\"789\"}}");
+    byte[] input = bytes(
+        "{\"orderId\":\"abc-123\",\"amount\":99,"
+        + "\"_datadog\":{\"x-datadog-trace-id\":\"456\",\"x-datadog-parent-id\":\"789\"}}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -219,16 +210,15 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // Non-EventBridge payloads: string-encoded JSON fields (SNS, etc.)
   // ============================================================================
-
   @Test
   void removesDatadogKeyFromStringEncodedNonDetailField() {
     // SNS-style: the "Message" field is a string-encoded JSON object containing _datadog.
-    byte[] input =
-        bytes(
-            "{\"Type\":\"Notification\","
-                + "\"Message\":\"{\\\"hello\\\":\\\"world\\\","
-                + "\\\"_datadog\\\":{\\\"x-datadog-trace-id\\\":\\\"123\\\"}}\","
-                + "\"Subject\":\"test-event\"}");
+    byte[] input = bytes(
+        "{\"Type\":\"Notification\","
+        + "\"Message\":\"{\\\"hello\\\":\\\"world\\\","
+        + "\\\"_datadog\\\":{\\\"x-datadog-trace-id\\\":\\\"123\\\"}}\","
+        + "\"Subject\":\"test-event\"}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -253,11 +243,11 @@ class StripInjectedContextTest extends DDJavaSpecification {
   void handlesMultipleTopLevelFieldsWithDatadogCarrier() {
     // Both a direct top-level _datadog key and a string-encoded field containing _datadog
     // are present at the same time; both must be stripped.
-    byte[] input =
-        bytes(
-            "{\"_datadog\":{\"trace\":\"1\"},"
-                + "\"Message\":\"{\\\"key\\\":\\\"val\\\","
-                + "\\\"_datadog\\\":{\\\"trace\\\":\\\"2\\\"}}\"}");
+    byte[] input = bytes(
+        "{\"_datadog\":{\"trace\":\"1\"},"
+        + "\"Message\":\"{\\\"key\\\":\\\"val\\\","
+        + "\\\"_datadog\\\":{\\\"trace\\\":\\\"2\\\"}}\"}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -269,7 +259,6 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // Byte-level splice edge cases: comma placement around the removed carrier
   // ============================================================================
-
   @Test
   void removesDatadogWhenItIsTheSoleField() {
     // carrierRange: no preceding comma, no following comma -> remove key+value only.
@@ -352,7 +341,6 @@ class StripInjectedContextTest extends DDJavaSpecification {
   // ============================================================================
   // replaceInputStream(): the InputStream-based helper used by the advice
   // ============================================================================
-
   @Test
   void replaceInputStreamReturnsNullForNullInput() {
     assertNull(StripInjectedContext.replaceInputStream(null));
@@ -369,7 +357,6 @@ class StripInjectedContextTest extends DDJavaSpecification {
     assertNotNull(stripped);
     String strippedJson = new String(readAll(stripped), StandardCharsets.UTF_8);
     assertTrue(!strippedJson.contains("_datadog"));
-
     // readAllBytes() inside replaceInputStream() must mark/reset, not drain, the original stream
     String originalJson = new String(readAll(original), StandardCharsets.UTF_8);
     assertTrue(originalJson.contains("_datadog"), "original stream must still be fully readable");
@@ -379,19 +366,18 @@ class StripInjectedContextTest extends DDJavaSpecification {
   void replaceInputStreamDoesNotReadUnsupportedStreams() {
     byte[] payload = bytes("{\"a\":1,\"_datadog\":{\"t\":\"1\"}}");
     AtomicInteger reads = new AtomicInteger();
-    InputStream failsAfterPrefix =
-        new InputStream() {
-          private int pos;
+    InputStream failsAfterPrefix = new InputStream() {
+      private int pos;
 
-          @Override
-          public int read() throws IOException {
-            reads.incrementAndGet();
-            if (pos >= 5) {
-              throw new IOException("stream failed after a prefix");
-            }
-            return payload[pos++];
-          }
-        };
+      @Override
+      public int read() throws IOException {
+        reads.incrementAndGet();
+        if (pos >= 5) {
+          throw new IOException("stream failed after a prefix");
+        }
+        return payload[pos++];
+      }
+    };
 
     assertNull(StripInjectedContext.replaceInputStream(failsAfterPrefix));
     assertEquals(0, reads.get(), "an unsupported stream must be passed through unread");
@@ -426,7 +412,7 @@ class StripInjectedContextTest extends DDJavaSpecification {
   @Test
   void keepsPayloadWithLiteralReplacementCharacterUntouched() {
     // A raw U+FFFD can't be told apart from a decoded invalid byte, so the payload is kept as is.
-    byte[] input = bytes("{\"a\":\"\uFFFD\",\"_datadog\":{}}");
+    byte[] input = bytes("{\"a\":\"�\",\"_datadog\":{}}");
 
     assertArrayEquals(input, StripInjectedContext.stripInternal(input));
   }
@@ -442,10 +428,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
   @Test
   void stillStripsPayloadWithValidMultiByteUtf8() {
     String result =
-        toUtf8(
-            StripInjectedContext.stripInternal(bytes("{\"a\":\"\u00e9\u4e2d\",\"_datadog\":{}}")));
+        toUtf8(StripInjectedContext.stripInternal(bytes("{\"a\":\"é中\",\"_datadog\":{}}")));
 
-    assertEquals("{\"a\":\"\u00e9\u4e2d\"}", result);
+    assertEquals("{\"a\":\"é中\"}", result);
   }
 
   @Test
@@ -456,12 +441,11 @@ class StripInjectedContextTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "{\"note\":\"{\\\"_datadog\\\":{}} is an example {}\"}",
-        "{\"note\":\"{see \\\"_datadog\\\":{\\\"x\\\":1} for details}\"}",
-        "{\"note\":\"{\\\"_datadog\\\":{\\\"a\\\":1} \\\"b\\\"}\"}"
-      })
+  @ValueSource(strings = {
+      "{\"note\":\"{\\\"_datadog\\\":{}} is an example {}\"}",
+      "{\"note\":\"{see \\\"_datadog\\\":{\\\"x\\\":1} for details}\"}",
+      "{\"note\":\"{\\\"_datadog\\\":{\\\"a\\\":1} \\\"b\\\"}\"}"
+  })
   void doesNotRewriteBraceDelimitedTextThatIsNotAJsonObject(String json) {
     byte[] input = bytes(json);
 
@@ -471,12 +455,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
   @Test
   void keepsDeeplyNestedEncodedJsonUntouchedWithoutStackOverflow() {
     int depth = 100_000;
-    byte[] input =
-        bytes(
-            "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":"
-                + repeat('[', depth)
-                + repeat(']', depth)
-                + "}\"}");
+    byte[] input = bytes(
+        "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":" + repeat('[', depth) + repeat(']', depth) + "}\"}"
+    );
 
     assertArrayEquals(input, StripInjectedContext.stripInternal(input));
   }
@@ -484,12 +465,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
   @Test
   void stillStripsEncodedJsonNestedUpToTheLimit() {
     int depth = StripInjectedContext.MAX_NESTING - 1;
-    byte[] input =
-        bytes(
-            "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":"
-                + repeat('[', depth)
-                + repeat(']', depth)
-                + "}\"}");
+    byte[] input = bytes(
+        "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":" + repeat('[', depth) + repeat(']', depth) + "}\"}"
+    );
 
     String result = new String(StripInjectedContext.stripInternal(input), StandardCharsets.UTF_8);
 
@@ -497,15 +475,14 @@ class StripInjectedContextTest extends DDJavaSpecification {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "{\"_datadog\":{},}",
-        "{\"_datadog\":{} \"text\":\"example\"}",
-        "{\"_datadog\":{},\"list\":[1,]}",
-        "{\"_datadog\":{},\"n\":01}",
-        "{\"_datadog\":{},\"s\":\"bad \\x escape\"}",
-        "{\"_datadog\":{},\"b\":tru}"
-      })
+  @ValueSource(strings = {
+      "{\"_datadog\":{},}",
+      "{\"_datadog\":{} \"text\":\"example\"}",
+      "{\"_datadog\":{},\"list\":[1,]}",
+      "{\"_datadog\":{},\"n\":01}",
+      "{\"_datadog\":{},\"s\":\"bad \\x escape\"}",
+      "{\"_datadog\":{},\"b\":tru}"
+  })
   void keepsEncodedTextThatIsNotStrictJson(String encoded) {
     byte[] input = bytes("{\"note\":" + JsonMapper.toJson(encoded) + "}");
 
@@ -515,25 +492,17 @@ class StripInjectedContextTest extends DDJavaSpecification {
   @Test
   void validatesNestingUpToTheLimitOnASmallStack() throws InterruptedException {
     int depth = StripInjectedContext.MAX_NESTING - 1;
-    byte[] input =
-        bytes(
-            "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":"
-                + repeat('[', depth)
-                + repeat(']', depth)
-                + "}\"}");
+    byte[] input = bytes(
+        "{\"body\":\"{\\\"_datadog\\\":{},\\\"a\\\":" + repeat('[', depth) + repeat(']', depth) + "}\"}"
+    );
     AtomicReference<Object> result = new AtomicReference<>();
-    Thread thread =
-        new Thread(
-            null,
-            () -> {
-              try {
-                result.set(StripInjectedContext.stripInternal(input));
-              } catch (Throwable t) {
-                result.set(t);
-              }
-            },
-            "small-stack",
-            64 * 1024);
+    Thread thread = new Thread(null, () -> {
+      try {
+        result.set(StripInjectedContext.stripInternal(input));
+      } catch (Throwable t) {
+        result.set(t);
+      }
+    }, "small-stack", 64 * 1024);
     thread.start();
     thread.join();
 
@@ -549,10 +518,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
 
   @Test
   void stillStripsEncodedJsonWithSurroundingWhitespace() {
-    String result =
-        toUtf8(
-            StripInjectedContext.stripInternal(
-                bytes("{\"m\":\" {\\\"a\\\":1,\\\"_datadog\\\":{}} \"}")));
+    String result = toUtf8(StripInjectedContext.stripInternal(
+        bytes("{\"m\":\" {\\\"a\\\":1,\\\"_datadog\\\":{}} \"}")
+    ));
 
     assertEquals("{\"m\":\" {\\\"a\\\":1} \"}", result);
   }
@@ -573,24 +541,27 @@ class StripInjectedContextTest extends DDJavaSpecification {
     // whose "_datadog" field holds a plain string, not an object, must survive untouched.
     // Only object-shaped propagation carriers ("_datadog":{...}) are carriers; anything else
     // is customer data that happens to reuse the same key name.
-    byte[] input =
-        bytes(
-            "{\"Records\":[{\"body\":\"{\\\"_datadog\\\":\\\"customer-value\\\","
-                + "\\\"order\\\":\\\"foo\\\"}\"}]}");
+    byte[] input = bytes(
+        "{\"Records\":[{\"body\":\"{\\\"_datadog\\\":\\\"customer-value\\\","
+        + "\\\"order\\\":\\\"foo\\\"}\"}]}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
 
     assertArrayEquals(
-        input, result, "non-object _datadog value inside a string-encoded field must be preserved");
+        input,
+        result,
+        "non-object _datadog value inside a string-encoded field must be preserved"
+    );
   }
 
   @Test
   void removesDatadogFromNestedSqsRecordsBody() {
     // SQS Records[*].body is itself a string-encoded JSON object.
-    byte[] input =
-        bytes(
-            "{\"Records\":[{\"body\":\"{\\\"orderId\\\":1,"
-                + "\\\"_datadog\\\":{\\\"trace\\\":\\\"1\\\"}}\"}]}");
+    byte[] input = bytes(
+        "{\"Records\":[{\"body\":\"{\\\"orderId\\\":1,"
+        + "\\\"_datadog\\\":{\\\"trace\\\":\\\"1\\\"}}\"}]}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -604,7 +575,7 @@ class StripInjectedContextTest extends DDJavaSpecification {
     // SQS body containing an SNS envelope whose Message is itself string-encoded JSON.
     String snsMessage =
         "{\\\\\\\"orderId\\\\\\\":1,\\\\\\\"_datadog\\\\\\\":"
-            + "{\\\\\\\"trace\\\\\\\":\\\\\\\"1\\\\\\\"}}";
+        + "{\\\\\\\"trace\\\\\\\":\\\\\\\"1\\\\\\\"}}";
     byte[] input =
         bytes("{\"Records\":[{\"body\":\"{\\\"Message\\\":\\\"" + snsMessage + "\\\"}\"}]}");
 
@@ -643,7 +614,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
     assertArrayEquals(input, result, "carrier nested beyond MAX_DEPTH must be returned unchanged");
   }
 
-  /** Encodes {@code raw} as a JSON string literal (adds surrounding quotes and escapes). */
+  /**
+   * Encodes {@code raw} as a JSON string literal (adds surrounding quotes and escapes).
+   */
   private static String jsonQuote(String raw) {
     StringBuilder sb = new StringBuilder("\"");
     for (int i = 0; i < raw.length(); i++) {
@@ -668,7 +641,9 @@ class StripInjectedContextTest extends DDJavaSpecification {
     String json = toUtf8(result);
 
     assertTrue(
-        !json.contains("_datadog"), "carrier nested exactly at MAX_DEPTH must still be stripped");
+        !json.contains("_datadog"),
+        "carrier nested exactly at MAX_DEPTH must still be stripped"
+    );
     assertTrue(json.contains("orderId"));
   }
 
@@ -677,10 +652,10 @@ class StripInjectedContextTest extends DDJavaSpecification {
     // Business text containing an astral-plane character encoded as a surrogate pair of unicode
     // escapes (e.g. an emoji) must survive when it sits in the same string-encoded field as a
     // genuine _datadog carrier that gets stripped.
-    byte[] input =
-        bytes(
-            "{\"Message\":\"{\\\"note\\\":\\\"Thanks \\uD83D\\uDE00\\\","
-                + "\\\"_datadog\\\":{\\\"trace\\\":\\\"1\\\"}}\"}");
+    byte[] input = bytes(
+        "{\"Message\":\"{\\\"note\\\":\\\"Thanks \\uD83D\\uDE00\\\","
+        + "\\\"_datadog\\\":{\\\"trace\\\":\\\"1\\\"}}\"}"
+    );
 
     byte[] result = StripInjectedContext.stripInternal(input);
     String json = toUtf8(result);
@@ -688,14 +663,16 @@ class StripInjectedContextTest extends DDJavaSpecification {
     assertTrue(!json.contains("_datadog"), "_datadog must be stripped");
     assertTrue(
         json.contains("Thanks \\uD83D\\uDE00"),
-        "surrogate-pair emoji in business data must survive intact");
+        "surrogate-pair emoji in business data must survive intact"
+    );
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"-001", "+0C9", "００C9"})
   void keepsPayloadWithInvalidUnicodeEscapeUntouched(String hex) {
-    byte[] input =
-        bytes("{\"Message\":\"{\\\"n\\\":\\\"\\u" + hex + "\\\",\\\"_datadog\\\":{}}\"}");
+    byte[] input = bytes("{\"Message\":\"{\\\"n\\\":\\\"\\u"
+        + hex
+        + "\\\",\\\"_datadog\\\":{}}\"}");
 
     assertArrayEquals(input, StripInjectedContext.stripInternal(input));
   }
@@ -718,9 +695,10 @@ class StripInjectedContextTest extends DDJavaSpecification {
     }
     byte[] input = bytes("{\"Records\":[{\"body\":\"" + body + "\"}]}");
 
-    assertTimeoutPreemptively(
-        Duration.ofSeconds(1),
-        () -> assertArrayEquals(input, StripInjectedContext.stripInternal(input)));
+    assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertArrayEquals(
+        input,
+        StripInjectedContext.stripInternal(input)
+    ));
   }
 
   /**
@@ -730,57 +708,81 @@ class StripInjectedContextTest extends DDJavaSpecification {
   static Stream<Arguments> sharedCasesWithGo() {
     return Stream.of(
         Arguments.of(
-            "no datadog key", "{\"detail\":{\"foo\":\"bar\"}}", "{\"detail\":{\"foo\":\"bar\"}}"),
+            "no datadog key",
+            "{\"detail\":{\"foo\":\"bar\"}}",
+            "{\"detail\":{\"foo\":\"bar\"}}"
+        ),
         Arguments.of("empty object", "{}", "{}"),
         Arguments.of("empty input", "", ""),
         Arguments.of("invalid JSON", "not even json", "not even json"),
         Arguments.of(
             "SQS event",
             "{\"Records\":[{\"body\":\"hello\"}]}",
-            "{\"Records\":[{\"body\":\"hello\"}]}"),
+            "{\"Records\":[{\"body\":\"hello\"}]}"
+        ),
         Arguments.of(
-            "object detail alone", "{\"detail\":{\"_datadog\":{\"x\":\"y\"}}}", "{\"detail\":{}}"),
+            "object detail alone",
+            "{\"detail\":{\"_datadog\":{\"x\":\"y\"}}}",
+            "{\"detail\":{}}"
+        ),
         Arguments.of(
             "object detail at beginning",
             "{\"detail\":{\"_datadog\":{\"x\":\"y\"},\"foo\":\"bar\"}}",
-            "{\"detail\":{\"foo\":\"bar\"}}"),
+            "{\"detail\":{\"foo\":\"bar\"}}"
+        ),
         Arguments.of(
             "object detail at end",
             "{\"detail\":{\"foo\":\"bar\",\"_datadog\":{\"x\":\"y\"}}}",
-            "{\"detail\":{\"foo\":\"bar\"}}"),
+            "{\"detail\":{\"foo\":\"bar\"}}"
+        ),
         Arguments.of(
             "object detail in middle",
             "{\"detail\":{\"foo\":\"bar\",\"_datadog\":{\"x\":\"y\"},\"baz\":\"qux\"}}",
-            "{\"detail\":{\"foo\":\"bar\",\"baz\":\"qux\"}}"),
+            "{\"detail\":{\"foo\":\"bar\",\"baz\":\"qux\"}}"
+        ),
         Arguments.of("adjacent carriers", "{\"_datadog\":{},\"_datadog\":{}}", "{}"),
         Arguments.of(
             "value with comma and brace",
             "{\"foo\":\"a,}b\",\"_datadog\":{\"x\":1}}",
-            "{\"foo\":\"a,}b\"}"),
+            "{\"foo\":\"a,}b\"}"
+        ),
         Arguments.of("_datadog value null", "{\"_datadog\":null}", "{\"_datadog\":null}"),
         Arguments.of("_datadog value bool", "{\"_datadog\":true}", "{\"_datadog\":true}"),
         Arguments.of("_datadog value number", "{\"_datadog\":42}", "{\"_datadog\":42}"),
         Arguments.of("_datadog value string", "{\"_datadog\":\"str\"}", "{\"_datadog\":\"str\"}"),
         Arguments.of("_datadog value array", "{\"_datadog\":[1,2,3]}", "{\"_datadog\":[1,2,3]}"),
         Arguments.of(
-            "similar key prefix", "{\"x_datadog\":{\"a\":\"b\"}}", "{\"x_datadog\":{\"a\":\"b\"}}"),
+            "similar key prefix",
+            "{\"x_datadog\":{\"a\":\"b\"}}",
+            "{\"x_datadog\":{\"a\":\"b\"}}"
+        ),
         Arguments.of(
-            "similar key suffix", "{\"_datadogx\":{\"a\":\"b\"}}", "{\"_datadogx\":{\"a\":\"b\"}}"),
+            "similar key suffix",
+            "{\"_datadogx\":{\"a\":\"b\"}}",
+            "{\"_datadogx\":{\"a\":\"b\"}}"
+        ),
         Arguments.of("whitespace before colon", "{\"_datadog\" :{\"x\":\"y\"}}", "{}"),
         Arguments.of(
             "even backslashes in value",
             "{\"foo\":\"bar\\\\\\\\\",\"_datadog\":{\"x\":\"y\"}}",
-            "{\"foo\":\"bar\\\\\\\\\"}"),
+            "{\"foo\":\"bar\\\\\\\\\"}"
+        ),
         Arguments.of(
-            "odd backslashes in carrier value", "{\"_datadog\":{\"x\":\"val\\\\\\\"\"}}", "{}"),
+            "odd backslashes in carrier value",
+            "{\"_datadog\":{\"x\":\"val\\\\\\\"\"}}",
+            "{}"
+        ),
         Arguments.of(
             "string detail",
             "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v\\\"}}\"}",
-            "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\"}\"}"),
+            "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\"}\"}"
+        ),
         Arguments.of(
             "string detail with brace in carrier",
             "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v}z\\\"}}\"}",
-            "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\"}\"}"));
+            "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\"}\"}"
+        )
+    );
   }
 
   @ParameterizedTest(name = "{0}")

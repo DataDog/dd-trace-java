@@ -14,9 +14,8 @@ import org.slf4j.LoggerFactory;
 
 final class OtlpPayloadDispatcher implements PayloadDispatcher {
   private static final Logger log = LoggerFactory.getLogger(OtlpPayloadDispatcher.class);
-
-  private static final int FLUSH_THRESHOLD_BYTES = 5 << 20; // 5 MiB
-
+  // 5 MiB
+  private static final int FLUSH_THRESHOLD_BYTES = 5 << 20;
   private final OtlpTraceCollector collector;
   private final OtlpSender sender;
   private final ExportRecorder exportRecorder;
@@ -25,7 +24,10 @@ final class OtlpPayloadDispatcher implements PayloadDispatcher {
    * @param exportRecorder reports each send of {@code sender} as a span export
    */
   OtlpPayloadDispatcher(
-      OtlpSender sender, OtlpTraceCollector collector, ExportRecorder exportRecorder) {
+      OtlpSender sender,
+      OtlpTraceCollector collector,
+      ExportRecorder exportRecorder
+  ) {
     this.sender = sender;
     this.collector = collector;
     this.exportRecorder = exportRecorder;
@@ -52,12 +54,15 @@ final class OtlpPayloadDispatcher implements PayloadDispatcher {
         export.finish(response);
         OtlpTelemetry.getInstance().onTracesExportComplete(response.success());
       }
-    } catch (RuntimeException e) { // don't catch severe Errors
+    } catch (RuntimeException e) {
+      // don't catch severe Errors
       if (export != null) {
-        export.failure(e); // ignored when the export already finished
+        // ignored when the export already finished
+        export.failure(e);
       }
       log.debug("Failed to send OTLP payload", e);
-    } catch (Error e) { // finish the export, but don't swallow severe Errors
+    } catch (Error e) {
+      // finish the export, but don't swallow severe Errors
       if (export != null) {
         export.failure(e);
       }

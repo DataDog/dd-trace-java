@@ -2,7 +2,6 @@ package datadog.trace.util;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import java.util.Arrays;
 import java.util.Base64;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -40,13 +39,10 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(2)
 public class Base64DecodingBenchmark {
   private static final Base64.Decoder DECODER = Base64.getDecoder();
-
   @Param({"valid", "validLarge", "badLength", "badChar"})
   String input;
-
   @Param({"0", "64"})
   int depth;
-
   byte[] src;
 
   @Setup

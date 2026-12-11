@@ -5,7 +5,6 @@ import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TagStore;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -15,7 +14,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** A known tag's id and name address the same tag, in every {@link TagStore}. */
+/**
+ * A known tag's id and name address the same tag, in every {@link TagStore}.
+ */
 class TagStoreTest extends DDCoreJavaSpecification {
   private CoreTracer tracer;
 

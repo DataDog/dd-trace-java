@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDSpanTypes;
@@ -36,23 +35,20 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class TestImplTest extends AbstractSpanWriterTest {
-
-  private static final List<LibraryCapability> LIBRARY_CAPABILITIES =
-      Arrays.asList(
-          LibraryCapability.TIA,
-          LibraryCapability.EFD,
-          LibraryCapability.QUARANTINE,
-          LibraryCapability.DISABLED,
-          LibraryCapability.ATTEMPT_TO_FIX);
+  private static final List<LibraryCapability> LIBRARY_CAPABILITIES = Arrays.asList(
+      LibraryCapability.TIA,
+      LibraryCapability.EFD,
+      LibraryCapability.QUARANTINE,
+      LibraryCapability.DISABLED,
+      LibraryCapability.ATTEMPT_TO_FIX
+  );
 
   @Test
   void testSpanIsGeneratedAndTagsPopulated() throws Exception {
     // setup
     TestImpl test = givenATest();
-
     // when
     test.end(null);
-
     // then
     List<List<DDSpan>> traces = assertTraces(1);
     List<DDSpan> trace = traces.get(0);
@@ -69,13 +65,10 @@ class TestImplTest extends AbstractSpanWriterTest {
   void testOutstandingOperationSpansAreClosed() throws Exception {
     // setup
     TestImpl test = givenATest();
-
     // given operation that is started, but not closed
     AgentTracer.activateSpan(AgentTracer.get().startSpan("instrumentation", "span"));
-
     // when
     test.end(null);
-
     // then
     List<List<DDSpan>> traces = assertTraces(1);
     List<DDSpan> trace = traces.get(0);
@@ -100,11 +93,9 @@ class TestImplTest extends AbstractSpanWriterTest {
     when(coverageStoreFactory.create(any(TestIdentifier.class))).thenReturn(coverageStore);
 
     TestImpl test = givenATest(coverageStoreFactory);
-
     // when
     test.setSkipReason("skipped");
     test.end(null);
-
     // then
     verify(coverageStore, never()).report(any(), any(), anyLong());
   }
@@ -158,6 +149,7 @@ class TestImplTest extends AbstractSpanWriterTest {
         executionResults,
         ConfigurationErrors.NONE,
         LIBRARY_CAPABILITIES,
-        SpanTagsPropagator.NOOP_PROPAGATOR);
+        SpanTagsPropagator.NOOP_PROPAGATOR
+    );
   }
 }

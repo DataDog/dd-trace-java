@@ -13,7 +13,8 @@ public class RouteSetPathAdvice {
   public static void onExit(
       @Advice.This final Route route,
       @Advice.Argument(0) final String path,
-      @Advice.Thrown final Throwable thrown) {
+      @Advice.Thrown final Throwable thrown
+  ) {
     if (thrown == null) {
       InstrumentationContext.get(Route.class, String.class).put(route, path);
     }

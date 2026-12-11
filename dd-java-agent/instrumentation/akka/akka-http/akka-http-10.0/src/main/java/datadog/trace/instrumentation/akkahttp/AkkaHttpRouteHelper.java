@@ -5,15 +5,19 @@ import akka.http.scaladsl.server.PathMatcher;
 import akka.http.scaladsl.server.PathMatchers;
 import datadog.trace.bootstrap.ContextStore;
 
-/** Records successful leaf matches without allocating frames for matcher invocations. */
+/**
+ * Records successful leaf matches without allocating frames for matcher invocations.
+ */
 public final class AkkaHttpRouteHelper {
-  private AkkaHttpRouteHelper() {}
+  private AkkaHttpRouteHelper() {
+  }
 
   public static void matched(
       PathMatcher<?> matcher,
       Uri.Path before,
       PathMatcher.Matching<?> result,
-      ContextStore<PathMatcher, String> prefixes) {
+      ContextStore<PathMatcher, String> prefixes
+  ) {
     AkkaHttpRouteState state = AkkaHttpRouteState.current();
     if (state == null || state.remaining == null) {
       return;

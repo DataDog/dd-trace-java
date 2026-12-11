@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.openai_java;
 
 import static datadog.trace.instrumentation.openai_java.OpenAiDecorator.DECORATE;
-
 import com.openai.core.http.Headers;
 import com.openai.core.http.HttpResponseFor;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -17,7 +16,10 @@ public final class HttpResponseWrapper<T> implements HttpResponseFor<T> {
   private static final Logger log = LoggerFactory.getLogger(HttpResponseWrapper.class);
 
   public static <T> HttpResponseFor<T> wrap(
-      HttpResponseFor<T> response, AgentSpan span, BiConsumer<AgentSpan, T> decorate) {
+      HttpResponseFor<T> response,
+      AgentSpan span,
+      BiConsumer<AgentSpan, T> decorate
+  ) {
     DECORATE.withHttpResponse(span, response.headers());
     return new HttpResponseWrapper<>(response, span, decorate);
   }
@@ -25,10 +27,11 @@ public final class HttpResponseWrapper<T> implements HttpResponseFor<T> {
   public static <T> CompletableFuture<HttpResponseFor<T>> wrapFuture(
       CompletableFuture<HttpResponseFor<T>> future,
       AgentSpan span,
-      BiConsumer<AgentSpan, T> decorate) {
+      BiConsumer<AgentSpan, T> decorate
+  ) {
     return future
-        .thenApply(response -> wrap(response, span, decorate))
-        .whenComplete(new ErrorFinishingCallback<>(span));
+      .thenApply(response -> wrap(response, span, decorate))
+      .whenComplete(new ErrorFinishingCallback<>(span));
   }
 
   private final HttpResponseFor<T> delegate;
@@ -37,7 +40,10 @@ public final class HttpResponseWrapper<T> implements HttpResponseFor<T> {
   private final AtomicBoolean finished = new AtomicBoolean(false);
 
   private HttpResponseWrapper(
-      HttpResponseFor<T> delegate, AgentSpan span, BiConsumer<AgentSpan, T> decorate) {
+      HttpResponseFor<T> delegate,
+      AgentSpan span,
+      BiConsumer<AgentSpan, T> decorate
+  ) {
     this.delegate = delegate;
     this.span = span;
     this.decorate = decorate;

@@ -20,22 +20,23 @@ import java.util.concurrent.ConcurrentHashMap;
  * never consumed.
  */
 public final class TaskScopeStateRegistry {
-
-  /** {@code StructuredTaskScope} implementation class name. */
+  /**
+   * {@code StructuredTaskScope} implementation class name.
+   */
   public static final String STRUCTURED_TASK_SCOPE_CLASS_NAME =
       "java.util.concurrent.StructuredTaskScopeImpl";
-
-  /** {@link TaskScopeStateRegistry} class name. */
+  /**
+   * {@link TaskScopeStateRegistry} class name.
+   */
   public static final String TASK_SCOPE_STATE_REGISTRY_CLASS_NAME =
       "datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeStateRegistry";
-
   public static final ContextStore.Factory<TaskScopeStateRegistry> FACTORY =
       TaskScopeStateRegistry::new;
-
   // States are added by the scope owner thread and removed by the subtask threads.
   private final Set<State> states = ConcurrentHashMap.newKeySet();
 
-  private TaskScopeStateRegistry() {}
+  private TaskScopeStateRegistry() {
+  }
 
   /**
    * Registers a forked subtask state to release its continuation at scope close.

@@ -2,7 +2,6 @@ package datadog.trace.bootstrap.instrumentation.buffer;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -50,11 +49,12 @@ public class InjectingPipeOutputStreamBenchmark {
 
   @Benchmark
   public void withPipe() throws Exception {
-    try (final PrintWriter out =
-        new PrintWriter(
-            new OutputStreamWriter(
-                new InjectingPipeOutputStream(new ByteArrayOutputStream(), marker, content),
-                StandardCharsets.UTF_8))) {
+    try (final PrintWriter out = new PrintWriter(
+        new OutputStreamWriter(
+            new InjectingPipeOutputStream(new ByteArrayOutputStream(), marker, content),
+            StandardCharsets.UTF_8
+        )
+    )) {
       htmlContent.forEach(out::println);
     }
   }
@@ -62,8 +62,7 @@ public class InjectingPipeOutputStreamBenchmark {
   @Benchmark
   public void withoutPipe() throws Exception {
     try (final PrintWriter out =
-        new PrintWriter(
-            new OutputStreamWriter(new ByteArrayOutputStream(), StandardCharsets.UTF_8))) {
+        new PrintWriter(new OutputStreamWriter(new ByteArrayOutputStream(), StandardCharsets.UTF_8))) {
       htmlContent.forEach(out::println);
     }
   }

@@ -1,7 +1,6 @@
 package datadog.trace.core.monitor;
 
 import static datadog.trace.api.config.OtlpConfig.Protocol.GRPC;
-
 import datadog.trace.api.config.OtlpConfig.Protocol;
 import javax.annotation.Nullable;
 import okhttp3.HttpUrl;
@@ -12,13 +11,14 @@ import okhttp3.HttpUrl;
  * OtelComponentId} sequence number, so a new id is a new series.
  */
 public final class OtelExporterId {
-  /** The telemetry signal an exporter sends. */
+  /**
+   * The telemetry signal an exporter sends.
+   */
   public enum Signal {
     // named for the exported item, as in otel.sdk.exporter.span.*, not the OTLP signal (traces)
     SPAN("span"),
     LOG("log"),
     METRIC_DATA_POINT("metric");
-
     final String componentSignal;
 
     Signal(String componentSignal) {
@@ -28,7 +28,8 @@ public final class OtelExporterId {
 
   private final Signal signal;
   private final OtelComponentId component;
-  @Nullable private final String serverAddress;
+  @Nullable
+  private final String serverAddress;
   private final int serverPort;
   private final boolean grpc;
 
@@ -38,7 +39,11 @@ public final class OtelExporterId {
    * @param grpc whether the exporter speaks gRPC rather than HTTP
    */
   public OtelExporterId(
-      Signal signal, OtelComponentId component, @Nullable HttpUrl destination, boolean grpc) {
+      Signal signal,
+      OtelComponentId component,
+      @Nullable HttpUrl destination,
+      boolean grpc
+  ) {
     this.signal = signal;
     this.component = component;
     this.serverAddress = destination == null ? null : destination.host();
@@ -50,13 +55,13 @@ public final class OtelExporterId {
    * Returns a new identity for an OTLP exporter sending {@code signal} over {@code protocol} to
    * {@code destination}, with the next {@link OtelComponentId} of its type.
    */
-  public static OtelExporterId otlp(
-      Signal signal, Protocol protocol, @Nullable HttpUrl destination) {
+  public static OtelExporterId otlp(Signal signal, Protocol protocol, @Nullable HttpUrl destination) {
     return new OtelExporterId(
         signal,
         OtelComponentId.next(otlpExporterType(protocol, signal)),
         destination,
-        protocol == GRPC);
+        protocol == GRPC
+    );
   }
 
   /**
@@ -87,13 +92,17 @@ public final class OtelExporterId {
     return component;
   }
 
-  /** The destination host, or null when unknown. */
+  /**
+   * The destination host, or null when unknown.
+   */
   @Nullable
   public String serverAddress() {
     return serverAddress;
   }
 
-  /** The destination port, or 0 when unknown. */
+  /**
+   * The destination port, or 0 when unknown.
+   */
   public int serverPort() {
     return serverPort;
   }

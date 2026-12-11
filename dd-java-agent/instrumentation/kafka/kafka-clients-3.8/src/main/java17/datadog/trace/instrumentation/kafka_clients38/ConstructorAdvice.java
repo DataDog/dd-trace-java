@@ -18,9 +18,9 @@ public class ConstructorAdvice {
   public static void captureGroup(
       @Advice.This ConsumerDelegate consumer,
       @Advice.Argument(0) ConsumerConfig consumerConfig,
-      @Advice.FieldValue("offsetCommitCallbackInvoker")
-          OffsetCommitCallbackInvoker offsetCommitCallbackInvoker,
-      @Advice.FieldValue("metadata") Metadata metadata) {
+      @Advice.FieldValue("offsetCommitCallbackInvoker") OffsetCommitCallbackInvoker offsetCommitCallbackInvoker,
+      @Advice.FieldValue("metadata") Metadata metadata
+  ) {
     String consumerGroup = consumerConfig.getString(ConsumerConfig.GROUP_ID_CONFIG);
     String normalizedConsumerGroup =
         consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
@@ -51,18 +51,19 @@ public class ConstructorAdvice {
     if (kafkaConsumerInfo.getConsumerGroup().isPresent()
         || kafkaConsumerInfo.getmetadata().isPresent()
         || kafkaConsumerInfo.getBootstrapServers().isPresent()) {
-      InstrumentationContext.get(ConsumerDelegate.class, KafkaConsumerInfo.class)
-          .put(consumer, kafkaConsumerInfo);
+      InstrumentationContext
+        .get(ConsumerDelegate.class, KafkaConsumerInfo.class)
+        .put(consumer, kafkaConsumerInfo);
     }
     if (offsetCommitCallbackInvoker != null) {
-      InstrumentationContext.get(OffsetCommitCallbackInvoker.class, KafkaConsumerInfo.class)
-          .put(offsetCommitCallbackInvoker, kafkaConsumerInfo);
+      InstrumentationContext
+        .get(OffsetCommitCallbackInvoker.class, KafkaConsumerInfo.class)
+        .put(offsetCommitCallbackInvoker, kafkaConsumerInfo);
     }
-
     // Captured even with DSM off; only reported while DSM is enabled
-    MetadataState state =
-        InstrumentationContext.get(Metadata.class, MetadataState.class)
-            .getOrCreate(metadata, MetadataState::new);
+    MetadataState state = InstrumentationContext
+      .get(Metadata.class, MetadataState.class)
+      .getOrCreate(metadata, MetadataState::new);
     KafkaConfigHelper.storePendingConsumerConfig(state, normalizedConsumerGroup, consumerConfig);
   }
 

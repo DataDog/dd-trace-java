@@ -3,10 +3,11 @@ package datadog.trace.civisibility.domain;
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 
-/** Keeps nested test and suite contexts restorable when they end out of order. */
+/**
+ * Keeps nested test and suite contexts restorable when they end out of order.
+ */
 final class ContextActivation {
   private static final ThreadLocal<ContextActivation> CURRENT = new ThreadLocal<>();
-
   private ContextActivation parent;
   private ContextHandle previousContext;
   private boolean ended;

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -16,7 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class CompletionTest {
-
   private static long deadlineIn(long millis) {
     return System.nanoTime() + MILLISECONDS.toNanos(millis);
   }
@@ -136,14 +134,11 @@ class CompletionTest {
     final AtomicBoolean result = new AtomicBoolean(true);
     final AtomicBoolean interrupted = new AtomicBoolean();
     final CountDownLatch finished = new CountDownLatch(1);
-    final Thread waiter =
-        new Thread(
-            () -> {
-              result.set(completion.await(deadlineIn(60_000), null));
-              interrupted.set(Thread.currentThread().isInterrupted());
-              finished.countDown();
-            },
-            "waiter");
+    final Thread waiter = new Thread(() -> {
+      result.set(completion.await(deadlineIn(60_000), null));
+      interrupted.set(Thread.currentThread().isInterrupted());
+      finished.countDown();
+    }, "waiter");
     waiter.start();
 
     waiter.interrupt();

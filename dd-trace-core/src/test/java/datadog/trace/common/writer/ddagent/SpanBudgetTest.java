@@ -3,12 +3,10 @@ package datadog.trace.common.writer.ddagent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class SpanBudgetTest {
-
   @TableTest({
     "scenario           | spans | cutoff",
     "single span        | 1     | 505   ",
@@ -90,7 +88,6 @@ class SpanBudgetTest {
 
   // Admission by headroom, not fit. A kept trace of LARGE_CHUNK_SPANS or more spans has the full
   // limit as its cutoff, so these exercise the limit itself.
-
   @Test
   void admitsWhileBelowTheLimitAndCountsEverySpan() {
     SpanBudget budget = SpanBudget.of(1000);
@@ -104,7 +101,6 @@ class SpanBudgetTest {
   void admitsATraceLargerThanTheRemainingHeadroom() {
     SpanBudget budget = SpanBudget.of(1000);
     assertTrue(budget.tryAdmitKept(990));
-
     // 10 spans left, 500 asked: headroom, not fit, decides
     assertTrue(budget.tryAdmitKept(500));
     assertEquals(1490, budget.used());

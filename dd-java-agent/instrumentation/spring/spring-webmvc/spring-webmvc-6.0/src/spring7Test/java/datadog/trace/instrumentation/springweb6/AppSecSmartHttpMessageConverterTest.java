@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.ContextScope;
@@ -36,10 +35,8 @@ import org.junit.jupiter.api.Test;
  * nor exposes bootstrap types in its members.
  */
 class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
-
   private static final String JSON = "{\"value\":\"example\"}";
   private static final Map<String, Object> EXPECTED = singletonMap("value", "example");
-
   private final GatewayFixture gateway = new GatewayFixture();
 
   @BeforeEach
@@ -52,7 +49,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     gateway.close();
   }
 
-  /** Sanity check: the legacy {@code read(Class, HttpInputMessage)} path is already advised. */
+  /**
+   * Sanity check: the legacy {@code read(Class, HttpInputMessage)} path is already advised.
+   */
   @Test
   void classBasedReadPublishesRequestBody() throws Exception {
     assertEquals(EXPECTED, Spring7ConverterCalls.classRead(JSON));
@@ -67,7 +66,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     assertEquals(EXPECTED, gateway.requestBodies.get(0));
   }
 
-  /** Raw strings are not parsed bodies: the Smart read must keep skipping them. */
+  /**
+   * Raw strings are not parsed bodies: the Smart read must keep skipping them.
+   */
   @Test
   void smartReadOfStringDoesNotPublish() throws Exception {
     assertEquals("example", Spring7ConverterCalls.smartReadString("\"example\""));
@@ -106,7 +107,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     assertEquals(EXPECTED, gateway.responseBodies.get(0));
   }
 
-  /** Active AppSec span plus recording callbacks for the request and response body events. */
+  /**
+   * Active AppSec span plus recording callbacks for the request and response body events.
+   */
   private static class GatewayFixture {
     final List<Object> requestBodies = new ArrayList<>();
     final List<Object> responseBodies = new ArrayList<>();
@@ -124,7 +127,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
       ss.registerCallback(EVENTS.responseBody(), this::onResponseBody);
     }
 
-    /** Makes callbacks request a block, and the request context commit it successfully. */
+    /**
+     * Makes callbacks request a block, and the request context commit it successfully.
+     */
     void blockWithSuccessfulCommit() {
       span.getRequestContext().setBlockResponseFunction(new SuccessfulBlockResponseFunction());
       callbackFlow = new BlockingFlow();
@@ -154,7 +159,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Flow requesting a 403 block. */
+  /**
+   * Flow requesting a 403 block.
+   */
   private static class BlockingFlow extends Flow.ResultFlow<Void> {
     BlockingFlow() {
       super(null);
@@ -166,7 +173,9 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Block response function that always reports a committed blocking response. */
+  /**
+   * Block response function that always reports a committed blocking response.
+   */
   private static class SuccessfulBlockResponseFunction implements BlockResponseFunction {
     @Override
     public boolean tryCommitBlockingResponse(
@@ -174,7 +183,8 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
         int statusCode,
         BlockingContentType templateType,
         Map<String, String> extraHeaders,
-        String securityResponseId) {
+        String securityResponseId
+    ) {
       return true;
     }
   }

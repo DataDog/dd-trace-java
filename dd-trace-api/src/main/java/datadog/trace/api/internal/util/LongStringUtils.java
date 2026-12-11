@@ -1,7 +1,6 @@
 package datadog.trace.api.internal.util;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
-
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -10,13 +9,14 @@ import java.util.Locale;
  * methods.
  */
 public class LongStringUtils {
-  private static final long MAX_FIRST_PART = 0x1999999999999999L; // Max unsigned 64 bits / 10
-
+  // Max unsigned 64 bits / 10
+  private static final long MAX_FIRST_PART = 0x1999999999999999L;
   // The most digits that always fit a signed long (whose max has 19), so a positive number this
   // long can take the signed parser.
   private static final int ALWAYS_SIGNED_DIGITS = 18;
 
-  private LongStringUtils() {}
+  private LongStringUtils() {
+  }
 
   /**
    * Parse the hex representation of the unsigned 64 bit long from the {@code String}.
@@ -86,7 +86,11 @@ public class LongStringUtils {
    * @return the parsed value, or {@code 0} if {@code s} is not a valid unsigned 64-bit hex value
    */
   public static long parseUnsignedLongHexOrZero(
-      CharSequence s, int start, int len, boolean lowerCaseOnly) {
+      CharSequence s,
+      int start,
+      int len,
+      boolean lowerCaseOnly
+  ) {
     if (s == null || len <= 0 || start < 0 || start + len > s.length()) {
       return 0;
     }
@@ -111,7 +115,9 @@ public class LongStringUtils {
   private static int firstNonZeroCharacter(CharSequence s, int start) {
     int firstNonZero = start;
     for (; firstNonZero < s.length(); firstNonZero++) {
-      if (s.charAt(firstNonZero) != '0') break;
+      if (s.charAt(firstNonZero) != '0') {
+        break;
+      }
     }
     return firstNonZero;
   }
@@ -132,8 +138,11 @@ public class LongStringUtils {
     if (len > 0) {
       char firstChar = s.charAt(0);
       if (firstChar == '-') {
-        throw new NumberFormatException(
-            String.format(Locale.ROOT, "Illegal leading minus sign on unsigned string %s.", s));
+        throw new NumberFormatException(String.format(
+            Locale.ROOT,
+            "Illegal leading minus sign on unsigned string %s.",
+            s
+        ));
       } else {
         if (len <= ALWAYS_SIGNED_DIGITS) {
           return Long.parseLong(s);
@@ -162,11 +171,11 @@ public class LongStringUtils {
     if (len > 0) {
       char firstChar = s.charAt(start);
       if (firstChar == '-') {
-        throw new NumberFormatException(
-            String.format(
-                Locale.ROOT,
-                "Illegal leading minus sign on unsigned string %s.",
-                s.subSequence(start, end)));
+        throw new NumberFormatException(String.format(
+            Locale.ROOT,
+            "Illegal leading minus sign on unsigned string %s.",
+            s.subSequence(start, end)
+        ));
       } else {
         if (len <= ALWAYS_SIGNED_DIGITS) {
           return parseLong(s, start, end);
@@ -178,10 +187,13 @@ public class LongStringUtils {
     }
   }
 
-  /** The 19 or more digits {@code [start, end)} of {@code s} as an unsigned long. */
+  /**
+   * The 19 or more digits {@code [start, end)} of {@code s} as an unsigned long.
+   */
   private static long parseLongUnsignedDigits(CharSequence s, int start, int end) {
     int len = end - start;
-    if (len > 20) { // Unsigned 64 bits max is 20 digits, so this always overflows
+    if (len > 20) {
+      // Unsigned 64 bits max is 20 digits, so this always overflows
       throw numberFormatOutOfLongRange(s.subSequence(start, end));
     }
     // Now do the first part and the last character
@@ -227,14 +239,16 @@ public class LongStringUtils {
     long limit = -Long.MAX_VALUE;
     int i = start;
     char firstChar = s.charAt(i);
-    if (firstChar < '0') { // possible leading "+" or "-"
+    if (firstChar < '0') {
+      // possible leading "+" or "-"
       if (firstChar == '-') {
         negative = true;
         limit = Long.MIN_VALUE;
       } else if (firstChar != '+') {
         throw forInput(s, start, end);
       }
-      if (end - start == 1) { // a lone "+" or "-"
+      if (end - start == 1) {
+        // a lone "+" or "-"
         throw forInput(s, start, end);
       }
       i++;
@@ -278,7 +292,8 @@ public class LongStringUtils {
   private static void checkRange(CharSequence s, int start, int end) {
     if (start < 0 || start > end || end > s.length()) {
       throw new NumberFormatException(
-          "Range [" + start + ", " + end + ") out of bounds for length " + s.length());
+          "Range [" + start + ", " + end + ") out of bounds for length " + s.length()
+      );
     }
   }
 
@@ -293,13 +308,15 @@ public class LongStringUtils {
    * @return NumberFormatException
    */
   public static NumberFormatException numberFormatOutOfLongRange(CharSequence s) {
-    return new NumberFormatException(
-        String.format(Locale.ROOT, "String value %s exceeds range of unsigned long.", s));
+    return new NumberFormatException(String.format(
+        Locale.ROOT,
+        "String value %s exceeds range of unsigned long.",
+        s
+    ));
   }
 
-  private static final byte[] HEX_DIGITS = {
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
-  };
+  private static final byte[] HEX_DIGITS =
+      {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
 
   public static String toHexStringPadded(long id, int size) {
     byte[] bytes = allocatePaddedHexStringBytes(size);

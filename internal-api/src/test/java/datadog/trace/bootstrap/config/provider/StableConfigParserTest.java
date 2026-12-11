@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.bootstrap.config.provider.StableConfigSource.StableConfig;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
@@ -32,9 +31,8 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class StableConfigParserTest {
-
-  @TempDir Path tempDir;
-
+  @TempDir
+  Path tempDir;
   private StrictnessPolicy strictness;
 
   @BeforeEach
@@ -55,37 +53,37 @@ class StableConfigParserTest {
     // applied: We use the first matching rule and discard the rest
     String yaml =
         "\n"
-            + "config_id: 12345\n"
-            + "apm_configuration_default:\n"
-            + "    KEY_ONE: \"default\"\n"
-            + "    KEY_TWO: true\n"
-            + "apm_configuration_rules:\n"
-            + "  - selectors:\n"
-            + "    - origin: language\n"
-            + "      matches: [\"golang\"]\n"
-            + "      operator: equals\n"
-            + "    configuration:\n"
-            + "      KEY_ONE: \"ignored\"\n"
-            + "  - selectors:\n"
-            + "    - origin: language\n"
-            + "      matches: [\"Java\"]\n"
-            + "      operator: equals\n"
-            + "    configuration:\n"
-            + "      KEY_ONE: \"rules\"\n"
-            + "      KEY_THREE: 1\n"
-            + "  - selectors:\n"
-            + "    - origin: environment_variables\n"
-            + "      key: \"DD_SERVICE\"\n"
-            + "      operator: equals\n"
-            + "      matches: [\"mysvc\"]\n"
-            + "    configuration:\n"
-            + "      KEY_FOUR: \"ignored\"\n"
-            + "  - selectors:\n"
-            + "    - origin: process_arguments\n"
-            + "      key: \"-Darg1\"\n"
-            + "      operator: exists\n"
-            + "    configuration:\n"
-            + "      KEY_FIVE: \"ignored\"\n";
+        + "config_id: 12345\n"
+        + "apm_configuration_default:\n"
+        + "    KEY_ONE: \"default\"\n"
+        + "    KEY_TWO: true\n"
+        + "apm_configuration_rules:\n"
+        + "  - selectors:\n"
+        + "    - origin: language\n"
+        + "      matches: [\"golang\"]\n"
+        + "      operator: equals\n"
+        + "    configuration:\n"
+        + "      KEY_ONE: \"ignored\"\n"
+        + "  - selectors:\n"
+        + "    - origin: language\n"
+        + "      matches: [\"Java\"]\n"
+        + "      operator: equals\n"
+        + "    configuration:\n"
+        + "      KEY_ONE: \"rules\"\n"
+        + "      KEY_THREE: 1\n"
+        + "  - selectors:\n"
+        + "    - origin: environment_variables\n"
+        + "      key: \"DD_SERVICE\"\n"
+        + "      operator: equals\n"
+        + "      matches: [\"mysvc\"]\n"
+        + "    configuration:\n"
+        + "      KEY_FOUR: \"ignored\"\n"
+        + "  - selectors:\n"
+        + "    - origin: process_arguments\n"
+        + "      key: \"-Darg1\"\n"
+        + "      operator: exists\n"
+        + "    configuration:\n"
+        + "      KEY_FIVE: \"ignored\"\n";
 
     StableConfig config = StableConfigParser.parse(writeYaml(yaml));
 
@@ -101,13 +99,13 @@ class StableConfigParserTest {
   void testParseAndTemplate() throws IOException {
     String yaml =
         "\n"
-            + "    apm_configuration_rules:\n"
-            + "      - selectors:\n"
-            + "        - origin: process_arguments\n"
-            + "          key: \"-Dtest_parse_and_template\"\n"
-            + "          operator: exists\n"
-            + "        configuration:\n"
-            + "          DD_SERVICE: {{process_arguments['-Dtest_parse_and_template']}}\n";
+        + "    apm_configuration_rules:\n"
+        + "      - selectors:\n"
+        + "        - origin: process_arguments\n"
+        + "          key: \"-Dtest_parse_and_template\"\n"
+        + "          operator: exists\n"
+        + "        configuration:\n"
+        + "          DD_SERVICE: {{process_arguments['-Dtest_parse_and_template']}}\n";
 
     StableConfig config = StableConfigParser.parse(writeYaml(yaml));
 
@@ -115,35 +113,64 @@ class StableConfigParserTest {
   }
 
   @TableTest({
-    "scenario                     | origin                | matches           | operator             | key                  | expectMatch",
-    "language equals              | language              | [java]            | equals               | ''                   | true       ",
-    "language case insensitivity  | LANGUAGE              | [JaVa]            | EQUALS               | ''                   | true       ",
-    "language equals one of many  | language              | [java, golang]    | equals               | ''                   | true       ",
-    "language starts_with         | language              | [java]            | starts_with          | ''                   | true       ",
-    "language not equals          | language              | [golang]          | equals               | ''                   | false      ",
-    "language exists              | language              | [java]            | exists               | ''                   | false      ",
-    "language unexpected operator | language              | [java]            | something unexpected | ''                   | false      ",
-    "env exists empty matches     | environment_variables | []                | exists               | DD_TAGS              | true       ",
-    "env exists null matches      | environment_variables |                   | exists               | DD_TAGS              | true       ",
-    "env contains                 | environment_variables | ['team:apm']      | contains             | DD_TAGS              | true       ",
-    "env case insensitivity       | ENVIRONMENT_VARIABLES | ['TeAm:ApM']      | CoNtAiNs             | Dd_TaGs              | true       ",
-    "env not equals               | environment_variables | ['team:apm']      | equals               | DD_TAGS              | false      ",
-    "env starts_with              | environment_variables | ['team:apm']      | starts_with          | DD_TAGS              | true       ",
-    "env equals boolean           | environment_variables | [true]            | equals               | DD_PROFILING_ENABLED | true       ",
-    "env not equals boolean       | environment_variables | [abcdefg]         | equals               | DD_PROFILING_ENABLED | false      ",
-    "env equals boolean again     | environment_variables | [true]            | equals               | DD_PROFILING_ENABLED | true       ",
-    "env equals one of many       | environment_variables | [mysvc, othersvc] | equals               | DD_SERVICE           | true       ",
-    "env starts_with service      | environment_variables | [my]              | starts_with          | DD_SERVICE           | true       ",
-    "env ends_with service        | environment_variables | [svc]             | ends_with            | DD_SERVICE           | true       ",
-    "env contains service         | environment_variables | [svc]             | contains             | DD_SERVICE           | true       ",
-    "env not contains service     | environment_variables | [other]           | contains             | DD_SERVICE           | false      ",
-    "env equals null key          | environment_variables | []                | equals               |                      | false      ",
-    "env equals null matches      | environment_variables |                   | equals               | DD_SERVICE           | false      ",
-    "language null operator       | language              | [java]            |                      | ''                   | false      ",
-    "process argument exists      | process_arguments     |                   | exists               | -Dtest_selectorMatch | true       ",
-    "process argument not exists  | process_arguments     |                   | exists               | -Darg2               | false      ",
-    "process argument equals      | process_arguments     | [value1]          | equals               | -Dtest_selectorMatch | true       ",
-    "process argument not equals  | process_arguments     | [value2]          | equals               | -Dtest_selectorMatch | false      "
+      "scenario                     | origin                | matches           | "
+      + "operator             | key                  | expectMatch",
+      "language equals              | language              | [java]            | equals "
+      + "              | ''                   | true       ",
+      "language case insensitivity  | LANGUAGE              | [JaVa]            | EQUALS "
+      + "              | ''                   | true       ",
+      "language equals one of many  | language              | [java, golang]    | equals "
+      + "              | ''                   | true       ",
+      "language starts_with         | language              | [java]            | starts_"
+      + "with          | ''                   | true       ",
+      "language not equals          | language              | [golang]          | equals "
+      + "              | ''                   | false      ",
+      "language exists              | language              | [java]            | exists "
+      + "              | ''                   | false      ",
+      "language unexpected operator | language              | [java]            | "
+      + "something unexpected | ''                   | false      ",
+      "env exists empty matches     | environment_variables | []                | exists "
+      + "              | DD_TAGS              | true       ",
+      "env exists null matches      | environment_variables |                   | exists "
+      + "              | DD_TAGS              | true       ",
+      "env contains                 | environment_variables | ['team:apm']      | "
+      + "contains             | DD_TAGS              | true       ",
+      "env case insensitivity       | ENVIRONMENT_VARIABLES | ['TeAm:ApM']      | "
+      + "CoNtAiNs             | Dd_TaGs              | true       ",
+      "env not equals               | environment_variables | ['team:apm']      | equals "
+      + "              | DD_TAGS              | false      ",
+      "env starts_with              | environment_variables | ['team:apm']      | starts_"
+      + "with          | DD_TAGS              | true       ",
+      "env equals boolean           | environment_variables | [true]            | equals "
+      + "              | DD_PROFILING_ENABLED | true       ",
+      "env not equals boolean       | environment_variables | [abcdefg]         | equals "
+      + "              | DD_PROFILING_ENABLED | false      ",
+      "env equals boolean again     | environment_variables | [true]            | equals "
+      + "              | DD_PROFILING_ENABLED | true       ",
+      "env equals one of many       | environment_variables | [mysvc, othersvc] | equals "
+      + "              | DD_SERVICE           | true       ",
+      "env starts_with service      | environment_variables | [my]              | starts_"
+      + "with          | DD_SERVICE           | true       ",
+      "env ends_with service        | environment_variables | [svc]             | ends_"
+      + "with            | DD_SERVICE           | true       ",
+      "env contains service         | environment_variables | [svc]             | "
+      + "contains             | DD_SERVICE           | true       ",
+      "env not contains service     | environment_variables | [other]           | "
+      + "contains             | DD_SERVICE           | false      ",
+      "env equals null key          | environment_variables | []                | equals "
+      + "              |                      | false      ",
+      "env equals null matches      | environment_variables |                   | equals "
+      + "              | DD_SERVICE           | false      ",
+      "language null operator       | language              | [java]            |        "
+      + "              | ''                   | false      ",
+      "process argument exists      | process_arguments     |                   | exists "
+      + "              | -Dtest_selectorMatch | true       ",
+      "process argument not exists  | process_arguments     |                   | exists "
+      + "              | -Darg2               | false      ",
+      "process argument equals      | process_arguments     | [value1]          | equals "
+      + "              | -Dtest_selectorMatch | true       ",
+      "process argument not equals  | process_arguments     | [value2]          | equals "
+      + "              | -Dtest_selectorMatch | false      "
   })
   @MethodSource("testSelectorMatchArguments")
   @WithConfig(key = "DD_PROFILING_ENABLED", value = "true", env = true, addPrefix = false)
@@ -151,7 +178,12 @@ class StableConfigParserTest {
   @WithConfig(key = "DD_TAGS", value = "team:apm,component:web", env = true, addPrefix = false)
   @WithConfig(key = "test_selectorMatch", value = "value1", addPrefix = false)
   void testSelectorMatch(
-      String origin, List<String> matches, String operator, String key, boolean expectMatch) {
+      String origin,
+      List<String> matches,
+      String operator,
+      String key,
+      boolean expectMatch
+  ) {
     boolean match = StableConfigParser.selectorMatch(origin, matches, operator, key);
 
     assertEquals(expectMatch, match);
@@ -160,7 +192,8 @@ class StableConfigParserTest {
   static Stream<Arguments> testSelectorMatchArguments() {
     return Stream.of(
         // env contains null match
-        arguments("environment_variables", singletonList(null), "contains", "DD_SERVICE", false));
+        arguments("environment_variables", singletonList(null), "contains", "DD_SERVICE", false)
+    );
   }
 
   @Test
@@ -172,7 +205,9 @@ class StableConfigParserTest {
         assertThrows(RuntimeException.class, () -> StableConfigParser.parse(filePath));
 
     assertTrue(
-        exception.getMessage().contains("found duplicate key config_id"), exception.getMessage());
+        exception.getMessage().contains("found duplicate key config_id"),
+        exception.getMessage()
+    );
   }
 
   @Test
@@ -192,22 +227,22 @@ class StableConfigParserTest {
     // thrown
     String yaml =
         "\n"
-            + "  something-irrelevant: \"\"\n"
-            + "  config_id: 12345\n"
-            + "  something : not : expected << and weird format\n"
-            + "      inufjka <<\n"
-            + "      [a,\n"
-            + "          b,\n"
-            + "              c,\n"
-            + "                  d]\n"
-            + "  apm_configuration_default:\n"
-            + "    KEY_ONE: value_one\n"
-            + "    KEY_TWO: \"value_two\"\n"
-            + "    KEY_THREE: 100\n"
-            + "    KEY_FOUR: true\n"
-            + "    KEY_FIVE: [a,b,c,d]\n"
-            + "  something-else-irrelevant: value-irrelevant\n"
-            + "  ";
+        + "  something-irrelevant: \"\"\n"
+        + "  config_id: 12345\n"
+        + "  something : not : expected << and weird format\n"
+        + "      inufjka <<\n"
+        + "      [a,\n"
+        + "          b,\n"
+        + "              c,\n"
+        + "                  d]\n"
+        + "  apm_configuration_default:\n"
+        + "    KEY_ONE: value_one\n"
+        + "    KEY_TWO: \"value_two\"\n"
+        + "    KEY_THREE: 100\n"
+        + "    KEY_FOUR: true\n"
+        + "    KEY_FIVE: [a,b,c,d]\n"
+        + "  something-else-irrelevant: value-irrelevant\n"
+        + "  ";
     String filePath = writeYaml(yaml);
 
     assertThrows(Exception.class, () -> StableConfigParser.parse(filePath));
@@ -218,18 +253,18 @@ class StableConfigParserTest {
     // Create a file with valid contents, but bigger than MAX_FILE_SIZE_BYTES
     String baseYaml =
         "\n"
-            + "config_id: 12345\n"
-            + "apm_configuration_default:\n"
-            + "    KEY_ONE: \"value_one\"\n"
-            + "apm_configuration_rules:\n";
+        + "config_id: 12345\n"
+        + "apm_configuration_default:\n"
+        + "    KEY_ONE: \"value_one\"\n"
+        + "apm_configuration_rules:\n";
     String builderYaml =
         "\n"
-            + "  - selectors:\n"
-            + "    - origin: language\n"
-            + "      matches: [\"Java\"]\n"
-            + "      operator: equals\n"
-            + "    configuration:\n"
-            + "      KEY_TWO: \"value_two\"\n";
+        + "  - selectors:\n"
+        + "    - origin: language\n"
+        + "      matches: [\"Java\"]\n"
+        + "      operator: equals\n"
+        + "    configuration:\n"
+        + "      KEY_TWO: \"value_two\"\n";
     StringBuilder bigYaml = new StringBuilder(baseYaml);
     while (bigYaml.length() < MAX_FILE_SIZE_BYTES) {
       bigYaml.append(builderYaml);
@@ -241,18 +276,40 @@ class StableConfigParserTest {
   }
 
   @TableTest({
-    "scenario           | templateVar                                                                                                   | envKey | envVal | expect             ",
-    "env var            | \"{{environment_variables['DD_KEY']}}\"                                                                       | DD_KEY | value  | value              ",
-    "missing env var    | \"{{environment_variables['DD_KEY']}}\"                                                                       |        |        | ''                 ",
-    "empty template     | '{{}}'                                                                                                        |        |        | ''                 ",
-    "single braces      | '{}'                                                                                                          |        |        | '{}'               ",
-    "lowercase env var  | \"{{environment_variables['dd_key']}}\"                                                                       | DD_KEY | value  | value              ",
-    "unterminated quote | \"{{environment_variables['DD_KEY}}\"                                                                         | DD_KEY | value  | ''                 ",
-    "header and footer  | \"header-{{environment_variables['DD_KEY']}}-footer\"                                                         | DD_KEY | value  | header-value-footer",
-    "multiple templates | \"{{environment_variables['HEADER']}}{{environment_variables['DD_KEY']}}{{environment_variables['FOOTER']}}\" | DD_KEY | value  | value              "
+      "scenario           | templateVar                                                  "
+      + "                                                 | envKey | envVal | expect       "
+      + "      ",
+      "env var            | \"{{environment_variables['DD_KEY']}}\"                      "
+      + "                                                 | DD_KEY | value  | value        "
+      + "      ",
+      "missing env var    | \"{{environment_variables['DD_KEY']}}\"                      "
+      + "                                                 |        |        | ''           "
+      + "      ",
+      "empty template     | '{{}}'                                                       "
+      + "                                                 |        |        | ''           "
+      + "      ",
+      "single braces      | '{}'                                                         "
+      + "                                                 |        |        | '{}'         "
+      + "      ",
+      "lowercase env var  | \"{{environment_variables['dd_key']}}\"                      "
+      + "                                                 | DD_KEY | value  | value        "
+      + "      ",
+      "unterminated quote | \"{{environment_variables['DD_KEY}}\"                        "
+      + "                                                 | DD_KEY | value  | ''           "
+      + "      ",
+      "header and footer  | \"header-{{environment_variables['DD_KEY']}}-footer\"        "
+      + "                                                 | DD_KEY | value  | header-value-"
+      + "footer",
+      "multiple templates | \"{{environment_variables['HEADER']}}{{environment_"
+      + "variables['DD_KEY']}}{{environment_variables['FOOTER']}}\" | DD_KEY | value  | "
+      + "value              "
   })
   void testProcessTemplateValidCases(
-      String templateVar, String envKey, String envVal, String expect) throws IOException {
+      String templateVar,
+      String envKey,
+      String envVal,
+      String expect
+  ) throws IOException {
     if (envKey != null) {
       injectEnvConfig(envKey, envVal);
     }
@@ -261,9 +318,12 @@ class StableConfigParserTest {
   }
 
   @TableTest({
-    "scenario            | templateVar                            | expect                                     ",
-    "empty variable name | \"{{environment_variables['']}}\"      | Empty environment variable name in template",
-    "unterminated        | \"{{environment_variables['DD_KEY']}\" | Unterminated template in config            "
+      "scenario            | templateVar                            | expect             "
+      + "                        ",
+      "empty variable name | \"{{environment_variables['']}}\"      | Empty environment "
+      + "variable name in template",
+      "unterminated        | \"{{environment_variables['DD_KEY']}\" | Unterminated "
+      + "template in config            "
   })
   void testProcessTemplateErrorCases(String templateVar, String expect) {
     IOException exception =
@@ -274,11 +334,10 @@ class StableConfigParserTest {
 
   @Test
   void testNullAndEmptyValuesInYaml() throws IOException {
-    String yaml =
-        "\n"
-            + "config_id: \"12345\"\n"
-            + "apm_configuration_default:\n"
-            + "apm_configuration_rules:\n";
+    String yaml = "\n"
+        + "config_id: \"12345\"\n"
+        + "apm_configuration_default:\n"
+        + "apm_configuration_rules:\n";
 
     StableConfig config = StableConfigParser.parse(writeYaml(yaml));
 
@@ -288,11 +347,10 @@ class StableConfigParserTest {
 
   @Test
   void testCompletelyEmptyValuesInYaml() throws IOException {
-    String yaml =
-        "\n"
-            + "config_id: \"12345\"\n"
-            + "apm_configuration_default: \n"
-            + "apm_configuration_rules: \n";
+    String yaml = "\n"
+        + "config_id: \"12345\"\n"
+        + "apm_configuration_default: \n"
+        + "apm_configuration_rules: \n";
 
     StableConfig config = StableConfigParser.parse(writeYaml(yaml));
 

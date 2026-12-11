@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
@@ -41,9 +40,11 @@ class OtlpLogsServiceTest {
   private static final String INFLIGHT = "otel.sdk.exporter.log.inflight";
   private static final String EXPORTED = "otel.sdk.exporter.log.exported";
   private static final String DURATION = "otel.sdk.exporter.operation.duration";
-  private static final OtlpPayload PAYLOAD =
-      new OtlpPayload(
-          ByteBuffer.wrap(new byte[] {1, 2, 3}), OtlpPayload.PROTOBUF_CONTENT_TYPE, LOG_RECORDS);
+  private static final OtlpPayload PAYLOAD = new OtlpPayload(
+      ByteBuffer.wrap(new byte[] {1, 2, 3}),
+      OtlpPayload.PROTOBUF_CONTENT_TYPE,
+      LOG_RECORDS
+  );
 
   @BeforeAll
   static void registerHistogramFactory() {
@@ -85,8 +86,8 @@ class OtlpLogsServiceTest {
   void exportsAreRecordedOnceTheSinkIsAttached() {
     OtlpLogsService service = service(sender(RemoteApi.Response.success(200)));
     String name = service.getExporter().component().name();
-
-    service.exportBatch(); // no sink yet: nothing recorded
+    // no sink yet: nothing recorded
+    service.exportBatch();
     assertTrue(points(collect(), EXPORTED, name).isEmpty());
 
     service.recordExportsTo(otelSink());
@@ -100,8 +101,7 @@ class OtlpLogsServiceTest {
     assertEquals("collector", exported.attrs.get("server.address"));
     assertEquals("4318", exported.attrs.get("server.port"));
     assertNull(exported.attrs.get("error.type"));
-    assertEquals(
-        "200", onlyPoint(collector, DURATION, name).attrs.get("http.response.status_code"));
+    assertEquals("200", onlyPoint(collector, DURATION, name).attrs.get("http.response.status_code"));
   }
 
   @Test
@@ -110,12 +110,14 @@ class OtlpLogsServiceTest {
     OtlpLogsService service = service(sender);
     service.recordExportsTo(otelSink());
     String name = service.getExporter().component().name();
-
-    service.exportBatch(); // a failed response
+    // a failed response
+    service.exportBatch();
     when(sender.send(PAYLOAD)).thenThrow(new IllegalStateException("boom"));
-    service.exportBatch(); // a thrown exception is recorded, then swallowed as before
+    // a thrown exception is recorded, then swallowed as before
+    service.exportBatch();
     doThrow(new StackOverflowError()).when(sender).send(PAYLOAD);
-    assertThrows(StackOverflowError.class, service::exportBatch); // recorded, then rethrown
+    // recorded, then rethrown
+    assertThrows(StackOverflowError.class, service::exportBatch);
 
     OtelMetricCollector collector = collect();
     assertEquals(0L, onlyPoint(collector, INFLIGHT, name).value.longValue());
@@ -124,39 +126,48 @@ class OtlpLogsServiceTest {
     for (DataPointEntry point : exported) {
       assertEquals((long) LOG_RECORDS, point.value.longValue());
     }
-    assertTrue(exported.stream().anyMatch(p -> "503".equals(p.attrs.get("error.type"))));
-    assertTrue(
-        exported.stream()
-            .anyMatch(p -> "java.lang.IllegalStateException".equals(p.attrs.get("error.type"))));
-    assertTrue(
-        exported.stream()
-            .anyMatch(p -> "java.lang.StackOverflowError".equals(p.attrs.get("error.type"))));
+    assertTrue(exported
+      .stream()
+      .anyMatch(p -> "503".equals(p.attrs.get("error.type"))));
+    assertTrue(exported
+      .stream()
+      .anyMatch(p -> "java.lang.IllegalStateException".equals(p.attrs.get("error.type")))
+    );
+    assertTrue(exported
+      .stream()
+      .anyMatch(p -> "java.lang.StackOverflowError".equals(p.attrs.get("error.type")))
+    );
   }
 
   @Test
   void startedServiceRecordsExportsFromItsExporterThread() throws Exception {
     CountDownLatch secondCollection = new CountDownLatch(1);
-    OtlpLogsCollector collector =
-        new FixedCollector() {
-          private int collections;
+    OtlpLogsCollector collector = new FixedCollector() {
+      private int collections;
 
-          @Override
-          public OtlpPayload waitForLogs(int intervalMillis) {
-            if (++collections == 1) {
-              return PAYLOAD;
-            }
-            secondCollection.countDown(); // the first export has finished
-            try {
-              Thread.sleep(intervalMillis); // idle like the real collector until shutdown
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            }
-            return OtlpPayload.EMPTY;
-          }
-        };
+      @Override
+      public OtlpPayload waitForLogs(int intervalMillis) {
+        if (++collections == 1) {
+          return PAYLOAD;
+        }
+        // the first export has finished
+        secondCollection.countDown();
+        try {
+          // idle like the real collector until shutdown
+          Thread.sleep(intervalMillis);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        return OtlpPayload.EMPTY;
+      }
+    };
     OtlpLogsService service =
         new OtlpLogsService(
-            collector, sender(RemoteApi.Response.success(200)), HTTP_PROTOBUF, 10_000);
+            collector,
+            sender(RemoteApi.Response.success(200)),
+            HTTP_PROTOBUF,
+            10_000
+    );
 
     service.start(otelSink());
     assertTrue(secondCollection.await(10, SECONDS));
@@ -166,7 +177,9 @@ class OtlpLogsServiceTest {
     assertEquals((long) LOG_RECORDS, onlyPoint(collect(), EXPORTED, name).value.longValue());
   }
 
-  /** Returns the same payload of {@link #LOG_RECORDS} records on every collection. */
+  /**
+   * Returns the same payload of {@link #LOG_RECORDS} records on every collection.
+   */
   private static class FixedCollector extends OtlpLogsCollector {
     @Override
     public OtlpPayload waitForLogs(int intervalMillis) {
@@ -174,7 +187,9 @@ class OtlpLogsServiceTest {
     }
   }
 
-  /** A service with no exporter thread: the test drives each export with exportBatch(). */
+  /**
+   * A service with no exporter thread: the test drives each export with exportBatch().
+   */
   private static OtlpLogsService service(OtlpSender sender) {
     return new OtlpLogsService(new FixedCollector(), sender, HTTP_PROTOBUF, 0);
   }
@@ -186,7 +201,9 @@ class OtlpLogsServiceTest {
     return sender;
   }
 
-  /** The OTel SDK self-monitoring sink, as the tracer selects it when the gate is on. */
+  /**
+   * The OTel SDK self-monitoring sink, as the tracer selects it when the gate is on.
+   */
   private static HealthMetrics otelSink() {
     Config config = mock(Config.class);
     when(config.isOtelSdkSelfMonitoringMetricsActive()).thenReturn(true);
@@ -195,16 +212,26 @@ class OtlpLogsServiceTest {
     return sink;
   }
 
-  /** The points of {@code metric} from the component named {@code componentName}. */
+  /**
+   * The points of {@code metric} from the component named {@code componentName}.
+   */
   private static List<DataPointEntry> points(
-      OtelMetricCollector collector, String metric, String componentName) {
-    return collector.points(metric).stream()
-        .filter(point -> componentName.equals(point.attrs.get("otel.component.name")))
-        .collect(toList());
+      OtelMetricCollector collector,
+      String metric,
+      String componentName
+  ) {
+    return collector
+      .points(metric)
+      .stream()
+      .filter(point -> componentName.equals(point.attrs.get("otel.component.name")))
+      .collect(toList());
   }
 
   private static DataPointEntry onlyPoint(
-      OtelMetricCollector collector, String metric, String componentName) {
+      OtelMetricCollector collector,
+      String metric,
+      String componentName
+  ) {
     List<DataPointEntry> points = points(collector, metric, componentName);
     assertEquals(1, points.size(), metric + " points of " + componentName);
     return points.get(0);

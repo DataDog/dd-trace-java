@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.instrument.classinject.ClassInjector;
 import datadog.trace.agent.tooling.HelperInjector;
 import datadog.trace.agent.tooling.Utils;
@@ -28,22 +27,22 @@ class HelperInjectionTest extends DDJavaSpecification {
     AtomicReference<URLClassLoader> emptyLoader =
         new AtomicReference<>(new URLClassLoader(new URL[0], null));
 
-    assertThrows(
-        ClassNotFoundException.class, () -> emptyLoader.get().loadClass(HELPER_CLASS_NAME));
+    assertThrows(ClassNotFoundException.class, () -> emptyLoader
+      .get()
+      .loadClass(HELPER_CLASS_NAME));
 
     injector.transform(null, null, emptyLoader.get(), null, null);
     emptyLoader.get().loadClass(HELPER_CLASS_NAME);
     assertTrue(isClassLoaded(HELPER_CLASS_NAME, emptyLoader.get()));
     // injecting into emptyLoader should not load on agent's classloader
     assertFalse(isClassLoaded(HELPER_CLASS_NAME, Utils.getAgentClassLoader()));
-
     // references to emptyLoader are gone
-    emptyLoader.get().close(); // cleanup
+    // cleanup
+    emptyLoader.get().close();
     WeakReference<URLClassLoader> ref = new WeakReference<>(emptyLoader.get());
     emptyLoader.set(null);
 
     awaitGC(ref);
-
     // HelperInjector doesn't prevent it from being collected
     assertNull(ref.get());
   }

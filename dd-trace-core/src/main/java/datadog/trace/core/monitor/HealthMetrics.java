@@ -20,7 +20,8 @@ import javax.annotation.Nullable;
  * </ul>
  */
 public abstract class HealthMetrics implements AutoCloseable {
-  public static HealthMetrics NO_OP = new HealthMetrics() {};
+  public static HealthMetrics NO_OP = new HealthMetrics() {
+  };
 
   public void start() {}
 
@@ -62,7 +63,9 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onEndSpan() {}
 
-  /** Called once per span when it is published to its trace, after it ends. */
+  /**
+   * Called once per span when it is published to its trace, after it ends.
+   */
   public void onFinishSpan() {}
 
   public void onCreateTrace() {}
@@ -87,11 +90,13 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onOrgGuardEnforce(OrgGuard.Reason reason) {}
 
-  public void onSend(
-      final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
+  public void onSend(final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
 
   public void onFailedSend(
-      final int traceCount, final int sizeInBytes, final RemoteApi.Response response) {}
+      final int traceCount,
+      final int sizeInBytes,
+      final RemoteApi.Response response
+  ) {}
 
   /**
    * Whether this sink reports the export hooks below. When it doesn't, {@link
@@ -119,7 +124,8 @@ public abstract class HealthMetrics implements AutoCloseable {
       final long itemCount,
       final long durationNanos,
       @Nullable final RemoteApi.Response response,
-      @Nullable final Throwable error) {}
+      @Nullable final Throwable error
+  ) {}
 
   /**
    * Reports that metric reader {@code reader} finished one collection after {@code durationNanos}.
@@ -127,7 +133,10 @@ public abstract class HealthMetrics implements AutoCloseable {
    * @param error the exception the collection threw, or null when it succeeded
    */
   public void onMetricCollection(
-      final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
+      final OtelComponentId reader,
+      final long durationNanos,
+      @Nullable final Throwable error
+  ) {}
 
   /**
    * Reports that a writer's span processor started: its primary queue holds up to {@code
@@ -135,7 +144,9 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onProcessorQueueStart(final int queueCapacity) {}
 
-  /** Reports that the writer's span processor has closed. */
+  /**
+   * Reports that the writer's span processor has closed.
+   */
   public void onProcessorQueueStop() {}
 
   /**
@@ -144,14 +155,19 @@ public abstract class HealthMetrics implements AutoCloseable {
    * otherwise dropped for that reason. Sampling drops are not reported here; {@link
    * #onFailedPublish} still reports every drop.
    */
-  public void onProcessorSpans(
-      final int spanCount, @Nullable final ProcessorDropReason dropReason) {}
+  public void onProcessorSpans(final int spanCount, @Nullable final ProcessorDropReason dropReason) {}
 
-  /** Why the span processor dropped spans that it would otherwise have handed on. */
+  /**
+   * Why the span processor dropped spans that it would otherwise have handed on.
+   */
   public enum ProcessorDropReason {
-    /** The primary queue was full. */
+    /**
+     * The primary queue was full.
+     */
     QUEUE_FULL,
-    /** The writer was already closed. */
+    /**
+     * The writer was already closed.
+     */
     ALREADY_SHUTDOWN
   }
 
@@ -166,8 +182,7 @@ public abstract class HealthMetrics implements AutoCloseable {
    *     However, this counter will report how many p0 dropped we could achieve before that the span
    *     got sampled.
    */
-  public void onClientStatTraceComputed(
-      final int countedSpan, final int totalSpan, boolean dropped) {}
+  public void onClientStatTraceComputed(final int countedSpan, final int totalSpan, boolean dropped) {}
 
   public void onClientStatPayloadSent() {}
 
@@ -175,7 +190,9 @@ public abstract class HealthMetrics implements AutoCloseable {
 
   public void onClientStatDowngraded() {}
 
-  /** A stats payload was larger than the writer's cap, so it was dropped instead of sent. */
+  /**
+   * A stats payload was larger than the writer's cap, so it was dropped instead of sent.
+   */
   public void onClientStatPayloadDropped() {}
 
   public void onStatsAggregateDropped() {}

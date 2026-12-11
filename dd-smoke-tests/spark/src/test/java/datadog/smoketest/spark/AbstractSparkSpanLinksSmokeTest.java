@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.smoketest.SmokeCliApp;
 import datadog.smoketest.backend.AgentBackend;
@@ -33,26 +32,32 @@ abstract class AbstractSparkSpanLinksSmokeTest {
 
     List<DecodedTrace> traces = app().traces().getTraces();
     List<DecodedSpan> spans =
-        traces.stream().flatMap(trace -> trace.getSpans().stream()).collect(Collectors.toList());
+        traces
+      .stream()
+      .flatMap(trace -> trace.getSpans().stream())
+      .collect(Collectors.toList());
     DecodedSpan application = onlySpan(spans, "spark.application");
     DecodedSpan sql = onlySpan(spans, "spark.sql");
     DecodedSpan job = onlySpan(spans, "spark.job");
     List<DecodedSpan> stages = spans(spans, "spark.stage");
-    List<DecodedSpan> topologySpans =
-        spans.stream()
-            .filter(span ->
-                span.getName().equals("spark.application")
-                    || span.getName().equals("spark.sql")
-                    || span.getName().equals("spark.job")
-                    || span.getName().equals("spark.stage"))
-            .collect(Collectors.toList());
+    List<DecodedSpan> topologySpans = spans
+      .stream()
+      .filter(span -> span.getName().equals("spark.application")
+          || span.getName().equals("spark.sql")
+          || span.getName().equals("spark.job")
+          || span.getName().equals("spark.stage"))
+      .collect(Collectors.toList());
 
     assertFalse(stages.isEmpty());
     assertEquals(application.getSpanId(), sql.getParentId());
     assertEquals(sql.getSpanId(), job.getParentId());
-    assertTrue(stages.stream().allMatch(stage -> stage.getParentId() == job.getSpanId()));
-    assertTrue(
-        topologySpans.stream().allMatch(span -> span.getTraceId() == application.getTraceId()));
+    assertTrue(stages
+      .stream()
+      .allMatch(stage -> stage.getParentId() == job.getSpanId()));
+    assertTrue(topologySpans
+      .stream()
+      .allMatch(span -> span.getTraceId() == application.getTraceId())
+    );
 
     if (spanLinksEnabled()) {
       assertEquals(0, application.getParentId());
@@ -71,16 +76,17 @@ abstract class AbstractSparkSpanLinksSmokeTest {
   static SmokeCliApp newApp(String name, Boolean dedicated, Boolean experimental) {
     String applicationJar = System.getProperty("datadog.smoketest.shadowJar.path");
     AgentBackend backend = AgentBackend.testAgent();
-    SmokeCliApp.Builder builder =
-        SmokeCliApp.named(name)
-            .mainClass(SparkSpanLinksSmokeApplication.class, applicationJar)
-            .backend(backend)
-            .env("SPARK_LOCAL_HOSTNAME", "localhost")
-            .jvmArgs(
-                "-Ddd.data.jobs.enabled=true",
-                "-Ddd.integration.spark.enabled=true",
-                "-Ddd.trace.partial.flush.enabled=false")
-            .skipTelemetryCheck();
+    SmokeCliApp.Builder builder = SmokeCliApp
+      .named(name)
+      .mainClass(SparkSpanLinksSmokeApplication.class, applicationJar)
+      .backend(backend)
+      .env("SPARK_LOCAL_HOSTNAME", "localhost")
+      .jvmArgs(
+          "-Ddd.data.jobs.enabled=true",
+          "-Ddd.integration.spark.enabled=true",
+          "-Ddd.trace.partial.flush.enabled=false"
+      )
+      .skipTelemetryCheck();
     if (JavaVirtualMachine.isJavaVersionAtLeast(16)) {
       // Spark's launcher normally supplies these options; SmokeCliApp starts the main class
       // directly.
@@ -100,9 +106,10 @@ abstract class AbstractSparkSpanLinksSmokeTest {
   }
 
   private static List<DecodedSpan> spans(List<DecodedSpan> spans, String operationName) {
-    return spans.stream()
-        .filter(span -> operationName.equals(span.getName()))
-        .collect(Collectors.toList());
+    return spans
+      .stream()
+      .filter(span -> operationName.equals(span.getName()))
+      .collect(Collectors.toList());
   }
 
   private static DecodedSpan onlySpan(List<DecodedSpan> spans, String operationName) {
@@ -111,11 +118,13 @@ abstract class AbstractSparkSpanLinksSmokeTest {
         1,
         matches.size(),
         "expected exactly one "
-            + operationName
-            + " span; received "
-            + spans.stream()
-                .map(span -> span.getName() + "[" + span.getResource() + "]")
-                .collect(Collectors.joining(", ")));
+        + operationName
+        + " span; received "
+        + spans
+              .stream()
+              .map(span -> span.getName() + "[" + span.getResource() + "]")
+              .collect(Collectors.joining(", "))
+    );
     return matches.get(0);
   }
 }

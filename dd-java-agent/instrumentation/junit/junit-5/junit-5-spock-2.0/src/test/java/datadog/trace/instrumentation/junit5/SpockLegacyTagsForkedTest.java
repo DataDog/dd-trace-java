@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -30,33 +29,33 @@ class SpockLegacyTagsForkedTest {
   void missingNativeTagApisDoNotWarnForOrdinaryFeatures() throws Exception {
     ClassLoader original = Thread.currentThread().getContextClassLoader();
     URL[] helpers = {
-      SpockUtils.class.getProtectionDomain().getCodeSource().getLocation(),
-      TestDataFactory.class.getProtectionDomain().getCodeSource().getLocation()
+        SpockUtils.class.getProtectionDomain().getCodeSource().getLocation(),
+        TestDataFactory.class.getProtectionDomain().getCodeSource().getLocation()
     };
-    try (URLClassLoader loader =
-        new URLClassLoader(helpers, original) {
-          @Override
-          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (name.equals(TAGGABLE) || name.equals(TAG)) {
-              // These APIs are absent from supported Spock 2.0 and 2.1.
-              throw new ClassNotFoundException(name);
-            }
-            if (name.equals(SpockUtils.class.getName())
-                || name.equals(TestDataFactory.class.getName())
-                || name.equals(
-                    "datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactories")) {
-              Class<?> loaded = findLoadedClass(name);
-              if (loaded == null) {
-                loaded = findClass(name);
-              }
-              if (resolve) {
-                resolveClass(loaded);
-              }
-              return loaded;
-            }
-            return super.loadClass(name, resolve);
+    try (URLClassLoader loader = new URLClassLoader(helpers, original) {
+      @Override
+      protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (name.equals(TAGGABLE) || name.equals(TAG)) {
+          // These APIs are absent from supported Spock 2.0 and 2.1.
+          throw new ClassNotFoundException(name);
+        }
+        if (name.equals(SpockUtils.class.getName())
+            || name.equals(TestDataFactory.class.getName())
+            || name.equals(
+                "datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactories"
+            )) {
+          Class<?> loaded = findLoadedClass(name);
+          if (loaded == null) {
+            loaded = findClass(name);
           }
-        }) {
+          if (resolve) {
+            resolveClass(loaded);
+          }
+          return loaded;
+        }
+        return super.loadClass(name, resolve);
+      }
+    }) {
       assertThrows(ClassNotFoundException.class, () -> loader.loadClass(TAGGABLE));
       assertThrows(ClassNotFoundException.class, () -> loader.loadClass(TAG));
       Thread.currentThread().setContextClassLoader(loader);
@@ -74,12 +73,11 @@ class SpockLegacyTagsForkedTest {
       logger.addAppender(appender);
       try {
         assertTrue(((Collection<?>) resolver.invoke(null, new LegacyFeatureNode())).isEmpty());
-        assertFalse(
-            appender.list.stream()
-                .anyMatch(log ->
-                    log.getLevel() == Level.WARN
-                        && log.getFormattedMessage()
-                            .contains("Could not get tags from a spock node")));
+        assertFalse(appender.list
+          .stream()
+          .anyMatch(log -> log.getLevel() == Level.WARN
+              && log.getFormattedMessage().contains("Could not get tags from a spock node"))
+        );
       } finally {
         logger.detachAppender(appender);
         appender.stop();
@@ -96,7 +94,8 @@ class SpockLegacyTagsForkedTest {
           "ordinary feature",
           null,
           new RunnerConfiguration(),
-          new FeatureInfo());
+          new FeatureInfo()
+      );
     }
 
     @Override

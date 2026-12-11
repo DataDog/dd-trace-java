@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -55,7 +54,11 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
     private ServerCall<Request, Response> wrappedCall;
 
     private CallbackFixture(
-        String callback, boolean failCallbacks, boolean traceContext, Context unrelated) {
+        String callback,
+        boolean failCallbacks,
+        boolean traceContext,
+        Context unrelated
+    ) {
       this.callback = callback;
       this.failCallbacks = failCallbacks;
       this.traceContext = traceContext;
@@ -68,23 +71,23 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
       if (traceContext) {
         headers.put(
             Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER),
-            "00-" + TRACE_ID_HEX + "-" + PARENT_SPAN_ID_HEX + "-01");
+            "00-" + TRACE_ID_HEX + "-" + PARENT_SPAN_ID_HEX + "-01"
+        );
       }
       AgentSpan unrelatedSpan = startSpan("test", "unrelated");
       Context unrelated =
           Context.root().with(unrelatedSpan).with(Baggage.create(singletonMap("other", "value")));
       try (ContextScope ignored = unrelated.attach()) {
         for (String callback :
-            new String[] {
-              "start", "message", "halfClose", "ready", "cancel", "complete", "close"
-            }) {
+            new String[] {"start", "message", "halfClose", "ready", "cancel", "complete", "close"}) {
           CallbackFixture fixture =
               new CallbackFixture(callback, failCallbacks, traceContext, unrelated);
           try {
             if (failCallbacks) {
               assertSame(
                   fixture.failure,
-                  assertThrows(RuntimeException.class, () -> fixture.startAndInvoke(headers)));
+                  assertThrows(RuntimeException.class, () -> fixture.startAndInvoke(headers))
+              );
             } else {
               fixture.startAndInvoke(headers);
             }
@@ -109,12 +112,15 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
 
     @Override
     public ServerCall.Listener<Request> startCall(
-        ServerCall<Request, Response> call, Metadata headers) {
+        ServerCall<Request, Response> call,
+        Metadata headers
+    ) {
       wrappedCall = call;
       serverSpan = activeSpan();
       assertEquals(
           traceContext ? DDSpanId.fromHex(PARENT_SPAN_ID_HEX) : 0,
-          ((DDSpan) serverSpan).getParentId());
+          ((DDSpan) serverSpan).getParentId()
+      );
       if (callback.equals("start")) {
         checkContext();
       }
@@ -123,12 +129,15 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
 
     private void checkContext() {
       assertEquals(
-          singletonMap("user.id", "abc123"), Baggage.fromContext(Context.current()).asMap());
+          singletonMap("user.id", "abc123"),
+          Baggage.fromContext(Context.current()).asMap()
+      );
       AgentSpan active = activeSpan();
       assertNotNull(active);
       assertEquals(
           traceContext ? DDTraceId.fromHex(TRACE_ID_HEX) : serverSpan.getTraceId(),
-          active.getTraceId());
+          active.getTraceId()
+      );
       if (!callback.equals("message")) {
         assertSame(serverSpan, active);
       }

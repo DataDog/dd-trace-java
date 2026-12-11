@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datadog.openfeature.internal.JsonReading;
 import com.datadog.openfeature.internal.LocalHttpServer;
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
@@ -37,7 +36,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
-/** Exercises experimentation opt-out through the production parser and evaluator. */
+/**
+ * Exercises experimentation opt-out through the production parser and evaluator.
+ */
 class ExperimentationOptOutProviderTest {
   private static final String ATTRIBUTE = "dd_experimentation_opt_out_at";
   private static final String CUTOFF = "2026-10-19T12:00:00Z";
@@ -51,7 +52,9 @@ class ExperimentationOptOutProviderTest {
     for (final Map<String, Object> testCase : cases) {
       assertTrue(ids.add(testCase.get("id")), "duplicate policy case");
     }
-    return cases.stream().map(testCase -> Arguments.of(testCase.get("id"), testCase));
+    return cases
+      .stream()
+      .map(testCase -> Arguments.of(testCase.get("id"), testCase));
   }
 
   @ParameterizedTest(name = "{0}")
@@ -61,13 +64,16 @@ class ExperimentationOptOutProviderTest {
     final Map<String, Object> args = (Map<String, Object>) testCase.get("args");
     final Map<String, Object> expected = (Map<String, Object>) testCase.get("expected");
     final String mode = (String) args.get("mode");
-    final ProviderEvaluation<String> result =
-        evaluate(
-            configuration(
-                activation((String) args.get("activation")), args.get("doLog").toString(), false),
-            mode,
-            (String) args.get("attribute"),
-            "target");
+    final ProviderEvaluation<String> result = evaluate(
+        configuration(
+            activation((String) args.get("activation")),
+            args.get("doLog").toString(),
+            false
+        ),
+        mode,
+        (String) args.get("attribute"),
+        "target"
+    );
     final String error = (String) expected.get("error");
     if (!"NONE".equals(error)) {
       assertEquals(ErrorCode.valueOf(error), result.getErrorCode(), id);
@@ -117,7 +123,11 @@ class ExperimentationOptOutProviderTest {
   void invalidSubjectPrecedesMissingFlagButNotReadiness() throws Exception {
     final ProviderEvaluation<String> missing =
         evaluate(
-            configuration(null, "true", false), "future_experiments_only", "invalid", "missing");
+            configuration(null, "true", false),
+            "future_experiments_only",
+            "invalid",
+            "missing"
+    );
     assertEquals(ErrorCode.INVALID_CONTEXT, missing.getErrorCode());
     final ProviderEvaluation<String> notReady =
         evaluate(null, "future_experiments_only", "invalid", "missing");
@@ -125,59 +135,77 @@ class ExperimentationOptOutProviderTest {
   }
 
   @TableTest({
-    "Scenario                                 | deprecatedAlias | mode                    | configured              | expectedValue",
-    "explicit False DISABLED                  | false           | DISABLED                | unsupported             | experiment   ",
-    "configured False DISABLED                | false           | DEFAULT                 | disabled                | experiment   ",
-    "explicit False IMMEDIATE                 | false           | IMMEDIATE               | unsupported             | ordinary     ",
-    "configured False IMMEDIATE               | false           | DEFAULT                 | immediate               | ordinary     ",
-    "explicit False FUTURE_EXPERIMENTS_ONLY   | false           | FUTURE_EXPERIMENTS_ONLY | unsupported             | ordinary     ",
-    "configured False FUTURE_EXPERIMENTS_ONLY | false           | DEFAULT                 | future_experiments_only | ordinary     ",
-    "explicit True DISABLED                   | true            | DISABLED                | unsupported             | experiment   ",
-    "configured True DISABLED                 | true            | DEFAULT                 | disabled                | experiment   ",
-    "explicit True IMMEDIATE                  | true            | IMMEDIATE               | unsupported             | ordinary     ",
-    "configured True IMMEDIATE                | true            | DEFAULT                 | immediate               | ordinary     ",
-    "explicit True FUTURE_EXPERIMENTS_ONLY    | true            | FUTURE_EXPERIMENTS_ONLY | unsupported             | ordinary     ",
-    "configured True FUTURE_EXPERIMENTS_ONLY  | true            | DEFAULT                 | future_experiments_only | ordinary     "
+      "Scenario                                 | deprecatedAlias | mode                 "
+      + "   | configured              | expectedValue",
+      "explicit False DISABLED                  | false           | DISABLED             "
+      + "   | unsupported             | experiment   ",
+      "configured False DISABLED                | false           | DEFAULT              "
+      + "   | disabled                | experiment   ",
+      "explicit False IMMEDIATE                 | false           | IMMEDIATE            "
+      + "   | unsupported             | ordinary     ",
+      "configured False IMMEDIATE               | false           | DEFAULT              "
+      + "   | immediate               | ordinary     ",
+      "explicit False FUTURE_EXPERIMENTS_ONLY   | false           | FUTURE_EXPERIMENTS_"
+      + "ONLY | unsupported             | ordinary     ",
+      "configured False FUTURE_EXPERIMENTS_ONLY | false           | DEFAULT              "
+      + "   | future_experiments_only | ordinary     ",
+      "explicit True DISABLED                   | true            | DISABLED             "
+      + "   | unsupported             | experiment   ",
+      "configured True DISABLED                 | true            | DEFAULT              "
+      + "   | disabled                | experiment   ",
+      "explicit True IMMEDIATE                  | true            | IMMEDIATE            "
+      + "   | unsupported             | ordinary     ",
+      "configured True IMMEDIATE                | true            | DEFAULT              "
+      + "   | immediate               | ordinary     ",
+      "explicit True FUTURE_EXPERIMENTS_ONLY    | true            | FUTURE_EXPERIMENTS_"
+      + "ONLY | unsupported             | ordinary     ",
+      "configured True FUTURE_EXPERIMENTS_ONLY  | true            | DEFAULT              "
+      + "   | future_experiments_only | ordinary     "
   })
   @SuppressWarnings("deprecation")
   void publicProvidersApplyOptOutAfterHttpConfiguration(
       final boolean deprecatedAlias,
       final ExperimentationOptOutMode mode,
       final String configured,
-      final String expectedValue)
-      throws Exception {
+      final String expectedValue
+  ) throws Exception {
     try (final LocalHttpServer server = new LocalHttpServer()) {
       server.otherwise(
           200,
           "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-              + configuration(activation("equal"), "true", false)
-              + "}}");
+          + configuration(activation("equal"), "true", false)
+          + "}}"
+      );
       final Map<String, String> previousProperties = new HashMap<>();
-      final Map<String, String> properties =
-          Map.of(
-              "dd.feature.flags.enabled", "true",
-              "dd.feature.flags.configuration.source", "agentless",
-              "dd.feature.flags.configuration.source.agentless.base.url",
-                  server.uri("/").toString(),
-              "dd.feature.flags.experimentation.opt.out.mode", configured,
-              "dd.api.key", "");
-      properties.forEach(
-          (key, value) -> previousProperties.put(key, System.setProperty(key, value)));
+      final Map<String, String> properties = Map.of(
+          "dd.feature.flags.enabled",
+          "true",
+          "dd.feature.flags.configuration.source",
+          "agentless",
+          "dd.feature.flags.configuration.source.agentless.base.url",
+          server.uri("/").toString(),
+          "dd.feature.flags.experimentation.opt.out.mode",
+          configured,
+          "dd.api.key",
+          ""
+      );
+      properties.forEach((key, value) -> previousProperties.put(key, System.setProperty(key, value)));
       try {
-        final Provider.Options options =
-            deprecatedAlias
-                ? new datadog.trace.api.openfeature.Provider.Options()
-                : new Provider.Options();
+        final Provider.Options options = deprecatedAlias
+            ? new datadog.trace.api.openfeature.Provider.Options()
+            : new Provider.Options();
         options.initTimeout(5, SECONDS).experimentationOptOutMode(mode);
-        final Provider provider =
-            deprecatedAlias
-                ? new datadog.trace.api.openfeature.Provider(
-                    (datadog.trace.api.openfeature.Provider.Options) options)
-                : new Provider(options);
+        final Provider provider = deprecatedAlias
+            ? new datadog.trace.api.openfeature.Provider(
+                (datadog.trace.api.openfeature.Provider.Options) options
+        )
+            : new Provider(options);
         // The policy is resolved at construction, before initialization or later option changes.
         options.experimentationOptOutMode(ExperimentationOptOutMode.DEFAULT);
         System.setProperty(
-            "dd.feature.flags.experimentation.opt.out.mode", "unsupported-after-construction");
+            "dd.feature.flags.experimentation.opt.out.mode",
+            "unsupported-after-construction"
+        );
         final MutableContext context = new MutableContext("subject").add(ATTRIBUTE, CUTOFF);
         try {
           provider.initialize(context);
@@ -216,11 +244,11 @@ class ExperimentationOptOutProviderTest {
       try {
         // Disabling Feature Flags keeps the existing initialization failure, not a mode error.
         final FatalError error =
-            assertThrows(
-                FatalError.class, () -> provider.initialize(new MutableContext("subject")));
+            assertThrows(FatalError.class, () -> provider.initialize(new MutableContext("subject")));
         assertEquals(
             "Failed to initialize Datadog Feature Flags provider: Feature Flags is disabled",
-            error.getMessage());
+            error.getMessage()
+        );
       } finally {
         provider.shutdown();
       }
@@ -239,7 +267,8 @@ class ExperimentationOptOutProviderTest {
     final MutableContext context = new MutableContext("subject").add("attribute", "not-a-number");
     assertEquals(
         ErrorCode.TYPE_MISMATCH,
-        evaluator.evaluate(String.class, "target", "default", context).getErrorCode());
+        evaluator.evaluate(String.class, "target", "default", context).getErrorCode()
+    );
     context.add(ATTRIBUTE, CUTOFF);
     final ProviderEvaluation<String> result =
         evaluator.evaluate(String.class, "target", "default", context);
@@ -256,33 +285,34 @@ class ExperimentationOptOutProviderTest {
   void exposuresDisabledKeepsTheOptOutAssignment(final String mode) throws Exception {
     final String json = configuration(activation("equal"), "true", false);
     for (final boolean exposures : new boolean[] {true, false}) {
-      final DDEvaluator evaluator =
-          new DDEvaluator(
-              () -> {},
-              AgentBridge.NONE,
-              TestSettings.of(),
-              ExperimentationOptOutMode.valueOf(mode),
-              FlagSelectionRequest.NONE,
-              false,
-              exposures);
+      final DDEvaluator evaluator = new DDEvaluator(
+            () -> {},
+          AgentBridge.NONE,
+          TestSettings.of(),
+          ExperimentationOptOutMode.valueOf(mode),
+          FlagSelectionRequest.NONE,
+          false,
+          exposures
+      );
       evaluator.accept(UniversalFlagConfigParser.parse(json.getBytes(UTF_8)));
 
       assertEquals(
           "experiment",
-          evaluator
-              .evaluate(String.class, "target", "default", new MutableContext("subject"))
-              .getValue(),
-          "exposures " + exposures + ", not opted out");
+          evaluator.evaluate(String.class, "target", "default", new MutableContext("subject")).getValue(),
+          "exposures " + exposures + ", not opted out"
+      );
       assertEquals(
           "ordinary",
           evaluator
-              .evaluate(
-                  String.class,
-                  "target",
-                  "default",
-                  new MutableContext("subject").add(ATTRIBUTE, CUTOFF))
-              .getValue(),
-          "exposures " + exposures + ", opted out");
+            .evaluate(
+                String.class,
+                "target",
+                "default",
+                new MutableContext("subject").add(ATTRIBUTE, CUTOFF)
+            )
+            .getValue(),
+          "exposures " + exposures + ", opted out"
+      );
     }
   }
 
@@ -291,9 +321,13 @@ class ExperimentationOptOutProviderTest {
     final DDEvaluator evaluator = evaluator(null, "FUTURE_EXPERIMENTS_ONLY");
     final MutableContext context = new MutableContext("subject").add(ATTRIBUTE, CUTOFF);
     for (final String activation : new String[] {"before", "equal", "invalid", "before"}) {
-      evaluator.accept(
-          UniversalFlagConfigParser.parse(
-              configuration(activation(activation), "true", false).getBytes(UTF_8)));
+      evaluator.accept(UniversalFlagConfigParser.parse(configuration(
+          activation(activation),
+          "true",
+          false
+      )
+        .getBytes(UTF_8)
+      ));
       final ProviderEvaluation<String> result =
           evaluator.evaluate(String.class, "target", "default", context);
       if ("invalid".equals(activation)) {
@@ -304,16 +338,17 @@ class ExperimentationOptOutProviderTest {
         assertEquals("before".equals(activation) ? "experiment" : "ordinary", result.getValue());
       }
       assertEquals(
-          "ordinary", evaluator.evaluate(String.class, "neighbor", "default", context).getValue());
+          "ordinary",
+          evaluator.evaluate(String.class, "neighbor", "default", context).getValue()
+      );
     }
   }
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void invalidSubjectRetainsEvaluationDataConsent(final boolean consent) throws Exception {
-    final String json =
-        configuration(null, "true", false)
-            .replaceFirst("\\{", "{\"observeFullEvaluationData\":" + consent + ",");
+    final String json = configuration(null, "true", false)
+      .replaceFirst("\\{", "{\"observeFullEvaluationData\":" + consent + ",");
     final ProviderEvaluation<String> result = evaluate(json, "immediate", "invalid", "target");
     assertEquals(ErrorCode.INVALID_CONTEXT, result.getErrorCode());
     assertEquals("default", result.getValue());
@@ -322,12 +357,12 @@ class ExperimentationOptOutProviderTest {
 
   @Test
   void missingAllocationsRetainGeneralErrorInFutureMode() throws Exception {
-    final ProviderEvaluation<String> result =
-        evaluate(
-            "{\"flags\":{\"target\":{\"enabled\":true,\"variationType\":\"STRING\"}}}",
-            "future_experiments_only",
-            "valid",
-            "target");
+    final ProviderEvaluation<String> result = evaluate(
+        "{\"flags\":{\"target\":{\"enabled\":true,\"variationType\":\"STRING\"}}}",
+        "future_experiments_only",
+        "valid",
+        "target"
+    );
     assertEquals(ErrorCode.GENERAL, result.getErrorCode());
     assertEquals("default", result.getValue());
   }
@@ -342,9 +377,11 @@ class ExperimentationOptOutProviderTest {
     } else {
       when(context.getValue(ATTRIBUTE)).thenThrow(new IllegalArgumentException("context failure"));
     }
-    final ProviderEvaluation<String> result =
-        evaluator(configuration(null, "true", false), "IMMEDIATE")
-            .evaluate(String.class, "target", "default", context);
+    final ProviderEvaluation<String> result = evaluator(
+        configuration(null, "true", false),
+        "IMMEDIATE"
+    )
+      .evaluate(String.class, "target", "default", context);
     assertEquals(ErrorCode.GENERAL, result.getErrorCode());
     assertEquals("default", result.getValue());
   }
@@ -361,17 +398,19 @@ class ExperimentationOptOutProviderTest {
     "NOT_MATCHES | disabled   "
   })
   void malformedRegexFailsOnlyItsFlagRegardlessOfSelection(
-      final String operator, final String position) throws Exception {
-    String json =
-        withRule(
-            configuration(activation("equal"), "true", "unreachable".equals(position)),
-            operator,
-            "\"*@datadoghq.com\"");
+      final String operator,
+      final String position
+  ) throws Exception {
+    String json = withRule(
+        configuration(activation("equal"), "true", "unreachable".equals(position)),
+        operator,
+        "\"*@datadoghq.com\""
+    );
     if ("expired".equals(position)) {
-      json =
-          json.replace(
-              "\"key\":\"experiment\",\"rules\"",
-              "\"key\":\"experiment\",\"endAt\":\"2000-01-01T00:00:00Z\",\"rules\"");
+      json = json.replace(
+          "\"key\":\"experiment\",\"rules\"",
+          "\"key\":\"experiment\",\"endAt\":\"2000-01-01T00:00:00Z\",\"rules\""
+      );
     }
     if ("disabled".equals(position)) {
       json = json.replaceFirst("\"enabled\":true", "\"enabled\":false");
@@ -381,8 +420,12 @@ class ExperimentationOptOutProviderTest {
       for (final boolean optedOut : new boolean[] {false, true}) {
         for (final boolean hasAttribute : new boolean[] {false, true}) {
           final MutableContext context = new MutableContext("subject");
-          if (optedOut) context.add(ATTRIBUTE, CUTOFF);
-          if (hasAttribute) context.add("attribute", "user@example.com");
+          if (optedOut) {
+            context.add(ATTRIBUTE, CUTOFF);
+          }
+          if (hasAttribute) {
+            context.add("attribute", "user@example.com");
+          }
           final ProviderEvaluation<String> result =
               evaluator.evaluate(String.class, "target", "default", context);
           assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode());
@@ -396,12 +439,14 @@ class ExperimentationOptOutProviderTest {
       assertEquals(
           "DISABLED".equals(mode) ? ErrorCode.PARSE_ERROR : ErrorCode.INVALID_CONTEXT,
           evaluator
-              .evaluate(
-                  String.class,
-                  "target",
-                  "default",
-                  new MutableContext("subject").add(ATTRIBUTE, "bad"))
-              .getErrorCode());
+            .evaluate(
+                String.class,
+                "target",
+                "default",
+                new MutableContext("subject").add(ATTRIBUTE, "bad")
+            )
+            .getErrorCode()
+      );
     }
   }
 
@@ -417,35 +462,43 @@ class ExperimentationOptOutProviderTest {
     "NUMERIC | '{}'          | false"
   })
   void numericVariantValidityIsIndependentOfOptOut(
-      final String type, final String value, final boolean valid) throws Exception {
+      final String type,
+      final String value,
+      final boolean valid
+  ) throws Exception {
     // Only the experiment variant in the target flag changes; the neighboring flag remains valid.
     final String original = configuration(activation("equal"), "true", false);
     final int neighbor = original.indexOf(",\"neighbor\":");
-    final String target =
-        original
-            .substring(0, neighbor)
-            .replace("\"variationType\":\"STRING\"", "\"variationType\":\"" + type + "\"")
-            .replace("\"value\":\"experiment\"", "\"value\":" + value)
-            .replace("\"value\":\"ordinary\"", "\"value\":1");
+    final String target = original
+      .substring(0, neighbor)
+      .replace("\"variationType\":\"STRING\"", "\"variationType\":\"" + type + "\"")
+      .replace("\"value\":\"experiment\"", "\"value\":" + value)
+      .replace("\"value\":\"ordinary\"", "\"value\":1");
     for (final String mode : new String[] {"IMMEDIATE", "FUTURE_EXPERIMENTS_ONLY"}) {
       final DDEvaluator evaluator = evaluator(target + original.substring(neighbor), mode);
       final MutableContext context = new MutableContext("subject").add(ATTRIBUTE, CUTOFF);
-      final ProviderEvaluation<?> result =
-          "INTEGER".equals(type)
-              ? evaluator.evaluate(Integer.class, "target", 0, context)
-              : evaluator.evaluate(Double.class, "target", 0.0, context);
+      final ProviderEvaluation<?> result = "INTEGER".equals(type)
+          ? evaluator.evaluate(Integer.class, "target", 0, context)
+          : evaluator.evaluate(Double.class, "target", 0.0, context);
       assertEquals(valid ? null : ErrorCode.PARSE_ERROR, result.getErrorCode());
       assertEquals(valid ? 1.0 : 0.0, ((Number) result.getValue()).doubleValue());
       assertEquals(
-          "ordinary", evaluator.evaluate(String.class, "neighbor", "default", context).getValue());
+          "ordinary",
+          evaluator.evaluate(String.class, "neighbor", "default", context).getValue()
+      );
     }
   }
 
   private static DDEvaluator evaluator(final String json, final String mode) throws Exception {
-    final DDEvaluator evaluator =
-        new DDEvaluator(
-            () -> {}, AgentBridge.NONE, TestSettings.of(), ExperimentationOptOutMode.valueOf(mode));
-    if (json != null) evaluator.accept(UniversalFlagConfigParser.parse(json.getBytes(UTF_8)));
+    final DDEvaluator evaluator = new DDEvaluator(
+          () -> {},
+        AgentBridge.NONE,
+        TestSettings.of(),
+        ExperimentationOptOutMode.valueOf(mode)
+    );
+    if (json != null) {
+      evaluator.accept(UniversalFlagConfigParser.parse(json.getBytes(UTF_8)));
+    }
     return evaluator;
   }
 
@@ -453,20 +506,27 @@ class ExperimentationOptOutProviderTest {
     return json.replace(
         "\"key\":\"experiment\",\"doLog\"",
         "\"key\":\"experiment\",\"rules\":[{\"conditions\":[{\"attribute\":\"attribute\",\"operator\":\""
-            + operator
-            + "\",\"value\":"
-            + operand
-            + "}]}],\"doLog\"");
+        + operator
+        + "\",\"value\":"
+        + operand
+        + "}]}],\"doLog\""
+    );
   }
 
   private static void restoreProperty(final String key, final String previous) {
-    if (previous == null) System.clearProperty(key);
-    else System.setProperty(key, previous);
+    if (previous == null) {
+      System.clearProperty(key);
+    } else {
+      System.setProperty(key, previous);
+    }
   }
 
   private static ProviderEvaluation<String> evaluate(
-      final String json, final String configuredMode, final String attribute, final String flag)
-      throws Exception {
+      final String json,
+      final String configuredMode,
+      final String attribute,
+      final String flag
+  ) throws Exception {
     final ExperimentationOptOutMode mode =
         ExperimentationOptOutMode.valueOf(configuredMode.toUpperCase(Locale.ROOT));
     final DDEvaluator evaluator =
@@ -499,16 +559,21 @@ class ExperimentationOptOutProviderTest {
   }
 
   private static String configuration(
-      final String activation, final String doLog, final boolean unreachable) {
+      final String activation,
+      final String doLog,
+      final boolean unreachable
+  ) {
     final String ordinary =
-        "{\"key\":\"ordinary\",\"doLog\":false,\"splits\":[{\"variationKey\":\"ordinary\",\"shards\":[]}]}";
-    final String experiment =
-        "{\"key\":\"experiment\""
-            + (doLog == null ? "" : ",\"doLog\":" + doLog)
-            + (activation == null ? "" : ",\"randomizationActivatedAt\":" + activation)
-            + ",\"splits\":[{\"variationKey\":\"experiment\",\"shards\":[]}]}";
+        "{\"key\":\"ordinary\",\"doLog\":false,\"splits\":[{\"variationKey\":\"ordinary\","
+        + "\"shards\":[]}]}";
+    final String experiment = "{\"key\":\"experiment\""
+        + (doLog == null ? "" : ",\"doLog\":" + doLog)
+        + (activation == null ? "" : ",\"randomizationActivatedAt\":" + activation)
+        + ",\"splits\":[{\"variationKey\":\"experiment\",\"shards\":[]}]}";
     final String prefix =
-        "{\"enabled\":true,\"variationType\":\"STRING\",\"variations\":{\"experiment\":{\"key\":\"experiment\",\"value\":\"experiment\"},\"ordinary\":{\"key\":\"ordinary\",\"value\":\"ordinary\"}},\"allocations\":[";
+        "{\"enabled\":true,\"variationType\":\"STRING\",\"variations\":{\"experiment\":"
+        + "{\"key\":\"experiment\",\"value\":\"experiment\"},\"ordinary\":{\"key\":"
+        + "\"ordinary\",\"value\":\"ordinary\"}},\"allocations\":[";
     return "{\"flags\":{\"target\":"
         + prefix
         + (unreachable ? ordinary + "," + experiment : experiment + "," + ordinary)
@@ -523,8 +588,8 @@ class ExperimentationOptOutProviderTest {
     while (directory != null) {
       final Path candidate =
           directory
-              .resolve("dd-openfeature/src/test/fixtures/experimentation-opt-out")
-              .resolve(name);
+        .resolve("dd-openfeature/src/test/fixtures/experimentation-opt-out")
+        .resolve(name);
       if (Files.isRegularFile(candidate)) {
         return candidate;
       }

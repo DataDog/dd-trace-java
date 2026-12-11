@@ -3,7 +3,6 @@ package datadog.trace.agent.integration.classloading;
 import static datadog.trace.agent.test.IntegrationTestUtils.getAgentClassLoader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import org.junit.jupiter.api.Test;
 
 class JnaClassLoadingTest {
@@ -12,7 +11,6 @@ class JnaClassLoadingTest {
     ClassLoader agentClassLoader = getAgentClassLoader();
     Class<?> memoryClass = agentClassLoader.loadClass("com.sun.jna.Memory");
     assertSame(agentClassLoader, memoryClass.getClassLoader());
-
     // Exercise the packaged jnidispatch and cleaner, including the safe logging rewrite.
     try (AutoCloseable memory =
         (AutoCloseable) memoryClass.getConstructor(long.class).newInstance(8L)) {

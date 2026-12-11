@@ -1,7 +1,6 @@
 package datadog.common.socket;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -12,10 +11,10 @@ import javax.net.SocketFactory;
 
 public class NamedPipeSocketFactory extends SocketFactory {
   private static final String NAMED_PIPE_PREFIX = "\\\\.\\pipe\\";
-
-  /** The .NET tracer's default named pipe connect timeout, {@code DD_TRACE_PIPE_TIMEOUT_MS}. */
+  /**
+   * The .NET tracer's default named pipe connect timeout, {@code DD_TRACE_PIPE_TIMEOUT_MS}.
+   */
   static final long CONNECT_TIMEOUT_MILLIS = 500;
-
   private final File pipe;
 
   public NamedPipeSocketFactory(String pipeName) {

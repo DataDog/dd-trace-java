@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
@@ -37,18 +36,18 @@ class CamelPropagationTest extends AbstractCamelTest {
     baggage.addItem("business", "retained");
     AtomicReference<Baggage> observed = new AtomicReference<>();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:baggage")
-                  .routeId("baggage")
-                  .process(exchange -> observed.set(Baggage.fromContext(Context.current())));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:baggage")
+            .routeId("baggage")
+            .process(exchange -> observed.set(Baggage.fromContext(Context.current())));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = original.with(baggage).attach()) {
+          ContextScope ignored = original.with(baggage).attach()
+      ) {
         assertNull(activeSpan());
         Exchange incoming = new DefaultExchange(context);
         if (externalParent) {
@@ -71,15 +70,14 @@ class CamelPropagationTest extends AbstractCamelTest {
   void extractsAnExternalParentFromMessageHeadersOnly() throws Exception {
     AtomicReference<AgentSpan> observed = new AtomicReference<>();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:incoming")
-                  .routeId("incoming")
-                  .process(exchange -> observed.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:incoming")
+            .routeId("incoming")
+            .process(exchange -> observed.set(activeSpan()));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         assertNull(activeSpan());
@@ -106,24 +104,26 @@ class CamelPropagationTest extends AbstractCamelTest {
     "mixed case | x-DaTaDoG-tRaCe-Id | X-dAtAdOg-PaReNt-iD | x-DaTaDoG-sAmPlInG-pRiOrItY"
   })
   void transfersOnlyInjectedHeadersToAFreshExchangeOnAnUnrelatedThread(
-      String traceHeader, String parentHeader, String samplingHeader) throws Exception {
+      String traceHeader,
+      String parentHeader,
+      String samplingHeader
+  ) throws Exception {
     AtomicReference<AgentSpan> sending = new AtomicReference<>();
     AtomicReference<AgentSpan> receiving = new AtomicReference<>();
     AtomicReference<Throwable> failure = new AtomicReference<>();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:outgoing")
-                  .routeId("outgoing")
-                  .process(exchange -> sending.set(activeSpan()))
-                  .to("mock:wire");
-              from("direct:incoming")
-                  .routeId("incoming")
-                  .process(exchange -> receiving.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:outgoing")
+            .routeId("outgoing")
+            .process(exchange -> sending.set(activeSpan()))
+            .to("mock:wire");
+          from("direct:incoming")
+            .routeId("incoming")
+            .process(exchange -> receiving.set(activeSpan()));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         assertNull(activeSpan());
@@ -148,34 +148,36 @@ class CamelPropagationTest extends AbstractCamelTest {
         Map<String, Object> headers =
             new HashMap<>(wire.getReceivedExchanges().get(0).getMessage().getHeaders());
         assertEquals("retained", headers.get("application-header"));
+        assertPropagatedHeader(headers, "x-datadog-trace-id", sending
+          .get()
+          .getTraceId()
+          .toString());
         assertPropagatedHeader(
-            headers, "x-datadog-trace-id", sending.get().getTraceId().toString());
-        assertPropagatedHeader(
-            headers, "x-datadog-parent-id", Long.toUnsignedString(sending.get().getSpanId()));
+            headers,
+            "x-datadog-parent-id",
+            Long.toUnsignedString(sending.get().getSpanId())
+        );
         if (samplingHeader != null) {
           assertPropagatedHeader(headers, "x-datadog-sampling-priority", "1");
         }
-        Thread receiver =
-            new Thread(
-                () -> {
-                  try {
-                    assertNull(activeSpan(), "the receiver must start without local trace context");
-                    Exchange incoming = new DefaultExchange(context);
-                    assertEquals(
-                        0,
-                        incoming.getProperties().size(),
-                        "no Exchange state crosses the boundary");
-                    incoming.getMessage().setHeaders(headers);
-                    incoming.getMessage().setBody("payload");
-                    producer.send("direct:incoming", incoming);
-                    assertNull(incoming.getException());
-                    assertNull(
-                        activeSpan(), "extracted context must not leak into the receiver thread");
-                  } catch (Throwable error) {
-                    failure.set(error);
-                  }
-                },
-                "camel-remote-receiver");
+        Thread receiver = new Thread(() -> {
+          try {
+            assertNull(activeSpan(), "the receiver must start without local trace context");
+            Exchange incoming = new DefaultExchange(context);
+            assertEquals(
+                0,
+                incoming.getProperties().size(),
+                "no Exchange state crosses the boundary"
+            );
+            incoming.getMessage().setHeaders(headers);
+            incoming.getMessage().setBody("payload");
+            producer.send("direct:incoming", incoming);
+            assertNull(incoming.getException());
+            assertNull(activeSpan(), "extracted context must not leak into the receiver thread");
+          } catch (Throwable error) {
+            failure.set(error);
+          }
+        }, "camel-remote-receiver");
         receiver.start();
         receiver.join(SECONDS.toMillis(TIMEOUT_SECONDS));
         assertFalse(receiver.isAlive(), "the receiver must complete");
@@ -190,11 +192,15 @@ class CamelPropagationTest extends AbstractCamelTest {
   }
 
   private static void assertPropagatedHeader(
-      Map<String, Object> headers, String name, String expected) {
+      Map<String, Object> headers,
+      String name,
+      String expected
+  ) {
     assertEquals(
         1L,
         headers.keySet().stream().filter(name::equalsIgnoreCase).count(),
-        "propagation must leave exactly one " + name + " header");
+        "propagation must leave exactly one " + name + " header"
+    );
     for (Map.Entry<String, Object> header : headers.entrySet()) {
       if (name.equalsIgnoreCase(header.getKey())) {
         assertEquals(expected, header.getValue(), "propagated value of " + header.getKey());

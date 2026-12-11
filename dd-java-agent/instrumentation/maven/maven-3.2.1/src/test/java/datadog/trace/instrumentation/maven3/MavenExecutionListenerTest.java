@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.maven3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -17,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class MavenExecutionListenerTest {
-
-  @TempDir Path projectDir;
+  @TempDir
+  Path projectDir;
 
   @Test
   void includesKotlinPluginAndCompileExecutionSourceDirsAndExcludesBuildDir() {
@@ -35,7 +34,11 @@ class MavenExecutionListenerTest {
     kotlinPlugin.setArtifactId("kotlin-maven-plugin");
     kotlinPlugin.setConfiguration(
         sourceDirsConfig(
-            "src/main/kotlin", javaSrc.getAbsolutePath(), "target/generated-sources/kotlin"));
+            "src/main/kotlin",
+            javaSrc.getAbsolutePath(),
+            "target/generated-sources/kotlin"
+        )
+    );
 
     PluginExecution compileExecution = new PluginExecution();
     compileExecution.setId("compile");
@@ -44,7 +47,9 @@ class MavenExecutionListenerTest {
         sourceDirsConfig(
             executionKotlinSrc.getAbsolutePath(),
             "src/main/kotlin",
-            generatedKotlinSrc.getAbsolutePath()));
+            generatedKotlinSrc.getAbsolutePath()
+        )
+    );
 
     PluginExecution testCompileExecution = new PluginExecution();
     testCompileExecution.setId("test-compile");
@@ -77,7 +82,11 @@ class MavenExecutionListenerTest {
   }
 
   private static MavenProject createProject(
-      File basedir, File sourceDir, File buildDir, Plugin plugin) {
+      File basedir,
+      File sourceDir,
+      File buildDir,
+      Plugin plugin
+  ) {
     Build build = new Build();
     build.setSourceDirectory(sourceDir.getAbsolutePath());
     build.setDirectory(buildDir.getAbsolutePath());

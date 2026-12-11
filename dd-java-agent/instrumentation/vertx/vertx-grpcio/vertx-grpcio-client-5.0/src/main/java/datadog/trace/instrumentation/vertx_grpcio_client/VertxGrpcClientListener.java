@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.vertx_grpcio_client;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
 import static java.util.Collections.singleton;
-
 import datadog.context.ContextScope;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -17,12 +16,14 @@ import io.vertx.core.transport.Transport;
 import io.vertx.grpc.client.GrpcClientRequest;
 import java.net.InetSocketAddress;
 
-/** Activates the client span for callbacks and records the final status and peer. */
+/**
+ * Activates the client span for callbacks and records the final status and peer.
+ */
 public final class VertxGrpcClientListener<T>
-    extends ForwardingClientCallListener.SimpleForwardingClientCallListener<T> {
+    extends ForwardingClientCallListener.SimpleForwardingClientCallListener<T>
+{
   private static final boolean TRACE_MESSAGES =
       InstrumenterConfig.get().isIntegrationEnabled(singleton("grpc-message"), false);
-
   private final AgentSpan span;
   private volatile InetSocketAddress peer;
 

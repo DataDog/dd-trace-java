@@ -5,11 +5,13 @@ import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfi
 import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 
-/** Route shapes that need presence logic, on the Boot 3 default PathPatternParser. */
-@SpringBootApplication(
-    exclude = {
-      SecurityAutoConfiguration.class,
-      SecurityFilterAutoConfiguration.class,
-      UserDetailsServiceAutoConfiguration.class
-    })
-public class NormalizedRouteAppConfig {}
+/**
+ * Route shapes that need presence logic, on the Boot 3 default PathPatternParser.
+ */
+@SpringBootApplication(exclude = {
+    SecurityAutoConfiguration.class,
+    SecurityFilterAutoConfiguration.class,
+    UserDetailsServiceAutoConfiguration.class
+})
+public class NormalizedRouteAppConfig {
+}

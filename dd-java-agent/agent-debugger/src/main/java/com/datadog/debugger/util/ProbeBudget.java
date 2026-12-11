@@ -57,18 +57,19 @@ public abstract class ProbeBudget {
   private static final Logger LOGGER = LoggerFactory.getLogger(ProbeBudget.class);
   public static final long DEFAULT_LIMIT = 10_000L;
   public static final Unit DEFAULT_UNIT = Unit.HOUR;
-
-  /** Default ring capacity: 1024 * 4 B = 4 KB max per probe, tolerance below 0.1% of limit. */
+  /**
+   * Default ring capacity: 1024 * 4 B = 4 KB max per probe, tolerance below 0.1% of limit.
+   */
   public static final int DEFAULT_MAX_SLOTS = 1024;
-
-  /** A status flip (BUDGET_EXCEEDED / EMITTING) is reported at most once per this interval. */
+  /**
+   * A status flip (BUDGET_EXCEEDED / EMITTING) is reported at most once per this interval.
+   */
   public static final long DEFAULT_MIN_REPORT_INTERVAL_MS = 60_000L;
 
   public enum Unit {
     HOUR(3_600_000L),
     DAY(86_400_000L),
     TOTAL(0L);
-
     final long windowMs;
 
     Unit(long windowMs) {
@@ -87,22 +88,24 @@ public abstract class ProbeBudget {
    * are swallowed.
    */
   public interface Listener {
-    /** The budget was exhausted: the probe now drops events (diagnostic status BUDGET_EXCEEDED). */
+    /**
+     * The budget was exhausted: the probe now drops events (diagnostic status BUDGET_EXCEEDED).
+     */
     void onBudgetExceeded(ProbeBudget budget);
 
-    /** Capacity returned and events are admitted again (diagnostic status EMITTING). */
+    /**
+     * Capacity returned and events are admitted again (diagnostic status EMITTING).
+     */
     void onEmitting(ProbeBudget budget);
   }
 
-  private static final Listener NO_LISTENER =
-      new Listener() {
-        @Override
-        public void onBudgetExceeded(ProbeBudget budget) {}
+  private static final Listener NO_LISTENER = new Listener() {
+    @Override
+    public void onBudgetExceeded(ProbeBudget budget) {}
 
-        @Override
-        public void onEmitting(ProbeBudget budget) {}
-      };
-
+    @Override
+    public void onEmitting(ProbeBudget budget) {}
+  };
   protected final long limit;
   protected final Unit unit;
   protected final Listener listener;
@@ -113,7 +116,9 @@ public abstract class ProbeBudget {
     this.listener = listener == null ? NO_LISTENER : listener;
   }
 
-  /** Default budget: 10,000 events per rolling hour. */
+  /**
+   * Default budget: 10,000 events per rolling hour.
+   */
   public static ProbeBudget defaultBudget(Listener listener) {
     return create(DEFAULT_LIMIT, DEFAULT_UNIT, listener);
   }
@@ -133,7 +138,8 @@ public abstract class ProbeBudget {
         u = Unit.valueOf(unit.trim().toUpperCase(Locale.ROOT));
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException(
-            "budget.unit must be one of HOUR, DAY, TOTAL but was '" + unit + "'");
+            "budget.unit must be one of HOUR, DAY, TOTAL but was '" + unit + "'"
+        );
       }
     }
     return create(l, u, listener);
@@ -146,17 +152,21 @@ public abstract class ProbeBudget {
         listener,
         () -> System.nanoTime() / 1_000_000L,
         DEFAULT_MAX_SLOTS,
-        DEFAULT_MIN_REPORT_INTERVAL_MS);
+        DEFAULT_MIN_REPORT_INTERVAL_MS
+    );
   }
 
-  /** Full factory (clock and sizing are injectable for tests). */
+  /**
+   * Full factory (clock and sizing are injectable for tests).
+   */
   public static ProbeBudget create(
       long limit,
       Unit unit,
       Listener listener,
       LongSupplier monotonicClockMs,
       int maxSlots,
-      long minReportIntervalMs) {
+      long minReportIntervalMs
+  ) {
     if (limit <= 0) {
       throw new IllegalArgumentException("budget.limit must be an integer > 0 but was " + limit);
     }
@@ -185,10 +195,14 @@ public abstract class ProbeBudget {
    */
   public abstract boolean hasCapacity();
 
-  /** Upper bound of the number of events currently counted in the window (or total so far). */
+  /**
+   * Upper bound of the number of events currently counted in the window (or total so far).
+   */
   public abstract long usedUpperBound();
 
-  /** Maximum number of events by which the budget may under-use the limit (0 means exact). */
+  /**
+   * Maximum number of events by which the budget may under-use the limit (0 means exact).
+   */
   public abstract long toleranceEvents();
 
   /**
@@ -238,12 +252,10 @@ public abstract class ProbeBudget {
     static final int NONE = 0;
     static final int EXCEEDED = 1;
     static final int EMITTING = 2;
-
     private final long minIntervalMs;
     private volatile boolean reportedExceeded;
     private boolean hasReported;
     private long lastReportMs;
-
     /**
      * Clock value from which a throttled flip can be reported, or {@link Long#MAX_VALUE} when no
      * flip is pending. Read lock-free by the fast paths so they let a due report through.
@@ -282,7 +294,9 @@ public abstract class ProbeBudget {
       return update(exceeded, nowMs);
     }
 
-    /** True when a throttled flip is pending and its report interval has elapsed. */
+    /**
+     * True when a throttled flip is pending and its report interval has elapsed.
+     */
     boolean isReportDue(long nowMs) {
       return nowMs >= pendingDueMs;
     }
@@ -291,7 +305,6 @@ public abstract class ProbeBudget {
   // ---------------------------------------------------------------------------------------------
   // TOTAL: a plain capped counter, no window
   // ---------------------------------------------------------------------------------------------
-
   private static class Total extends ProbeBudget {
     private final AtomicLong used = new AtomicLong();
     private final AtomicBoolean reported = new AtomicBoolean();
@@ -342,24 +355,22 @@ public abstract class ProbeBudget {
   // ---------------------------------------------------------------------------------------------
   // HOUR / DAY: rolling window with count-quantized checkpoints
   // ---------------------------------------------------------------------------------------------
-
   private static class Windowed extends ProbeBudget {
     private static final int CHUNK = 64;
-
     private final LongSupplier clock;
-
     /**
      * Window length, kept as an int to match the 32-bit checkpoint timestamps: the wrap-safe age
      * computation requires the window to stay below 2^31 ms (~24.8 days).
      */
     private final int windowMs;
-
-    /** Checkpoint stride: one timestamp stored every k admitted events. */
+    /**
+     * Checkpoint stride: one timestamp stored every k admitted events.
+     */
     private final long k;
-
-    /** Ring capacity in checkpoints (multiple of CHUNK, always >= limit / k + 1). */
+    /**
+     * Ring capacity in checkpoints (multiple of CHUNK, always >= limit / k + 1).
+     */
     private final int slots;
-
     /**
      * Checkpoint timestamps, lazily allocated, indexed by slot / CHUNK. Stored as truncated 32-bit
      * ints rather than longs to halve memory (4 KB instead of 8 KB per probe at the default ring
@@ -367,19 +378,20 @@ public abstract class ProbeBudget {
      * 2^31 ms (see windowMs).
      */
     private final int[][] chunks;
-
     private final StatusReporter reporter;
-
     private final Object lock = new Object();
     // Guarded by "lock":
-    private long emitted; // events admitted since the last reset
-    private long expired; // checkpoints known to be outside the window
-    private long lastSeenMs; // 64-bit clock value at the previous locked call
+    // events admitted since the last reset
+    private long emitted;
+    // checkpoints known to be outside the window
+    private long expired;
+    // 64-bit clock value at the previous locked call
+    private long lastSeenMs;
     private boolean seen;
-
     // Lock-free fast path for "still exhausted":
     private volatile boolean exhausted;
-    private volatile long retryAtMs; // earliest clock value at which capacity can come back
+    // earliest clock value at which capacity can come back
+    private volatile long retryAtMs;
 
     Windowed(
         long limit,
@@ -387,14 +399,16 @@ public abstract class ProbeBudget {
         Listener listener,
         LongSupplier clock,
         int maxSlots,
-        long minReportIntervalMs) {
+        long minReportIntervalMs
+    ) {
       super(limit, unit, listener);
       this.clock = clock;
       this.windowMs = (int) unit.windowMs;
       // ceil(limit / (maxSlots - 1)) without overflow for limits close to Long.MAX_VALUE.
       // Exact (k == 1) whenever the ring can hold one checkpoint per event.
       this.k = 1 + (limit - 1) / (maxSlots - 1);
-      long needed = limit / k + 1; // live checkpoints can never exceed floor(limit/k)
+      // live checkpoints can never exceed floor(limit/k)
+      long needed = limit / k + 1;
       this.slots = (int) (((needed + CHUNK - 1) / CHUNK) * CHUNK);
       this.chunks = new int[slots / CHUNK][];
       this.reporter = new StatusReporter(minReportIntervalMs);
@@ -418,7 +432,9 @@ public abstract class ProbeBudget {
       }
     }
 
-    /** Must be called with the monitor held. */
+    /**
+     * Must be called with the monitor held.
+     */
     private boolean acquireLocked(long nowMs) {
       // Idle for at least a whole window: everything expired. Reset (also avoids 32-bit wrap).
       if (seen && nowMs - lastSeenMs >= windowMs) {
@@ -428,8 +444,8 @@ public abstract class ProbeBudget {
       }
       lastSeenMs = nowMs;
       seen = true;
-
-      int now = (int) nowMs; // wraps, compared with wrap-safe subtraction below
+      // wraps, compared with wrap-safe subtraction below
+      int now = (int) nowMs;
       expireOld(now);
 
       if (emitted - k * expired >= limit) {
@@ -448,7 +464,9 @@ public abstract class ProbeBudget {
       return true;
     }
 
-    /** Advances {@code expired} past every checkpoint that left the window. Amortized O(1). */
+    /**
+     * Advances {@code expired} past every checkpoint that left the window. Amortized O(1).
+     */
     private void expireOld(int now) {
       long checkpoints = emitted / k;
       while (expired < checkpoints && (now - readSlot(expired + 1)) >= windowMs) {
@@ -495,7 +513,9 @@ public abstract class ProbeBudget {
       }
     }
 
-    /** Must be called with the monitor held. */
+    /**
+     * Must be called with the monitor held.
+     */
     private long usedLocked(long nowMs) {
       if (!seen || nowMs - lastSeenMs >= windowMs) {
         return 0;

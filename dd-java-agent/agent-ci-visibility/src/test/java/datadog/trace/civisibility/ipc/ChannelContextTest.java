@@ -4,7 +4,6 @@ import static java.lang.Integer.BYTES;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.ByteChannel;
@@ -21,9 +20,9 @@ import org.tabletest.junit.TableTest;
 
 @DisabledIf(
     value = "datadog.environment.JavaVirtualMachine#isJ9",
-    disabledReason = "JVM crash with OpenJ9")
+    disabledReason = "JVM crash with OpenJ9"
+)
 class ChannelContextTest {
-
   private static final String LONG_MESSAGE =
       "this is a very long message that exceeds the size of the buffer";
   private static final String ANOTHER_LONG_MESSAGE =
@@ -34,13 +33,11 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes("test"), channel);
 
     context.read(channel);
-
     // then
     assertEquals(1, messages.size());
     assertArrayEquals(bytes("test"), messages.poll());
@@ -51,13 +48,11 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes("123456"), channel);
 
     context.read(channel);
-
     // then
     assertEquals(1, messages.size());
     assertArrayEquals(bytes("123456"), messages.poll());
@@ -68,13 +63,11 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes(LONG_MESSAGE), channel);
 
     context.read(channel);
-
     // then
     assertEquals(1, messages.size());
     assertArrayEquals(bytes(LONG_MESSAGE), messages.poll());
@@ -85,7 +78,6 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes("t"), channel);
@@ -94,7 +86,6 @@ class ChannelContextTest {
     writeMessage(bytes("t"), channel);
 
     context.read(channel);
-
     // then
     assertEquals(4, messages.size());
     assertArrayEquals(bytes("t"), messages.poll());
@@ -108,14 +99,12 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes(LONG_MESSAGE), channel);
     writeMessage(bytes(ANOTHER_LONG_MESSAGE), channel);
 
     context.read(channel);
-
     // then
     assertEquals(2, messages.size());
     assertArrayEquals(bytes(LONG_MESSAGE), messages.poll());
@@ -127,7 +116,6 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(bytes("t"), channel);
@@ -139,7 +127,6 @@ class ChannelContextTest {
     writeMessage(bytes("t"), channel);
 
     context.read(channel);
-
     // then
     assertEquals(4, messages.size());
     assertArrayEquals(bytes("t"), messages.poll());
@@ -154,23 +141,24 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
-    channel.writeInput((byte) (length >> 24)); // first byte of the message length
+    // first byte of the message length
+    channel.writeInput((byte) (length >> 24));
 
     context.read(channel);
-
-    channel.writeInput((byte) (length >> 16)); // second byte of the message length
-    channel.writeInput((byte) (length >> 8)); // third byte of the message length
-    channel.writeInput((byte) length); // fourth byte of the message length
+    // second byte of the message length
+    channel.writeInput((byte) (length >> 16));
+    // third byte of the message length
+    channel.writeInput((byte) (length >> 8));
+    // fourth byte of the message length
+    channel.writeInput((byte) length);
 
     byte[] message = new byte[length];
     Arrays.fill(message, (byte) 42);
     channel.writeInput(message);
 
     context.read(channel);
-
     // then
     assertEquals(1, messages.size());
     assertArrayEquals(message, messages.poll());
@@ -181,7 +169,6 @@ class ChannelContextTest {
     // given
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(10, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     // message length (4 bytes) + message (3 bytes) leave
@@ -191,7 +178,6 @@ class ChannelContextTest {
     writeMessage(bytes("67890"), channel);
 
     context.read(channel);
-
     // then
     assertEquals(2, messages.size());
     assertArrayEquals(bytes("123"), messages.poll());
@@ -206,13 +192,11 @@ class ChannelContextTest {
 
     byte[] message = new byte[Short.MAX_VALUE + 1];
     ThreadLocalRandom.current().nextBytes(message);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     writeMessage(message, channel);
 
     context.read(channel);
-
     // then
     assertEquals(1, messages.size());
     assertArrayEquals(message, messages.poll());
@@ -230,7 +214,6 @@ class ChannelContextTest {
 
     LinkedList<byte[]> messages = new LinkedList<>();
     ChannelContext context = collectingContext(bufferCapacity, messages);
-
     // when
     InMemoryReadableByteChannel channel = new InMemoryReadableByteChannel();
     for (int i = 0; i < generatedMessages.length; i++) {
@@ -240,7 +223,6 @@ class ChannelContextTest {
       }
     }
     context.read(channel);
-
     // then
     assertEquals(generatedMessages.length, messages.size());
     for (int i = 0; i < generatedMessages.length; i++) {
@@ -266,16 +248,12 @@ class ChannelContextTest {
     byte[] expectedResponse = new byte[responseLength];
     ThreadLocalRandom.current().nextBytes(expectedResponse);
 
-    ChannelContext context =
-        new ChannelContext(
-            10,
-            buffer -> {
-              ByteBuffer header = ByteBuffer.allocate(BYTES);
-              header.putInt(expectedResponse.length);
-              header.flip();
-              return new ByteBuffer[] {header, ByteBuffer.wrap(expectedResponse)};
-            });
-
+    ChannelContext context = new ChannelContext(10, buffer -> {
+      ByteBuffer header = ByteBuffer.allocate(BYTES);
+      header.putInt(expectedResponse.length);
+      header.flip();
+      return new ByteBuffer[] {header, ByteBuffer.wrap(expectedResponse)};
+    });
     // when
     InMemoryReadableByteChannel channel =
         new InMemoryReadableByteChannel(channelOutputBufferCapacity);
@@ -287,18 +265,15 @@ class ChannelContextTest {
     }
 
     byte[] response = readMessage(channel);
-
     // then
     assertArrayEquals(expectedResponse, response);
   }
 
   private static ChannelContext collectingContext(int bufferCapacity, Deque<byte[]> messages) {
-    return new ChannelContext(
-        bufferCapacity,
-        buffer -> {
-          messages.offer(buffer.array());
-          return new ByteBuffer[0];
-        });
+    return new ChannelContext(bufferCapacity, buffer -> {
+      messages.offer(buffer.array());
+      return new ByteBuffer[0];
+    });
   }
 
   private static byte[] bytes(String message) {
@@ -323,7 +298,6 @@ class ChannelContextTest {
     private boolean eos;
     private final Deque<byte[]> input = new ArrayDeque<>();
     private final Deque<byte[]> output = new ArrayDeque<>();
-
     private final int outputBufferCapacity;
 
     InMemoryReadableByteChannel() {

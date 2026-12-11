@@ -4,7 +4,6 @@ import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.plugin.csi.impl.HelperDependenciesFixtures.Base;
 import datadog.trace.plugin.csi.impl.HelperDependenciesFixtures.Helper;
 import datadog.trace.plugin.csi.impl.HelperDependenciesFixtures.Unrelated;
@@ -18,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Type;
 
 class HelperDependenciesTest {
-
   @Test
   void addsModuleClassesTheHelperDependsOn() throws Exception {
     List<String> helpers = expand(Type.getType(Helper.class));
@@ -48,14 +46,19 @@ class HelperDependenciesTest {
   }
 
   private static List<String> expand(Type... helpers) throws Exception {
-    return Arrays.stream(HelperDependencies.expand(classesFolder(), helpers))
-        .map(Type::getClassName)
-        .collect(Collectors.toList());
+    return Arrays
+      .stream(HelperDependencies.expand(classesFolder(), helpers))
+      .map(Type::getClassName)
+      .collect(Collectors.toList());
   }
 
   private static Path classesFolder() throws Exception {
-    return Paths.get(
-        HelperDependenciesTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    return Paths.get(HelperDependenciesTest.class
+      .getProtectionDomain()
+      .getCodeSource()
+      .getLocation()
+      .toURI()
+    );
   }
 
   private static String name(Class<?> type) {

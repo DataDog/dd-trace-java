@@ -7,7 +7,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -28,11 +27,13 @@ import org.junit.runner.notification.RunNotifier;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit4Instrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
-  /** Package containing shared instrumentation helpers. */
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
+  /**
+   * Package containing shared instrumentation helpers.
+   */
   public static final String JUNIT4_INST_PACKAGE = "datadog.trace.instrumentation.junit4";
-
   static final int ORDER = 0;
 
   public JUnit4Instrumentation() {
@@ -52,37 +53,44 @@ public class JUnit4Instrumentation extends InstrumenterModule.CiVisibility
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return extendsClass(named(hierarchyMarkerType()))
-        // do not instrument our internal runner
-        // that is used to run instrumentation integration tests
-        .and(not(extendsClass(named("datadog.trace.agent.test.SpockRunner"))))
-        // do not instrument Karate JUnit 4 runner
-        // since Karate has a dedicated instrumentation
-        .and(not(extendsClass(named("com.intuit.karate.junit4.Karate"))))
-        // do not instrument MUnit-JUnit 4 interface runner
-        // since MUnit has a dedicated instrumentation
-        .and(not(extendsClass(nameStartsWith("munit"))))
-        // PowerMock runner is being instrumented,
-        // so do not instrument its internal delegates
-        .and(
-            not(
-                implementsInterface(
-                    named(
-                        "org.powermock.modules.junit4.common.internal.PowerMockJUnitRunnerDelegate"))));
+      // do not instrument our internal runner
+      // that is used to run instrumentation integration tests
+      .and(not(extendsClass(named("datadog.trace.agent.test.SpockRunner"))))
+      // do not instrument Karate JUnit 4 runner
+      // since Karate has a dedicated instrumentation
+      .and(not(extendsClass(named("com.intuit.karate.junit4.Karate"))))
+      // do not instrument MUnit-JUnit 4 interface runner
+      // since MUnit has a dedicated instrumentation
+      .and(not(extendsClass(nameStartsWith("munit"))))
+      // PowerMock runner is being instrumented,
+      // so do not instrument its internal delegates
+      .and(
+          not(
+              implementsInterface(
+                  named("org.powermock.modules.junit4.common.internal.PowerMockJUnitRunnerDelegate")
+              )
+          )
+      );
   }
 
   @Override
   public Map<String, String> contextStore() {
     return Collections.singletonMap(
-        "org.junit.runner.Description", TestExecutionTracker.class.getName());
+        "org.junit.runner.Description",
+        TestExecutionTracker.class.getName()
+    );
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        isConstructor(), JUnit4Instrumentation.class.getName() + "$HandlerAdvice");
+        isConstructor(),
+        JUnit4Instrumentation.class.getName() + "$HandlerAdvice"
+    );
     transformer.applyAdvice(
         named("run").and(takesArgument(0, named("org.junit.runner.notification.RunNotifier"))),
-        JUnit4Instrumentation.class.getName() + "$JUnit4Advice");
+        JUnit4Instrumentation.class.getName() + "$JUnit4Advice"
+    );
   }
 
   public static class HandlerAdvice {
@@ -96,21 +104,24 @@ public class JUnit4Instrumentation extends InstrumenterModule.CiVisibility
       }
 
       TestEventsHandlerHolder.start(
-          TestFrameworkInstrumentation.JUNIT4, JUnit4Utils.capabilities(false));
+          TestFrameworkInstrumentation.JUNIT4,
+          JUnit4Utils.capabilities(false)
+      );
     }
   }
 
   public static class JUnit4Advice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static JUnit4TracingListener addTracingListener(
-        @Advice.This final Runner runner, @Advice.Argument(0) final RunNotifier runNotifier) {
+        @Advice.This final Runner runner,
+        @Advice.Argument(0) final RunNotifier runNotifier
+    ) {
       if (!JUnit4Utils.runnerToFramework(runner).equals(TestFrameworkInstrumentation.JUNIT4)) {
         // checking class names in hierarchyMatcher alone is not enough:
         // for example, Karate calls #run method of its super class,
         // that was transformed
         return null;
       }
-
       // No public accessor to get already installed listeners.
       // The installed RunListeners list are obtained using reflection.
       final List<RunListener> runListeners = JUnit4Utils.runListenersFromRunNotifier(runNotifier);
@@ -131,9 +142,10 @@ public class JUnit4Instrumentation extends InstrumenterModule.CiVisibility
         }
       }
 
-      final JUnit4TracingListener tracingListener =
-          new JUnit4TracingListener(
-              InstrumentationContext.get(Description.class, TestExecutionTracker.class));
+      final JUnit4TracingListener tracingListener = new JUnit4TracingListener(InstrumentationContext.get(
+          Description.class,
+          TestExecutionTracker.class
+      ));
       tracingListener.runnerStarted();
       runNotifier.addListener(tracingListener);
       return tracingListener;

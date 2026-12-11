@@ -10,10 +10,10 @@ import org.apache.kafka.common.config.AbstractConfig;
 public class PendingConfig {
   public final String type;
   public final String consumerGroup;
-
-  /** Client config built by Kafka, or null when only the raw map is available. */
+  /**
+   * Client config built by Kafka, or null when only the raw map is available.
+   */
   public final AbstractConfig clientConfig;
-
   /**
    * Shallow copy of the caller's raw config map, for Kafka 2.7 consumers that never expose a
    * ConsumerConfig.

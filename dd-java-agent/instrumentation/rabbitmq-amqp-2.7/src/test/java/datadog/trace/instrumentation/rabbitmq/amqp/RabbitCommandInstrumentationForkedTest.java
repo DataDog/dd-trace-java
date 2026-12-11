@@ -9,7 +9,6 @@ import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.OPERATION_AMQP_OUTBOUND;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.PRODUCER_DECORATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.DefaultConsumer;
 import com.rabbitmq.client.Envelope;
@@ -60,36 +59,42 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
   @Test
   void commandsPreserveDeliverySpan() throws Exception {
     TracedDelegatingConsumer consumer =
-        new TracedDelegatingConsumer(
-            "orders",
-            new DefaultConsumer(null) {
-              @Override
-              public void handleDelivery(
-                  String consumerTag,
-                  Envelope envelope,
-                  AMQP.BasicProperties properties,
-                  byte[] body) {
-                AgentSpan span = activeSpan();
-                new AMQCommand(new AMQImpl.Channel.Open(""));
-                assertEquals("basic.deliver orders", span.getResourceName().toString());
-                assertEquals("basic.deliver", span.getTag(AMQP_COMMAND));
+        new TracedDelegatingConsumer("orders", new DefaultConsumer(null) {
+      @Override
+      public void handleDelivery(
+          String consumerTag,
+          Envelope envelope,
+          AMQP.BasicProperties properties,
+          byte[] body
+      ) {
+        AgentSpan span = activeSpan();
+        new AMQCommand(new AMQImpl.Channel.Open(""));
+        assertEquals("basic.deliver orders", span.getResourceName().toString());
+        assertEquals("basic.deliver", span.getTag(AMQP_COMMAND));
 
-                new AMQCommand(new AMQImpl.Basic.Ack(envelope.getDeliveryTag(), false));
-                assertEquals("basic.deliver orders", span.getResourceName().toString());
-                assertEquals("basic.deliver", span.getTag(AMQP_COMMAND));
-              }
-            });
+        new AMQCommand(new AMQImpl.Basic.Ack(envelope.getDeliveryTag(), false));
+        assertEquals("basic.deliver orders", span.getResourceName().toString());
+        assertEquals("basic.deliver", span.getTag(AMQP_COMMAND));
+      }
+    });
     consumer.handleDelivery("consumer", new Envelope(1L, false, "exchange", "route"), null, null);
   }
 
   @TableTest({
-    "Scenario             | operation    | utf8  | kind   | component     | resource            | command      ",
-    "Spring listener      | amqp.consume | false |        | rabbitmq-amqp | amqp.consume orders |              ",
-    "UTF8 Spring listener | amqp.consume | true  |        | rabbitmq-amqp | amqp.consume orders |              ",
-    "broker delivery      | amqp.deliver | false | broker | rabbitmq-amqp | amqp.deliver orders | basic.deliver",
-    "UTF8 broker delivery | amqp.deliver | true  | broker | rabbitmq-amqp | amqp.deliver orders | basic.deliver",
-    "unrelated component  | amqp.command | true  | client | other         | other resource      |              ",
-    "unset span kind      | amqp.command | true  |        | rabbitmq-amqp | custom resource     |              "
+      "Scenario             | operation    | utf8  | kind   | component     | resource   "
+      + "         | command      ",
+      "Spring listener      | amqp.consume | false |        | rabbitmq-amqp | amqp."
+      + "consume orders |              ",
+      "UTF8 Spring listener | amqp.consume | true  |        | rabbitmq-amqp | amqp."
+      + "consume orders |              ",
+      "broker delivery      | amqp.deliver | false | broker | rabbitmq-amqp | amqp."
+      + "deliver orders | basic.deliver",
+      "UTF8 broker delivery | amqp.deliver | true  | broker | rabbitmq-amqp | amqp."
+      + "deliver orders | basic.deliver",
+      "unrelated component  | amqp.command | true  | client | other         | other "
+      + "resource      |              ",
+      "unset span kind      | amqp.command | true  |        | rabbitmq-amqp | custom "
+      + "resource     |              "
   })
   void channelOpenPreservesOtherSpans(
       String operation,
@@ -97,7 +102,8 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
       String kind,
       String component,
       String resource,
-      String command) {
+      String command
+  ) {
     AgentSpan span = startSpan("test", utf8 ? UTF8BytesString.create(operation) : operation);
     span.setTag(Tags.SPAN_KIND, kind);
     span.setTag(Tags.COMPONENT, UTF8BytesString.create(component));
@@ -114,7 +120,9 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
 }
 
 @WithConfig(key = TRACE_SPAN_ATTRIBUTE_SCHEMA, value = "v0")
-class RabbitCommandInstrumentationForkedTest extends RabbitCommandInstrumentationTest {}
+class RabbitCommandInstrumentationForkedTest extends RabbitCommandInstrumentationTest {
+}
 
 @WithConfig(key = TRACE_SPAN_ATTRIBUTE_SCHEMA, value = "v1")
-class RabbitCommandInstrumentationV1ForkedTest extends RabbitCommandInstrumentationTest {}
+class RabbitCommandInstrumentationV1ForkedTest extends RabbitCommandInstrumentationTest {
+}

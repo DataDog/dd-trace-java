@@ -22,9 +22,12 @@ final class ScaleSuites {
   private static final String SUITES_PATH =
       "dd-openfeature/src/test/fixtures/ffe-system-test-data/evaluation-suites";
 
-  private ScaleSuites() {}
+  private ScaleSuites() {
+  }
 
-  /** One suite directory: its configuration and its case files. */
+  /**
+   * One suite directory: its configuration and its case files.
+   */
   static final class Suite {
     private final Path directory;
 
@@ -42,14 +45,19 @@ final class ScaleSuites {
      * metadata holds.
      */
     Provider provider() throws IOException {
-      final DDEvaluator evaluator =
-          new DDEvaluator(
-              () -> {}, AgentBridge.NONE, TestSettings.of(), ExperimentationOptOutMode.DISABLED);
+      final DDEvaluator evaluator = new DDEvaluator(
+            () -> {},
+          AgentBridge.NONE,
+          TestSettings.of(),
+          ExperimentationOptOutMode.DISABLED
+      );
       evaluator.accept(UniversalFlagConfigParser.parse(config()));
       return new Provider(new Provider.Options(), evaluator, false);
     }
 
-    /** The names of the case files, without the {@code .json} extension, in sorted order. */
+    /**
+     * The names of the case files, without the {@code .json} extension, in sorted order.
+     */
     List<String> caseFiles() throws IOException {
       final List<String> names = new ArrayList<>();
       try (DirectoryStream<Path> files =
@@ -63,13 +71,16 @@ final class ScaleSuites {
       return names;
     }
 
-    /** The cases of {@code cases/<name>.json}. */
+    /**
+     * The cases of {@code cases/<name>.json}.
+     */
     List<ScaleCase> cases(final String name) throws IOException {
       final List<ScaleCase> cases = new ArrayList<>();
       for (final Object json :
-          (List<?>)
-              JsonReading.read(
-                  Files.readAllBytes(directory.resolve("cases").resolve(name + ".json")))) {
+          (List<?>) JsonReading.read(Files.readAllBytes(directory
+        .resolve("cases")
+        .resolve(name + ".json")
+      ))) {
         cases.add(new ScaleCase((Map<?, ?>) json));
       }
       if (cases.isEmpty()) {
@@ -89,6 +100,7 @@ final class ScaleSuites {
       directory = directory.getParent();
     }
     throw new IllegalStateException(
-        "Unable to find the FFE suite " + name + ": initialize the ffe-system-test-data submodule");
+        "Unable to find the FFE suite " + name + ": initialize the ffe-system-test-data submodule"
+    );
   }
 }

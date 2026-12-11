@@ -4,7 +4,6 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -22,14 +21,13 @@ import org.slf4j.LoggerFactory;
  * match the one the decorators use.
  */
 public final class JaxRsRequestMatchCapture {
-
   private static final Logger log = LoggerFactory.getLogger(JaxRsRequestMatchCapture.class);
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
 
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
-
-  private JaxRsRequestMatchCapture() {}
+  private JaxRsRequestMatchCapture() {
+  }
 
   /**
    * Stores nothing when the base URI or its raw path is unknown (no prefix, so no tag; an empty
@@ -55,13 +53,18 @@ public final class JaxRsRequestMatchCapture {
    */
   @VisibleForTesting
   static void capture(
-      AgentSpan span, URI baseUri, Map<String, ?> boundValues, Method resourceMethod) {
+      AgentSpan span,
+      URI baseUri,
+      Map<String, ?> boundValues,
+      Method resourceMethod
+  ) {
     try {
       String rawBasePath = baseUri == null ? null : baseUri.getRawPath();
-      AgentSpan localRoot =
-          rawBasePath == null || span == null || !NormalizedRouteHelper.isEnabled()
-              ? null
-              : span.getLocalRootSpan();
+      AgentSpan localRoot = rawBasePath == null
+          || span == null
+          || !NormalizedRouteHelper.isEnabled()
+          ? null
+          : span.getLocalRootSpan();
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }

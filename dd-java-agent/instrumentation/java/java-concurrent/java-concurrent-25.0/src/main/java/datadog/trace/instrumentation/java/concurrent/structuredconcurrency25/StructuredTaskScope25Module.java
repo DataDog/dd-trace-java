@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.java.concurrent.structuredconcurrency25;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeStateRegistry.STRUCTURED_TASK_SCOPE_CLASS_NAME;
 import static java.util.Arrays.asList;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -42,6 +41,8 @@ public class StructuredTaskScope25Module extends InstrumenterModule.ContextTrack
   @Override
   public List<Instrumenter> typeInstrumentations() {
     return asList(
-        new StructuredTaskScope25TaskInstrumentation(), new StructuredTaskScope25Instrumentation());
+        new StructuredTaskScope25TaskInstrumentation(),
+        new StructuredTaskScope25Instrumentation()
+    );
   }
 }

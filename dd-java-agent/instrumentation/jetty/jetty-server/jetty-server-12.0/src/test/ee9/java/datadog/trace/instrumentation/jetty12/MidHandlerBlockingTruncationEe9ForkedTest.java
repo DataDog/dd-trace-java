@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -73,9 +72,8 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
   private static final int TEMPLATE_SIZE = 400 * 1024;
   private static final int SMALL_BUFFER_SIZE = 4 * 1024;
   private static final int TIMEOUT_SECONDS = 10;
-
-  @TempDir Path tempDir;
-
+  @TempDir
+  Path tempDir;
   private final CountDownLatch handlerDone = new CountDownLatch(1);
   private volatile Throwable servletFailure;
   private Server server;
@@ -122,16 +120,15 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
       socket.setSoTimeout(TIMEOUT_SECONDS * 1000);
 
       OutputStream out = socket.getOutputStream();
-      out.write(
-          ("GET "
-                  + CONTEXT_PATH
-                  + BLOCK_PATH
-                  + " HTTP/1.1\r\nHost: localhost:"
-                  + port
-                  + "\r\nAccept: text/html\r\n\r\n")
-              .getBytes(US_ASCII));
+      out.write(("GET "
+          + CONTEXT_PATH
+          + BLOCK_PATH
+          + " HTTP/1.1\r\nHost: localhost:"
+          + port
+          + "\r\nAccept: text/html\r\n\r\n")
+        .getBytes(US_ASCII)
+      );
       out.flush();
-
       // do not read until the handler threw: the block write is then still pending
       assertTrue(handlerDone.await(TIMEOUT_SECONDS, SECONDS), "handler did not complete");
       assertNull(servletFailure, "servlet setup failure");
@@ -160,14 +157,12 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
     originalAppSecActive = ActiveSubsystems.APPSEC_ACTIVE;
     ActiveSubsystems.APPSEC_ACTIVE = true;
     // a RequestContext must exist for JettyDecorator to register the BlockResponseFunction
-    ss.registerCallback(
-        EVENTS.requestStarted(),
-        new Supplier<Flow<Object>>() {
-          @Override
-          public Flow<Object> get() {
-            return new Flow.ResultFlow<>(new Object());
-          }
-        });
+    ss.registerCallback(EVENTS.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(new Object());
+      }
+    });
   }
 
   private void startServer() throws Exception {
@@ -179,8 +174,7 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
 
     ServletContextHandler handler =
         new ServletContextHandler((Handler.Container) null, CONTEXT_PATH);
-    handler.addFilter(
-        new FilterHolder(new LatchFilter()), "/*", EnumSet.of(DispatcherType.REQUEST));
+    handler.addFilter(new FilterHolder(new LatchFilter()), "/*", EnumSet.of(DispatcherType.REQUEST));
     handler.addServlet(new ServletHolder(new MidHandlerBlockingServlet()), BLOCK_PATH);
     server.setHandler(handler.getCoreContextHandler());
     server.start();
@@ -241,7 +235,9 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
     return fail("no Content-Length in response headers: " + headers);
   }
 
-  /** Reads exactly {@code length} bytes, failing with the received count on EOF or reset. */
+  /**
+   * Reads exactly {@code length} bytes, failing with the received count on EOF or reset.
+   */
   private static byte[] readBody(InputStream in, int length) {
     byte[] body = new byte[length];
     int received = 0;
@@ -268,11 +264,14 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
         + reason;
   }
 
-  /** Counts down once the handler chain returned or threw, rethrowing the failure to Jetty. */
+  /**
+   * Counts down once the handler chain returned or threw, rethrowing the failure to Jetty.
+   */
   private final class LatchFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
-        throws IOException, ServletException {
+        throws IOException,
+        ServletException {
       try {
         chain.doFilter(request, response);
       } finally {
@@ -281,7 +280,9 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
     }
   }
 
-  /** Commits the blocking response mid-handler, then throws like RASP and the blocking SDK. */
+  /**
+   * Commits the blocking response mid-handler, then throws like RASP and the blocking SDK.
+   */
   private final class MidHandlerBlockingServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) {
@@ -292,9 +293,10 @@ class MidHandlerBlockingTruncationEe9ForkedTest extends AbstractInstrumentationT
         servletFailure = new AssertionError("no BlockResponseFunction, span: " + span);
         throw new IllegalStateException("no BlockResponseFunction");
       }
-      boolean committed =
-          brf.tryCommitBlockingResponse(
-              reqCtx, new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML));
+      boolean committed = brf.tryCommitBlockingResponse(
+          reqCtx,
+          new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML)
+      );
       if (!committed) {
         servletFailure = new AssertionError("blocking response was not committed");
         throw new IllegalStateException("blocking response was not committed");

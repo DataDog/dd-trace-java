@@ -3,7 +3,6 @@ package datadog.context;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.net.URL;
 import java.net.URLClassLoader;
 import org.tabletest.junit.TableTest;
@@ -16,16 +15,14 @@ class ThreadLocalContextManagerPreloadTest {
   })
   void checkpointAndSwapDoNotLoadClasses(boolean checkpointFirst) throws Exception {
     URL[] classpath = {
-      Context.class.getProtectionDomain().getCodeSource().getLocation(),
-      getClass().getProtectionDomain().getCodeSource().getLocation()
+        Context.class.getProtectionDomain().getCodeSource().getLocation(),
+        getClass().getProtectionDomain().getCodeSource().getLocation()
     };
     try (PreloadClassLoader loader = new PreloadClassLoader(classpath)) {
-      Runnable operations =
-          (Runnable)
-              loader
-                  .loadClass(CheckpointAndSwap.class.getName())
-                  .getConstructor(boolean.class)
-                  .newInstance(checkpointFirst);
+      Runnable operations = (Runnable) loader
+        .loadClass(CheckpointAndSwap.class.getName())
+        .getConstructor(boolean.class)
+        .newInstance(checkpointFirst);
       loader.loadingAllowed = false;
       operations.run();
     }
@@ -58,7 +55,9 @@ class ThreadLocalContextManagerPreloadTest {
     }
   }
 
-  /** Loaded in isolation so other tests cannot preload the manager's helpers. */
+  /**
+   * Loaded in isolation so other tests cannot preload the manager's helpers.
+   */
   public static final class CheckpointAndSwap implements Runnable {
     private final Context root = Context.current();
     private final Context context = root.with(ContextKey.named("preload-test"), "value");

@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -16,7 +15,9 @@ import org.gradle.api.internal.tasks.testing.TestDefinitionConsumer;
 
 @AutoService(InstrumenterModule.class)
 public class JUnitTestDefinitionProcessorInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JUnitTestDefinitionProcessorInstrumentation() {
     super("ci-visibility", "gradle", "junit4");
   }
@@ -34,12 +35,12 @@ public class JUnitTestDefinitionProcessorInstrumentation extends InstrumenterMod
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".order.JUnit4FailFastClassOrderer",
-      packageName + ".DDCollectAllTestDefinitionsExecutor",
+        JUNIT4_INST_PACKAGE + ".JUnit4Utils",
+        JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
+        JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
+        JUNIT4_INST_PACKAGE + ".TracingListener",
+        JUNIT4_INST_PACKAGE + ".order.JUnit4FailFastClassOrderer",
+        packageName + ".DDCollectAllTestDefinitionsExecutor"
     };
   }
 
@@ -52,24 +53,27 @@ public class JUnitTestDefinitionProcessorInstrumentation extends InstrumenterMod
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("createTestExecutor")
-            .and(takesArgument(0, named("org.gradle.internal.actor.Actor")))
-            .and(returns(named("org.gradle.api.internal.tasks.testing.TestDefinitionConsumer"))),
-        JUnitTestDefinitionProcessorInstrumentation.class.getName() + "$TestExecutorAdvice");
+          .and(takesArgument(0, named("org.gradle.internal.actor.Actor")))
+          .and(returns(named("org.gradle.api.internal.tasks.testing.TestDefinitionConsumer"))),
+        JUnitTestDefinitionProcessorInstrumentation.class.getName() + "$TestExecutorAdvice"
+    );
   }
 
   public static class TestExecutorAdvice {
     @SuppressWarnings("bytebuddy-exception-suppression")
     @Advice.OnMethodExit
     public static void onTestExecutorCreation(
-        @Advice.Return(readOnly = false) TestDefinitionConsumer<ClassTestDefinition> executor) {
+        @Advice.Return(readOnly = false) TestDefinitionConsumer<ClassTestDefinition> executor
+    ) {
       String testOrder = Config.get().getCiVisibilityTestOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);
       }
 
-      executor =
-          new DDCollectAllTestDefinitionsExecutor(
-              executor, Thread.currentThread().getContextClassLoader());
+      executor = new DDCollectAllTestDefinitionsExecutor(
+          executor,
+          Thread.currentThread().getContextClassLoader()
+      );
     }
   }
 }

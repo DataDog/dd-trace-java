@@ -3,13 +3,11 @@ package datadog.trace.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class InstanceStoreTest {
-
   private static final AtomicInteger COUNTER = new AtomicInteger();
 
   // Since the InstanceStore is a per Class singleton, every test case needs new keys
@@ -25,25 +23,19 @@ class InstanceStoreTest {
     Some some2 = new Some();
     String key = nextKey();
     Some current;
-
     // when
     someStore.put(key, some1);
     current = someStore.get(key);
-
     // then
     assertSame(some1, current);
-
     // when
     someStore.put(key, some2);
     current = someStore.get(key);
-
     // then
     assertSame(some2, current);
-
     // when
     someStore.remove(key);
     current = someStore.get(key);
-
     // then
     assertNull(current);
   }
@@ -54,16 +46,12 @@ class InstanceStoreTest {
     Some some1 = new Some();
     String key = nextKey();
     InstanceStore.of(Some.class).put(key, some1);
-
     // when
     Some current = InstanceStore.of(Some.class).getOrCreate(key, Some::new);
-
     // then
     assertSame(some1, current);
-
     // when
     current = InstanceStore.of(Some.class).getOrCreate(key, Some::new);
-
     // then
     assertSame(some1, current);
   }
@@ -73,16 +61,12 @@ class InstanceStoreTest {
     InstanceStore<Some> someStore = InstanceStore.of(Some.class);
     Some some1 = new Some();
     String key = nextKey();
-
     // when
     Some current = someStore.getOrCreate(key, () -> some1);
-
     // then
     assertSame(some1, current);
-
     // when
     current = someStore.getOrCreate(key, Some::new);
-
     // then
     assertSame(some1, current);
   }
@@ -94,10 +78,8 @@ class InstanceStoreTest {
     AtomicInteger invocations = new AtomicInteger();
     String key = nextKey();
     someStore.put(key, some1);
-
     // when
     Some current = someStore.getOrCreate(key, new Creator(invocations));
-
     // then
     assertSame(some1, current);
     assertEquals(0, invocations.get());
@@ -109,23 +91,20 @@ class InstanceStoreTest {
     Some some1 = new Some();
     AtomicInteger invocations = new AtomicInteger();
     String key = nextKey();
-
     // when
     Some current = someStore.getOrCreate(key, new Creator(invocations, some1));
-
     // then
     assertSame(some1, current);
     assertEquals(1, invocations.get());
-
     // when
     current = someStore.getOrCreate(key, new Creator(invocations));
-
     // then
     assertSame(some1, current);
     assertEquals(1, invocations.get());
   }
 
-  static class Some {}
+  static class Some {
+  }
 
   static class Creator implements Supplier<Some> {
     private final AtomicInteger invocations;

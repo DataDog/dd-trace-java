@@ -39,7 +39,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.profiling.controller.Controller;
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.controller.ProfilingSystem;
@@ -77,30 +76,28 @@ import org.mockito.ArgumentCaptor;
 class ProfilingRemoteConfigHandlerTest {
   private static final String ALL_FEATURES_DISABLED =
       "\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":false,"
-          + "\"allocations\":false";
-
+      + "\"allocations\":false";
   private final ConfigProvider localConfig = ConfigProvider.getInstance();
   private final Controller controller = mock(Controller.class);
   private final OngoingRecording recording = mock(OngoingRecording.class);
   // the mode overrides of each configuration checked for enabled profiling, in order
   private final List<Map<ProfilingMode, Boolean>> appliedOverrides = new ArrayList<>();
-
   private ProfilingSystem profilingSystem;
 
   @BeforeEach
   void setUp() throws Exception {
     when(controller.createRecording(any(), any())).thenReturn(recording);
     // long delays: only immediate starts record, and no snapshot runs during the test
-    profilingSystem =
-        new ProfilingSystem(
-            localConfig,
-            context -> controller,
-            mock(RecordingDataListener.class),
-            // no startup delay, so that a start is right away where that is safe
-            Duration.ZERO,
-            Duration.ofMillis(1),
-            Duration.ofHours(1),
-            false);
+    profilingSystem = new ProfilingSystem(
+        localConfig,
+        context -> controller,
+        mock(RecordingDataListener.class),
+        // no startup delay, so that a start is right away where that is safe
+        Duration.ZERO,
+        Duration.ofMillis(1),
+        Duration.ofHours(1),
+        false
+    );
   }
 
   @AfterEach
@@ -112,10 +109,16 @@ class ProfilingRemoteConfigHandlerTest {
     return handler(profilingSystem);
   }
 
-  /** A handler that decides from the values, like in production, whether anything is enabled. */
+  /**
+   * A handler that decides from the values, like in production, whether anything is enabled.
+   */
   private ProfilingRemoteConfigHandler handlerWithRealFeatureCheck() {
     return new ProfilingRemoteConfigHandler(
-        profilingSystem, localConfig, DatadogProfiler::isAnyProfilingModeEnabled, true);
+        profilingSystem,
+        localConfig,
+        DatadogProfiler::isAnyProfilingModeEnabled,
+        true
+    );
   }
 
   private ProfilingRemoteConfigHandler handler(ProfilingSystem system) {
@@ -132,11 +135,12 @@ class ProfilingRemoteConfigHandlerTest {
     return new ProfilingRemoteConfigHandler(
         system,
         localConfig,
-        (config, overrides) -> {
-          appliedOverrides.add(overrides);
-          return TRUE.equals(overrides.get(CPU));
-        },
-        startImmediately);
+          (config, overrides) -> {
+            appliedOverrides.add(overrides);
+            return TRUE.equals(overrides.get(CPU));
+          },
+        startImmediately
+    );
   }
 
   @Test
@@ -191,7 +195,6 @@ class ProfilingRemoteConfigHandlerTest {
   void runningStopsWhenAHigherPriorityConfigDisablesWhatTheOthersEnable() throws Exception {
     ProfilingRemoteConfigHandler handler = handler();
     handler.onConfigsChanged(enabledConfig());
-
     // the merged configuration has the only feature that was enabled disabled
     RemoteConfigurationStack stack = new RemoteConfigurationStack();
     stack.push(configKey("general"), 0, config("\"cpuTime\":true"));
@@ -231,7 +234,6 @@ class ProfilingRemoteConfigHandlerTest {
 
   // The tests below use the real check of what the merged values enable, which tells that all the
   // profiling features are disabled from the values only.
-
   @Test
   void runningStopsWhenTheValuesDisableEveryFeature() throws Exception {
     ProfilingRemoteConfigHandler handler = handlerWithRealFeatureCheck();
@@ -253,10 +255,16 @@ class ProfilingRemoteConfigHandlerTest {
     verify(controller, never()).createRecording(any(), any());
   }
 
-  /** A handler for which the local configuration keeps something enabled, e.g. native memory. */
+  /**
+   * A handler for which the local configuration keeps something enabled, e.g. native memory.
+   */
   private ProfilingRemoteConfigHandler handlerWhereTheLocalConfigEnablesProfiling() {
     return new ProfilingRemoteConfigHandler(
-        profilingSystem, localConfig, (config, overrides) -> true, true);
+        profilingSystem,
+        localConfig,
+        (config, overrides) -> true,
+        true
+    );
   }
 
   @Test
@@ -282,7 +290,8 @@ class ProfilingRemoteConfigHandlerTest {
     stack.push(
         configKey("config-2"),
         0,
-        config("\"heapObjects\":false,\"heapSize\":false,\"allocations\":false"));
+        config("\"heapObjects\":false,\"heapSize\":false,\"allocations\":false")
+    );
 
     handler.onConfigsChanged(stack);
 
@@ -310,10 +319,10 @@ class ProfilingRemoteConfigHandlerTest {
 
   @Test
   void featuresSwitchTheirModes() {
-    Map<ProfilingMode, Boolean> overrides =
-        ProfilingRemoteConfigHandler.modeOverrides(
-            config("\"cpuTime\":true,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":false"),
-            localConfig());
+    Map<ProfilingMode, Boolean> overrides = ProfilingRemoteConfigHandler.modeOverrides(
+        config("\"cpuTime\":true,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":false"),
+        localConfig()
+    );
 
     Map<ProfilingMode, Boolean> expected = new EnumMap<>(ProfilingMode.class);
     expected.put(CPU, true);
@@ -327,16 +336,16 @@ class ProfilingRemoteConfigHandlerTest {
   void featuresNotSetDoNotOverrideTheirModes() {
     assertEquals(
         singletonMap(CPU, true),
-        ProfilingRemoteConfigHandler.modeOverrides(config("\"cpuTime\":true"), localConfig()));
+        ProfilingRemoteConfigHandler.modeOverrides(config("\"cpuTime\":true"), localConfig())
+    );
   }
 
   @Test
   void remoteEnablementIsOnlyKeptWhereItIsSafe() {
-    Map<ProfilingMode, Boolean> overrides =
-        ProfilingRemoteConfigHandler.modeOverrides(
-            config("\"cpuTime\":true,\"allocations\":true,\"heapObjects\":true,\"heapSize\":true"),
-            localConfig());
-
+    Map<ProfilingMode, Boolean> overrides = ProfilingRemoteConfigHandler.modeOverrides(
+        config("\"cpuTime\":true,\"allocations\":true,\"heapObjects\":true,\"heapSize\":true"),
+        localConfig()
+    );
     // the local configuration decides where it isn't safe
     assertEquals(isAllocationSamplerSafe(), overrides.containsKey(ALLOCATION));
     assertEquals(isAllocationSamplerSafe(), overrides.containsKey(MEMLEAK));
@@ -346,10 +355,10 @@ class ProfilingRemoteConfigHandlerTest {
 
   @Test
   void remoteDisablementIsAlwaysKept() {
-    Map<ProfilingMode, Boolean> overrides =
-        ProfilingRemoteConfigHandler.modeOverrides(
-            config("\"allocations\":false,\"heapObjects\":false,\"heapSize\":false"),
-            localConfig());
+    Map<ProfilingMode, Boolean> overrides = ProfilingRemoteConfigHandler.modeOverrides(
+        config("\"allocations\":false,\"heapObjects\":false,\"heapSize\":false"),
+        localConfig()
+    );
 
     assertEquals(false, overrides.get(ALLOCATION));
     assertEquals(false, overrides.get(MEMLEAK));
@@ -362,12 +371,16 @@ class ProfilingRemoteConfigHandlerTest {
    */
   @ParameterizedTest(name = "{0}")
   @CsvSource({
-    "default,          false, true,  true",
-    "ultra minimal,    true,  true,  false",
-    "tracing disabled, false, false, false"
+      "default,          false, true,  true",
+      "ultra minimal,    true,  true,  false",
+      "tracing disabled, false, false, false"
   })
   void remoteWallClockEnablementIsOnlyKeptWhereItIsEnabledByDefault(
-      String scenario, String ultraMinimal, String tracing, boolean kept) {
+      String scenario,
+      String ultraMinimal,
+      String tracing,
+      boolean kept
+  ) {
     Properties properties = new Properties();
     properties.put(PROFILING_ULTRA_MINIMAL, ultraMinimal);
     properties.put(TRACE_ENABLED, tracing);
@@ -377,7 +390,6 @@ class ProfilingRemoteConfigHandlerTest {
         ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":true"), local);
     Map<ProfilingMode, Boolean> disabled =
         ProfilingRemoteConfigHandler.modeOverrides(config("\"wallTime\":false"), local);
-
     // wall clock profiling is also only enabled by an opt-in on J9
     assertEquals(kept && !isJ9(), enabled.containsKey(WALL), String.valueOf(enabled));
     assertEquals(false, disabled.get(WALL), "disabling it is always allowed");
@@ -399,14 +411,18 @@ class ProfilingRemoteConfigHandlerTest {
 
     handler().onConfigsChanged(stackOf("\"cpuTime\":true,\"wallTime\":false,\"heapSize\":false"));
 
-    Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
+    Map<String, ConfigSetting> reported = ConfigCollector
+      .get()
+      .collect()
+      .get(ConfigOrigin.REMOTE);
     assertEquals(true, reported.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_DATADOG_PROFILER_WALL_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE).value);
     // the settings it doesn't override are reported with their local value
     assertEquals(
         getAllocationProfilingSetting(localConfig),
-        reported.get(PROFILING_ALLOCATION_ENABLED).value);
+        reported.get(PROFILING_ALLOCATION_ENABLED).value
+    );
     assertEquals(getHeapProfilingSetting(localConfig), reported.get(PROFILING_HEAP_ENABLED).value);
     assertEquals(5, reported.size(), String.valueOf(reported));
   }
@@ -420,17 +436,21 @@ class ProfilingRemoteConfigHandlerTest {
     ProfilingRemoteConfigHandler handler = handler();
     ConfigCollector.get().collect();
     handler.onConfigsChanged(
-        stackOf("\"cpuTime\":true,\"wallTime\":" + !isWallClockProfilerEnabled(localConfig)));
+        stackOf("\"cpuTime\":true,\"wallTime\":" + !isWallClockProfilerEnabled(localConfig))
+    );
     ConfigCollector.get().collect();
-
     // the wall clock override is removed
     handler.onConfigsChanged(stackOf("\"cpuTime\":true"));
 
-    Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
+    Map<String, ConfigSetting> reported = ConfigCollector
+      .get()
+      .collect()
+      .get(ConfigOrigin.REMOTE);
     assertEquals(true, reported.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED).value);
     assertEquals(
         isWallClockProfilerEnabled(localConfig),
-        reported.get(PROFILING_DATADOG_PROFILER_WALL_ENABLED).value);
+        reported.get(PROFILING_DATADOG_PROFILER_WALL_ENABLED).value
+    );
   }
 
   @Test
@@ -442,9 +462,14 @@ class ProfilingRemoteConfigHandlerTest {
 
     handler.onConfigsChanged(stackOfConfigsThatSetNoFeature());
 
-    Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
+    Map<String, ConfigSetting> reported = ConfigCollector
+      .get()
+      .collect()
+      .get(ConfigOrigin.REMOTE);
     assertEquals(
-        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), localConfig), valuesOf(reported));
+        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), localConfig),
+        valuesOf(reported)
+    );
   }
 
   @Test
@@ -456,16 +481,22 @@ class ProfilingRemoteConfigHandlerTest {
         ProfilingRemoteConfigHandler.telemetryValues(overrides, localConfig);
 
     assertEquals(
-        !isCpuProfilerEnabled(localConfig), values.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED));
+        !isCpuProfilerEnabled(localConfig),
+        values.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED)
+    );
     assertEquals(
         isWallClockProfilerEnabled(localConfig),
-        values.get(PROFILING_DATADOG_PROFILER_WALL_ENABLED));
+        values.get(PROFILING_DATADOG_PROFILER_WALL_ENABLED)
+    );
     assertEquals(
-        getAllocationProfilingSetting(localConfig), values.get(PROFILING_ALLOCATION_ENABLED));
+        getAllocationProfilingSetting(localConfig),
+        values.get(PROFILING_ALLOCATION_ENABLED)
+    );
     assertEquals(getHeapProfilingSetting(localConfig), values.get(PROFILING_HEAP_ENABLED));
     assertEquals(
         isLiveHeapSizeTrackingEnabled(localConfig),
-        values.get(PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE));
+        values.get(PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE)
+    );
     assertEquals(5, values.size(), String.valueOf(values));
   }
 
@@ -480,9 +511,10 @@ class ProfilingRemoteConfigHandlerTest {
     // the Datadog profiler doesn't do live heap profiling then, which the setting still enables
     properties.put(PROFILING_DATADOG_PROFILER_LIVEHEAP_ENABLED, "false");
 
-    Map<String, Object> values =
-        ProfilingRemoteConfigHandler.telemetryValues(
-            emptyMap(), ConfigProvider.withPropertiesOverride(properties));
+    Map<String, Object> values = ProfilingRemoteConfigHandler.telemetryValues(
+        emptyMap(),
+        ConfigProvider.withPropertiesOverride(properties)
+    );
 
     assertEquals(true, values.get(PROFILING_HEAP_ENABLED));
   }
@@ -499,7 +531,10 @@ class ProfilingRemoteConfigHandlerTest {
 
     handler().onConfigsChanged(stackOf(ALL_FEATURES_DISABLED));
 
-    Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
+    Map<String, ConfigSetting> reported = ConfigCollector
+      .get()
+      .collect()
+      .get(ConfigOrigin.REMOTE);
     assertEquals(false, reported.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_HEAP_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_ALLOCATION_ENABLED).value);
@@ -529,7 +564,6 @@ class ProfilingRemoteConfigHandlerTest {
   void disablingOnlySomeFeaturesDoesNotStopTheProfiler() throws Exception {
     ProfilingRemoteConfigHandler handler = handlerWithRealFeatureCheck();
     handler.onConfigsChanged(stackOf("\"cpuTime\":true,\"wallTime\":true"));
-
     // wall time is disabled, but cpu time is still enabled
     handler.onConfigsChanged(stackOf("\"cpuTime\":true,\"wallTime\":false"));
 
@@ -544,7 +578,6 @@ class ProfilingRemoteConfigHandlerTest {
     stack.push(configKey("specific"), 3001, config("\"cpuTime\":true"));
 
     handlerWithRealFeatureCheck().onConfigsChanged(stack);
-
     // only the cpu time is enabled in the merged configuration
     assertTrue(profilingSystem.isRunning());
     verify(controller).createRecording(any(), any());
@@ -556,7 +589,6 @@ class ProfilingRemoteConfigHandlerTest {
     handler.onConfigsChanged(enabledConfig());
 
     handler.onConfigsChanged(new RemoteConfigurationStack());
-
     // whatever the local configuration enables
     assertFalse(profilingSystem.isRunning());
     verify(recording).stop();
@@ -672,9 +704,9 @@ class ProfilingRemoteConfigHandlerTest {
     // A starts, B fails to start after A was stopped, then A is back: the profiler is stopped, so
     // A has to be applied again although it is the last one that was applied
     when(controller.createRecording(any(), any()))
-        .thenReturn(recording)
-        .thenThrow(new IllegalStateException("boom"))
-        .thenReturn(recording);
+      .thenReturn(recording)
+      .thenThrow(new IllegalStateException("boom"))
+      .thenReturn(recording);
     ProfilingRemoteConfigHandler handler = handler();
     handler.onConfigsChanged(enabledConfig());
     assertTrue(profilingSystem.isRunning());
@@ -692,14 +724,13 @@ class ProfilingRemoteConfigHandlerTest {
   void startThatFailsWithoutThrowingIsNotTakenForApplied() throws Exception {
     // the profiling system only logs an unsupported environment
     when(controller.createRecording(any(), any()))
-        .thenThrow(new UnsupportedEnvironmentException("unsupported"))
-        .thenReturn(recording);
+      .thenThrow(new UnsupportedEnvironmentException("unsupported"))
+      .thenReturn(recording);
     ProfilingRemoteConfigHandler handler = handler();
 
     handler.onConfigsChanged(enabledConfig());
     assertFalse(profilingSystem.isRunning(), "not left half started");
     assertFalse(profilingSystem.isStarted());
-
     // the same configuration is applied again, and this time it works
     handler.onConfigsChanged(enabledConfig());
 
@@ -786,7 +817,6 @@ class ProfilingRemoteConfigHandlerTest {
   void profilerStartsAfterTheStartupDelayWhenStartingRightAwayIsNotSafe() throws Exception {
     ProfilingSystem system = systemWithStartupDelay(Duration.ofHours(1));
     handler(system, false).onConfigsChanged(enabledConfig());
-
     // it is starting, but only records after the startup delay, which isn't a failure to start
     assertTrue(system.isRunning());
     assertFalse(system.isStarted());
@@ -809,8 +839,8 @@ class ProfilingRemoteConfigHandlerTest {
   @Test
   void aStartThatFailsAfterTheStartupDelayIsAppliedAgainByTheSameConfig() throws Exception {
     when(controller.createRecording(any(), any()))
-        .thenThrow(new IllegalArgumentException("boom"))
-        .thenReturn(recording);
+      .thenThrow(new IllegalArgumentException("boom"))
+      .thenReturn(recording);
     ProfilingSystem system = systemWithStartupDelay(Duration.ofMillis(20));
     ProfilingRemoteConfigHandler handler = handler(system, false);
 
@@ -819,8 +849,7 @@ class ProfilingRemoteConfigHandlerTest {
     // the same config: the handler is not told that the start failed, but the system is
     handler.onConfigsChanged(enabledConfig());
 
-    assertEquals(
-        2, appliedOverrides.size(), "applied again, although it is the same configuration");
+    assertEquals(2, appliedOverrides.size(), "applied again, although it is the same configuration");
     awaitTrue(system::isStarted);
     system.stop(false);
   }
@@ -835,7 +864,6 @@ class ProfilingRemoteConfigHandlerTest {
     awaitTrue(system::isStarted);
 
     handler.onConfigsChanged(otherEnabledConfig());
-
     // the JVM is past premain by then: no new startup delay
     assertTrue(system.isStarted());
     system.stop(false);
@@ -849,7 +877,8 @@ class ProfilingRemoteConfigHandlerTest {
         startupDelay,
         Duration.ofMillis(1),
         Duration.ofHours(1),
-        false);
+        false
+    );
   }
 
   private static void awaitTrue(java.util.function.BooleanSupplier condition) throws Exception {
@@ -911,12 +940,11 @@ class ProfilingRemoteConfigHandlerTest {
       throws Exception {
     CountDownLatch stopping = new CountDownLatch(1);
     CountDownLatch proceed = new CountDownLatch(1);
-    when(recording.snapshot(any(), any()))
-        .thenAnswer(invocation -> {
-          stopping.countDown();
-          proceed.await(10, TimeUnit.SECONDS);
-          return null;
-        });
+    when(recording.snapshot(any(), any())).thenAnswer(invocation -> {
+      stopping.countDown();
+      proceed.await(10, TimeUnit.SECONDS);
+      return null;
+    });
     ProfilingRemoteConfigHandler handler = handler();
     handler.onConfigsChanged(enabledConfig());
     ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -939,16 +967,17 @@ class ProfilingRemoteConfigHandlerTest {
    * enabled locally. Without the filter, e.g. without tracing, it samples every thread.
    */
   @ParameterizedTest(
-      name =
-          "{0}: local wall {1}, tracing {2}, context filter {3}, ultra minimal {4}, remote {5} -> {6}")
+      name = "{0}: local wall {1}, tracing {2}, context filter {3}, ultra minimal {4}, remote "
+      + "{5} -> {6}"
+  )
   @CsvSource({
-    "filtered and disabled locally,  false, true,  true,  false, '\"wallTime\":true',  true",
-    "enabled locally,                true,  true,  true,  false, '\"wallTime\":true',  false",
-    "context filter disabled,        false, true,  false, false, '\"wallTime\":true',  false",
-    "tracing disabled,               false, false, true,  false, '\"wallTime\":true',  false",
-    "ultra minimal,                  false, true,  true,  true,  '\"wallTime\":true',  false",
-    "not enabled remotely,           false, true,  true,  false, '\"wallTime\":false', false",
-    "not set remotely,               false, true,  true,  false, '\"cpuTime\":true',   false"
+      "filtered and disabled locally,  false, true,  true,  false, '\"wallTime\":true',  true",
+      "enabled locally,                true,  true,  true,  false, '\"wallTime\":true',  false",
+      "context filter disabled,        false, true,  false, false, '\"wallTime\":true',  false",
+      "tracing disabled,               false, false, true,  false, '\"wallTime\":true',  false",
+      "ultra minimal,                  false, true,  true,  true,  '\"wallTime\":true',  false",
+      "not enabled remotely,           false, true,  true,  false, '\"wallTime\":false', false",
+      "not set remotely,               false, true,  true,  false, '\"cpuTime\":true',   false"
   })
   void wallClockCantSampleOnlyWithTheWallContextFilter(
       String scenario,
@@ -957,19 +986,22 @@ class ProfilingRemoteConfigHandlerTest {
       String contextFilter,
       String ultraMinimal,
       String remoteProfilers,
-      boolean expected) {
+      boolean expected
+  ) {
     Properties properties = new Properties();
     properties.put(PROFILING_DATADOG_PROFILER_WALL_ENABLED, localWall);
     properties.put(TRACE_ENABLED, tracing);
     properties.put(PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER, contextFilter);
     properties.put(PROFILING_ULTRA_MINIMAL, ultraMinimal);
-
     // where wall clock profiling is disabled unless opted in, e.g. on J9, the remote enablement is
     // ignored, so there is nothing to warn about
     assertEquals(
         expected && !isJ9(),
         ProfilingRemoteConfigHandler.wallClockCantSample(
-            config(remoteProfilers), ConfigProvider.withPropertiesOverride(properties)));
+            config(remoteProfilers),
+            ConfigProvider.withPropertiesOverride(properties)
+        )
+    );
   }
 
   /**
@@ -980,9 +1012,9 @@ class ProfilingRemoteConfigHandlerTest {
   void restartFailingWhileThePreviousRecordingIsStoppingIsRetriedOnceItIs() throws Exception {
     ProfilingSystem system = mock(ProfilingSystem.class);
     doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
-        .doNothing()
-        .when(system)
-        .reconfigure(any(), any());
+      .doNothing()
+      .when(system)
+      .reconfigure(any(), any());
     ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
     when(system.whenPreviousRecordingStopped(retry.capture())).thenReturn(true);
     ProfilingRemoteConfigHandler handler = handler(system);
@@ -991,7 +1023,6 @@ class ProfilingRemoteConfigHandlerTest {
 
     verify(system).reconfigure(any(), any());
     verify(system, never()).start(anyBoolean());
-
     // once the previous recording is stopped
     retry.getValue().run();
 
@@ -1008,9 +1039,9 @@ class ProfilingRemoteConfigHandlerTest {
   void retryAfterNewerConfigsLeavesThemInEffect() throws Exception {
     ProfilingSystem system = mock(ProfilingSystem.class);
     doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
-        .doNothing()
-        .when(system)
-        .reconfigure(any(), any());
+      .doNothing()
+      .when(system)
+      .reconfigure(any(), any());
     ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
     when(system.whenPreviousRecordingStopped(retry.capture())).thenReturn(true);
     ProfilingRemoteConfigHandler handler = handler(system);
@@ -1019,7 +1050,6 @@ class ProfilingRemoteConfigHandlerTest {
     handler.onConfigsChanged(stackOf(ALL_FEATURES_DISABLED));
 
     retry.getValue().run();
-
     // the enabling configs whose restart failed are not applied again
     verify(system, times(1)).reconfigure(any(), any());
     verify(system, never()).start(anyBoolean());
@@ -1030,9 +1060,9 @@ class ProfilingRemoteConfigHandlerTest {
       throws Exception {
     ProfilingSystem system = mock(ProfilingSystem.class);
     doThrow(new ProfilingSystem.PreviousRecordingStillStoppingException())
-        .doNothing()
-        .when(system)
-        .reconfigure(any(), any());
+      .doNothing()
+      .when(system)
+      .reconfigure(any(), any());
     // stopped since the restart failed
     when(system.whenPreviousRecordingStopped(any())).thenReturn(false);
 
@@ -1042,7 +1072,9 @@ class ProfilingRemoteConfigHandlerTest {
     verify(system).start(anyBoolean());
   }
 
-  /** The default local configuration. */
+  /**
+   * The default local configuration.
+   */
   private static ConfigProvider localConfig() {
     return ConfigProvider.withPropertiesOverride(new Properties());
   }
@@ -1057,7 +1089,9 @@ class ProfilingRemoteConfigHandlerTest {
     return stack;
   }
 
-  /** Configs that are profiling configs, but set no feature, e.g. {@code {"profilers":{}}}. */
+  /**
+   * Configs that are profiling configs, but set no feature, e.g. {@code {"profilers":{}}}.
+   */
   private static RemoteConfigurationStack stackOfConfigsThatSetNoFeature() {
     RemoteConfigurationStack stack = new RemoteConfigurationStack();
     stack.push(configKey("config-1"), 0, RemoteConfiguration.EMPTY);

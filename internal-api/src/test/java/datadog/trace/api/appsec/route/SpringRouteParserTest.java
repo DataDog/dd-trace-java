@@ -5,41 +5,66 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class SpringRouteParserTest {
-
   @TableTest({
-    "Scenario                         | Pattern                 | Present    | Expected              ",
-    "QA regex stripped                | '/path/{id:\\d+}/param' | {}         | '/path/{id}/param'    ",
-    "catch-all unknown                | '/files/{*path}'        |            | '/files'              ",
-    "catch-all matched only slash     | '/files/{*path}'        | {'path=/'} | '/files/'             ",
-    "unnamed catch-all absent         | '/static/**'            | {}         | '/static'             ",
-    "unnamed catch-all only slash     | '/static/**'            | {'anon=/'} | '/static/'            ",
-    "mid-path catch-all only slash    | '/mid/**/end'           | {'anon=/'} | '/mid/end'            ",
-    "mid-path catch-all absent        | '/a/**/b'               | {}         | '/a/b'                ",
-    "mid-path catch-all unknown       | '/a/**/b'               |            | '/a/b'                ",
-    "nested braces in regex           | '/r/{id:[0-9]{3}}/x'    | {}         | '/r/{id}/x'           ",
-    "escaped regex with quantifier    | '/r/{v:\\d{1,2}}'       | {}         | '/r/{v}'              ",
-    "escaped brace in regex           | '/r/{v:\\{}'            | {}         | '/r/{v}'              ",
-    "optional regex never optional    | '/f/{f:(?:\\.json)?}'   | {}         | '/f/{f}'              ",
-    "regex with static suffix         | '/f/{name:[a-z]+}.json' | {}         | '/f/{name}.json'      ",
-    "regex name sanitized             | '/a/{user-id:\\d+}'     | {}         | '/a/{user_id}'        ",
-    "question mark wildcard           | '/a/file?.txt'          | {}         | '/a/file{param1}.txt' ",
-    "two question marks               | '/a/??'                 | {}         | '/a/{param1}{param2}' ",
-    "star as whole segment            | '/a/*/b'                | {}         | '/a/{param1}/b'       ",
-    "double star inside segment       | '/a/x**'                | {}         | '/a/x{param1}'        ",
-    "triple star segment              | '/a/***'                | {}         | '/a/{param1}'         ",
-    "Ant suffix pattern               | '/users.*'              | {}         | '/users.{param1}'     ",
-    "Ant suffix pattern after param   | '/users/{id}.*'         | {}         | '/users/{id}.{param1}'",
-    "root                             | '/'                     | {}         | '/'                   ",
-    "empty segments ignored           | '//a//b'                | {}         | '/a/b'                ",
-    "no leading slash                 | 'users/{id}'            | {}         | '/users/{id}'         ",
-    "backslash outside braces literal | '/a\\b'                 | {}         | '/a%5Cb'              ",
-    "percent literal                  | '/a%20b'                | {}         | '/a%2520b'            "
+      "Scenario                         | Pattern                 | Present    | "
+      + "Expected              ",
+      "QA regex stripped                | '/path/{id:\\d+}/param' | {}         | "
+      + "'/path/{id}/param'    ",
+      "catch-all unknown                | '/files/{*path}'        |            | "
+      + "'/files'              ",
+      "catch-all matched only slash     | '/files/{*path}'        | {'path=/'} | "
+      + "'/files/'             ",
+      "unnamed catch-all absent         | '/static/**'            | {}         | "
+      + "'/static'             ",
+      "unnamed catch-all only slash     | '/static/**'            | {'anon=/'} | "
+      + "'/static/'            ",
+      "mid-path catch-all only slash    | '/mid/**/end'           | {'anon=/'} | "
+      + "'/mid/end'            ",
+      "mid-path catch-all absent        | '/a/**/b'               | {}         | '/a/b'  "
+      + "              ",
+      "mid-path catch-all unknown       | '/a/**/b'               |            | '/a/b'  "
+      + "              ",
+      "nested braces in regex           | '/r/{id:[0-9]{3}}/x'    | {}         | '/r/{id}"
+      + "/x'           ",
+      "escaped regex with quantifier    | '/r/{v:\\d{1,2}}'       | {}         | '/r/{v}"
+      + "'              ",
+      "escaped brace in regex           | '/r/{v:\\{}'            | {}         | '/r/{v}"
+      + "'              ",
+      "optional regex never optional    | '/f/{f:(?:\\.json)?}'   | {}         | '/f/{f}"
+      + "'              ",
+      "regex with static suffix         | '/f/{name:[a-z]+}.json' | {}         | "
+      + "'/f/{name}.json'      ",
+      "regex name sanitized             | '/a/{user-id:\\d+}'     | {}         | "
+      + "'/a/{user_id}'        ",
+      "question mark wildcard           | '/a/file?.txt'          | {}         | "
+      + "'/a/file{param1}.txt' ",
+      "two question marks               | '/a/??'                 | {}         | "
+      + "'/a/{param1}{param2}' ",
+      "star as whole segment            | '/a/*/b'                | {}         | "
+      + "'/a/{param1}/b'       ",
+      "double star inside segment       | '/a/x**'                | {}         | "
+      + "'/a/x{param1}'        ",
+      "triple star segment              | '/a/***'                | {}         | "
+      + "'/a/{param1}'         ",
+      "Ant suffix pattern               | '/users.*'              | {}         | '/users."
+      + "{param1}'     ",
+      "Ant suffix pattern after param   | '/users/{id}.*'         | {}         | "
+      + "'/users/{id}.{param1}'",
+      "root                             | '/'                     | {}         | '/'     "
+      + "              ",
+      "empty segments ignored           | '//a//b'                | {}         | '/a/b'  "
+      + "              ",
+      "no leading slash                 | 'users/{id}'            | {}         | "
+      + "'/users/{id}'         ",
+      "backslash outside braces literal | '/a\\b'                 | {}         | "
+      + "'/a%5Cb'              ",
+      "percent literal                  | '/a%20b'                | {}         | "
+      + "'/a%2520b'            "
   })
   void parsesSpringPatterns(String pattern, Set<String> present, String expected) {
     RouteTemplate template = SpringRouteParser.parse(pattern);
@@ -102,8 +127,9 @@ class SpringRouteParserTest {
 
   @Test
   void patternWithoutOptionalPartsIsPreRendered() {
-    assertEquals(
-        "/path/{id}/param", SpringRouteParser.parse("/path/{id:\\d+}/param").staticRoute());
+    assertEquals("/path/{id}/param", SpringRouteParser
+      .parse("/path/{id:\\d+}/param")
+      .staticRoute());
     assertNull(SpringRouteParser.parse("/files/{*path}").staticRoute());
     assertNull(SpringRouteParser.parse("/static/**").staticRoute());
   }

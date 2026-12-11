@@ -5,10 +5,8 @@ import datadog.trace.api.Config;
 import java.time.Duration;
 
 public interface TimeoutChecker {
-
   String CPU = "CPU";
   String WALL = "WALL";
-
   /**
    * Wall-clock mode compensating JVM pauses detected by {@link PauseDetector}. Falls back to {@link
    * #WALL} on Windows, where the coarse timer resolution (~15.6ms) makes almost every detector

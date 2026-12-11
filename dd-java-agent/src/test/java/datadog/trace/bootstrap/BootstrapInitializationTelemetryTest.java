@@ -1,7 +1,6 @@
 package datadog.trace.bootstrap;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
-
 import java.io.FileNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +25,8 @@ class BootstrapInitializationTelemetryTest {
         "success",
         "success",
         "Successfully configured ddtrace package",
-        "[{name: 'library_entrypoint.complete'}]");
+        "[{name: 'library_entrypoint.complete'}]"
+    );
   }
 
   @Test
@@ -40,7 +40,8 @@ class BootstrapInitializationTelemetryTest {
         "unknown",
         "some reason",
         "[{name: 'library_entrypoint.error', tags: ['error_type:some reason']},"
-            + " {name: 'library_entrypoint.complete'}]");
+        + " {name: 'library_entrypoint.complete'}]"
+    );
   }
 
   @Test
@@ -54,7 +55,8 @@ class BootstrapInitializationTelemetryTest {
         "internal_error",
         "non fatal error",
         "[{name: 'library_entrypoint.error', tags: ['error_type:java.lang.Exception']},"
-            + " {name: 'library_entrypoint.complete'}]");
+        + " {name: 'library_entrypoint.complete'}]"
+    );
   }
 
   @TableTest({
@@ -73,7 +75,8 @@ class BootstrapInitializationTelemetryTest {
         "abort",
         resultClass,
         reasonCode,
-        "[{name: 'library_entrypoint.abort', tags: ['reason:" + reasonCode + "']}]");
+        "[{name: 'library_entrypoint.abort', tags: ['reason:" + reasonCode + "']}]"
+    );
   }
 
   @Test
@@ -86,7 +89,8 @@ class BootstrapInitializationTelemetryTest {
         "error",
         "internal_error",
         "fatal error",
-        "[{name: 'library_entrypoint.error', tags: ['error_type:java.lang.Exception']}]");
+        "[{name: 'library_entrypoint.error', tags: ['error_type:java.lang.Exception']}]"
+    );
   }
 
   @Test
@@ -100,12 +104,17 @@ class BootstrapInitializationTelemetryTest {
         "internal_error",
         "top cause",
         "[{name: 'library_entrypoint.error',"
-            + " tags: ['error_type:java.io.FileNotFoundException', 'error_type:java.lang.Exception']},"
-            + " {name: 'library_entrypoint.complete'}]");
+        + " tags: ['error_type:java.io.FileNotFoundException', 'error_type:java.lang.Exception']},"
+        + " {name: 'library_entrypoint.complete'}]"
+    );
   }
 
   private void assertJson(
-      String result, String resultClass, String resultReason, String expectedPoints) {
+      String result,
+      String resultClass,
+      String resultReason,
+      String expectedPoints
+  ) {
     String json = capture.json();
     assertThatJson(json).node("metadata").isObject().hasSize(3);
     assertThatJson(json).node("metadata.result").isEqualTo(result);

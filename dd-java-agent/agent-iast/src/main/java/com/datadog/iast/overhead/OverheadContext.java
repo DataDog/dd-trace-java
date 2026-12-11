@@ -1,7 +1,6 @@
 package com.datadog.iast.overhead;
 
 import static datadog.trace.api.iast.IastDetectionMode.UNLIMITED;
-
 import com.datadog.iast.util.NonBlockingSemaphore;
 import datadog.trace.api.iast.VulnerabilityTypes;
 import java.util.Map;
@@ -14,34 +13,34 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 public class OverheadContext {
-
-  /** Maximum number of distinct endpoints to remember in the global cache. */
+  /**
+   * Maximum number of distinct endpoints to remember in the global cache.
+   */
   private static final int GLOBAL_MAP_MAX_SIZE = 4096;
-
   /**
    * Global concurrent cache mapping each “method + path” key to its historical vulnerabilityCounts
    * map. As soon as size() > GLOBAL_MAP_MAX_SIZE, we clear() the whole map.
    */
   static final ConcurrentMap<String, AtomicIntegerArray> globalMap =
       new ConcurrentHashMap<String, AtomicIntegerArray>() {
-
-        @Override
-        public AtomicIntegerArray computeIfAbsent(
-            String key,
-            @Nonnull Function<? super String, ? extends AtomicIntegerArray> mappingFunction) {
-          if (this.size() >= GLOBAL_MAP_MAX_SIZE) {
-            super.clear();
-          }
-          return super.computeIfAbsent(key, mappingFunction);
-        }
-      };
-
+    @Override
+    public AtomicIntegerArray computeIfAbsent(
+        String key,
+        @Nonnull Function<? super String, ? extends AtomicIntegerArray> mappingFunction
+    ) {
+      if (this.size() >= GLOBAL_MAP_MAX_SIZE) {
+        super.clear();
+      }
+      return super.computeIfAbsent(key, mappingFunction);
+    }
+  };
   // Snapshot of the globalMap for the current request
-  private @Nullable final Map<String, int[]> copyMap;
+  @Nullable
+  private final Map<String, int[]> copyMap;
   // Map of vulnerabilities per endpoint for the current request, needs to use AtomicIntegerArray
   // because it's possible to have concurrent updates in the same request
-  private @Nullable final Map<String, AtomicIntegerArray> requestMap;
-
+  @Nullable
+  private final Map<String, AtomicIntegerArray> requestMap;
   private final NonBlockingSemaphore availableVulnerabilities;
   private final boolean isGlobal;
 
@@ -50,10 +49,9 @@ public class OverheadContext {
   }
 
   public OverheadContext(final int vulnerabilitiesPerRequest, final boolean isGlobal) {
-    availableVulnerabilities =
-        vulnerabilitiesPerRequest == UNLIMITED
-            ? NonBlockingSemaphore.unlimited()
-            : NonBlockingSemaphore.withPermitCount(vulnerabilitiesPerRequest);
+    availableVulnerabilities = vulnerabilitiesPerRequest == UNLIMITED
+        ? NonBlockingSemaphore.unlimited()
+        : NonBlockingSemaphore.withPermitCount(vulnerabilitiesPerRequest);
     this.isGlobal = isGlobal;
     this.requestMap = isGlobal ? null : new ConcurrentHashMap<>();
     this.copyMap = isGlobal ? null : new ConcurrentHashMap<>();
@@ -97,8 +95,9 @@ public class OverheadContext {
         int counter = countMap.get(i);
         if (counter > 0) {
           AtomicIntegerArray globalCountMap =
-              globalMap.computeIfAbsent(
-                  endpoint, value -> new AtomicIntegerArray(numberOfVulnerabilities));
+              globalMap.computeIfAbsent(endpoint, value -> new AtomicIntegerArray(
+              numberOfVulnerabilities
+          ));
 
           globalCountMap.accumulateAndGet(i, counter, Math::max);
         }

@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -30,43 +29,42 @@ import org.tabletest.junit.TableTest;
 
 class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
   @TableTest({
-    "scenario         | factory | completed     | outcome                                                ",
-    "direct finisher  | direct  | {false, true} | {success, plain, completion, execution, nested, cancel}",
-    "pending future   | future  | false         | {success, plain, completion, execution, nested, cancel}",
-    "completion stage | stage   | {false, true} | {success, plain, completion, execution, nested, cancel}"
+      "scenario         | factory | completed     | outcome                              "
+      + "                  ",
+      "direct finisher  | direct  | {false, true} | {success, plain, completion, "
+      + "execution, nested, cancel}",
+      "pending future   | future  | false         | {success, plain, completion, "
+      + "execution, nested, cancel}",
+      "completion stage | stage   | {false, true} | {success, plain, completion, "
+      + "execution, nested, cancel}"
   })
   void finisherSkipsCapture(String factory, boolean completed, String outcome) throws Exception {
     CompletableFuture<String> source = new CompletableFuture<>();
     IllegalArgumentException cause = new IllegalArgumentException("source failed");
-    Throwable failure =
-        "plain".equals(outcome)
-            ? cause
-            : "completion".equals(outcome)
-                ? new CompletionException(cause)
-                : "execution".equals(outcome)
-                    ? new ExecutionException(cause)
-                    : "nested".equals(outcome)
-                        ? new CompletionException(new CompletionException(cause))
-                        : null;
+    Throwable failure = "plain".equals(outcome)
+        ? cause
+        : "completion".equals(outcome)
+        ? new CompletionException(cause)
+        : "execution".equals(outcome)
+        ? new ExecutionException(cause)
+        : "nested".equals(outcome) ? new CompletionException(new CompletionException(cause)) : null;
     if (completed) {
       complete(source, outcome, failure);
     }
     CompletionStage<String> stage = mock(CompletionStage.class);
     when(stage.whenComplete(any()))
-        .thenAnswer(invocation -> source.whenComplete(invocation.getArgument(0)));
+      .thenAnswer(invocation -> source.whenComplete(invocation.getArgument(0)));
     AgentSpan parent = startSpan("test", "parent");
     ContextScope scope = activateSpan(parent);
     AgentSpan span = startSpan("test", "async");
     ApplicationCallback application = new ApplicationCallback();
     int before = captures();
     try {
-      CompletableFuture<String> dependent =
-          "direct".equals(factory)
-              ? source.whenComplete(finishSpan(span))
-              : (CompletableFuture<String>)
-                  ("stage".equals(factory)
-                      ? wrapAsyncResult(stage, CompletionStage.class, span)
-                      : wrapAsyncResult(source, CompletableFuture.class, span));
+      CompletableFuture<String> dependent = "direct".equals(factory)
+          ? source.whenComplete(finishSpan(span))
+          : (CompletableFuture<String>) ("stage".equals(factory)
+          ? wrapAsyncResult(stage, CompletionStage.class, span)
+          : wrapAsyncResult(source, CompletableFuture.class, span));
       int finisherCaptures = captures() - before;
       before = captures();
       CompletableFuture<String> downstream = dependent.whenComplete(application);
@@ -94,11 +92,12 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
       if (!"success".equals(outcome)) {
         assertEquals(
             "cancel".equals(outcome)
-                ? CancellationException.class.getName()
-                : "nested".equals(outcome)
-                    ? CompletionException.class.getName()
-                    : IllegalArgumentException.class.getName(),
-            span.getTag("error.type"));
+            ? CancellationException.class.getName()
+            : "nested".equals(outcome)
+            ? CompletionException.class.getName()
+            : IllegalArgumentException.class.getName(),
+            span.getTag("error.type")
+        );
       }
       assertNull(activeSpan());
     } finally {
@@ -133,8 +132,7 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
     return ScopeDiagnostics.report().records().size();
   }
 
-  private static void complete(
-      CompletableFuture<String> source, String outcome, Throwable failure) {
+  private static void complete(CompletableFuture<String> source, String outcome, Throwable failure) {
     if ("cancel".equals(outcome)) {
       source.cancel(false);
     } else if (failure != null) {

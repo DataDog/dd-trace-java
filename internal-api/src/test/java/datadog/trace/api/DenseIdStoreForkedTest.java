@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +30,9 @@ class DenseIdStoreForkedTest {
     assertFalse(isLoaded("datadog.trace.api.HashIdStore"));
   }
 
-  /** Whether {@code className} has been loaded by TagMap's class loader, without loading it. */
+  /**
+   * Whether {@code className} has been loaded by TagMap's class loader, without loading it.
+   */
   private static boolean isLoaded(String className) {
     Method findLoadedClass;
     try {

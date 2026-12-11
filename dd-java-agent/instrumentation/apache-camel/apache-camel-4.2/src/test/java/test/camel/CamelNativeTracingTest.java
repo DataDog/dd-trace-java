@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.Map;
@@ -36,17 +35,16 @@ class CamelNativeTracingTest extends AbstractCamelTest {
     AtomicReference<Map<String, Object>> observedHeaders = new AtomicReference<>();
     AgentSpan parent = startSpan("test", "parent");
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:native")
-                  .routeId("native")
-                  .process(exchange -> observed.set(activeSpan()))
-                  .to("mock:wire")
-                  .process(exchange -> observedHeaders.set(exchange.getMessage().getHeaders()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:native")
+            .routeId("native")
+            .process(exchange -> observed.set(activeSpan()))
+            .to("mock:wire")
+            .process(exchange -> observedHeaders.set(exchange.getMessage().getHeaders()));
+        }
+      });
       NativeTracingService service = new NativeTracingService();
       if (!afterStart) {
         context.addService(service);
@@ -54,7 +52,8 @@ class CamelNativeTracingTest extends AbstractCamelTest {
       context.start();
       if (warmup) {
         try (ProducerTemplate producer = context.createProducerTemplate();
-            ContextScope ignored = activateSpan(parent)) {
+            ContextScope ignored = activateSpan(parent)
+        ) {
           producer.requestBody("direct:native", "warmup", String.class);
         }
       }
@@ -63,15 +62,20 @@ class CamelNativeTracingTest extends AbstractCamelTest {
       }
       assertSame(service, context.hasService(CamelTracingService.class));
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         assertEquals("payload", producer.requestBody("direct:native", "payload", String.class));
         assertSame(parent, activeSpan());
       }
       assertSame(parent, observed.get(), "the installed tracing service owns route tracing");
       assertFalse(
-          observedHeaders.get().keySet().stream()
-              .anyMatch(key -> key.toLowerCase(java.util.Locale.ROOT).startsWith("x-datadog-")),
-          "Camel instrumentation must not inject Datadog headers while native tracing owns the route");
+          observedHeaders
+            .get()
+            .keySet()
+            .stream()
+            .anyMatch(key -> key.toLowerCase(java.util.Locale.ROOT).startsWith("x-datadog-")),
+          "Camel instrumentation must not inject Datadog headers while native tracing owns the route"
+      );
       assertNull(observedHeaders.get().get("traceparent"));
     } finally {
       parent.finish();
@@ -79,10 +83,12 @@ class CamelNativeTracingTest extends AbstractCamelTest {
     writer.waitForTraces(1);
     assertEquals(
         warmup ? 1 : 0,
-        writer.stream()
-            .flatMap(java.util.List::stream)
-            .filter(span -> "camel.route".contentEquals(span.getOperationName()))
-            .count());
+        writer
+          .stream()
+          .flatMap(java.util.List::stream)
+          .filter(span -> "camel.route".contentEquals(span.getOperationName()))
+          .count()
+    );
   }
 
   @TableTest({
@@ -94,19 +100,19 @@ class CamelNativeTracingTest extends AbstractCamelTest {
     AtomicReference<AgentSpan> observed = new AtomicReference<>();
     AgentSpan parent = startSpan("test", "parent");
     try (CountingCamelContext context = new CountingCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:changes")
-                  .routeId("changes")
-                  .process(exchange -> observed.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:changes")
+            .routeId("changes")
+            .process(exchange -> observed.set(activeSpan()));
+        }
+      });
       context.start();
       context.tracingLookups.set(0);
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         producer.requestBody("direct:changes", "first");
         assertNotSame(parent, observed.get());
         producer.requestBody("direct:changes", "second");
@@ -149,15 +155,14 @@ class CamelNativeTracingTest extends AbstractCamelTest {
     boolean nativeRestored;
     AgentSpan parent = startSpan("test", "parent");
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:restart")
-                  .routeId("restart")
-                  .process(exchange -> observed.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:restart")
+            .routeId("restart")
+            .process(exchange -> observed.set(activeSpan()));
+        }
+      });
       context.start();
       context.addService(new NativeTracingService());
       try (ContextScope ignored = activateSpan(parent)) {
@@ -196,7 +201,8 @@ class CamelNativeTracingTest extends AbstractCamelTest {
 
   // Deliberately does not extend either of Camel's concrete Tracer base classes.
   private static final class NativeTracingService extends ServiceSupport
-      implements CamelTracingService {
+      implements CamelTracingService
+  {
     private CamelContext context;
 
     @Override

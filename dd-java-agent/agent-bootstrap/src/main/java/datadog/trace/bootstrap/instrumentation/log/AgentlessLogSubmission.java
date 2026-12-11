@@ -2,7 +2,6 @@ package datadog.trace.bootstrap.instrumentation.log;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.logging.intake.LogsIntake;
@@ -21,30 +20,31 @@ import java.util.Map;
  * active span.
  */
 public final class AgentlessLogSubmission {
-
   public static final String TRACE = "TRACE";
   public static final String DEBUG = "DEBUG";
   public static final String INFO = "INFO";
   public static final String WARN = "WARN";
   public static final String ERROR = "ERROR";
   public static final String FATAL = "FATAL";
-
   private static final String ALL = "ALL";
   private static final String OFF = "OFF";
-
   private static final int MAX_STACKTRACE_STRING_LENGTH = 16 * 1_024;
-
   private static final int SUBMISSION_SEVERITY =
       severity(Config.get().getAgentlessLogSubmissionLevel());
 
-  private AgentlessLogSubmission() {}
+  private AgentlessLogSubmission() {
+  }
 
-  /** Returns whether events of the given level reach the configured submission level. */
+  /**
+   * Returns whether events of the given level reach the configured submission level.
+   */
   public static boolean isLevelEnabled(String level) {
     return severity(level) >= SUBMISSION_SEVERITY;
   }
 
-  /** Converts a {@link java.util.logging.Level} integer value to a level name of this class. */
+  /**
+   * Converts a {@link java.util.logging.Level} integer value to a level name of this class.
+   */
   public static String julLevel(int value) {
     if (value < 500) {
       return TRACE;
@@ -73,7 +73,8 @@ public final class AgentlessLogSubmission {
       String message,
       Throwable thrown,
       long timestamp,
-      Map<String, String> context) {
+      Map<String, String> context
+  ) {
     Map<String, Object> log = new HashMap<>();
     log.put("thread", thread);
     log.put("level", level);
@@ -107,7 +108,9 @@ public final class AgentlessLogSubmission {
     return thrownLog;
   }
 
-  /** Stops the stack trace rendering once it reaches the maximum length. */
+  /**
+   * Stops the stack trace rendering once it reaches the maximum length.
+   */
   private static final class BoundedWriter extends Writer {
     private final StringBuilder buffer = new StringBuilder();
 

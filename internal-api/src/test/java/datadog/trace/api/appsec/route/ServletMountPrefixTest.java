@@ -5,63 +5,161 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ServletMountPrefixTest {
-
   @TableTest({
-    "Scenario                                       | Uri                           | Context              | ServletPath | PathMapping | Lookup       | Encoding     | Expected  ",
-    "root mapping, cached lookup path               | '/ctx/a/b'                    | '/ctx'               | '/a/b'      | false       | '/a/b'       |              | '/ctx'    ",
-    "root mapping, no cached lookup path            | '/ctx/a/b'                    | '/ctx'               | '/a/b'      | false       |              |              | '/ctx'    ",
-    "root context, root mapping                     | '/a/b'                        | ''                   | '/a/b'      | false       | '/a/b'       |              | ''        ",
-    "path mapping, cached lookup path               | '/ctx/api/a'                  | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "path mapping, no cached lookup path            | '/ctx/api/a'                  | '/ctx'               | '/api'      | true        |              |              | '/ctx/api'",
-    "alwaysUseFullPath includes the servlet path    | '/ctx/api/a'                  | '/ctx'               | '/api'      | true        | '/api/a'     |              | '/ctx'    ",
-    "jsessionid, removeSemicolonContent=true        | '/ctx/api;jsessionid=1/a'     | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "jsessionid, removeSemicolonContent=false       | '/ctx/api;jsessionid=1/a;m=1' | '/ctx'               | '/api'      | true        | '/a;m=1'     |              | '/ctx/api'",
-    "uppercase jsessionid key                       | '/ctx/api;JSESSIONID=1/a;m=1' | '/ctx'               | '/api'      | true        | '/a;m=1'     |              | '/ctx/api'",
-    "trailing jsessionid                            | '/ctx/api/a;m=1;jsessionid=1' | '/ctx'               | '/api'      | true        | '/a;m=1'     |              | '/ctx/api'",
-    "matrix params, removeSemicolonContent=true     | '/ctx/api;v=1/a;m=1'          | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "matrix params, removeSemicolonContent=false    | '/ctx/api;v=1/a;m=1'          | '/ctx'               | '/api'      | true        | '/a;m=1'     |              | '/ctx/api'",
-    "matrix param on the last segment               | '/ctx/api/a;m=1'              | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "double slashes collapsed                       | '/ctx//api///a'               | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "encoded context path                           | '/my%20ctx/a'                 | '/my%20ctx'          | '/a'        | false       | '/a'         |              | '/my ctx' ",
-    "encoded context path, fallback                 | '/my%20ctx/a'                 | '/my%20ctx'          | '/a'        | false       |              |              | '/my ctx' ",
-    "plus untouched                                 | '/a+b/x'                      | '/a+b'               | '/x'        | false       | '/x'         |              | '/a+b'    ",
-    "invalid escape kept                            | '/a%zz/x'                     | '/a%zz'              | '/x'        | false       | '/x'         |              | '/a%zz'   ",
-    "non-ASCII context path, UTF-8                  | '/caf%C3%A9/x'                | '/caf%C3%A9'         | '/x'        | false       | '/x'         | 'UTF-8'      | '/café'   ",
-    "UTF-8 context path, ISO-8859-1 request         | '/caf%C3%A9/x'                | '/caf%C3%A9'         | '/x'        | false       | '/x'         | 'ISO-8859-1' | '/café'   ",
-    "UTF-8 context path, no request encoding        | '/caf%C3%A9/x'                | '/caf%C3%A9'         | '/x'        | false       | '/x'         |              | '/café'   ",
-    "UTF-8 context path, unsupported encoding       | '/caf%C3%A9/x'                | '/caf%C3%A9'         | '/x'        | false       | '/x'         | 'nope'       | '/café'   ",
-    "non-ASCII servlet path, UTF-8                  | '/ctx/%C3%A9/a'               | '/ctx'               | '/é'        | true        | '/a'         | 'UTF-8'      | '/ctx/é'  ",
-    "non-ASCII lookup path, UTF-8                   | '/ctx/api/%C3%A9'             | '/ctx'               | '/api'      | true        | '/é'         | 'UTF-8'      | '/ctx/api'",
-    "non-ASCII lookup path, ISO-8859-1              | '/ctx/api/%C3%A9'             | '/ctx'               | '/api'      | true        | '/Ã©'        | 'ISO-8859-1' | '/ctx/api'",
-    "ISO-8859-1 lookup path, non-ASCII prefix       | '/ctx/%C3%A9/%C3%A9'          | '/ctx'               | '/é'        | true        | '/Ã©'        | 'ISO-8859-1' | '/ctx/é'  ",
-    "lookup path starts inside an escape: fallback  | '/ctx/api/%C3%A9'             | '/ctx'               | '/api'      | true        | '©'          | 'ISO-8859-1' | '/ctx/api'",
-    "lookup path longer than the path: fallback     | '/ctx/a'                      | '/ctx'               | '/api'      | true        | '/long/a'    |              | '/ctx/api'",
-    "encoded slash collapsed                        | '/ctx/api/%2F/a'              | '/ctx'               | '/api'      | true        | '/a'         | 'UTF-8'      | '/ctx/api'",
-    "lookup path not a suffix: fallback             | '/ctx/api/a'                  | '/ctx'               | '/api'      | true        | '/other'     |              | '/ctx/api'",
-    "context path not a prefix: fallback            | '/other/api/a'                | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "null request URI: fallback                     |                               | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "null context path                              | '/api/a'                      |                      | '/api'      | true        | '/a'         |              | '/api'    ",
-    "null servlet path with path info               | '/ctx/a'                      | '/ctx'               |             | true        |              |              | '/ctx'    ",
-    "all null                                       |                               |                      |             | false       |              |              | ''        ",
-    "all empty                                      | ''                            | ''                   | ''          | false       | ''           | ''           | ''        ",
-    "context path parameter dropped                 | '/ctx;v=1/a'                  | '/ctx;v=1'           | '/a'        | false       | '/a'         |              | '/ctx'    ",
-    "context path jsessionid dropped                | '/ctx;jsessionid=AB/a'        | '/ctx;jsessionid=AB' | '/a'        | false       | '/a'         |              | '/ctx'    ",
-    "context path parameter dropped, fallback       | '/ctx;v=1/api/a'              | '/ctx;v=1'           | '/api'      | true        |              |              | '/ctx/api'",
-    "parameter on each context segment              | '/a;x=1/b;y=2/c'              | '/a;x=1/b;y=2'       | '/c'        | false       | '/c'         |              | '/a/b'    ",
-    "undecoded full lookup path                     | '/ctx/api/a%20b'              | '/ctx'               | '/api'      | true        | '/api/a%20b' |              | '/ctx'    ",
-    "undecoded full lookup path, double slash       | '/ctx/api//a%20b'             | '/ctx'               | '/api'      | true        | '/api/a%20b' |              | '/ctx'    ",
-    "undecoded lookup path within the servlet       | '/ctx/api/a%20b'              | '/ctx'               | '/api'      | true        | '/a%20b'     |              | '/ctx/api'",
-    "exact mount URL of a path mapping              | '/ctx/api'                    | '/ctx'               | '/api'      | true        |              |              | '/ctx/api'",
-    "exact mount URL, cached empty lookup path      | '/ctx/api'                    | '/ctx'               | '/api'      | true        | ''           |              | '/ctx/api'",
-    "default mapping, no cached lookup path         | '/ctx/api'                    | '/ctx'               | '/api'      | false       |              |              | '/ctx'    ",
-    "dot segments before the servlet path: fallback | '/ctx/x/../api/a'             | '/ctx'               | '/api'      | true        | '/a'         |              | '/ctx/api'",
-    "dot segments, default mapping: fallback        | '/ctx/a/../b'                 | '/ctx'               | '/b'        | false       | '/b'         |              | '/ctx'    ",
-    "text before the lookup path is not the servlet | '/ctx/u1/a'                   | '/ctx'               | '/a'        | false       | '/a'         |              | '/ctx'    "
+      "Scenario                                       | Uri                           | "
+      + "Context              | ServletPath | PathMapping | Lookup       | Encoding     | "
+      + "Expected  ",
+      "root mapping, cached lookup path               | '/ctx/a/b'                    | "
+      + "'/ctx'               | '/a/b'      | false       | '/a/b'       |              | "
+      + "'/ctx'    ",
+      "root mapping, no cached lookup path            | '/ctx/a/b'                    | "
+      + "'/ctx'               | '/a/b'      | false       |              |              | "
+      + "'/ctx'    ",
+      "root context, root mapping                     | '/a/b'                        | "
+      + "''                   | '/a/b'      | false       | '/a/b'       |              | "
+      + "''        ",
+      "path mapping, cached lookup path               | '/ctx/api/a'                  | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "path mapping, no cached lookup path            | '/ctx/api/a'                  | "
+      + "'/ctx'               | '/api'      | true        |              |              | "
+      + "'/ctx/api'",
+      "alwaysUseFullPath includes the servlet path    | '/ctx/api/a'                  | "
+      + "'/ctx'               | '/api'      | true        | '/api/a'     |              | "
+      + "'/ctx'    ",
+      "jsessionid, removeSemicolonContent=true        | '/ctx/api;jsessionid=1/a'     | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "jsessionid, removeSemicolonContent=false       | '/ctx/api;jsessionid=1/a;m=1' | "
+      + "'/ctx'               | '/api'      | true        | '/a;m=1'     |              | "
+      + "'/ctx/api'",
+      "uppercase jsessionid key                       | '/ctx/api;JSESSIONID=1/a;m=1' | "
+      + "'/ctx'               | '/api'      | true        | '/a;m=1'     |              | "
+      + "'/ctx/api'",
+      "trailing jsessionid                            | '/ctx/api/a;m=1;jsessionid=1' | "
+      + "'/ctx'               | '/api'      | true        | '/a;m=1'     |              | "
+      + "'/ctx/api'",
+      "matrix params, removeSemicolonContent=true     | '/ctx/api;v=1/a;m=1'          | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "matrix params, removeSemicolonContent=false    | '/ctx/api;v=1/a;m=1'          | "
+      + "'/ctx'               | '/api'      | true        | '/a;m=1'     |              | "
+      + "'/ctx/api'",
+      "matrix param on the last segment               | '/ctx/api/a;m=1'              | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "double slashes collapsed                       | '/ctx//api///a'               | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "encoded context path                           | '/my%20ctx/a'                 | "
+      + "'/my%20ctx'          | '/a'        | false       | '/a'         |              | "
+      + "'/my ctx' ",
+      "encoded context path, fallback                 | '/my%20ctx/a'                 | "
+      + "'/my%20ctx'          | '/a'        | false       |              |              | "
+      + "'/my ctx' ",
+      "plus untouched                                 | '/a+b/x'                      | "
+      + "'/a+b'               | '/x'        | false       | '/x'         |              | "
+      + "'/a+b'    ",
+      "invalid escape kept                            | '/a%zz/x'                     | "
+      + "'/a%zz'              | '/x'        | false       | '/x'         |              | "
+      + "'/a%zz'   ",
+      "non-ASCII context path, UTF-8                  | '/caf%C3%A9/x'                | "
+      + "'/caf%C3%A9'         | '/x'        | false       | '/x'         | 'UTF-8'      | "
+      + "'/café'   ",
+      "UTF-8 context path, ISO-8859-1 request         | '/caf%C3%A9/x'                | "
+      + "'/caf%C3%A9'         | '/x'        | false       | '/x'         | 'ISO-8859-1' | "
+      + "'/café'   ",
+      "UTF-8 context path, no request encoding        | '/caf%C3%A9/x'                | "
+      + "'/caf%C3%A9'         | '/x'        | false       | '/x'         |              | "
+      + "'/café'   ",
+      "UTF-8 context path, unsupported encoding       | '/caf%C3%A9/x'                | "
+      + "'/caf%C3%A9'         | '/x'        | false       | '/x'         | 'nope'       | "
+      + "'/café'   ",
+      "non-ASCII servlet path, UTF-8                  | '/ctx/%C3%A9/a'               | "
+      + "'/ctx'               | '/é'        | true        | '/a'         | 'UTF-8'      | "
+      + "'/ctx/é'  ",
+      "non-ASCII lookup path, UTF-8                   | '/ctx/api/%C3%A9'             | "
+      + "'/ctx'               | '/api'      | true        | '/é'         | 'UTF-8'      | "
+      + "'/ctx/api'",
+      "non-ASCII lookup path, ISO-8859-1              | '/ctx/api/%C3%A9'             | "
+      + "'/ctx'               | '/api'      | true        | '/Ã©'        | 'ISO-8859-1' | "
+      + "'/ctx/api'",
+      "ISO-8859-1 lookup path, non-ASCII prefix       | '/ctx/%C3%A9/%C3%A9'          | "
+      + "'/ctx'               | '/é'        | true        | '/Ã©'        | 'ISO-8859-1' | "
+      + "'/ctx/é'  ",
+      "lookup path starts inside an escape: fallback  | '/ctx/api/%C3%A9'             | "
+      + "'/ctx'               | '/api'      | true        | '©'          | 'ISO-8859-1' | "
+      + "'/ctx/api'",
+      "lookup path longer than the path: fallback     | '/ctx/a'                      | "
+      + "'/ctx'               | '/api'      | true        | '/long/a'    |              | "
+      + "'/ctx/api'",
+      "encoded slash collapsed                        | '/ctx/api/%2F/a'              | "
+      + "'/ctx'               | '/api'      | true        | '/a'         | 'UTF-8'      | "
+      + "'/ctx/api'",
+      "lookup path not a suffix: fallback             | '/ctx/api/a'                  | "
+      + "'/ctx'               | '/api'      | true        | '/other'     |              | "
+      + "'/ctx/api'",
+      "context path not a prefix: fallback            | '/other/api/a'                | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "null request URI: fallback                     |                               | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "null context path                              | '/api/a'                      |  "
+      + "                    | '/api'      | true        | '/a'         |              | "
+      + "'/api'    ",
+      "null servlet path with path info               | '/ctx/a'                      | "
+      + "'/ctx'               |             | true        |              |              | "
+      + "'/ctx'    ",
+      "all null                                       |                               |  "
+      + "                    |             | false       |              |              | "
+      + "''        ",
+      "all empty                                      | ''                            | "
+      + "''                   | ''          | false       | ''           | ''           | "
+      + "''        ",
+      "context path parameter dropped                 | '/ctx;v=1/a'                  | "
+      + "'/ctx;v=1'           | '/a'        | false       | '/a'         |              | "
+      + "'/ctx'    ",
+      "context path jsessionid dropped                | '/ctx;jsessionid=AB/a'        | "
+      + "'/ctx;jsessionid=AB' | '/a'        | false       | '/a'         |              | "
+      + "'/ctx'    ",
+      "context path parameter dropped, fallback       | '/ctx;v=1/api/a'              | "
+      + "'/ctx;v=1'           | '/api'      | true        |              |              | "
+      + "'/ctx/api'",
+      "parameter on each context segment              | '/a;x=1/b;y=2/c'              | "
+      + "'/a;x=1/b;y=2'       | '/c'        | false       | '/c'         |              | "
+      + "'/a/b'    ",
+      "undecoded full lookup path                     | '/ctx/api/a%20b'              | "
+      + "'/ctx'               | '/api'      | true        | '/api/a%20b' |              | "
+      + "'/ctx'    ",
+      "undecoded full lookup path, double slash       | '/ctx/api//a%20b'             | "
+      + "'/ctx'               | '/api'      | true        | '/api/a%20b' |              | "
+      + "'/ctx'    ",
+      "undecoded lookup path within the servlet       | '/ctx/api/a%20b'              | "
+      + "'/ctx'               | '/api'      | true        | '/a%20b'     |              | "
+      + "'/ctx/api'",
+      "exact mount URL of a path mapping              | '/ctx/api'                    | "
+      + "'/ctx'               | '/api'      | true        |              |              | "
+      + "'/ctx/api'",
+      "exact mount URL, cached empty lookup path      | '/ctx/api'                    | "
+      + "'/ctx'               | '/api'      | true        | ''           |              | "
+      + "'/ctx/api'",
+      "default mapping, no cached lookup path         | '/ctx/api'                    | "
+      + "'/ctx'               | '/api'      | false       |              |              | "
+      + "'/ctx'    ",
+      "dot segments before the servlet path: fallback | '/ctx/x/../api/a'             | "
+      + "'/ctx'               | '/api'      | true        | '/a'         |              | "
+      + "'/ctx/api'",
+      "dot segments, default mapping: fallback        | '/ctx/a/../b'                 | "
+      + "'/ctx'               | '/b'        | false       | '/b'         |              | "
+      + "'/ctx'    ",
+      "text before the lookup path is not the servlet | '/ctx/u1/a'                   | "
+      + "'/ctx'               | '/a'        | false       | '/a'         |              | "
+      + "'/ctx'    "
   })
   void computesMountPrefix(
       String uri,
@@ -70,9 +168,12 @@ class ServletMountPrefixTest {
       boolean pathMapping,
       String lookup,
       String encoding,
-      String expected) {
+      String expected
+  ) {
     assertEquals(
-        expected, ServletMountPrefix.of(uri, context, servletPath, pathMapping, lookup, encoding));
+        expected,
+        ServletMountPrefix.of(uri, context, servletPath, pathMapping, lookup, encoding)
+    );
   }
 
   @TableTest({
@@ -122,8 +223,7 @@ class ServletMountPrefixTest {
   @Test
   void isoEncodedLookupPathMatchesAndRendersTheRawBytes() {
     String prefix =
-        ServletMountPrefix.of(
-            "/ctx/%C3%A9/%C3%A9", "/ctx", "/\u00E9", true, "/\u00C3\u00A9", "ISO-8859-1");
+        ServletMountPrefix.of("/ctx/%C3%A9/%C3%A9", "/ctx", "/é", true, "/Ã©", "ISO-8859-1");
 
     assertEquals("/ctx/é", prefix);
     assertEquals("/ctx/%C3%A9/%C3%A9", SpringRouteParser.parse("/é").render(prefix, null));
@@ -172,7 +272,11 @@ class ServletMountPrefixTest {
     "null servlet path  | '/ctx'     |             | true        | '/ctx'    "
   })
   void fallsBackToTheServletMapping(
-      String context, String servletPath, boolean pathMapping, String expected) {
+      String context,
+      String servletPath,
+      boolean pathMapping,
+      String expected
+  ) {
     assertEquals(expected, ServletMountPrefix.fallback(context, servletPath, pathMapping));
   }
 

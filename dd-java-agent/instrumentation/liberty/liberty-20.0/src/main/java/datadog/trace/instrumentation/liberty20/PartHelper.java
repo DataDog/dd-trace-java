@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.List;
 
 public class PartHelper {
-
   public static List<String> extractFilenames(Collection<?> parts) {
     if (parts == null || parts.isEmpty()) {
       return Collections.emptyList();

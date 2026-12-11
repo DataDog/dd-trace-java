@@ -8,8 +8,8 @@ import java.util.ListIterator;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 public class TracingListIterator extends TracingIterator
-    implements ListIterator<ConsumerRecord<?, ?>> {
-
+    implements ListIterator<ConsumerRecord<?, ?>>
+{
   private final ListIterator<ConsumerRecord<?, ?>> delegateIterator;
 
   public TracingListIterator(
@@ -18,7 +18,8 @@ public class TracingListIterator extends TracingIterator
       KafkaDecorator decorator,
       String group,
       String clusterId,
-      String bootstrapServers) {
+      String bootstrapServers
+  ) {
     super(delegateIterator, operationName, decorator, group, clusterId, bootstrapServers);
     this.delegateIterator = delegateIterator;
   }
@@ -61,7 +62,6 @@ public class TracingListIterator extends TracingIterator
    * org.apache.kafka.clients.consumer.ConsumerRecords::records(TopicPartition) always returns
    * UnmodifiableList. Modifiable operations will lead to exception
    */
-
   @Override
   public void set(ConsumerRecord<?, ?> consumerRecord) {
     delegateIterator.set(consumerRecord);

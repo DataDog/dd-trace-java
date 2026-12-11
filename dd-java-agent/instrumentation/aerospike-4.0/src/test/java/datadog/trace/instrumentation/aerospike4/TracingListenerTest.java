@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import com.aerospike.client.BatchRead;
 import com.aerospike.client.Key;
 import com.aerospike.client.Record;
@@ -48,31 +47,27 @@ class TracingListenerTest extends AbstractInstrumentationTest {
     }
     AtomicInteger calls = new AtomicInteger();
     RuntimeException failure = new IllegalStateException("delegate failure");
-    Object delegate =
-        Proxy.newProxyInstance(
-            getClass().getClassLoader(),
-            new Class<?>[] {
-              ExistsSequenceListener.class,
-              RecordSequenceListener.class,
-              BatchSequenceListener.class
-            },
-            (proxy, method, args) -> {
-              assertSame(fixture.operation, activeSpan());
-              assertSame(marker, Context.current().get(fixture.markerKey));
-              if (method.getName().equals("onExists")) {
-                assertSame(key, args[0]);
-                assertEquals(true, args[1]);
-              } else if (args.length == 2) {
-                assertSame(key, args[0]);
-                assertSame(record, args[1]);
-              } else {
-                assertSame(batch, args[0]);
-              }
-              if (calls.incrementAndGet() == 3) {
-                throw failure;
-              }
-              return null;
-            });
+    Object delegate = Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {
+        ExistsSequenceListener.class,
+        RecordSequenceListener.class,
+        BatchSequenceListener.class
+    }, (proxy, method, args) -> {
+      assertSame(fixture.operation, activeSpan());
+      assertSame(marker, Context.current().get(fixture.markerKey));
+      if (method.getName().equals("onExists")) {
+        assertSame(key, args[0]);
+        assertEquals(true, args[1]);
+      } else if (args.length == 2) {
+        assertSame(key, args[0]);
+        assertSame(record, args[1]);
+      } else {
+        assertSame(batch, args[0]);
+      }
+      if (calls.incrementAndGet() == 3) {
+        throw failure;
+      }
+      return null;
+    });
     TracingListener listener = new TracingListener(operation, continuation, delegate);
     Context foreign = Context.root().with(fixture.markerKey, new Object());
     try (ContextScope eventLoop = foreign.attach()) {
@@ -131,23 +126,19 @@ class TracingListenerTest extends AbstractInstrumentationTest {
     RuntimeException failure = new IllegalStateException("delegate failure");
     try {
       fixture.assertContextIsNotCaptured();
-      Object delegate =
-          Proxy.newProxyInstance(
-              getClass().getClassLoader(),
-              new Class<?>[] {
-                ExistsSequenceListener.class,
-                RecordSequenceListener.class,
-                BatchSequenceListener.class
-              },
-              (proxy, method, args) -> {
-                assertSame(fixture.foreign, Context.current());
-                assertSame(fixture.foreignSpan, activeSpan());
-                assertEquals("foreign", Context.current().get(fixture.markerKey));
-                if (calls.incrementAndGet() == 3) {
-                  throw failure;
-                }
-                return null;
-              });
+      Object delegate = Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {
+          ExistsSequenceListener.class,
+          RecordSequenceListener.class,
+          BatchSequenceListener.class
+      }, (proxy, method, args) -> {
+        assertSame(fixture.foreign, Context.current());
+        assertSame(fixture.foreignSpan, activeSpan());
+        assertEquals("foreign", Context.current().get(fixture.markerKey));
+        if (calls.incrementAndGet() == 3) {
+          throw failure;
+        }
+        return null;
+      });
       TracingListener listener =
           new TracingListener(fixture.operation, fixture.continuation, delegate);
       try (ContextScope ignored = fixture.foreign.attach()) {
@@ -169,7 +160,8 @@ class TracingListenerTest extends AbstractInstrumentationTest {
     }
     assertTraces(
         trace(span().root().operationName("stream")),
-        trace(span().root().operationName("foreign")));
+        trace(span().root().operationName("foreign"))
+    );
   }
 
   private static final class NoopFixture {
@@ -189,9 +181,13 @@ class TracingListenerTest extends AbstractInstrumentationTest {
   }
 
   private void invoke(TracingListener listener, int callback) {
-    if (callback == 0) listener.onExists(key, true);
-    else if (callback == 1) listener.onRecord(key, record);
-    else listener.onRecord(batch);
+    if (callback == 0) {
+      listener.onExists(key, true);
+    } else if (callback == 1) {
+      listener.onRecord(key, record);
+    } else {
+      listener.onRecord(batch);
+    }
   }
 
   private static final class Fixture {

@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -29,16 +28,15 @@ class CamelRouteTest extends AbstractCamelTest {
     AtomicReference<AgentSpan> observed = new AtomicReference<>();
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:start")
-                  .routeId("simple")
-                  .process(exchange -> observed.set(activeSpan()))
-                  .setBody(constant("done"));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:start")
+            .routeId("simple")
+            .process(exchange -> observed.set(activeSpan()))
+            .setBody(constant("done"));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         assertEquals("done", producer.requestBody("direct:start", "input", String.class));
@@ -66,21 +64,23 @@ class CamelRouteTest extends AbstractCamelTest {
     AgentSpan parent = startSpan("test", "parent");
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:start")
-                  .routeId("outer")
-                  .process(exchange -> outer.set(activeSpan()))
-                  .to("direct:inner")
-                  .process(exchange -> after.set(activeSpan()));
-              from("direct:inner").routeId("inner").process(exchange -> inner.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:start")
+            .routeId("outer")
+            .process(exchange -> outer.set(activeSpan()))
+            .to("direct:inner")
+            .process(exchange -> after.set(activeSpan()));
+          from("direct:inner")
+            .routeId("inner")
+            .process(exchange -> inner.set(activeSpan()));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         assertEquals("input", producer.requestBody("direct:start", "input", String.class));
         assertSame(parent, activeSpan());
       }
@@ -107,25 +107,25 @@ class CamelRouteTest extends AbstractCamelTest {
     AtomicReference<AgentSpan> resumed = new AtomicReference<>();
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:start")
-                  .routeId("sending")
-                  .to("seda:work?waitForTaskToComplete=Always")
-                  .process(exchange -> resumed.set(activeSpan()));
-              from("seda:work")
-                  .routeId("queued")
-                  .process(exchange -> queued.set(activeSpan()))
-                  .setBody(constant("processed"));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:start")
+            .routeId("sending")
+            .to("seda:work?waitForTaskToComplete=Always")
+            .process(exchange -> resumed.set(activeSpan()));
+          from("seda:work")
+            .routeId("queued")
+            .process(exchange -> queued.set(activeSpan()))
+            .setBody(constant("processed"));
+        }
+      });
       // Start SEDA's long-lived worker before attaching any request context.
       context.start();
       AgentSpan parent = startSpan("test", "parent");
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         assertEquals("processed", producer.requestBody("direct:start", "input", String.class));
         assertSame(parent, activeSpan());
       } finally {
@@ -149,18 +149,17 @@ class CamelRouteTest extends AbstractCamelTest {
     IllegalStateException failure = new IllegalStateException("route failure");
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              errorHandler(noErrorHandler());
-              from("direct:fail")
-                  .routeId("failed")
-                  .process(exchange -> {
-                    throw failure;
-                  });
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          errorHandler(noErrorHandler());
+          from("direct:fail")
+            .routeId("failed")
+            .process(exchange -> {
+              throw failure;
+            });
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         Exchange result =
@@ -180,26 +179,25 @@ class CamelRouteTest extends AbstractCamelTest {
     AtomicReference<AgentSpan> recovered = new AtomicReference<>();
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              onException(IllegalStateException.class)
-                  .handled(true)
-                  .process(exchange -> recovered.set(activeSpan()))
-                  .setBody(constant("recovered"));
-              from("direct:handled")
-                  .routeId("handled")
-                  .process(exchange -> {
-                    throw new IllegalStateException("handled failure");
-                  });
-              from("direct:stop")
-                  .routeId("stopped")
-                  .setBody(constant("stopped"))
-                  .stop()
-                  .setBody(constant("unreachable"));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          onException(IllegalStateException.class)
+            .handled(true)
+            .process(exchange -> recovered.set(activeSpan()))
+            .setBody(constant("recovered"));
+          from("direct:handled")
+            .routeId("handled")
+            .process(exchange -> {
+              throw new IllegalStateException("handled failure");
+            });
+          from("direct:stop")
+            .routeId("stopped")
+            .setBody(constant("stopped"))
+            .stop()
+            .setBody(constant("unreachable"));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         assertEquals("recovered", producer.requestBody("direct:handled", "input", String.class));

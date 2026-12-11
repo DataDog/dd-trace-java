@@ -3,12 +3,13 @@ package datadog.smoketest.jmx;
 import static java.lang.management.ManagementFactory.MEMORY_MXBEAN_NAME;
 import static java.lang.management.ManagementFactory.getPlatformMBeanServer;
 import static javax.management.MBeanServerFactory.findMBeanServer;
-
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 import javax.management.openmbean.CompositeData;
 
-/** Checks that discarding builder JMX state preserves runtime JVM metrics. */
+/**
+ * Checks that discarding builder JMX state preserves runtime JVM metrics.
+ */
 public class RuntimeJmxApplication {
   public static void main(String[] args) throws Exception {
     JmxApplication.main(args);

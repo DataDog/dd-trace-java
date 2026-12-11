@@ -4,7 +4,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENAB
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -12,7 +11,9 @@ import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.List;
 import java.util.Map;
 
-/** Captures matched routes and selects their completed directive branches. */
+/**
+ * Captures matched routes and selects their completed directive branches.
+ */
 @AutoService(InstrumenterModule.class)
 public final class AkkaHttpRouteModule extends InstrumenterModule.Tracing {
   public AkkaHttpRouteModule() {
@@ -22,8 +23,9 @@ public final class AkkaHttpRouteModule extends InstrumenterModule.Tracing {
   @Override
   protected boolean defaultEnabled() {
     return super.defaultEnabled()
-        && ConfigProvider.getInstance()
-            .getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
+        && ConfigProvider
+          .getInstance()
+          .getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
   }
 
   @Override

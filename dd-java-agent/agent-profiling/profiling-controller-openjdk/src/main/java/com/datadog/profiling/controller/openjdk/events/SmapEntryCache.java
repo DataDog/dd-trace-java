@@ -2,7 +2,6 @@ package com.datadog.profiling.controller.openjdk.events;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -42,20 +41,16 @@ final class SmapEntryCache {
   }
 
   private static final Logger log = LoggerFactory.getLogger(SmapEntryCache.class);
-
   private static final long VSYSCALL_START_ADDRESS = 0xffffffffff600000L;
   private static final String VSYSCALL_START_ADDRESS_STR = Long.toHexString(VSYSCALL_START_ADDRESS);
   private static final Path SMAPS_PATH = Paths.get("/proc/self/smaps");
-
   private final Object[] events = new Object[] {new ArrayList<>(), new ArrayList<>()};
-
   private volatile long lastTimestamp = 0L;
   private volatile int index = 0;
   private static final AtomicLongFieldUpdater<SmapEntryCache> UPDATER =
       AtomicLongFieldUpdater.newUpdater(SmapEntryCache.class, "lastTimestamp");
   private static final AtomicIntegerFieldUpdater<SmapEntryCache> INDEX_UPDATER =
       AtomicIntegerFieldUpdater.newUpdater(SmapEntryCache.class, "index");
-
   private final long ttl;
   private final Path smapsPath;
 
@@ -99,11 +94,10 @@ final class SmapEntryCache {
       // ---
       // Java 24-25
       // 0x0000000448800000-0x000000049d800000   1426063360 rw-p   1425514496 0 4K com  JAVAHEAP
-
       // unify the format of address range for Java 23 and 24+
       line = line.replace(" - ", "-");
-      boolean isVsyscall =
-          line.startsWith("0x" + VSYSCALL_START_ADDRESS_STR); // can't be parsed to Long safely(?)
+      // can't be parsed to Long safely(?)
+      boolean isVsyscall = line.startsWith("0x" + VSYSCALL_START_ADDRESS_STR);
       long startAddress = -1;
       int dashIndex = line.indexOf('-');
       if (dashIndex > 0) {
@@ -157,7 +151,9 @@ final class SmapEntryCache {
     return ((firstChar >= '0' && firstChar <= '9') || (firstChar >= 'a' && firstChar <= 'f'));
   }
 
-  /** Parses smaps characters read through ISO-8859-1 to preserve their original bytes. */
+  /**
+   * Parses smaps characters read through ISO-8859-1 to preserve their original bytes.
+   */
   @VisibleForTesting
   static void readEvents(BufferedReader br, List<SmapEntryEvent> events) throws IOException {
     Charset nativeCharset = OperatingSystem.nativeCharset();
@@ -292,7 +288,6 @@ final class SmapEntryCache {
       String[] lines =
           ((String) mbs.invoke(objectName, "systemMap", dcmdArgs, signature)).split("\n");
       Map<Long, String> annotatedRegions = new HashMap<>();
-
       // Java 24+ format is different from Java 23
       int javaVersion = JavaVirtualMachine.isJavaVersionAtLeast(24) ? 24 : 23;
 
@@ -314,9 +309,10 @@ final class SmapEntryCache {
     // pathname such as /tmp/café.so gets corrupted by a fixed UTF-8 decoder. Preserve the bytes
     // while parsing, then decode each pathname separately.
     // Kernel implementation: https://github.com/torvalds/linux/blob/v6.12/fs/seq_file.c#L406-L462
-    try (BufferedReader br =
-        new BufferedReader(
-            new InputStreamReader(Files.newInputStream(smapsPath), ISO_8859_1), 64 * 1024)) {
+    try (BufferedReader br = new BufferedReader(
+        new InputStreamReader(Files.newInputStream(smapsPath), ISO_8859_1),
+        64 * 1024
+    )) {
       readEvents(br, events);
       Map<Long, String> regions = getAnnotatedRegions();
       for (SmapEntryEvent e : events) {
@@ -330,7 +326,9 @@ final class SmapEntryCache {
     }
   }
 
-  /** Prefer UTF-8 and native text; escape undecodable bytes and double literal backslashes. */
+  /**
+   * Prefer UTF-8 and native text; escape undecodable bytes and double literal backslashes.
+   */
   private static String decodePathname(String pathname, Charset nativeCharset) {
     // These are display names: readable UTF-8 wins when both charsets accept the same bytes.
     boolean ascii = true;
@@ -351,15 +349,14 @@ final class SmapEntryCache {
       if (!UTF_8.equals(nativeCharset)) {
         try {
           return nativeCharset
-              .newDecoder()
-              .decode(ByteBuffer.wrap(bytes))
-              .toString()
-              .replace("\\", "\\\\");
+            .newDecoder()
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+            .replace("\\", "\\\\");
         } catch (CharacterCodingException ignoredNative) {
         }
       }
     }
-
     // Replacement characters would lose bytes; byte escapes must also distinguish literal '\'.
     StringBuilder escaped = new StringBuilder(pathname.length());
     for (int i = 0; i < pathname.length(); i++) {

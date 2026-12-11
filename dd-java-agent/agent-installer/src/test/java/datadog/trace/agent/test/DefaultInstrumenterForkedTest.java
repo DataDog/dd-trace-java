@@ -5,7 +5,6 @@ import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEn
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.environment.EnvironmentVariables;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.bytebuddy.matcher.DDElementMatchers;
@@ -76,10 +75,8 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   })
   void configureDefaultSysProp(String value, boolean enabled) {
     injectSysConfig(INTEGRATIONS_ENABLED, value);
-
     // when
     TestDefaultInstrumenter target = new TestDefaultInstrumenter("test");
-
     // then
     assertEquals(enabled, target.isEnabled());
   }
@@ -109,7 +106,11 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   })
   @WithConfig(key = INTEGRATIONS_ENABLED, value = "false")
   void configureSysPropEnabledWhenDefaultIsDisabled(
-      String value, boolean enabled, String name, String altName) {
+      String value,
+      boolean enabled,
+      String name,
+      String altName
+  ) {
     injectSysConfig("integration." + value + ".enabled", "true");
     TestDefaultInstrumenter target = new TestDefaultInstrumenter(name, altName);
 
@@ -128,13 +129,15 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   })
   @WithConfig(key = "DD_INTEGRATIONS_ENABLED", value = "false", env = true)
   void configureEnvVarEnabledWhenDefaultIsDisabled(
-      String value, boolean enabled, String name, String altName) {
+      String value,
+      boolean enabled,
+      String name,
+      String altName
+  ) {
     String envVarName = "DD_INTEGRATION_" + value + "_ENABLED";
     injectEnvConfig(envVarName, "true");
-
     // when
     TestDefaultInstrumenter target = new TestDefaultInstrumenter(name, altName);
-
     // then
     assertEquals("true", EnvironmentVariables.get(envVarName));
     assertEquals(enabled, target.isEnabled());
@@ -150,7 +153,6 @@ class DefaultInstrumenterForkedTest extends DDJavaSpecification {
   }
 
   static class TestDefaultInstrumenter extends InstrumenterModule.Tracing {
-
     TestDefaultInstrumenter(String instrumentationName) {
       super(instrumentationName);
     }

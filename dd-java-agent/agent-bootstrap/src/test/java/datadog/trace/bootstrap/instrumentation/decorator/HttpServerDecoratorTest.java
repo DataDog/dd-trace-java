@@ -46,7 +46,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.function.TriConsumer;
@@ -82,7 +81,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class HttpServerDecoratorTest extends ServerDecoratorTest {
-
   static class MapCarrierVisitor implements AgentPropagation.ContextVisitor<Map<String, Object>> {
     @Override
     @SuppressWarnings("unchecked")
@@ -109,26 +107,38 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   }
 
   @TableTest({
-    "scenario           | withRequest | method      | url                          | path         | expectedUrl                ",
-    "no request         | false       |             |                              |              |                            ",
-    "query              | true        | test-method | 'http://test-url?some=query' | /            | 'http://test-url/'         ",
-    "default http port  | true        | test-method | 'http://a:80/'               | /            | 'http://a/'                ",
-    "default https port | true        | test-method | 'https://10.0.0.1:443'       | /            | 'https://10.0.0.1/'        ",
-    "zero port          | true        | test-method | 'https://localhost:0/1/'     | '/?/'        | 'https://localhost/1/'     ",
-    "numeric host       | true        | test-method | 'http://123:8080/some/path'  | '/some/path' | 'http://123:8080/some/path'"
+      "scenario           | withRequest | method      | url                          | "
+      + "path         | expectedUrl                ",
+      "no request         | false       |             |                              |   "
+      + "           |                            ",
+      "query              | true        | test-method | 'http://test-url?some=query' | / "
+      + "           | 'http://test-url/'         ",
+      "default http port  | true        | test-method | 'http://a:80/'               | / "
+      + "           | 'http://a/'                ",
+      "default https port | true        | test-method | 'https://10.0.0.1:443'       | / "
+      + "           | 'https://10.0.0.1/'        ",
+      "zero port          | true        | test-method | 'https://localhost:0/1/'     | "
+      + "'/?/'        | 'https://localhost/1/'     ",
+      "numeric host       | true        | test-method | 'http://123:8080/some/path'  | "
+      + "'/some/path' | 'http://123:8080/some/path'"
   })
   void testOnRequest(
-      boolean withRequest, String method, String url, String path, String expectedUrl) {
+      boolean withRequest,
+      String method,
+      String url,
+      String path,
+      String expectedUrl
+  ) {
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     URI uri = url == null ? null : URI.create(url);
     Map<String, Object> req = withRequest ? request(method, uri) : null;
     when(span.getLocalRootSpan()).thenReturn(span);
-
     // when
     decorator.onRequest(span, null, req, root());
-
     // then
     if (req != null) {
       verify(span).setTag(HTTP_METHOD, "test-method");
@@ -137,8 +147,10 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
       verify(span).setTag(eq(HTTP_URL), hasText(expectedUrl));
       verify(span).setTag(HTTP_HOSTNAME, uri.getHost());
       verify(span, times(2)).getRequestContext();
-      verify(span)
-          .setResourceName(hasText(method.toUpperCase() + " " + path), eq(HTTP_PATH_NORMALIZER));
+      verify(span).setResourceName(
+          hasText(method.toUpperCase() + " " + path),
+          eq(HTTP_PATH_NORMALIZER)
+      );
     } else {
       verify(span).getRequestContext();
     }
@@ -147,20 +159,48 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   }
 
   @TableTest({
-    "scenario                  | tagQueryString | url                                                    | expectedUrl           | expectedQuery             | expectedFragment       | expectedPath",
-    "null url                  | false          |                                                        |                       |                           |                        | /           ",
-    "empty url                 | false          | ''                                                     | /                     | ''                        |                        | /           ",
-    "relative url with query   | false          | '/path?query'                                          | /path                 | ''                        |                        | /path       ",
-    "zero port                 | false          | 'https://host:0'                                       | 'https://host/'       | ''                        |                        | /           ",
-    "path                      | false          | 'https://host/path'                                    | 'https://host/path'   | ''                        |                        | /path       ",
-    "port, query and fragment  | false          | 'http://host:99/path?query#fragment'                   | 'http://host:99/path' | ''                        |                        | /path       ",
-    "tagged null url           | true           |                                                        |                       |                           |                        | /           ",
-    "tagged empty url          | true           | ''                                                     | /                     |                           |                        | /           ",
-    "tagged encoded query      | true           | '/path?encoded+%28query%29%3F?'                        | /path                 | 'encoded+%28query%29%3F?' |                        | /path       ",
-    "tagged zero port          | true           | 'https://host:0'                                       | 'https://host/'       |                           |                        | /           ",
-    "tagged path               | true           | 'https://host/path'                                    | 'https://host/path'   |                           |                        | /path       ",
-    "tagged encoded fragment   | true           | 'http://host:99/path?query#enc+%28fragment%29%3F'      | 'http://host:99/path' | query                     | 'enc+(fragment)?'      | /path       ",
-    "tagged fragment with tail | true           | 'http://host:99/path?query#enc+%28fragment%29%3F?tail' | 'http://host:99/path' | query                     | 'enc+(fragment)??tail' | /path       "
+      "scenario                  | tagQueryString | url                                  "
+      + "                  | expectedUrl           | expectedQuery             | "
+      + "expectedFragment       | expectedPath",
+      "null url                  | false          |                                      "
+      + "                  |                       |                           |           "
+      + "             | /           ",
+      "empty url                 | false          | ''                                   "
+      + "                  | /                     | ''                        |           "
+      + "             | /           ",
+      "relative url with query   | false          | '/path?query'                        "
+      + "                  | /path                 | ''                        |           "
+      + "             | /path       ",
+      "zero port                 | false          | 'https://host:0'                     "
+      + "                  | 'https://host/'       | ''                        |           "
+      + "             | /           ",
+      "path                      | false          | 'https://host/path'                  "
+      + "                  | 'https://host/path'   | ''                        |           "
+      + "             | /path       ",
+      "port, query and fragment  | false          | 'http://host:99/path?query#fragment' "
+      + "                  | 'http://host:99/path' | ''                        |           "
+      + "             | /path       ",
+      "tagged null url           | true           |                                      "
+      + "                  |                       |                           |           "
+      + "             | /           ",
+      "tagged empty url          | true           | ''                                   "
+      + "                  | /                     |                           |           "
+      + "             | /           ",
+      "tagged encoded query      | true           | '/path?encoded+%28query%29%3F?'      "
+      + "                  | /path                 | 'encoded+%28query%29%3F?' |           "
+      + "             | /path       ",
+      "tagged zero port          | true           | 'https://host:0'                     "
+      + "                  | 'https://host/'       |                           |           "
+      + "             | /           ",
+      "tagged path               | true           | 'https://host/path'                  "
+      + "                  | 'https://host/path'   |                           |           "
+      + "             | /path       ",
+      "tagged encoded fragment   | true           | 'http://host:99/path?"
+      + "query#enc+%28fragment%29%3F'      | 'http://host:99/path' | query                 "
+      + "    | 'enc+(fragment)?'      | /path       ",
+      "tagged fragment with tail | true           | 'http://host:99/path?"
+      + "query#enc+%28fragment%29%3F?tail' | 'http://host:99/path' | query                 "
+      + "    | 'enc+(fragment)??tail' | /path       "
   })
   void testUrlHandling(
       boolean tagQueryString,
@@ -168,19 +208,19 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
       String expectedUrl,
       String expectedQuery,
       String expectedFragment,
-      String expectedPath)
-      throws URISyntaxException {
+      String expectedPath
+  ) throws URISyntaxException {
     injectSysConfig(HTTP_SERVER_TAG_QUERY_STRING, String.valueOf(tagQueryString));
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     URI uri = url == null ? null : new URI(url);
     Map<String, Object> req = singletonMap("url", uri);
     when(span.getLocalRootSpan()).thenReturn(span);
-
     // when
     decorator.onRequest(span, null, req, root());
-
     // then
     if (expectedUrl != null) {
       verify(span).setTag(eq(HTTP_URL), hasText(expectedUrl));
@@ -205,14 +245,30 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   }
 
   @TableTest({
-    "scenario                   | rawQuery | rawResource | url                                            | expectedUrl           | expectedQuery                 | expectedResource",
-    "decoded                    | false    | false       | 'http://host/p%20ath?query%3F?'                | 'http://host/p ath'   | 'query??'                     | '/p ath'        ",
-    "raw resource               | false    | true        | 'http://host/p%20ath?query%3F?'                | 'http://host/p%20ath' | 'query??'                     | '/p%20ath'      ",
-    "raw query                  | true     | false       | 'http://host/p%20ath?query%3F?'                | 'http://host/p ath'   | 'query%3F?'                   | '/p ath'        ",
-    "raw query and resource     | true     | true        | 'http://host/p%20ath?query%3F?'                | 'http://host/p%20ath' | 'query%3F?'                   | '/p%20ath'      ",
-    "decoded encoded key        | false    | false       | 'http://host/path?t%6fken=first%26SECOND_HALF' | 'http://host/path'    | 'token=first%26SECOND_HALF'   | /path           ",
-    "raw encoded key            | true     | false       | 'http://host/path?t%6fken=first%26SECOND_HALF' | 'http://host/path'    | 't%6fken=first%26SECOND_HALF' | /path           ",
-    "decoded ampersand and hash | false    | false       | 'http://host/path?q=one%26two%23three'         | 'http://host/path'    | 'q=one%26two%23three'         | /path           "
+      "scenario                   | rawQuery | rawResource | url                         "
+      + "                   | expectedUrl           | expectedQuery                 | "
+      + "expectedResource",
+      "decoded                    | false    | false       | 'http://host/p%20ath?"
+      + "query%3F?'                | 'http://host/p ath'   | 'query??'                     "
+      + "| '/p ath'        ",
+      "raw resource               | false    | true        | 'http://host/p%20ath?"
+      + "query%3F?'                | 'http://host/p%20ath' | 'query??'                     "
+      + "| '/p%20ath'      ",
+      "raw query                  | true     | false       | 'http://host/p%20ath?"
+      + "query%3F?'                | 'http://host/p ath'   | 'query%3F?'                   "
+      + "| '/p ath'        ",
+      "raw query and resource     | true     | true        | 'http://host/p%20ath?"
+      + "query%3F?'                | 'http://host/p%20ath' | 'query%3F?'                   "
+      + "| '/p%20ath'      ",
+      "decoded encoded key        | false    | false       | 'http://host/path?"
+      + "t%6fken=first%26SECOND_HALF' | 'http://host/path'    | 'token=first%26SECOND_"
+      + "HALF'   | /path           ",
+      "raw encoded key            | true     | false       | 'http://host/path?"
+      + "t%6fken=first%26SECOND_HALF' | 'http://host/path'    | 't%6fken=first%26SECOND_"
+      + "HALF' | /path           ",
+      "decoded ampersand and hash | false    | false       | 'http://host/path?"
+      + "q=one%26two%23three'         | 'http://host/path'    | 'q=one%26two%23three'      "
+      + "   | /path           "
   })
   @WithConfig(key = HTTP_SERVER_TAG_QUERY_STRING, value = "true")
   void testUrlHandlingWithRawQueryAndResource(
@@ -221,19 +277,19 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
       String url,
       String expectedUrl,
       String expectedQuery,
-      String expectedResource)
-      throws URISyntaxException {
+      String expectedResource
+  ) throws URISyntaxException {
     injectSysConfig(HTTP_SERVER_RAW_QUERY_STRING, String.valueOf(rawQuery));
     injectSysConfig(HTTP_SERVER_RAW_RESOURCE, String.valueOf(rawResource));
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     URI uri = new URI(url);
     when(span.getLocalRootSpan()).thenReturn(span);
-
     // when
     decorator.onRequest(span, null, singletonMap("url", uri), root());
-
     // then
     verify(span).setTag(eq(HTTP_URL), hasText(expectedUrl));
     verify(span).setTag(HTTP_HOSTNAME, uri.getHost());
@@ -251,34 +307,46 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   @WithConfig(key = HTTP_SERVER_DECODED_RESOURCE_PRESERVE_SPACES, value = "false")
   void urlHandlingWithoutSpacePreservation() {
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(span.getLocalRootSpan()).thenReturn(span);
-
     // when
     decorator.onRequest(span, null, singletonMap("url", URI.create("http://host/p%20ath")), root());
-
     // then
     verify(span).setResourceName(hasText("/path"), eq(HTTP_PATH_NORMALIZER));
   }
 
   @TableTest({
-    "scenario       | withConnection | ipv4  | ip                                    | peerIp    | port",
-    "no connection  | false          |       |                                       |           |     ",
-    "peer ipv4      | true           | true  |                                       | 127.0.0.1 | 555 ",
-    "forwarded ipv4 | true           | true  | 10.0.0.1                              |           | 555 ",
-    "forwarded ipv6 | true           | false | '3ffe:1900:4545:3:200:f8ff:fe21:67cf' |           | 555 "
+      "scenario       | withConnection | ipv4  | ip                                    | "
+      + "peerIp    | port",
+      "no connection  | false          |       |                                       | "
+      + "          |     ",
+      "peer ipv4      | true           | true  |                                       | "
+      + "127.0.0.1 | 555 ",
+      "forwarded ipv4 | true           | true  | 10.0.0.1                              | "
+      + "          | 555 ",
+      "forwarded ipv6 | true           | false | '3ffe:1900:4545:3:200:f8ff:fe21:67cf' | "
+      + "          | 555 "
   })
   void testOnConnection(
-      boolean withConnection, Boolean ipv4, String ip, String peerIp, Integer port) {
+      boolean withConnection,
+      Boolean ipv4,
+      String ip,
+      String peerIp,
+      Integer port
+  ) {
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     Map<String, Object> conn = withConnection ? connection(ip, peerIp, port) : null;
     when(extracted.getForwarded())
-        .thenReturn("by=<identifier>;for=<identifier>;host=<host>;proto=<http|https>");
+      .thenReturn("by=<identifier>;for=<identifier>;host=<host>;proto=<http|https>");
     when(extracted.getForwardedFor()).thenReturn(null);
     when(extracted.getXForwardedProto()).thenReturn("https");
     when(extracted.getXForwardedHost()).thenReturn("somehost");
@@ -294,13 +362,11 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     when(extracted.getCfConnectingIp()).thenReturn(null);
     when(extracted.getCfConnectingIpv6()).thenReturn(null);
     when(span.getRequestContext()).thenReturn(null);
-
     // when
     decorator.onRequest(span, conn, null, context);
-
     // then
     verify(span)
-        .setTag(HTTP_FORWARDED, "by=<identifier>;for=<identifier>;host=<host>;proto=<http|https>");
+      .setTag(HTTP_FORWARDED, "by=<identifier>;for=<identifier>;host=<host>;proto=<http|https>");
     verify(span).setTag(HTTP_FORWARDED_PROTO, "https");
     verify(span).setTag(HTTP_FORWARDED_HOST, "somehost");
     if (peerIp != null) {
@@ -331,17 +397,20 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     "no header, local peer      |              | 127.0.0.1  | 127.0.0.1"
   })
   void preferenceForHeaderDerivedVsPeerIpAddress(
-      String headerIpAddr, String peerIpAddr, String result) {
+      String headerIpAddr,
+      String peerIpAddr,
+      String result
+  ) {
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(extracted.getXClientIp()).thenReturn(headerIpAddr);
-
     // when
     decorator.onRequest(span, singletonMap("peerIp", peerIpAddr), null, context);
-
     // then
     verify(extracted).getXClientIp();
     verify(span).setTag(HTTP_CLIENT_IP, result);
@@ -354,12 +423,12 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
-
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(extracted, never()).getForwarded();
     assertTagNotSet(span, HTTP_FORWARDED);
@@ -373,12 +442,12 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
-
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(extracted, never()).getForwarded();
     assertTagNotSet(span, HTTP_FORWARDED);
@@ -394,21 +463,21 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     Context context = AgentSpan.fromSpanContext(extracted);
     RequestContext requestContext = mock(RequestContext.class);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(extracted.getXForwardedFor()).thenReturn("2.3.4.5");
     when(span.getRequestContext()).thenReturn(requestContext);
     when(requestContext.getClientIpAddressData()).thenReturn(null);
-
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(requestContext)
-        .setClientIpAddressData(
-            argThat(data ->
-                "4.4.4.4".equals(data.getPeerIp())
-                    && "2.3.4.5".equals(data.getInferredClientIp())));
+      .setClientIpAddressData(
+          argThat(data -> "4.4.4.4".equals(data.getPeerIp())
+          && "2.3.4.5".equals(data.getInferredClientIp()))
+      );
     assertTagNotSet(span, HTTP_CLIENT_IP);
     assertTagNotSet(span, NETWORK_CLIENT_IP);
     assertTagNotSet(span, HTTP_FORWARDED_IP);
@@ -423,14 +492,14 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     Context context = AgentSpan.fromSpanContext(extracted);
     RequestContext requestContext = mock(RequestContext.class);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(span.getRequestContext()).thenReturn(requestContext);
     when(extracted.getXForwardedFor()).thenReturn("2.3.4.5");
-
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(extracted, times(2)).getXForwardedFor();
     verify(span).setTag(HTTP_CLIENT_IP, "2.3.4.5");
@@ -441,27 +510,25 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
 
   @Test
   @WithConfig(key = CLIENT_IP_ENABLED, value = "true")
-  void
-      disablingAppsecButEnablingClientIpWithoutAppsecEnablesHeaderCollectionAndIpAddressResolution() {
+  void disablingAppsecButEnablingClientIpWithoutAppsecEnablesHeaderCollectionAndIpAddressResolution() {
     ActiveSubsystems.APPSEC_ACTIVE = false;
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(span.getLocalRootSpan()).thenReturn(span);
     when(extracted.getXForwardedFor()).thenReturn("2.3.4.5");
     when(extracted.getForwarded()).thenReturn("for=9.9.9.9");
-
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(extracted, times(2)).getXForwardedFor();
     verify(span).setTag(HTTP_CLIENT_IP, "2.3.4.5");
     verify(span).setTag(HTTP_FORWARDED_IP, "2.3.4.5");
     verify(span).setTag(NETWORK_CLIENT_IP, "4.4.4.4");
-
     // Forwarded doesn't participate in client ip resolution anymore
     verify(extracted).getForwarded();
     verify(span).setTag(HTTP_FORWARDED, "for=9.9.9.9");
@@ -473,13 +540,13 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     AgentSpanContext.Extracted extracted = mock(AgentSpanContext.Extracted.class);
     Context context = AgentSpan.fromSpanContext(extracted);
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     when(extracted.getCustomIpHeader()).thenReturn("5.5.5.5");
-
     // when
     decorator.onRequest(span, singletonMap("peerIp", "4.4.4.4"), null, context);
-
     // then
     verify(extracted).getCustomIpHeader();
     verify(span).setTag(HTTP_CLIENT_IP, "5.5.5.5");
@@ -501,13 +568,13 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   })
   void testOnResponse(Integer status, boolean withResponse, boolean error) {
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator();
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator();
     Map<String, Object> resp = withResponse ? singletonMap("status", (Object) status) : null;
-
     // when
     decorator.onResponse(span, resp);
-
     // then
     if (status != null) {
       verify(span).setHttpStatusCode(status);
@@ -524,50 +591,69 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
   }
 
   @TableTest({
-    "scenario        | headerTags                         | expectedTag                                                                                                      ",
-    "no header tags  | [:]                                | [:]                                                                                                              ",
-    "mapped header   | [x-custom-header: abc]             | [abc: custom-value]                                                                                              ",
-    "wildcard prefix | ['*': 'datadog.response.headers.'] | [datadog.response.headers.x-custom-header: custom-value, datadog.response.headers.content-type: application/json]"
+      "scenario        | headerTags                         | expectedTag                "
+      + "                                                                                  "
+      + "    ",
+      "no header tags  | [:]                                | [:]                        "
+      + "                                                                                  "
+      + "    ",
+      "mapped header   | [x-custom-header: abc]             | [abc: custom-value]        "
+      + "                                                                                  "
+      + "    ",
+      "wildcard prefix | ['*': 'datadog.response.headers.'] | [datadog.response.headers."
+      + "x-custom-header: custom-value, datadog.response.headers.content-type: "
+      + "application/json]"
   })
   void testResponseHeadersWithTraceHeaderTags(
-      Map<String, String> headerTags, Map<String, String> expectedTag) {
+      Map<String, String> headerTags,
+      Map<String, String> expectedTag
+  ) {
     TraceConfig traceConfig = mock(TraceConfig.class);
     when(traceConfig.getResponseHeaderTags()).thenReturn(headerTags);
     Map<String, String> tags = new HashMap<>();
     AgentSpan responseSpan = mock(AgentSpan.class);
     when(responseSpan.traceConfig()).thenReturn(traceConfig);
     when(responseSpan.setTag(nullable(String.class), nullable(String.class)))
-        .thenAnswer(invocation -> {
-          tags.put(invocation.getArgument(0), invocation.getArgument(1));
-          return responseSpan;
-        });
+      .thenAnswer(invocation -> {
+        tags.put(invocation.getArgument(0), invocation.getArgument(1));
+        return responseSpan;
+      });
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator(null, new MapCarrierVisitor());
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator(null, new MapCarrierVisitor());
     Map<String, String> headers = new HashMap<>();
     headers.put("X-Custom-Header", "custom-value");
     headers.put("Content-Type", "application/json");
     Map<String, Object> resp = new HashMap<>();
     resp.put("status", 200);
     resp.put("headers", headers);
-
     // when
     decorator.onResponse(responseSpan, resp);
-
     // then
     assertEquals(expectedTag, tags);
   }
 
   @TableTest({
-    "scenario                      | reqStarted | reqData | iastData | reqHeader | reqHeaderDone | reqStartedCount | reqHeaderCount | reqHeaderDoneCount",
-    "no callbacks                  | false      | false   | false    | false     | false         | 0               | 0              | 0                 ",
-    "data without callbacks        | false      | true    | false    | false     | false         | 0               | 0              | 0                 ",
-    "request started               | true       | false   | false    | false     | false         | 1               | 0              | 0                 ",
-    "request started with data     | true       | true    | false    | false     | false         | 1               | 0              | 0                 ",
-    "request header                | true       | true    | false    | true      | false         | 1               | 3              | 0                 ",
-    "request header done           | true       | true    | false    | true      | true          | 1               | 3              | 1                 ",
-    "header callbacks without data | true       | false   | false    | true      | true          | 1               | 0              | 1                 ",
-    "header callbacks, IAST data   | true       | false   | true     | true      | true          | 1               | 3              | 1                 "
+      "scenario                      | reqStarted | reqData | iastData | reqHeader | "
+      + "reqHeaderDone | reqStartedCount | reqHeaderCount | reqHeaderDoneCount",
+      "no callbacks                  | false      | false   | false    | false     | "
+      + "false         | 0               | 0              | 0                 ",
+      "data without callbacks        | false      | true    | false    | false     | "
+      + "false         | 0               | 0              | 0                 ",
+      "request started               | true       | false   | false    | false     | "
+      + "false         | 1               | 0              | 0                 ",
+      "request started with data     | true       | true    | false    | false     | "
+      + "false         | 1               | 0              | 0                 ",
+      "request header                | true       | true    | false    | true      | "
+      + "false         | 1               | 3              | 0                 ",
+      "request header done           | true       | true    | false    | true      | "
+      + "true          | 1               | 3              | 1                 ",
+      "header callbacks without data | true       | false   | false    | true      | "
+      + "true          | 1               | 0              | 1                 ",
+      "header callbacks, IAST data   | true       | false   | true     | true      | "
+      + "true          | 1               | 3              | 1                 "
   })
   void testStartSpanAndInstrumentationGateway(
       boolean reqStarted,
@@ -577,7 +663,8 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
       boolean reqHeaderDone,
       int reqStartedCount,
       int reqHeaderCount,
-      int reqHeaderDoneCount) {
+      int reqHeaderDoneCount
+  ) {
     InstrumentationGateway ig = new InstrumentationGateway();
     SubscriptionService ss = ig.getSubscriptionService(APPSEC);
     CallbackProvider cbpAppSec = ig.getCallbackProvider(APPSEC);
@@ -610,17 +697,18 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     TracerAPI mTracer = mock(TracerAPI.class);
     when(mTracer.startSpan(any(), any(), nullable(AgentSpanContext.class))).thenReturn(mSpan);
     when(mTracer.getCallbackProvider(APPSEC)).thenReturn(cbpAppSec);
-    when(mTracer.getCallbackProvider(IAST))
-        .thenReturn(CallbackProvider.CallbackProviderNoop.INSTANCE);
+    when(mTracer.getCallbackProvider(IAST)).thenReturn(
+        CallbackProvider.CallbackProviderNoop.INSTANCE
+    );
     when(mTracer.getUniversalCallbackProvider()).thenReturn(ig.getUniversalCallbackProvider());
     when(mTracer.getDataStreamsMonitoring()).thenReturn(mock(DataStreamsMonitoring.class));
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator(mTracer, null);
-
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator(mTracer, null);
     // when
     decorator.startSpan(headers, root());
-
     // then
     verify(mSpan).setMeasured(true);
     assertEquals(reqStartedCount, callbacks.reqStartedCount);
@@ -641,19 +729,17 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     "IAST data only | false      | true     | 0          ",
     "AppSec data    | true       | false    | 2          "
   })
-  void responseHeadersAreWalkedOnlyForAppSec(
-      boolean appSecData, boolean iastData, int headerCount) {
+  void responseHeadersAreWalkedOnlyForAppSec(boolean appSecData, boolean iastData, int headerCount) {
     InstrumentationGateway ig = new InstrumentationGateway();
     SubscriptionService ss = ig.getSubscriptionService(APPSEC);
     List<String> events = new ArrayList<>();
-    ss.registerCallback(
-        EVENTS.responseHeader(), (ctx, key, value) -> events.add("header " + key + "=" + value));
-    ss.registerCallback(
-        EVENTS.responseHeaderDone(),
-        ctx -> {
-          events.add("done");
-          return Flow.ResultFlow.empty();
-        });
+    ss.registerCallback(EVENTS.responseHeader(), (ctx, key, value) -> events.add(
+        "header " + key + "=" + value
+    ));
+    ss.registerCallback(EVENTS.responseHeaderDone(), ctx -> {
+      events.add("done");
+      return Flow.ResultFlow.empty();
+    });
     RequestContext reqCtxt = mock(RequestContext.class);
     when(reqCtxt.getData(APPSEC)).thenReturn(appSecData ? new Object() : null);
     when(reqCtxt.getData(IAST)).thenReturn(iastData ? new Object() : null);
@@ -662,14 +748,17 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
     TracerAPI mTracer = mock(TracerAPI.class);
     when(mTracer.getCallbackProvider(APPSEC)).thenReturn(ig.getCallbackProvider(APPSEC));
     HttpServerDecorator<
-            Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-        decorator = newDecorator(mTracer, null);
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>> decorator = newDecorator(mTracer, null);
     Map<String, String> responseHeaders = new LinkedHashMap<>();
     responseHeaders.put("content-type", "text/plain");
     responseHeaders.put("x-request-id", "abc");
 
-    decorator.callIGCallbackResponseAndHeaders(
-        mSpan, responseHeaders, 200, (carrier, classifier) -> carrier.forEach(classifier::accept));
+    decorator.callIGCallbackResponseAndHeaders(mSpan, responseHeaders, 200, (carrier, classifier) -> carrier.forEach(
+        classifier::accept
+    ));
 
     assertEquals(headerCount + 1, events.size(), () -> "events: " + events);
     assertEquals("done", events.get(events.size() - 1), "headers arrive before done");
@@ -685,18 +774,27 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
 
   @Override
   protected HttpServerDecorator<
-          Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-      newDecorator() {
+      Map<String, Object>,
+      Map<String, Object>,
+      Map<String, Object>,
+      Map<String, String>> newDecorator() {
     return newDecorator(null, null);
   }
 
   protected HttpServerDecorator<
-          Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>
-      newDecorator(
-          TracerAPI tracer, AgentPropagation.ContextVisitor<Map<String, Object>> contextVisitor) {
+      Map<String, Object>,
+      Map<String, Object>,
+      Map<String, Object>,
+      Map<String, String>> newDecorator(
+          TracerAPI tracer,
+          AgentPropagation.ContextVisitor<Map<String, Object>> contextVisitor
+  ) {
     TracerAPI effectiveTracer = tracer != null ? tracer : AgentTracer.NOOP_TRACER;
     return new HttpServerDecorator<
-        Map<String, Object>, Map<String, Object>, Map<String, Object>, Map<String, String>>() {
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, Object>,
+        Map<String, String>>() {
       @Override
       protected TracerAPI tracer() {
         return effectiveTracer;
@@ -764,9 +862,9 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
 
   private static final class IGCallBacks
       implements Supplier<Flow<Object>>,
-          TriConsumer<RequestContext, String, String>,
-          Function<RequestContext, Flow<Void>> {
-
+      TriConsumer<RequestContext, String, String>,
+      Function<RequestContext, Flow<Void>>
+  {
     private final Object data;
     private final RequestContextSlot slot;
     private final Map<String, String> headers = new HashMap<>();
@@ -777,7 +875,9 @@ class HttpServerDecoratorTest extends ServerDecoratorTest {
       this(data, APPSEC);
     }
 
-    /** Callbacks for {@code slot}'s product, which see that product's request data. */
+    /**
+     * Callbacks for {@code slot}'s product, which see that product's request data.
+     */
     IGCallBacks(Object data, RequestContextSlot slot) {
       this.data = data;
       this.slot = slot;

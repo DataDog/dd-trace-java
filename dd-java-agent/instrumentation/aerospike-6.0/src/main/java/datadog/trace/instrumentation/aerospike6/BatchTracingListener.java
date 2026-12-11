@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.aerospike6;
 
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.DECORATE;
-
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.BatchRecord;
 import com.aerospike.client.listener.BatchOperateListListener;
@@ -14,16 +13,24 @@ import datadog.trace.bootstrap.instrumentation.api.NoopContinuation;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Traces batch completion while preserving each listener's callback contract. */
+/**
+ * Traces batch completion while preserving each listener's callback contract.
+ */
 public final class BatchTracingListener
-    implements BatchRecordArrayListener, BatchRecordSequenceListener, BatchOperateListListener {
+    implements BatchRecordArrayListener,
+    BatchRecordSequenceListener,
+    BatchOperateListListener
+{
   private final AgentSpan clientSpan;
   private final ContextContinuation continuation;
   private final Object listener;
   private final AtomicBoolean completed = new AtomicBoolean();
 
   public BatchTracingListener(
-      final AgentSpan clientSpan, final ContextContinuation continuation, final Object listener) {
+      final AgentSpan clientSpan,
+      final ContextContinuation continuation,
+      final Object listener
+  ) {
     this.clientSpan = clientSpan;
     this.continuation = continuation;
     this.listener = listener;
@@ -123,7 +130,8 @@ public final class BatchTracingListener
       final ContextContinuation continuation,
       final AgentSpan span,
       final Throwable error,
-      final boolean abort) {
+      final boolean abort
+  ) {
     final boolean finishSpan =
         abort && span != null && (batch == null || batch.completed.compareAndSet(false, true));
     try {

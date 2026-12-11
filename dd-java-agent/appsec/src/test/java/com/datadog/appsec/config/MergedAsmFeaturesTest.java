@@ -5,26 +5,20 @@ import static datadog.trace.api.UserIdCollectionMode.DISABLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.UserIdCollectionMode;
 import org.junit.jupiter.api.Test;
 
 class MergedAsmFeaturesTest {
-
   @Test
   void testMergingAndRemovingAsmActivation() {
     // setup
     MergedAsmFeatures features = new MergedAsmFeatures();
-
     // when
     features.addConfig("asm_activation_1", asm(false));
-
     // then
     assertFalse(features.getMergedData().asm.enabled);
-
     // when
     features.addConfig("asm_activation_1", asm(true));
-
     // then
     assertTrue(features.getMergedData().asm.enabled);
   }
@@ -33,16 +27,12 @@ class MergedAsmFeaturesTest {
   void testMergingAndRemovingAutoUserInstrum() {
     // setup
     MergedAsmFeatures features = new MergedAsmFeatures();
-
     // when
     features.addConfig("auto_user_instrum_1", autoUserInstrum(ANONYMIZATION));
-
     // then
     assertEquals(ANONYMIZATION.toString(), features.getMergedData().autoUserInstrum.mode);
-
     // when
     features.addConfig("auto_user_instrum_1", autoUserInstrum(DISABLED));
-
     // then
     assertEquals(DISABLED.toString(), features.getMergedData().autoUserInstrum.mode);
   }

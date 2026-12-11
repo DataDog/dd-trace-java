@@ -7,7 +7,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDSpanTypes;
@@ -30,30 +29,32 @@ class KafkaProducerSerializationForkedTest extends AbstractInstrumentationTest {
     String topic = "produce-with-serializer";
     KafkaEmbedded broker = new KafkaEmbedded(1, true, 1, topic);
     SerializationException failure = new SerializationException("invalid producer value");
-    StringSerializer valueSerializer =
-        new StringSerializer() {
-          @Override
-          public byte[] serialize(String topicName, String value) {
-            if ("invalid".equals(value)) {
-              throw failure;
-            }
-            return super.serialize(topicName, value);
-          }
-        };
+    StringSerializer valueSerializer = new StringSerializer() {
+      @Override
+      public byte[] serialize(String topicName, String value) {
+        if ("invalid".equals(value)) {
+          throw failure;
+        }
+        return super.serialize(topicName, value);
+      }
+    };
     long parentSpanId;
     try {
       broker.before();
-      try (KafkaProducer<String, String> producer =
-          new KafkaProducer<>(
-              KafkaTestUtils.producerProps(broker), new StringSerializer(), valueSerializer)) {
+      try (KafkaProducer<String, String> producer = new KafkaProducer<>(
+          KafkaTestUtils.producerProps(broker),
+          new StringSerializer(),
+          valueSerializer
+      )) {
         AgentSpan parent = startSpan("test", "parent");
         parentSpanId = parent.getSpanId();
         try (ContextScope ignored = activateSpan(parent)) {
           assertSame(
               failure,
-              assertThrows(
-                  SerializationException.class,
-                  () -> producer.send(new ProducerRecord<>(topic, "invalid"))));
+              assertThrows(SerializationException.class, () -> producer.send(
+                  new ProducerRecord<>(topic, "invalid")
+              ))
+          );
           assertSame(parent, activeSpan());
           producer.send(new ProducerRecord<>(topic, "valid")).get(15, TimeUnit.SECONDS);
           assertSame(parent, activeSpan());
@@ -70,16 +71,14 @@ class KafkaProducerSerializationForkedTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
+            span().childOfPrevious().operationName(produce).type(DDSpanTypes.MESSAGE_PRODUCER).error(),
             span()
-                .childOfPrevious()
-                .operationName(produce)
-                .type(DDSpanTypes.MESSAGE_PRODUCER)
-                .error(),
-            span()
-                .childOf(parentSpanId)
-                .operationName(produce)
-                .type(DDSpanTypes.MESSAGE_PRODUCER)
-                .error(false)));
+              .childOf(parentSpanId)
+              .operationName(produce)
+              .type(DDSpanTypes.MESSAGE_PRODUCER)
+              .error(false)
+        )
+    );
     DDSpan rejected = writer.firstTrace().stream().filter(DDSpan::isError).findFirst().get();
     assertEquals(SerializationException.class.getName(), rejected.getTag(DDTags.ERROR_TYPE));
   }

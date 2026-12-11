@@ -1,8 +1,12 @@
 package datadog.trace.api.appsec.route;
 
-/** Presence of an optional route part in the current request (RFC-1125). */
+/**
+ * Presence of an optional route part in the current request (RFC-1125).
+ */
 public enum RoutePresence {
-  /** The framework bound a non-empty value from the URL (or its match included the part). */
+  /**
+   * The framework bound a non-empty value from the URL (or its match included the part).
+   */
   PRESENT,
   /**
    * Not matched, matched an empty value, or the value only comes from a default. The part is
@@ -16,10 +20,13 @@ public enum RoutePresence {
    * #ABSENT}.
    */
   ABSENT_TRAILING_SLASH,
-  /** The framework does not expose it: the part is removed with its separator (fallback). */
+  /**
+   * The framework does not expose it: the part is removed with its separator (fallback).
+   */
   UNKNOWN;
-
-  /** Presence of a regular optional parameter from its bound value: null or empty is absent. */
+  /**
+   * Presence of a regular optional parameter from its bound value: null or empty is absent.
+   */
   public static RoutePresence ofBoundValue(String value) {
     return value == null || value.isEmpty() ? ABSENT : PRESENT;
   }

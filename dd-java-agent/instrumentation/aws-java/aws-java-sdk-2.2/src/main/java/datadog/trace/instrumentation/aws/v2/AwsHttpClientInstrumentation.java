@@ -13,7 +13,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -32,8 +31,9 @@ import software.amazon.awssdk.core.internal.http.pipeline.stages.MakeAsyncHttpRe
  * asynchronous submission.
  */
 public final class AwsHttpClientInstrumentation
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String hierarchyMarkerType() {
     return "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage";
@@ -42,51 +42,67 @@ public final class AwsHttpClientInstrumentation
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return nameStartsWith("software.amazon.awssdk.")
-        .and(
-            extendsClass(
-                namedOneOf(
-                    "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage",
-                    "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeAsyncHttpRequestStage")));
+      .and(
+          extendsClass(
+              namedOneOf(
+                  "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage",
+                  "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeAsyncHttpRequestStage"
+              )
+          )
+      );
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
-    ElementMatcher.Junction<MethodDescription> execute =
-        isMethod()
-            .and(isPublic())
-            .and(named("execute"))
-            .and(
-                takesArgument(
-                    1, named("software.amazon.awssdk.core.internal.http.RequestExecutionContext")));
+    ElementMatcher.Junction<MethodDescription> execute = isMethod()
+      .and(isPublic())
+      .and(named("execute"))
+      .and(
+          takesArgument(
+              1,
+              named("software.amazon.awssdk.core.internal.http.RequestExecutionContext")
+          )
+      );
 
     if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       transformer.applyAdvice(
-          execute, AwsHttpClientInstrumentation.class.getName() + "$AwsHttpClientAdvice");
+          execute,
+          AwsHttpClientInstrumentation.class.getName() + "$AwsHttpClientAdvice"
+      );
     } else {
       transformer.applyAdvice(
           execute.and(
               isDeclaredBy(
                   named(
-                      "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage"))),
-          AwsHttpClientInstrumentation.class.getName() + "$SyncHttpRequestAdvice");
+                      "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage"
+                  )
+              )
+          ),
+          AwsHttpClientInstrumentation.class.getName() + "$SyncHttpRequestAdvice"
+      );
       transformer.applyAdvice(
           isMethod()
-              .and(named("executeHttpRequest"))
-              .and(
-                  isDeclaredBy(
-                      named(
-                          "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeAsyncHttpRequestStage")))
-              .and(
-                  takesArgument(
-                      1,
-                      named("software.amazon.awssdk.core.internal.http.RequestExecutionContext"))),
-          AwsHttpClientInstrumentation.class.getName() + "$AsyncHttpRequestAdvice");
+            .and(named("executeHttpRequest"))
+            .and(
+                isDeclaredBy(
+                    named(
+                        "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeAsyncHttpRequestStage"
+                    )
+                )
+            )
+            .and(
+                takesArgument(
+                    1,
+                    named("software.amazon.awssdk.core.internal.http.RequestExecutionContext")
+                )
+            ),
+          AwsHttpClientInstrumentation.class.getName() + "$AsyncHttpRequestAdvice"
+      );
     }
   }
 
   public static class AwsHttpClientAdvice {
     // scope.close here doesn't actually finish the span.
-
     /**
      * FIXME: This is a hack to prevent netty instrumentation from messing things up.
      *
@@ -99,17 +115,19 @@ public final class AwsHttpClientInstrumentation
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static AutoCloseable methodEnter(
         @Advice.This final Object thiz,
-        @Advice.Argument(1) final RequestExecutionContext requestExecutionContext) {
+        @Advice.Argument(1) final RequestExecutionContext requestExecutionContext
+    ) {
       final AgentSpan activeSpan = activeSpan();
       // check name in case TracingExecutionInterceptor failed to activate the span
       if (activeSpan != null
           && ((!activeSpan.isValid())
-              || AwsSdkClientDecorator.DECORATE
-                  .spanName(requestExecutionContext.executionAttributes())
-                  .equals(activeSpan.getSpanName()))) {
+          || AwsSdkClientDecorator.DECORATE
+            .spanName(requestExecutionContext.executionAttributes())
+            .equals(activeSpan.getSpanName()))) {
         if (thiz instanceof MakeAsyncHttpRequestStage) {
           // close async legacy HTTP span to avoid Netty leak...
-          AgentTracer.get().closeActive(); // then drop-through and activate no-op span
+          // then drop-through and activate no-op span
+          AgentTracer.get().closeActive();
         } else {
           // keep sync legacy HTTP span alive for duration of call
           return TracingExecutionInterceptor::closeActiveScope;
@@ -137,13 +155,13 @@ public final class AwsHttpClientInstrumentation
   public static class SyncHttpRequestAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextHandle methodEnter(
-        @Advice.Argument(1) final RequestExecutionContext requestExecutionContext) {
-      Context context =
-          AWS_LEGACY_TRACING
-              ? requestExecutionContext
-                  .executionAttributes()
-                  .getAttribute(TracingExecutionInterceptor.CONTEXT_ATTRIBUTE)
-              : blackholeSpan();
+        @Advice.Argument(1) final RequestExecutionContext requestExecutionContext
+    ) {
+      Context context = AWS_LEGACY_TRACING
+          ? requestExecutionContext
+        .executionAttributes()
+        .getAttribute(TracingExecutionInterceptor.CONTEXT_ATTRIBUTE)
+          : blackholeSpan();
       return (context != null ? context : noopSpan()).swap();
     }
 

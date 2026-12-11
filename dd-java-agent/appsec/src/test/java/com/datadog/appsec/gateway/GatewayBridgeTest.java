@@ -37,7 +37,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.AppSecSystem;
 import com.datadog.appsec.api.security.ApiSecurityDownstreamSampler;
 import com.datadog.appsec.api.security.ApiSecuritySamplerImpl;
@@ -109,11 +108,8 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class GatewayBridgeTest extends DDJavaSpecification {
-
   private static final WafMetricCollector ORIGINAL_METRIC_COLLECTOR = WafMetricCollector.get();
-
   private static final String USER_ID = "user";
-
   private SubscriptionService ig;
   private EventDispatcher eventDispatcher;
   private AppSecRequestContext arCtx;
@@ -127,7 +123,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
   private WafMetricCollector wafMetricCollector;
   private GatewayBridge bridge;
   private int registeredCallbacks;
-
   private Supplier<Flow<Object>> requestStartedCB;
   private BiFunction<RequestContext, IGSpanInfo, Flow<Void>> requestEndedCB;
   private TriConsumer<RequestContext, String, String> reqHeaderCB;
@@ -175,9 +170,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
     pp = mock(TraceSegmentPostProcessor.class);
     requestSampler = mock(ApiSecuritySamplerImpl.class);
     downstreamSampler = mock(ApiSecurityDownstreamSampler.class);
-    bridge =
-        new GatewayBridge(
-            ig, eventDispatcher, () -> requestSampler, downstreamSampler, singletonList(pp));
+    bridge = new GatewayBridge(
+        ig,
+        eventDispatcher,
+        () -> requestSampler,
+        downstreamSampler,
+        singletonList(pp)
+    );
     wafMetricCollector = mock(WafMetricCollector.class);
 
     callInitAndCaptureCBs();
@@ -200,7 +199,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void requestStartProducesAppsecContextAndPublishesEvent() {
     // when
     Flow<Object> startFlow = requestStartedCB.get();
-
     // then
     Object producedCtx = startFlow.getResult();
     assertInstanceOf(AppSecRequestContext.class, producedCtx);
@@ -214,7 +212,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     try {
       // when
       Flow<Object> startFlow = requestStartedCB.get();
-
       // then
       Object producedCtx = startFlow.getResult();
       assertNull(producedCtx);
@@ -230,7 +227,7 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AppSecEvent event = mock(AppSecEvent.class);
     AppSecRequestContext mockAppSecCtx = mock(AppSecRequestContext.class);
     when(mockAppSecCtx.getRequestHeaders())
-        .thenReturn(singletonMap("accept", singletonList("header_value")));
+      .thenReturn(singletonMap("accept", singletonList("header_value")));
     Map<String, List<String>> responseHeaders = new HashMap<>();
     responseHeaders.put("some-header", singletonList("123"));
     responseHeaders.put("content-type", singletonList("text/html; charset=UTF-8"));
@@ -239,10 +236,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AgentSpan spanInfo = mock(AgentSpan.class);
     when(spanInfo.getTags()).thenReturn(TagMap.fromMap(singletonMap("http.client_ip", "1.1.1.1")));
     when(mockAppSecCtx.transferCollectedEvents()).thenReturn(singletonList(event));
-
     // when
     Flow<Void> flow = requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(spanInfo).getTags();
     verify(mockAppSecCtx).transferCollectedEvents();
@@ -260,15 +255,16 @@ class GatewayBridgeTest extends DDJavaSpecification {
     verify(mockAppSecCtx).isWafTruncated();
     // call waf request metric
     verify(wafMetricCollector)
-        .wafRequest(
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean(),
-            anyBoolean());
+      .wafRequest(
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean(),
+          anyBoolean()
+      );
     assertNull(flow.getResult());
     assertSame(Flow.Action.Noop.INSTANCE, flow.getAction());
   }
@@ -294,10 +290,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
       when(span.getRequestContext()).thenReturn(lambdaRequestContext);
       when(span.getTags()).thenReturn(lambdaContext.getTags());
       when(requestSampler.preSampleRequest(lambdaAppSecContext, "aws-lambda")).thenReturn(false);
-
       // when
       LambdaAppSecHandler.processRequestEnd(span);
-
       // then
       verify(requestSampler).preSampleRequest(lambdaAppSecContext, "aws-lambda");
       verify(span).setMetric("_dd.appsec.enabled", 1);
@@ -319,13 +313,10 @@ class GatewayBridgeTest extends DDJavaSpecification {
     when(mockAppSecCtx.getRequestHeaders()).thenReturn(requestHeaders);
     RequestContext mockCtx = mockRequestContext(mockAppSecCtx);
     AgentSpan spanInfo = mock(AgentSpan.class);
-    when(mockAppSecCtx.transferCollectedEvents())
-        .thenReturn(singletonList(mock(AppSecEvent.class)));
+    when(mockAppSecCtx.transferCollectedEvents()).thenReturn(singletonList(mock(AppSecEvent.class)));
     when(spanInfo.getTags()).thenReturn(TagMap.fromMap(singletonMap("http.client_ip", "8.8.8.8")));
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(mockAppSecCtx).transferCollectedEvents();
     verify(spanInfo).getTags();
@@ -343,7 +334,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     respHeaderCB.accept(ctx, "header3", "value 3.2");
     respHeaderCB.accept(ctx, "header3", "value 3.3");
     respHeaderCB.accept(ctx, "header4", "value 4");
-
     // then
     Map<String, List<String>> reqHeaders = arCtx.getRequestHeaders();
     assertEquals(asList("value 1.1", "value 1.2", "value 1.3"), reqHeaders.get("header1"));
@@ -361,7 +351,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     reqHeaderCB.accept(ctx, "Cookie", "foo=bar;foo2=bar2");
     reqHeaderCB.accept(ctx, "Cookie", "foo3=bar3");
     reqHeaderCB.accept(ctx, "Another-Header", "another value");
-
     // then
     Map<String, List<String>> collectedHeaders = arCtx.getRequestHeaders();
     assertEquals(singletonList("another value"), collectedHeaders.get("another-header"));
@@ -382,10 +371,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     arCtx.setPeerAddress("0.0.0.0");
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // and
     reqHeadersDoneCB.apply(ctx);
-
     // then
     assertThrows(IllegalStateException.class, () -> reqHeaderCB.accept(ctx, "header", "value"));
     Map<String, List<String>> data = published.bundle.get(KnownAddresses.HEADERS_NO_COOKIES);
@@ -397,12 +384,10 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // when
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // and
     reqHeadersDoneCB.apply(ctx);
     requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals("0.0.0.0", published.bundle.get(KnownAddresses.REQUEST_CLIENT_IP));
     assertEquals(Integer.valueOf(5555), published.bundle.get(KnownAddresses.REQUEST_CLIENT_PORT));
@@ -415,54 +400,50 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // when
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // and
     reqHeadersDoneCB.apply(ctx);
     requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
     requestInferredAddressCB.apply(ctx, "1.2.3.4");
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals("1.2.3.4", published.bundle.get(KnownAddresses.REQUEST_INFERRED_CLIENT_IP));
     assertGatewayContext(published.gatewayContext, false, false);
   }
 
   @Test
-  void settingHeadersThenRequestUriTriggersInitialDataEvent()
-      throws ExpiredSubscriberInfoException {
+  void settingHeadersThenRequestUriTriggersInitialDataEvent() throws ExpiredSubscriberInfoException {
     // when
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // and
     reqHeadersDoneCB.apply(ctx);
     requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals("/a", published.bundle.get(KnownAddresses.REQUEST_URI_RAW));
     assertGatewayContext(published.gatewayContext, false, false);
   }
 
   @TableTest({
-    "scenario    | uri                                    | supportsRaw | expected                              ",
-    "raw uri     | '/foo%6f?foo=bar+1&fo%6f=b%61r+2&xpto' | true        | '/foo%6f?foo=bar+1&fo%6f=b%61r+2&xpto'",
-    "decoded uri | '/fooo?foo=bar 1&foo=bar 2&xpto'       | false       | '/fooo?foo=bar%201&foo=bar%202&xpto'  ",
-    "no uri      |                                        | false       | ''                                    "
+      "scenario    | uri                                    | supportsRaw | expected     "
+      + "                         ",
+      "raw uri     | '/foo%6f?foo=bar+1&fo%6f=b%61r+2&xpto' | true        | '/foo%6f?"
+      + "foo=bar+1&fo%6f=b%61r+2&xpto'",
+      "decoded uri | '/fooo?foo=bar 1&foo=bar 2&xpto'       | false       | '/fooo?"
+      + "foo=bar%201&foo=bar%202&xpto'  ",
+      "no uri      |                                        | false       | ''           "
+      + "                         "
   })
   void theRawRequestUriIsProvidedAndDecoded(String uri, boolean supportsRaw, String expected)
       throws ExpiredSubscriberInfoException {
     URIDataAdapter adapter = TestURIDataAdapter.create(uri, supportsRaw);
-
     // when
     subscribeTo(KnownAddresses.REQUEST_URI_RAW);
     PublishedData published = capturePublishedData();
-
     // and
     requestMethodURICB.apply(ctx, "GET", adapter);
     reqHeadersDoneCB.apply(ctx);
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals(expected, published.bundle.get(KnownAddresses.REQUEST_URI_RAW));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -479,7 +460,7 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @TableTest({
     "scenario                      | encoded  | decoded ",
     // repl. char: not a valid UTF-8 code unit sequence
-    "invalid UTF-8 sequence        | '%80'    | '\uFFFD'",
+    "invalid UTF-8 sequence        | '%80'    | '�'     ",
     "truncated escape              | '%8'     | '%8'    ",
     "invalid second hex digit      | '%8G'    | '%8G'   ",
     "invalid first hex digit       | '%G8'    | '%G8'   ",
@@ -492,16 +473,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
       throws ExpiredSubscriberInfoException {
     String uri = "/?foo=" + encoded;
     URIDataAdapter adapter = TestURIDataAdapter.create(uri);
-
     // when
     subscribeTo(KnownAddresses.REQUEST_URI_RAW);
     PublishedData published = capturePublishedData();
-
     // and
     requestMethodURICB.apply(ctx, "GET", adapter);
     reqHeadersDoneCB.apply(ctx);
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 80);
-
     // then
     Map<String, List<String>> query = published.bundle.get(KnownAddresses.REQUEST_QUERY);
     assertEquals(singletonList(decoded), query.get("foo"));
@@ -518,10 +496,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // when
     subscribeTo(KnownAddresses.REQUEST_PATH_PARAMS);
     PublishedData published = capturePublishedData();
-
     // and
     pathParamsCB.apply(ctx, singletonMap("a", "b"));
-
     // then
     assertEquals(singletonMap("a", "b"), published.bundle.get(KnownAddresses.REQUEST_PATH_PARAMS));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -532,10 +508,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     pathParamsCB.apply(ctx, singletonMap("a", "b"));
     clearInvocations(eventDispatcher);
-
     // when
     Flow<Void> flow = pathParamsCB.apply(ctx, singletonMap("c", "d"));
-
     // then
     assertSame(NoopFlow.INSTANCE, flow);
     verify(eventDispatcher, never()).getDataSubscribers(KnownAddresses.REQUEST_PATH_PARAMS);
@@ -545,16 +519,12 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void forwardsRequestBodyStartEventsAndStoresTheSupplier() {
     StoredBodySupplier supplier = mock(StoredBodySupplier.class);
-
     // setup
     when(supplier.get()).thenReturn("foobar");
-
     // expect
     assertNull(arCtx.getStoredRequestBody());
-
     // when
     requestBodyStartCB.apply(ctx, supplier);
-
     // then
     assertEquals("foobar", arCtx.getStoredRequestBody());
   }
@@ -563,15 +533,12 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void forwardsRequestBodyDoneEventsAndDistributesTheBodyContents()
       throws ExpiredSubscriberInfoException {
     StoredBodySupplier supplier = mock(StoredBodySupplier.class);
-
     // setup
     when(supplier.get()).thenReturn("foobar");
     subscribeTo(KnownAddresses.REQUEST_BODY_RAW);
     PublishedData published = capturePublishedData();
-
     // when
     requestBodyDoneCB.apply(ctx, supplier);
-
     // then
     assertEquals("foobar", published.bundle.get(KnownAddresses.REQUEST_BODY_RAW));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -580,14 +547,11 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void requestBodyDoesNotGetPublishedTwice() {
     StoredBodySupplier supplier = mock(StoredBodySupplier.class);
-
     // given
     when(supplier.get()).thenReturn("foobar");
-
     // when
     arCtx.setRawReqBodyPublished(true);
     Flow<Void> flow = requestBodyDoneCB.apply(ctx, supplier);
-
     // then
     assertSame(NoopFlow.INSTANCE, flow);
     verify(eventDispatcher, never()).getDataSubscribers(KnownAddresses.REQUEST_BODY_RAW);
@@ -596,14 +560,11 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void forwardRequestBodyProcessed() throws ExpiredSubscriberInfoException {
     Object obj = "hello";
-
     // setup
     subscribeTo(KnownAddresses.REQUEST_BODY_OBJECT);
     PublishedData published = capturePublishedData();
-
     // when
     requestBodyProcessedCB.apply(ctx, obj);
-
     // then
     assertEquals("hello", published.bundle.get(KnownAddresses.REQUEST_BODY_OBJECT));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -614,7 +575,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // when
     arCtx.setConvertedReqBodyPublished(true);
     Flow<Void> flow = requestBodyProcessedCB.apply(ctx, new Object());
-
     // then
     assertSame(NoopFlow.INSTANCE, flow);
     verify(eventDispatcher, never()).getDataSubscribers(KnownAddresses.REQUEST_BODY_OBJECT);
@@ -626,14 +586,14 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeTo(KnownAddresses.REQUEST_BODY_OBJECT);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = requestBodyProcessedCB.apply(ctx, new FooBar());
-
     // then
     verifyPublishedOnce();
     assertEquals(
-        singletonMap("foo", "bar"), published.bundle.get(KnownAddresses.REQUEST_BODY_OBJECT));
+        singletonMap("foo", "bar"),
+        published.bundle.get(KnownAddresses.REQUEST_BODY_OBJECT)
+    );
     assertNull(flow.getResult());
     assertSame(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertGatewayContext(published.gatewayContext, false, false);
@@ -642,16 +602,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void forwardsRequestMethod() throws ExpiredSubscriberInfoException {
     URIDataAdapter adapter = TestURIDataAdapter.create("http://example.com/");
-
     // setup
     subscribeTo(KnownAddresses.REQUEST_METHOD);
     PublishedData published = capturePublishedData();
-
     // when
     requestMethodURICB.apply(ctx, "POST", adapter);
     reqHeadersDoneCB.apply(ctx);
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals("POST", published.bundle.get(KnownAddresses.REQUEST_METHOD));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -660,16 +617,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void schemeIsExtractedFromTheUriAdapter() throws ExpiredSubscriberInfoException {
     URIDataAdapter adapter = TestURIDataAdapter.create("https://example.com/");
-
     // when
     subscribeTo(KnownAddresses.REQUEST_SCHEME);
     PublishedData published = capturePublishedData();
-
     // and
     requestMethodURICB.apply(ctx, "GET", adapter);
     reqHeadersDoneCB.apply(ctx);
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
-
     // then
     assertEquals("https", published.bundle.get(KnownAddresses.REQUEST_SCHEME));
     assertGatewayContext(published.gatewayContext, false, false);
@@ -681,9 +635,7 @@ class GatewayBridgeTest extends DDJavaSpecification {
     arCtx.setReqDataPublished(true);
     Flow<Void> socketAddressFlow = requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
     Flow<Void> headersDoneFlow = reqHeadersDoneCB.apply(ctx);
-    Flow<Void> methodUriFlow =
-        requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
-
+    Flow<Void> methodUriFlow = requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
     // then
     assertSame(NoopFlow.INSTANCE, socketAddressFlow);
     assertSame(NoopFlow.INSTANCE, headersDoneFlow);
@@ -700,7 +652,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
       requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/a"));
       requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/b"));
     });
-
     // then
     assertEquals("/a", arCtx.getSavedRawURI());
   }
@@ -709,11 +660,9 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void responseStartProducesAppsecContextAndPublishesEvent() throws ExpiredSubscriberInfoException {
     subscribeTo(KnownAddresses.RESPONSE_STATUS);
     capturePublishedData();
-
     // when
     Flow<Void> responseStartedFlow = responseStartedCB.apply(ctx, 404);
     Flow<Void> headersDoneFlow = respHeadersDoneCB.apply(ctx);
-
     // then
     verifyPublishedOnce();
     assertNull(responseStartedFlow.getResult());
@@ -727,15 +676,14 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeTo(KnownAddresses.GRPC_SERVER_REQUEST_MESSAGE);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = grpcServerRequestMessageCB.apply(ctx, new FooBar());
-
     // then
     verifyPublishedOnce();
     assertEquals(
         singletonMap("foo", "bar"),
-        published.bundle.get(KnownAddresses.GRPC_SERVER_REQUEST_MESSAGE));
+        published.bundle.get(KnownAddresses.GRPC_SERVER_REQUEST_MESSAGE)
+    );
     assertNull(flow.getResult());
     assertSame(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertGatewayContext(published.gatewayContext, true, false);
@@ -745,16 +693,16 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void grpcServerMethodPublishes() throws ExpiredSubscriberInfoException {
     // setup
     when(eventDispatcher.getDataSubscribers(KnownAddresses.GRPC_SERVER_METHOD))
-        .thenReturn(nonEmptyDsInfo);
+      .thenReturn(nonEmptyDsInfo);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = grpcServerMethodCB.apply(ctx, "/my.package.Greeter/SayHello");
-
     // then
     verifyPublishedOnce();
     assertEquals(
-        "/my.package.Greeter/SayHello", published.bundle.get(KnownAddresses.GRPC_SERVER_METHOD));
+        "/my.package.Greeter/SayHello",
+        published.bundle.get(KnownAddresses.GRPC_SERVER_METHOD)
+    );
     assertNotNull(published.gatewayContext);
     assertGatewayContext(published.gatewayContext, true, false);
     assertNull(flow.getResult());
@@ -765,7 +713,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void processDatabaseType() {
     // when
     databaseConnectionCB.accept(ctx, "postgresql");
-
     // then
     assertEquals("postgresql", arCtx.getDbType());
   }
@@ -775,10 +722,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeTo(KnownAddresses.DB_SQL_QUERY);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = databaseSqlQueryCB.apply(ctx, "SELECT * FROM foo");
-
     // then
     verifyPublishedOnce();
     assertEquals("SELECT * FROM foo", published.bundle.get(KnownAddresses.DB_SQL_QUERY));
@@ -792,10 +737,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void processHttpClientRequestSampling(boolean sampled) {
     // setup
     when(downstreamSampler.sampleHttpClientRequest(arCtx, 1L)).thenReturn(sampled);
-
     // when
     Flow<Boolean> flow = httpClientSamplingCB.apply(ctx, 1L);
-
     // then
     verify(downstreamSampler).sampleHttpClientRequest(arCtx, 1L);
     assertEquals(sampled, flow.getResult());
@@ -813,12 +756,10 @@ class GatewayBridgeTest extends DDJavaSpecification {
     subscribeTo(KnownAddresses.IO_NET_URL);
     when(downstreamSampler.isSampled(eq(arCtx), anyLong())).thenReturn(sampled);
     PublishedData published = capturePublishedData();
-
     // when
     HttpClientRequest request = new HttpClientRequest(1L, url, method, headers);
     request.setBody(contentType, body);
     Flow<Void> flow = httpClientRequestCB.apply(ctx, request);
-
     // then
     verifyPublishedOnce();
     DataBundle bundle = published.bundle;
@@ -846,12 +787,10 @@ class GatewayBridgeTest extends DDJavaSpecification {
     subscribeTo(KnownAddresses.IO_NET_RESPONSE_STATUS);
     when(downstreamSampler.isSampled(eq(arCtx), anyLong())).thenReturn(sampled);
     PublishedData published = capturePublishedData();
-
     // when
     HttpClientResponse response = new HttpClientResponse(1L, status, headers);
     response.setBody(contentType, body);
     Flow<Void> flow = httpClientResponseCB.apply(ctx, response);
-
     // then
     verifyPublishedOnce();
     DataBundle bundle = published.bundle;
@@ -859,8 +798,7 @@ class GatewayBridgeTest extends DDJavaSpecification {
     assertEquals(Integer.toString(status), bundle.get(KnownAddresses.IO_NET_RESPONSE_STATUS));
     assertEquals(toLowerCaseHeaders(headers), bundle.get(KnownAddresses.IO_NET_RESPONSE_HEADERS));
     if (sampled) {
-      assertEquals(
-          singletonMap("hello", "World!"), bundle.get(KnownAddresses.IO_NET_RESPONSE_BODY));
+      assertEquals(singletonMap("hello", "World!"), bundle.get(KnownAddresses.IO_NET_RESPONSE_BODY));
     }
     assertNull(flow.getResult());
     assertSame(Flow.Action.Noop.INSTANCE, flow.getAction());
@@ -874,10 +812,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     String path = "https://www.datadoghq.com/demo/file.txt";
     subscribeTo(KnownAddresses.IO_FS_FILE);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = fileLoadedCB.apply(ctx, path);
-
     // then
     verifyPublishedOnce();
     assertEquals(path, published.bundle.get(KnownAddresses.IO_FS_FILE));
@@ -892,10 +828,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     String path = "/tmp/output.txt";
     subscribeTo(KnownAddresses.IO_FS_FILE, KnownAddresses.IO_FS_FILE_WRITE);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = fileWrittenCB.apply(ctx, path);
-
     // then
     verifyPublishedOnce();
     assertEquals(path, published.bundle.get(KnownAddresses.IO_FS_FILE));
@@ -911,10 +845,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     List<String> filenames = asList("malicious.php", "document.pdf");
     subscribeTo(KnownAddresses.REQUEST_FILES_FILENAMES);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = requestFilesFilenamesCB.apply(ctx, filenames);
-
     // then
     verifyPublishedOnce();
     assertEquals(filenames, published.bundle.get(KnownAddresses.REQUEST_FILES_FILENAMES));
@@ -924,11 +856,9 @@ class GatewayBridgeTest extends DDJavaSpecification {
   }
 
   @Test
-  void processRequestFilesFilenamesWithEmptyListReturnsNoop()
-      throws ExpiredSubscriberInfoException {
+  void processRequestFilesFilenamesWithEmptyListReturnsNoop() throws ExpiredSubscriberInfoException {
     // when
     Flow<Void> flow = requestFilesFilenamesCB.apply(ctx, emptyList());
-
     // then
     assertSame(NoopFlow.INSTANCE, flow);
     verify(eventDispatcher, never()).publishDataEvent(any(), any(), any(), any());
@@ -940,10 +870,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     List<String> filesContent = asList("%PDF-1.4 malicious content", "#!/bin/bash\nrm -rf /");
     subscribeTo(KnownAddresses.REQUEST_FILES_CONTENT);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = requestFilesContentCB.apply(ctx, filesContent);
-
     // then
     verifyPublishedOnce();
     assertEquals(filesContent, published.bundle.get(KnownAddresses.REQUEST_FILES_CONTENT));
@@ -956,7 +884,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void processRequestFilesContentWithEmptyListReturnsNoop() throws ExpiredSubscriberInfoException {
     // when
     Flow<Void> flow = requestFilesContentCB.apply(ctx, emptyList());
-
     // then
     assertSame(NoopFlow.INSTANCE, flow);
     verify(eventDispatcher, never()).publishDataEvent(any(), any(), any(), any());
@@ -968,10 +895,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     String[] cmd = {"/bin/../usr/bin/reboot", "-f"};
     subscribeTo(KnownAddresses.EXEC_CMD);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = execCmdCB.apply(ctx, cmd);
-
     // then
     verifyPublishedOnce();
     // the address is declared as a String but the bridge publishes the command array
@@ -987,10 +912,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     String cmd = "$(cat /etc/passwd 1>&2 ; echo .)";
     subscribeTo(KnownAddresses.SHELL_CMD);
     PublishedData published = capturePublishedData();
-
     // when
     Flow<Void> flow = shellCmdCB.apply(ctx, cmd);
-
     // then
     verifyPublishedOnce();
     assertEquals(cmd, published.bundle.get(KnownAddresses.SHELL_CMD));
@@ -1003,10 +926,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void callsTraceSegmentPostProcessor() {
     // setup
     AgentSpan span = stubSpan();
-
     // when
     requestEndedCB.apply(ctx, span);
-
     // then
     verify(pp).processTraceSegment(traceSegment, arCtx, emptyList());
   }
@@ -1017,7 +938,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     StoredBodySupplier supplier = mock(StoredBodySupplier.class);
     AgentSpan spanInfo = mock(AgentSpan.class);
     Object obj = "obj";
-
     // when
     // request start event doesn't happen and not create AppSecRequestContext
     Flow<Void> flowMethod =
@@ -1031,7 +951,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     Flow<Void> flowBodyProc = requestBodyProcessedCB.apply(emptyCtx, obj);
     Flow<Void> flowReqEnd = requestEndedCB.apply(emptyCtx, spanInfo);
     Object appSecReqCtx = emptyCtx.getData(APPSEC);
-
     // then
     assertNull(appSecReqCtx);
     assertSame(NoopFlow.INSTANCE, flowMethod);
@@ -1052,18 +971,20 @@ class GatewayBridgeTest extends DDJavaSpecification {
     requestHeaders.put("accept", singletonList("text/plain"));
     requestHeaders.put("content-type", singletonList("application/json"));
     requestHeaders.put("user-agent", singletonList("mozilla"));
+    requestHeaders.put("x-amzn-trace-id", singletonList("Root=1-65ae48bc-04fb551979979b6c57973027"));
     requestHeaders.put(
-        "x-amzn-trace-id", singletonList("Root=1-65ae48bc-04fb551979979b6c57973027"));
-    requestHeaders.put(
-        "cloudfront-viewer-ja3-fingerprint", singletonList("e7d705a3286e19ea42f587b344ee6865"));
+        "cloudfront-viewer-ja3-fingerprint",
+        singletonList("e7d705a3286e19ea42f587b344ee6865")
+    );
     requestHeaders.put("cf-ray", singletonList("230b030023ae2822-SJC"));
-    requestHeaders.put(
-        "x-cloud-trace-context", singletonList("105445aa7843bc8bf206b12000100000/1"));
+    requestHeaders.put("x-cloud-trace-context", singletonList("105445aa7843bc8bf206b12000100000/1"));
     requestHeaders.put("x-appgw-trace-id", singletonList("ac882cd65a2712a0fe1289ec2bb6aee7"));
     requestHeaders.put("x-sigsci-requestid", singletonList("55c24b96ca84c02201000001"));
     requestHeaders.put("x-sigsci-tags", singletonList("SQLI, XSS"));
     requestHeaders.put(
-        "akamai-user-risk", singletonList("uuid=913c4545-757b-4d8d-859d-e1361a828361;status=0"));
+        "akamai-user-risk",
+        singletonList("uuid=913c4545-757b-4d8d-859d-e1361a828361;status=0")
+    );
     when(mockAppSecCtx.getRequestHeaders()).thenReturn(requestHeaders);
     Map<String, List<String>> responseHeaders = new HashMap<>();
     responseHeaders.put("content-type", singletonList("text/plain"));
@@ -1073,10 +994,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AgentSpan spanInfo = mock(AgentSpan.class);
     when(spanInfo.getTags()).thenReturn(TagMap.fromMap(singletonMap("http.route", "/")));
     when(mockAppSecCtx.transferCollectedEvents()).thenReturn(emptyList());
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(mockAppSecCtx).transferCollectedEvents();
     verify(traceSegment, never()).setTagTop(eq("http.request.headers.host"), any());
@@ -1084,25 +1003,25 @@ class GatewayBridgeTest extends DDJavaSpecification {
     verify(traceSegment).setTagTop("http.request.headers.content-type", "application/json");
     verify(traceSegment).setTagTop("http.request.headers.user-agent", "mozilla");
     verify(traceSegment)
-        .setTagTop(
-            "http.request.headers.x-amzn-trace-id", "Root=1-65ae48bc-04fb551979979b6c57973027");
+      .setTagTop("http.request.headers.x-amzn-trace-id", "Root=1-65ae48bc-04fb551979979b6c57973027");
     verify(traceSegment)
-        .setTagTop(
-            "http.request.headers.cloudfront-viewer-ja3-fingerprint",
-            "e7d705a3286e19ea42f587b344ee6865");
+      .setTagTop(
+          "http.request.headers.cloudfront-viewer-ja3-fingerprint",
+          "e7d705a3286e19ea42f587b344ee6865"
+      );
     verify(traceSegment).setTagTop("http.request.headers.cf-ray", "230b030023ae2822-SJC");
     verify(traceSegment)
-        .setTagTop(
-            "http.request.headers.x-cloud-trace-context", "105445aa7843bc8bf206b12000100000/1");
+      .setTagTop("http.request.headers.x-cloud-trace-context", "105445aa7843bc8bf206b12000100000/1");
     verify(traceSegment)
-        .setTagTop("http.request.headers.x-appgw-trace-id", "ac882cd65a2712a0fe1289ec2bb6aee7");
+      .setTagTop("http.request.headers.x-appgw-trace-id", "ac882cd65a2712a0fe1289ec2bb6aee7");
     verify(traceSegment)
-        .setTagTop("http.request.headers.x-sigsci-requestid", "55c24b96ca84c02201000001");
+      .setTagTop("http.request.headers.x-sigsci-requestid", "55c24b96ca84c02201000001");
     verify(traceSegment).setTagTop("http.request.headers.x-sigsci-tags", "SQLI, XSS");
     verify(traceSegment)
-        .setTagTop(
-            "http.request.headers.akamai-user-risk",
-            "uuid=913c4545-757b-4d8d-859d-e1361a828361;status=0");
+      .setTagTop(
+          "http.request.headers.akamai-user-risk",
+          "uuid=913c4545-757b-4d8d-859d-e1361a828361;status=0"
+      );
     verify(traceSegment).setTagTop("http.response.headers.content-type", "text/plain");
     verify(traceSegment).setTagTop("http.response.headers.content-length", "13");
   }
@@ -1118,19 +1037,17 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AppSecRequestContext mockAppSecCtx = mock(AppSecRequestContext.class);
     when(mockAppSecCtx.transferCollectedEvents()).thenReturn(emptyList());
     when(mockAppSecCtx.getRequestHeaders())
-        .thenReturn(singletonMap("host", singletonList("localhost")));
+      .thenReturn(singletonMap("host", singletonList("localhost")));
     when(mockAppSecCtx.getResponseHeaders())
-        .thenReturn(singletonMap("content-type", singletonList("text/plain")));
+      .thenReturn(singletonMap("content-type", singletonList("text/plain")));
     RequestContext mockCtx = mockRequestContext(mockAppSecCtx);
     AgentSpan spanInfo = stubSpan();
     when(traceSegment.getTagTop(tag)).thenReturn(true);
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(traceSegment, times(userTracking ? 1 : 0))
-        .setTagTop("http.request.headers.host", "localhost");
+      .setTagTop("http.request.headers.host", "localhost");
     verify(traceSegment).setTagTop("http.response.headers.content-type", "text/plain");
   }
 
@@ -1139,13 +1056,12 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // given
     AppSecRequestContext appSecCtx = new AppSecRequestContext();
     appSecCtx.reportDerivatives(
-        singletonMap("_dd.appsec.fp.http.endpoint", singletonMap("value", "xyz")));
+        singletonMap("_dd.appsec.fp.http.endpoint", singletonMap("value", "xyz"))
+    );
     RequestContext mockCtx = mockRequestContext(appSecCtx);
     AgentSpan spanInfo = stubSpan();
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(traceSegment).setTagTop("_dd.appsec.fp.http.endpoint", "xyz");
   }
@@ -1156,10 +1072,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     subscribeToAll();
     PublishedData published = capturePublishedData();
     String sessionId = UUID.randomUUID().toString();
-
     // when
     requestSessionCB.apply(ctx, sessionId);
-
     // then
     verifyPublishedOnce();
     assertEquals(sessionId, published.bundle.get(KnownAddresses.SESSION_ID));
@@ -1171,18 +1085,14 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // when
     userCB.apply(ctx, USER_ID);
-
     // then
     verifyPublishedOnce();
     assertEquals(USER_ID, published.bundle.get(KnownAddresses.USER_ID));
     assertFalse(published.gatewayContext.isTransient);
-
     // when
     userCB.apply(ctx, USER_ID);
-
     // then: no call to the WAF for duplicated calls
     verify(eventDispatcher).publishDataEvent(any(), any(), any(), any());
   }
@@ -1192,10 +1102,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // when
     loginEventCB.apply(ctx, SIGN_UP, USER_ID);
-
     // then
     verifyPublishedOnce();
     assertEquals(USER_ID, published.bundle.get(KnownAddresses.USER_LOGIN));
@@ -1208,10 +1116,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // when
     loginEventCB.apply(ctx, LOGIN_SUCCESS, USER_ID);
-
     // then
     verifyPublishedOnce();
     assertEquals(USER_ID, published.bundle.get(KnownAddresses.USER_LOGIN));
@@ -1224,10 +1130,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     // setup
     subscribeToAll();
     PublishedData published = capturePublishedData();
-
     // when
     loginEventCB.apply(ctx, LOGIN_FAILURE, USER_ID);
-
     // then
     verifyPublishedOnce();
     assertEquals(USER_ID, published.bundle.get(KnownAddresses.USER_LOGIN));
@@ -1239,26 +1143,20 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void testConfigurationUpdatesShouldResetCachedSubscriptions()
       throws ExpiredSubscriberInfoException {
     when(eventDispatcher.getDataSubscribers(KnownAddresses.SESSION_ID))
-        .thenReturn(emptyDsInfo, nonEmptyDsInfo);
-
+      .thenReturn(emptyDsInfo, nonEmptyDsInfo);
     // when
     requestSessionCB.apply(ctx, UUID.randomUUID().toString());
-
     // then
     verify(eventDispatcher).getDataSubscribers(KnownAddresses.SESSION_ID);
     verify(eventDispatcher, never()).publishDataEvent(any(), any(), any(), any());
-
     // when
     requestSessionCB.apply(ctx, UUID.randomUUID().toString());
-
     // then
     verify(eventDispatcher).getDataSubscribers(any());
     verify(eventDispatcher, never()).publishDataEvent(any(), any(), any(), any());
-
     // when
     bridge.reset();
     requestSessionCB.apply(ctx, UUID.randomUUID().toString());
-
     // then
     verify(eventDispatcher, times(2)).getDataSubscribers(KnownAddresses.SESSION_ID);
     verify(eventDispatcher).publishDataEvent(any(), any(), any(), any());
@@ -1273,10 +1171,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AgentSpan spanInfo = mockSpringWebSpan();
     when(mockAppSecCtx.transferCollectedEvents()).thenReturn(emptyList());
     when(requestSampler.preSampleRequest(any(), eq("spring-web"))).thenReturn(preSampled);
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(mockAppSecCtx).transferCollectedEvents();
     verify(spanInfo).getTags();
@@ -1294,10 +1190,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AgentSpan spanInfo = mockSpringWebSpan();
     when(mockAppSecCtx.transferCollectedEvents()).thenReturn(emptyList());
     when(requestSampler.preSampleRequest(any(), eq("spring-web"))).thenReturn(true);
-
     // when
     requestEndedCB.apply(mockCtx, spanInfo);
-
     // then
     verify(mockAppSecCtx).transferCollectedEvents();
     verify(spanInfo).getTags();
@@ -1310,15 +1204,20 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void testDefaultWriteRequestHeaders() {
     // given
     AppSecRequestContext mockAppSecCtx = mock(AppSecRequestContext.class);
-
     // when
     GatewayBridge.writeRequestHeaders(
-        mockAppSecCtx, traceSegment, allowedHeaders(), sampleHeaders(), false);
-
+        mockAppSecCtx,
+        traceSegment,
+        allowedHeaders(),
+        sampleHeaders(),
+        false
+    );
     // then
     verify(traceSegment).setTagTop("http.request.headers.x-allowed-header", "value1");
-    verify(traceSegment)
-        .setTagTop("http.request.headers.x-multiple-allowed-header", "value1A,value1B");
+    verify(traceSegment).setTagTop(
+        "http.request.headers.x-multiple-allowed-header",
+        "value1A,value1B"
+    );
     verifyNoMoreInteractions(traceSegment);
   }
 
@@ -1326,15 +1225,18 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void testDefaultWriteResponseHeaders() {
     // given
     AppSecRequestContext mockAppSecCtx = mock(AppSecRequestContext.class);
-
     // when
     GatewayBridge.writeResponseHeaders(
-        mockAppSecCtx, traceSegment, allowedHeaders(), sampleHeaders(), false);
-
+        mockAppSecCtx,
+        traceSegment,
+        allowedHeaders(),
+        sampleHeaders(),
+        false
+    );
     // then
     verify(traceSegment).setTagTop("http.response.headers.x-allowed-header", "value1");
     verify(traceSegment)
-        .setTagTop("http.response.headers.x-multiple-allowed-header", "value1A,value1B");
+      .setTagTop("http.response.headers.x-multiple-allowed-header", "value1A,value1B");
     verifyNoMoreInteractions(traceSegment);
   }
 
@@ -1345,15 +1247,20 @@ class GatewayBridgeTest extends DDJavaSpecification {
     when(mockAppSecCtx.isExtendedDataCollection()).thenReturn(true);
     when(mockAppSecCtx.getExtendedDataCollectionMaxHeaders()).thenReturn(4);
     when(mockAppSecCtx.getCookies()).thenReturn(new HashMap<>());
-
     // when
     GatewayBridge.writeRequestHeaders(
-        mockAppSecCtx, traceSegment, allowedHeaders(), sampleHeaders(), true);
-
+        mockAppSecCtx,
+        traceSegment,
+        allowedHeaders(),
+        sampleHeaders(),
+        true
+    );
     // then
     verify(traceSegment).setTagTop("http.request.headers.x-allowed-header", "value1");
-    verify(traceSegment)
-        .setTagTop("http.request.headers.x-multiple-allowed-header", "value1A,value1B");
+    verify(traceSegment).setTagTop(
+        "http.request.headers.x-multiple-allowed-header",
+        "value1A,value1B"
+    );
     verify(traceSegment).setTagTop("http.request.headers.x-other-header-1", "value2");
     verify(traceSegment).setTagTop("http.request.headers.x-other-header-2", "value3");
     verify(traceSegment).setTagTop("_dd.appsec.request.header_collection.discarded", 1);
@@ -1366,15 +1273,18 @@ class GatewayBridgeTest extends DDJavaSpecification {
     AppSecRequestContext mockAppSecCtx = mock(AppSecRequestContext.class);
     when(mockAppSecCtx.isExtendedDataCollection()).thenReturn(true);
     when(mockAppSecCtx.getExtendedDataCollectionMaxHeaders()).thenReturn(4);
-
     // when
     GatewayBridge.writeResponseHeaders(
-        mockAppSecCtx, traceSegment, allowedHeaders(), sampleHeaders(), true);
-
+        mockAppSecCtx,
+        traceSegment,
+        allowedHeaders(),
+        sampleHeaders(),
+        true
+    );
     // then
     verify(traceSegment).setTagTop("http.response.headers.x-allowed-header", "value1");
     verify(traceSegment)
-        .setTagTop("http.response.headers.x-multiple-allowed-header", "value1A,value1B");
+      .setTagTop("http.response.headers.x-multiple-allowed-header", "value1A,value1B");
     verify(traceSegment).setTagTop("http.response.headers.x-other-header-1", "value2");
     verify(traceSegment).setTagTop("http.response.headers.x-other-header-2", "value3");
     verify(traceSegment).setTagTop("_dd.appsec.response.header_collection.discarded", 1);
@@ -1398,10 +1308,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
     headers.put("content-type", singletonList("application/json"));
     headers.put("user-agent", singletonList("Mozilla/5.0"));
     headers.put("accept", singletonList("text/html,application/xhtml+xml"));
-
     // when
     GatewayBridge.writeRequestHeaders(mockAppSecCtx, traceSegment, allowedHeaders, headers, true);
-
     // then
     verify(traceSegment).setTagTop("http.request.headers.authorization", "<redacted>");
     verify(traceSegment).setTagTop("http.request.headers.proxy-authorization", "<redacted>");
@@ -1409,8 +1317,7 @@ class GatewayBridgeTest extends DDJavaSpecification {
     verify(traceSegment).setTagTop("http.request.headers.proxy-authentication-info", "<redacted>");
     verify(traceSegment).setTagTop("http.request.headers.content-type", "application/json");
     verify(traceSegment).setTagTop("http.request.headers.user-agent", "Mozilla/5.0");
-    verify(traceSegment)
-        .setTagTop("http.request.headers.accept", "text/html,application/xhtml+xml");
+    verify(traceSegment).setTagTop("http.request.headers.accept", "text/html,application/xhtml+xml");
     verifyNoMoreInteractions(traceSegment);
   }
 
@@ -1429,16 +1336,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
     headers.put("set-cookie", singletonList("session=abc123; Path=/; HttpOnly"));
     headers.put("content-type", singletonList("text/html; charset=UTF-8"));
     headers.put("server", singletonList("nginx/1.18.0"));
-
     // when
     GatewayBridge.writeResponseHeaders(mockAppSecCtx, traceSegment, allowedHeaders, headers, true);
-
     // then
     verify(traceSegment).setTagTop("http.response.headers.www-authenticate", "<redacted>");
     verify(traceSegment).setTagTop("http.response.headers.proxy-authenticate", "<redacted>");
     verify(traceSegment).setTagTop("http.response.headers.set-cookie", "<redacted>");
-    verify(traceSegment)
-        .setTagTop("http.response.headers.content-type", "text/html; charset=UTF-8");
+    verify(traceSegment).setTagTop("http.response.headers.content-type", "text/html; charset=UTF-8");
     verify(traceSegment).setTagTop("http.response.headers.server", "nginx/1.18.0");
     verifyNoMoreInteractions(traceSegment);
   }
@@ -1447,10 +1351,8 @@ class GatewayBridgeTest extends DDJavaSpecification {
   void testOnHttpRoute() {
     // given
     String route = "dummy-route";
-
     // when
     httpRouteCB.accept(ctx, route);
-
     // then
     assertEquals(route, arCtx.getRoute());
   }
@@ -1458,17 +1360,14 @@ class GatewayBridgeTest extends DDJavaSpecification {
   @Test
   void testOnResponseBodyCallback() throws ExpiredSubscriberInfoException {
     when(eventDispatcher.getDataSubscribers(KnownAddresses.RESPONSE_BODY_OBJECT))
-        .thenReturn(nonEmptyDsInfo);
+      .thenReturn(nonEmptyDsInfo);
     PublishedData published = new PublishedData();
-    when(eventDispatcher.publishDataEvent(any(), any(), any(), any()))
-        .thenAnswer(invocation -> {
-          published.bundle = invocation.getArgument(2);
-          return null;
-        });
-
+    when(eventDispatcher.publishDataEvent(any(), any(), any(), any())).thenAnswer(invocation -> {
+      published.bundle = invocation.getArgument(2);
+      return null;
+    });
     // when
     responseBodyCB.apply(ctx, singletonMap("test", "this is a test"));
-
     // then
     verify(eventDispatcher).getDataSubscribers(KnownAddresses.RESPONSE_BODY_OBJECT);
     verify(eventDispatcher).publishDataEvent(any(), any(), any(), any());
@@ -1481,7 +1380,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
       throws ExpiredSubscriberInfoException {
     // setup
     AgentSpan spanInfo = stubSpan();
-
     // when
     requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/"));
     reqHeaderCB.accept(ctx, "accept", "application/json");
@@ -1490,15 +1388,15 @@ class GatewayBridgeTest extends DDJavaSpecification {
     capturePublishedData(autoBlockingFlow());
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
     requestEndedCB.apply(ctx, spanInfo);
-
     // then
     verify(traceSegment).setTagTop("http.response.headers.content-type", "application/json");
     verify(traceSegment)
-        .setTagTop(
-            "http.response.headers.content-length",
-            String.valueOf(
-                BlockingActionHelper.getTemplate(BlockingActionHelper.TemplateType.JSON, null)
-                    .length));
+      .setTagTop(
+          "http.response.headers.content-length",
+          String.valueOf(
+              BlockingActionHelper.getTemplate(BlockingActionHelper.TemplateType.JSON, null).length
+          )
+      );
   }
 
   @Test
@@ -1506,7 +1404,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
       throws ExpiredSubscriberInfoException {
     // setup
     AgentSpan spanInfo = stubSpan();
-
     // when
     requestMethodURICB.apply(ctx, "GET", TestURIDataAdapter.create("/"));
     reqHeaderCB.accept(ctx, "accept", "text/html,application/xhtml+xml");
@@ -1515,26 +1412,26 @@ class GatewayBridgeTest extends DDJavaSpecification {
     capturePublishedData(autoBlockingFlow());
     requestSocketAddressCB.apply(ctx, "0.0.0.0", 5555);
     requestEndedCB.apply(ctx, spanInfo);
-
     // then
     verify(traceSegment).setTagTop("http.response.headers.content-type", "text/html;charset=utf-8");
     verify(traceSegment)
-        .setTagTop(
-            "http.response.headers.content-length",
-            String.valueOf(
-                BlockingActionHelper.getTemplate(BlockingActionHelper.TemplateType.HTML, null)
-                    .length));
+      .setTagTop(
+          "http.response.headers.content-length",
+          String.valueOf(
+              BlockingActionHelper.getTemplate(BlockingActionHelper.TemplateType.HTML, null).length
+          )
+      );
   }
 
   private void callInitAndCaptureCBs() {
     // force all callbacks to be registered
     when(eventDispatcher.allSubscribedDataAddresses())
-        .thenReturn(
-            Arrays.<Address<?>>asList(
-                KnownAddresses.REQUEST_PATH_PARAMS,
-                KnownAddresses.REQUEST_BODY_OBJECT,
-                KnownAddresses.REQUEST_FILES_FILENAMES,
-                KnownAddresses.REQUEST_FILES_CONTENT));
+      .thenReturn(Arrays.<Address<?>>asList(
+          KnownAddresses.REQUEST_PATH_PARAMS,
+          KnownAddresses.REQUEST_BODY_OBJECT,
+          KnownAddresses.REQUEST_FILES_FILENAMES,
+          KnownAddresses.REQUEST_FILES_CONTENT
+      ));
 
     bridge.init();
 
@@ -1576,7 +1473,9 @@ class GatewayBridgeTest extends DDJavaSpecification {
     clearInvocations(eventDispatcher);
   }
 
-  /** Verifies the callback for the event type was registered exactly once and returns it. */
+  /**
+   * Verifies the callback for the event type was registered exactly once and returns it.
+   */
   @SuppressWarnings("unchecked")
   private <C> C registeredCallback(EventType<C> eventType) {
     ArgumentCaptor<C> captor = ArgumentCaptor.forClass((Class<C>) (Class<?>) Object.class);
@@ -1593,16 +1492,19 @@ class GatewayBridgeTest extends DDJavaSpecification {
         pp,
         requestSampler,
         downstreamSampler,
-        wafMetricCollector);
+        wafMetricCollector
+    );
   }
 
-  /** Returns subscribers only when all the given addresses are requested together. */
+  /**
+   * Returns subscribers only when all the given addresses are requested together.
+   */
   private void subscribeTo(Address<?>... requiredAddresses) {
     when(eventDispatcher.getDataSubscribers(any()))
-        .thenAnswer(invocation ->
-            asList(invocation.getArguments()).containsAll(asList(requiredAddresses))
-                ? nonEmptyDsInfo
-                : null);
+      .thenAnswer(invocation -> asList(invocation.getArguments())
+        .containsAll(asList(requiredAddresses))
+          ? nonEmptyDsInfo
+          : null);
   }
 
   private void subscribeToAll() {
@@ -1613,24 +1515,34 @@ class GatewayBridgeTest extends DDJavaSpecification {
     return capturePublishedData(NoopFlow.INSTANCE);
   }
 
-  /** Records the last data published to the WAF and replies with the given flow. */
+  /**
+   * Records the last data published to the WAF and replies with the given flow.
+   */
   private PublishedData capturePublishedData(Flow<Void> result)
       throws ExpiredSubscriberInfoException {
     PublishedData published = new PublishedData();
     when(eventDispatcher.publishDataEvent(
-            eq(nonEmptyDsInfo), eq(arCtx), any(DataBundle.class), any(GatewayContext.class)))
-        .thenAnswer(invocation -> {
-          published.bundle = invocation.getArgument(2);
-          published.gatewayContext = invocation.getArgument(3);
-          return result;
-        });
+        eq(nonEmptyDsInfo),
+        eq(arCtx),
+        any(DataBundle.class),
+        any(GatewayContext.class)
+    ))
+      .thenAnswer(invocation -> {
+        published.bundle = invocation.getArgument(2);
+        published.gatewayContext = invocation.getArgument(3);
+        return result;
+      });
     return published;
   }
 
   private void verifyPublishedOnce() throws ExpiredSubscriberInfoException {
     verify(eventDispatcher)
-        .publishDataEvent(
-            eq(nonEmptyDsInfo), eq(arCtx), any(DataBundle.class), any(GatewayContext.class));
+      .publishDataEvent(
+          eq(nonEmptyDsInfo),
+          eq(arCtx),
+          any(DataBundle.class),
+          any(GatewayContext.class)
+      );
   }
 
   private RequestContext mockRequestContext(AppSecRequestContext appSecCtx) {
@@ -1640,7 +1552,9 @@ class GatewayBridgeTest extends DDJavaSpecification {
     return requestContext;
   }
 
-  /** Span with an empty tag map, as returned by a Spock {@code Stub()}. */
+  /**
+   * Span with an empty tag map, as returned by a Spock {@code Stub()}.
+   */
   private static AgentSpan stubSpan() {
     AgentSpan span = mock(AgentSpan.class);
     when(span.getTags()).thenReturn(TagMap.fromMap(emptyMap()));
@@ -1673,7 +1587,10 @@ class GatewayBridgeTest extends DDJavaSpecification {
   }
 
   private static void assertGatewayContext(
-      GatewayContext gatewayContext, boolean isTransient, boolean isRasp) {
+      GatewayContext gatewayContext,
+      boolean isTransient,
+      boolean isRasp
+  ) {
     assertEquals(isTransient, gatewayContext.isTransient);
     assertEquals(isRasp, gatewayContext.isRasp);
   }
@@ -1685,10 +1602,13 @@ class GatewayBridgeTest extends DDJavaSpecification {
 
   private static Set<String> allowedHeaders() {
     return new HashSet<>(
-        asList("x-allowed-header", "x-multiple-allowed-header", "x-always-included"));
+        asList("x-allowed-header", "x-multiple-allowed-header", "x-always-included")
+    );
   }
 
-  /** Insertion ordered: the collect-all tests rely on which headers exceed the limit. */
+  /**
+   * Insertion ordered: the collect-all tests rely on which headers exceed the limit.
+   */
   private static Map<String, List<String>> sampleHeaders() {
     Map<String, List<String>> headers = new LinkedHashMap<>();
     headers.put("x-allowed-header", singletonList("value1"));
@@ -1769,7 +1689,6 @@ class GatewayBridgeTest extends DDJavaSpecification {
     private static final Pattern SCHEME = Pattern.compile("\\A.+(?=://)");
     private static final Pattern HOST = Pattern.compile("(?<=://).+(?=:|/)");
     private static final Pattern PORT = Pattern.compile("(?<=:)\\d+(?=/|\\z)");
-
     private final String path;
     private final String query;
     private final String scheme;

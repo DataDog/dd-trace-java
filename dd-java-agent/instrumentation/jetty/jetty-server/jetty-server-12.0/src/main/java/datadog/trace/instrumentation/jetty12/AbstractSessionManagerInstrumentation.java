@@ -4,15 +4,15 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isProtected;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 
 @AutoService(InstrumenterModule.class)
 public final class AbstractSessionManagerInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AbstractSessionManagerInstrumentation() {
     super("jetty");
   }
@@ -20,9 +20,9 @@ public final class AbstractSessionManagerInstrumentation extends InstrumenterMod
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      packageName + ".JettyBlockResponseFunction",
-      packageName + ".JettyBlockResponseHelper",
-      packageName + ".JettyDeferredCompletion"
+        packageName + ".JettyBlockResponseFunction",
+        packageName + ".JettyBlockResponseHelper",
+        packageName + ".JettyDeferredCompletion"
     };
   }
 
@@ -40,9 +40,10 @@ public final class AbstractSessionManagerInstrumentation extends InstrumenterMod
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("resolveRequestedSessionId")
-            .and(isProtected())
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("org.eclipse.jetty.server.Request"))),
-        packageName + ".ResolveRequestedSessionIdAdvice");
+          .and(isProtected())
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("org.eclipse.jetty.server.Request"))),
+        packageName + ".ResolveRequestedSessionIdAdvice"
+    );
   }
 }

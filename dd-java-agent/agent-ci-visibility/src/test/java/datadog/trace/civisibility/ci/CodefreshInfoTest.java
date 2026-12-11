@@ -1,12 +1,10 @@
 package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.CodefreshInfo.CODEFRESH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class CodefreshInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return CodefreshInfo.CODEFRESH_PROVIDER_NAME;

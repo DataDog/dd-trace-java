@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.common.writer.ListWriter;
@@ -20,21 +19,22 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 
-/** Base class for tests that need a global tracer writing spans to a {@link ListWriter}. */
+/**
+ * Base class for tests that need a global tracer writing spans to a {@link ListWriter}.
+ */
 public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
   private static final String SPAN_LINKS_TAG = "_dd.span_links";
-
   protected static ListWriter testWriter;
   protected static CoreTracer testTracer;
 
   @BeforeAll
   static void setupTracer() {
     testWriter = new ListWriter();
-    testTracer =
-        CoreTracer.builder()
-            .writer(testWriter)
-            .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
-            .build();
+    testTracer = CoreTracer
+      .builder()
+      .writer(testWriter)
+      .idGenerationStrategy(IdGenerationStrategy.fromName("SEQUENTIAL"))
+      .build();
     TracerInstaller.forceInstallGlobalTracer(testTracer);
   }
 
@@ -47,9 +47,8 @@ public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
 
   @BeforeEach
   void startWriter() {
-    assertNull(
-        testTracer.activeSpan(),
-        () -> "Span is active before test has started: " + testTracer.activeSpan());
+    assertNull(testTracer.activeSpan(), () -> "Span is active before test has started: "
+        + testTracer.activeSpan());
     testTracer.flush();
     testWriter.start();
   }
@@ -64,7 +63,8 @@ public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
    * time.
    */
   protected static List<List<DDSpan>> assertTraces(int expectedSize)
-      throws InterruptedException, TimeoutException {
+      throws InterruptedException,
+      TimeoutException {
     testWriter.waitForTraces(expectedSize);
     List<List<DDSpan>> traces = new ArrayList<>(testWriter);
     assertEquals(expectedSize, traces.size());
@@ -84,7 +84,9 @@ public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
     assertNull(span.getTag(SPAN_LINKS_TAG));
   }
 
-  /** Returns the tag value as a {@code String}, converting {@code CharSequence} values. */
+  /**
+   * Returns the tag value as a {@code String}, converting {@code CharSequence} values.
+   */
   protected static String stringTag(DDSpan span, String tagName) {
     Object value = span.getTag(tagName);
     return value != null ? value.toString() : null;

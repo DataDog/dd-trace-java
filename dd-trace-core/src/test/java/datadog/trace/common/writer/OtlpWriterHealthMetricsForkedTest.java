@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.sun.net.httpserver.HttpServer;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
@@ -48,15 +47,17 @@ import org.junit.jupiter.api.Timeout;
 class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
   private static final String CAPACITY = "otel.sdk.processor.span.queue.capacity";
   private static final String ERROR_TYPE = "error.type";
-
   private final HealthMetrics sink = otelSink();
 
   @Test
   void otlpHttpExportsAreRecorded() throws IOException {
-    HttpServer server = httpServer(200, 400); // a 400 is not retried
+    // a 400 is not retried
+    HttpServer server = httpServer(200, 400);
     try {
       exportTwoTraces(
-          HTTP_PROTOBUF, "http://localhost:" + server.getAddress().getPort() + "/v1/traces");
+          HTTP_PROTOBUF,
+          "http://localhost:" + server.getAddress().getPort() + "/v1/traces"
+      );
     } finally {
       server.stop(0);
     }
@@ -83,7 +84,9 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
   private void exportTwoTraces(OtlpConfig.Protocol protocol, String endpoint) {
     // never started, so only their senders need shutting down
     writer(protocol, endpoint, HealthMetrics.NO_OP).getSender().shutdown();
-    writer(protocol, endpoint, new HealthMetrics() {}).getSender().shutdown(); // DD alone
+    // DD alone
+    writer(protocol, endpoint, new HealthMetrics() {
+    }).getSender().shutdown();
     long processedBefore = processedSpans();
     OtlpWriter writer = writer(protocol, endpoint, sink);
     CoreTracer tracer = tracerBuilder().writer(writer).build();
@@ -95,7 +98,8 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
       tracer.close();
     }
     assertEquals(3L, processedSpans() - processedBefore, "processed spans");
-    assertEquals(0L, point(collect(), CAPACITY, null, null).value.longValue()); // closed
+    // closed
+    assertEquals(0L, point(collect(), CAPACITY, null, null).value.longValue());
   }
 
   /**
@@ -103,7 +107,11 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
    * {@code statusKey} status is also {@code errorType}.
    */
   private static void assertExports(
-      String name, String errorType, String statusKey, String okStatus) {
+      String name,
+      String errorType,
+      String statusKey,
+      String okStatus
+  ) {
     OtelMetricCollector metrics = collect();
     String inflight = "otel.sdk.exporter.span.inflight";
     String exported = "otel.sdk.exporter.span.exported";
@@ -117,9 +125,14 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     assertEquals(errorType, point(metrics, duration, name, errorType).attrs.get(statusKey));
   }
 
-  /** An OTLP writer built by {@link WriterFactory}, as the tracer builds it, with {@code sink}. */
+  /**
+   * An OTLP writer built by {@link WriterFactory}, as the tracer builds it, with {@code sink}.
+   */
   private static OtlpWriter writer(
-      OtlpConfig.Protocol protocol, String endpoint, HealthMetrics sink) {
+      OtlpConfig.Protocol protocol,
+      String endpoint,
+      HealthMetrics sink
+  ) {
     Config config = mock(Config.class);
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
     when(config.getOtlpTracesProtocol()).thenReturn(protocol);
@@ -127,10 +140,13 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     // the OTLP branch consults neither the shared communication objects nor the sampler
     return assertInstanceOf(
         OtlpWriter.class,
-        WriterFactory.createWriter(config, null, null, null, sink, OTLP_WRITER_TYPE));
+        WriterFactory.createWriter(config, null, null, null, sink, OTLP_WRITER_TYPE)
+    );
   }
 
-  /** Writes a trace of {@code spans} spans through {@code tracer}, then flushes {@code writer}. */
+  /**
+   * Writes a trace of {@code spans} spans through {@code tracer}, then flushes {@code writer}.
+   */
   private static void writeTrace(CoreTracer tracer, OtlpWriter writer, int spans) {
     AgentSpan root = tracer.buildSpan("test", "root").start();
     for (int i = 1; i < spans; i++) {
@@ -140,26 +156,28 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     assertTrue(writer.flush(), "the writer should flush");
   }
 
-  /** An OTLP HTTP server answering its requests with {@code statuses}, in order. */
+  /**
+   * An OTLP HTTP server answering its requests with {@code statuses}, in order.
+   */
   private static HttpServer httpServer(Integer... statuses) throws IOException {
     Queue<Integer> responses = new ArrayDeque<>(asList(statuses));
     HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-    server.createContext(
-        "/v1/traces",
-        exchange -> {
-          exchange.sendResponseHeaders(responses.remove(), -1);
-          exchange.close();
-        });
+    server.createContext("/v1/traces", exchange -> {
+      exchange.sendResponseHeaders(responses.remove(), -1);
+      exchange.close();
+    });
     server.start();
     return server;
   }
 
-  /** A gRPC "trailers-only" response: the status arrives with the headers. */
+  /**
+   * A gRPC "trailers-only" response: the status arrives with the headers.
+   */
   private static MockResponse grpcResponse(int grpcStatus) {
     return new MockResponse()
-        .setResponseCode(200)
-        .addHeader("content-type", "application/grpc")
-        .addHeader("grpc-status", String.valueOf(grpcStatus));
+      .setResponseCode(200)
+      .addHeader("content-type", "application/grpc")
+      .addHeader("grpc-status", String.valueOf(grpcStatus));
   }
 
   private static HealthMetrics otelSink() {
@@ -168,12 +186,16 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     return OtelSdkSelfMonitoring.healthMetrics(config);
   }
 
-  /** The total of spans the processor handed to the exporter. */
+  /**
+   * The total of spans the processor handed to the exporter.
+   */
   private static long processedSpans() {
-    return collect().points("otel.sdk.processor.span.processed").stream()
-        .filter(p -> !p.attrs.containsKey(ERROR_TYPE))
-        .mapToLong(p -> p.value.longValue())
-        .sum();
+    return collect()
+      .points("otel.sdk.processor.span.processed")
+      .stream()
+      .filter(p -> !p.attrs.containsKey(ERROR_TYPE))
+      .mapToLong(p -> p.value.longValue())
+      .sum();
   }
 
   /**
@@ -181,15 +203,19 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
    * null.
    */
   private static DataPointEntry point(
-      OtelMetricCollector metrics, String metric, String name, String errorType) {
-    List<DataPointEntry> points =
-        metrics.points(metric).stream()
-            .filter(p -> name == null || name.equals(p.attrs.get("otel.component.name")))
-            .filter(p ->
-                errorType == null
-                    ? !p.attrs.containsKey(ERROR_TYPE)
-                    : errorType.equals(p.attrs.get(ERROR_TYPE)))
-            .collect(toList());
+      OtelMetricCollector metrics,
+      String metric,
+      String name,
+      String errorType
+  ) {
+    List<DataPointEntry> points = metrics
+      .points(metric)
+      .stream()
+      .filter(p -> name == null || name.equals(p.attrs.get("otel.component.name")))
+      .filter(p -> errorType == null
+          ? !p.attrs.containsKey(ERROR_TYPE)
+          : errorType.equals(p.attrs.get(ERROR_TYPE)))
+      .collect(toList());
     assertEquals(1, points.size(), metric + " points of " + name + " with " + errorType);
     return points.get(0);
   }

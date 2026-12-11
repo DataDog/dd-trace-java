@@ -12,7 +12,6 @@ class SafeJsonStructure implements JsonStructure {
    * recursing until the stack overflows.
    */
   static final int MAX_DEPTH = 64;
-
   private final BitSet structure;
   private int depth;
   private boolean complete;

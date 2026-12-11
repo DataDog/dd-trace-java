@@ -1,1 +1,2 @@
-class Scala210PromiseCallbackExclusionTest extends ScalaPromiseCallbackExclusionTestBase {}
+class Scala210PromiseCallbackExclusionTest extends ScalaPromiseCallbackExclusionTestBase {
+}

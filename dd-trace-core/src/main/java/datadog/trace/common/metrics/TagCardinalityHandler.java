@@ -2,7 +2,6 @@ package datadog.trace.common.metrics;
 
 import static datadog.trace.common.metrics.CardinalityTables.capacityFor;
 import static datadog.trace.common.metrics.CardinalityTables.maxCapacity;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -20,17 +19,17 @@ final class TagCardinalityHandler {
   // Upper bound prevents int overflow in the (cardinalityLimit * 2 - 1) capacity calculation.
   // Practical limits are 8..512; this cap is well beyond any realistic configuration.
   private static final int MAX_CARDINALITY_LIMIT = 1 << 29;
-
   private final String tag;
   private final int cardinalityLimit;
   private final int maxValueLength;
-
-  /** The largest table, holding a full budget of values at the 0.5 load factor. */
+  /**
+   * The largest table, holding a full budget of values at the 0.5 load factor.
+   */
   private final int maxCapacity;
-
-  /** See {@link PropertyCardinalityHandler}'s field of the same name. */
+  /**
+   * See {@link PropertyCardinalityHandler}'s field of the same name.
+   */
   private final boolean useBlockedSentinel;
-
   // Parallel open-addressed tables per cycle, sized to the values seen rather than the budget, as
   // in PropertyCardinalityHandler: null until the first value, then from the minimum size doubling
   // up to maxCapacity, with each reset sizing the next cycle's tables for what the last one held.
@@ -40,15 +39,12 @@ final class TagCardinalityHandler {
   private String[] priorKeys;
   private UTF8BytesString[] priorValues;
   private int curSize;
-
   private UTF8BytesString cacheBlocked = null;
-
   /**
    * Values collapsed by the per-cycle cardinality (distinct-value) budget in the current cycle.
    * Returned and zeroed by {@link #reset()}. Surfaces as the {@code collapsed:} health-metric tag.
    */
   private long collapsedCount;
-
   /**
    * Values collapsed by the per-value length cap in the current cycle. Always 0 when {@code
    * maxValueLength} is unbounded (e.g. peer tags). Read via {@link #oversizedCount()} before {@link
@@ -72,13 +68,18 @@ final class TagCardinalityHandler {
   }
 
   TagCardinalityHandler(
-      String tag, int cardinalityLimit, boolean useBlockedSentinel, int maxValueLength) {
+      String tag,
+      int cardinalityLimit,
+      boolean useBlockedSentinel,
+      int maxValueLength
+  ) {
     if (cardinalityLimit <= 0) {
       throw new IllegalArgumentException("cardinalityLimit must be positive: " + cardinalityLimit);
     }
     if (cardinalityLimit > MAX_CARDINALITY_LIMIT) {
       throw new IllegalArgumentException(
-          "cardinalityLimit must be at most " + MAX_CARDINALITY_LIMIT + ": " + cardinalityLimit);
+          "cardinalityLimit must be at most " + MAX_CARDINALITY_LIMIT + ": " + cardinalityLimit
+      );
     }
     this.tag = tag;
     this.cardinalityLimit = cardinalityLimit;
@@ -98,8 +99,9 @@ final class TagCardinalityHandler {
   @SuppressFBWarnings(
       value = "ES_COMPARING_PARAMETER_STRING_WITH_EQ",
       justification =
-          "Intentional identity fast-path: the reference check short-circuits the .equals() call"
-              + " when the stored key and probe value are the same instance.")
+      "Intentional identity fast-path: the reference check short-circuits the .equals() call"
+      + " when the stored key and probe value are the same instance."
+  )
   UTF8BytesString register(String value) {
     if (value == null) {
       return UTF8BytesString.EMPTY;
@@ -114,7 +116,6 @@ final class TagCardinalityHandler {
     // prior-cycle table, each masked to its own size.
     int h = value.hashCode();
     int spread = h ^ (h >>> 16);
-
     // Look for the raw value in the current-cycle table. If found, return the already encoded
     // "tag:value" UTF8 value.
     String[] keys = this.curKeys;
@@ -175,14 +176,15 @@ final class TagCardinalityHandler {
     return null;
   }
 
-  /** Doubles the current tables, or creates the smallest ones, rehashing their entries. */
+  /**
+   * Doubles the current tables, or creates the smallest ones, rehashing their entries.
+   */
   private String[] grow() {
     String[] oldKeys = this.curKeys;
     UTF8BytesString[] oldValues = this.curValues;
-    int capacity =
-        oldKeys == null
-            ? capacityFor(1, this.maxCapacity)
-            : Math.min(this.maxCapacity, oldKeys.length * 2);
+    int capacity = oldKeys == null
+        ? capacityFor(1, this.maxCapacity)
+        : Math.min(this.maxCapacity, oldKeys.length * 2);
     String[] keys = new String[capacity];
     UTF8BytesString[] values = new UTF8BytesString[capacity];
     if (oldKeys != null) {
@@ -210,7 +212,9 @@ final class TagCardinalityHandler {
     return slot;
   }
 
-  /** The size of the current-cycle table, or 0 while the handler holds none. */
+  /**
+   * The size of the current-cycle table, or 0 while the handler holds none.
+   */
   @VisibleForTesting
   int tableCapacity() {
     return this.curValues == null ? 0 : this.curValues.length;
@@ -218,7 +222,9 @@ final class TagCardinalityHandler {
 
   private UTF8BytesString tracerBlockedValue() {
     UTF8BytesString cacheBlocked = this.cacheBlocked;
-    if (cacheBlocked != null) return cacheBlocked;
+    if (cacheBlocked != null) {
+      return cacheBlocked;
+    }
 
     this.cacheBlocked = cacheBlocked = UTF8BytesString.create(this.tag + ":tracer_blocked_value");
     return cacheBlocked;

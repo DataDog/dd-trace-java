@@ -2,17 +2,20 @@ package com.datadog.appsec;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Reads test resources of the appsec module. */
+/**
+ * Reads test resources of the appsec module.
+ */
 public final class TestResources {
+  private TestResources() {
+  }
 
-  private TestResources() {}
-
-  /** Returns the UTF-8 content of the classpath resource at {@code location}. */
+  /**
+   * Returns the UTF-8 content of the classpath resource at {@code location}.
+   */
   public static String readResource(String location) throws IOException {
     try (InputStream stream = TestResources.class.getClassLoader().getResourceAsStream(location)) {
       assertNotNull(stream, "missing resource " + location);

@@ -7,7 +7,6 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIB
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE;
 import static io.netty.handler.codec.http.HttpMethod.CONNECT;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -25,10 +24,11 @@ import io.netty.util.Attribute;
 public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapter {
   public static final HttpClientResponseTracingHandler INSTANCE =
       new HttpClientResponseTracingHandler();
-
   private static final ThreadLocal<AgentSpan> CALLBACK_SPAN = new ThreadLocal<>();
 
-  /** Returns whether the span's informational response is being delivered on this thread. */
+  /**
+   * Returns whether the span's informational response is being delivered on this thread.
+   */
   public static boolean isCallbackSpan(AgentSpan span) {
     return CALLBACK_SPAN.get() == span;
   }
@@ -46,17 +46,15 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
 
     final HttpResponse response = msg instanceof HttpResponse ? (HttpResponse) msg : null;
     final int status = response == null ? 0 : response.status().code();
-    final boolean websocketUpgrade =
-        status == HttpResponseStatus.SWITCHING_PROTOCOLS.code()
-            && response
-                .headers()
-                .containsValue(HttpHeaderNames.UPGRADE, HttpHeaderValues.WEBSOCKET, true);
-    final boolean upgraded =
-        websocketUpgrade
-            || (hasClientSpan
-                && status >= 200
-                && status < 300
-                && CONNECT.name().equals(span.getTag(HTTP_METHOD)));
+    final boolean websocketUpgrade = status == HttpResponseStatus.SWITCHING_PROTOCOLS.code()
+        && response
+          .headers()
+          .containsValue(HttpHeaderNames.UPGRADE, HttpHeaderValues.WEBSOCKET, true);
+    final boolean upgraded = websocketUpgrade
+        || (hasClientSpan
+        && status >= 200
+        && status < 300
+        && CONNECT.name().equals(span.getTag(HTTP_METHOD)));
     if (upgraded) {
       // WebSocket and CONNECT retain context until the next HTTP request or channel close.
       ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).set(Boolean.TRUE);
@@ -72,7 +70,6 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
         span.finish();
       }
     }
-
     // Informational responses retain the client span for completion, but fire-method advice must
     // leave their callbacks under the parent, including when downstream handlers forward again.
     final boolean informational = hasClientSpan && !finishSpan;

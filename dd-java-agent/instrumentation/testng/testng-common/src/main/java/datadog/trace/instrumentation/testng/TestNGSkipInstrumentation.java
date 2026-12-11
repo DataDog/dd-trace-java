@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.testng;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -24,7 +23,9 @@ import org.testng.internal.ConstructorOrMethod;
 
 @AutoService(InstrumenterModule.class)
 public class TestNGSkipInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   public TestNGSkipInstrumentation() {
     super("testng", "testng-itr");
   }
@@ -33,14 +34,14 @@ public class TestNGSkipInstrumentation extends InstrumenterModule.CiVisibility
   public boolean isEnabled() {
     return super.isEnabled()
         && (Config.get().isCiVisibilityTestSkippingEnabled()
-            || Config.get().isCiVisibilityTestManagementEnabled());
+        || Config.get().isCiVisibilityTestManagementEnabled());
   }
 
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "org.testng.internal.MethodInvocationHelper",
-      "org.testng.internal.invokers.MethodInvocationHelper"
+        "org.testng.internal.MethodInvocationHelper",
+        "org.testng.internal.invokers.MethodInvocationHelper"
     };
   }
 
@@ -48,11 +49,12 @@ public class TestNGSkipInstrumentation extends InstrumenterModule.CiVisibility
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("invokeMethod")
-            .and(takesArguments(3))
-            .and(takesArgument(0, Method.class))
-            .and(takesArgument(1, Object.class))
-            .and(takesArgument(2, Object[].class)),
-        TestNGSkipInstrumentation.class.getName() + "$InvokeMethodAdvice");
+          .and(takesArguments(3))
+          .and(takesArgument(0, Method.class))
+          .and(takesArgument(1, Object.class))
+          .and(takesArgument(2, Object[].class)),
+        TestNGSkipInstrumentation.class.getName() + "$InvokeMethodAdvice"
+    );
   }
 
   public static class InvokeMethodAdvice {
@@ -60,22 +62,25 @@ public class TestNGSkipInstrumentation extends InstrumenterModule.CiVisibility
     public static void invokeMethod(
         @Advice.Argument(0) final Method method,
         @Advice.Argument(1) final Object instance,
-        @Advice.Argument(2) final Object[] parameters) {
+        @Advice.Argument(2) final Object[] parameters
+    ) {
       TestIdentifier testIdentifier = TestNGUtils.toTestIdentifier(method, instance, parameters);
       ITestResult invocation = Reporter.getCurrentTestResult();
       ITestNGMethod invocationMethod = invocation != null ? invocation.getMethod() : null;
       ConstructorOrMethod constructorOrMethod =
           invocationMethod != null ? invocationMethod.getConstructorOrMethod() : null;
-      List<String> groups =
-          constructorOrMethod != null && method.equals(constructorOrMethod.getMethod())
-              ? TestNGUtils.getGroups(invocation)
-              : TestNGUtils.getGroups(method);
-      SkipReason skipReason =
-          TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(
-              testIdentifier,
-              new TestSourceData(
-                  instance != null ? instance.getClass() : method.getDeclaringClass(), method),
-              groups);
+      List<String> groups = constructorOrMethod != null
+          && method.equals(constructorOrMethod.getMethod())
+          ? TestNGUtils.getGroups(invocation)
+          : TestNGUtils.getGroups(method);
+      SkipReason skipReason = TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(
+          testIdentifier,
+          new TestSourceData(
+              instance != null ? instance.getClass() : method.getDeclaringClass(),
+              method
+          ),
+          groups
+      );
       if (skipReason == null) {
         return;
       }

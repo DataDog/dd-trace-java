@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -31,11 +30,11 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
   void completableConcatComplete() {
     try (Probe p = new Probe()) {
       List<Integer> effects = new ArrayList<>();
-      Completable concatenated =
-          Completable.concatArray(
-              source(p, effects, 1, null),
-              source(p, effects, 2, null),
-              source(p, effects, 3, null));
+      Completable concatenated = Completable.concatArray(
+          source(p, effects, 1, null),
+          source(p, effects, 2, null),
+          source(p, effects, 3, null)
+      );
       p.closeScope();
       p.assertRestored();
       concatenated.subscribe(p::complete, p::error);
@@ -51,11 +50,11 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
     RuntimeException failure = new RuntimeException("concat");
     try (Probe p = new Probe()) {
       List<Integer> effects = new ArrayList<>();
-      Completable concatenated =
-          Completable.concatArray(
-              source(p, effects, 1, null),
-              source(p, effects, 2, failure),
-              source(p, effects, 3, null));
+      Completable concatenated = Completable.concatArray(
+          source(p, effects, 1, null),
+          source(p, effects, 2, failure),
+          source(p, effects, 3, null)
+      );
       p.closeScope();
       p.assertRestored();
       concatenated.subscribe(p::complete, p::error);
@@ -71,12 +70,11 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
     AtomicInteger suppliers = new AtomicInteger();
     List<Integer> effects = new ArrayList<>();
     try (Probe p = new Probe()) {
-      Completable deferred =
-          Completable.defer(() -> {
-            p.record("supplier");
-            int subscription = suppliers.incrementAndGet();
-            return source(p, effects, subscription, null);
-          });
+      Completable deferred = Completable.defer(() -> {
+        p.record("supplier");
+        int subscription = suppliers.incrementAndGet();
+        return source(p, effects, subscription, null);
+      });
       assertEquals(0, suppliers.get());
       assertTrue(effects.isEmpty());
       p.closeScope();
@@ -89,7 +87,9 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
       assertEquals(2, suppliers.get());
       assertEquals(asList(1, 2), effects);
       assertEquals(
-          asList("supplier", "source-1", "complete", "supplier", "source-2", "complete"), p.labels);
+          asList("supplier", "source-1", "complete", "supplier", "source-2", "complete"),
+          p.labels
+      );
       p.assertTerminal(2, null);
     }
   }
@@ -99,12 +99,11 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
     RuntimeException failure = new RuntimeException("supplier");
     AtomicInteger suppliers = new AtomicInteger();
     try (Probe p = new Probe()) {
-      Completable error =
-          Completable.error(() -> {
-            suppliers.incrementAndGet();
-            p.record("supplier");
-            return failure;
-          });
+      Completable error = Completable.error(() -> {
+        suppliers.incrementAndGet();
+        p.record("supplier");
+        return failure;
+      });
       assertEquals(0, suppliers.get());
       p.closeScope();
       p.assertRestored();
@@ -120,10 +119,10 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
   void completableTimer() {
     TestScheduler scheduler = new TestScheduler();
     try (Probe p = new Probe()) {
-      Disposable subscription =
-          Completable.timer(500, MILLISECONDS, scheduler)
-              .doOnComplete(() -> p.record("timer"))
-              .subscribe(p::complete, p::error);
+      Disposable subscription = Completable
+        .timer(500, MILLISECONDS, scheduler)
+        .doOnComplete(() -> p.record("timer"))
+        .subscribe(p::complete, p::error);
       try {
         p.closeScope();
         p.assertRestored();
@@ -152,16 +151,15 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
     Context[] disposalContext = new Context[1];
     AgentSpan[] disposalSpan = new AgentSpan[1];
     try (Probe p = new Probe()) {
-      Completable source =
-          processor
-              .ignoreElements()
-              .doOnSubscribe(ignored -> p.record("subscribe"))
-              .doOnDispose(() -> {
-                cleanup.incrementAndGet();
-                // Disposing is a caller action, outside the captured callback context.
-                disposalContext[0] = Context.current();
-                disposalSpan[0] = activeSpan();
-              });
+      Completable source = processor
+        .ignoreElements()
+        .doOnSubscribe(ignored -> p.record("subscribe"))
+        .doOnDispose(() -> {
+          cleanup.incrementAndGet();
+          // Disposing is a caller action, outside the captured callback context.
+          disposalContext[0] = Context.current();
+          disposalSpan[0] = activeSpan();
+        });
       p.closeScope();
       p.assertRestored();
       Disposable subscription = source.subscribe(p::complete, p::error);
@@ -273,7 +271,9 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
           trace(
               SORT_BY_START_TIME,
               span().root().operationName("parent"),
-              span().childOfIndex(0).operationName("callback")));
+              span().childOfIndex(0).operationName("callback")
+          )
+      );
     }
   }
 }

@@ -1,7 +1,6 @@
 package datadog.environment;
 
 import static java.util.Collections.emptyList;
-
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.util.Arrays;
 import java.util.List;

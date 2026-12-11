@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.git.UserSuppliedGitInfoBuilder;
@@ -55,16 +54,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 abstract class CITagsProviderTest {
   static final String CI_WORKSPACE_PATH_FOR_TESTS = "ci/ci_workspace_for_tests";
   static final String GIT_FOLDER_FOR_TESTS = "git_folder_for_tests";
-
-  /** Remote commit SHA that does not match the local fixture commit. */
+  /**
+   * Remote commit SHA that does not match the local fixture commit.
+   */
   static final String REMOTE_COMMIT_SHA = "0000000000000000000000000000000000000000";
-
   private static final String LOCAL_REPOSITORY_URL = "https://some-host/some-user/some-repo.git";
-
   protected String localFSGitWorkspace;
-
   protected ControllableEnvironmentVariables env;
-
   private String originalUserHome;
 
   @BeforeAll
@@ -91,14 +87,12 @@ abstract class CITagsProviderTest {
   @ParameterizedTest(name = "test ci provider info is set properly: {0}")
   @MethodSource("ciSpecs")
   void testCiProviderInfoIsSetProperly(CISpec ciSpec) throws IOException {
-    ciSpec
-        .getEnv()
-        .forEach((name, value) -> {
-          env.set(name, value);
-          if ("HOME".equals(name)) {
-            System.setProperty("user.home", value);
-          }
-        });
+    ciSpec.getEnv().forEach((name, value) -> {
+      env.set(name, value);
+      if ("HOME".equals(name)) {
+        System.setProperty("user.home", value);
+      }
+    });
 
     Properties properties = new Properties();
     properties.setProperty("dd.civisibility.enabled", "true");
@@ -128,7 +122,8 @@ abstract class CITagsProviderTest {
     buildRemoteGitInfoEmpty().forEach(env::set);
     env.set(
         propertyNameToEnvironmentVariableName(DD_GIT_COMMIT_SHA),
-        "1234567890123456789012345678901234567890");
+        "1234567890123456789012345678901234567890"
+    );
 
     Map<String, String> tags = buildCiTagsWithoutPullRequest();
 
@@ -138,8 +133,7 @@ abstract class CITagsProviderTest {
   @Test
   void testUserSuppliedRepoUrlTakesPrecedenceOverAutoDetectedGitInfo() {
     buildRemoteGitInfoEmpty().forEach(env::set);
-    env.set(
-        propertyNameToEnvironmentVariableName(DD_GIT_REPOSITORY_URL), "local supplied repo url");
+    env.set(propertyNameToEnvironmentVariableName(DD_GIT_REPOSITORY_URL), "local supplied repo url");
 
     Map<String, String> tags = buildCiTagsWithoutPullRequest();
 
@@ -167,17 +161,17 @@ abstract class CITagsProviderTest {
 
   @Test
   void testAvoidSettingLocalGitInfoIfRemoteCommitDoesNotMatch()
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     assumeTrue(isCi() && isRemoteCommitSupported());
     buildRemoteGitInfoMismatchLocalGit().forEach(env::set);
-
     // point the git client at the fixture, so that providers without a workspace read it too
     String localGitFolder = Paths.get(localFSGitWorkspace, GIT_FOLDER_FOR_TESTS).toString();
     CIInfo ciInfo = createCiProviderInfo().buildCIInfo();
     Map<String, String> tags =
         ciTagsProvider(stubGitClientFactory(localGitFolder))
-            .getCiTags(ciInfo, PullRequestInfo.EMPTY);
-
+      .getCiTags(ciInfo, PullRequestInfo.EMPTY);
     // repository URL and branch come from the local fixture, the commit SHA from the provider
     assertEquals(LOCAL_REPOSITORY_URL, tags.get(GIT_REPOSITORY_URL));
     assertEquals("master", tags.get(GIT_BRANCH));
@@ -209,9 +203,11 @@ abstract class CITagsProviderTest {
     GitInfoProvider gitInfoProvider = new GitInfoProvider();
     gitInfoProvider.registerGitInfoBuilder(new UserSuppliedGitInfoBuilder());
     gitInfoProvider.registerGitInfoBuilder(
-        new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll())));
+        new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll()))
+    );
     gitInfoProvider.registerGitInfoBuilder(
-        new CILocalGitInfoBuilder(gitClientFactory, GIT_FOLDER_FOR_TESTS));
+        new CILocalGitInfoBuilder(gitClientFactory, GIT_FOLDER_FOR_TESTS)
+    );
     return new CITagsProvider(gitInfoProvider);
   }
 
@@ -222,7 +218,9 @@ abstract class CITagsProviderTest {
   }
 
   private static GitClient.Factory stubGitClientFactory(String gitFolder)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     GitClient gitClient = mock(GitClient.class);
     when(gitClient.getGitFolder()).thenReturn(gitFolder);
     GitClient.Factory gitClientFactory = mock(GitClient.Factory.class);
@@ -231,9 +229,11 @@ abstract class CITagsProviderTest {
   }
 
   private CIProviderInfo createCiProviderInfo() {
-    CIProviderInfoFactory ciProviderInfoFactory =
-        new CIProviderInfoFactory(
-            Config.get(), GIT_FOLDER_FOR_TESTS, new CiEnvironmentImpl(env.getAll()));
+    CIProviderInfoFactory ciProviderInfoFactory = new CIProviderInfoFactory(
+        Config.get(),
+        GIT_FOLDER_FOR_TESTS,
+        new CiEnvironmentImpl(env.getAll())
+    );
     return ciProviderInfoFactory.createCIProviderInfo(getWorkspacePath());
   }
 
@@ -246,7 +246,9 @@ abstract class CITagsProviderTest {
     return Paths.get(CITagsProviderTest.class.getClassLoader().getResource(workspace).toURI());
   }
 
-  /** Workspace used to build the provider info of the CI spec test. */
+  /**
+   * Workspace used to build the provider info of the CI spec test.
+   */
   Path getCiSpecWorkspacePath() {
     return getWorkspacePath();
   }
@@ -263,7 +265,9 @@ abstract class CITagsProviderTest {
     return getWorkspacePath() != null;
   }
 
-  /** Whether {@link #buildRemoteGitInfoMismatchLocalGit()} supplies a remote commit SHA. */
+  /**
+   * Whether {@link #buildRemoteGitInfoMismatchLocalGit()} supplies a remote commit SHA.
+   */
   boolean isRemoteCommitSupported() {
     return true;
   }

@@ -15,7 +15,6 @@ import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
@@ -53,10 +52,10 @@ import org.eclipse.jetty.server.Request;
 @AutoService(InstrumenterModule.class)
 public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     implements Instrumenter.ForSingleType,
-        Instrumenter.HasTypeAdvice,
-        Instrumenter.HasMethodAdvice,
-        ExcludeFilterProvider {
-
+    Instrumenter.HasTypeAdvice,
+    Instrumenter.HasMethodAdvice,
+    ExcludeFilterProvider
+{
   public JettyServerInstrumentation() {
     super("jetty");
   }
@@ -74,14 +73,14 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
-      packageName + ".RequestURIDataAdapter",
-      "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
+        packageName + ".ExtractAdapter",
+        packageName + ".ExtractAdapter$Request",
+        packageName + ".ExtractAdapter$Response",
+        packageName + ".JettyDecorator",
+        packageName + ".RequestURIDataAdapter",
+        "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
+        "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
+        "datadog.trace.instrumentation.jetty.JettyRequestCompletion"
     };
   }
 
@@ -94,30 +93,35 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvices(
         takesNoArguments()
-            .and(
-                named("handle")
-                    .or(
-                        // In 9.0.3 the handle logic was extracted out to "handle"
-                        // but we still want to instrument run in case handle is missing
-                        // (without the risk of double instrumenting).
-                        named("run").and(isDeclaredBy(not(declaresMethod(named("handle"))))))),
+          .and(named("handle")
+            .or(
+                // In 9.0.3 the handle logic was extracted out to "handle"
+                // but we still want to instrument run in case handle is missing
+                // (without the risk of double instrumenting).
+                named("run").and(isDeclaredBy(not(declaresMethod(named("handle"))))))
+          ),
         JettyServerInstrumentation.class.getName() + "$ContextTrackingAdvice",
-        JettyServerInstrumentation.class.getName() + "$HandleAdvice");
+        JettyServerInstrumentation.class.getName() + "$HandleAdvice"
+    );
     transformer.applyAdvice(
         // name changed to recycle in 9.3.0
         namedOneOf("reset", "recycle").and(takesNoArguments()),
-        JettyServerInstrumentation.class.getName() + "$ResetAdvice");
+        JettyServerInstrumentation.class.getName() + "$ResetAdvice"
+    );
     transformer.applyAdvice(
         named("onCompleted").and(takesNoArguments()),
-        JettyServerInstrumentation.class.getName() + "$CompletionFailureAdvice");
+        JettyServerInstrumentation.class.getName() + "$CompletionFailureAdvice"
+    );
     transformer.applyAdvice(
         named("abort").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
-        JettyServerInstrumentation.class.getName() + "$AbortAdvice");
+        JettyServerInstrumentation.class.getName() + "$AbortAdvice"
+    );
 
     if (InstrumenterConfig.get().getAppSecActivation() != ProductActivation.FULLY_DISABLED) {
       transformer.applyAdvice(
           named("handleException").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
-          JettyServerInstrumentation.class.getName() + "$HandleExceptionAdvice");
+          JettyServerInstrumentation.class.getName() + "$HandleExceptionAdvice"
+      );
     }
   }
 
@@ -130,11 +134,12 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
             "org.eclipse.jetty.util.thread.strategy.ExecuteProduceConsume",
             "org.eclipse.jetty.io.ManagedSelector",
             "org.eclipse.jetty.util.thread.TimerScheduler",
-            "org.eclipse.jetty.util.thread.TimerScheduler$SimpleTask"));
+            "org.eclipse.jetty.util.thread.TimerScheduler$SimpleTask"
+        )
+    );
   }
 
   public static class HttpChannelHandleVisitorWrapper implements AsmVisitorWrapper {
-
     @Override
     public int mergeWriter(int flags) {
       return flags | ClassWriter.COMPUTE_MAXS;
@@ -154,7 +159,8 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         FieldList<FieldDescription.InDefinedShape> fields,
         MethodList<?> methods,
         int writerFlags,
-        int readerFlags) {
+        int readerFlags
+    ) {
       if (Config.get().getAppSecActivation() == ProductActivation.FULLY_DISABLED) {
         return classVisitor;
       }
@@ -165,14 +171,15 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
 
   @AppliesOn(CONTEXT_TRACKING)
   public static class ContextTrackingAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void extractParent(
         @Advice.This final HttpChannel<?> channel,
-        @Advice.Local("parentScope") ContextScope parentScope) {
+        @Advice.Local("parentScope") ContextScope parentScope
+    ) {
       Request req = channel.getRequest();
       if (req.getAttribute(DD_CONTEXT_ATTRIBUTE) instanceof Context) {
-        return; // skip re-entry: span already created for this request
+        // skip re-entry: span already created for this request
+        return;
       }
       final Context parentContext = DECORATE.extract(req);
       req.setAttribute(DD_PARENT_CONTEXT_ATTRIBUTE, parentContext);
@@ -181,15 +188,18 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void closeParentScope(@Advice.Local("parentScope") ContextScope parentScope) {
-      if (parentScope != null) parentScope.close();
+      if (parentScope != null) {
+        parentScope.close();
+      }
     }
   }
 
   public static class HandleAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
-        @Advice.This final HttpChannel<?> channel, @Advice.Local("agentSpan") AgentSpan span) {
+        @Advice.This final HttpChannel<?> channel,
+        @Advice.Local("agentSpan") AgentSpan span
+    ) {
       Request req = channel.getRequest();
 
       Object existingContext = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
@@ -216,7 +226,8 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     public static void closeScope(
         @Advice.Enter final ContextScope scope,
         @Advice.This final HttpChannel<?> channel,
-        @Advice.Thrown final Throwable failure) {
+        @Advice.Thrown final Throwable failure
+    ) {
       scope.close();
       if (failure != null) {
         // In Jetty 9.3, a completion failure can escape before abort or recycle.
@@ -225,7 +236,9 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     }
   }
 
-  /** Finishes the server span when Jetty resets the channel after sending the response. */
+  /**
+   * Finishes the server span when Jetty resets the channel after sending the response.
+   */
   public static class ResetAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void stopSpan(@Advice.This final HttpChannel<?> channel) {
@@ -239,8 +252,7 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
 
   public static class CompletionFailureAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void onExit(
-        @Advice.This HttpChannel<?> channel, @Advice.Thrown Throwable failure) {
+    public static void onExit(@Advice.This HttpChannel<?> channel, @Advice.Thrown Throwable failure) {
       if (failure != null) {
         JettyRequestCompletion.recordFailure(channel.getRequest(), failure);
       }
@@ -250,7 +262,9 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   public static class AbortAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(
-        @Advice.This HttpChannel<?> channel, @Advice.Argument(0) Throwable failure) {
+        @Advice.This HttpChannel<?> channel,
+        @Advice.Argument(0) Throwable failure
+    ) {
       if (failure != null) {
         DECORATE.finishSpan(channel, failure);
       }

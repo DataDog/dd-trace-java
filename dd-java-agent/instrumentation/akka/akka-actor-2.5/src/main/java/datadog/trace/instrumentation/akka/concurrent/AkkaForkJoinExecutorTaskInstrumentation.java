@@ -14,7 +14,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import akka.dispatch.Mailbox;
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
@@ -27,13 +26,16 @@ import java.util.Collections;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
 
-/** Propagates context through the Runnable wrapped by Akka's fork-join task. */
+/**
+ * Propagates context through the Runnable wrapped by Akka's fork-join task.
+ */
 @AutoService(InstrumenterModule.class)
 public final class AkkaForkJoinExecutorTaskInstrumentation
     extends InstrumenterModule.ContextTracking
     implements Instrumenter.ForSingleType,
-        Instrumenter.ForConfiguredType,
-        Instrumenter.HasMethodAdvice {
+    Instrumenter.ForConfiguredType,
+    Instrumenter.HasMethodAdvice
+{
   public AkkaForkJoinExecutorTaskInstrumentation() {
     super("java_concurrent", "akka_concurrent");
   }
@@ -57,22 +59,26 @@ public final class AkkaForkJoinExecutorTaskInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor().and(takesArgument(0, named(Runnable.class.getName()))),
-        getClass().getName() + "$Construct");
+        getClass().getName() + "$Construct"
+    );
     transformer.applyAdvice(
-        isMethod()
-            .and(named("run"))
-            .and(takesArgument(0, hasInterface(named(Runnable.class.getName())))),
-        getClass().getName() + "$RunWithArgument");
+        isMethod().and(named("run")).and(
+            takesArgument(0, hasInterface(named(Runnable.class.getName())))
+        ),
+        getClass().getName() + "$RunWithArgument"
+    );
     // Akka 2.11 invokes the wrapped Runnable directly from both run() and exec().
     transformer.applyAdvice(
         isMethod()
-            .and(namedOneOf("run", "exec"))
-            .and(takesArguments(0))
-            .and(
-                isDeclaredBy(
-                    declaresMethod(named("run").and(takesArguments(0)))
-                        .and(declaresField(named("runnable").and(fieldType(Runnable.class)))))),
-        getClass().getName() + "$RunWithField");
+          .and(namedOneOf("run", "exec"))
+          .and(takesArguments(0))
+          .and(
+              isDeclaredBy(declaresMethod(named("run").and(takesArguments(0)))
+                .and(declaresField(named("runnable").and(fieldType(Runnable.class))))
+              )
+          ),
+        getClass().getName() + "$RunWithField"
+    );
   }
 
   public static final class Construct {

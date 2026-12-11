@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.NormalizedRouteHelper.decodePath;
 import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import datadog.trace.api.appsec.route.RoutePart;
 import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.api.cache.DDCache;
@@ -35,10 +34,10 @@ import org.slf4j.LoggerFactory;
  * static. Empty segments are ignored; a trailing {@code /} is kept.
  */
 public final class VertxRouteParser {
-
   private static final Logger log = LoggerFactory.getLogger(VertxRouteParser.class);
-
-  /** Route paths are declared in code, so their cardinality is low; 256 bounds odd apps. */
+  /**
+   * Route paths are declared in code, so their cardinality is low; 256 bounds odd apps.
+   */
   private static final int CACHE_CAPACITY = 256;
 
   /**
@@ -46,20 +45,25 @@ public final class VertxRouteParser {
    * names, so {@code $} never ends up in a name, even in {@link #EXTENDED}.
    */
   public enum Grammar {
-    /** Vert.x 3.x to 4.0.2: {@code [A-Za-z][A-Za-z0-9_]*}. */
+    /**
+     * Vert.x 3.x to 4.0.2: {@code [A-Za-z][A-Za-z0-9_]*}.
+     */
     LEGACY,
-    /** Vert.x 4.0.3+ and 5.x: {@code [A-Za-z0-9_]+}. */
+    /**
+     * Vert.x 4.0.3+ and 5.x: {@code [A-Za-z0-9_]+}.
+     */
     DEFAULT,
     /**
      * Vert.x 4.0.3+ with {@code -Dio.vertx.web.route.param.extended-pattern=true}: {@code
      * [A-Za-z_$][A-Za-z0-9_$-]*}.
      */
     EXTENDED;
-
     private final Function<String, RouteTemplate> safeParse =
         safely(path -> VertxRouteParser.parse(path, this));
 
-    /** Cache of this grammar; created on first use, so a process only pays for the one it uses. */
+    /**
+     * Cache of this grammar; created on first use, so a process only pays for the one it uses.
+     */
     DDCache<String, RouteTemplate> cache() {
       switch (this) {
         case LEGACY:
@@ -98,19 +102,26 @@ public final class VertxRouteParser {
     }
   }
 
-  private VertxRouteParser() {}
+  private VertxRouteParser() {
+  }
 
-  /** Lazy holder of the {@link Grammar#LEGACY} cache. */
+  /**
+   * Lazy holder of the {@link Grammar#LEGACY} cache.
+   */
   private static final class LegacyCache {
     static final DDCache<String, RouteTemplate> CACHE = DDCaches.newFixedSizeCache(CACHE_CAPACITY);
   }
 
-  /** Lazy holder of the {@link Grammar#DEFAULT} cache. */
+  /**
+   * Lazy holder of the {@link Grammar#DEFAULT} cache.
+   */
   private static final class DefaultCache {
     static final DDCache<String, RouteTemplate> CACHE = DDCaches.newFixedSizeCache(CACHE_CAPACITY);
   }
 
-  /** Lazy holder of the {@link Grammar#EXTENDED} cache. */
+  /**
+   * Lazy holder of the {@link Grammar#EXTENDED} cache.
+   */
   private static final class ExtendedCache {
     static final DDCache<String, RouteTemplate> CACHE = DDCaches.newFixedSizeCache(CACHE_CAPACITY);
   }
@@ -128,7 +139,10 @@ public final class VertxRouteParser {
 
   @VisibleForTesting
   static RouteTemplate cached(
-      DDCache<String, RouteTemplate> cache, String declaredPath, Grammar grammar) {
+      DDCache<String, RouteTemplate> cache,
+      String declaredPath,
+      Grammar grammar
+  ) {
     return cached(cache, declaredPath, grammar.safeParse);
   }
 
@@ -136,7 +150,8 @@ public final class VertxRouteParser {
   static RouteTemplate cached(
       DDCache<String, RouteTemplate> cache,
       String declaredPath,
-      Function<String, RouteTemplate> producer) {
+      Function<String, RouteTemplate> producer
+  ) {
     // null cannot be a cache key, and empty is not worth an entry
     if (declaredPath == null || declaredPath.isEmpty()) {
       return RouteTemplate.NOT_EXPRESSIBLE;
@@ -229,8 +244,8 @@ public final class VertxRouteParser {
     }
     endSegment(builder, parts);
     return builder
-        .trailingSlash(!trailingStar && len > 1 && declaredPath.charAt(len - 1) == '/')
-        .build();
+      .trailingSlash(!trailingStar && len > 1 && declaredPath.charAt(len - 1) == '/')
+      .build();
   }
 
   /**
@@ -244,7 +259,9 @@ public final class VertxRouteParser {
     int len = declaredPath.length();
     for (int i = declaredPath.indexOf(':'); i >= 0; i = declaredPath.indexOf(':', i + 1)) {
       int nameEnd = nameEnd(declaredPath, i, len, grammar);
-      if (nameEnd > 0 && nameEnd - i - 1 == name.length() && declaredPath.startsWith(name, i + 1)) {
+      if (nameEnd > 0
+          && nameEnd - i - 1 == name.length()
+          && declaredPath.startsWith(name, i + 1)) {
         return true;
       }
     }
@@ -266,7 +283,9 @@ public final class VertxRouteParser {
     return nameEnd;
   }
 
-  /** Regex syntax that Vert.x does not escape in a parameter path (besides a non-trailing '*'). */
+  /**
+   * Regex syntax that Vert.x does not escape in a parameter path (besides a non-trailing '*').
+   */
   private static boolean isRegexOperator(char c) {
     switch (c) {
       case '?':

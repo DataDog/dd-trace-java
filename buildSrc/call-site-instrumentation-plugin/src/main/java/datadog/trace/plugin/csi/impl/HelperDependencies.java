@@ -3,7 +3,6 @@ package datadog.trace.plugin.csi.impl;
 import static datadog.trace.plugin.csi.util.CallSiteConstants.ASM_API_VERSION;
 import static org.objectweb.asm.ClassReader.SKIP_DEBUG;
 import static org.objectweb.asm.ClassReader.SKIP_FRAMES;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -37,10 +36,10 @@ import org.objectweb.asm.Type;
  * anything else is expected to come from the agent's bootstrap or the application.
  */
 public final class HelperDependencies {
-
   private final Path classesFolder;
-
-  /** Classes each helper needs defined before it, keyed by internal name. */
+  /**
+   * Classes each helper needs defined before it, keyed by internal name.
+   */
   private final Map<String, Set<String>> requires = new LinkedHashMap<>();
 
   private HelperDependencies(final Path classesFolder) {
@@ -137,7 +136,9 @@ public final class HelperDependencies {
     }
   }
 
-  /** Collects the classes one class needs to be defined, and the classes it uses. */
+  /**
+   * Collects the classes one class needs to be defined, and the classes it uses.
+   */
   private static final class Scanner extends ClassVisitor {
     private final String name;
     final Set<String> requires = new LinkedHashSet<>();
@@ -156,7 +157,8 @@ public final class HelperDependencies {
         final String name,
         final String signature,
         final String superName,
-        final String[] interfaces) {
+        final String[] interfaces
+    ) {
       require(superName);
       if (interfaces != null) {
         for (final String type : interfaces) {
@@ -167,7 +169,11 @@ public final class HelperDependencies {
 
     @Override
     public void visitInnerClass(
-        final String name, final String outerName, final String innerName, final int access) {
+        final String name,
+        final String outerName,
+        final String innerName,
+        final int access
+    ) {
       if (this.name.equals(name)) {
         require(outerName);
       }
@@ -179,7 +185,8 @@ public final class HelperDependencies {
         final String name,
         final String descriptor,
         final String signature,
-        final Object value) {
+        final Object value
+    ) {
       use(Type.getType(descriptor));
       return null;
     }
@@ -190,7 +197,8 @@ public final class HelperDependencies {
         final String name,
         final String descriptor,
         final String signature,
-        final String[] exceptions) {
+        final String[] exceptions
+    ) {
       use(Type.getMethodType(descriptor));
       if (exceptions != null) {
         for (final String type : exceptions) {
@@ -234,7 +242,9 @@ public final class HelperDependencies {
       }
     }
 
-    /** Finds the classes used by method instructions. */
+    /**
+     * Finds the classes used by method instructions.
+     */
     private final class MethodScanner extends MethodVisitor {
       MethodScanner() {
         super(ASM_API_VERSION);
@@ -247,7 +257,11 @@ public final class HelperDependencies {
 
       @Override
       public void visitFieldInsn(
-          final int opcode, final String owner, final String name, final String descriptor) {
+          final int opcode,
+          final String owner,
+          final String name,
+          final String descriptor
+      ) {
         use(Type.getObjectType(owner));
         use(Type.getType(descriptor));
       }
@@ -258,7 +272,8 @@ public final class HelperDependencies {
           final String owner,
           final String name,
           final String descriptor,
-          final boolean isInterface) {
+          final boolean isInterface
+      ) {
         use(Type.getObjectType(owner));
         use(Type.getMethodType(descriptor));
       }
@@ -268,7 +283,8 @@ public final class HelperDependencies {
           final String name,
           final String descriptor,
           final Handle bootstrapMethodHandle,
-          final Object... bootstrapMethodArguments) {
+          final Object... bootstrapMethodArguments
+      ) {
         use(Type.getMethodType(descriptor));
         use(bootstrapMethodHandle);
         for (final Object argument : bootstrapMethodArguments) {
@@ -288,7 +304,11 @@ public final class HelperDependencies {
 
       @Override
       public void visitTryCatchBlock(
-          final Label start, final Label end, final Label handler, final String type) {
+          final Label start,
+          final Label end,
+          final Label handler,
+          final String type
+      ) {
         if (type != null) {
           use(Type.getObjectType(type));
         }

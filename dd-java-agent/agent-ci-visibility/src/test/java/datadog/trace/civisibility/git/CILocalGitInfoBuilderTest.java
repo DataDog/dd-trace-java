@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.civisibility.git.tree.GitClient;
@@ -16,17 +15,14 @@ import java.net.URISyntaxException;
 import org.junit.jupiter.api.Test;
 
 class CILocalGitInfoBuilderTest {
-
   @Test
   void returnsEmptyGitInfoWhenRepositoryPathIsNotSpecified() {
     // setup
     GitClient.Factory gitClientFactory = givenGitClientFactory();
 
     CILocalGitInfoBuilder builder = new CILocalGitInfoBuilder(gitClientFactory, ".git");
-
     // when
     GitInfo gitInfo = builder.build(null);
-
     // then
     assertNotNull(gitInfo);
     assertTrue(gitInfo.isEmpty());
@@ -40,10 +36,8 @@ class CILocalGitInfoBuilderTest {
     CILocalGitInfoBuilder builder =
         new CILocalGitInfoBuilder(gitClientFactory, "git_folder_for_tests");
     String workspace = resourcePath("ci/ci_workspace_for_tests").toString();
-
     // when
     GitInfo gitInfo = builder.build(workspace);
-
     // then
     assertNotNull(gitInfo);
     assertFalse(gitInfo.isEmpty());

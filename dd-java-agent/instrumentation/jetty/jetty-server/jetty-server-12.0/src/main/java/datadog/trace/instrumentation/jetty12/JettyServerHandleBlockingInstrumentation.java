@@ -5,7 +5,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -17,8 +16,9 @@ import datadog.trace.agent.tooling.InstrumenterModule;
  */
 @AutoService(InstrumenterModule.class)
 public final class JettyServerHandleBlockingInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JettyServerHandleBlockingInstrumentation() {
     super("jetty");
   }
@@ -31,9 +31,9 @@ public final class JettyServerHandleBlockingInstrumentation extends Instrumenter
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      packageName + ".JettyBlockResponseFunction",
-      packageName + ".JettyBlockResponseHelper",
-      packageName + ".JettyDeferredCompletion"
+        packageName + ".JettyBlockResponseFunction",
+        packageName + ".JettyBlockResponseHelper",
+        packageName + ".JettyDeferredCompletion"
     };
   }
 
@@ -41,12 +41,13 @@ public final class JettyServerHandleBlockingInstrumentation extends Instrumenter
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("handle")
-            .and(isPublic())
-            .and(takesArguments(3))
-            .and(takesArgument(0, named("org.eclipse.jetty.server.Request")))
-            .and(takesArgument(1, named("org.eclipse.jetty.server.Response")))
-            .and(takesArgument(2, named("org.eclipse.jetty.util.Callback")))
-            .and(returns(boolean.class)),
-        packageName + ".JettyServerHandleBlockingAdvice");
+          .and(isPublic())
+          .and(takesArguments(3))
+          .and(takesArgument(0, named("org.eclipse.jetty.server.Request")))
+          .and(takesArgument(1, named("org.eclipse.jetty.server.Response")))
+          .and(takesArgument(2, named("org.eclipse.jetty.util.Callback")))
+          .and(returns(boolean.class)),
+        packageName + ".JettyServerHandleBlockingAdvice"
+    );
   }
 }

@@ -2,7 +2,6 @@ package com.datadog.openfeature;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import dev.openfeature.sdk.ImmutableContext;
 import dev.openfeature.sdk.LayeredEvaluationContext;
@@ -64,41 +63,42 @@ import org.openjdk.jmh.annotations.Warmup;
 @OutputTimeUnit(NANOSECONDS)
 @Fork(value = 1)
 public class ScaleSuiteBenchmark {
-
   /**
    * A case file, as {@code <suite>/<file>} without the {@code .json} extension. {@code
    * ScaleSuiteTest} reads this list and fails unless it names every case file of the fixtures, in
    * sorted order.
    */
   @Param({
-    "scale/flags",
-    "scale/numeric",
-    "scale/one-of",
-    "scale/one-of-many",
-    "scale/one-of-small-numbers",
-    "scale/regex",
-    "scale/regex-many",
-    "scale/rules",
-    "scale/rules-sweep",
-    "scale/semver",
-    "scale/splits",
-    "scale/time-windows",
-    "scale/variations",
-    "scale/wide-context",
-    "scale-json/json-shapes",
-    "scale-json/json-sizes",
-    "scale-json/json-values"
+      "scale/flags",
+      "scale/numeric",
+      "scale/one-of",
+      "scale/one-of-many",
+      "scale/one-of-small-numbers",
+      "scale/regex",
+      "scale/regex-many",
+      "scale/rules",
+      "scale/rules-sweep",
+      "scale/semver",
+      "scale/splits",
+      "scale/time-windows",
+      "scale/variations",
+      "scale/wide-context",
+      "scale-json/json-shapes",
+      "scale-json/json-sizes",
+      "scale-json/json-values"
   })
   public String cases;
-
-  /** The index of one case in the file, or {@code all} to go through every case in turn. */
+  /**
+   * The index of one case in the file, or {@code all} to go through every case in turn.
+   */
   @Param({"all"})
   public String index;
-
   private Provider provider;
   private ScaleCase[] scaleCases;
 
-  /** The position of one benchmark thread in the cases, so threads share no mutable state. */
+  /**
+   * The position of one benchmark thread in the cases, so threads share no mutable state.
+   */
   @State(Scope.Thread)
   public static class Cursor {
     private int next;
@@ -122,10 +122,9 @@ public class ScaleSuiteBenchmark {
       scaleCase.check(scaleCase.evaluate(provider));
       System.out.println("[" + cases + "] case " + i + ": " + scaleCase.describe());
     }
-    scaleCases =
-        "all".equals(index)
-            ? loaded.toArray(new ScaleCase[0])
-            : new ScaleCase[] {loaded.get(Integer.parseInt(index))};
+    scaleCases = "all".equals(index)
+        ? loaded.toArray(new ScaleCase[0])
+        : new ScaleCase[] {loaded.get(Integer.parseInt(index))};
   }
 
   @TearDown(Level.Trial)
@@ -141,13 +140,20 @@ public class ScaleSuiteBenchmark {
     return cursor.next(scaleCases).evaluate(provider);
   }
 
-  /** As {@link #evaluate}, with the fresh layered context that the OpenFeature client builds. */
+  /**
+   * As {@link #evaluate}, with the fresh layered context that the OpenFeature client builds.
+   */
   @Benchmark
   public ProviderEvaluation<?> evaluateLayered(final Cursor cursor) {
     final ScaleCase scaleCase = cursor.next(scaleCases);
     return scaleCase.evaluate(
         provider,
         new LayeredEvaluationContext(
-            ImmutableContext.EMPTY, ImmutableContext.EMPTY, null, scaleCase.context()));
+            ImmutableContext.EMPTY,
+            ImmutableContext.EMPTY,
+            null,
+            scaleCase.context()
+        )
+    );
   }
 }

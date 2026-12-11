@@ -2,7 +2,6 @@ package com.datadog.iast.sink;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import com.datadog.iast.Dependencies;
 import com.datadog.iast.IastRequestContext;
 import com.datadog.iast.Reporter;
@@ -57,14 +56,17 @@ import org.openjdk.jmh.annotations.Warmup;
 @OutputTimeUnit(NANOSECONDS)
 @BenchmarkMode(Mode.AverageTime)
 public class WeakRandomnessModuleBenchmark {
-
-  /** The call site passes the receiver's class; for ThreadLocalRandom it is always the same. */
+  /**
+   * The call site passes the receiver's class; for ThreadLocalRandom it is always the same.
+   */
   @Benchmark
   public void stubbedWeakRandom(final Stubbed state) {
     state.module.onWeakRandom(ThreadLocalRandom.class);
   }
 
-  /** A secure implementation is skipped before any reporting. */
+  /**
+   * A secure implementation is skipped before any reporting.
+   */
   @Benchmark
   public void stubbedSecureRandom(final Stubbed state) {
     state.module.onWeakRandom(SecureRandom.class);
@@ -86,14 +88,15 @@ public class WeakRandomnessModuleBenchmark {
 
     @Setup(Level.Trial)
     public void setup() {
-      module =
-          new WeakRandomnessModuleImpl(
-              new Dependencies(
-                  Config.get(),
-                  new Reporter(Config.get(), null),
-                  new QuotaExhausted(),
-                  StackWalkerFactory.INSTANCE,
-                  new NoContext()));
+      module = new WeakRandomnessModuleImpl(
+          new Dependencies(
+              Config.get(),
+              new Reporter(Config.get(), null),
+              new QuotaExhausted(),
+              StackWalkerFactory.INSTANCE,
+              new NoContext()
+          )
+      );
     }
   }
 
@@ -104,18 +107,21 @@ public class WeakRandomnessModuleBenchmark {
     @Setup(Level.Trial)
     public void setup() {
       AgentTracer.forceRegister(CoreTracer.builder().writer(new NoOpWriter()).build());
-      module =
-          new WeakRandomnessModuleImpl(
-              new Dependencies(
-                  Config.get(),
-                  new Reporter(Config.get(), null),
-                  OverheadController.build(Config.get(), null),
-                  StackWalkerFactory.INSTANCE,
-                  new NoContext()));
+      module = new WeakRandomnessModuleImpl(
+          new Dependencies(
+              Config.get(),
+              new Reporter(Config.get(), null),
+              OverheadController.build(Config.get(), null),
+              StackWalkerFactory.INSTANCE,
+              new NoContext()
+          )
+      );
     }
   }
 
-  /** The active span of a request; each benchmark thread serves its own request. */
+  /**
+   * The active span of a request; each benchmark thread serves its own request.
+   */
   @State(Scope.Thread)
   public static class SampledRequest {
     Request request;
@@ -195,7 +201,10 @@ public class WeakRandomnessModuleBenchmark {
 
     @Override
     public boolean consumeQuota(
-        Operation operation, @Nullable AgentSpan span, @Nullable VulnerabilityType type) {
+        Operation operation,
+        @Nullable AgentSpan span,
+        @Nullable VulnerabilityType type
+    ) {
       return false;
     }
   }

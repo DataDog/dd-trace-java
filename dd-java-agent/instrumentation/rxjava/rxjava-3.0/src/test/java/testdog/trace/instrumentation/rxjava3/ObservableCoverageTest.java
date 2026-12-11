@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -38,7 +37,10 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
       Observable<String> lastSource;
       try (ContextScope ignored = h.activate()) {
         source = Observable.fromArray(items);
-        counted = source.doOnNext(v -> h.record("count source")).count().toObservable();
+        counted = source
+          .doOnNext(v -> h.record("count source"))
+          .count()
+          .toObservable();
         middleSource = source.skip(1).take(1);
         lastSource = source.takeLast(1);
       }
@@ -65,15 +67,11 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
       Probe<Long> result = new Probe<>(h);
       Observable<Long> counted;
       try (ContextScope ignored = h.activate()) {
-        counted =
-            Observable.<String>error(
-                    () -> {
-                      h.record("error supplier");
-                      calls.incrementAndGet();
-                      return failure;
-                    })
-                .count()
-                .toObservable();
+        counted = Observable.<String>error(() -> {
+          h.record("error supplier");
+          calls.incrementAndGet();
+          return failure;
+        }).count().toObservable();
       }
       counted.subscribe(result);
       assertEquals(1, calls.get());
@@ -92,17 +90,17 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
       Probe<Integer> result = new Probe<>(h);
       Observable<Integer> taken;
       try (ContextScope ignored = h.activate()) {
-        taken =
-            Observable.just(1, 2, 3)
-                .doOnNext(v -> {
-                  h.record("source next");
-                  upstream.add(v);
-                })
-                .doOnDispose(() -> {
-                  h.record("dispose");
-                  disposals.incrementAndGet();
-                })
-                .take(1);
+        taken = Observable
+          .just(1, 2, 3)
+          .doOnNext(v -> {
+            h.record("source next");
+            upstream.add(v);
+          })
+          .doOnDispose(() -> {
+            h.record("dispose");
+            disposals.incrementAndGet();
+          })
+          .take(1);
       }
       taken.subscribe(result);
       result.success(asList(1));
@@ -118,21 +116,16 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
       Probe<Integer> result = new Probe<>(h);
       Maybe<Integer> reduced;
       try (ContextScope ignored = h.activate()) {
-        reduced =
-            Observable.just(1, 2, 3, 4)
-                .reduce((a, b) -> {
-                  h.record("reducer");
-                  reductions.add(a + "+" + b);
-                  return a + b;
-                });
+        reduced = Observable.just(1, 2, 3, 4).reduce((a, b) -> {
+          h.record("reducer");
+          reductions.add(a + "+" + b);
+          return a + b;
+        });
       }
-      reduced.subscribe(
-          v -> {
-            h.record("success");
-            result.values.add(v);
-          },
-          result::onError,
-          result::onComplete);
+      reduced.subscribe(v -> {
+        h.record("success");
+        result.values.add(v);
+      }, result::onError, result::onComplete);
       assertEquals(asList("1+2", "3+3", "6+4"), reductions);
       assertEquals(asList(10), result.values);
       assertEquals(0, result.completions);
@@ -147,10 +140,11 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
       Probe<Integer> result = new Probe<>(h);
       try {
         try (ContextScope ignored = h.activate()) {
-          Observable.fromArray(1, 2)
-              .doOnNext(v -> h.record("scheduled source"))
-              .subscribeOn(scheduler)
-              .subscribe(result);
+          Observable
+            .fromArray(1, 2)
+            .doOnNext(v -> h.record("scheduled source"))
+            .subscribeOn(scheduler)
+            .subscribe(result);
         }
         assertTrue(result.values.isEmpty());
         assertEquals(0, result.completions);
@@ -162,7 +156,9 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
         assertSame(h.original, Context.current());
         assertSame(h.originalSpan, activeSpan());
       } finally {
-        if (result.subscription != null) result.subscription.dispose();
+        if (result.subscription != null) {
+          result.subscription.dispose();
+        }
       }
     }
   }
@@ -205,7 +201,9 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
           trace(
               SORT_BY_START_TIME,
               span().root().operationName("observable-parent"),
-              span().childOfIndex(0).operationName("observable-callback")));
+              span().childOfIndex(0).operationName("observable-callback")
+          )
+      );
     }
   }
 

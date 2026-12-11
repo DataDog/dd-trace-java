@@ -2,7 +2,6 @@ package com.datadog.openfeature.internal;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 

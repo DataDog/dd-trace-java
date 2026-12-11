@@ -24,27 +24,26 @@ import java.util.concurrent.ConcurrentMap;
 public final class StatsMetrics {
   static final String COLLAPSED_SPANS = "stats.collapsed_spans";
   static final String COLLAPSED_WHOLE_KEY = "collapsed:whole_key";
-
   private static final StatsMetrics INSTANCE = new StatsMetrics();
-
   // reason tag (e.g. "collapsed:additional_metric_tags") -> counter. Created on first collapse for
   // that reason; the reason set is bounded, so this never grows unboundedly.
   private final ConcurrentMap<String, TaggedCounter> collapsedByReason = new ConcurrentHashMap<>();
-
   // The one reason counted per dropped span on the hot aggregator path (aggregate table at cap);
   // every other reason is batched once per reporting cycle. Pre-created and cached so the per-span
   // increment is a direct counter hit rather than a map lookup -- this matters precisely when a
   // cardinality explosion pins the table at cap and every arriving span is dropped, turning a cold
   // path hot. Still registered in the map above, so the telemetry drain sees it with the rest.
-  private final TaggedCounter wholeKeyCollapses =
-      this.collapsedByReason.computeIfAbsent(
-          COLLAPSED_WHOLE_KEY, tag -> new TaggedCounter(COLLAPSED_SPANS, tag));
+  private final TaggedCounter wholeKeyCollapses = this.collapsedByReason.computeIfAbsent(COLLAPSED_WHOLE_KEY, tag -> new TaggedCounter(
+      COLLAPSED_SPANS,
+      tag
+  ));
 
   public static StatsMetrics getInstance() {
     return INSTANCE;
   }
 
-  private StatsMetrics() {}
+  private StatsMetrics() {
+  }
 
   /**
    * Records {@code count} spans collapsed under the given {@code reason} tag (e.g. {@code
@@ -55,8 +54,8 @@ public final class StatsMetrics {
       return;
     }
     collapsedByReason
-        .computeIfAbsent(reason, tag -> new TaggedCounter(COLLAPSED_SPANS, tag))
-        .add(count);
+      .computeIfAbsent(reason, tag -> new TaggedCounter(COLLAPSED_SPANS, tag))
+      .add(count);
   }
 
   /**

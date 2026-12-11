@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import com.datadog.openfeature.internal.JsonReading;
 import java.io.IOException;
 import java.net.URI;
@@ -31,9 +30,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 class FlagSelectionVectorsTest {
   private static final String VECTORS_PATH =
       "dd-openfeature/src/test/fixtures/ffe-system-test-data/flag-selection/selection-vectors.json";
-  private static final URI ENDPOINT =
-      URI.create(
-          "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-based/server?dd_env=prod");
+  private static final URI ENDPOINT = URI.create(
+      "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-"
+      + "based/server?dd_env=prod"
+  );
 
   // No exact counts: the submodule can add vector cases at any time.
   @Test
@@ -44,12 +44,15 @@ class FlagSelectionVectorsTest {
     for (final Map<String, Object> testCase : cases) {
       assertTrue(
           testCase.containsKey("sdk") != testCase.containsKey("rawQuery"),
-          "exactly one of sdk or rawQuery: " + testCase.get("name"));
+          "exactly one of sdk or rawQuery: " + testCase.get("name")
+      );
     }
   }
 
   static Stream<Arguments> cases() throws IOException {
-    return vectorCases().stream().map(c -> Arguments.of(c.get("name"), c));
+    return vectorCases()
+      .stream()
+      .map(c -> Arguments.of(c.get("name"), c));
   }
 
   @ParameterizedTest(name = "{0}")
@@ -60,10 +63,10 @@ class FlagSelectionVectorsTest {
     final Map<String, Object> query = (Map<String, Object>) testCase.get("query");
     final Map<String, Object> sdk = (Map<String, Object>) testCase.get("sdk");
 
-    final FlagSelectionRequest selection =
-        FlagSelectionRequest.of(
-            (List<?>) query.get("selected_flag_tags"),
-            (List<?>) query.get("selected_flag_key_patterns"));
+    final FlagSelectionRequest selection = FlagSelectionRequest.of(
+        (List<?>) query.get("selected_flag_tags"),
+        (List<?>) query.get("selected_flag_key_patterns")
+    );
 
     if (sdk.containsKey("dropped")) {
       assertEquals(sdk.get("dropped"), selection.dropReason());
@@ -93,9 +96,10 @@ class FlagSelectionVectorsTest {
     for (final String parameter : uri.getRawQuery().split("&")) {
       final int separator = parameter.indexOf('=');
       parameters.add(
-          parameter.substring(0, separator)
-              + "="
-              + URLDecoder.decode(parameter.substring(separator + 1), UTF_8));
+              parameter.substring(0, separator)
+          + "="
+          + URLDecoder.decode(parameter.substring(separator + 1), UTF_8)
+      );
     }
     return parameters;
   }

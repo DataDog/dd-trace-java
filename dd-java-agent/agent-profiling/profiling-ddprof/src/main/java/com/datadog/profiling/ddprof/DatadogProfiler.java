@@ -42,7 +42,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_T
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableMap;
-
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
 import com.datadoghq.profiler.ContextSetter;
@@ -82,19 +81,14 @@ import org.slf4j.LoggerFactory;
  */
 public final class DatadogProfiler {
   private static final Logger log = LoggerFactory.getLogger(DatadogProfiler.class);
-
   private static final int[] EMPTY = new int[0];
-
   private static final String OPERATION = "_dd.trace.operation";
   private static final String RESOURCE = "_dd.trace.resource";
-
   static final String PROFILER_OPTIONS_WARNING =
       "The profiling.experimental.ddprof.options configuration directly modifies Datadog "
-          + "profiler options, overrides conflicting derived options, and may cause unexpected "
-          + "behavior.";
-
+      + "profiler options, overrides conflicting derived options, and may cause unexpected "
+      + "behavior.";
   private static final int MAX_NUM_ENDPOINTS = 8192;
-
   private final boolean detailedDebugLogging;
 
   /**
@@ -128,14 +122,15 @@ public final class DatadogProfiler {
    * timing, whose events would have no recording to go to.
    */
   private static volatile boolean recordingActive;
-
   private final AtomicBoolean recordingFlag = new AtomicBoolean(false);
   private final JavaProfiler profiler;
-
-  /** Replaced by {@link #reconfigure}, read once per recording start. */
+  /**
+   * Replaced by {@link #reconfigure}, read once per recording start.
+   */
   private volatile RecordingSettings settings;
-
-  /** Keeps the settings from changing while a recording is starting. */
+  /**
+   * Keeps the settings from changing while a recording is starting.
+   */
   private final Object settingsLock = new Object();
 
   /**
@@ -148,22 +143,23 @@ public final class DatadogProfiler {
      * then applies it, which would otherwise compute them, and log their warnings, twice.
      */
     private static volatile RecordingSettings last;
-
     final ConfigProvider configProvider;
-
     /**
      * The modes switched on ({@code true}) or off ({@code false}) over what {@link #configProvider}
      * enables, e.g. by remote config.
      */
     final Map<ProfilingMode, Boolean> modeOverrides;
-
-    /** The experimental raw profiler options, which override the derived ones. */
+    /**
+     * The experimental raw profiler options, which override the derived ones.
+     */
     final String profilerOptions;
-
-    /** The modes enabled by the config flags, which decide the derived command options. */
+    /**
+     * The modes enabled by the config flags, which decide the derived command options.
+     */
     final EnumSet<ProfilingMode> configuredProfilingModes;
-
-    /** The configured modes adjusted by the profiler options, i.e. the modes actually in effect. */
+    /**
+     * The configured modes adjusted by the profiler options, i.e. the modes actually in effect.
+     */
     final EnumSet<ProfilingMode> profilingModes;
 
     private RecordingSettings(
@@ -171,7 +167,8 @@ public final class DatadogProfiler {
         Map<ProfilingMode, Boolean> modeOverrides,
         String profilerOptions,
         EnumSet<ProfilingMode> configuredProfilingModes,
-        EnumSet<ProfilingMode> profilingModes) {
+        EnumSet<ProfilingMode> profilingModes
+    ) {
       this.configProvider = configProvider;
       this.modeOverrides = modeOverrides;
       this.profilerOptions = profilerOptions;
@@ -179,9 +176,13 @@ public final class DatadogProfiler {
       this.profilingModes = profilingModes;
     }
 
-    /** The settings of the given configuration, computed again unless they are the last ones. */
+    /**
+     * The settings of the given configuration, computed again unless they are the last ones.
+     */
     static RecordingSettings of(
-        ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+        ConfigProvider configProvider,
+        Map<ProfilingMode, Boolean> modeOverrides
+    ) {
       RecordingSettings settings = last;
       if (settings == null
           || settings.configProvider != configProvider
@@ -204,7 +205,9 @@ public final class DatadogProfiler {
      *     MEMLEAK} is switched off, since the profiler has no size-only mode.
      */
     static RecordingSettings from(
-        ConfigProvider configProvider, Map<ProfilingMode, Boolean> callerModeOverrides) {
+        ConfigProvider configProvider,
+        Map<ProfilingMode, Boolean> callerModeOverrides
+    ) {
       // a copy, so that a caller changing its map afterwards can't change the settings, nor make a
       // reused map look like the one of the last settings, see of()
       final Map<ProfilingMode, Boolean> modeOverrides = copyOf(callerModeOverrides);
@@ -244,10 +247,17 @@ public final class DatadogProfiler {
       final EnumSet<ProfilingMode> effective = EnumSet.copyOf(configured);
       applyProfilerOptionModes(effective, profilerOptions);
       return new RecordingSettings(
-          configProvider, modeOverrides, profilerOptions, configured, effective);
+          configProvider,
+          modeOverrides,
+          profilerOptions,
+          configured,
+          effective
+      );
     }
 
-    /** An unmodifiable copy of the mode overrides. */
+    /**
+     * An unmodifiable copy of the mode overrides.
+     */
     private static Map<ProfilingMode, Boolean> copyOf(Map<ProfilingMode, Boolean> modeOverrides) {
       // an EnumMap can't be copied from another, empty, kind of map
       return modeOverrides.isEmpty() ? emptyMap() : unmodifiableMap(new EnumMap<>(modeOverrides));
@@ -255,26 +265,23 @@ public final class DatadogProfiler {
   }
 
   private final ContextSetter contextSetter;
-
   private final List<String> orderedContextAttributes;
-
   // True for each attribute slot that was configured by the application (e.g. foo, bar).
   // setTraceContext/clearTraceContext reset all custom slots; these app-owned slots are
   // re-applied afterwards via reapplyAppContext().
   private final boolean[] isAppOffset;
-
   private final boolean hasAppContext;
-
   /**
    * Per-thread snapshot of application attribute values. Lazily allocated; only threads that call
    * setContextValue for an app attribute ever allocate. Holds the String value for each slot;
    * reapply resolves each value's encoding through the process-wide value cache.
    */
   private final ThreadLocal<AppContextSnapshot> appContextValues = new ThreadLocal<>();
-
   private final ThreadLocal<ScopeStack> scopeStack = new ThreadLocal<>();
 
-  /** Per-thread stack of pre-allocated save slots for {@link DatadogProfilingScope}. */
+  /**
+   * Per-thread stack of pre-allocated save slots for {@link DatadogProfilingScope}.
+   */
   static final class ScopeStack {
     private final int attrCount;
     AppContextSnapshot[] slots;
@@ -302,7 +309,9 @@ public final class DatadogProfiler {
     }
 
     void release() {
-      if (depth > 0) slots[--depth].reset();
+      if (depth > 0) {
+        slots[--depth].reset();
+      }
     }
   }
 
@@ -329,7 +338,9 @@ public final class DatadogProfiler {
     }
 
     void clear(int offset) {
-      if (strings[offset] != null) nonZeroCount--;
+      if (strings[offset] != null) {
+        nonZeroCount--;
+      }
       strings[offset] = null;
     }
 
@@ -357,20 +368,22 @@ public final class DatadogProfiler {
   }
 
   private final long queueTimeThresholdMillis;
-
   private final Path recordingsPath;
 
   private DatadogProfiler(ConfigProvider configProvider) {
     this.settings = RecordingSettings.from(configProvider);
     warnIfProfilerOptionsConfigured(log, settings.profilerOptions);
     this.profiler = DdprofLibraryLoader.javaProfiler().getComponent();
-    this.detailedDebugLogging =
-        configProvider.getBoolean(
-            PROFILING_DETAILED_DEBUG_LOGGING, PROFILING_DETAILED_DEBUG_LOGGING_DEFAULT);
+    this.detailedDebugLogging = configProvider.getBoolean(
+        PROFILING_DETAILED_DEBUG_LOGGING,
+        PROFILING_DETAILED_DEBUG_LOGGING_DEFAULT
+    );
     Throwable reasonNotLoaded = DdprofLibraryLoader.javaProfiler().getReasonNotLoaded();
     if (reasonNotLoaded != null) {
       throw new UnsupportedOperationException(
-          "Unable to instantiate datadog profiler", reasonNotLoaded);
+          "Unable to instantiate datadog profiler",
+          reasonNotLoaded
+      );
     }
 
     Set<String> contextAttributes = getContextAttributes(configProvider);
@@ -390,21 +403,24 @@ public final class DatadogProfiler {
     }
     this.isAppOffset = appOffsets;
     this.hasAppContext = anyApp;
-    this.queueTimeThresholdMillis =
-        configProvider.getLong(
-            PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS,
-            PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT);
+    this.queueTimeThresholdMillis = configProvider.getLong(
+        PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS,
+        PROFILING_QUEUEING_TIME_THRESHOLD_MILLIS_DEFAULT
+    );
 
     this.recordingsPath = TempLocationManager.getInstance().getTempDir().resolve("recordings");
     if (!Files.exists(recordingsPath)) {
       try {
         Files.createDirectories(
             recordingsPath,
-            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+        );
       } catch (IOException e) {
         log.warn("Failed to create recordings directory: {}", recordingsPath, e);
         throw new IllegalStateException(
-            "Failed to create recordings directory: " + recordingsPath, e);
+            "Failed to create recordings directory: " + recordingsPath,
+            e
+        );
       }
     }
   }
@@ -420,7 +436,9 @@ public final class DatadogProfiler {
   }
 
   private static List<String> getOrderedContextAttributes(
-      Set<String> contextAttributes, ConfigProvider configProvider) {
+      Set<String> contextAttributes,
+      ConfigProvider configProvider
+  ) {
     List<String> ordered = new ArrayList<>(contextAttributes);
     if (isSpanNameContextAttributeEnabled(configProvider)) {
       ordered.add(OPERATION);
@@ -460,7 +478,9 @@ public final class DatadogProfiler {
     return recording.stop();
   }
 
-  /** A call-back from {@linkplain DatadogProfilerRecording#stop()} */
+  /**
+   * A call-back from {@linkplain DatadogProfilerRecording#stop()}
+   */
   void stopProfiler() {
     if (recordingFlag.compareAndSet(true, false)) {
       recordingActive = false;
@@ -482,11 +502,15 @@ public final class DatadogProfiler {
    *     options
    */
   public static boolean isAnyProfilingModeEnabled(
-      ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+      ConfigProvider configProvider,
+      Map<ProfilingMode, Boolean> modeOverrides
+  ) {
     return !RecordingSettings.of(configProvider, modeOverrides).profilingModes.isEmpty();
   }
 
-  /** The profiling modes of the current settings, as an {@code EnumSet} copy. */
+  /**
+   * The profiling modes of the current settings, as an {@code EnumSet} copy.
+   */
   public Set<ProfilingMode> enabledModes() {
     return EnumSet.copyOf(settings.profilingModes);
   }
@@ -504,27 +528,27 @@ public final class DatadogProfiler {
    *     apply the configuration as it is
    * @throws IllegalStateException if a recording is running
    */
-  public void reconfigure(
-      ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
+  public void reconfigure(ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
     List<String> requestedAttributes = getOrderedContextAttributes(configProvider);
     if (!requestedAttributes.equals(orderedContextAttributes)) {
       log.warn(
           "Datadog profiler context attributes can't be changed at runtime, keeping {} instead of {}",
           orderedContextAttributes,
-          requestedAttributes);
+          requestedAttributes
+      );
     }
     RecordingSettings newSettings = RecordingSettings.of(configProvider, modeOverrides);
     final RecordingSettings previousSettings;
     synchronized (settingsLock) {
       if (recordingFlag.get()) {
         throw new IllegalStateException(
-            "Datadog profiler can't be reconfigured while a recording is running");
+            "Datadog profiler can't be reconfigured while a recording is running"
+        );
       }
       previousSettings = settings;
       settings = newSettings;
     }
-    warnIfProfilerOptionsChanged(
-        log, previousSettings.profilerOptions, newSettings.profilerOptions);
+    warnIfProfilerOptionsChanged(log, previousSettings.profilerOptions, newSettings.profilerOptions);
     log.debug("Datadog profiler reconfigured, modes: {}", newSettings.profilingModes);
   }
 
@@ -597,8 +621,10 @@ public final class DatadogProfiler {
   }
 
   static String cmdStartProfiling(
-      RecordingSettings settings, List<String> orderedContextAttributes, Path file)
-      throws IllegalStateException {
+      RecordingSettings settings,
+      List<String> orderedContextAttributes,
+      Path file
+  ) throws IllegalStateException {
     final ConfigProvider configProvider = settings.configProvider;
     // the derived options follow the config flags; the profiler options are merged over them
     final Set<ProfilingMode> configuredProfilingModes = settings.configuredProfilingModes;
@@ -612,8 +638,9 @@ public final class DatadogProfiler {
       // be very vocal about messing around with the profiler safemode as it may induce crashes
       log.warn(
           "Datadog profiler safemode is enabled with overridden value {}. "
-              + "This is not recommended and may cause instability and crashes.",
-          safemode);
+          + "This is not recommended and may cause instability and crashes.",
+          safemode
+      );
     }
     cmd.append(",loglevel=").append(getLogLevel(configProvider));
     cmd.append(",jstackdepth=").append(getStackDepth(configProvider));
@@ -624,7 +651,6 @@ public final class DatadogProfiler {
     if (omitLineNumbers(configProvider)) {
       cmd.append(",linenumbers=f");
     }
-
     // Default is true
     if (enableJMethodIDOptim(configProvider)) {
       cmd.append(",fjmethodid=false");
@@ -643,11 +669,11 @@ public final class DatadogProfiler {
       } else {
         // using cpu time schedule
         int interval = getCpuInterval(configProvider);
-        if (JavaVirtualMachine.isJ9())
-          interval =
-              interval == ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL_DEFAULT
-                  ? ProfilingConfig.PROFILING_DATADOG_PROFILER_J9_CPU_INTERVAL_DEFAULT
-                  : interval;
+        if (JavaVirtualMachine.isJ9()) {
+          interval = interval == ProfilingConfig.PROFILING_DATADOG_PROFILER_CPU_INTERVAL_DEFAULT
+              ? ProfilingConfig.PROFILING_DATADOG_PROFILER_J9_CPU_INTERVAL_DEFAULT
+              : interval;
+        }
         cmd.append(",cpu=").append(interval).append('m');
       }
     }
@@ -672,7 +698,7 @@ public final class DatadogProfiler {
     // live heap size tracking is part of live heap profiling, which it enables
     final boolean liveHeap =
         configuredProfilingModes.contains(MEMLEAK)
-            || configuredProfilingModes.contains(LIVEHEAP_SIZE);
+        || configuredProfilingModes.contains(LIVEHEAP_SIZE);
     if (configuredProfilingModes.contains(ALLOCATION) || liveHeap) {
       // allocation profiling or live heap profiling is enabled
       cmd.append(",memory=").append(getAllocationInterval(configProvider)).append('b');
@@ -682,8 +708,10 @@ public final class DatadogProfiler {
       }
       if (liveHeap) {
         cmd.append(configuredProfilingModes.contains(LIVEHEAP_SIZE) ? 'L' : 'l');
-        cmd.append(':')
-            .append(Strings.format("%.2f", getLiveHeapSamplePercent(configProvider) / 100.0d));
+        cmd.append(':').append(Strings.format(
+            "%.2f",
+            getLiveHeapSamplePercent(configProvider) / 100.0d
+        ));
       }
     }
     if (configuredProfilingModes.contains(NATIVEMEM)) {
@@ -763,7 +791,9 @@ public final class DatadogProfiler {
   }
 
   private static boolean overridesDerivedProfilerOption(
-      Map<String, String> configuredByName, String derivedName) {
+      Map<String, String> configuredByName,
+      String derivedName
+  ) {
     if (configuredByName.containsKey(derivedName)) {
       return true;
     }
@@ -787,7 +817,10 @@ public final class DatadogProfiler {
    * about, e.g. the local ones that each remote config change applies again.
    */
   static void warnIfProfilerOptionsChanged(
-      Logger logger, String previousOptions, String configuredOptions) {
+      Logger logger,
+      String previousOptions,
+      String configuredOptions
+  ) {
     if (!Objects.equals(previousOptions, configuredOptions)) {
       warnIfProfilerOptionsConfigured(logger, configuredOptions);
     }
@@ -910,8 +943,9 @@ public final class DatadogProfiler {
     if (!profiler.recordTraceRoot(rootSpanId, endpoint, operation, MAX_NUM_ENDPOINTS)) {
       log.debug(
           "Endpoint event not written because more than {} distinct endpoints have been encountered."
-              + " This avoids excessive memory overhead.",
-          MAX_NUM_ENDPOINTS);
+          + " This avoids excessive memory overhead.",
+          MAX_NUM_ENDPOINTS
+      );
     }
   }
 
@@ -941,7 +975,8 @@ public final class DatadogProfiler {
       int operationOffset,
       CharSequence operationName,
       int resourceOffset,
-      CharSequence resourceName) {
+      CharSequence resourceName
+  ) {
     if (spanId == 0) {
       // The native setTraceContext is the activation path and rejects a zero span with
       // IllegalArgumentException — which the catch below would swallow, leaving the previous
@@ -962,7 +997,8 @@ public final class DatadogProfiler {
           operationOffset,
           operationName,
           resourceOffset,
-          resourceName);
+          resourceName
+      );
     } catch (Throwable e) {
       log.debug("Failed to set trace context", e);
     }
@@ -973,7 +1009,9 @@ public final class DatadogProfiler {
     reapplyAppContext(operationOffset, resourceOffset);
   }
 
-  /** Per-deactivation clear; reapplies app-managed attributes afterwards (see setTraceContext). */
+  /**
+   * Per-deactivation clear; reapplies app-managed attributes afterwards (see setTraceContext).
+   */
   public void clearTraceContext() {
     debugLogging(0L);
     try {
@@ -1099,7 +1137,9 @@ public final class DatadogProfiler {
     }
   }
 
-  /** Clears the per-thread app-context snapshot. Used in tests and internally. */
+  /**
+   * Clears the per-thread app-context snapshot. Used in tests and internally.
+   */
   void clearAppContextSnapshot() {
     appContextValues.remove();
     scopeStack.remove();
@@ -1232,7 +1272,9 @@ public final class DatadogProfiler {
     return new QueueTimeTracker(this, profiler.getCurrentTicks());
   }
 
-  /** Whether a recording is running in the native profiler, by any instance. */
+  /**
+   * Whether a recording is running in the native profiler, by any instance.
+   */
   static boolean isRecordingActive() {
     return recordingActive;
   }
@@ -1252,7 +1294,8 @@ public final class DatadogProfiler {
       Class<?> scheduler,
       Class<?> queueType,
       int queueLength,
-      Thread origin) {
+      Thread origin
+  ) {
     if (profiler != null) {
       // note: because this type traversal can update secondary_super_cache (see JDK-8180450)
       // we avoid doing this unless we are absolutely certain we will record the event
@@ -1260,7 +1303,14 @@ public final class DatadogProfiler {
       if (taskType != null) {
         long endTicks = profiler.getCurrentTicks();
         profiler.recordQueueTime(
-            startTicks, endTicks, taskType, scheduler, queueType, queueLength, origin);
+            startTicks,
+            endTicks,
+            taskType,
+            scheduler,
+            queueType,
+            queueLength,
+            origin
+        );
       }
     }
   }

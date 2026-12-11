@@ -1,7 +1,6 @@
 package datadog.trace.util;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
-
 import java.nio.ByteBuffer;
 import java.util.Base64;
 import javax.annotation.Nullable;
@@ -16,9 +15,12 @@ import javax.annotation.Nullable;
 public final class Base64Decoding {
   private static final Base64.Decoder DECODER = Base64.getDecoder();
 
-  private Base64Decoding() {}
+  private Base64Decoding() {
+  }
 
-  /** Decodes {@code src}, or returns {@code null} if it isn't valid Base64. */
+  /**
+   * Decodes {@code src}, or returns {@code null} if it isn't valid Base64.
+   */
   @Nullable
   public static byte[] decode(byte[] src) {
     if (!hasValidShape(src)) {
@@ -31,7 +33,9 @@ public final class Base64Decoding {
     }
   }
 
-  /** Decodes {@code src}, or returns {@code null} if it isn't valid Base64. */
+  /**
+   * Decodes {@code src}, or returns {@code null} if it isn't valid Base64.
+   */
   @Nullable
   public static byte[] decode(String src) {
     return decode(src.getBytes(ISO_8859_1));
@@ -47,7 +51,11 @@ public final class Base64Decoding {
     int start = src.position();
     int end = src.limit();
     if (!hasValidShape(
-        end - start, at(src, start, end - 1), at(src, start, end - 2), at(src, start, end - 3))) {
+        end - start,
+        at(src, start, end - 1),
+        at(src, start, end - 2),
+        at(src, start, end - 3)
+    )) {
       return null;
     }
     try {
@@ -58,7 +66,9 @@ public final class Base64Decoding {
     }
   }
 
-  /** Whether the length and trailing padding of {@code src} can be valid Base64. */
+  /**
+   * Whether the length and trailing padding of {@code src} can be valid Base64.
+   */
   static boolean hasValidShape(byte[] src) {
     int length = src.length;
     return hasValidShape(length, at(src, length - 1), at(src, length - 2), at(src, length - 3));

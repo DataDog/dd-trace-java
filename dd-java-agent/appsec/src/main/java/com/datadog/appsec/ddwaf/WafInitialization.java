@@ -28,9 +28,10 @@ public class WafInitialization {
   }
 
   private static String getLibc() {
-    return getLibc(
-        () -> SystemProperties.get("os.name"),
-        () -> new Scanner(new File("/proc/self/maps"), "ISO-8859-1"));
+    return getLibc(() -> SystemProperties.get("os.name"), () -> new Scanner(
+        new File("/proc/self/maps"),
+        "ISO-8859-1"
+    ));
   }
 
   @VisibleForTesting

@@ -9,7 +9,10 @@ public class CoverageMethodVisitor extends MethodVisitor {
   private final Predicate<String> instrumentationFilter;
 
   protected CoverageMethodVisitor(
-      MethodVisitor mv, String className, Predicate<String> instrumentationFilter) {
+      MethodVisitor mv,
+      String className,
+      Predicate<String> instrumentationFilter
+  ) {
     super(Opcodes.ASM9, mv);
     this.className = className;
     this.instrumentationFilter = instrumentationFilter;

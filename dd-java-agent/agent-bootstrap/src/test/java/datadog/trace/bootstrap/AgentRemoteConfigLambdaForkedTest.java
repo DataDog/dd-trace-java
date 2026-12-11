@@ -3,7 +3,6 @@ package datadog.trace.bootstrap;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.io.IOException;
@@ -23,8 +22,8 @@ import org.tabletest.junit.TableTest;
 @ExtendWith(WithConfigExtension.class)
 @WithConfig(key = "AWS_LAMBDA_FUNCTION_NAME", value = "my-function", env = true, addPrefix = false)
 class AgentRemoteConfigLambdaForkedTest {
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @TableTest({
     "scenario                 | enabled | legacyEnabled | expected",
@@ -34,8 +33,7 @@ class AgentRemoteConfigLambdaForkedTest {
     "disabled with legacy key |         | 'false'       | false   ",
     "either key enables       | 'true'  | 'false'       | true    "
   })
-  void remoteConfigIsOffByDefaultInAwsLambda(
-      String enabled, String legacyEnabled, boolean expected) {
+  void remoteConfigIsOffByDefaultInAwsLambda(String enabled, String legacyEnabled, boolean expected) {
     if (enabled != null) {
       injectEnvConfig("DD_REMOTE_CONFIGURATION_ENABLED", enabled, false);
     }
@@ -55,7 +53,10 @@ class AgentRemoteConfigLambdaForkedTest {
     "'false'       | true               | false      "
   })
   void appSecStartupHonorsConfigurationFile(
-      String appSecSetting, boolean enableRemoteConfig, boolean shouldStart) throws IOException {
+      String appSecSetting,
+      boolean enableRemoteConfig,
+      boolean shouldStart
+  ) throws IOException {
     Path configFile = tempDir.resolve("agent.properties");
     Files.write(configFile, singletonList("dd.appsec.enabled=" + appSecSetting));
     injectEnvConfig("DD_TRACE_CONFIG", configFile.toString());

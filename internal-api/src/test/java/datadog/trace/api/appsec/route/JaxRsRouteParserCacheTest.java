@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,7 +11,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class JaxRsRouteParserCacheTest {
-
   @Test
   void sameRouteReturnsCachedInstance() {
     RouteTemplate first = JaxRsRouteParser.cached("/users/{id: \\d+}");
@@ -55,11 +53,10 @@ class JaxRsRouteParserCacheTest {
   void parserRuntimeExceptionIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> producer =
-        JaxRsRouteParser.safely(route -> {
-          calls.incrementAndGet();
-          throw new IllegalStateException("parser bug");
-        });
+    Function<String, RouteTemplate> producer = JaxRsRouteParser.safely(route -> {
+      calls.incrementAndGet();
+      throw new IllegalStateException("parser bug");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, JaxRsRouteParser.cached(cache, "/a", producer));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, JaxRsRouteParser.cached(cache, "/a", producer));
@@ -70,10 +67,9 @@ class JaxRsRouteParserCacheTest {
   @Test
   void parserErrorIsNotCached() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
-    Function<String, RouteTemplate> failing =
-        JaxRsRouteParser.safely(route -> {
-          throw new StackOverflowError("transient");
-        });
+    Function<String, RouteTemplate> failing = JaxRsRouteParser.safely(route -> {
+      throw new StackOverflowError("transient");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, JaxRsRouteParser.cached(cache, "/a/{id}", failing));
     assertEquals(0, size(cache));

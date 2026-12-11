@@ -19,43 +19,44 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDispatcher {
-
   private static final Logger log = LoggerFactory.getLogger(PayloadDispatcherImpl.class);
-
   private final RemoteApi api;
   private final RemoteMapperDiscovery mapperDiscovery;
   private final HealthMetrics healthMetrics;
   private final ExportRecorder exportRecorder;
   private final Monitoring monitoring;
-
   private Recording batchTimer;
   private RemoteMapper mapper;
   private WritableFormatter packer;
-
   /**
    * Whether the buffer holds traces not yet handed over. The mapper is only re-selected between
    * payloads; if discovery moves mid-payload, the API sends that payload by its own protocol.
    */
   @SuppressFBWarnings(
       value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
-      justification = "confined to the one thread that encodes traces, which also runs the flushes")
+      justification = "confined to the one thread that encodes traces, which also runs the flushes"
+  )
   private boolean payloadStarted;
-
-  /** The number of spans the buffer holds, which the next send exports. */
+  /**
+   * The number of spans the buffer holds, which the next send exports.
+   */
   @SuppressFBWarnings(
       value = "AT_NONATOMIC_64BIT_PRIMITIVE",
-      justification = "confined to the one thread that encodes traces, which also runs the flushes")
+      justification = "confined to the one thread that encodes traces, which also runs the flushes"
+  )
   private long pendingSpanCount;
-
   private final LongAdder droppedSpanCount = new LongAdder();
   private final LongAdder droppedTraceCount = new LongAdder();
 
-  /** A dispatcher that reports no span exporter metrics. */
+  /**
+   * A dispatcher that reports no span exporter metrics.
+   */
   public PayloadDispatcherImpl(
       RemoteMapperDiscovery mapperDiscovery,
       RemoteApi api,
       HealthMetrics healthMetrics,
-      Monitoring monitoring) {
+      Monitoring monitoring
+  ) {
     this(mapperDiscovery, api, healthMetrics, monitoring, ExportRecorder.NO_OP);
   }
 
@@ -68,7 +69,8 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       RemoteApi api,
       HealthMetrics healthMetrics,
       Monitoring monitoring,
-      ExportRecorder exportRecorder) {
+      ExportRecorder exportRecorder
+  ) {
     this.mapperDiscovery = mapperDiscovery;
     this.api = api;
     this.healthMetrics = healthMetrics;
@@ -121,7 +123,9 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
     }
     if (!written) {
       healthMetrics.onFailedPublish(
-          trace.isEmpty() ? 0 : trace.get(0).samplingPriority(), trace.size());
+          trace.isEmpty() ? 0 : trace.get(0).samplingPriority(),
+          trace.size()
+      );
     } else {
       payloadStarted = true;
       // counted only once written: a flush while it was being written sent only earlier traces
@@ -146,8 +150,10 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       mapper = mapperDiscovery.getMapper();
     }
     if (null == packer && null != mapper) {
-      batchTimer =
-          monitoring.newTimer("tracer.trace.buffer.fill.time", "endpoint:" + mapper.endpoint());
+      batchTimer = monitoring.newTimer(
+          "tracer.trace.buffer.fill.time",
+          "endpoint:" + mapper.endpoint()
+      );
       packer = new MsgPackWriter(new ChunkedStreamingBuffer(mapper.messageBufferSize(), this));
       batchTimer.start();
     }
@@ -155,10 +161,10 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
 
   Payload newPayload(int messageCount, List<ByteBuffer> chunks) {
     return mapper
-        .newPayload()
-        .withBody(messageCount, chunks)
-        .withDroppedSpans(droppedSpanCount.sumThenReset())
-        .withDroppedTraces(droppedTraceCount.sumThenReset());
+      .newPayload()
+      .withBody(messageCount, chunks)
+      .withDroppedSpans(droppedSpanCount.sumThenReset())
+      .withDroppedTraces(droppedTraceCount.sumThenReset());
   }
 
   @Override
@@ -189,7 +195,8 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
               "Successfully sent {} traces of size {} bytes to the API {}",
               messageCount,
               sizeInBytes,
-              mapper.endpoint());
+              mapper.endpoint()
+          );
         }
         healthMetrics.onSend(messageCount, sizeInBytes, response);
       } else {
@@ -200,7 +207,8 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
               sizeInBytes,
               mapper.endpoint(),
               response.status(),
-              response.response());
+              response.response()
+          );
         }
         healthMetrics.onFailedSend(messageCount, sizeInBytes, response);
       }

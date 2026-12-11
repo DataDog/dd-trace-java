@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -24,31 +23,96 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.tabletest.junit.TableTest;
 
 class DependencyResolverTest {
-
-  @TempDir File testDir;
+  @TempDir
+  File testDir;
 
   @TableTest({
-    "scenario                                    | bundleSymbolicName                          | bundleName                      | bundleVersion              | implementationTitle               | implementationVersion | filename                           | expectedName                                | expectedVersion    ",
-    "agrona                                      | 'org.agrona.core'                           | 'org.agrona.core'               | '1.7.2'                    | 'Agrona'                          | '1.7.2'               | 'agrona-1.7.2.jar'                 | 'agrona'                                    | '1.7.2'            ",
-    "asm-util                                    | 'org.objectweb.asm.util'                    | 'org.objectweb.asm.util'        | '9.2.0'                    | 'Utilities for ASM'               | '9.2'                 | 'asm-util-9.2.jar'                 | 'asm-util'                                  | '9.2'              ",
-    "bson                                        | 'org.mongodb.bson'                          | 'bson'                          | '4.2.0'                    |                                   |                       | 'bson-4.2.0.jar'                   | 'org.mongodb:bson'                          | '4.2.0'            ",
-    "bson4jackson                                | 'de.undercouch.bson4jackson'                | 'bson4jackson'                  | '2.11.0'                   |                                   |                       | 'bson4jackson-2.11.0.jar'          | 'de.undercouch:bson4jackson'                | '2.11.0'           ",
-    "caffeine                                    | 'com.github.ben-manes.caffeine'             | 'com.github.ben-manes.caffeine' | '2.8.5'                    |                                   |                       | 'caffeine-2.8.5.jar'               | 'com.github.ben-manes:caffeine'             | '2.8.5'            ",
-    "commons logging                             | 'org.apache.commons.logging'                | 'Apache Commons Logging'        | '1.2.0'                    | 'Apache Commons Logging'          | '1.2'                 | 'commons-logging-1.2.jar'          | 'commons-logging'                           | '1.2'              ",
-    "freemarker                                  | 'org.freemarker.freemarker'                 | 'org.freemarker.freemarker'     | '2.3.27.stable-incubating' | 'FreeMarker'                      | '2.3.27'              | 'freemarker-2.3.27-incubating.jar' | 'org.freemarker:freemarker'                 | '2.3.27-incubating'",
-    "groovy with implementation version          | 'groovy'                                    | 'Groovy Runtime'                | '2.4.12'                   |                                   |                       | 'groovy-2.4.12.jar'                | 'groovy'                                    | '2.4.12'           ",
-    "groovy without version in filename          | 'groovy'                                    | 'Groovy Runtime'                | '2.4.12'                   |                                   |                       | 'groovy.jar'                       | 'groovy'                                    | ''                 ",
-    "hsqldb                                      | 'org.hsqldb.hsqldb'                         | 'HSQLDB'                        | '2.3.5'                    | 'Standard runtime'                | '2.3.5'               | 'hsqldb-2.3.5-jdk6debug.jar'       | 'org.hsqldb:hsqldb'                         | '2.3.5-jdk6debug'  ",
-    "jakarta inject                              | 'org.glassfish.hk2.external.jakarta.inject' | 'javax.inject:1 as OSGi bundle' | '2.6.1'                    |                                   |                       | 'jakarta.inject-2.6.1.jar'         | 'org.glassfish.hk2.external:jakarta.inject' | '2.6.1'            ",
-    "junit with implementation version           |                                             |                                 |                            | 'JUnit'                           | '4.12'                | 'junit-4.12.jar'                   | 'junit'                                     | '4.12'             ",
-    "junit without version in filename           |                                             |                                 |                            | 'JUnit'                           | '4.12'                | 'junit.jar'                        | 'junit'                                     | ''                 ",
-    "multiverse-core with version in filename    |                                             |                                 |                            |                                   |                       | 'multiverse-core-0.7.0.jar'        | 'multiverse-core'                           | '0.7.0'            ",
-    "multiverse-core without version in filename |                                             |                                 |                            |                                   |                       | 'multiverse-core.jar'              | 'multiverse-core'                           | ''                 ",
-    "spring webmvc                               | 'org.springframework.web.servlet'           | 'Spring Web Servlet'            | '3.0.0.RELEASE'            | 'org.springframework.web.servlet' | '3.0.0.RELEASE'       | 'spring-webmvc.jar'                | 'spring-webmvc'                             | '3.0.0.RELEASE'    ",
-    "opencsv                                     | 'com.opencsv'                               | 'opencsv'                       | '4.1.0'                    |                                   |                       | 'opencsv-4.1.jar'                  | 'opencsv'                                   | '4.1'              ",
-    "liquibase core                              | 'org.liquibase.core'                        | 'liquibase-core'                | '0.0.0.SNAPSHOT'           |                                   |                       | 'liquibase-core-4.6.2.jar'         | 'liquibase-core'                            | '4.6.2'            ",
-    "roaring bitmap                              | 'org.roaringbitmap.RoaringBitmap'           | 'RoaringBitmap'                 | '0.0.1'                    |                                   |                       | 'RoaringBitmap-0.0.1.jar'          | 'org.roaringbitmap:RoaringBitmap'           | '0.0.1'            ",
-    "jmustache                                   | 'com.samskivert.jmustache'                  | 'jmustache'                     | '1.14.0'                   |                                   |                       | 'jmustache-1.14.jar'               | 'com.samskivert:jmustache'                  | '1.14'             "
+      "scenario                                    | bundleSymbolicName                  "
+      + "        | bundleName                      | bundleVersion              | "
+      + "implementationTitle               | implementationVersion | filename              "
+      + "             | expectedName                                | expectedVersion    ",
+      "agrona                                      | 'org.agrona.core'                   "
+      + "        | 'org.agrona.core'               | '1.7.2'                    | 'Agrona' "
+      + "                         | '1.7.2'               | 'agrona-1.7.2.jar'             "
+      + "    | 'agrona'                                    | '1.7.2'            ",
+      "asm-util                                    | 'org.objectweb.asm.util'            "
+      + "        | 'org.objectweb.asm.util'        | '9.2.0'                    | "
+      + "'Utilities for ASM'               | '9.2'                 | 'asm-util-9.2.jar'    "
+      + "             | 'asm-util'                                  | '9.2'              ",
+      "bson                                        | 'org.mongodb.bson'                  "
+      + "        | 'bson'                          | '4.2.0'                    |          "
+      + "                         |                       | 'bson-4.2.0.jar'               "
+      + "    | 'org.mongodb:bson'                          | '4.2.0'            ",
+      "bson4jackson                                | 'de.undercouch.bson4jackson'        "
+      + "        | 'bson4jackson'                  | '2.11.0'                   |          "
+      + "                         |                       | 'bson4jackson-2.11.0.jar'      "
+      + "    | 'de.undercouch:bson4jackson'                | '2.11.0'           ",
+      "caffeine                                    | 'com.github.ben-manes.caffeine'     "
+      + "        | 'com.github.ben-manes.caffeine' | '2.8.5'                    |          "
+      + "                         |                       | 'caffeine-2.8.5.jar'           "
+      + "    | 'com.github.ben-manes:caffeine'             | '2.8.5'            ",
+      "commons logging                             | 'org.apache.commons.logging'        "
+      + "        | 'Apache Commons Logging'        | '1.2.0'                    | 'Apache "
+      + "Commons Logging'          | '1.2'                 | 'commons-logging-1.2.jar'     "
+      + "     | 'commons-logging'                           | '1.2'              ",
+      "freemarker                                  | 'org.freemarker.freemarker'         "
+      + "        | 'org.freemarker.freemarker'     | '2.3.27.stable-incubating' | "
+      + "'FreeMarker'                      | '2.3.27'              | 'freemarker-2.3.27-"
+      + "incubating.jar' | 'org.freemarker:freemarker'                 | '2.3.27-"
+      + "incubating'",
+      "groovy with implementation version          | 'groovy'                            "
+      + "        | 'Groovy Runtime'                | '2.4.12'                   |          "
+      + "                         |                       | 'groovy-2.4.12.jar'            "
+      + "    | 'groovy'                                    | '2.4.12'           ",
+      "groovy without version in filename          | 'groovy'                            "
+      + "        | 'Groovy Runtime'                | '2.4.12'                   |          "
+      + "                         |                       | 'groovy.jar'                   "
+      + "    | 'groovy'                                    | ''                 ",
+      "hsqldb                                      | 'org.hsqldb.hsqldb'                 "
+      + "        | 'HSQLDB'                        | '2.3.5'                    | "
+      + "'Standard runtime'                | '2.3.5'               | 'hsqldb-2.3.5-"
+      + "jdk6debug.jar'       | 'org.hsqldb:hsqldb'                         | '2.3.5-"
+      + "jdk6debug'  ",
+      "jakarta inject                              | 'org.glassfish.hk2.external.jakarta."
+      + "inject' | 'javax.inject:1 as OSGi bundle' | '2.6.1'                    |          "
+      + "                         |                       | 'jakarta.inject-2.6.1.jar'     "
+      + "    | 'org.glassfish.hk2.external:jakarta.inject' | '2.6.1'            ",
+      "junit with implementation version           |                                     "
+      + "        |                                 |                            | 'JUnit'  "
+      + "                         | '4.12'                | 'junit-4.12.jar'               "
+      + "    | 'junit'                                     | '4.12'             ",
+      "junit without version in filename           |                                     "
+      + "        |                                 |                            | 'JUnit'  "
+      + "                         | '4.12'                | 'junit.jar'                    "
+      + "    | 'junit'                                     | ''                 ",
+      "multiverse-core with version in filename    |                                     "
+      + "        |                                 |                            |          "
+      + "                         |                       | 'multiverse-core-0.7.0.jar'    "
+      + "    | 'multiverse-core'                           | '0.7.0'            ",
+      "multiverse-core without version in filename |                                     "
+      + "        |                                 |                            |          "
+      + "                         |                       | 'multiverse-core.jar'          "
+      + "    | 'multiverse-core'                           | ''                 ",
+      "spring webmvc                               | 'org.springframework.web.servlet'   "
+      + "        | 'Spring Web Servlet'            | '3.0.0.RELEASE'            | 'org."
+      + "springframework.web.servlet' | '3.0.0.RELEASE'       | 'spring-webmvc.jar'        "
+      + "        | 'spring-webmvc'                             | '3.0.0.RELEASE'    ",
+      "opencsv                                     | 'com.opencsv'                       "
+      + "        | 'opencsv'                       | '4.1.0'                    |          "
+      + "                         |                       | 'opencsv-4.1.jar'              "
+      + "    | 'opencsv'                                   | '4.1'              ",
+      "liquibase core                              | 'org.liquibase.core'                "
+      + "        | 'liquibase-core'                | '0.0.0.SNAPSHOT'           |          "
+      + "                         |                       | 'liquibase-core-4.6.2.jar'     "
+      + "    | 'liquibase-core'                            | '4.6.2'            ",
+      "roaring bitmap                              | 'org.roaringbitmap.RoaringBitmap'   "
+      + "        | 'RoaringBitmap'                 | '0.0.1'                    |          "
+      + "                         |                       | 'RoaringBitmap-0.0.1.jar'      "
+      + "    | 'org.roaringbitmap:RoaringBitmap'           | '0.0.1'            ",
+      "jmustache                                   | 'com.samskivert.jmustache'          "
+      + "        | 'jmustache'                     | '1.14.0'                   |          "
+      + "                         |                       | 'jmustache-1.14.jar'           "
+      + "    | 'com.samskivert:jmustache'                  | '1.14'             "
   })
   @ParameterizedTest(name = "resolve from manifest and filename fallbacks [{index}] {0}")
   void resolveFromManifestAndFilenameFallbacks(
@@ -59,16 +123,16 @@ class DependencyResolverTest {
       String implementationVersion,
       String filename,
       String expectedName,
-      String expectedVersion)
-      throws IOException {
-    File file =
-        prepareJar(
-            filename,
-            bundleSymbolicName,
-            bundleName,
-            bundleVersion,
-            implementationTitle,
-            implementationVersion);
+      String expectedVersion
+  ) throws IOException {
+    File file = prepareJar(
+        filename,
+        bundleSymbolicName,
+        bundleName,
+        bundleVersion,
+        implementationTitle,
+        implementationVersion
+    );
 
     List<Dependency> dependencies = DependencyResolver.resolve(file.toURI());
 
@@ -87,8 +151,8 @@ class DependencyResolverTest {
       String bundleName,
       String bundleVersion,
       String implementationTitle,
-      String implementationVersion)
-      throws IOException {
+      String implementationVersion
+  ) throws IOException {
     File file = new File(testDir, filename);
     StringBuilder manifest = new StringBuilder();
     appendManifestLine(manifest, "Bundle-SymbolicName", bundleSymbolicName);
@@ -115,14 +179,20 @@ class DependencyResolverTest {
   }
 
   @TableTest({
-    "scenario     | jar                       | expectedName                 | expectedHash                               | expectedVersion",
-    "bson4jackson | 'bson4jackson-2.11.0.jar' | 'de.undercouch:bson4jackson' | '428A23E33D19DACD6E04CA7DD746206849861A95' | '2.11.0'       ",
-    "bson         | 'bson-4.2.0.jar'          | 'org.mongodb:bson'           | 'F87C3A90DA4BB1DA6D3A73CA18004545AD2EF06A' | '4.2.0'        "
+      "scenario     | jar                       | expectedName                 | "
+      + "expectedHash                               | expectedVersion",
+      "bson4jackson | 'bson4jackson-2.11.0.jar' | 'de.undercouch:bson4jackson' | "
+      + "'428A23E33D19DACD6E04CA7DD746206849861A95' | '2.11.0'       ",
+      "bson         | 'bson-4.2.0.jar'          | 'org.mongodb:bson'           | "
+      + "'F87C3A90DA4BB1DA6D3A73CA18004545AD2EF06A' | '4.2.0'        "
   })
   @ParameterizedTest(name = "jar without pom.properties get resolved with hash [{index}] {0}")
   void jarWithoutPomPropertiesGetResolvedWithHash(
-      String jar, String expectedName, String expectedHash, String expectedVersion)
-      throws IOException {
+      String jar,
+      String expectedName,
+      String expectedHash,
+      String expectedVersion
+  ) throws IOException {
     knownJarCheck(jar, expectedName, expectedVersion, expectedHash);
   }
 
@@ -155,7 +225,8 @@ class DependencyResolverTest {
         "groovy-no-manifest-info.jar",
         "groovy-no-manifest-info",
         "",
-        "1C1C8E5547A54F593B97584D45F3636F479B9498");
+        "1C1C8E5547A54F593B97584D45F3636F479B9498"
+    );
   }
 
   @Test
@@ -216,10 +287,9 @@ class DependencyResolverTest {
 
   @Test
   void springBootDependencyNewStyle() throws URISyntaxException {
-    String zipPath =
-        zipPath("datadog/telemetry/dependencies/spring-boot-app.jar")
-            .toString()
-            .replace("file:", "nested:");
+    String zipPath = zipPath("datadog/telemetry/dependencies/spring-boot-app.jar")
+      .toString()
+      .replace("file:", "nested:");
     URI uri = new URI("jar:" + zipPath + "/!BOOT-INF/lib/opentracing-util-0.33.0.jar!/");
 
     Dependency dep = DependencyResolver.resolve(uri).get(0);
@@ -329,7 +399,8 @@ class DependencyResolverTest {
         "invalidpomproperties.jar",
         "invalidpomproperties",
         "",
-        "6438819DAB9C9AC18D8A6922C8A923C2ADAEA85D");
+        "6438819DAB9C9AC18D8A6922C8A923C2ADAEA85D"
+    );
   }
 
   @Test
@@ -340,7 +411,6 @@ class DependencyResolverTest {
     List<Dependency> deps = DependencyResolver.resolve(dir.toURI());
 
     assertTrue(deps.isEmpty());
-
     // resolve without catching exceptions: it does not throw
     deps = DependencyResolver.internalResolve(dir.toURI());
 
@@ -359,7 +429,6 @@ class DependencyResolverTest {
     List<Dependency> deps = DependencyResolver.resolve(uri);
 
     assertTrue(deps.isEmpty());
-
     // resolve without catching exceptions: it does not throw
     deps = DependencyResolver.internalResolve(uri);
 
@@ -367,7 +436,11 @@ class DependencyResolverTest {
   }
 
   private static void knownJarCheck(
-      String jarName, String expectedName, String expectedVersion, String expectedHash) {
+      String jarName,
+      String expectedName,
+      String expectedVersion,
+      String expectedHash
+  ) {
     File jarFile = getJar(jarName);
     List<Dependency> deps = DependencyResolver.resolve(jarFile.toURI());
 

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -87,7 +86,8 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     try (KafkaProducer<String, String> producer = producer();
         KafkaConsumer<String, String> consumer =
-            new KafkaConsumer<>(props, new StringDeserializer(), new StringDeserializer())) {
+        new KafkaConsumer<>(props, new StringDeserializer(), new StringDeserializer())
+    ) {
       consumer.assign(singletonList(TOPIC_PARTITION));
       consumer.seekToEnd(singletonList(TOPIC_PARTITION));
       consumer.position(TOPIC_PARTITION);
@@ -98,17 +98,15 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       ProducerRecord<String, String> outbound = new ProducerRecord<>(TOPIC, "source");
       try (ContextScope ignored = context.attach()) {
         producer
-            .send(
-                outbound,
-                (metadata, error) -> {
-                  try {
-                    assertSame(parent, AgentSpan.current());
-                    callbackBaggage.complete(currentUser());
-                  } catch (Throwable failure) {
-                    callbackBaggage.completeExceptionally(failure);
-                  }
-                })
-            .get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+          .send(outbound, (metadata, error) -> {
+            try {
+              assertSame(parent, AgentSpan.current());
+              callbackBaggage.complete(currentUser());
+            } catch (Throwable failure) {
+              callbackBaggage.completeExceptionally(failure);
+            }
+          })
+          .get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertSame(baggage, Baggage.fromContext(Context.current()));
         assertSame(parent, AgentSpan.current());
       } finally {
@@ -121,14 +119,14 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
       assertNull(currentUser());
       AtomicReference<ConsumerRecords<String, String>> batch = new AtomicReference<>();
       new PollingConditions(ASYNC_TIMEOUT_SECONDS)
-          .delay(0)
-          .eventually(() -> {
-            ConsumerRecords<String, String> polled = consumer.poll(100);
-            if (!polled.isEmpty()) {
-              batch.set(polled);
-            }
-            assertNotNull(batch.get());
-          });
+        .delay(0)
+        .eventually(() -> {
+          ConsumerRecords<String, String> polled = consumer.poll(100);
+          if (!polled.isEmpty()) {
+            batch.set(polled);
+          }
+          assertNotNull(batch.get());
+        });
       Iterator<ConsumerRecord<String, String>> records = batch.get().iterator();
       assertTrue(records.hasNext());
       records.next();
@@ -176,13 +174,15 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
   void existingTraceHeadersKeepCallerBaggage() throws Exception {
     try (KafkaProducer<String, String> producer = producer();
         ContextScope ignored =
-            Context.root().with(Baggage.create(singletonMap(USER_KEY, VALUE))).attach()) {
+        Context.root().with(Baggage.create(singletonMap(USER_KEY, VALUE))).attach()
+    ) {
       ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, "existing-trace");
       record
-          .headers()
-          .add(
-              "traceparent",
-              "00-00000000000000000000000000000001-0000000000000002-01".getBytes(UTF_8));
+        .headers()
+        .add(
+            "traceparent",
+            "00-00000000000000000000000000000001-0000000000000002-01".getBytes(UTF_8)
+        );
       producer.send(record).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertEquals(HEADER, header(record));
     }
@@ -223,7 +223,8 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
   private static void assertProduceDoesNotInjectBaggage() throws Exception {
     try (KafkaProducer<String, String> producer = producer();
         ContextScope ignored =
-            Context.root().with(Baggage.create(singletonMap(USER_KEY, VALUE))).attach()) {
+        Context.root().with(Baggage.create(singletonMap(USER_KEY, VALUE))).attach()
+    ) {
       ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, "disabled");
       producer.send(record).get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       assertNull(header(record));
@@ -248,7 +249,9 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
     }
     assertEquals(HEADER, header(record));
     assertEquals(
-        withSpan && TIME_IN_QUEUE_ENABLED, record.headers().lastHeader(KAFKA_PRODUCED_KEY) != null);
+        withSpan && TIME_IN_QUEUE_ENABLED,
+        record.headers().lastHeader(KAFKA_PRODUCED_KEY) != null
+    );
   }
 
   @Test
@@ -303,7 +306,10 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
 
   private static KafkaProducer<String, String> producer() {
     return new KafkaProducer<>(
-        KafkaTestUtils.producerProps(broker), new StringSerializer(), new StringSerializer());
+        KafkaTestUtils.producerProps(broker),
+        new StringSerializer(),
+        new StringSerializer()
+    );
   }
 
   private static String header(ProducerRecord<?, ?> record) {
@@ -329,10 +335,13 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
   }
 }
 
-class KafkaBaggagePropagationForkedTest extends KafkaBaggageTest {}
+class KafkaBaggagePropagationForkedTest extends KafkaBaggageTest {
+}
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class KafkaBaggageSwapPropagationForkedTest extends KafkaBaggageTest {}
+class KafkaBaggageSwapPropagationForkedTest extends KafkaBaggageTest {
+}
 
 @WithConfig(key = "kafka.time-in-queue.enabled", value = "false")
-class KafkaBaggageWithoutQueuePropagationForkedTest extends KafkaBaggageTest {}
+class KafkaBaggageWithoutQueuePropagationForkedTest extends KafkaBaggageTest {
+}

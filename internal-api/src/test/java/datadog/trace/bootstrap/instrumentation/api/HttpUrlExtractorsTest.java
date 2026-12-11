@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.api.KnownTags;
 import datadog.trace.bootstrap.instrumentation.api.URIUtils.LazyUrl;
@@ -51,15 +50,13 @@ class HttpUrlExtractorsTest {
 
     verify(span).setTag(eq(KnownTags.HTTP_URL), (Object) urlCaptor.capture());
     LazyUrl url = urlCaptor.getValue();
-
     // Reading the path must leave the full URL unrendered.
     assertEquals("/a", url.path());
     assertNull(url.lazy);
     Field source = url.getClass().getDeclaredField("uri");
     source.setAccessible(true);
     assertSame(uri, source.get(url));
-    assertEquals(
-        "https://REDACTED:REDACTED@host/a#fragment", getFirst ? url.get() : url.toString());
+    assertEquals("https://REDACTED:REDACTED@host/a#fragment", getFirst ? url.get() : url.toString());
     assertNull(source.get(url));
     assertEquals("/a", url.path());
     assertEquals("https://REDACTED:REDACTED@host/a#fragment", url.toString());
@@ -76,24 +73,22 @@ class HttpUrlExtractorsTest {
     ExecutorService executor = Executors.newFixedThreadPool(2);
     CyclicBarrier start = new CyclicBarrier(2);
     try {
-      Future<?> rendering =
-          executor.submit(() -> {
-            start.await(10, TimeUnit.SECONDS);
-            for (int i = 0; i < 1000; i++) {
-              assertEquals("https://host/a%3Fb#fragment", url.get());
-              assertEquals("a%3Fb", url.subSequence(13, 18).toString());
-            }
-            return null;
-          });
-      Future<?> reading =
-          executor.submit(() -> {
-            start.await(10, TimeUnit.SECONDS);
-            for (int i = 0; i < 1000; i++) {
-              assertEquals("/a?b", url.path());
-              assertEquals("https://host/a%3Fb#fragment", url.toString());
-            }
-            return null;
-          });
+      Future<?> rendering = executor.submit(() -> {
+        start.await(10, TimeUnit.SECONDS);
+        for (int i = 0; i < 1000; i++) {
+          assertEquals("https://host/a%3Fb#fragment", url.get());
+          assertEquals("a%3Fb", url.subSequence(13, 18).toString());
+        }
+        return null;
+      });
+      Future<?> reading = executor.submit(() -> {
+        start.await(10, TimeUnit.SECONDS);
+        for (int i = 0; i < 1000; i++) {
+          assertEquals("/a?b", url.path());
+          assertEquals("https://host/a%3Fb#fragment", url.toString());
+        }
+        return null;
+      });
       rendering.get(10, TimeUnit.SECONDS);
       reading.get(10, TimeUnit.SECONDS);
     } finally {
@@ -111,19 +106,25 @@ class HttpUrlExtractorsTest {
     "Multiple parameters    | http://host/a?view=full&t%6fken=secret | view=full&token=secret"
   })
   void otelClientDecodesQuerySoTheObfuscatorCanMatchEncodedNames(
-      String rawUrl, String expectedQuery) {
+      String rawUrl,
+      String expectedQuery
+  ) {
     OtelClientUrl.INSTANCE.extract(URI.create(rawUrl), span);
-
     // The obfuscator matches literal parameter names, so the query it receives must be decoded.
     verify(span).setTag(KnownTags.URL_QUERY, expectedQuery);
   }
 
   @TableTest({
-    "Scenario          | Raw query                               | Expected query                       ",
-    "Encoded ampersand | token=first%26LAST&view=full            | token=first%26LAST&view=full         ",
-    "Encoded name      | t%6fken=first%26LAST&view=full          | token=first%26LAST&view=full         ",
-    "Encoded fragment  | token=first%23LAST&view=full            | token=first%23LAST&view=full         ",
-    "Safe delimiters   | q=one%26two%23three&space=hello%20world | q=one%26two%23three&space=hello world"
+      "Scenario          | Raw query                               | Expected query      "
+      + "                 ",
+      "Encoded ampersand | token=first%26LAST&view=full            | "
+      + "token=first%26LAST&view=full         ",
+      "Encoded name      | t%6fken=first%26LAST&view=full          | "
+      + "token=first%26LAST&view=full         ",
+      "Encoded fragment  | token=first%23LAST&view=full            | "
+      + "token=first%23LAST&view=full         ",
+      "Safe delimiters   | q=one%26two%23three&space=hello%20world | "
+      + "q=one%26two%23three&space=hello world"
   })
   void clientsPreserveEncodedQueryBoundaries(String rawQuery, String expectedQuery) {
     URI uri = URI.create("http://host/orders?" + rawQuery);
@@ -137,11 +138,16 @@ class HttpUrlExtractorsTest {
   }
 
   @TableTest({
-    "Scenario          | Raw query                               | Expected query                       ",
-    "Encoded ampersand | token=first%26LAST&view=full            | token=first%26LAST&view=full         ",
-    "Encoded name      | t%6fken=first%26LAST&view=full          | token=first%26LAST&view=full         ",
-    "Encoded fragment  | token=first%23LAST&view=full            | token=first%23LAST&view=full         ",
-    "Safe delimiters   | q=one%26two%23three&space=hello%20world | q=one%26two%23three&space=hello world"
+      "Scenario          | Raw query                               | Expected query      "
+      + "                 ",
+      "Encoded ampersand | token=first%26LAST&view=full            | "
+      + "token=first%26LAST&view=full         ",
+      "Encoded name      | t%6fken=first%26LAST&view=full          | "
+      + "token=first%26LAST&view=full         ",
+      "Encoded fragment  | token=first%23LAST&view=full            | "
+      + "token=first%23LAST&view=full         ",
+      "Safe delimiters   | q=one%26two%23three&space=hello%20world | "
+      + "q=one%26two%23three&space=hello world"
   })
   @WithConfig(key = "http.server.raw.query-string", value = "false")
   void serversPreserveEncodedQueryBoundaries(String rawQuery, String expectedQuery) {
@@ -212,7 +218,10 @@ class HttpUrlExtractorsTest {
     "Request port         |                | bogus          | 8080         "
   })
   void extractServerUrlFallsBackFromInvalidForwardedPort(
-      String forwardedHost, String forwardedPort, int expectedPort) {
+      String forwardedHost,
+      String forwardedPort,
+      int expectedPort
+  ) {
     extractServerUrl(forwardedHost, forwardedPort, "http", "host", 8080);
 
     verify(span).setTag(KnownTags.Inbound.SERVER_PORT, expectedPort);
@@ -230,7 +239,10 @@ class HttpUrlExtractorsTest {
     "Unclosed IPv6 bracket    | '[::1'         | '[::1'           | 80           "
   })
   void extractServerUrlParsesForwardedHost(
-      String forwardedHost, String expectedAddress, int expectedPort) {
+      String forwardedHost,
+      String expectedAddress,
+      int expectedPort
+  ) {
     extractServerUrl(forwardedHost, null, "http", "host", 8080);
 
     verify(span).setTag(KnownTags.HTTP_HOSTNAME, expectedAddress);
@@ -276,8 +288,13 @@ class HttpUrlExtractorsTest {
   void serverNormalizesRequestPath(String path, String expectedPath) {
     OtelServerUrl.INSTANCE.extract(
         HttpServerUrl.fromRequest(
-            new URIDefaultDataAdapter(URI.create("http://host")), path, null, null),
-        span);
+            new URIDefaultDataAdapter(URI.create("http://host")),
+            path,
+            null,
+            null
+        ),
+        span
+    );
 
     verify(span).setTag(KnownTags.URL_PATH, expectedPath);
   }
@@ -315,8 +332,13 @@ class HttpUrlExtractorsTest {
   void serverPreservesRawMalformedQuery() {
     OtelServerUrl.INSTANCE.extract(
         HttpServerUrl.fromRequest(
-            new UnparseableURIDataAdapter("/bad%path?q=a%20b"), null, null, null),
-        span);
+            new UnparseableURIDataAdapter("/bad%path?q=a%20b"),
+            null,
+            null,
+            null
+        ),
+        span
+    );
 
     verify(span).setTag(KnownTags.URL_QUERY, "q=a%20b");
   }
@@ -339,8 +361,13 @@ class HttpUrlExtractorsTest {
   void datadogServerRespectsQueryOptOut() {
     DatadogServerUrl.INSTANCE.extract(
         HttpServerUrl.fromRequest(
-            new URIDefaultDataAdapter(URI.create("http://host/a?q=1#fragment")), "/a", null, null),
-        span);
+            new URIDefaultDataAdapter(URI.create("http://host/a?q=1#fragment")),
+            "/a",
+            null,
+            null
+        ),
+        span
+    );
 
     verify(span, never()).setTag(eq(KnownTags.HTTP_QUERY_STRING), anyString());
     verify(span, never()).setTag(eq(DDTags.HTTP_FRAGMENT), anyString());
@@ -354,7 +381,9 @@ class HttpUrlExtractorsTest {
     when(extracted.getXForwardedProto()).thenReturn("https");
 
     DatadogServerUrl.INSTANCE.extract(
-        HttpServerUrl.fromRequest(new URIDefaultDataAdapter(uri), "/a", extracted, null), span);
+        HttpServerUrl.fromRequest(new URIDefaultDataAdapter(uri), "/a", extracted, null),
+        span
+    );
 
     ArgumentCaptor<CharSequence> url = ArgumentCaptor.forClass(CharSequence.class);
     verify(span).setTag(eq(KnownTags.HTTP_URL), url.capture());
@@ -367,14 +396,24 @@ class HttpUrlExtractorsTest {
   }
 
   @TableTest({
-    "Scenario     | Original URL                         | Host       | Port | Expected host | Expected port",
-    "State origin | https://url-host:8443/a?token=secret | state-host | 9443 | state-host    | 9443         ",
-    "URL origin   | https://url-host:8443/a?token=secret |            | bad  | url-host      | 8443         ",
-    "Default port | https://url-host/a?token=secret      |            |      | url-host      | 443          ",
-    "Invalid URL  | /bad%path                            | state-host | 9443 | state-host    | 9443         "
+      "Scenario     | Original URL                         | Host       | Port | "
+      + "Expected host | Expected port",
+      "State origin | https://url-host:8443/a?token=secret | state-host | 9443 | state-"
+      + "host    | 9443         ",
+      "URL origin   | https://url-host:8443/a?token=secret |            | bad  | url-"
+      + "host      | 8443         ",
+      "Default port | https://url-host/a?token=secret      |            |      | url-"
+      + "host      | 443          ",
+      "Invalid URL  | /bad%path                            | state-host | 9443 | state-"
+      + "host    | 9443         "
   })
   void transactionPreservesOriginalUrlAndResolvesOtelOrigin(
-      String originalUrl, String host, String port, String expectedHost, int expectedPort) {
+      String originalUrl,
+      String host,
+      String port,
+      String expectedHost,
+      int expectedPort
+  ) {
     HttpServerUrl url = HttpServerUrl.fromTransaction(originalUrl, host, port);
     AgentSpan datadog = mock(AgentSpan.class);
 
@@ -390,7 +429,9 @@ class HttpUrlExtractorsTest {
   @Test
   void transactionExtractsUrlComponents() {
     OtelServerUrl.INSTANCE.extract(
-        HttpServerUrl.fromTransaction("https://host/a?token=secret", null, null), span);
+        HttpServerUrl.fromTransaction("https://host/a?token=secret", null, null),
+        span
+    );
 
     verify(span).setTag(KnownTags.URL_SCHEME, "https");
     verify(span).setTag(KnownTags.URL_PATH, "/a");
@@ -401,7 +442,9 @@ class HttpUrlExtractorsTest {
   @WithConfig(key = "http.server.tag.query-string", value = "false")
   void transactionRespectsQueryOptOut() {
     OtelServerUrl.INSTANCE.extract(
-        HttpServerUrl.fromTransaction("https://host/a?token=secret", null, null), span);
+        HttpServerUrl.fromTransaction("https://host/a?token=secret", null, null),
+        span
+    );
 
     verify(span, never()).setTag(eq(KnownTags.URL_QUERY), anyString());
   }
@@ -438,7 +481,12 @@ class HttpUrlExtractorsTest {
   }
 
   private void extractServerUrl(
-      String forwardedHost, String forwardedPort, String scheme, String host, int port) {
+      String forwardedHost,
+      String forwardedPort,
+      String scheme,
+      String host,
+      int port
+  ) {
     URIDataAdapter uri = mock(URIDataAdapter.class);
     when(uri.isValid()).thenReturn(true);
     when(uri.scheme()).thenReturn(scheme);

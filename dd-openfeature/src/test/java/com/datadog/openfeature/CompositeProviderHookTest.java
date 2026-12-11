@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-
 import com.datadog.openfeature.Provider.Options;
 import dev.openfeature.sdk.DefaultHookData;
 import dev.openfeature.sdk.EvaluationContext;
@@ -26,7 +25,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class CompositeProviderHookTest {
-
   private final List<String> calls = new ArrayList<>();
 
   @Test
@@ -46,12 +44,16 @@ class CompositeProviderHookTest {
           asList(
               Hook.class.getMethod("before", HookContext.class, Map.class),
               Hook.class.getMethod(
-                  "after", HookContext.class, FlagEvaluationDetails.class, Map.class),
-              Hook.class.getMethod("error", HookContext.class, Exception.class, Map.class))) {
-        assertEquals(
-            Hook.class,
-            hookClass.getMethod(stage.getName(), stage.getParameterTypes()).getDeclaringClass(),
-            () -> hookClass.getSimpleName() + " overrides " + stage.getName());
+                  "after",
+                  HookContext.class,
+                  FlagEvaluationDetails.class,
+                  Map.class
+              ),
+              Hook.class.getMethod("error", HookContext.class, Exception.class, Map.class)
+      )) {
+        assertEquals(Hook.class, hookClass
+          .getMethod(stage.getName(), stage.getParameterTypes())
+          .getDeclaringClass(), () -> hookClass.getSimpleName() + " overrides " + stage.getName());
       }
     }
   }
@@ -63,12 +65,11 @@ class CompositeProviderHookTest {
 
   @Test
   void registersOneHookThatRunsTheHooksInOrder() {
-    final List<Hook> registered =
-        new CompositeProviderHook.Builder()
-            .addIdentifiableTelemetry(new Recording("a"))
-            .add(new Recording("b"))
-            .addIdentifiableTelemetry(new Recording("c"))
-            .build();
+    final List<Hook> registered = new CompositeProviderHook.Builder()
+      .addIdentifiableTelemetry(new Recording("a"))
+      .add(new Recording("b"))
+      .addIdentifiableTelemetry(new Recording("c"))
+      .build();
 
     assertEquals(1, registered.size());
     finallyAfter(registered.get(0), hookContext(new MutableContext("user-1")));
@@ -77,24 +78,23 @@ class CompositeProviderHookTest {
 
   @Test
   void aHookThatThrowsDoesNotStopTheOthers() {
-    final Hook<Object> failing =
-        new Hook<Object>() {
-          @Override
-          public void finallyAfter(
-              final HookContext<Object> context,
-              final FlagEvaluationDetails<Object> details,
-              final Map<String, Object> hints) {
-            CompositeProviderHookTest.this.calls.add("failing");
-            throw new IllegalStateException("hook failure");
-          }
-        };
-    final Hook composite =
-        new CompositeProviderHook.Builder()
-            .add(new Recording("a"))
-            .add(failing)
-            .add(new Recording("b"))
-            .build()
-            .get(0);
+    final Hook<Object> failing = new Hook<Object>() {
+      @Override
+      public void finallyAfter(
+          final HookContext<Object> context,
+          final FlagEvaluationDetails<Object> details,
+          final Map<String, Object> hints
+      ) {
+        CompositeProviderHookTest.this.calls.add("failing");
+        throw new IllegalStateException("hook failure");
+      }
+    };
+    final Hook composite = new CompositeProviderHook.Builder()
+      .add(new Recording("a"))
+      .add(failing)
+      .add(new Recording("b"))
+      .build()
+      .get(0);
 
     assertDoesNotThrow(() -> finallyAfter(composite, hookContext(new MutableContext("user-1"))));
     assertEquals(asList("a", "failing", "b"), this.calls);
@@ -102,19 +102,18 @@ class CompositeProviderHookTest {
 
   @Test
   void skipsAHookForAFlagTypeItDoesNotSupport() {
-    final Hook<Object> booleansOnly =
-        new Recording("booleans") {
-          @Override
-          public boolean supportsFlagValueType(final FlagValueType flagValueType) {
-            return flagValueType == FlagValueType.BOOLEAN;
-          }
-        };
+    final Hook<Object> booleansOnly = new Recording("booleans") {
+      @Override
+      public boolean supportsFlagValueType(final FlagValueType flagValueType) {
+        return flagValueType == FlagValueType.BOOLEAN;
+      }
+    };
     final Hook composite =
         new CompositeProviderHook.Builder()
-            .add(booleansOnly)
-            .add(new Recording("all"))
-            .build()
-            .get(0);
+      .add(booleansOnly)
+      .add(new Recording("all"))
+      .build()
+      .get(0);
 
     finallyAfter(composite, hookContext(new MutableContext("user-1")));
     assertEquals(asList("all"), this.calls);
@@ -132,12 +131,11 @@ class CompositeProviderHookTest {
 
   @Test
   void theOptOutIsIgnoredUnlessEnabled() {
-    final Hook composite =
-        new CompositeProviderHook.Builder()
-            .addIdentifiableTelemetry(new Recording("telemetry"))
-            .add(new Recording("exposure"))
-            .build()
-            .get(0);
+    final Hook composite = new CompositeProviderHook.Builder()
+      .addIdentifiableTelemetry(new Recording("telemetry"))
+      .add(new Recording("exposure"))
+      .build()
+      .get(0);
     final MutableContext context = new MutableContext("user-1");
     context.add(CompositeProviderHook.OPT_OUT_PARAMETER, true);
 
@@ -190,7 +188,9 @@ class CompositeProviderHookTest {
     assertEquals(asList("exposure"), this.calls);
   }
 
-  /** A failed lookup must skip only telemetry: exposures and debug logging still run. */
+  /**
+   * A failed lookup must skip only telemetry: exposures and debug logging still run.
+   */
   @Test
   @SuppressWarnings("unchecked")
   void aThrowingOptOutLookupSkipsTelemetryButNotTheOtherHooks() {
@@ -202,16 +202,17 @@ class CompositeProviderHookTest {
     assertEquals(asList("exposure"), this.calls);
   }
 
-  /** With no telemetry hooks, there's nothing to opt out of, so the parameter is never read. */
+  /**
+   * With no telemetry hooks, there's nothing to opt out of, so the parameter is never read.
+   */
   @Test
   @SuppressWarnings("unchecked")
   void withoutTelemetryHooksTheOptOutParameterIsNotRead() {
-    final Hook composite =
-        new CompositeProviderHook.Builder()
-            .add(new Recording("exposure"))
-            .optOutEnabled(true)
-            .build()
-            .get(0);
+    final Hook composite = new CompositeProviderHook.Builder()
+      .add(new Recording("exposure"))
+      .optOutEnabled(true)
+      .build()
+      .get(0);
     final HookContext<Object> context = hookContext(throwingContext());
 
     assertDoesNotThrow(() -> composite.before(context, emptyMap()));
@@ -219,7 +220,9 @@ class CompositeProviderHookTest {
     assertEquals(asList("exposure"), this.calls);
   }
 
-  /** A context whose every lookup throws, as an application-supplied one might. */
+  /**
+   * A context whose every lookup throws, as an application-supplied one might.
+   */
   private static EvaluationContext throwingContext() {
     return new MutableContext("user-1") {
       @Override
@@ -233,9 +236,11 @@ class CompositeProviderHookTest {
   void exposesTheHooksItRuns() {
     final Recording a = new Recording("a");
     final Recording b = new Recording("b");
-    final CompositeProviderHook composite =
-        (CompositeProviderHook)
-            new CompositeProviderHook.Builder().addIdentifiableTelemetry(a).add(b).build().get(0);
+    final CompositeProviderHook composite = (CompositeProviderHook) new CompositeProviderHook.Builder()
+      .addIdentifiableTelemetry(a)
+      .add(b)
+      .build()
+      .get(0);
 
     assertEquals(2, composite.hooks().size());
     assertSame(a, composite.hooks().get(0));
@@ -245,17 +250,20 @@ class CompositeProviderHookTest {
 
   private Hook optOutComposite() {
     return new CompositeProviderHook.Builder()
-        .addIdentifiableTelemetry(new Recording("telemetry"))
-        .add(new Recording("exposure"))
-        .optOutEnabled(true)
-        .build()
-        .get(0);
+      .addIdentifiableTelemetry(new Recording("telemetry"))
+      .add(new Recording("exposure"))
+      .optOutEnabled(true)
+      .build()
+      .get(0);
   }
 
   @SuppressWarnings("unchecked")
   private static void finallyAfter(final Hook hook, final HookContext<Object> context) {
     hook.finallyAfter(
-        context, FlagEvaluationDetails.<Object>builder().flagKey("flag").build(), emptyMap());
+        context,
+        FlagEvaluationDetails.<Object>builder().flagKey("flag").build(),
+        emptyMap()
+    );
   }
 
   private static HookContext<Object> hookContext(final EvaluationContext context) {
@@ -263,14 +271,17 @@ class CompositeProviderHookTest {
   }
 
   private static HookContext<Object> hookContext(
-      final EvaluationContext context, final HookData data) {
-    return HookContext.<Object>builder()
-        .flagKey("flag")
-        .type(FlagValueType.STRING)
-        .defaultValue("default")
-        .ctx(context)
-        .hookData(data)
-        .build();
+      final EvaluationContext context,
+      final HookData data
+  ) {
+    return HookContext
+      .<Object>builder()
+      .flagKey("flag")
+      .type(FlagValueType.STRING)
+      .defaultValue("default")
+      .ctx(context)
+      .hookData(data)
+      .build();
   }
 
   private class Recording implements Hook<Object> {
@@ -284,7 +295,8 @@ class CompositeProviderHookTest {
     public void finallyAfter(
         final HookContext<Object> context,
         final FlagEvaluationDetails<Object> details,
-        final Map<String, Object> hints) {
+        final Map<String, Object> hints
+    ) {
       CompositeProviderHookTest.this.calls.add(this.name);
     }
   }

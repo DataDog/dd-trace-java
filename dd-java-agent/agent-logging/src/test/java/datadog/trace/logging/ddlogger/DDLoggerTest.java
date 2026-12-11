@@ -4,7 +4,6 @@ import static datadog.trace.logging.LogValidator.createValidator;
 import static datadog.trace.logging.LogValidator.exception;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.slf4j.impl.StaticMarkerBinder;
 import datadog.trace.logging.LogLevel;
 import datadog.trace.logging.LogValidator;
@@ -32,12 +31,17 @@ import org.slf4j.Marker;
 import org.tabletest.junit.TableTest;
 
 class DDLoggerTest {
-
   private final Marker marker =
       StaticMarkerBinder.getSingleton().getMarkerFactory().getMarker("marker");
 
   private void validateEnabled(
-      Logger logger, boolean trace, boolean debug, boolean info, boolean warn, boolean error) {
+      Logger logger,
+      boolean trace,
+      boolean debug,
+      boolean info,
+      boolean warn,
+      boolean error
+  ) {
     assertEquals(trace, logger.isTraceEnabled());
     assertEquals(trace, logger.isTraceEnabled(marker));
 
@@ -64,13 +68,18 @@ class DDLoggerTest {
     "off      | off   | false | false | false | false | false"
   })
   void testEnabledAndLogLevelSwitching(
-      String level, boolean trace, boolean debug, boolean info, boolean warn, boolean error) {
+      String level,
+      boolean trace,
+      boolean debug,
+      boolean info,
+      boolean warn,
+      boolean error
+  ) {
     // when
     Properties props = new Properties();
     props.setProperty(Keys.DEFAULT_LOG_LEVEL, level);
     DDLoggerFactory factory = new DDLoggerFactory(new SLCompatFactory(props));
     Logger logger = factory.getLogger("foo.bar");
-
     // then
     validateEnabled(logger, trace, debug, info, warn, error);
     factory.switchLevel(LogLevel.TRACE);
@@ -99,7 +108,13 @@ class DDLoggerTest {
     "off      | off   | false | false | false | false | false"
   })
   void testLogging(
-      String level, boolean trace, boolean debug, boolean info, boolean warn, boolean error) {
+      String level,
+      boolean trace,
+      boolean debug,
+      boolean info,
+      boolean warn,
+      boolean error
+  ) {
     // when
     Properties props = new Properties();
     props.setProperty(Keys.DEFAULT_LOG_LEVEL, level);
@@ -109,7 +124,6 @@ class DDLoggerTest {
     SLCompatSettings settings = new SLCompatSettings(props, null, printStream);
     DDLoggerFactory factory = new DDLoggerFactory(new SLCompatFactory(props, settings));
     Logger logger = factory.getLogger("foo.bar");
-
     // then
     // TRACE
     logger.trace("m1");
@@ -132,7 +146,6 @@ class DDLoggerTest {
     validator.trace(trace, marker, "m2 g4 g3 g2 g1");
     logger.trace("m2", exception("h"));
     validator.trace(trace, "m2", "h");
-
     // DEBUG
     logger.debug("m1");
     validator.debug(debug, "m1");
@@ -154,7 +167,6 @@ class DDLoggerTest {
     validator.debug(debug, marker, "m2 g4 g3 g2 g1");
     logger.debug("m2", exception("h"));
     validator.debug(debug, "m2", "h");
-
     // INFO
     logger.info("m1");
     validator.info(info, "m1");
@@ -176,7 +188,6 @@ class DDLoggerTest {
     validator.info(info, marker, "m2 g4 g3 g2 g1");
     logger.info("m2", exception("h"));
     validator.info(info, "m2", "h");
-
     // WARN
     logger.warn("m1");
     validator.warn(warn, "m1");
@@ -198,7 +209,6 @@ class DDLoggerTest {
     validator.warn(warn, marker, "m2 g4 g3 g2 g1");
     logger.warn("m2", exception("h"));
     validator.warn(warn, "m2", "h");
-
     // ERROR
     logger.error("m1");
     validator.error(error, "m1");
@@ -229,7 +239,6 @@ class DDLoggerTest {
     // setup
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     Logger logger = createEmbeddedExceptionLogger(level, outputStream);
-
     // when
     try {
       throw new IOException("wrong");
@@ -254,15 +263,14 @@ class DDLoggerTest {
           logger.error("Weird Level " + level);
       }
     }
-
     // then
     String output = outputStream.toString();
     assertTrue(
         output.matches(
-            "^.* "
-                + level
-                + " foo - log \\[exception:java\\.io\\.IOException: wrong\\. at .*\\]\n$"),
-        output);
+            "^.* " + level + " foo - log \\[exception:java\\.io\\.IOException: wrong\\. at .*\\]\n$"
+        ),
+        output
+    );
   }
 
   // remove LogLevel.OFF
@@ -272,26 +280,28 @@ class DDLoggerTest {
     // setup
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     Logger logger = createEmbeddedExceptionLogger(level, outputStream);
-
     // when
     try {
       throw new IOException("wrong");
     } catch (Exception exception) {
       logVarargs(logger, level, "log {}", "some", exception);
     }
-
     // then
     String output = outputStream.toString();
     assertTrue(
         output.matches(
             "^.* "
-                + level
-                + " foo - log some more \\[exception:java\\.io\\.IOException: wrong\\. at .*\\]\n$"),
-        output);
+            + level
+            + " foo - log some more \\[exception:java\\.io\\.IOException: wrong\\. at .*\\]\n$"
+        ),
+        output
+    );
   }
 
   private static Logger createEmbeddedExceptionLogger(
-      LogLevel level, ByteArrayOutputStream outputStream) {
+      LogLevel level,
+      ByteArrayOutputStream outputStream
+  ) {
     Properties props = new Properties();
     props.setProperty(Keys.DEFAULT_LOG_LEVEL, level.toString());
     props.setProperty(Keys.EMBED_EXCEPTION, "true");
@@ -301,8 +311,7 @@ class DDLoggerTest {
     return factory.getLogger("foo");
   }
 
-  private static void logVarargs(
-      Logger logger, LogLevel level, String format, Object... arguments) {
+  private static void logVarargs(Logger logger, LogLevel level, String format, Object... arguments) {
     String fmt = format + " more";
     switch (level) {
       case TRACE:
@@ -335,7 +344,8 @@ class DDLoggerTest {
     props.setProperty(Keys.LOG_FILE, file.getAbsolutePath());
     SLCompatSettings settings = new SLCompatSettings(props);
     try (PrintStream stream = SLCompatSettingsTestBridge.printStream(settings);
-        Scanner scanner = new Scanner(file)) {
+        Scanner scanner = new Scanner(file)
+    ) {
       DDLoggerFactory factory = new DDLoggerFactory(new SLCompatFactory(props, settings));
       Logger logger = factory.getLogger("bar.baz");
       logger.trace("test trace");
@@ -344,7 +354,6 @@ class DDLoggerTest {
       logger.warn("test warn");
       logger.error("test error");
       stream.flush();
-
       // expect
       assertTrue(file.exists());
       assertTrue(scanner.hasNextLine());
@@ -362,7 +371,11 @@ class DDLoggerTest {
     "custom warn  | ERROR | WRN  | ERROR         | WRN         "
   })
   void testLoggerSettingsDescription(
-      LogLevel level, String warn, String expectedLevel, String expectedWarn) {
+      LogLevel level,
+      String warn,
+      String expectedLevel,
+      String expectedWarn
+  ) {
     // setup
     Properties props = new Properties();
     props.setProperty(Keys.DEFAULT_LOG_LEVEL, level.toString());
@@ -373,7 +386,6 @@ class DDLoggerTest {
     }
     SLCompatSettings settings = new SLCompatSettings(props);
     SLCompatFactory factory = new SLCompatFactory(props, settings);
-
     // expect
     Map<String, Object> expected = new HashMap<>();
     expected.put(Names.WARN_LEVEL_STRING, expectedWarn);

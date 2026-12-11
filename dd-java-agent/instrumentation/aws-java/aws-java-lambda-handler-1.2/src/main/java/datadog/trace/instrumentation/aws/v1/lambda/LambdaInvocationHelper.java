@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.aws.v1.lambda;
 
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
@@ -21,11 +20,14 @@ import java.io.Closeable;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Owns the real invocation span in the native Lambda lifecycle. */
+/**
+ * Owns the real invocation span in the native Lambda lifecycle.
+ */
 public final class LambdaInvocationHelper {
-  /** Temporary development gate; remove together with the legacy Lambda path. */
+  /**
+   * Temporary development gate; remove together with the legacy Lambda path.
+   */
   private static final boolean NATIVE_LAMBDA_TRACING_ENABLED = false;
-
   private final AgentTracer.TracerAPI tracer;
   private final AgentSpan invocation;
   private final Context context;
@@ -33,7 +35,11 @@ public final class LambdaInvocationHelper {
   private final AtomicBoolean finished = new AtomicBoolean();
 
   private LambdaInvocationHelper(
-      AgentTracer.TracerAPI tracer, AgentSpan invocation, Context context, String functionName) {
+      AgentTracer.TracerAPI tracer,
+      AgentSpan invocation,
+      Context context,
+      String functionName
+  ) {
     this.tracer = tracer;
     this.invocation = invocation;
     this.context = context;
@@ -51,15 +57,17 @@ public final class LambdaInvocationHelper {
       String requestId,
       String functionName,
       String functionVersion,
-      String invokedArn) {
-    functionName =
-        valueOr(functionName, valueOr(ConfigHelper.env("AWS_LAMBDA_FUNCTION_NAME"), "lambda"));
-    String serviceName =
-        config.isServiceNameSetByUser()
-            ? config.getServiceName()
-            : config.isAwsServiceRepresentationEnabled()
-                ? functionName.toLowerCase(Locale.ROOT)
-                : "aws.lambda";
+      String invokedArn
+  ) {
+    functionName = valueOr(
+        functionName,
+        valueOr(ConfigHelper.env("AWS_LAMBDA_FUNCTION_NAME"), "lambda")
+    );
+    String serviceName = config.isServiceNameSetByUser()
+        ? config.getServiceName()
+        : config.isAwsServiceRepresentationEnabled()
+        ? functionName.toLowerCase(Locale.ROOT)
+        : "aws.lambda";
     AgentSpan span = null;
     Object appSecData = null;
     try {
@@ -68,21 +76,20 @@ public final class LambdaInvocationHelper {
       if (data != null) {
         appSecData = data.getRequestContextDataAppSec();
       }
-      AgentTracer.SpanBuilder builder =
-          tracer
-              .buildSpan("aws-lambda", "aws.lambda")
-              .ignoreActiveSpan()
-              .asChildOf((AgentSpanContext) null)
-              .withSpanType(DDSpanTypes.SERVERLESS)
-              .withResourceName(functionName)
-              .withServiceName(serviceName)
-              .withTag("request_id", requestId)
-              .withTag("functionname", functionName.toLowerCase(Locale.ROOT))
-              .withTag("resource_names", functionName)
-              .withTag("function_arn", invokedArn)
-              .withTag("executedversion", functionVersion)
-              .withTag(DDTags.ORIGIN_KEY, "lambda")
-              .withTag(SPAN_KIND, SPAN_KIND_SERVER);
+      AgentTracer.SpanBuilder builder = tracer
+        .buildSpan("aws-lambda", "aws.lambda")
+        .ignoreActiveSpan()
+        .asChildOf((AgentSpanContext) null)
+        .withSpanType(DDSpanTypes.SERVERLESS)
+        .withResourceName(functionName)
+        .withServiceName(serviceName)
+        .withTag("request_id", requestId)
+        .withTag("functionname", functionName.toLowerCase(Locale.ROOT))
+        .withTag("resource_names", functionName)
+        .withTag("function_arn", invokedArn)
+        .withTag("executedversion", functionVersion)
+        .withTag(DDTags.ORIGIN_KEY, "lambda")
+        .withTag(SPAN_KIND, SPAN_KIND_SERVER);
       if (data != null) {
         builder.withRequestContextData(RequestContextSlot.APPSEC, appSecData);
         if (data.getTags() != null) {

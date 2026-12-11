@@ -13,7 +13,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.domain.BuildModuleLayout;
@@ -55,90 +54,84 @@ import org.junit.jupiter.api.io.TempDir;
  * uploads.
  */
 class JacocoCoverageProcessorTest {
-
   private static final String SHARED_A =
       "package com.example;\n"
-          + "\n"
-          + "public class Shared {\n"
-          + "  public static String hello() {\n"
-          + "    return \"A\";\n"
-          + "  }\n"
-          + "}\n";
-
+      + "\n"
+      + "public class Shared {\n"
+      + "  public static String hello() {\n"
+      + "    return \"A\";\n"
+      + "  }\n"
+      + "}\n";
   private static final String SHARED_B =
       "package com.example;\n"
-          + "\n"
-          + "public class Shared {\n"
-          + "  public static String hello() {\n"
-          + "    return \"B\";\n"
-          + "  }\n"
-          + "\n"
-          + "  public static int extra(int x) {\n"
-          + "    if (x > 0) {\n"
-          + "      return 1;\n"
-          + "    }\n"
-          + "    return 2;\n"
-          + "  }\n"
-          + "}\n";
-
+      + "\n"
+      + "public class Shared {\n"
+      + "  public static String hello() {\n"
+      + "    return \"B\";\n"
+      + "  }\n"
+      + "\n"
+      + "  public static int extra(int x) {\n"
+      + "    if (x > 0) {\n"
+      + "      return 1;\n"
+      + "    }\n"
+      + "    return 2;\n"
+      + "  }\n"
+      + "}\n";
   private static final String UTIL =
       "package com.example;\n"
-          + "\n"
-          + "public class Util {\n"
-          + "  public static int one() {\n"
-          + "    return 1;\n"
-          + "  }\n"
-          + "\n"
-          + "  public static int two() {\n"
-          + "    return 2;\n"
-          + "  }\n"
-          + "}\n";
-
+      + "\n"
+      + "public class Util {\n"
+      + "  public static int one() {\n"
+      + "    return 1;\n"
+      + "  }\n"
+      + "\n"
+      + "  public static int two() {\n"
+      + "    return 2;\n"
+      + "  }\n"
+      + "}\n";
   private static final String BRANCHES =
       "package com.example;\n"
-          + "\n"
-          + "public class Branches {\n"
-          + "  public static int uncoveredBranch(int x) {\n"
-          + "    if (x > 0) {\n"
-          + "      return 1;\n"
-          + "    }\n"
-          + "    return 0;\n"
-          + "  }\n"
-          + "\n"
-          + "  public static int partialBranch(int x) {\n"
-          + "    if (x > 0) {\n"
-          + "      return 1;\n"
-          + "    }\n"
-          + "    return 0;\n"
-          + "  }\n"
-          + "\n"
-          + "  public static int fullBranch(int x) {\n"
-          + "    if (x > 0) {\n"
-          + "      return 1;\n"
-          + "    }\n"
-          + "    return 0;\n"
-          + "  }\n"
-          + "\n"
-          + "  public static int untouchedPartialBranch(int x) {\n"
-          + "    if (x > 0) {\n"
-          + "      return 1;\n"
-          + "    }\n"
-          + "    return 0;\n"
-          + "  }\n"
-          + "}\n";
-
+      + "\n"
+      + "public class Branches {\n"
+      + "  public static int uncoveredBranch(int x) {\n"
+      + "    if (x > 0) {\n"
+      + "      return 1;\n"
+      + "    }\n"
+      + "    return 0;\n"
+      + "  }\n"
+      + "\n"
+      + "  public static int partialBranch(int x) {\n"
+      + "    if (x > 0) {\n"
+      + "      return 1;\n"
+      + "    }\n"
+      + "    return 0;\n"
+      + "  }\n"
+      + "\n"
+      + "  public static int fullBranch(int x) {\n"
+      + "    if (x > 0) {\n"
+      + "      return 1;\n"
+      + "    }\n"
+      + "    return 0;\n"
+      + "  }\n"
+      + "\n"
+      + "  public static int untouchedPartialBranch(int x) {\n"
+      + "    if (x > 0) {\n"
+      + "      return 1;\n"
+      + "    }\n"
+      + "    return 0;\n"
+      + "  }\n"
+      + "}\n";
   private static final String PARTIAL_INSTRUCTION =
       "package com.example;\n"
-          + "\n"
-          + "public class PartialInstruction {\n"
-          + "  public static Runnable create() {\n"
-          + "    Runnable r = () -> System.getProperty(\"unused\");\n"
-          + "    return r;\n"
-          + "  }\n"
-          + "}\n";
-
-  @TempDir Path repoRoot;
-
+      + "\n"
+      + "public class PartialInstruction {\n"
+      + "  public static Runnable create() {\n"
+      + "    Runnable r = () -> System.getProperty(\"unused\");\n"
+      + "    return r;\n"
+      + "  }\n"
+      + "}\n";
+  @TempDir
+  Path repoRoot;
   private final ModuleSignalRouter moduleSignalRouter = new ModuleSignalRouter();
   private final List<String> uploadedFormats = new ArrayList<>();
   private final List<String> uploadedReports = new ArrayList<>();
@@ -159,23 +152,20 @@ class JacocoCoverageProcessorTest {
     RepoIndexProvider repoIndexProvider = () -> repoIndex;
 
     CoverageReportUploader uploader = mock(CoverageReportUploader.class);
-    doAnswer(
-            invocation -> {
-              uploadedFormats.add(invocation.getArgument(0));
-              uploadedReports.add(readFully(invocation.getArgument(1)));
-              return null;
-            })
-        .when(uploader)
-        .upload(anyString(), any(InputStream.class));
+    doAnswer(invocation -> {
+      uploadedFormats.add(invocation.getArgument(0));
+      uploadedReports.add(readFully(invocation.getArgument(1)));
+      return null;
+    }).when(uploader).upload(anyString(), any(InputStream.class));
 
-    factory =
-        new JacocoCoverageProcessor.Factory(
-            config,
-            repoIndexProvider,
-            uploader,
-            repoRoot.toRealPath().toString(),
-            moduleSignalRouter,
-            new PackageResolverImpl(FileSystems.getDefault()));
+    factory = new JacocoCoverageProcessor.Factory(
+        config,
+        repoIndexProvider,
+        uploader,
+        repoRoot.toRealPath().toString(),
+        moduleSignalRouter,
+        new PackageResolverImpl(FileSystems.getDefault())
+    );
   }
 
   @Test
@@ -190,22 +180,25 @@ class JacocoCoverageProcessorTest {
     a.run(moduleA, "com.example.Shared", "hello");
     b.run(moduleB, "com.example.Shared", "hello");
     b.run(moduleB, "com.example.Shared", "extra", 1);
-
-    assertEquals(50L, moduleA.processCoverageData()); // 1 of 2 lines
-    assertEquals(40L, moduleB.processCoverageData()); // 2 of 5 lines (line 9 is partly covered)
-    assertEquals(43L, session.processCoverageData()); // 3 of 7 lines (line 9 is partly covered)
+    // 1 of 2 lines
+    assertEquals(50L, moduleA.processCoverageData());
+    // 2 of 5 lines (line 9 is partly covered)
+    assertEquals(40L, moduleB.processCoverageData());
+    // 3 of 7 lines (line 9 is partly covered)
+    assertEquals(43L, session.processCoverageData());
 
     String expectedReport = expectedReport("same-class-in-two-modules.lcov");
     assertEquals(Collections.singletonList("lcov"), uploadedFormats);
     assertEquals(Collections.singletonList(expectedReport), uploadedReports);
-
     // the debug dump has one group per module and the uploaded LCOV
     Path sessionDump = dumpDir.resolve("session-0").resolve("aggregated");
     String xml = new String(Files.readAllBytes(sessionDump.resolve("jacoco.xml")), "UTF-8");
     assertTrue(xml.contains("<group name=\"module-a/target/classes\">"), xml);
     assertTrue(xml.contains("<group name=\"module-b/target/classes\">"), xml);
     assertEquals(
-        expectedReport, new String(Files.readAllBytes(sessionDump.resolve("lcov.info")), "UTF-8"));
+        expectedReport,
+        new String(Files.readAllBytes(sessionDump.resolve("lcov.info")), "UTF-8")
+    );
   }
 
   @Test
@@ -223,11 +216,12 @@ class JacocoCoverageProcessorTest {
 
     c.run(moduleC, "com.example.Util", "one");
     d.run(moduleD, "com.example.Util", "two");
-
-    assertEquals(67L, session.processCoverageData()); // 2 of 3 lines, not 2 of 6
+    // 2 of 3 lines, not 2 of 6
+    assertEquals(67L, session.processCoverageData());
     assertEquals(
         Collections.singletonList(expectedReport("same-source-in-two-modules.lcov")),
-        uploadedReports);
+        uploadedReports
+    );
   }
 
   @Test
@@ -240,7 +234,6 @@ class JacocoCoverageProcessorTest {
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
     JacocoCoverageProcessor moduleE = moduleCoverage(session, e, noSkipping());
     e.run(moduleE, "com.example.Misplaced", "run");
-
     // lines 5 and 6 (the void method's return) run, the constructor on line 3 does not
     assertEquals(67L, moduleE.processCoverageData());
     assertEquals(67L, session.processCoverageData());
@@ -254,7 +247,8 @@ class JacocoCoverageProcessorTest {
     Path generated = repoRoot.resolve("module-f/target/generated-sources/com/example/Gen.java");
     write(
         generated,
-        "package com.example;\n\npublic class Gen {\n  public static void run() {}\n}\n");
+        "package com.example;\n\npublic class Gen {\n  public static void run() {}\n}\n"
+    );
     f.extraSources.add(generated);
     f.compile();
 
@@ -262,12 +256,12 @@ class JacocoCoverageProcessorTest {
     JacocoCoverageProcessor moduleF = moduleCoverage(session, f, noSkipping());
     f.run(moduleF, "com.example.Shared", "hello");
     f.run(moduleF, "com.example.Gen", "run");
-
     // 1 of 2 lines in Shared, 1 of 2 in Gen (its constructor is not run)
     assertEquals(50L, session.processCoverageData());
     assertEquals(
         Collections.singletonList(expectedReport("sources-outside-module-source-roots.lcov")),
-        uploadedReports);
+        uploadedReports
+    );
   }
 
   @Test
@@ -292,24 +286,20 @@ class JacocoCoverageProcessorTest {
     Module h2 = module("module-h2").source("com/example/Shared.java", SHARED_A).compile();
     Module h3 = module("module-h3").source("com/example/Shared.java", SHARED_B).compile();
 
-    BuildModuleLayout layout =
-        new BuildModuleLayout(
-            Collections.singletonList(
-                new SourceSet(
-                    SourceSet.Type.CODE,
-                    Arrays.asList(
-                        h.sourceRoot.toFile(), h2.sourceRoot.toFile(), h3.sourceRoot.toFile()),
-                    Arrays.asList(
-                        h.classesDir.toFile(), h2.classesDir.toFile(), h3.classesDir.toFile()))));
+    BuildModuleLayout layout = new BuildModuleLayout(Collections.singletonList(
+        new SourceSet(
+            SourceSet.Type.CODE,
+            Arrays.asList(h.sourceRoot.toFile(), h2.sourceRoot.toFile(), h3.sourceRoot.toFile()),
+            Arrays.asList(h.classesDir.toFile(), h2.classesDir.toFile(), h3.classesDir.toFile())
+        )
+    ));
 
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
     long moduleId = moduleIds.getAndIncrement();
-    JacocoCoverageProcessor module =
-        factory.moduleCoverage(moduleId, layout, noSkipping(), session);
+    JacocoCoverageProcessor module = factory.moduleCoverage(moduleId, layout, noSkipping(), session);
     h.run(moduleId, "com.example.Util", "one");
     h2.run(moduleId, "com.example.Shared", "hello");
     h3.run(moduleId, "com.example.Shared", "hello");
-
     // 1 of 3 lines in Util + 1 of 2 lines in the kept copy of Shared (clashing copy is skipped)
     assertEquals(40L, module.processCoverageData());
     assertEquals(40L, session.processCoverageData());
@@ -328,8 +318,10 @@ class JacocoCoverageProcessorTest {
     ExecutionSettings skipping = mock(ExecutionSettings.class);
     when(skipping.isTestSkippingEnabled()).thenReturn(true);
     when(skipping.getSkippableTestsCoverage())
-        .thenReturn(
-            Collections.singletonMap("module-b/src/main/java/com/example/Shared.java", bitset(12)));
+      .thenReturn(Collections.singletonMap(
+          "module-b/src/main/java/com/example/Shared.java",
+          bitset(12)
+      ));
 
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
     JacocoCoverageProcessor moduleA = moduleCoverage(session, a, skipping);
@@ -338,10 +330,12 @@ class JacocoCoverageProcessorTest {
     a.run(moduleA, "com.example.Shared", "hello");
     b.run(moduleB, "com.example.Shared", "hello");
     b.run(moduleB, "com.example.Shared", "extra", 1);
-
-    assertEquals(57L, session.processCoverageData()); // 4 of 7 lines (line 9 is partly covered)
+    // 4 of 7 lines (line 9 is partly covered)
+    assertEquals(57L, session.processCoverageData());
     assertEquals(
-        Collections.singletonList(expectedReport("skipped-tests-coverage.lcov")), uploadedReports);
+        Collections.singletonList(expectedReport("skipped-tests-coverage.lcov")),
+        uploadedReports
+    );
   }
 
   @Test
@@ -352,7 +346,6 @@ class JacocoCoverageProcessorTest {
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
     JacocoCoverageProcessor moduleA = moduleCoverage(session, a, noSkipping());
     a.run(moduleA, "com.example.Shared", "hello");
-
     // 1 of 2 lines in Shared (hello ran, default constructor did not)
     assertEquals(50L, moduleA.processCoverageData());
     assertEquals(50L, session.processCoverageData());
@@ -362,7 +355,6 @@ class JacocoCoverageProcessorTest {
   @Test
   void skippedTestsCoverageDropsUnknownBranchesOnBackfilledLines() throws Exception {
     Module a = module("module-a").source("com/example/Branches.java", BRANCHES).compile();
-
     // ITR backfills:
     // - line 5 (uncoveredBranch: 0/2 local branches -> dropped)
     // - line 12 (partialBranch: 1/2 local branches -> dropped)
@@ -371,9 +363,10 @@ class JacocoCoverageProcessorTest {
     ExecutionSettings skipping = mock(ExecutionSettings.class);
     when(skipping.isTestSkippingEnabled()).thenReturn(true);
     when(skipping.getSkippableTestsCoverage())
-        .thenReturn(
-            Collections.singletonMap(
-                "module-a/src/main/java/com/example/Branches.java", bitset(5, 6, 12, 19)));
+      .thenReturn(Collections.singletonMap(
+          "module-a/src/main/java/com/example/Branches.java",
+          bitset(5, 6, 12, 19)
+      ));
 
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
     JacocoCoverageProcessor moduleA = moduleCoverage(session, a, skipping);
@@ -382,8 +375,8 @@ class JacocoCoverageProcessorTest {
     a.run(moduleA, "com.example.Branches", "fullBranch", 1);
     a.run(moduleA, "com.example.Branches", "fullBranch", -1);
     a.run(moduleA, "com.example.Branches", "untouchedPartialBranch", 1);
-
-    assertEquals(62L, session.processCoverageData()); // 8 of 13 lines (line 26 is partly covered)
+    // 8 of 13 lines (line 26 is partly covered)
+    assertEquals(62L, session.processCoverageData());
     assertEquals(1, uploadedReports.size());
     String report = uploadedReports.get(0);
     assertFalse(report.contains("BRDA:5,"), report);
@@ -400,7 +393,6 @@ class JacocoCoverageProcessorTest {
   @Test
   void partlyCoveredBranchLineIsExcludedFromPercentageAndMarkedInReport() throws Exception {
     Module a = module("module-a").source("com/example/Shared.java", SHARED_B).compile();
-
     // Taking only one branch leaves line 9 ("if (x > 0)") partly covered:
     // 5 executable lines (3, 5, 9, 10, 12), only line 10 is fully covered -> 1/5 = 20%
     JacocoCoverageProcessor partialSession = factory.sessionCoverage(0);
@@ -413,7 +405,6 @@ class JacocoCoverageProcessorTest {
     String partialReport = uploadedReports.get(0);
     assertTrue(partialReport.contains("BRDA:9,0,0,1\nBRDA:9,0,1,0\n"), partialReport);
     assertTrue(partialReport.contains("DA:9,1\n"), partialReport);
-
     // Taking both branches makes line 9 fully covered as well (lines 9, 10, 12 -> 3/5 = 60%)
     uploadedReports.clear();
     JacocoCoverageProcessor fullSession = factory.sessionCoverage(1);
@@ -431,11 +422,9 @@ class JacocoCoverageProcessorTest {
 
   @Test
   void partlyCoveredInstructionLineIsExcludedFromPercentageAndMarkedInReport() throws Exception {
-    Module a =
-        module("module-a")
-            .source("com/example/PartialInstruction.java", PARTIAL_INSTRUCTION)
-            .compile();
-
+    Module a = module("module-a")
+      .source("com/example/PartialInstruction.java", PARTIAL_INSTRUCTION)
+      .compile();
     // Line 5 defines an uninvoked lambda, so JaCoCo marks it partly covered without branches:
     // 3 executable lines (3, 5, 6), 1 fully covered (6) -> 33% (would be 2/3 = 67% if line 5
     // counted)
@@ -483,21 +472,32 @@ class JacocoCoverageProcessorTest {
   }
 
   private JacocoCoverageProcessor moduleCoverage(
-      JacocoCoverageProcessor session, Module module, ExecutionSettings executionSettings) {
+      JacocoCoverageProcessor session,
+      Module module,
+      ExecutionSettings executionSettings
+  ) {
     module.moduleId = moduleIds.getAndIncrement();
-    BuildModuleLayout layout =
-        new BuildModuleLayout(
-            Arrays.asList(
-                new SourceSet(
-                    SourceSet.Type.CODE,
-                    Collections.singletonList(module.sourceRoot.toFile()),
-                    Collections.singletonList(module.classesDir.toFile())),
-                new SourceSet(
-                    SourceSet.Type.TEST,
-                    Collections.singletonList(
-                        module.sourceRoot.getParent().getParent().resolve("test/java").toFile()),
-                    Collections.singletonList(
-                        module.classesDir.getParent().resolve("test-classes").toFile()))));
+    BuildModuleLayout layout = new BuildModuleLayout(Arrays.asList(
+        new SourceSet(
+            SourceSet.Type.CODE,
+            Collections.singletonList(module.sourceRoot.toFile()),
+            Collections.singletonList(module.classesDir.toFile())
+        ),
+        new SourceSet(
+            SourceSet.Type.TEST,
+            Collections.singletonList(module.sourceRoot
+              .getParent()
+              .getParent()
+              .resolve("test/java")
+              .toFile()
+            ),
+            Collections.singletonList(module.classesDir
+              .getParent()
+              .resolve("test-classes")
+              .toFile()
+            )
+        )
+    ));
     return factory.moduleCoverage(module.moduleId, layout, executionSettings, session);
   }
 
@@ -532,7 +532,10 @@ class JacocoCoverageProcessorTest {
       args.add(classesDir.toString());
       args.addAll(options.length > 0 ? Arrays.asList(options) : Collections.singletonList("-g"));
       List<Path> sources = new ArrayList<>(extraSources);
-      Files.walk(sourceRoot).filter(p -> p.toString().endsWith(".java")).forEach(sources::add);
+      Files
+        .walk(sourceRoot)
+        .filter(p -> p.toString().endsWith(".java"))
+        .forEach(sources::add);
       for (Path source : sources) {
         args.add(source.toString());
       }
@@ -543,8 +546,11 @@ class JacocoCoverageProcessorTest {
     }
 
     private void run(
-        JacocoCoverageProcessor processor, String className, String method, int... args)
-        throws Exception {
+        JacocoCoverageProcessor processor,
+        String className,
+        String method,
+        int... args
+    ) throws Exception {
       run(moduleId, className, method, args);
     }
 
@@ -580,7 +586,8 @@ class JacocoCoverageProcessorTest {
         writer.flush();
 
         moduleSignalRouter.onModuleSignalReceived(
-            new ModuleCoverageDataJacoco(DDTraceId.from(1), targetModuleId, out.toByteArray()));
+            new ModuleCoverageDataJacoco(DDTraceId.from(1), targetModuleId, out.toByteArray())
+        );
       } finally {
         runtime.shutdown();
       }
@@ -619,6 +626,8 @@ class JacocoCoverageProcessorTest {
 
   private static String expectedReport(String fixtureName) throws IOException {
     return readResource(
-        JacocoCoverageProcessorTest.class, "jacoco-coverage-processor/" + fixtureName);
+        JacocoCoverageProcessorTest.class,
+        "jacoco-coverage-processor/" + fixtureName
+    );
   }
 }

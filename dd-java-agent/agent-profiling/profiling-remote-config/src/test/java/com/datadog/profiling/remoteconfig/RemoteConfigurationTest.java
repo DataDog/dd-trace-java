@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -23,13 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class RemoteConfigurationTest {
-
   @Test
   void parseReadsEveryFeature() {
-    RemoteConfiguration configuration =
-        RemoteConfiguration.parse(
-            "{\"profilers\":{\"cpuTime\":true,\"wallTime\":false,"
-                + "\"heapObjects\":false,\"allocations\":true},\"targets\":[]}");
+    RemoteConfiguration configuration = RemoteConfiguration.parse(
+        "{\"profilers\":{\"cpuTime\":true,\"wallTime\":false,"
+        + "\"heapObjects\":false,\"allocations\":true},\"targets\":[]}"
+    );
 
     assertEquals(true, configuration.get(CPU_TIME));
     assertEquals(false, configuration.get(WALL_TIME));
@@ -50,11 +48,10 @@ class RemoteConfigurationTest {
 
   @Test
   void parseIgnoresUnknownAndInvalidFeatures() {
-    RemoteConfiguration configuration =
-        RemoteConfiguration.parse(
-            "{\"profilers\":{\"cpuTime\":\"true\",\"wallTime\":1,\"exceptions\":true,"
-                + "\"heapObjects\":{},\"allocations\":false,\"locks\":true}}");
-
+    RemoteConfiguration configuration = RemoteConfiguration.parse(
+        "{\"profilers\":{\"cpuTime\":\"true\",\"wallTime\":1,\"exceptions\":true,"
+        + "\"heapObjects\":{},\"allocations\":false,\"locks\":true}}"
+    );
     // only the valid one is set
     Map<Feature, Boolean> expected = new EnumMap<>(Feature.class);
     expected.put(ALLOCATIONS, false);
@@ -75,22 +72,29 @@ class RemoteConfigurationTest {
   }
 
   @TableTest({
-    "Scenario            | Json                                                    | Problems                                                                     ",
-    "one invalid         | '{\"profilers\":{\"cpuTime\":\"yes\"}}'                 | ['profilers.cpuTime is not a boolean']                                       ",
-    "all invalid         | '{\"profilers\":{\"cpuTime\":1,\"wallTime\":null}}'     | ['profilers.cpuTime is not a boolean', 'profilers.wallTime is not a boolean']",
-    "invalid and unknown | '{\"profilers\":{\"heapSize\":{},\"exceptions\":true}}' | ['profilers.heapSize is not a boolean']                                      ",
-    "only unknown        | '{\"profilers\":{\"exceptions\":true}}'                 | ['profilers sets no known feature']                                          ",
-    "typo                | '{\"profilers\":{\"cputime\":false}}'                   | ['profilers sets no known feature']                                          "
+      "Scenario            | Json                                                    | "
+      + "Problems                                                                     ",
+      "one invalid         | '{\"profilers\":{\"cpuTime\":\"yes\"}}'                 | "
+      + "['profilers.cpuTime is not a boolean']                                       ",
+      "all invalid         | '{\"profilers\":{\"cpuTime\":1,\"wallTime\":null}}'     | "
+      + "['profilers.cpuTime is not a boolean', 'profilers.wallTime is not a boolean']",
+      "invalid and unknown | '{\"profilers\":{\"heapSize\":{},\"exceptions\":true}}' | "
+      + "['profilers.heapSize is not a boolean']                                      ",
+      "only unknown        | '{\"profilers\":{\"exceptions\":true}}'                 | "
+      + "['profilers sets no known feature']                                          ",
+      "typo                | '{\"profilers\":{\"cputime\":false}}'                   | "
+      + "['profilers sets no known feature']                                          "
   })
   void parseDropsAConfigWhoseFeaturesAreAllInvalid(String json, List<String> expectedProblems) {
     List<String> problems = new ArrayList<>();
-
     // taking it for a config that sets no feature would apply the local configuration
     assertNull(RemoteConfiguration.parse(ApmProfilingPayload.read(json, problems), problems));
     assertEquals(expectedProblems, problems);
   }
 
-  /** An empty section, unlike one that only sets unknown features, sets no feature. */
+  /**
+   * An empty section, unlike one that only sets unknown features, sets no feature.
+   */
   @Test
   void parseKeepsAnEmptySectionAsAConfigThatSetsNoFeature() {
     String json = "{\"profilers\":{}}";
@@ -98,15 +102,16 @@ class RemoteConfigurationTest {
 
     assertSame(
         RemoteConfiguration.EMPTY,
-        RemoteConfiguration.parse(ApmProfilingPayload.read(json, problems), problems));
+        RemoteConfiguration.parse(ApmProfilingPayload.read(json, problems), problems)
+    );
     assertEquals(emptyList(), problems);
   }
 
   @Test
   void parseFindsProfilersAfterTheOtherSections() {
-    RemoteConfiguration configuration =
-        RemoteConfiguration.parse(
-            "{\"targets\":[{\"service\":\"x\"}],\"settings\":{\"a\":1},\"profilers\":{\"cpuTime\":true}}");
+    RemoteConfiguration configuration = RemoteConfiguration.parse(
+        "{\"targets\":[{\"service\":\"x\"}],\"settings\":{\"a\":1},\"profilers\":{\"cpuTime\":true}}"
+    );
 
     assertEquals(true, configuration.get(CPU_TIME));
   }
@@ -145,17 +150,25 @@ class RemoteConfigurationTest {
   }
 
   @TableTest({
-    "Scenario           | Profilers                                                                                             | Disables everything",
-    "all features false | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":false,\"allocations\":false' | true               ",
-    "one feature true   | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,\"heapSize\":true,\"allocations\":false'  | false              ",
-    "heapSize not set   | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,\"allocations\":false'                    | false              ",
-    "no feature set     | ''                                                                                                    | false              "
+      "Scenario           | Profilers                                                    "
+      + "                                         | Disables everything",
+      "all features false | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
+      + "\"heapSize\":false,\"allocations\":false' | true               ",
+      "one feature true   | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
+      + "\"heapSize\":true,\"allocations\":false'  | false              ",
+      "heapSize not set   | '\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
+      + "\"allocations\":false'                    | false              ",
+      "no feature set     | ''                                                           "
+      + "                                         | false              "
   })
   void disablesEverythingOnlyWhenEveryFeatureIsSetAndFalse(
-      String profilers, boolean disablesEverything) {
+      String profilers,
+      boolean disablesEverything
+  ) {
     assertEquals(
         disablesEverything,
-        RemoteConfiguration.parse("{\"profilers\":{" + profilers + "}}").disablesEverything());
+        RemoteConfiguration.parse("{\"profilers\":{" + profilers + "}}").disablesEverything()
+    );
   }
 
   @Test

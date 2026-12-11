@@ -5,7 +5,6 @@ import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLE
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.HttpResponse;
 import com.google.api.client.http.HttpResponseException;
@@ -22,7 +21,6 @@ import org.tabletest.junit.TableTest;
 @WithConfig(key = "trace.http.client.error.statuses", value = "500-599")
 @WithConfig(key = "trace.response_header.tags", value = "x-request-id:test.request_id")
 class GoogleHttpClientErrorConfigForkedTest extends AbstractGoogleHttpClientErrorTest {
-
   @TableTest({
     "scenario                                 | status | throwOnError",
     "exception outside configured error range | 404    | true        ",
@@ -45,14 +43,14 @@ class GoogleHttpClientErrorConfigForkedTest extends AbstractGoogleHttpClientErro
     }
 
     DDSpan span = clientSpan();
-    assertAll(
-        () -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"),
-        () -> assertEquals(status >= 500, span.isError(), "error"),
-        () ->
-            assertEquals(
-                status >= 500 ? Integer.toString(status) : null,
-                span.getTag(ERROR_TYPE),
-                ERROR_TYPE),
-        () -> assertEquals(REQUEST_ID, span.getTag("test.request_id"), "response header tag"));
+    assertAll(() -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"), () -> assertEquals(
+        status >= 500,
+        span.isError(),
+        "error"
+    ), () -> assertEquals(
+        status >= 500 ? Integer.toString(status) : null,
+        span.getTag(ERROR_TYPE),
+        ERROR_TYPE
+    ), () -> assertEquals(REQUEST_ID, span.getTag("test.request_id"), "response header tag"));
   }
 }

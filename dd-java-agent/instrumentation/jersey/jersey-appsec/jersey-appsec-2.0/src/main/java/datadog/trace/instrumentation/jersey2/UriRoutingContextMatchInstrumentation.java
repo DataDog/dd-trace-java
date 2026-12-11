@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jersey2;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -19,7 +18,9 @@ import org.glassfish.jersey.server.model.ResourceMethod;
  */
 @AutoService(InstrumenterModule.class)
 public class UriRoutingContextMatchInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public UriRoutingContextMatchInstrumentation() {
     super("jersey");
   }
@@ -38,14 +39,16 @@ public class UriRoutingContextMatchInstrumentation extends InstrumenterModule.Ap
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("setMatchedResourceMethod").and(takesArguments(1)),
-        getClass().getName() + "$SetMatchedResourceMethodAdvice");
+        getClass().getName() + "$SetMatchedResourceMethodAdvice"
+    );
   }
 
   public static class SetMatchedResourceMethodAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     static void after(
         @Advice.This final UriRoutingContext thiz,
-        @Advice.Argument(0) final ResourceMethod resourceMethod) {
+        @Advice.Argument(0) final ResourceMethod resourceMethod
+    ) {
       if (!NormalizedRouteHelper.isEnabled()) {
         return;
       }

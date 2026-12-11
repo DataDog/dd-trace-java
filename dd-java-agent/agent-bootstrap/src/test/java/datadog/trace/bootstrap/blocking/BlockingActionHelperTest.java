@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.blocking.BlockingActionHelper.TemplateType;
@@ -32,27 +31,41 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 class BlockingActionHelperTest extends DDJavaSpecification {
-
   private static final String SECURITY_RESPONSE_ID_PLACEHOLDER = "[security_response_id]";
-
-  @TempDir File tempDir;
+  @TempDir
+  File tempDir;
 
   @TableTest({
-    "scenario                    | accept                                                                | templateType",
-    "null                        |                                                                       | JSON        ",
-    "empty                       | ''                                                                    | JSON        ",
-    "wildcard                    | '*/*'                                                                 | JSON        ",
-    "html                        | text/html                                                             | HTML        ",
-    "html utf-8                  | 'text/html;charset=utf-8'                                             | HTML        ",
-    "html iso-8859-1             | 'text/html;charset=iso-8859-1'                                        | HTML        ",
-    "json trailing comma         | 'application/json, '                                                  | JSON        ",
-    "same quality                | 'application/json; q=0.9,text/html; q=0.9'                            | JSON        ",
-    "html higher quality         | 'application/json; q=0.9,text/html; q=0.91'                           | HTML        ",
-    "text wildcard higher        | 'application/json;q=0.7, application/*;q=0.9, text/*;q=0.8'           | HTML        ",
-    "json more specific          | 'application/*;q=0.6, application/json;q=0.81 text/*;level=2; q=0.8,' | JSON        ",
-    "text wildcard over wildcard | '*/*;q=0.8, text/*;q=0.9'                                             | HTML        ",
-    "html lower quality          | '*/*;q=0.8, text/*;q=0.9, text/html ; q=0.7'                          | JSON        ",
-    "gives up after error        | 'aaaa,text/html'                                                      | JSON        "
+      "scenario                    | accept                                              "
+      + "                  | templateType",
+      "null                        |                                                     "
+      + "                  | JSON        ",
+      "empty                       | ''                                                  "
+      + "                  | JSON        ",
+      "wildcard                    | '*/*'                                               "
+      + "                  | JSON        ",
+      "html                        | text/html                                           "
+      + "                  | HTML        ",
+      "html utf-8                  | 'text/html;charset=utf-8'                           "
+      + "                  | HTML        ",
+      "html iso-8859-1             | 'text/html;charset=iso-8859-1'                      "
+      + "                  | HTML        ",
+      "json trailing comma         | 'application/json, '                                "
+      + "                  | JSON        ",
+      "same quality                | 'application/json; q=0.9,text/html; q=0.9'          "
+      + "                  | JSON        ",
+      "html higher quality         | 'application/json; q=0.9,text/html; q=0.91'         "
+      + "                  | HTML        ",
+      "text wildcard higher        | 'application/json;q=0.7, application/*;q=0.9, "
+      + "text/*;q=0.8'           | HTML        ",
+      "json more specific          | 'application/*;q=0.6, application/json;q=0.81 "
+      + "text/*;level=2; q=0.8,' | JSON        ",
+      "text wildcard over wildcard | '*/*;q=0.8, text/*;q=0.9'                           "
+      + "                  | HTML        ",
+      "html lower quality          | '*/*;q=0.8, text/*;q=0.9, text/html ; q=0.7'        "
+      + "                  | JSON        ",
+      "gives up after error        | 'aaaa,text/html'                                    "
+      + "                  | JSON        "
   })
   void determineTemplateWithAuto(String accept, TemplateType templateType) {
     assertEquals(templateType, determineTemplateType(BlockingContentType.AUTO, accept));
@@ -107,19 +120,21 @@ class BlockingActionHelperTest extends DDJavaSpecification {
     "json     | JSON         | template.json | '{\"foo\":\"bar\"}'       "
   })
   void getTemplateReturningCustomTemplate(
-      TemplateType templateType, String fileName, String templateContent) throws IOException {
+      TemplateType templateType,
+      String fileName,
+      String templateContent
+  ) throws IOException {
     Config config = mock(Config.class);
     File tempFile = new File(tempDir, fileName);
     writeFile(tempFile, templateContent.getBytes(UTF_8));
     when(config.getAppSecHttpBlockedTemplateHtml())
-        .thenReturn(templateType == HTML ? tempFile.toString() : null);
+      .thenReturn(templateType == HTML ? tempFile.toString() : null);
     when(config.getAppSecHttpBlockedTemplateJson())
-        .thenReturn(templateType == JSON ? tempFile.toString() : null);
+      .thenReturn(templateType == JSON ? tempFile.toString() : null);
 
     try {
       // when
       reset(config);
-
       // then
       verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
       verify(config, times(1)).getAppSecHttpBlockedTemplateJson();
@@ -136,11 +151,16 @@ class BlockingActionHelperTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                        | templateType | tooBigFile | expectedContent                   ",
-    "html custom file does not exist | HTML         | false      | <title>You've been blocked</title>",
-    "json custom file does not exist | JSON         | false      | \"You've been blocked             ",
-    "html custom file is too big     | HTML         | true       | <title>You've been blocked</title>",
-    "json custom file is too big     | JSON         | true       | \"You've been blocked             "
+      "scenario                        | templateType | tooBigFile | expectedContent     "
+      + "              ",
+      "html custom file does not exist | HTML         | false      | <title>You've been "
+      + "blocked</title>",
+      "json custom file does not exist | JSON         | false      | \"You've been "
+      + "blocked             ",
+      "html custom file is too big     | HTML         | true       | <title>You've been "
+      + "blocked</title>",
+      "json custom file is too big     | JSON         | true       | \"You've been "
+      + "blocked             "
   })
   void willUseDefaultTemplate(TemplateType templateType, boolean tooBigFile, String expectedContent)
       throws IOException {
@@ -161,7 +181,6 @@ class BlockingActionHelperTest extends DDJavaSpecification {
     try {
       // when
       reset(config);
-
       // then
       verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
       verify(config, times(1)).getAppSecHttpBlockedTemplateJson();
@@ -178,13 +197,13 @@ class BlockingActionHelperTest extends DDJavaSpecification {
     "json     | JSON         | '\"security_response_id\":\"[id]\"'"
   })
   void getTemplateWithSecurityResponseIdReplacesPlaceholder(
-      TemplateType templateType, String expectedContent) {
+      TemplateType templateType,
+      String expectedContent
+  ) {
     // given
     String securityResponseId = "12345678-1234-1234-1234-123456789abc";
-
     // when
     String templateStr = templateAsString(templateType, securityResponseId);
-
     // then
     assertFalse(templateStr.contains(SECURITY_RESPONSE_ID_PLACEHOLDER));
     assertTrue(templateStr.contains(expectedContent.replace("[id]", securityResponseId)));
@@ -196,10 +215,11 @@ class BlockingActionHelperTest extends DDJavaSpecification {
     "json     | JSON         | ['\"security_response_id\"', '\"\"']"
   })
   void getTemplateWithoutSecurityResponseIdUsesEmptyString(
-      TemplateType templateType, List<String> expectedContents) {
+      TemplateType templateType,
+      List<String> expectedContents
+  ) {
     // when
     String templateStr = templateAsString(templateType, null);
-
     // then
     assertFalse(templateStr.contains(SECURITY_RESPONSE_ID_PLACEHOLDER));
     for (String content : expectedContents) {
@@ -212,34 +232,41 @@ class BlockingActionHelperTest extends DDJavaSpecification {
     // when
     String htmlTemplate = templateAsString(HTML, "");
     String jsonTemplate = templateAsString(JSON, "");
-
     // then
     assertFalse(htmlTemplate.contains(SECURITY_RESPONSE_ID_PLACEHOLDER));
     assertFalse(jsonTemplate.contains(SECURITY_RESPONSE_ID_PLACEHOLDER));
   }
 
   @TableTest({
-    "scenario | templateType | fileName      | templateContent                                                                  | expectedContent                                  ",
-    "html     | HTML         | template.html | '<body>Custom template with security_response_id: [security_response_id]</body>' | 'Custom template with security_response_id: [id]'",
-    "json     | JSON         | template.json | '{\"error\":\"blocked\",\"id\":\"[security_response_id]\"}'                      | '\"error\":\"blocked\",\"id\":\"[id]\"'          "
+      "scenario | templateType | fileName      | templateContent                         "
+      + "                                         | expectedContent                        "
+      + "          ",
+      "html     | HTML         | template.html | '<body>Custom template with security_"
+      + "response_id: [security_response_id]</body>' | 'Custom template with security_"
+      + "response_id: [id]'",
+      "json     | JSON         | template.json | '{\"error\":\"blocked\",\"id\":"
+      + "\"[security_response_id]\"}'                      | '\"error\":\"blocked\",\"id\":"
+      + "\"[id]\"'          "
   })
   void getTemplateWithSecurityResponseIdWorksWithCustomTemplate(
-      TemplateType templateType, String fileName, String templateContent, String expectedContent)
-      throws IOException {
+      TemplateType templateType,
+      String fileName,
+      String templateContent,
+      String expectedContent
+  ) throws IOException {
     Config config = mock(Config.class);
     File tempFile = new File(tempDir, fileName);
     writeFile(tempFile, templateContent.getBytes(UTF_8));
     String securityResponseId = "test-block-id-123";
     when(config.getAppSecHttpBlockedTemplateHtml())
-        .thenReturn(templateType == HTML ? tempFile.toString() : null);
+      .thenReturn(templateType == HTML ? tempFile.toString() : null);
     when(config.getAppSecHttpBlockedTemplateJson())
-        .thenReturn(templateType == JSON ? tempFile.toString() : null);
+      .thenReturn(templateType == JSON ? tempFile.toString() : null);
 
     try {
       // when
       reset(config);
       String templateStr = templateAsString(templateType, securityResponseId);
-
       // then
       verify(config, times(1)).getAppSecHttpBlockedTemplateHtml();
       verify(config, times(1)).getAppSecHttpBlockedTemplateJson();

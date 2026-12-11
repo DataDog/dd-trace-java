@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -15,7 +14,9 @@ import org.apache.camel.spi.CamelTracingService;
 
 @AutoService(InstrumenterModule.class)
 public final class CamelInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public CamelInstrumentation() {
     super("camel", "camel-4.2");
   }
@@ -29,12 +30,14 @@ public final class CamelInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(named("doInit")).and(takesArguments(0)),
-        getClass().getName() + "$InitAdvice");
+        getClass().getName() + "$InitAdvice"
+    );
     transformer.applyAdvice(
         isMethod()
-            .and(namedOneOf("addService", "removeService", "deferStartService"))
-            .and(takesArgument(0, Object.class)),
-        getClass().getName() + "$ServiceAdvice");
+          .and(namedOneOf("addService", "removeService", "deferStartService"))
+          .and(takesArgument(0, Object.class)),
+        getClass().getName() + "$ServiceAdvice"
+    );
   }
 
   public static final class InitAdvice {

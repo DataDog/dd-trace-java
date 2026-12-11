@@ -2,13 +2,11 @@ package datadog.trace.bootstrap.instrumentation.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.net.URI;
 import org.tabletest.junit.TableTest;
 
 public class URIDataAdapterTest {
   abstract static class AbstractURIDataAdapterTest {
-
     abstract URIDataAdapter adapter(URI uri);
 
     boolean supportsRaw() {
@@ -16,10 +14,14 @@ public class URIDataAdapterTest {
     }
 
     @TableTest({
-      "scenario      | input                                | scheme | host | port | path  | fragment | query | rawPath   | rawQuery   | raw                   ",
-      "all parts     | 'http://host:17/path?query#fragment' | http   | host | 17   | /path | fragment | query | /path     | query      | /path?query           ",
-      "host only     | 'https://h0st'                       | https  | h0st | -1   | ''    |          |       | ''        |            | ''                    ",
-      "encoded parts | 'http://host/v%C3%A4g?fr%C3%A5ga'    | http   | host | -1   | /väg  |          | fråga | /v%C3%A4g | fr%C3%A5ga | '/v%C3%A4g?fr%C3%A5ga'"
+        "scenario      | input                                | scheme | host | port | "
+        + "path  | fragment | query | rawPath   | rawQuery   | raw                   ",
+        "all parts     | 'http://host:17/path?query#fragment' | http   | host | 17   | "
+        + "/path | fragment | query | /path     | query      | /path?query           ",
+        "host only     | 'https://h0st'                       | https  | h0st | -1   | ''  "
+        + "  |          |       | ''        |            | ''                    ",
+        "encoded parts | 'http://host/v%C3%A4g?fr%C3%A5ga'    | http   | host | -1   | "
+        + "/väg  |          | fråga | /v%C3%A4g | fr%C3%A5ga | '/v%C3%A4g?fr%C3%A5ga'"
     })
     void testUriParts(
         String input,
@@ -31,7 +33,8 @@ public class URIDataAdapterTest {
         String query,
         String rawPath,
         String rawQuery,
-        String raw) {
+        String raw
+    ) {
       URIDataAdapter adapter = URIDataAdapterBase.fromURI(input, this::adapter);
 
       assertEquals(scheme, adapter.scheme());
@@ -49,7 +52,6 @@ public class URIDataAdapterTest {
   }
 
   static class URIDefaultDataAdapterTest extends AbstractURIDataAdapterTest {
-
     @Override
     URIDataAdapter adapter(URI uri) {
       return new URIDefaultDataAdapter(uri);
@@ -57,7 +59,6 @@ public class URIDataAdapterTest {
   }
 
   static class URINoRawDataAdapterTest extends AbstractURIDataAdapterTest {
-
     @Override
     URIDataAdapter adapter(URI uri) {
       return new NoRawTestAdapter(uri);
@@ -123,7 +124,6 @@ public class URIDataAdapterTest {
   }
 
   static class URIRawDataAdapterTest extends AbstractURIDataAdapterTest {
-
     @Override
     URIDataAdapter adapter(URI uri) {
       return new RawTestAdapter(uri);

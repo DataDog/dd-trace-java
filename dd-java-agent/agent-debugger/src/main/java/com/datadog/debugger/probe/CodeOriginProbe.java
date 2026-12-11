@@ -8,7 +8,6 @@ import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_FRAME_TYPE;
 import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_TYPE;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
-
 import com.datadog.debugger.agent.Generated;
 import com.datadog.debugger.instrumentation.CodeOriginInstrumenter;
 import com.datadog.debugger.instrumentation.DiagnosticMessage;
@@ -30,7 +29,6 @@ import org.slf4j.LoggerFactory;
 
 public class CodeOriginProbe extends ProbeDefinition {
   private static final Logger LOGGER = LoggerFactory.getLogger(CodeOriginProbe.class);
-
   private final boolean entrySpanProbe;
   private String signature;
 
@@ -41,7 +39,10 @@ public class CodeOriginProbe extends ProbeDefinition {
 
   @Override
   public Status instrument(
-      MethodInfo methodInfo, List<DiagnosticMessage> diagnostics, List<Integer> probeIndices) {
+      MethodInfo methodInfo,
+      List<DiagnosticMessage> diagnostics,
+      List<Integer> probeIndices
+  ) {
     return new CodeOriginInstrumenter(this, methodInfo, probeIndices).instrument();
   }
 
@@ -49,7 +50,8 @@ public class CodeOriginProbe extends ProbeDefinition {
   public void commit(
       CapturedContext entryContext,
       CapturedContext exitContext,
-      List<CapturedThrowable> caughtExceptions) {
+      List<CapturedThrowable> caughtExceptions
+  ) {
     AgentSpan span = AgentTracer.activeSpan();
     if (span == null) {
       LOGGER.debug("Could not find the span for probeId {}", id);
@@ -103,7 +105,9 @@ public class CodeOriginProbe extends ProbeDefinition {
   @Generated
   @Override
   public boolean equals(Object o) {
-    if (o == null || getClass() != o.getClass()) return false;
+    if (o == null || getClass() != o.getClass()) {
+      return false;
+    }
     CodeOriginProbe that = (CodeOriginProbe) o;
     return Objects.equals(language, that.language)
         && Objects.equals(id, that.id)
@@ -127,6 +131,11 @@ public class CodeOriginProbe extends ProbeDefinition {
   public String toString() {
     return Strings.format(
         "CodeOriginProbe{probeId=%s, entrySpanProbe=%s, signature=%s, where=%s, location=%s}",
-        getProbeId(), entrySpanProbe, signature, where, location);
+        getProbeId(),
+        entrySpanProbe,
+        signature,
+        where,
+        location
+    );
   }
 }

@@ -3,7 +3,6 @@ package datadog.trace.api.appsec.route;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -11,7 +10,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class PlayRouteParserCacheTest {
-
   @Test
   void sameRouteReturnsCachedInstance() {
     RouteTemplate first = PlayRouteParser.cached("/users/$id<[^/]+>");
@@ -40,11 +38,10 @@ class PlayRouteParserCacheTest {
   void unparseableRouteIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> producer =
-        PlayRouteParser.safely(path -> {
-          calls.incrementAndGet();
-          throw new IllegalStateException("parser bug");
-        });
+    Function<String, RouteTemplate> producer = PlayRouteParser.safely(path -> {
+      calls.incrementAndGet();
+      throw new IllegalStateException("parser bug");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, PlayRouteParser.cached(cache, "/a", producer));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, PlayRouteParser.cached(cache, "/a", producer));
@@ -55,10 +52,9 @@ class PlayRouteParserCacheTest {
   @Test
   void parserErrorIsNotCached() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
-    Function<String, RouteTemplate> failing =
-        PlayRouteParser.safely(path -> {
-          throw new StackOverflowError("transient");
-        });
+    Function<String, RouteTemplate> failing = PlayRouteParser.safely(path -> {
+      throw new StackOverflowError("transient");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, PlayRouteParser.cached(cache, "/a", failing));
     assertEquals(0, size(cache));

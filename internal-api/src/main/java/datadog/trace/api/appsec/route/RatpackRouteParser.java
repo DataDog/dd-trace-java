@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.optionalParam;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -56,22 +55,21 @@ import org.slf4j.LoggerFactory;
  * </ul>
  */
 public final class RatpackRouteParser {
-
   private static final Logger log = LoggerFactory.getLogger(RatpackRouteParser.class);
-
-  /** One slot per (emptyInnerPath, hasRemainder) combination, see {@link #slot}. */
+  /**
+   * One slot per (emptyInnerPath, hasRemainder) combination, see {@link #slot}.
+   */
   private static final int SLOTS = 4;
-
   /**
    * Route descriptions are declared in code; 256 per slot, like the single Spring cache, since the
    * exact-route slot holds nearly every route.
    */
   private static final int CACHE_CAPACITY = 256;
-
-  /** One cache per slot, indexed by {@link #slot}. */
+  /**
+   * One cache per slot, indexed by {@link #slot}.
+   */
   @SuppressWarnings("unchecked")
   private static final DDCache<String, RouteTemplate>[] CACHES = new DDCache[SLOTS];
-
   @SuppressWarnings("unchecked")
   private static final Function<String, RouteTemplate>[] PRODUCERS = new Function[SLOTS];
 
@@ -84,14 +82,18 @@ public final class RatpackRouteParser {
     }
   }
 
-  private RatpackRouteParser() {}
+  private RatpackRouteParser() {
+  }
 
   /**
    * Same as {@link #parse(String, boolean, boolean)} but backed by bounded caches keyed by the
    * description, for the request hot path. Never returns null or throws.
    */
   public static RouteTemplate cached(
-      String description, boolean emptyInnerPath, boolean hasRemainder) {
+      String description,
+      boolean emptyInnerPath,
+      boolean hasRemainder
+  ) {
     int slot = slot(emptyInnerPath, hasRemainder);
     return cached(CACHES[slot], description, PRODUCERS[slot]);
   }
@@ -100,7 +102,8 @@ public final class RatpackRouteParser {
   static RouteTemplate cached(
       DDCache<String, RouteTemplate> cache,
       String description,
-      Function<String, RouteTemplate> producer) {
+      Function<String, RouteTemplate> producer
+  ) {
     // null cannot be a cache key
     if (description == null) {
       return RouteTemplate.NOT_EXPRESSIBLE;
@@ -145,7 +148,10 @@ public final class RatpackRouteParser {
    * @return the template, or {@link RouteTemplate#NOT_EXPRESSIBLE} for null or unsupported input
    */
   public static RouteTemplate parse(
-      String description, boolean emptyInnerPath, boolean hasRemainder) {
+      String description,
+      boolean emptyInnerPath,
+      boolean hasRemainder
+  ) {
     if (description == null) {
       return RouteTemplate.NOT_EXPRESSIBLE;
     }
@@ -189,7 +195,8 @@ public final class RatpackRouteParser {
       int end,
       List<RoutePart> parts,
       List<String> names,
-      List<String> optionalNames) {
+      List<String> optionalNames
+  ) {
     if (description.charAt(start) != ':' || start + 1 == end) {
       parts.add(decodedLiteral(description, start, end));
       return true;
@@ -245,7 +252,11 @@ public final class RatpackRouteParser {
    * unknown. Repeated required names are fine.
    */
   private static boolean register(
-      String name, boolean optional, List<String> names, List<String> optionalNames) {
+      String name,
+      boolean optional,
+      List<String> names,
+      List<String> optionalNames
+  ) {
     if (optionalNames.contains(name) || (optional && names.contains(name))) {
       return false;
     }
@@ -260,9 +271,14 @@ public final class RatpackRouteParser {
     return literal(RouteEncoding.decodePath(description.substring(start, end)));
   }
 
-  /** Java regex {@code \w} without UNICODE_CHARACTER_CLASS. */
+  /**
+   * Java regex {@code \w} without UNICODE_CHARACTER_CLASS.
+   */
   private static boolean isWordChar(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    return (c >= 'a' && c <= 'z')
+        || (c >= 'A' && c <= 'Z')
+        || (c >= '0' && c <= '9')
+        || c == '_';
   }
 
   private static int slot(boolean emptyInnerPath, boolean hasRemainder) {

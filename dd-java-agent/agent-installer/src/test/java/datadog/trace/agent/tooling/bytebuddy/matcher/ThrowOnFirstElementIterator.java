@@ -2,9 +2,10 @@ package datadog.trace.agent.tooling.bytebuddy.matcher;
 
 import java.util.Iterator;
 
-/** Iterator reporting a single element, whose retrieval throws a checked exception. */
+/**
+ * Iterator reporting a single element, whose retrieval throws a checked exception.
+ */
 class ThrowOnFirstElementIterator<T> implements Iterator<T> {
-
   private int index = 0;
 
   @Override

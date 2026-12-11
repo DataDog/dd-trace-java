@@ -3,7 +3,6 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -94,7 +93,9 @@ public class TagValueConversionsTest {
     assertEquals(box.toString(), TagValueConversions.toString(box));
   }
 
-  /** Every conversion reports what an Entry of the same value does. */
+  /**
+   * Every conversion reports what an Entry of the same value does.
+   */
   @ParameterizedTest
   @MethodSource("values")
   public void agreesWithEntry(Object value) {
@@ -104,13 +105,13 @@ public class TagValueConversionsTest {
     assertEquals(entry.type(), TagValueConversions.typeOf(value), what);
     for (byte type :
         new byte[] {
-          TagMap.EntryReader.OBJECT,
-          TagMap.EntryReader.BOOLEAN,
-          TagMap.EntryReader.INT,
-          TagMap.EntryReader.LONG,
-          TagMap.EntryReader.FLOAT,
-          TagMap.EntryReader.DOUBLE
-        }) {
+        TagMap.EntryReader.OBJECT,
+        TagMap.EntryReader.BOOLEAN,
+        TagMap.EntryReader.INT,
+        TagMap.EntryReader.LONG,
+        TagMap.EntryReader.FLOAT,
+        TagMap.EntryReader.DOUBLE
+    }) {
       assertEquals(entry.is(type), TagValueConversions.isA(value, type), what + " is " + type);
     }
     assertEquals(entry.isObject(), TagValueConversions.isObject(value), what);
@@ -155,26 +156,26 @@ public class TagValueConversionsTest {
         BigDecimal.ZERO,
         BigInteger.TEN,
         new AtomicLong(3),
-        new StringBuilder("sb"));
+        new StringBuilder("sb")
+    );
   }
 
   @ParameterizedTest
-  @ValueSource(
-      longs = {
-        Long.MIN_VALUE,
-        Integer.MIN_VALUE,
-        -1_048_576L,
-        -256L,
-        -128L,
-        -1L,
-        0L,
-        1L,
-        128L,
-        256L,
-        1_048_576L,
-        Integer.MAX_VALUE,
-        Long.MAX_VALUE
-      })
+  @ValueSource(longs = {
+      Long.MIN_VALUE,
+      Integer.MIN_VALUE,
+      -1_048_576L,
+      -256L,
+      -128L,
+      -1L,
+      0L,
+      1L,
+      128L,
+      256L,
+      1_048_576L,
+      Integer.MAX_VALUE,
+      Long.MAX_VALUE
+  })
   public void longConversions(long value) {
     Long box = Long.valueOf(value);
 
@@ -214,8 +215,16 @@ public class TagValueConversionsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      doubles = {Double.MIN_VALUE, Float.MIN_VALUE, -1D, 0D, 1D, Math.E, Math.PI, Double.MAX_VALUE})
+  @ValueSource(doubles = {
+      Double.MIN_VALUE,
+      Float.MIN_VALUE,
+      -1D,
+      0D,
+      1D,
+      Math.E,
+      Math.PI,
+      Double.MAX_VALUE
+  })
   public void doubleConversions(double value) {
     Double box = Double.valueOf(value);
 

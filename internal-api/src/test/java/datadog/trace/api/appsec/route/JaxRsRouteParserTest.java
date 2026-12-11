@@ -5,49 +5,82 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class JaxRsRouteParserTest {
-
   @TableTest({
-    "Scenario                         | Route                                  | Present    | Expected                         ",
-    "QA static text after param       | '/api_security/files/{name}.json'      | {}         | '/api_security/files/{name}.json'",
-    "QA regex with nested braces      | '/u/{id: [0-9]{3}}'                    | {}         | '/u/{id}'                        ",
-    "nested braces mid route          | '/a/{id: [0-9]{3}}/b'                  | {}         | '/a/{id}/b'                      ",
-    "whitespace around name and regex | '/a/{ id : \\d+ }'                     | {}         | '/a/{id}'                        ",
-    "whitespace without regex         | '/a/{ id }'                            | {}         | '/a/{id}'                        ",
-    "empty regex                      | '/a/{id:}'                             | {}         | '/a/{id}'                        ",
-    "escaped brace in regex           | '/a/{v: \\{}'                          | {v}        | '/a/{v}'                         ",
-    "slash inside regex, present      | '/a/{p: [a-z/]+}/b'                    | {p}        | '/a/{p}/b'                       ",
-    "slash inside regex, absent       | '/a/{p: [a-z/]+}/b'                    | {}         | '/a/b'                           ",
-    "several params in one segment    | '/d/{a}-{b}-{c}'                       | {}         | '/d/{a}-{b}-{c}'                 ",
-    "static text before param         | '/users/user-{id}'                     | {}         | '/users/user-{id}'               ",
-    "version prefix                   | '/v{version}/items'                    | {}         | '/v{version}/items'              ",
-    "name sanitized                   | '/users/{user-id}'                     | {}         | '/users/{user_id}'               ",
-    "lowercase escape uppercased      | '/caf%c3%a9'                           | {}         | '/caf%C3%A9'                     ",
-    "space escapes kept               | '/encoded%20path%20query'              | {}         | '/encoded%20path%20query'        ",
-    "non-ASCII literal                | '/café'                                | {}         | '/caf%C3%A9'                     ",
-    "percent without escape           | '/100%'                                | {}         | '/100%25'                        ",
-    "percent with one hex digit       | '/a%2'                                 | {}         | '/a%252'                         ",
-    "percent with non-hex digits      | '/a%zz'                                | {}         | '/a%25zz'                        ",
-    "escaped slash stays in segment   | '/a%2Fb'                               | {}         | '/a%2Fb'                         ",
-    "unreserved escape decoded        | '/a%7Eb'                               | {}         | '/a~b'                           ",
-    "catch-all mid segment, present   | '/files/{path: .*}.json'               | {path}     | '/files/{path}.json'             ",
-    "catch-all mid segment, absent    | '/files/{path: .*}.json'               | {}         | '/files/.json'                   ",
-    "catch-all only slash             | '/catch-all/{path: .*}'                | {'path=/'} | '/catch-all/'                    ",
-    "catch-all unknown                | '/catch-all/{path: .*}'                |            | '/catch-all'                     ",
-    "nested negation, empty value     | '/files/{path: [^[^/]]*}'              | {}         | '/files'                         ",
-    "nested negation, only slash      | '/files/{path: [^[^/]]*}'              | {'path=/'} | '/files/'                        ",
-    "unlisted property, empty value   | '/files/{path: \\p{blk=Basic_Latin}*}' | {}         | '/files'                         ",
-    "unlisted property, only slash    | '/files/{path: \\p{blk=Basic_Latin}*}' | {'path=/'} | '/files/'                        ",
-    "root                             | '/'                                    | {}         | '/'                              ",
-    "empty segments ignored           | '//a//b'                               | {}         | '/a/b'                           ",
-    "trailing slash kept              | '/a/{id}/'                             | {}         | '/a/{id}/'                       ",
-    "no leading slash                 | 'users/{id}'                           | {}         | '/users/{id}'                    ",
-    "colon in literal                 | '/user:me'                             | {}         | '/user%3Ame'                     "
+      "Scenario                         | Route                                  | "
+      + "Present    | Expected                         ",
+      "QA static text after param       | '/api_security/files/{name}.json'      | {}    "
+      + "     | '/api_security/files/{name}.json'",
+      "QA regex with nested braces      | '/u/{id: [0-9]{3}}'                    | {}    "
+      + "     | '/u/{id}'                        ",
+      "nested braces mid route          | '/a/{id: [0-9]{3}}/b'                  | {}    "
+      + "     | '/a/{id}/b'                      ",
+      "whitespace around name and regex | '/a/{ id : \\d+ }'                     | {}    "
+      + "     | '/a/{id}'                        ",
+      "whitespace without regex         | '/a/{ id }'                            | {}    "
+      + "     | '/a/{id}'                        ",
+      "empty regex                      | '/a/{id:}'                             | {}    "
+      + "     | '/a/{id}'                        ",
+      "escaped brace in regex           | '/a/{v: \\{}'                          | {v}   "
+      + "     | '/a/{v}'                         ",
+      "slash inside regex, present      | '/a/{p: [a-z/]+}/b'                    | {p}   "
+      + "     | '/a/{p}/b'                       ",
+      "slash inside regex, absent       | '/a/{p: [a-z/]+}/b'                    | {}    "
+      + "     | '/a/b'                           ",
+      "several params in one segment    | '/d/{a}-{b}-{c}'                       | {}    "
+      + "     | '/d/{a}-{b}-{c}'                 ",
+      "static text before param         | '/users/user-{id}'                     | {}    "
+      + "     | '/users/user-{id}'               ",
+      "version prefix                   | '/v{version}/items'                    | {}    "
+      + "     | '/v{version}/items'              ",
+      "name sanitized                   | '/users/{user-id}'                     | {}    "
+      + "     | '/users/{user_id}'               ",
+      "lowercase escape uppercased      | '/caf%c3%a9'                           | {}    "
+      + "     | '/caf%C3%A9'                     ",
+      "space escapes kept               | '/encoded%20path%20query'              | {}    "
+      + "     | '/encoded%20path%20query'        ",
+      "non-ASCII literal                | '/café'                                | {}    "
+      + "     | '/caf%C3%A9'                     ",
+      "percent without escape           | '/100%'                                | {}    "
+      + "     | '/100%25'                        ",
+      "percent with one hex digit       | '/a%2'                                 | {}    "
+      + "     | '/a%252'                         ",
+      "percent with non-hex digits      | '/a%zz'                                | {}    "
+      + "     | '/a%25zz'                        ",
+      "escaped slash stays in segment   | '/a%2Fb'                               | {}    "
+      + "     | '/a%2Fb'                         ",
+      "unreserved escape decoded        | '/a%7Eb'                               | {}    "
+      + "     | '/a~b'                           ",
+      "catch-all mid segment, present   | '/files/{path: .*}.json'               | {path}"
+      + "     | '/files/{path}.json'             ",
+      "catch-all mid segment, absent    | '/files/{path: .*}.json'               | {}    "
+      + "     | '/files/.json'                   ",
+      "catch-all only slash             | '/catch-all/{path: .*}'                | "
+      + "{'path=/'} | '/catch-all/'                    ",
+      "catch-all unknown                | '/catch-all/{path: .*}'                |       "
+      + "     | '/catch-all'                     ",
+      "nested negation, empty value     | '/files/{path: [^[^/]]*}'              | {}    "
+      + "     | '/files'                         ",
+      "nested negation, only slash      | '/files/{path: [^[^/]]*}'              | "
+      + "{'path=/'} | '/files/'                        ",
+      "unlisted property, empty value   | '/files/{path: \\p{blk=Basic_Latin}*}' | {}    "
+      + "     | '/files'                         ",
+      "unlisted property, only slash    | '/files/{path: \\p{blk=Basic_Latin}*}' | "
+      + "{'path=/'} | '/files/'                        ",
+      "root                             | '/'                                    | {}    "
+      + "     | '/'                              ",
+      "empty segments ignored           | '//a//b'                               | {}    "
+      + "     | '/a/b'                           ",
+      "trailing slash kept              | '/a/{id}/'                             | {}    "
+      + "     | '/a/{id}/'                       ",
+      "no leading slash                 | 'users/{id}'                           | {}    "
+      + "     | '/users/{id}'                    ",
+      "colon in literal                 | '/user:me'                             | {}    "
+      + "     | '/user%3Ame'                     "
   })
   void parsesJaxRsRoutes(String route, Set<String> present, String expected) {
     RouteTemplate template = JaxRsRouteParser.parse(route);

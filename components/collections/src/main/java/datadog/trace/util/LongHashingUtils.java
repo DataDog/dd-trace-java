@@ -9,7 +9,8 @@ import javax.annotation.Nullable;
  * <code>hash</code> that take many argument lengths to avoid var-args allocation.
  */
 public final class LongHashingUtils {
-  private LongHashingUtils() {}
+  private LongHashingUtils() {
+  }
 
   /**
    * Spreads a 64-bit hash into 32 bits, for a table that takes its slot from the low bits. A
@@ -22,7 +23,8 @@ public final class LongHashingUtils {
    * @return the spread hash: mask it for a slot, or store it.
    */
   public static int hashSpread(long hash) {
-    final long z = hash * 0x9E3779B97F4A7C15L; // 2^64 / golden ratio
+    // 2^64 / golden ratio
+    final long z = hash * 0x9E3779B97F4A7C15L;
     return (int) (z ^ (z >>> 32));
   }
 
@@ -156,7 +158,9 @@ public final class LongHashingUtils {
     return addToHash(hash, Double.hashCode(value));
   }
 
-  /** Folds {@code arr[0..len)}; the array must be non-null, but its elements may be null. */
+  /**
+   * Folds {@code arr[0..len)}; the array must be non-null, but its elements may be null.
+   */
   public static final long addToHash(long hash, @Nonnull Object[] arr, int len) {
     for (int i = 0; i < len; i++) {
       hash = addToHash(hash, arr[i]);

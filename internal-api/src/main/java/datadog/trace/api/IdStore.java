@@ -29,8 +29,11 @@ import javax.annotation.Nullable;
  */
 @Restricted(allowedIn = {"datadog.trace.core"})
 public abstract class IdStore {
-  /** Visits a store's visible entries one at a time: {@code next()} returns null when done. */
-  interface Cursor extends datadog.trace.util.Cursor<EntryReader> {}
+  /**
+   * Visits a store's visible entries one at a time: {@code next()} returns null when done.
+   */
+  interface Cursor extends datadog.trace.util.Cursor<EntryReader> {
+  }
 
   /**
    * Creates an id store for a map.
@@ -111,22 +114,34 @@ public abstract class IdStore {
    */
   public abstract void store(long tagId, @Nonnull Object value);
 
-  /** {@link #store(long, Object)} for a {@link CharSequence}. */
+  /**
+   * {@link #store(long, Object)} for a {@link CharSequence}.
+   */
   public abstract void store(long tagId, @Nonnull CharSequence value);
 
-  /** {@link #store(long, Object)} for a {@code boolean}, kept unboxed. */
+  /**
+   * {@link #store(long, Object)} for a {@code boolean}, kept unboxed.
+   */
   public abstract void store(long tagId, boolean value);
 
-  /** {@link #store(long, Object)} for an {@code int}, kept unboxed. */
+  /**
+   * {@link #store(long, Object)} for an {@code int}, kept unboxed.
+   */
   public abstract void store(long tagId, int value);
 
-  /** {@link #store(long, Object)} for a {@code long}, kept unboxed. */
+  /**
+   * {@link #store(long, Object)} for a {@code long}, kept unboxed.
+   */
   public abstract void store(long tagId, long value);
 
-  /** {@link #store(long, Object)} for a {@code float}, kept unboxed. */
+  /**
+   * {@link #store(long, Object)} for a {@code float}, kept unboxed.
+   */
   public abstract void store(long tagId, float value);
 
-  /** {@link #store(long, Object)} for a {@code double}, kept unboxed. */
+  /**
+   * {@link #store(long, Object)} for a {@code double}, kept unboxed.
+   */
   public abstract void store(long tagId, double value);
 
   /**
@@ -173,7 +188,6 @@ public abstract class IdStore {
   /*
    * Whole-store operations, for the owning TagMap.
    */
-
   /**
    * Counts the visible tags.
    *
@@ -238,7 +252,10 @@ public abstract class IdStore {
    * @param consumer receives both context objects and each visible entry
    */
   abstract <T, U> void forEach(
-      T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer);
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super EntryReader> consumer
+  );
 
   /**
    * {@link #forEach(Object, BiConsumer)} over the local entries only, skipping the parent chain.

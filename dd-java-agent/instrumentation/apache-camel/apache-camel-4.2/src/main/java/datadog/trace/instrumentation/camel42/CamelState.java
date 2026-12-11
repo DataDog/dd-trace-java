@@ -4,7 +4,6 @@ import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.camel42.CamelDecorator.DECORATE;
 import static datadog.trace.instrumentation.camel42.CamelDecorator.ROUTE;
-
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
@@ -23,7 +22,9 @@ import org.apache.camel.spi.UnitOfWork;
 import org.apache.camel.support.SynchronizationAdapter;
 import org.apache.camel.util.CaseInsensitiveMap;
 
-/** A copied exchange shares only immutable parent context, never a mutable route stack. */
+/**
+ * A copied exchange shares only immutable parent context, never a mutable route stack.
+ */
 public final class CamelState extends SynchronizationAdapter implements SafeCopyProperty {
   private static final String KEY = CamelState.class.getName();
   private final SafeCopyProperty previous;
@@ -72,8 +73,8 @@ public final class CamelState extends SynchronizationAdapter implements SafeCopy
         parent = Context.current();
       }
       if (AgentSpan.fromContext(parent) == null) {
-        parent =
-            defaultPropagator().extract(parent, exchange.getIn().getHeaders(), Headers.INSTANCE);
+        parent = defaultPropagator()
+          .extract(parent, exchange.getIn().getHeaders(), Headers.INSTANCE);
       }
       AgentSpan parentSpan = AgentSpan.fromContext(parent);
       span = startSpan("camel", ROUTE, parentSpan == null ? null : parentSpan.spanContext());
@@ -174,9 +175,10 @@ public final class CamelState extends SynchronizationAdapter implements SafeCopy
   }
 
   public enum Headers
-      implements CarrierSetter<Map<String, Object>>, CarrierVisitor<Map<String, Object>> {
+      implements CarrierSetter<Map<String, Object>>,
+      CarrierVisitor<Map<String, Object>>
+  {
     INSTANCE;
-
     @Override
     public void set(Map<String, Object> carrier, String key, String value) {
       if (carrier.getClass() != CaseInsensitiveMap.class) {

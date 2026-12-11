@@ -2,7 +2,6 @@ package datadog.trace.agent.test;
 
 import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 import static org.junit.jupiter.api.condition.JRE.JAVA_20;
-
 import ch.qos.logback.classic.Level;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import org.junit.jupiter.api.condition.EnabledForJreRange;

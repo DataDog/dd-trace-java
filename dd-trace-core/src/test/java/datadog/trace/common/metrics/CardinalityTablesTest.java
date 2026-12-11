@@ -1,12 +1,12 @@
 package datadog.trace.common.metrics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.tabletest.junit.TableTest;
 
 class CardinalityTablesTest {
-
-  /** A full budget fits at or below a 0.5 load factor, in a power-of-two table. */
+  /**
+   * A full budget fits at or below a 0.5 load factor, in a power-of-two table.
+   */
   @TableTest({
     "scenario         | cardinalityLimit | maxCapacity",
     "one value        | 1                | 2          ",

@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
 import static java.util.Collections.emptyList;
-
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.otel.api.common.AttributeKey;
 import datadog.trace.bootstrap.otel.api.common.Attributes;
@@ -61,7 +60,6 @@ import org.slf4j.LoggerFactory;
  */
 final class OtelHealthMetrics extends HealthMetrics {
   private static final Logger log = LoggerFactory.getLogger(OtelHealthMetrics.class);
-
   static final AttributeKey<String> PARENT_ORIGIN = stringKey("otel.span.parent.origin");
   static final AttributeKey<String> COMPONENT_TYPE = stringKey("otel.component.type");
   static final AttributeKey<String> COMPONENT_NAME = stringKey("otel.component.name");
@@ -70,65 +68,60 @@ final class OtelHealthMetrics extends HealthMetrics {
   static final AttributeKey<Long> SERVER_PORT = longKey("server.port");
   static final AttributeKey<Long> HTTP_STATUS_CODE = longKey("http.response.status_code");
   static final AttributeKey<String> RPC_STATUS_CODE = stringKey("rpc.status_code");
-
-  /** The gRPC status name of a successful call. */
+  /**
+   * The gRPC status name of a successful call.
+   */
   static final String GRPC_OK = OtlpGrpcStatusException.statusName(0);
-
   /**
    * Indexed by {@link DDSpanContext#getParentOrigin()}, as is the {@code started} adder array;
    * {@code OtelHealthMetricsTest} checks every {@code PARENT_ORIGIN_*} constant maps here.
    */
   static final Attributes[] ORIGINS = {
-    Attributes.of(PARENT_ORIGIN, "none"),
-    Attributes.of(PARENT_ORIGIN, "local"),
-    Attributes.of(PARENT_ORIGIN, "remote")
+      Attributes.of(PARENT_ORIGIN, "none"),
+      Attributes.of(PARENT_ORIGIN, "local"),
+      Attributes.of(PARENT_ORIGIN, "remote")
   };
-
   /**
    * The tracer's span processor. One per JVM, like this sink: a hand-set {@code MultiWriter} with
    * two queue-owning writers shares it (a known limitation).
    */
   static final OtelComponentId PROCESSOR = OtelComponentId.next("datadog_trace_processor");
-
   static final Attributes PROCESSOR_ATTRIBUTES = componentAttributes(PROCESSOR).build();
-
   private static final String SPAN_STARTED = "otel.sdk.span.started";
   private static final String SPAN_LIVE = "otel.sdk.span.live";
   private static final String SPAN_PROCESSED = "otel.sdk.processor.span.processed";
   private static final String SPAN_QUEUE_CAPACITY = "otel.sdk.processor.span.queue.capacity";
   private static final String SPANS = "{span}";
-
-  /** The span processor's queue holds trace chunks, not spans, so its capacity counts chunks. */
+  /**
+   * The span processor's queue holds trace chunks, not spans, so its capacity counts chunks.
+   */
   private static final String CHUNKS = "{chunk}";
-
   private static final String SPAN_PROCESSED_DESCRIPTION =
       "The number of spans for which the processing has finished, either successful or failed.";
-
   private static final String LOG_PROCESSOR = "batching_log_processor";
   private static final String LOG_PROCESSED = "otel.sdk.processor.log.processed";
   private static final String LOG_RECORDS = "{log_record}";
   private static final String LOG_PROCESSED_DESCRIPTION =
       "The number of log records for which the processing has finished, either successful or"
-          + " failed.";
-
+      + " failed.";
   /**
    * One per JVM: the observables read these adders, and a second set would double-report. Declared
    * after the attribute constants, so they exist before the constructor registers the observables.
    */
   static final OtelHealthMetrics INSTANCE = new OtelHealthMetrics();
-
   final LongAdder[] started = {new LongAdder(), new LongAdder(), new LongAdder()};
   private final LongAdder live = new LongAdder();
   private final LongAdder processedOk = new LongAdder();
   private final LongAdder processedQueueFull = new LongAdder();
   private final LongAdder processedAlreadyShutdown = new LongAdder();
-
-  /** The primary queue capacity of the running span processor, or 0 when none is running. */
+  /**
+   * The primary queue capacity of the running span processor, or 0 when none is running.
+   */
   private volatile int queueCapacity;
-
-  /** Whether the "no span processor queue" line was logged: it is logged once per JVM. */
+  /**
+   * Whether the "no span processor queue" line was logged: it is logged once per JVM.
+   */
   private final AtomicBoolean loggedNoQueue = new AtomicBoolean();
-
   private final Map<Signal, ExportInstruments> exports = new EnumMap<>(Signal.class);
   private final OtelMetricStorage exportDuration;
   private final OtelMetricStorage collectionDuration;
@@ -141,44 +134,50 @@ final class OtelHealthMetrics extends HealthMetrics {
           SPANS,
           "The number of created spans.",
           ORIGINS[i],
-          started[i]::sum);
+          started[i]::sum
+      );
     }
     observe(
         SPAN_LIVE,
         UP_DOWN_COUNTER,
         SPANS,
         "The number of created spans with recording=true for which the end operation has not"
-            + " been called yet.",
+        + " been called yet.",
         Attributes.empty(),
-        live::sum);
+        live::sum
+    );
     observe(
         SPAN_PROCESSED,
         COUNTER,
         SPANS,
         SPAN_PROCESSED_DESCRIPTION,
         PROCESSOR_ATTRIBUTES,
-        processedOk::sum);
+        processedOk::sum
+    );
     observe(
         SPAN_PROCESSED,
         COUNTER,
         SPANS,
         SPAN_PROCESSED_DESCRIPTION,
         withErrorType(PROCESSOR_ATTRIBUTES, "queue_full"),
-        processedQueueFull::sum);
+        processedQueueFull::sum
+    );
     observe(
         SPAN_PROCESSED,
         COUNTER,
         SPANS,
         SPAN_PROCESSED_DESCRIPTION,
         withErrorType(PROCESSOR_ATTRIBUTES, "already_shutdown"),
-        processedAlreadyShutdown::sum);
+        processedAlreadyShutdown::sum
+    );
     observe(
         SPAN_QUEUE_CAPACITY,
         UP_DOWN_COUNTER,
         CHUNKS,
         "The maximum number of trace chunks the queue of the span processor can hold.",
         PROCESSOR_ATTRIBUTES,
-        this::currentQueueCapacity);
+        this::currentQueueCapacity
+    );
     if (Config.get().isOtlpLogsExportEnabled()) {
       observeLogProcessor(OtelLogRecordProcessor.INSTANCE);
     }
@@ -186,23 +185,21 @@ final class OtelHealthMetrics extends HealthMetrics {
     exports.put(Signal.LOG, new ExportInstruments("log", "{log_record}", "log records"));
     exports.put(
         Signal.METRIC_DATA_POINT,
-        new ExportInstruments("metric_data_point", "{data_point}", "metric data points"));
-    exportDuration =
-        OtelSdkRegistry.storage(
-            OtelInstrumentBuilder.ofDoubles("otel.sdk.exporter.operation.duration", HISTOGRAM),
-            false,
-            "The duration of exporting a batch of telemetry records.",
-            "s",
-            // no bucket boundaries: a single bucket with count, sum, min and max
-            descriptor -> OtelMetricStorage.newHistogramStorage(descriptor, emptyList()));
-    collectionDuration =
-        OtelSdkRegistry.storage(
-            OtelInstrumentBuilder.ofDoubles(
-                "otel.sdk.metric_reader.collection.duration", HISTOGRAM),
-            false,
-            "The duration of the collect operation of the metric reader.",
-            "s",
-            descriptor -> OtelMetricStorage.newHistogramStorage(descriptor, emptyList()));
+        new ExportInstruments("metric_data_point", "{data_point}", "metric data points")
+    );
+    exportDuration = OtelSdkRegistry
+      .storage(OtelInstrumentBuilder.ofDoubles("otel.sdk.exporter.operation.duration", HISTOGRAM), false,
+          "T"
+          + "he duration of exporting a batch of telemetry records.", "s",
+          // no bucket boundaries: a single bucket with count, sum, min and max
+          descriptor -> OtelMetricStorage.newHistogramStorage(descriptor, emptyList()));
+    collectionDuration = OtelSdkRegistry.storage(OtelInstrumentBuilder.ofDoubles(
+        "otel.sdk.metric_reader.collection.duration",
+        HISTOGRAM
+    ), false, "The duration of the collect operation of the metric reader.", "s", descriptor -> OtelMetricStorage.newHistogramStorage(
+        descriptor,
+        emptyList()
+    ));
   }
 
   @Override
@@ -211,7 +208,9 @@ final class OtelHealthMetrics extends HealthMetrics {
     live.increment();
   }
 
-  /** Called when the span ends, so a phased-finish span leaves {@code live} before publish. */
+  /**
+   * Called when the span ends, so a phased-finish span leaves {@code live} before publish.
+   */
   @Override
   public void onEndSpan() {
     live.decrement();
@@ -254,44 +253,50 @@ final class OtelHealthMetrics extends HealthMetrics {
         LOG_RECORDS,
         "The number of logs submitted to enabled SDK Loggers.",
         Attributes.empty(),
-        processor::createdCount);
+        processor::createdCount
+    );
     Attributes component = componentAttributes(OtelComponentId.next(LOG_PROCESSOR)).build();
     observe(
         "otel.sdk.processor.log.queue.capacity",
         UP_DOWN_COUNTER,
         LOG_RECORDS,
         "The maximum number of log records the queue of a given instance of an SDK Log Record"
-            + " processor can hold.",
+        + " processor can hold.",
         component,
-        processor::queueCapacity);
+        processor::queueCapacity
+    );
     observe(
         "otel.sdk.processor.log.queue.size",
         UP_DOWN_COUNTER,
         LOG_RECORDS,
         "The number of log records in the queue of a given instance of an SDK log processor.",
         component,
-        processor::queueSize);
+        processor::queueSize
+    );
     observe(
         LOG_PROCESSED,
         COUNTER,
         LOG_RECORDS,
         LOG_PROCESSED_DESCRIPTION,
         component,
-        processor::processedCount);
+        processor::processedCount
+    );
     observe(
         LOG_PROCESSED,
         COUNTER,
         LOG_RECORDS,
         LOG_PROCESSED_DESCRIPTION,
         withErrorType(component, "queue_full"),
-        processor::queueFullCount);
+        processor::queueFullCount
+    );
     observe(
         LOG_PROCESSED,
         COUNTER,
         LOG_RECORDS,
         LOG_PROCESSED_DESCRIPTION,
         withErrorType(component, "already_shutdown"),
-        processor::alreadyShutdownCount);
+        processor::alreadyShutdownCount
+    );
   }
 
   /**
@@ -303,8 +308,8 @@ final class OtelHealthMetrics extends HealthMetrics {
     int capacity = queueCapacity;
     if (capacity == 0 && loggedNoQueue.compareAndSet(false, true)) {
       log.debug(
-          "No span processor queue is registered; otel.sdk.processor.span.queue.capacity"
-              + " reports 0.");
+          "No span processor queue is registered; otel.sdk.processor.span.queue.capacity" + " reports 0."
+      );
     }
     return capacity;
   }
@@ -334,7 +339,8 @@ final class OtelHealthMetrics extends HealthMetrics {
       long itemCount,
       long durationNanos,
       @Nullable RemoteApi.Response response,
-      @Nullable Throwable error) {
+      @Nullable Throwable error
+  ) {
     ExportInstruments instruments = exports.get(exporter.signal());
     Attributes base = baseAttributes(exporter);
     instruments.inflight.recordLong(-itemCount, base);
@@ -346,7 +352,8 @@ final class OtelHealthMetrics extends HealthMetrics {
     String grpcStatus = null;
     // kept for a failure on the response too, such as an oversized body
     int httpStatus = response == null ? 0 : response.status().orElse(0);
-    long errorItems = itemCount; // items counted under error.type
+    // items counted under error.type
+    long errorItems = itemCount;
     if (error instanceof OtlpGrpcStatusException) {
       grpcStatus = ((OtlpGrpcStatusException) error).statusName();
       errorType = grpcStatus;
@@ -395,7 +402,10 @@ final class OtelHealthMetrics extends HealthMetrics {
    */
   @Override
   public void onMetricCollection(
-      OtelComponentId reader, long durationNanos, @Nullable Throwable error) {
+      OtelComponentId reader,
+      long durationNanos,
+      @Nullable Throwable error
+  ) {
     AttributesBuilder attributes = componentAttributes(reader);
     if (error != null) {
       attributes.put(ERROR_TYPE, ErrorTypes.fromException(error));
@@ -418,9 +428,10 @@ final class OtelHealthMetrics extends HealthMetrics {
   }
 
   private static AttributesBuilder componentAttributes(OtelComponentId component) {
-    return Attributes.builder()
-        .put(COMPONENT_TYPE, component.type())
-        .put(COMPONENT_NAME, component.name());
+    return Attributes
+      .builder()
+      .put(COMPONENT_TYPE, component.type())
+      .put(COMPONENT_NAME, component.name());
   }
 
   /**
@@ -434,54 +445,66 @@ final class OtelHealthMetrics extends HealthMetrics {
       String unit,
       String description,
       Attributes attributes,
-      LongSupplier value) {
+      LongSupplier value
+  ) {
     OtelMetricStorage storage = observableStorage(name, type, unit, description);
     OtelSdkRegistry.observe(() -> storage.recordLong(value.getAsLong(), attributes));
   }
 
-  /** Registers (or returns the already registered) storage of an observable long instrument. */
+  /**
+   * Registers (or returns the already registered) storage of an observable long instrument.
+   */
   private static OtelMetricStorage observableStorage(
-      String name, OtelInstrumentType type, String unit, String description) {
+      String name,
+      OtelInstrumentType type,
+      String unit,
+      String description
+  ) {
     return OtelSdkRegistry.storage(
         OtelInstrumentBuilder.ofLongs(name, type),
         true,
         description,
         unit,
-        OtelMetricStorage::newLongDeltaStorage);
+        OtelMetricStorage::newLongDeltaStorage
+    );
   }
 
-  /** A component's attributes plus {@code error.type}. */
+  /**
+   * A component's attributes plus {@code error.type}.
+   */
   private static Attributes withErrorType(Attributes component, String errorType) {
     return component.toBuilder().put(ERROR_TYPE, errorType).build();
   }
 
-  /** The {@code inflight} and {@code exported} instruments of one signal. */
+  /**
+   * The {@code inflight} and {@code exported} instruments of one signal.
+   */
   private static final class ExportInstruments {
     final OtelMetricStorage inflight;
     final OtelMetricStorage exported;
 
     ExportInstruments(String signal, String unit, String items) {
       String prefix = "otel.sdk.exporter." + signal;
-      inflight =
-          OtelSdkRegistry.storage(
-              OtelInstrumentBuilder.ofLongs(prefix + ".inflight", UP_DOWN_COUNTER),
-              false,
-              "The number of "
-                  + items
-                  + " which were passed to the exporter, but that have not been exported yet"
-                  + " (neither successful, nor failed).",
-              unit,
-              OtelMetricStorage::newLongSumStorage);
-      exported =
-          OtelSdkRegistry.storage(
-              OtelInstrumentBuilder.ofLongs(prefix + ".exported", COUNTER),
-              false,
-              "The number of "
-                  + items
-                  + " for which the export has finished, either successful"
-                  + " or failed.",
-              unit,
-              OtelMetricStorage::newLongSumStorage);
+      inflight = OtelSdkRegistry.storage(
+          OtelInstrumentBuilder.ofLongs(prefix + ".inflight", UP_DOWN_COUNTER),
+          false,
+          "The number of "
+          + items
+          + " which were passed to the exporter, but that have not been exported yet"
+          + " (neither successful, nor failed).",
+          unit,
+          OtelMetricStorage::newLongSumStorage
+      );
+      exported = OtelSdkRegistry.storage(
+          OtelInstrumentBuilder.ofLongs(prefix + ".exported", COUNTER),
+          false,
+          "The number of "
+          + items
+          + " for which the export has finished, either successful"
+          + " or failed.",
+          unit,
+          OtelMetricStorage::newLongSumStorage
+      );
     }
   }
 }

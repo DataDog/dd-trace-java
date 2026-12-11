@@ -8,7 +8,6 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.logging.intake.LogsIntake;
 import datadog.trace.api.logging.intake.LogsWriter;
 import java.util.ArrayList;
@@ -22,24 +21,22 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class AgentlessLogSubmissionTest {
-
   private final List<Map<String, Object>> messages = new ArrayList<>();
 
   @BeforeEach
   void registerWriter() {
-    LogsIntake.registerWriter(
-        new LogsWriter() {
-          @Override
-          public void log(Map<String, Object> message) {
-            messages.add(message);
-          }
+    LogsIntake.registerWriter(new LogsWriter() {
+      @Override
+      public void log(Map<String, Object> message) {
+        messages.add(message);
+      }
 
-          @Override
-          public void start() {}
+      @Override
+      public void start() {}
 
-          @Override
-          public void shutdown() {}
-        });
+      @Override
+      public void shutdown() {}
+    });
   }
 
   @AfterEach
@@ -99,7 +96,8 @@ class AgentlessLogSubmissionTest {
         "message",
         new IllegalStateException("failure"),
         42L,
-        singletonMap("custom", "value"));
+        singletonMap("custom", "value")
+    );
 
     assertEquals(1, messages.size());
     Map<String, Object> message = messages.get(0);
@@ -112,16 +110,17 @@ class AgentlessLogSubmissionTest {
     Map<?, ?> thrown = (Map<?, ?>) message.get("thrown");
     assertEquals(IllegalStateException.class.getName(), thrown.get("name"));
     assertEquals("failure", thrown.get("message"));
-    assertTrue(
-        thrown
-            .get("extendedStackTrace")
-            .toString()
-            .startsWith("java.lang.IllegalStateException: failure"));
+    assertTrue(thrown
+      .get("extendedStackTrace")
+      .toString()
+      .startsWith("java.lang.IllegalStateException: failure")
+    );
   }
 
   @Test
   void usesTheBinaryNameOfTheThrowableClass() {
-    Throwable anonymous = new IllegalStateException("failure") {};
+    Throwable anonymous = new IllegalStateException("failure") {
+    };
 
     submit("main", "ERROR", "logger", "message", anonymous, 42L, null);
 
@@ -132,14 +131,13 @@ class AgentlessLogSubmissionTest {
   @Test
   void stopsRenderingTheStackTraceAtTheMaximumLength() {
     AtomicBoolean causeRendered = new AtomicBoolean();
-    Throwable cause =
-        new IllegalArgumentException("cause") {
-          @Override
-          public String toString() {
-            causeRendered.set(true);
-            return super.toString();
-          }
-        };
+    Throwable cause = new IllegalArgumentException("cause") {
+      @Override
+      public String toString() {
+        causeRendered.set(true);
+        return super.toString();
+      }
+    };
     Throwable thrown = new IllegalStateException("failure", cause);
     StackTraceElement[] frames = new StackTraceElement[1_000];
     Arrays.fill(frames, new StackTraceElement("Class", "method", "Class.java", 1));

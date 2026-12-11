@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -15,7 +14,9 @@ import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public VertxGrpcIoServerInstrumentation() {
     super("vertx-grpcio-server", "vertx", "grpc", "grpc-server");
   }
@@ -28,9 +29,9 @@ public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.T
   @Override
   public Reference[] additionalMuzzleReferences() {
     return new Reference[] {
-      new Reference.Builder(instrumentedType())
-          .withMethod(new String[0], 0, "<init>", "V", "Lio/grpc/ServerServiceDefinition;")
-          .build()
+        new Reference.Builder(instrumentedType())
+      .withMethod(new String[0], 0, "<init>", "V", "Lio/grpc/ServerServiceDefinition;")
+      .build()
     };
   }
 
@@ -43,17 +44,21 @@ public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.T
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor()
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("io.grpc.ServerServiceDefinition"))),
-        getClass().getName() + "$BridgeAdvice");
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("io.grpc.ServerServiceDefinition"))),
+        getClass().getName() + "$BridgeAdvice"
+    );
   }
 
   public static final class BridgeAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(
-        @Advice.Argument(value = 0, readOnly = false) ServerServiceDefinition definition) {
-      definition =
-          ServerInterceptors.intercept(definition, VertxGrpcTracingServerInterceptor.INSTANCE);
+        @Advice.Argument(value = 0, readOnly = false) ServerServiceDefinition definition
+    ) {
+      definition = ServerInterceptors.intercept(
+          definition,
+          VertxGrpcTracingServerInterceptor.INSTANCE
+      );
     }
   }
 }

@@ -3,7 +3,6 @@ package datadog.trace.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class StringsTest {
-
   @TableTest({
     "scenario            | encoded                 | expected     ",
     "empty               | ''                      | ''           ",
@@ -111,25 +109,41 @@ class StringsTest {
   }
 
   @TableTest({
-    "scenario                   | string       | delimiter | replacement | expected          | expectedFirst",
-    "delimiter is a substring   | 'teststring' | 'tstr'    | 'a'         | 'tesaing'         | 'tesaing'    ",
-    "single char, multiple hits | 'teststring' | 't'       | 'a'         | 'aesasaring'      | 'aeststring' ",
-    "single char, remove all    | 'teststring' | 't'       | ''          | 'essring'         | 'eststring'  ",
-    "delimiter not found        | 'teststring' | 'z'       | 's'         | 'teststring'      | 'teststring' ",
-    "replacement longer         | 'tetetetete' | 't'       | 'te'        | 'teeteeteeteetee' | 'teetetetete'",
-    "replacement shorter        | 'tetetetete' | 'te'      | 't'         | 'ttttt'           | 'ttetetete'  ",
-    "overlapping delimiter      | 'tetetetete' | 'tet'     | 'e'         | 'eeeete'          | 'eetetete'   "
+      "scenario                   | string       | delimiter | replacement | expected    "
+      + "      | expectedFirst",
+      "delimiter is a substring   | 'teststring' | 'tstr'    | 'a'         | 'tesaing'   "
+      + "      | 'tesaing'    ",
+      "single char, multiple hits | 'teststring' | 't'       | 'a'         | "
+      + "'aesasaring'      | 'aeststring' ",
+      "single char, remove all    | 'teststring' | 't'       | ''          | 'essring'   "
+      + "      | 'eststring'  ",
+      "delimiter not found        | 'teststring' | 'z'       | 's'         | "
+      + "'teststring'      | 'teststring' ",
+      "replacement longer         | 'tetetetete' | 't'       | 'te'        | "
+      + "'teeteeteeteetee' | 'teetetetete'",
+      "replacement shorter        | 'tetetetete' | 'te'      | 't'         | 'ttttt'     "
+      + "      | 'ttetetete'  ",
+      "overlapping delimiter      | 'tetetetete' | 'tet'     | 'e'         | 'eeeete'    "
+      + "      | 'eetetete'   "
   })
   void replaceStrings(
-      String string, String delimiter, String replacement, String expected, String expectedFirst) {
+      String string,
+      String delimiter,
+      String replacement,
+      String expected,
+      String expectedFirst
+  ) {
     assertEquals(expected, Strings.replace(string, delimiter, replacement));
     assertEquals(expectedFirst, Strings.replaceFirst(string, delimiter, replacement));
   }
 
   @TableTest({
-    "scenario     | input                                            | expected                                                          ",
-    "english text | 'the quick brown fox jumps over the lazy dog'    | '05c6e08f1d9fdafa03147fcb8f82f124c76d2f70e3d989dc8aadb5e7d7450bec'",
-    "swedish text | 'det kommer bli bättre, du kommer andas lättare' | '9e6215a16fc8968bf3ba29d81f028f7d4bbf22ccc59ae87a0e36a8085f1c2968'"
+      "scenario     | input                                            | expected        "
+      + "                                                  ",
+      "english text | 'the quick brown fox jumps over the lazy dog'    | "
+      + "'05c6e08f1d9fdafa03147fcb8f82f124c76d2f70e3d989dc8aadb5e7d7450bec'",
+      "swedish text | 'det kommer bli bättre, du kommer andas lättare' | "
+      + "'9e6215a16fc8968bf3ba29d81f028f7d4bbf22ccc59ae87a0e36a8085f1c2968'"
   })
   void sha256(String input, String expected) throws NoSuchAlgorithmException {
     assertEquals(expected, Strings.sha256(input));
@@ -173,7 +187,8 @@ class StringsTest {
         arguments("letter surrounded by spaces", " a ", true),
         arguments("mixed whitespace and digits", "\n\t123 ", true),
         arguments("CJK characters surrounded by spaces", " 測 試    ", true),
-        arguments("surrogate pairs surrounded by spaces", "   𐢀𐢀𐢀𐢀", true));
+        arguments("surrogate pairs surrounded by spaces", "   𐢀𐢀𐢀𐢀", true)
+    );
   }
 
   @TableTest({

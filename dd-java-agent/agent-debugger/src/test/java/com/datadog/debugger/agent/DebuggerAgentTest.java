@@ -12,7 +12,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.debugger.util.RemoteConfigHelper;
 import datadog.common.container.ContainerInfo;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -48,16 +47,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 public class DebuggerAgentTest {
-
   public static final String URL_PATH = "/foo";
-  @Mock Config config;
-  @Mock Instrumentation inst;
+  @Mock
+  Config config;
+  @Mock
+  Instrumentation inst;
   final MockWebServer server = new MockWebServer();
   HttpUrl url;
   private ControllableEnvironmentVariables env = ControllableEnvironmentVariables.setup();
 
   private static void setFieldInContainerInfo(
-      ContainerInfo containerInfo, String fieldName, Object value) {
+      ContainerInfo containerInfo,
+      String fieldName,
+      Object value
+  ) {
     try {
       Field field = containerInfo.getClass().getDeclaredField(fieldName);
       field.setAccessible(true);
@@ -75,20 +78,19 @@ public class DebuggerAgentTest {
    */
   private void serveAgentEndpoints(String infoContent, String rcContent) {
     when(config.getAgentTimeout()).thenReturn(5);
-    server.setDispatcher(
-        new Dispatcher() {
-          @Override
-          public MockResponse dispatch(RecordedRequest request) {
-            String path = request.getPath();
-            if ("/info".equals(path)) {
-              return new MockResponse().setResponseCode(200).setBody(infoContent);
-            }
-            if (rcContent != null && "/v0.7/config".equals(path)) {
-              return new MockResponse().setResponseCode(200).setBody(rcContent);
-            }
-            return new MockResponse().setResponseCode(404);
-          }
-        });
+    server.setDispatcher(new Dispatcher() {
+      @Override
+      public MockResponse dispatch(RecordedRequest request) {
+        String path = request.getPath();
+        if ("/info".equals(path)) {
+          return new MockResponse().setResponseCode(200).setBody(infoContent);
+        }
+        if (rcContent != null && "/v0.7/config".equals(path)) {
+          return new MockResponse().setResponseCode(200).setBody(rcContent);
+        }
+        return new MockResponse().setResponseCode(404);
+      }
+    });
   }
 
   @BeforeEach
@@ -122,29 +124,30 @@ public class DebuggerAgentTest {
     when(config.isRemoteConfigEnabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
     when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
-    when(config.getRemoteConfigTargetsKeyId())
-        .thenReturn(Config.get().getRemoteConfigTargetsKeyId());
+    when(config.getRemoteConfigTargetsKeyId()).thenReturn(Config
+      .get()
+      .getRemoteConfigTargetsKeyId()
+    );
     when(config.getRemoteConfigTargetsKey()).thenReturn(Config.get().getRemoteConfigTargetsKey());
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     when(config.getRemoteConfigMaxPayloadSizeBytes())
-        .thenReturn(Config.get().getRemoteConfigMaxPayloadSizeBytes());
+      .thenReturn(Config.get().getRemoteConfigMaxPayloadSizeBytes());
     assertTrue(config.isDynamicInstrumentationEnabled());
     setFieldInContainerInfo(ContainerInfo.get(), "containerId", "");
     String infoContent =
-        "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", \"debugger/v1/diagnostics\", \"v0.7/config\"] }";
+        "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", "
+        + "\"debugger/v1/diagnostics\", \"v0.7/config\"] }";
     String rcContent;
-    try (BufferedReader reader =
-        new BufferedReader(
-            new InputStreamReader(
-                DebuggerAgentTest.class.getResourceAsStream("/test_probe.json")))) {
+    try (BufferedReader reader = new BufferedReader(
+        new InputStreamReader(DebuggerAgentTest.class.getResourceAsStream("/test_probe.json"))
+    )) {
       String content = reader.lines().collect(Collectors.joining("\n"));
       rcContent = RemoteConfigHelper.encode(content, "petclinic");
     }
     serveAgentEndpoints(infoContent, rcContent);
     SharedCommunicationObjects sharedCommunicationObjects = new SharedCommunicationObjects();
     DebuggerAgent.run(config, inst, sharedCommunicationObjects);
-    ConfigurationPoller configurationPoller =
-        sharedCommunicationObjects.configurationPoller(config);
+    ConfigurationPoller configurationPoller = sharedCommunicationObjects.configurationPoller(config);
     configurationPoller.start();
     RecordedRequest request;
     do {
@@ -160,8 +163,7 @@ public class DebuggerAgentTest {
   public void runEnabledWithUnsupportedDatadogAgent() throws InterruptedException {
     when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
-    when(config.getFinalDebuggerSnapshotUrl())
-        .thenReturn("http://localhost:8126/debugger/v1/input");
+    when(config.getFinalDebuggerSnapshotUrl()).thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     String infoContent = "{\"endpoints\": [\"v0.4/traces\"]}";
@@ -178,8 +180,7 @@ public class DebuggerAgentTest {
     when(config.getServiceName()).thenReturn("petclinic");
     when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
-    when(config.getFinalDebuggerSnapshotUrl())
-        .thenReturn("http://localhost:8126/debugger/v1/input");
+    when(config.getFinalDebuggerSnapshotUrl()).thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getDynamicInstrumentationMaxPayloadSize()).thenReturn(4096L);
     when(config.getDynamicInstrumentationProbeFile()).thenReturn(probeDefinitionPath);
     when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
@@ -205,7 +206,8 @@ public class DebuggerAgentTest {
     when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     String infoContent =
-        "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", \"debugger/v1/diagnostics\", \"v0.7/config\"] }";
+        "{\"endpoints\": [\"v0.4/traces\", \"debugger/v1/input\", "
+        + "\"debugger/v1/diagnostics\", \"v0.7/config\"] }";
     serveAgentEndpoints(infoContent, null);
     when(inst.getAllLoadedClasses()).thenReturn(new Class[0]);
     DebuggerAgent.run(config, inst, new SharedCommunicationObjects());

@@ -10,7 +10,6 @@ import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_AGENT_WRITER_TYPE;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.squareup.moshi.Moshi;
 import datadog.json.JsonMapper;
 import datadog.trace.api.Config;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(value = 10, unit = TimeUnit.SECONDS)
 public class StatusLoggerTest extends DDJavaSpecification {
-
   @Test
   void otlpExportDisabledByDefault() throws IOException {
     Map<String, Object> startupLog = startupLog();
@@ -122,14 +120,16 @@ public class StatusLoggerTest extends DDJavaSpecification {
     return JsonMapper.fromJsonToMap(startupLogJson());
   }
 
-  /** Renders the startup log of the current {@link Config} and its root sampler. */
+  /**
+   * Renders the startup log of the current {@link Config} and its root sampler.
+   */
   static String startupLogJson() {
     Config config = Config.get();
     return new Moshi.Builder()
-        .add(new StatusLogger(Sampler.Builder.forConfig(config, null)))
-        .build()
-        .adapter(Config.class)
-        .toJson(config);
+      .add(new StatusLogger(Sampler.Builder.forConfig(config, null)))
+      .build()
+      .adapter(Config.class)
+      .toJson(config);
   }
 
   private static boolean flag(Map<String, Object> startupLog, String name) {

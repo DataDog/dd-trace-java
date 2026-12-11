@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.tooling.csi.CallSiteAdvice;
 import datadog.trace.agent.tooling.csi.CallSites;
 import java.io.ByteArrayOutputStream;
@@ -37,24 +36,28 @@ class IastCallSiteHelpersTest {
 
     ClassLoader loader = new HelpersOnlyClassLoader(helpers, getClass().getClassLoader());
 
-    assertDoesNotThrow(
-        () -> Class.forName(JDBCDecorator.class.getName(), true, loader),
-        () -> "JDBCDecorator needs a class that is not in the call-site helpers " + helpers);
+    assertDoesNotThrow(() -> Class.forName(JDBCDecorator.class.getName(), true, loader), () ->
+        "JDBCDecorator needs a class that is not in the call-site helpers "
+        + helpers);
   }
 
   private static Set<String> helpersOf(CallSites callSites) {
     Set<String> helpers = new HashSet<>();
-    callSites.accept(
-        new CallSites.Container() {
-          @Override
-          public void addAdvice(
-              byte kind, String owner, String method, String descriptor, CallSiteAdvice advice) {}
+    callSites.accept(new CallSites.Container() {
+      @Override
+      public void addAdvice(
+          byte kind,
+          String owner,
+          String method,
+          String descriptor,
+          CallSiteAdvice advice
+      ) {}
 
-          @Override
-          public void addHelpers(String... helperClassNames) {
-            helpers.addAll(Arrays.asList(helperClassNames));
-          }
-        });
+      @Override
+      public void addHelpers(String... helperClassNames) {
+        helpers.addAll(Arrays.asList(helperClassNames));
+      }
+    });
     return helpers;
   }
 

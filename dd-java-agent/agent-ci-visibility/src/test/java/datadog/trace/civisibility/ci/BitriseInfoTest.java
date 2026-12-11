@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.BitriseInfo.BITRISE;
 import static datadog.trace.civisibility.ci.BitriseInfo.BITRISE_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class BitriseInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return BitriseInfo.BITRISE_PROVIDER_NAME;

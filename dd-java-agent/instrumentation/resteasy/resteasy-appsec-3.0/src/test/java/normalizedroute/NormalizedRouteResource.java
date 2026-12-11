@@ -9,7 +9,6 @@ import javax.ws.rs.PathParam;
  */
 @Path("/")
 public class NormalizedRouteResource {
-
   @GET
   @Path("files/{name}.json")
   public String file(@PathParam("name") String name) {
@@ -47,12 +46,14 @@ public class NormalizedRouteResource {
   }
 
   @GET
-  @Path("encoded/caf\u00e9")
+  @Path("encoded/café")
   public String encoded() {
     return "encoded";
   }
 
-  /** Calls {@link #target(String)} directly, so its route is not the one dispatched. */
+  /**
+   * Calls {@link #target(String)} directly, so its route is not the one dispatched.
+   */
   @GET
   @Path("delegate/{id}")
   public String delegate(@PathParam("id") String id) {
@@ -65,13 +66,17 @@ public class NormalizedRouteResource {
     return x;
   }
 
-  /** Sub-resource locator: a route but no http method. */
+  /**
+   * Sub-resource locator: a route but no http method.
+   */
   @Path("locator/{id}")
   public SubResource locator() {
     return new SubResource();
   }
 
-  /** The sub-resource {@link #locator()} returns. */
+  /**
+   * The sub-resource {@link #locator()} returns.
+   */
   public static class SubResource {
     @GET
     @Path("{name}")

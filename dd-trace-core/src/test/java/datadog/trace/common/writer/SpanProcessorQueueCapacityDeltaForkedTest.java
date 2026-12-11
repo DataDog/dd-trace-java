@@ -9,7 +9,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.api.Config;
 import datadog.trace.core.DDCoreJavaSpecification;
@@ -39,15 +38,23 @@ class SpanProcessorQueueCapacityDeltaForkedTest extends DDCoreJavaSpecification 
     when(config.isOtelSdkSelfMonitoringMetricsActive()).thenReturn(true);
     HealthMetrics sink = OtelSdkSelfMonitoring.healthMetrics(config);
     PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
-    DDAgentWriter writer =
-        new DDAgentWriter(
-            new TraceProcessingWorker(
-                1024, sink, dispatcher, () -> false, FAST_LANE, -1, MILLISECONDS, null),
-            dispatcher,
+    DDAgentWriter writer = new DDAgentWriter(
+        new TraceProcessingWorker(
+            1024,
             sink,
-            1,
-            SECONDS,
-            false);
+            dispatcher,
+            () -> false,
+            FAST_LANE,
+            -1,
+            MILLISECONDS,
+            null
+        ),
+        dispatcher,
+        sink,
+        1,
+        SECONDS,
+        false
+    );
 
     writer.start();
     try {
@@ -55,7 +62,10 @@ class SpanProcessorQueueCapacityDeltaForkedTest extends DDCoreJavaSpecification 
         List<DataPointEntry> points = collect().points(CAPACITY);
         assertEquals(1, points.size(), CAPACITY + " points, collection " + collection);
         assertEquals(
-            1024L, points.get(0).value.longValue(), CAPACITY + ", collection " + collection);
+            1024L,
+            points.get(0).value.longValue(),
+            CAPACITY + ", collection " + collection
+        );
       }
     } finally {
       writer.close();

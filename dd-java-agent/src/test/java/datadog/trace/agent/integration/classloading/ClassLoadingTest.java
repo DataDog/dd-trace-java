@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.test.ClassToInstrument;
 import datadog.test.ClassToInstrumentChild;
 import datadog.trace.api.Trace;
@@ -28,29 +27,27 @@ import org.tabletest.junit.TableTest;
 
 @Timeout(10)
 class ClassLoadingTest {
-
   private URL[] classpath;
 
   @BeforeEach
   void setup() throws IOException {
-    classpath =
-        new URL[] {
-          createJarWithClasses(ClassToInstrument.class, ClassToInstrumentChild.class, Trace.class)
-        };
+    classpath = new URL[] {
+        createJarWithClasses(ClassToInstrument.class, ClassToInstrumentChild.class, Trace.class)
+    };
   }
 
-  /** Assert that we can instrument classloaders which cannot resolve agent advice classes. */
+  /**
+   * Assert that we can instrument classloaders which cannot resolve agent advice classes.
+   */
   @Test
   void instrumentClassloaderWithoutAgentClasses() throws ClassNotFoundException {
     // setup
     URLClassLoader loader = new URLClassLoader(classpath, null);
-
     // when
     // then
-    assertThrows(
-        ClassNotFoundException.class,
-        () -> loader.loadClass("datadog.trace.instrumentation.trace_annotation.TraceAdvice"));
-
+    assertThrows(ClassNotFoundException.class, () -> loader.loadClass(
+        "datadog.trace.instrumentation.trace_annotation.TraceAdvice"
+    ));
     // when
     Class<?> instrumentedClass = loader.loadClass(ClassToInstrument.class.getName());
     // then
@@ -62,13 +59,11 @@ class ClassLoadingTest {
     // setup
     URLClassLoader loader = new URLClassLoader(classpath, null);
     WeakReference<URLClassLoader> ref = new WeakReference<>(loader);
-
     // when
     loader.loadClass(ClassToInstrument.class.getName());
     loader = null;
 
     GCUtils.awaitGC(ref);
-
     // then
     assertNull(ref.get());
   }
@@ -91,13 +86,11 @@ class ClassLoadingTest {
   void makeSureThatByteBuddyReadsClassesBytesOnlyOnce() throws ClassNotFoundException {
     // setup
     CountingClassLoader loader = new CountingClassLoader(classpath);
-
     // when
     // loader.loadClass("aaa")
     loader.loadClass(ClassToInstrument.class.getName());
     int countAfterFirstLoad = loader.count;
     loader.loadClass(ClassToInstrumentChild.class.getName());
-
     // then
     // ClassToInstrumentChild won't cause an additional getResource() because its TypeDescription
     // is created from transformation bytes.
@@ -111,11 +104,9 @@ class ClassLoadingTest {
     // setup
     CountingClassLoader loader1 = new CountingClassLoader(classpath);
     CountingClassLoader loader2 = new CountingClassLoader(classpath);
-
     // when
     loader1.loadClass(ClassToInstrument.class.getName());
     loader2.loadClass(ClassToInstrument.class.getName());
-
     // then
     assertTrue(loader1.count > 0);
     assertTrue(loader2.count > 0);
@@ -129,11 +120,12 @@ class ClassLoadingTest {
     // state  | datadog.trace.bootstrap.instrumentation.java.concurrent.State | false
   })
   void canFindClassesButNotResourcesLoadedOntoTheBootstrapClasspath(
-      String name, boolean onTestClasspath) throws ClassNotFoundException {
+      String name,
+      boolean onTestClasspath
+  ) throws ClassNotFoundException {
     String resource = name.replace(".", "/") + ".class";
     // expect
     assertNotNull(Class.forName(name));
-
     // Resources from bootstrap injected jars can't be loaded.
     // https://github.com/raphw/byte-buddy/pull/496
     URL resourceUrl = ClassLoader.getSystemClassLoader().getResource(resource);
@@ -155,6 +147,8 @@ class ClassLoadingTest {
             asList("-Ddd.trace.debug=false", "-Ddd.jmxfetch.enabled=false"),
             emptyList(),
             emptyMap(),
-            true));
+            true
+        )
+    );
   }
 }

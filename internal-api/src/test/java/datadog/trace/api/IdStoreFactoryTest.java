@@ -3,10 +3,11 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 
-/** The JVM's store factory builds working stores, whichever implementation it is. */
+/**
+ * The JVM's store factory builds working stores, whichever implementation it is.
+ */
 class IdStoreFactoryTest {
   private static final IdStoreFactory FACTORY = IdStoreFactory.Default.INSTANCE;
 

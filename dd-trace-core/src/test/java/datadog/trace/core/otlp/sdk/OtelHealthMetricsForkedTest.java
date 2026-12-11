@@ -10,7 +10,6 @@ import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.api.Config;
@@ -39,7 +38,6 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
   void gateOnReportsEveryOriginAndTracksSpanLifecycle() {
     HealthMetrics metrics = OtelSdkSelfMonitoring.healthMetrics(Config.get());
     assertSame(OtelHealthMetrics.INSTANCE, metrics);
-
     // the tracer would otherwise record on the same sink; this test drives the callbacks itself
     CoreTracer tracer =
         tracerBuilder().writer(new ListWriter()).healthMetrics(HealthMetrics.NO_OP).build();
@@ -61,7 +59,6 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
 
       assertEquals(byOrigin(1, 1, 1), valuesByOrigin(collector, "otel.sdk.span.started"));
       assertEquals(2L, liveValue(collector));
-
       // once every span ends, live reports 0
       metrics.onEndSpan();
       metrics.onEndSpan();
@@ -87,7 +84,8 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
         null,
         PropagationTags.factory().empty(),
         null,
-        DATADOG);
+        DATADOG
+    );
   }
 
   private static Map<String, Long> byOrigin(long none, long local, long remote) {
@@ -105,16 +103,18 @@ class OtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
     OtelMetricCollector collector = collect();
     for (String metric :
         new String[] {
-          "otel.sdk.log.created",
-          "otel.sdk.processor.log.queue.capacity",
-          "otel.sdk.processor.log.queue.size",
-          "otel.sdk.processor.log.processed"
-        }) {
+        "otel.sdk.log.created",
+        "otel.sdk.processor.log.queue.capacity",
+        "otel.sdk.processor.log.queue.size",
+        "otel.sdk.processor.log.processed"
+    }) {
       assertTrue(collector.points.getOrDefault(metric, emptyList()).isEmpty(), metric);
     }
   }
 
-  /** The single {@code otel.sdk.span.live} value; the metric carries no attributes. */
+  /**
+   * The single {@code otel.sdk.span.live} value; the metric carries no attributes.
+   */
   private static long liveValue(OtelMetricCollector collector) {
     List<DataPointEntry> points = collector.points.getOrDefault("otel.sdk.span.live", emptyList());
     assertEquals(1, points.size());

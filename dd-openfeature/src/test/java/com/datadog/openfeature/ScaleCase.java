@@ -5,7 +5,6 @@ import static com.datadog.openfeature.internal.evaluation.MetadataKeys.EVALUATIO
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.EXPOSURE_FEATURE_PREFIX;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.FEATURE_PREFIX;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.SPLIT_SERIAL_ID;
-
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
@@ -44,10 +43,12 @@ final class ScaleCase {
     this.flag = (String) json.get("flag");
     this.variationType = (String) json.get("variationType");
     final Map<?, ?> result = (Map<?, ?>) json.get("result");
-    if (!Arrays.asList("value", "reason", "serialId", "doLog", "features")
-        .containsAll(result.keySet())) {
+    if (!Arrays
+      .asList("value", "reason", "serialId", "doLog", "features")
+      .containsAll(result.keySet())) {
       throw new IllegalStateException(
-          "Unhandled expectations for " + json.get("flag") + ": " + result.keySet());
+          "Unhandled expectations for " + json.get("flag") + ": " + result.keySet()
+      );
     }
     this.defaultValue = typed(json.get("defaultValue"));
     this.expectedValue = result.get("value");
@@ -67,7 +68,9 @@ final class ScaleCase {
     return evaluate(provider, context);
   }
 
-  /** Evaluates this case with another context, such as a layered one wrapping {@link #context}. */
+  /**
+   * Evaluates this case with another context, such as a layered one wrapping {@link #context}.
+   */
   ProviderEvaluation<?> evaluate(final Provider provider, final EvaluationContext context) {
     switch (variationType) {
       case "BOOLEAN":
@@ -85,7 +88,9 @@ final class ScaleCase {
     }
   }
 
-  /** Evaluates this case through an OpenFeature client, with its hooks, and another context. */
+  /**
+   * Evaluates this case through an OpenFeature client, with its hooks, and another context.
+   */
   FlagEvaluationDetails<?> evaluate(final Client client, final EvaluationContext context) {
     switch (variationType) {
       case "BOOLEAN":
@@ -106,24 +111,25 @@ final class ScaleCase {
   void check(final ProviderEvaluation<?> details) {
     final Object actual =
         details.getValue() instanceof Value
-            ? plain((Value) details.getValue())
-            : details.getValue();
+        ? plain((Value) details.getValue())
+        : details.getValue();
     if (!sameValue(expectedValue, actual)
         || !Objects.equals(expectedReason, details.getReason())
         || details.getErrorCode() != null) {
       throw new IllegalStateException(
           "Unexpected result for "
-              + flag
-              + " ("
-              + targetingKey
-              + "): expected "
-              + expectedReason
-              + " "
-              + abbreviate(expectedValue)
-              + ", got "
-              + details.getReason()
-              + " "
-              + abbreviate(actual));
+          + flag
+          + " ("
+          + targetingKey
+          + "): expected "
+          + expectedReason
+          + " "
+          + abbreviate(expectedValue)
+          + ", got "
+          + details.getReason()
+          + " "
+          + abbreviate(actual)
+      );
     }
     final Map<String, Object> metadata = details.getFlagMetadata().asUnmodifiableMap();
     if (checksSerialId) {
@@ -142,15 +148,22 @@ final class ScaleCase {
       final Map<String, Object> features = new LinkedHashMap<>();
       features.put(
           "HOOK",
-          SplitFeatureMetadata.featuresWithPrefix(details.getFlagMetadata(), FEATURE_PREFIX));
+          SplitFeatureMetadata.featuresWithPrefix(details.getFlagMetadata(), FEATURE_PREFIX)
+      );
       features.put(
           "EXPOSURE",
           SplitFeatureMetadata.featuresWithPrefix(
-              details.getFlagMetadata(), EXPOSURE_FEATURE_PREFIX));
+              details.getFlagMetadata(),
+              EXPOSURE_FEATURE_PREFIX
+          )
+      );
       features.put(
           "EVALUATION",
           SplitFeatureMetadata.featuresWithPrefix(
-              details.getFlagMetadata(), EVALUATION_FEATURE_PREFIX));
+              details.getFlagMetadata(),
+              EVALUATION_FEATURE_PREFIX
+          )
+      );
       if (!sameValue(expectedFeatures, features)) {
         throw unexpectedMetadata("features", expectedFeatures, features);
       }
@@ -158,18 +171,22 @@ final class ScaleCase {
   }
 
   private IllegalStateException unexpectedMetadata(
-      final String field, final Object expected, final Object actual) {
+      final String field,
+      final Object expected,
+      final Object actual
+  ) {
     return new IllegalStateException(
         "Unexpected "
-            + field
-            + " for "
-            + flag
-            + " ("
-            + targetingKey
-            + "): expected "
-            + abbreviate(expected)
-            + ", got "
-            + abbreviate(actual));
+        + field
+        + " for "
+        + flag
+        + " ("
+        + targetingKey
+        + "): expected "
+        + abbreviate(expected)
+        + ", got "
+        + abbreviate(actual)
+    );
   }
 
   EvaluationContext context() {
@@ -180,7 +197,9 @@ final class ScaleCase {
     return flag + " (" + targetingKey + ") -> " + expectedReason;
   }
 
-  /** Converts a fixture value to the type that the provider takes for this variation type. */
+  /**
+   * Converts a fixture value to the type that the provider takes for this variation type.
+   */
   private Object typed(final Object value) {
     if (value == null) {
       return null;
@@ -197,14 +216,19 @@ final class ScaleCase {
     }
   }
 
-  /** Converts a returned value to maps, lists, strings, numbers, booleans and null. */
+  /**
+   * Converts a returned value to maps, lists, strings, numbers, booleans and null.
+   */
   private static Object plain(final Value value) {
     if (value == null || value.isNull()) {
       return null;
     }
     if (value.isStructure()) {
       final Map<String, Object> map = new LinkedHashMap<>();
-      value.asStructure().asMap().forEach((k, v) -> map.put(k, plain(v)));
+      value
+        .asStructure()
+        .asMap()
+        .forEach((k, v) -> map.put(k, plain(v)));
       return map;
     }
     if (value.isList()) {
@@ -217,7 +241,9 @@ final class ScaleCase {
     return value.asObject();
   }
 
-  /** Equality that compares numbers by value, so 5 and 5.0 are the same. */
+  /**
+   * Equality that compares numbers by value, so 5 and 5.0 are the same.
+   */
   private static boolean sameValue(final Object expected, final Object actual) {
     if (expected instanceof Number && actual instanceof Number) {
       return new BigDecimal(expected.toString()).compareTo(new BigDecimal(actual.toString())) == 0;
@@ -229,7 +255,8 @@ final class ScaleCase {
         return false;
       }
       for (final Map.Entry<?, ?> entry : e.entrySet()) {
-        if (!a.containsKey(entry.getKey()) || !sameValue(entry.getValue(), a.get(entry.getKey()))) {
+        if (!a.containsKey(entry.getKey())
+            || !sameValue(entry.getValue(), a.get(entry.getKey()))) {
           return false;
         }
       }

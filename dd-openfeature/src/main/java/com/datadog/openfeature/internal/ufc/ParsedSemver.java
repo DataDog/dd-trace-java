@@ -13,19 +13,18 @@ import java.util.Arrays;
  * validated during parsing but not retained because it does not affect SemVer precedence.
  */
 public final class ParsedSemver {
-
-  /** Sentinel returned by {@link #parse(String)} when the input is not a valid semantic version. */
+  /**
+   * Sentinel returned by {@link #parse(String)} when the input is not a valid semantic version.
+   */
   public static final ParsedSemver INVALID = null;
-
   /**
    * Sentinel returned by {@link #compare(String, ParsedSemver)} when the version is not a valid
    * semantic version. No valid comparison returns it.
    */
   public static final int INVALID_ORDERING = Integer.MIN_VALUE;
-
   private static final long MAX_UNSIGNED_DIV_10 = Long.divideUnsigned(-1L, 10);
-
-  private final long[] core; // unsigned, with omitted minor and patch normalized to zero
+  // unsigned, with omitted minor and patch normalized to zero
+  private final long[] core;
   private final int coreLength;
   private final String prerelease;
 
@@ -55,7 +54,8 @@ public final class ParsedSemver {
       try {
         component = Long.parseUnsignedLong(version, next, end, 10);
       } catch (final NumberFormatException e) {
-        return INVALID; // overflow
+        // overflow
+        return INVALID;
       }
       if (coreSize == core.length) {
         core = Arrays.copyOf(core, core.length * 2);
@@ -125,12 +125,14 @@ public final class ParsedSemver {
       if (value != 0) {
         while (next < length && isASCIIDigit(version.charAt(next))) {
           if (Long.compareUnsigned(value, MAX_UNSIGNED_DIV_10) > 0) {
-            return INVALID_ORDERING; // overflow
+            // overflow
+            return INVALID_ORDERING;
           }
           final long shifted = value * 10;
           value = shifted + (version.charAt(next++) - '0');
           if (Long.compareUnsigned(value, shifted) < 0) {
-            return INVALID_ORDERING; // overflow
+            // overflow
+            return INVALID_ORDERING;
           }
         }
       }
@@ -232,19 +234,25 @@ public final class ParsedSemver {
    * prerelease identifiers reject them.
    */
   private static boolean validSemverIdentifiers(
-      final String value, final int start, final int end, final boolean allowLeadingZeros) {
+      final String value,
+      final int start,
+      final int end,
+      final boolean allowLeadingZeros
+  ) {
     int identifierStart = start;
     boolean identifierNumeric = true;
     for (int i = start; i <= end; i++) {
       if (i == end || value.charAt(i) == '.') {
         if (i == identifierStart) {
-          return false; // empty identifier
+          // empty identifier
+          return false;
         }
         if (!allowLeadingZeros
             && identifierNumeric
             && i - identifierStart > 1
             && value.charAt(identifierStart) == '0') {
-          return false; // leading zero in numeric identifier
+          // leading zero in numeric identifier
+          return false;
         }
         identifierStart = i + 1;
         identifierNumeric = true;
@@ -279,12 +287,15 @@ public final class ParsedSemver {
       final int leftEnd,
       final String right,
       final int rightStart,
-      final int rightEnd) {
+      final int rightEnd
+  ) {
     if (leftStart == leftEnd) {
-      return rightStart == rightEnd ? 0 : 1; // release > prerelease
+      // release > prerelease
+      return rightStart == rightEnd ? 0 : 1;
     }
     if (rightStart == rightEnd) {
-      return -1; // prerelease < release
+      // prerelease < release
+      return -1;
     }
 
     int leftPos = leftStart;
@@ -305,17 +316,21 @@ public final class ParsedSemver {
         if (rightDot == -1) {
           return 0;
         }
-        return -1; // left has fewer identifiers
+        // left has fewer identifiers
+        return -1;
       }
       if (rightDot == -1) {
-        return 1; // right has fewer identifiers
+        // right has fewer identifiers
+        return 1;
       }
       leftPos = leftDot + 1;
       rightPos = rightDot + 1;
     }
   }
 
-  /** Returns the index of the first '.' in {@code value[start, end)}, or -1 if there is none. */
+  /**
+   * Returns the index of the first '.' in {@code value[start, end)}, or -1 if there is none.
+   */
   private static int indexOfDot(final String value, final int start, final int end) {
     final int dot = value.indexOf('.', start);
     return dot < end ? dot : -1;
@@ -331,7 +346,8 @@ public final class ParsedSemver {
       final int leftEnd,
       final String right,
       final int rightStart,
-      final int rightEnd) {
+      final int rightEnd
+  ) {
     final boolean leftNumeric = isNumericIdentifier(left, leftStart, leftEnd);
     final boolean rightNumeric = isNumericIdentifier(right, rightStart, rightEnd);
     final int leftLength = leftEnd - leftStart;
@@ -343,9 +359,11 @@ public final class ParsedSemver {
         return leftLength < rightLength ? -1 : 1;
       }
     } else if (leftNumeric) {
-      return -1; // numeric < alphanumeric
+      // numeric < alphanumeric
+      return -1;
     } else if (rightNumeric) {
-      return 1; // alphanumeric > numeric
+      // alphanumeric > numeric
+      return 1;
     }
     // Lexicographic by character, then by length, as String.compareTo
     final int length = Math.min(leftLength, rightLength);
@@ -377,7 +395,6 @@ public final class ParsedSemver {
   }
 
   // --- Accessors for testing ---
-
   long getMajor() {
     return core[0];
   }

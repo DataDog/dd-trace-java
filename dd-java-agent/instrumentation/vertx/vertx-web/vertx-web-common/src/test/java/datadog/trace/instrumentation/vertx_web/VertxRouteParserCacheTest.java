@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
@@ -14,7 +13,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class VertxRouteParserCacheTest {
-
   @Test
   void samePathReturnsCachedInstance() {
     RouteTemplate first = VertxRouteParser.cached("/users/:id", Grammar.DEFAULT);
@@ -68,10 +66,14 @@ class VertxRouteParserCacheTest {
   void unparseablePathIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     assertSame(
-        RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.cached(cache, "/x/:id?", Grammar.DEFAULT));
+        RouteTemplate.NOT_EXPRESSIBLE,
+        VertxRouteParser.cached(cache, "/x/:id?", Grammar.DEFAULT)
+    );
     assertEquals(1, size(cache));
     assertSame(
-        RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.cached(cache, "/x/:id?", Grammar.DEFAULT));
+        RouteTemplate.NOT_EXPRESSIBLE,
+        VertxRouteParser.cached(cache, "/x/:id?", Grammar.DEFAULT)
+    );
     assertEquals(1, size(cache));
   }
 
@@ -79,11 +81,10 @@ class VertxRouteParserCacheTest {
   void parserRuntimeExceptionIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> producer =
-        VertxRouteParser.safely(path -> {
-          calls.incrementAndGet();
-          throw new IllegalStateException("parser bug");
-        });
+    Function<String, RouteTemplate> producer = VertxRouteParser.safely(path -> {
+      calls.incrementAndGet();
+      throw new IllegalStateException("parser bug");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.cached(cache, "/a", producer));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.cached(cache, "/a", producer));
@@ -94,10 +95,9 @@ class VertxRouteParserCacheTest {
   @Test
   void parserErrorIsNotCached() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
-    Function<String, RouteTemplate> failing =
-        VertxRouteParser.safely(path -> {
-          throw new StackOverflowError("transient");
-        });
+    Function<String, RouteTemplate> failing = VertxRouteParser.safely(path -> {
+      throw new StackOverflowError("transient");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.cached(cache, "/a/:id", failing));
     assertEquals(0, size(cache));

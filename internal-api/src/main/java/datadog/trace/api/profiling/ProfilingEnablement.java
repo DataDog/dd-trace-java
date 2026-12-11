@@ -12,9 +12,7 @@ public enum ProfilingEnablement {
   AUTO(true),
   INJECTED(true),
   ARMED(true);
-
   private static final Logger logger = LoggerFactory.getLogger(Profiling.class);
-
   private final boolean active;
   private final String alias;
 
@@ -82,8 +80,10 @@ public enum ProfilingEnablement {
         return;
       default:
         logger.warn(
-            "Invalid value for 'dd.profiling.enabled' (DD_PROFILING_ENABLED) detected: {}. Valid values are 'true', 'false', 'auto' and 'armed'.",
-            value);
+            "Invalid value for 'dd.profiling.enabled' (DD_PROFILING_ENABLED) detected: {}. "
+            + "Valid values are 'true', 'false', 'auto' and 'armed'.",
+            value
+        );
     }
   }
 }

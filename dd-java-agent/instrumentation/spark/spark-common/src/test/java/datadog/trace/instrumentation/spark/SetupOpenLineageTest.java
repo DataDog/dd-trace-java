@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.IdGenerationStrategy;
@@ -29,7 +28,6 @@ import org.mockito.MockedStatic;
 import org.tabletest.junit.TableTest;
 
 class SetupOpenLineageTest {
-
   private static TestListener newListenerWithOpenLineage() {
     TestListener listener = new TestListener(new SparkConf(), "some_app_id", "some_version");
     // The constructor registers a JVM shutdown hook that finishes the application trace. In a plain
@@ -63,8 +61,9 @@ class SetupOpenLineageTest {
   }
 
   private static List<String> runTags(TestListener listener) {
-    return Arrays.asList(
-        listener.openLineageSparkConf.get("spark.openlineage.run.tags").split(";"));
+    return Arrays.asList(listener.openLineageSparkConf
+      .get("spark.openlineage.run.tags")
+      .split(";"));
   }
 
   @Test
@@ -93,8 +92,11 @@ class SetupOpenLineageTest {
     }
 
     assertFalse(
-        runTags(listener).stream().anyMatch(tag -> tag.startsWith("_dd.ol_env:")),
-        "No _dd.ol_env tag should be set when env is empty");
+        runTags(listener)
+          .stream()
+          .anyMatch(tag -> tag.startsWith("_dd.ol_env:")),
+        "No _dd.ol_env tag should be set when env is empty"
+    );
   }
 
   @TableTest({
@@ -105,7 +107,10 @@ class SetupOpenLineageTest {
     "both enabled      | true      | true         | true    "
   })
   void capturesEffectiveSpanLinksModeAtConstruction(
-      boolean dedicated, boolean experimental, boolean expected) {
+      boolean dedicated,
+      boolean experimental,
+      boolean expected
+  ) {
     Config config = mock(Config.class);
     when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(dedicated);
     when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(experimental);
@@ -117,7 +122,6 @@ class SetupOpenLineageTest {
       markApplicationEnded(listener);
 
       assertEquals(expected, spanLinksEnabled(listener));
-
       // Configuration changes after construction apply only after a driver restart/new listener.
       when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(!dedicated);
       when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(!experimental);
@@ -133,7 +137,10 @@ class SetupOpenLineageTest {
     "both enabled      | true      | true         | true    "
   })
   void capturesDatabricksTaskRunModeAtConstruction(
-      boolean dedicated, boolean experimental, boolean expected) {
+      boolean dedicated,
+      boolean experimental,
+      boolean expected
+  ) {
     Config config = mock(Config.class);
     when(config.isDataJobsSparkSpanLinksEnabled()).thenReturn(dedicated);
     when(config.isDataJobsExperimentalFeaturesEnabled()).thenReturn(experimental);

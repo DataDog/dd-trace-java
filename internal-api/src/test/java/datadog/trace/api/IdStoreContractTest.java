@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.api.TagMap.EntryReader;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -28,14 +27,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  * store. Each store is built from a parent of its own kind, as the factories do.
  */
 class IdStoreContractTest {
-
   static Stream<Arguments> stores() {
     return Stream.of(
         arguments(named("HashIdStore", (Function<IdStore, IdStore>) HashIdStore::new)),
-        arguments(named("DenseIdStore", (Function<IdStore, IdStore>) DenseIdStore::new)));
+        arguments(named("DenseIdStore", (Function<IdStore, IdStore>) DenseIdStore::new))
+    );
   }
 
-  /** Every known tag id, in declaration order. */
+  /**
+   * Every known tag id, in declaration order.
+   */
   private static List<Long> knownIds() throws IllegalAccessException {
     List<Long> ids = new ArrayList<>();
     for (java.lang.reflect.Field field : KnownTags.class.getFields()) {
@@ -114,7 +115,6 @@ class IdStoreContractTest {
     assertEquals("GET", store.load(KnownTags.HTTP_METHOD));
     store.put(TagMap.Entry.newAnyEntry(KnownTags.HTTP_METHOD, "POST"));
     assertEquals("POST", store.load(KnownTags.HTTP_METHOD));
-
     // getAndPut reports the prior visible value, inherited included
     EntryReader inherited =
         store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.HTTP_ROUTE, "/local"));
@@ -122,7 +122,8 @@ class IdStoreContractTest {
     assertEquals("/local", store.load(KnownTags.HTTP_ROUTE));
     assertEquals(
         "/local",
-        store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.HTTP_ROUTE, "/again")).objectValue());
+        store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.HTTP_ROUTE, "/again")).objectValue()
+    );
     assertNull(store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.COMPONENT, "okhttp")));
     store.checkIntegrity();
   }
@@ -143,7 +144,6 @@ class IdStoreContractTest {
     assertNull(store.getAndRemove(KnownTags.HTTP_ROUTE), "already hidden");
     assertEquals(2, store.size());
     assertEquals("/inherited", parent.load(KnownTags.HTTP_ROUTE), "parent untouched");
-
     // a local value that also hides an inherited one is removed with its tombstone in place
     store.store(KnownTags.COMPONENT, "local");
     assertEquals("local", store.getAndRemove(KnownTags.COMPONENT).objectValue());
@@ -153,7 +153,6 @@ class IdStoreContractTest {
     assertNull(store.getAndRemove(KnownTags.HTTP_METHOD), "absent");
     assertTrue(store.isEmpty());
     assertTrue(store.isDefinitelyEmpty() || store.estimateSize() >= 0);
-
     // setting a hidden tag again revives it
     store.store(KnownTags.HTTP_ROUTE, "/revived");
     assertEquals("/revived", store.load(KnownTags.HTTP_ROUTE));
@@ -177,8 +176,8 @@ class IdStoreContractTest {
     IdStore child = newStore.apply(parent);
     assertFalse(child.isEmpty(), "inherits visible tags");
     assertFalse(child.isDefinitelyEmpty());
-
-    child.store(KnownTags.HTTP_METHOD, "POST"); // shadows
+    // shadows
+    child.store(KnownTags.HTTP_METHOD, "POST");
     child.store(KnownTags.COMPONENT, "okhttp");
     assertEquals(3, child.size());
     assertTrue(child.estimateSize() >= 3);
@@ -198,9 +197,11 @@ class IdStoreContractTest {
     parent.store(KnownTags.HTTP_METHOD, "GET");
     parent.store(KnownTags.COMPONENT, "okhttp");
     IdStore store = newStore.apply(parent);
-    store.store(KnownTags.HTTP_METHOD, "POST"); // shadows the parent's
+    // shadows the parent's
+    store.store(KnownTags.HTTP_METHOD, "POST");
     store.store(KnownTags.SPAN_KIND, "client");
-    store.remove(KnownTags.COMPONENT); // hides the parent's
+    // hides the parent's
+    store.remove(KnownTags.COMPONENT);
 
     Map<String, Object> expected = new HashMap<>();
     expected.put("http.route", "/a");
@@ -213,8 +214,10 @@ class IdStoreContractTest {
     assertEquals(expected, viaContext);
 
     Map<String, Object> viaTwoContexts = new HashMap<>();
-    store.forEach(
-        viaTwoContexts, "-", (map, suffix, entry) -> map.put(entry.tag(), entry.objectValue()));
+    store.forEach(viaTwoContexts, "-", (map, suffix, entry) -> map.put(
+        entry.tag(),
+        entry.objectValue()
+    ));
     assertEquals(expected, viaTwoContexts);
 
     Map<String, Object> viaCursor = new HashMap<>();
@@ -253,7 +256,8 @@ class IdStoreContractTest {
     source.store(KnownTags.HTTP_METHOD, "GET");
 
     IdStore empty = newStore.apply(null);
-    empty.putAllLocal(source); // nothing here yet
+    // nothing here yet
+    empty.putAllLocal(source);
     assertEquals(visible(source), visible(empty));
 
     IdStore merged = newStore.apply(null);
@@ -268,11 +272,12 @@ class IdStoreContractTest {
     parent.store(KnownTags.HTTP_ROUTE, "/inherited");
     IdStore tombstoned = newStore.apply(parent);
     tombstoned.remove(KnownTags.HTTP_ROUTE);
-    tombstoned.putAllLocal(source); // replaces the tombstone
+    // replaces the tombstone
+    tombstoned.putAllLocal(source);
     assertEquals("/a", tombstoned.load(KnownTags.HTTP_ROUTE));
     assertEquals(2, tombstoned.size());
-
-    newStore.apply(null).putAllLocal(newStore.apply(null)); // an empty source is a no-op
+    // an empty source is a no-op
+    newStore.apply(null).putAllLocal(newStore.apply(null));
     merged.checkIntegrity();
     tombstoned.checkIntegrity();
   }
@@ -341,7 +346,6 @@ class IdStoreContractTest {
     parent.store(KnownTags.HTTP_ROUTE, "/inherited");
     IdStore store = newStore.apply(parent);
     store.remove(KnownTags.HTTP_ROUTE);
-
     // hidden, so there is no visible prior value
     assertNull(store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.HTTP_ROUTE, "/revived")));
     assertEquals("/revived", store.load(KnownTags.HTTP_ROUTE));
@@ -386,8 +390,9 @@ class IdStoreContractTest {
     assertEquals("/inherited", store.loadString(KnownTags.HTTP_ROUTE));
     assertNull(store.loadString(KnownTags.COMPONENT), "hidden by the removal");
     assertNull(store.loadString(KnownTags.HTTP_METHOD));
-    assertThrows(
-        IllegalArgumentException.class, () -> store.loadString(KnownTagCodec.makeTagId(9999)));
+    assertThrows(IllegalArgumentException.class, () -> store.loadString(KnownTagCodec.makeTagId(
+        9999
+    )));
   }
 
   @ParameterizedTest
@@ -451,7 +456,6 @@ class IdStoreContractTest {
     HashStore names = HashStore.create(null);
     names.store("my.tag", "custom");
     TagMap view = TagMap.viewOf(store, names, false);
-
     // collected, then read: each element must still describe its own tag
     List<EntryReader> collected = view.stream().collect(Collectors.toList());
     Map<String, Object> byName = new HashMap<>();
@@ -481,7 +485,8 @@ class IdStoreContractTest {
     assertEquals(5432, view.getAndSet("peer.port", (Object) null).objectValue());
     Map<String, Object> withNull = new HashMap<>();
     withNull.put("http.route", null);
-    view.putAll(withNull); // already absent: still absent
+    // already absent: still absent
+    view.putAll(withNull);
 
     for (String tag : new String[] {"http.route", "my.tag", "http.method", "peer.port"}) {
       assertFalse(view.containsKey(tag), tag);
@@ -516,7 +521,6 @@ class IdStoreContractTest {
     TagMap.Entry route = store.getEntry(KnownTags.HTTP_ROUTE);
     EntryReader methodReader = store.getEntryReader(KnownTags.HTTP_METHOD);
     EntryReader routeReader = store.getEntryReader(KnownTags.HTTP_ROUTE);
-
     // kept side by side, each still holds its own tag
     assertEquals("GET", method.objectValue());
     assertEquals(KnownTags.HTTP_METHOD, method.tagId());
@@ -524,8 +528,7 @@ class IdStoreContractTest {
     assertEquals("GET", methodReader.objectValue());
     assertEquals("/inherited", routeReader.objectValue());
     assertNull(store.getEntry(KnownTags.COMPONENT));
-    assertThrows(
-        IllegalArgumentException.class, () -> store.getEntry(KnownTagCodec.makeTagId(9999)));
+    assertThrows(IllegalArgumentException.class, () -> store.getEntry(KnownTagCodec.makeTagId(9999)));
   }
 
   @ParameterizedTest
@@ -537,7 +540,9 @@ class IdStoreContractTest {
     assertThrows(IllegalArgumentException.class, () -> store.remove(unknown));
   }
 
-  /** An EntryReader with no entry and no value, as a caller outside the tracer may pass. */
+  /**
+   * An EntryReader with no entry and no value, as a caller outside the tracer may pass.
+   */
   static final class NoEntryReader implements TagMap.EntryReader {
     private final String tag;
     private final long tagId;
@@ -634,8 +639,7 @@ class IdStoreContractTest {
    */
   @ParameterizedTest
   @MethodSource("stores")
-  void cursorSeesWhatForEachSees(Function<IdStore, IdStore> newStore)
-      throws IllegalAccessException {
+  void cursorSeesWhatForEachSees(Function<IdStore, IdStore> newStore) throws IllegalAccessException {
     List<Long> ids = knownIds();
     IdStore parent = newStore.apply(null);
     for (int i = 0; i < ids.size(); i += 3) {
@@ -645,7 +649,8 @@ class IdStoreContractTest {
     for (int i = 0; i < ids.size(); i += 2) {
       store.store(ids.get(i), "local-" + i);
     }
-    store.remove(ids.get(3)); // inherited, not shadowed: removal hides it
+    // inherited, not shadowed: removal hides it
+    store.remove(ids.get(3));
 
     Map<String, Object> viaCursor = new HashMap<>();
     IdStore.Cursor cursor = store.cursor();
@@ -657,12 +662,14 @@ class IdStoreContractTest {
     assertNull(viaCursor.get(KnownTagCodec.nameOf(ids.get(3))));
   }
 
-  /** Each store, against each value an Entry classifies or coerces differently. */
+  /**
+   * Each store, against each value an Entry classifies or coerces differently.
+   */
   static Stream<Arguments> storesAndValues() {
     return stores()
-        .flatMap(store ->
-            TagValueConversionsTest.values()
-                .map(value -> arguments(store.get()[0], named(describe(value), value))));
+      .flatMap(store -> TagValueConversionsTest
+        .values()
+        .map(value -> arguments(store.get()[0], named(describe(value), value))));
   }
 
   private static String describe(Object value) {
@@ -692,13 +699,13 @@ class IdStoreContractTest {
     assertEquals(expected.type(), actual.type(), what);
     for (byte type :
         new byte[] {
-          EntryReader.OBJECT,
-          EntryReader.BOOLEAN,
-          EntryReader.INT,
-          EntryReader.LONG,
-          EntryReader.FLOAT,
-          EntryReader.DOUBLE
-        }) {
+        EntryReader.OBJECT,
+        EntryReader.BOOLEAN,
+        EntryReader.INT,
+        EntryReader.LONG,
+        EntryReader.FLOAT,
+        EntryReader.DOUBLE
+    }) {
       assertEquals(expected.is(type), actual.is(type), what + " is " + type);
     }
     assertEquals(expected.isObject(), actual.isObject(), what);
@@ -723,28 +730,29 @@ class IdStoreContractTest {
   void aStoreDoesNotRetainAValueItNoLongerHolds(Function<IdStore, IdStore> newStore)
       throws InterruptedException {
     IdStore store = newStore.apply(null);
-    assertCollectedAfter(
-        store,
-        value -> store.store(KnownTags.ERROR_STACK, value),
-        () -> store.remove(KnownTags.ERROR_STACK));
-    assertCollectedAfter(
-        store,
-        value -> store.store(KnownTags.ERROR_STACK, value),
-        () -> store.getAndRemove(KnownTags.ERROR_STACK));
-    assertCollectedAfter(
-        store,
-        value -> store.store(KnownTags.ERROR_STACK, value),
-        () -> store.put(TagMap.Entry.newAnyEntry(KnownTags.ERROR_STACK, "replacement")));
-    assertCollectedAfter(
-        store,
-        value -> store.store(KnownTags.ERROR_STACK, value),
-        () -> store.getAndPut(TagMap.Entry.newAnyEntry(KnownTags.ERROR_STACK, "replacement")));
-    assertNotNull(store); // the store stays reachable throughout
+    assertCollectedAfter(store, value -> store.store(KnownTags.ERROR_STACK, value), () -> store.remove(
+        KnownTags.ERROR_STACK
+    ));
+    assertCollectedAfter(store, value -> store.store(KnownTags.ERROR_STACK, value), () -> store.getAndRemove(
+        KnownTags.ERROR_STACK
+    ));
+    assertCollectedAfter(store, value -> store.store(KnownTags.ERROR_STACK, value), () -> store.put(TagMap.Entry.newAnyEntry(
+        KnownTags.ERROR_STACK,
+        "replacement"
+    )));
+    assertCollectedAfter(store, value -> store.store(KnownTags.ERROR_STACK, value), () -> store.getAndPut(TagMap.Entry.newAnyEntry(
+        KnownTags.ERROR_STACK,
+        "replacement"
+    )));
+    // the store stays reachable throughout
+    assertNotNull(store);
   }
 
   private static void assertCollectedAfter(
-      IdStore store, java.util.function.Consumer<Object> set, Runnable drop)
-      throws InterruptedException {
+      IdStore store,
+      java.util.function.Consumer<Object> set,
+      Runnable drop
+  ) throws InterruptedException {
     WeakReference<Object> ref = storeLargeValue(set);
     drop.run();
     for (int i = 0; i < 20 && ref.get() != null; i++) {
@@ -752,10 +760,13 @@ class IdStoreContractTest {
       Thread.sleep(10);
     }
     assertNull(ref.get(), "the store still references a value it no longer holds");
-    store.remove(KnownTags.ERROR_STACK); // reset for the next case
+    // reset for the next case
+    store.remove(KnownTags.ERROR_STACK);
   }
 
-  /** Stores a fresh large value and returns only a weak reference to it. */
+  /**
+   * Stores a fresh large value and returns only a weak reference to it.
+   */
   private static WeakReference<Object> storeLargeValue(java.util.function.Consumer<Object> set) {
     Object value = new StringBuilder(new String(new char[64 * 1024])).toString();
     set.accept(value);

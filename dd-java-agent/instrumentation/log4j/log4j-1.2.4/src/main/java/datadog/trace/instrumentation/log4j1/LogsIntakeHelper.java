@@ -9,8 +9,8 @@ import org.apache.log4j.spi.LoggingEvent;
 import org.apache.log4j.spi.ThrowableInformation;
 
 public final class LogsIntakeHelper {
-
-  private LogsIntakeHelper() {}
+  private LogsIntakeHelper() {
+  }
 
   public static void submit(LoggingEvent event) {
     String level = level(event.level.toInt());
@@ -25,10 +25,13 @@ public final class LogsIntakeHelper {
         event.getRenderedMessage(),
         throwable != null ? throwable.getThrowable() : null,
         event.timeStamp,
-        context());
+        context()
+    );
   }
 
-  /** Converts a Log4j 1 level to a level name of {@link AgentlessLogSubmission}. */
+  /**
+   * Converts a Log4j 1 level to a level name of {@link AgentlessLogSubmission}.
+   */
   static String level(int level) {
     if (level >= 50_000) {
       return AgentlessLogSubmission.FATAL;

@@ -5,13 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class LruTableTest {
-
   static final class Counter extends LruTable.D1.Entry<Object> {
     int count;
 
@@ -32,7 +30,9 @@ class LruTableTest {
     }
   }
 
-  /** A key whose hash code is fixed, so keys collide in one bucket chain. */
+  /**
+   * A key whose hash code is fixed, so keys collide in one bucket chain.
+   */
   static final class Colliding {
     final String name;
 
@@ -61,8 +61,8 @@ class LruTableTest {
     assertNull(table.insert(b));
     assertNull(table.insert(c));
     assertSame(a, table.eldest());
-
-    assertSame(a, table.get("a")); // a becomes the most recent; b is now the eldest
+    // a becomes the most recent; b is now the eldest
+    assertSame(a, table.get("a"));
     assertSame(b, table.insert(new Counter("d")));
     assertNull(table.peek("b"));
     assertEquals(3, table.size());
@@ -175,7 +175,10 @@ class LruTableTest {
       final Hashtable.Sizing growable = Hashtable.Sizing.bounded(max).initialCapacity(0);
       final int quarter = Math.min(full, Math.max(16, full / 4));
       assertEquals(
-          quarter, LruTable.D1.create(Counter.class, growable).buckets.length, "max " + max);
+          quarter,
+          LruTable.D1.create(Counter.class, growable).buckets.length,
+          "max " + max
+      );
       assertEquals(quarter, LruTable.D2.create(Pair.class, growable).buckets.length, "max " + max);
     }
   }

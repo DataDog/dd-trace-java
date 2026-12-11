@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.maven3;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
@@ -24,7 +23,8 @@ class MavenTestConsoleAppenderTest {
     LoggerContext context = new LoggerContext();
     MavenTestConsoleAppender appender = new MavenTestConsoleAppender();
     try (PrintStream initial = new PrintStream(output, true, "UTF-8");
-        PrintStream redirected = new PrintStream(captured, true, "UTF-8")) {
+        PrintStream redirected = new PrintStream(captured, true, "UTF-8")
+    ) {
       PatternLayoutEncoder encoder = new PatternLayoutEncoder();
       encoder.setContext(context);
       encoder.setPattern("%msg%n");
@@ -36,14 +36,14 @@ class MavenTestConsoleAppenderTest {
       appender.start();
       System.setOut(redirected);
 
-      LoggingEvent event =
-          new LoggingEvent(
-              getClass().getName(),
-              context.getLogger("test"),
-              Level.DEBUG,
-              "agent log",
-              null,
-              null);
+      LoggingEvent event = new LoggingEvent(
+          getClass().getName(),
+          context.getLogger("test"),
+          Level.DEBUG,
+          "agent log",
+          null,
+          null
+      );
       event.setMDCPropertyMap(emptyMap());
       appender.doAppend(event);
 

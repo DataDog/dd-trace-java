@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -13,7 +12,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class WAFStatsReporterTest extends DDJavaSpecification {
-
   private final WAFStatsReporter reporter = new WAFStatsReporter();
   private final AppSecRequestContext ctx = mock(AppSecRequestContext.class);
 
@@ -24,14 +22,11 @@ class WAFStatsReporterTest extends DDJavaSpecification {
     TraceSegment segment = mock(TraceSegment.class);
     reporter.setRulesVersion("1.2.3");
     int wafTimeouts = 1;
-
     // and
     when(ctx.getWafTimeouts()).thenReturn(wafTimeouts);
     when(ctx.getWafMetrics()).thenReturn(metrics);
-
     // when
     reporter.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verify(ctx).getWafMetrics();
     verify(segment).setTagTop("_dd.appsec.waf.duration", 1L);
@@ -47,16 +42,13 @@ class WAFStatsReporterTest extends DDJavaSpecification {
     TraceSegment segment = mock(TraceSegment.class);
     reporter.setRulesVersion("1.2.3");
     int raspTimeouts = 1;
-
     // and
     when(ctx.getRaspTimeouts()).thenReturn(raspTimeouts);
     when(ctx.getWafMetrics()).thenReturn(null);
     when(ctx.getRaspMetrics()).thenReturn(raspMetrics);
     when(ctx.getRaspMetricsCounter()).thenReturn(new AtomicInteger(5));
-
     // when
     reporter.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verify(ctx).getWafMetrics();
     verify(ctx).getRaspMetrics();
@@ -73,10 +65,8 @@ class WAFStatsReporterTest extends DDJavaSpecification {
     // setup
     TraceSegment segment = mock(TraceSegment.class);
     when(ctx.getWafMetrics()).thenReturn(null);
-
     // when
     reporter.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verify(ctx).getWafMetrics();
     verifyNoInteractions(segment);

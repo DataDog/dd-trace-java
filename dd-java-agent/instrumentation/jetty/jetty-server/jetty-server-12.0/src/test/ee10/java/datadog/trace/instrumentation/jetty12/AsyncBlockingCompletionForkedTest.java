@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -92,9 +91,8 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
   private static final int SMALL_BUFFER_SIZE = 4 * 1024;
   private static final int TIMEOUT_SECONDS = 10;
   private static final int NO_RESPONSE_TIMEOUT_MILLIS = 2000;
-
-  @TempDir Path tempDir;
-
+  @TempDir
+  Path tempDir;
   private final CountDownLatch handlerDone = new CountDownLatch(1);
   private volatile Throwable servletFailure;
   private Server server;
@@ -148,7 +146,8 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
         String okHeaders = readHeaders(in);
         assertTrue(
             okHeaders.startsWith("HTTP/1.1 200 "),
-            "second request on the same connection: " + okHeaders);
+            "second request on the same connection: " + okHeaders
+        );
         assertEquals("ok", new String(readBody(in, contentLength(okHeaders)), UTF_8));
       }
     }
@@ -161,7 +160,9 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Jetty aborts once a listener completes in onError (committed response): no keep-alive. */
+  /**
+   * Jetty aborts once a listener completes in onError (committed response): no keep-alive.
+   */
   @Test
   void asyncBlockedRequestCompletedByListener() throws Exception {
     startServer(false);
@@ -245,14 +246,12 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     originalAppSecActive = ActiveSubsystems.APPSEC_ACTIVE;
     ActiveSubsystems.APPSEC_ACTIVE = true;
     // a RequestContext must exist for JettyDecorator to register the BlockResponseFunction
-    ss.registerCallback(
-        EVENTS.requestStarted(),
-        new Supplier<Flow<Object>>() {
-          @Override
-          public Flow<Object> get() {
-            return new Flow.ResultFlow<>(new Object());
-          }
-        });
+    ss.registerCallback(EVENTS.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(new Object());
+      }
+    });
   }
 
   private void startServer(boolean smallSendBuffer) throws Exception {
@@ -265,8 +264,7 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     server.addConnector(connector);
 
     ServletContextHandler handler = new ServletContextHandler(CONTEXT_PATH);
-    handler.addFilter(
-        new FilterHolder(new LatchFilter()), "/*", EnumSet.of(DispatcherType.REQUEST));
+    handler.addFilter(new FilterHolder(new LatchFilter()), "/*", EnumSet.of(DispatcherType.REQUEST));
     addAsyncServlet(handler, new AsyncBlockingServlet(false, true), BLOCK_PATH);
     addAsyncServlet(handler, new AsyncBlockingServlet(true, true), LISTENER_BLOCK_PATH);
     addAsyncServlet(handler, new AsyncBlockingServlet(false, false), UNCOMMITTED_BLOCK_PATH);
@@ -278,7 +276,10 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
   }
 
   private static void addAsyncServlet(
-      ServletContextHandler handler, HttpServlet servlet, String path) {
+      ServletContextHandler handler,
+      HttpServlet servlet,
+      String path
+  ) {
     ServletHolder holder = new ServletHolder(servlet);
     holder.setAsyncSupported(true);
     handler.addServlet(holder, path);
@@ -297,22 +298,25 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
 
   private void sendGet(Socket socket, String path) throws IOException {
     OutputStream out = socket.getOutputStream();
-    out.write(
-        ("GET "
-                + CONTEXT_PATH
-                + path
-                + " HTTP/1.1\r\nHost: localhost:"
-                + port
-                + "\r\nAccept: text/html\r\n\r\n")
-            .getBytes(US_ASCII));
+    out.write(("GET "
+        + CONTEXT_PATH
+        + path
+        + " HTTP/1.1\r\nHost: localhost:"
+        + port
+        + "\r\nAccept: text/html\r\n\r\n")
+      .getBytes(US_ASCII)
+    );
     out.flush();
   }
 
-  /** Waits a bounded time for {@code traces} traces and returns the single root span of each. */
+  /**
+   * Waits a bounded time for {@code traces} traces and returns the single root span of each.
+   */
   private List<DDSpan> awaitServerSpans(int traces) throws Exception {
     assertTrue(
         writer.waitForTracesMax(traces, TIMEOUT_SECONDS),
-        "expected " + traces + " trace(s), got " + writer.size() + ": " + writer);
+        "expected " + traces + " trace(s), got " + writer.size() + ": " + writer
+    );
     // give a wrongly duplicated trace write the chance to show up
     Thread.sleep(200);
     assertEquals(traces, writer.size(), "number of traces");
@@ -351,11 +355,14 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     return major > 12 || (major == 12 && minor >= 1);
   }
 
-  /** Counts down once the blocking servlet returned or threw, rethrowing the failure to Jetty. */
+  /**
+   * Counts down once the blocking servlet returned or threw, rethrowing the failure to Jetty.
+   */
   private final class LatchFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
-        throws IOException, ServletException {
+        throws IOException,
+        ServletException {
       try {
         chain.doFilter(request, response);
       } finally {
@@ -397,9 +404,10 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
         servletFailure = new AssertionError("no BlockResponseFunction, span: " + span);
         throw new IllegalStateException("no BlockResponseFunction");
       }
-      boolean committed =
-          brf.tryCommitBlockingResponse(
-              reqCtx, new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML));
+      boolean committed = brf.tryCommitBlockingResponse(
+          reqCtx,
+          new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML)
+      );
       if (!committed) {
         servletFailure = new AssertionError("blocking response was not committed");
         throw new IllegalStateException("blocking response was not committed");
@@ -408,7 +416,9 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Completes the async request when Jetty reports the error. */
+  /**
+   * Completes the async request when Jetty reports the error.
+   */
   private static final class CompletingListener implements AsyncListener {
     @Override
     public void onError(AsyncEvent event) {
@@ -425,7 +435,9 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
     public void onStartAsync(AsyncEvent event) {}
   }
 
-  /** Plain endpoint used to check that the connection is still usable. */
+  /**
+   * Plain endpoint used to check that the connection is still usable.
+   */
   private static final class OkServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {

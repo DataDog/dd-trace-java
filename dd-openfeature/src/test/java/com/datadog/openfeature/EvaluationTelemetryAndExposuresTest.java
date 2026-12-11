@@ -18,7 +18,6 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datadog.openfeature.internal.ConfigurationService;
 import com.datadog.openfeature.internal.FeatureFlagsRuntime;
 import com.datadog.openfeature.internal.RuntimeServices;
@@ -62,7 +61,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** Turns evaluation telemetry and exposures off independently, per provider. */
+/**
+ * Turns evaluation telemetry and exposures off independently, per provider.
+ */
 class EvaluationTelemetryAndExposuresTest {
   private final List<FlagEvalEvent> events = new CopyOnWriteArrayList<>();
   private final List<String> spans = new CopyOnWriteArrayList<>();
@@ -71,18 +72,17 @@ class EvaluationTelemetryAndExposuresTest {
   private final AtomicInteger metrics = new AtomicInteger();
   // One cache for every provider, like the process-wide runtime.
   private final ExposureDeduplicationCache exposureCache = new ExposureDeduplicationCache();
-  private final SpanEnricher spanEnricher =
-      new SpanEnricher() {
-        @Override
-        public void serialId(final int serialId, final boolean doLog, final String targetingKey) {
-          EvaluationTelemetryAndExposuresTest.this.spans.add(targetingKey);
-        }
+  private final SpanEnricher spanEnricher = new SpanEnricher() {
+    @Override
+    public void serialId(final int serialId, final boolean doLog, final String targetingKey) {
+      EvaluationTelemetryAndExposuresTest.this.spans.add(targetingKey);
+    }
 
-        @Override
-        public void runtimeDefault(final String flagKey, final Object defaultValue) {
-          EvaluationTelemetryAndExposuresTest.this.spans.add(flagKey);
-        }
-      };
+    @Override
+    public void runtimeDefault(final String flagKey, final Object defaultValue) {
+      EvaluationTelemetryAndExposuresTest.this.spans.add(flagKey);
+    }
+  };
   private final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
   private FeatureFlagsRuntime runtime;
 
@@ -91,17 +91,19 @@ class EvaluationTelemetryAndExposuresTest {
     GlobalOpenTelemetry.resetForTest();
     final OpenTelemetry otel = mock(OpenTelemetry.class, RETURNS_DEEP_STUBS);
     final LongCounter counter = mock(LongCounter.class);
-    when(otel.getMeterProvider()
-            .meterBuilder("ddtrace.openfeature")
-            .build()
-            .counterBuilder("feature_flag.evaluations")
-            .setUnit("{evaluation}")
-            .setDescription("Number of feature flag evaluations")
-            .build())
-        .thenReturn(counter);
+    when(otel
+      .getMeterProvider()
+      .meterBuilder("ddtrace.openfeature")
+      .build()
+      .counterBuilder("feature_flag.evaluations")
+      .setUnit("{evaluation}")
+      .setDescription("Number of feature flag evaluations")
+      .build()
+    )
+      .thenReturn(counter);
     doAnswer(invocation -> this.metrics.incrementAndGet())
-        .when(counter)
-        .add(eq(1L), any(Attributes.class));
+      .when(counter)
+      .add(eq(1L), any(Attributes.class));
     GlobalOpenTelemetry.set(otel);
     this.runtime = capturingRuntime(new CapturingPipeline(this.events));
     this.api.addHooks(new ExposureHook(this.customerEvaluations::add));
@@ -153,10 +155,10 @@ class EvaluationTelemetryAndExposuresTest {
 
   @Test
   void inspectionDoesNotSuppressTheLaterExposure() throws Exception {
-    final Client peek =
-        start(
-            "peek",
-            new Provider.Options().evaluationTelemetryEnabled(false).exposuresEnabled(false));
+    final Client peek = start(
+        "peek",
+        new Provider.Options().evaluationTelemetryEnabled(false).exposuresEnabled(false)
+    );
     final Client live = start("live", new Provider.Options());
 
     final FlagEvaluationDetails<Integer> inspected = evaluate(peek, "user-1");
@@ -182,11 +184,11 @@ class EvaluationTelemetryAndExposuresTest {
 
   @Test
   void bothOptionsOffRegisterNoTelemetryOrExposureHooks() {
-    final Provider provider =
-        new Provider(
-            new Provider.Options().evaluationTelemetryEnabled(false).exposuresEnabled(false),
-            null,
-            Boolean.TRUE);
+    final Provider provider = new Provider(
+        new Provider.Options().evaluationTelemetryEnabled(false).exposuresEnabled(false),
+        null,
+        Boolean.TRUE
+    );
 
     assertFalse(provider.isEvaluationTelemetryEnabled());
     assertFalse(provider.isExposuresEnabled());
@@ -236,13 +238,11 @@ class EvaluationTelemetryAndExposuresTest {
   @ParameterizedTest
   @CsvSource({"true,true", "true,false", "false,true", "false,false"})
   void builtEvaluatorUsesTheProviderOptions(final boolean telemetry, final boolean exposures) {
-    final Provider provider =
-        new Provider(
-            new Provider.Options()
-                .evaluationTelemetryEnabled(telemetry)
-                .exposuresEnabled(exposures),
-            null,
-            Boolean.TRUE);
+    final Provider provider = new Provider(
+        new Provider.Options().evaluationTelemetryEnabled(telemetry).exposuresEnabled(exposures),
+        null,
+        Boolean.TRUE
+    );
     final DDEvaluator evaluator = (DDEvaluator) provider.buildEvaluator();
     evaluator.accept(configuration());
 
@@ -257,7 +257,10 @@ class EvaluationTelemetryAndExposuresTest {
   }
 
   private static void assertHookCount(
-      final Provider provider, final Class<?> hookClass, final int expected) {
+      final Provider provider,
+      final Class<?> hookClass,
+      final int expected
+  ) {
     long count = 0;
     for (final Hook<?> hook : provider.registeredHooks()) {
       if (hookClass.isInstance(hook)) {
@@ -269,24 +272,23 @@ class EvaluationTelemetryAndExposuresTest {
 
   private static void assertNoTelemetryOrExposureHooks(final Provider provider) {
     for (final Hook<?> hook : provider.registeredHooks()) {
-      assertFalse(
-          hook instanceof FlagEvalMetricsHook
-              || hook instanceof FlagEvalLoggingHook
-              || hook instanceof SpanEnrichmentHook
-              || hook instanceof ExposureLoggingHook,
-          () -> "unexpected provider hook " + hook.getClass().getSimpleName());
+      assertFalse(hook instanceof FlagEvalMetricsHook
+          || hook instanceof FlagEvalLoggingHook
+          || hook instanceof SpanEnrichmentHook
+          || hook instanceof ExposureLoggingHook, () -> "unexpected provider hook "
+          + hook.getClass().getSimpleName());
     }
   }
 
   private void assertTelemetryCounts(final int expected) {
-    assertAll(
-        () -> assertEquals(expected, this.events.size(), "evaluation EVP enqueue count"),
-        () -> assertEquals(expected, this.metrics.get(), "OTel evaluation count"),
-        () -> assertEquals(expected, this.spans.size(), "automatic span enrichment count"));
+    assertAll(() -> assertEquals(expected, this.events.size(), "evaluation EVP enqueue count"), () -> assertEquals(
+        expected,
+        this.metrics.get(),
+        "OTel evaluation count"
+    ), () -> assertEquals(expected, this.spans.size(), "automatic span enrichment count"));
   }
 
-  private static FlagEvaluationDetails<Integer> evaluate(
-      final Client client, final String subject) {
+  private static FlagEvaluationDetails<Integer> evaluate(final Client client, final String subject) {
     return client.getIntegerDetails("flag", 0, new MutableContext(subject));
   }
 
@@ -298,7 +300,9 @@ class EvaluationTelemetryAndExposuresTest {
     final Provider resolved = new Provider(options, null, Boolean.TRUE);
     final CapturingEvaluator evaluator =
         new CapturingEvaluator(
-            resolved.isEvaluationTelemetryEnabled(), resolved.isExposuresEnabled());
+            resolved.isEvaluationTelemetryEnabled(),
+            resolved.isExposuresEnabled()
+    );
     final Provider provider = new Provider(options, evaluator, Boolean.TRUE);
     if (provider.spanEnrichmentHook() != null) {
       // No seam injects a span enricher: the provider takes it from the detected agent bridge.
@@ -310,17 +314,20 @@ class EvaluationTelemetryAndExposuresTest {
     return this.api.getClient(domain);
   }
 
-  /** Creates a runtime only holding a flag evaluation pipeline, without starting it. */
+  /**
+   * Creates a runtime only holding a flag evaluation pipeline, without starting it.
+   */
   private static FeatureFlagsRuntime capturingRuntime(final FlagEvaluationPipeline evaluations)
       throws ReflectiveOperationException {
-    final Constructor<FeatureFlagsRuntime> constructor =
-        FeatureFlagsRuntime.class.getDeclaredConstructor(
-            ConfigurationService.class,
-            RuntimeServices.class,
-            FlagSelectionRequest.class,
-            FlagSelectionRequest.class,
-            ExposurePipeline.class,
-            FlagEvaluationPipeline.class);
+    final Constructor<FeatureFlagsRuntime> constructor = FeatureFlagsRuntime.class
+      .getDeclaredConstructor(
+          ConfigurationService.class,
+          RuntimeServices.class,
+          FlagSelectionRequest.class,
+          FlagSelectionRequest.class,
+          ExposurePipeline.class,
+          FlagEvaluationPipeline.class
+      );
     constructor.setAccessible(true);
     return constructor.newInstance(
         mock(ConfigurationService.class),
@@ -328,25 +335,26 @@ class EvaluationTelemetryAndExposuresTest {
         FlagSelectionRequest.NONE,
         FlagSelectionRequest.NONE,
         null,
-        evaluations);
+        evaluations
+    );
   }
 
   private static ServerConfiguration configuration() {
-    final Allocation allocation =
-        new Allocation(
-            "allocation",
-            null,
-            null,
-            null,
-            singletonList(new Split(emptyList(), "on", emptyMap(), 7)),
-            true);
-    final Flag flag =
-        new Flag(
-            "flag",
-            true,
-            ValueType.INTEGER,
-            singletonMap("on", new Variant("on", 1)),
-            singletonList(allocation));
+    final Allocation allocation = new Allocation(
+        "allocation",
+        null,
+        null,
+        null,
+        singletonList(new Split(emptyList(), "on", emptyMap(), 7)),
+        true
+    );
+    final Flag flag = new Flag(
+        "flag",
+        true,
+        ValueType.INTEGER,
+        singletonMap("on", new Variant("on", 1)),
+        singletonList(allocation)
+    );
     return new ServerConfiguration("", "", false, null, singletonMap("flag", flag));
   }
 
@@ -357,19 +365,23 @@ class EvaluationTelemetryAndExposuresTest {
   private final class CapturingEvaluator extends DDEvaluator {
     CapturingEvaluator(final boolean spanEnrichmentEnabled, final boolean exposuresEnabled) {
       super(
-          () -> {},
+            () -> {},
           AgentBridge.NONE,
           TestSettings.of(),
           ExperimentationOptOutMode.DISABLED,
           FlagSelectionRequest.NONE,
           spanEnrichmentEnabled,
-          exposuresEnabled);
+          exposuresEnabled
+      );
       accept(configuration());
     }
 
     @Override
     public boolean initialize(
-        final long timeout, final TimeUnit unit, final EvaluationContext context) {
+        final long timeout,
+        final TimeUnit unit,
+        final EvaluationContext context
+    ) {
       return hasConfiguration();
     }
 
@@ -394,13 +406,21 @@ class EvaluationTelemetryAndExposuresTest {
     }
   }
 
-  /** A flag evaluation pipeline capturing enqueued events, never started. */
+  /**
+   * A flag evaluation pipeline capturing enqueued events, never started.
+   */
   private static final class CapturingPipeline extends FlagEvaluationPipeline {
     private final List<FlagEvalEvent> events;
 
     CapturingPipeline(final List<FlagEvalEvent> events) {
       super(
-          1, 1, SECONDS, (route, json) -> {}, emptyMap(), new RuntimeServices(HealthMetrics.NOOP));
+          1,
+          1,
+          SECONDS,
+            (route, json) -> {},
+          emptyMap(),
+          new RuntimeServices(HealthMetrics.NOOP)
+      );
       this.events = events;
     }
 

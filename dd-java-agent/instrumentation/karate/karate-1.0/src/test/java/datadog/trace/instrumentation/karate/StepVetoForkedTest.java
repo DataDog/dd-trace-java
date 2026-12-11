@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.condition.JRE.JAVA_23;
-
 import com.intuit.karate.Results;
 import com.intuit.karate.Runner;
 import com.intuit.karate.RuntimeHook;
@@ -57,55 +56,58 @@ class StepVetoForkedTest extends StepContextRestorationTest {
         new KarateTracingHook(testContextStore(FeatureRuntime.class, FeatureSuite.class), steps);
     List<DDSpan> stepSpans = new ArrayList<>();
     AtomicInteger testEnds = new AtomicInteger();
-    TestEventsHandlerHolder.TEST_EVENTS_HANDLER =
-        new NoOpTestEventsHandler<FeatureRuntime, TestDescriptor>() {
-          @Override
-          public void onTestFinish(
-              TestDescriptor descriptor, Long endTime, TestExecutionTracker executionTracker) {
-            assertSame(parent, Context.current());
-            assertFalse(Context.isCaptureEnabled());
-            assertEquals(4, stepSpans.size());
-            assertTrue(stepSpans.stream().allMatch(DDSpan::isFinished));
-            testEnds.incrementAndGet();
-          }
-        };
+    TestEventsHandlerHolder.TEST_EVENTS_HANDLER = new NoOpTestEventsHandler<
+        FeatureRuntime,
+        TestDescriptor>() {
+      @Override
+      public void onTestFinish(
+          TestDescriptor descriptor,
+          Long endTime,
+          TestExecutionTracker executionTracker
+      ) {
+        assertSame(parent, Context.current());
+        assertFalse(Context.isCaptureEnabled());
+        assertEquals(4, stepSpans.size());
+        assertTrue(stepSpans.stream().allMatch(DDSpan::isFinished));
+        testEnds.incrementAndGet();
+      }
+    };
     AtomicReference<ScenarioRuntime> scenario = new AtomicReference<>();
-    RuntimeHook veto =
-        new RuntimeHook() {
-          private ContextHandle previous;
+    RuntimeHook veto = new RuntimeHook() {
+      private ContextHandle previous;
 
-          @Override
-          public boolean beforeScenario(ScenarioRuntime runtime) {
-            scenario.set(runtime);
-            previous = parent.swap();
-            Context.setCaptureEnabled(false);
-            return true;
-          }
+      @Override
+      public boolean beforeScenario(ScenarioRuntime runtime) {
+        scenario.set(runtime);
+        previous = parent.swap();
+        Context.setCaptureEnabled(false);
+        return true;
+      }
 
-          @Override
-          public void afterScenario(ScenarioRuntime runtime) {
-            previous.swap();
-          }
+      @Override
+      public void afterScenario(ScenarioRuntime runtime) {
+        previous.swap();
+      }
 
-          @Override
-          public boolean beforeStep(Step step, ScenarioRuntime runtime) {
-            DDSpan span = (DDSpan) AgentTracer.activeSpan();
-            assertEquals(KarateTracingHook.KARATE_STEP_SPAN_NAME, span.getSpanName().toString());
-            assertEquals(parent.getSpanId(), span.getParentId());
-            if (stepSpans.size() == 2) {
-              assertTrue(stepSpans.get(1).isFinished());
-            }
-            stepSpans.add(span);
-            return !step.getText().startsWith("def veto");
-          }
-        };
-    Results result =
-        Runner.builder()
-            .features(feature)
-            .hook(hook)
-            .hook(veto)
-            .reportDir(OUTPUT_DIRECTORY + "/step-veto")
-            .parallel(1);
+      @Override
+      public boolean beforeStep(Step step, ScenarioRuntime runtime) {
+        DDSpan span = (DDSpan) AgentTracer.activeSpan();
+        assertEquals(KarateTracingHook.KARATE_STEP_SPAN_NAME, span.getSpanName().toString());
+        assertEquals(parent.getSpanId(), span.getParentId());
+        if (stepSpans.size() == 2) {
+          assertTrue(stepSpans.get(1).isFinished());
+        }
+        stepSpans.add(span);
+        return !step.getText().startsWith("def veto");
+      }
+    };
+    Results result = Runner
+      .builder()
+      .features(feature)
+      .hook(hook)
+      .hook(veto)
+      .reportDir(OUTPUT_DIRECTORY + "/step-veto")
+      .parallel(1);
 
     assertEquals(0, result.getFailCount());
     assertEquals(1, testEnds.get());

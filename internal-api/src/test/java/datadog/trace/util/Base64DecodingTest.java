@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Base64;
@@ -16,10 +15,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class Base64DecodingTest {
-
   @ParameterizedTest
-  @ValueSource(
-      strings = {"", "Zg==", "Zm8=", "Zm9v", "Zg", "Zm8", "aGVsbG8gd29ybGQ=", "+/+/", "AA=="})
+  @ValueSource(strings = {
+      "",
+      "Zg==",
+      "Zm8=",
+      "Zm9v",
+      "Zg",
+      "Zm8",
+      "aGVsbG8gd29ybGQ=",
+      "+/+/",
+      "AA=="
+  })
   void decodesLikeJdk(String input) {
     byte[] expected = Base64.getDecoder().decode(input);
 
@@ -27,7 +34,8 @@ class Base64DecodingTest {
     assertArrayEquals(expected, Base64Decoding.decode(input.getBytes(ISO_8859_1)));
     assertEquals(
         ByteBuffer.wrap(expected),
-        Base64Decoding.decode(ByteBuffer.wrap(input.getBytes(ISO_8859_1))));
+        Base64Decoding.decode(ByteBuffer.wrap(input.getBytes(ISO_8859_1)))
+    );
   }
 
   @Test
@@ -47,26 +55,25 @@ class Base64DecodingTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "Z", // lone trailing character
-        "Zm9vY",
-        "=",
-        "==",
-        "Zg=",
-        "Zm9vZg=",
-        "Zm9vZm8==",
-        "Z===",
-        "====",
-        "Zm9v!",
-        "Zm 9v",
-        "Zm9v\n",
-        "Zm-v", // URL-safe alphabet
-        "Zm_v",
-        "Z=g=",
-        "Zg==Zg==",
-        "Zg==="
-      })
+  @ValueSource(strings = {
+      "Z", // lone trailing character
+      "Zm9vY",
+      "=",
+      "==",
+      "Zg=",
+      "Zm9vZg=",
+      "Zm9vZm8==",
+      "Z===",
+      "====",
+      "Zm9v!",
+      "Zm 9v",
+      "Zm9v\n",
+      "Zm-v", // URL-safe alphabet
+      "Zm_v",
+      "Z=g=",
+      "Zg==Zg==",
+      "Zg==="
+  })
   void returnsNullForInvalidInputThatJdkRejects(String input) {
     assertThrows(IllegalArgumentException.class, () -> Base64.getDecoder().decode(input));
 
@@ -78,8 +85,18 @@ class Base64DecodingTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {"Z", "Zm9vY", "=", "==", "Zg=", "Zm9vZg=", "Zm9vZm8==", "Z===", "====", "Zg==="})
+  @ValueSource(strings = {
+      "Z",
+      "Zm9vY",
+      "=",
+      "==",
+      "Zg=",
+      "Zm9vZg=",
+      "Zm9vZm8==",
+      "Z===",
+      "====",
+      "Zg==="
+  })
   void rejectsInvalidLengthOrPaddingBeforeDecoding(String input) {
     assertFalse(Base64Decoding.hasValidShape(input.getBytes(ISO_8859_1)));
   }
@@ -91,14 +108,15 @@ class Base64DecodingTest {
       assertTrue(Base64Decoding.hasValidShape(Base64.getEncoder().encode(data)), "padded " + len);
       assertTrue(
           Base64Decoding.hasValidShape(Base64.getEncoder().withoutPadding().encode(data)),
-          "unpadded " + len);
+          "unpadded " + len
+      );
     }
   }
 
   @Test
   void returnsNullForNonLatin1Characters() {
-    assertNull(Base64Decoding.decode("Zm9v\u00e9g=="));
-    assertNull(Base64Decoding.decode("Zm9v\u4e2d"));
+    assertNull(Base64Decoding.decode("Zm9vég=="));
+    assertNull(Base64Decoding.decode("Zm9v中"));
   }
 
   @Test

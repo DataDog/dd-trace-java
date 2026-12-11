@@ -1,12 +1,10 @@
 package datadog.cws.tls;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.DD128bTraceId;
 import org.junit.jupiter.api.Test;
 
 class TlsTest {
-
   @Test
   void trackSpanScopeListener() {
     DummyTls tls = new DummyTls();
@@ -15,14 +13,12 @@ class TlsTest {
     long parentSpanId = 12L;
     DD128bTraceId childTraceId = DD128bTraceId.from(20L, 21L);
     long childSpanId = 22L;
-
     // when
     listener.afterScopeActivated(parentTraceId, parentSpanId);
     listener.afterScopeActivated(childTraceId, childSpanId);
     // then
     assertEquals(childTraceId, tls.getTraceId());
     assertEquals(childSpanId, tls.getSpanId());
-
     // when
     listener.afterScopeClosed();
     // then

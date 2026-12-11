@@ -32,7 +32,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -65,8 +64,9 @@ import org.apache.kafka.common.record.RecordBatch;
 
 @AutoService(InstrumenterModule.class)
 public final class KafkaProducerInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public KafkaProducerInstrumentation() {
     super("kafka", "kafka-0.11");
   }
@@ -78,7 +78,8 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
   @Override
   public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
-    return not(hasClassNamed("org.apache.kafka.clients.MetadataRecoveryStrategy")); // < 3.8
+    // < 3.8
+    return not(hasClassNamed("org.apache.kafka.clients.MetadataRecoveryStrategy"));
   }
 
   @Override
@@ -89,19 +90,19 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".TextMapInjectAdapter",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".NoopTextMapInjectAdapter",
-      packageName + ".KafkaProducerCallback",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
+        packageName + ".KafkaDecorator",
+        packageName + ".TextMapInjectAdapterInterface",
+        packageName + ".TextMapInjectAdapter",
+        packageName + ".TextMapExtractAdapter",
+        packageName + ".NoopTextMapInjectAdapter",
+        packageName + ".KafkaProducerCallback",
+        "datadog.trace.instrumentation.kafka_common.StreamingContext",
+        "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
+        "datadog.trace.instrumentation.kafka_common.Utils",
+        "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
+        "datadog.trace.instrumentation.kafka_common.PendingConfig",
+        "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
+        "datadog.trace.instrumentation.kafka_common.MetadataState"
     };
   }
 
@@ -109,7 +110,8 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.clients.Metadata",
-        "datadog.trace.instrumentation.kafka_common.MetadataState");
+        "datadog.trace.instrumentation.kafka_common.MetadataState"
+    );
   }
 
   @Override
@@ -119,58 +121,58 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
     // config Map and six more arguments.
     transformer.applyAdvice(
         isConstructor()
-            .and(
-                takesArgument(0, named("org.apache.kafka.clients.producer.ProducerConfig"))
-                    .or(takesArgument(0, named("java.util.Map")).and(takesArguments(7))))
-            .and(takesArgument(1, named("org.apache.kafka.common.serialization.Serializer")))
-            .and(takesArgument(2, named("org.apache.kafka.common.serialization.Serializer"))),
-        KafkaProducerInstrumentation.class.getName() + "$ProducerConstructorAdvice");
+          .and(takesArgument(0, named("org.apache.kafka.clients.producer.ProducerConfig"))
+            .or(takesArgument(0, named("java.util.Map")).and(takesArguments(7)))
+          )
+          .and(takesArgument(1, named("org.apache.kafka.common.serialization.Serializer")))
+          .and(takesArgument(2, named("org.apache.kafka.common.serialization.Serializer"))),
+        KafkaProducerInstrumentation.class.getName() + "$ProducerConstructorAdvice"
+    );
 
     transformer.applyAdvices(
         isMethod()
-            .and(isPublic())
-            .and(named("send"))
-            .and(takesArgument(0, named("org.apache.kafka.clients.producer.ProducerRecord")))
-            .and(takesArgument(1, named("org.apache.kafka.clients.producer.Callback"))),
+          .and(isPublic())
+          .and(named("send"))
+          .and(takesArgument(0, named("org.apache.kafka.clients.producer.ProducerRecord")))
+          .and(takesArgument(1, named("org.apache.kafka.clients.producer.Callback"))),
         KafkaProducerInstrumentation.class.getName() + "$ProducerAdvice",
-        KafkaProducerInstrumentation.class.getName() + "$ContextPropagationAdvice");
+        KafkaProducerInstrumentation.class.getName() + "$ContextPropagationAdvice"
+    );
 
-    transformer.applyAdvice(
-        isMethod()
-            .and(isPrivate())
-            .and(takesArgument(0, int.class))
-            .and(named("ensureValidRecordSize")), // intercepting this call allows us to see the
-        // estimated message size
-        KafkaProducerInstrumentation.class.getName() + "$PayloadSizeAdvice");
+    transformer
+      .applyAdvice(
+          isMethod().and(isPrivate()).and(takesArgument(0, int.class)).and(
+              named("ensureValidRecordSize")
+          ), // intercepting this call allows us to see the
+          // estimated message size
+          KafkaProducerInstrumentation.class.getName() + "$PayloadSizeAdvice"
+      );
   }
 
   public static class ProducerAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.FieldValue("producerConfig") ProducerConfig producerConfig,
         @Advice.FieldValue("sender") Sender sender,
         @Advice.FieldValue("metadata") Metadata metadata,
         @Advice.Argument(value = 0, readOnly = false) ProducerRecord record,
-        @Advice.Argument(value = 1, readOnly = false) Callback callback) {
+        @Advice.Argument(value = 1, readOnly = false) Callback callback
+    ) {
       // getOrCreate: creates the state that the metadata update records the cluster ID on, if the
       // constructor advice didn't, so the callback can read it for sends before the first update
-      MetadataState metadataState =
-          InstrumentationContext.get(Metadata.class, MetadataState.class)
-              .getOrCreate(metadata, MetadataState::new);
+      MetadataState metadataState = InstrumentationContext
+        .get(Metadata.class, MetadataState.class)
+        .getOrCreate(metadata, MetadataState::new);
       String clusterId = metadataState.clusterId;
-
       // Set cluster ID for Schema Registry instrumentation, which only reports to Data Streams
       if (clusterId != null && traceConfig().isDataStreamsEnabled()) {
         ClusterIdHolder.set(clusterId);
       }
-
       // Try to extract existing trace context from record headers, which most records don't have
-      final Context extractedContext =
-          hasHeaders(record.headers())
-              ? defaultPropagator()
-                  .extract(rootContext(), record.headers(), TextMapExtractAdapter.GETTER)
-              : rootContext();
+      final Context extractedContext = hasHeaders(record.headers())
+          ? defaultPropagator()
+        .extract(rootContext(), record.headers(), TextMapExtractAdapter.GETTER)
+          : rootContext();
       final AgentSpan extractedSpan = spanFromContext(extractedContext);
 
       final AgentSpan span;
@@ -185,13 +187,13 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
       Context context = withExtractedBaggage(currentContext(), extractedContext);
       Context producerContext = context.with(span);
-      callback =
-          new KafkaProducerCallback(
-              callback,
-              extractedSpan != null ? producerContext : context,
-              span,
-              clusterId,
-              metadataState);
+      callback = new KafkaProducerCallback(
+          callback,
+          extractedSpan != null ? producerContext : context,
+          span,
+          clusterId,
+          metadataState
+      );
 
       if (record.value() == null) {
         span.setTag(TOMBSTONE, true);
@@ -202,7 +204,9 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void stopSpan(
-        @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+        @Advice.Enter final ContextScope scope,
+        @Advice.Thrown final Throwable throwable
+    ) {
       // Clear cluster ID from Schema Registry instrumentation
       ClusterIdHolder.clear();
 
@@ -224,12 +228,12 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
 
   @AppliesOn(CONTEXT_TRACKING)
   public static class ContextPropagationAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(
         @Advice.FieldValue("apiVersions") final ApiVersions apiVersions,
         @Advice.FieldValue("metadata") Metadata metadata,
-        @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
+        @Advice.Argument(value = 0, readOnly = false) ProducerRecord record
+    ) {
       Context context = currentContext();
       if (context == rootContext()) {
         return;
@@ -249,7 +253,8 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         setter = TextMapInjectAdapter.SETTER;
       }
       if (span == null && setter == NoopTextMapInjectAdapter.NOOP_SETTER) {
-        return; // No headers can be written, and DSM needs a span.
+        // No headers can be written, and DSM needs a span.
+        return;
       }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
       DataStreamsTags tags = null;
@@ -263,7 +268,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-                || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+            || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
           // inject the context in the headers, but delay sending the stats until we know the
           // message size.
           // The stats are saved in the pathway context and sent in PayloadSizeAdvice.
@@ -273,19 +278,19 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         }
       } catch (final IllegalStateException e) {
         // headers must be read-only from reused record. try again with new one.
-        record =
-            new ProducerRecord<>(
-                record.topic(),
-                record.partition(),
-                record.timestamp(),
-                record.key(),
-                record.value(),
-                record.headers());
+        record = new ProducerRecord<>(
+            record.topic(),
+            record.partition(),
+            record.timestamp(),
+            record.key(),
+            record.value(),
+            record.headers()
+        );
 
         defaultPropagator().inject(context, record.headers(), setter);
         if (tags != null
             && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-                || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+            || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
           Propagator dsmPropagator = Propagators.forConcern(DSM_CONCERN);
           DataStreamsContext dsmContext = fromTagsWithoutCheckpoint(tags);
           dsmPropagator.inject(span.with(dsmContext), record.headers(), setter);
@@ -295,13 +300,15 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
         if (TIME_IN_QUEUE_ENABLED) {
           setter.injectTimeInQueue(record.headers());
         }
-        AgentTracer.get()
-            .getDataStreamsMonitoring()
-            .trackTransaction(
-                span,
-                DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS,
-                record.headers(),
-                DSM_TRANSACTION_SOURCE_READER);
+        AgentTracer
+          .get()
+          .getDataStreamsMonitoring()
+          .trackTransaction(
+              span,
+              DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS,
+              record.headers(),
+              DSM_TRANSACTION_SOURCE_READER
+          );
       }
     }
   }
@@ -310,17 +317,17 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void captureConfiguration(
         @Advice.FieldValue("metadata") Metadata metadata,
-        @Advice.FieldValue("producerConfig") ProducerConfig producerConfig) {
-      MetadataState state =
-          InstrumentationContext.get(Metadata.class, MetadataState.class)
-              .getOrCreate(metadata, MetadataState::new);
+        @Advice.FieldValue("producerConfig") ProducerConfig producerConfig
+    ) {
+      MetadataState state = InstrumentationContext
+        .get(Metadata.class, MetadataState.class)
+        .getOrCreate(metadata, MetadataState::new);
       // Captured even with DSM off; only reported while DSM is enabled
       KafkaConfigHelper.storePendingProducerConfig(state, producerConfig);
     }
   }
 
   public static class PayloadSizeAdvice {
-
     /**
      * Instrumentation for the method KafkaProducer.ensureValidRecordSize that is called as part of
      * sending a kafka payload. This gives us access to an estimate of the payload size "for free",
@@ -331,17 +338,17 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
       if (saved != null) {
         // create new stats including the payload size
-        StatsPoint updated =
-            new StatsPoint(
-                saved.getTags(),
-                saved.getHash(),
-                saved.getParentHash(),
-                saved.getAggregationHash(),
-                saved.getTimestampNanos(),
-                saved.getPathwayLatencyNano(),
-                saved.getEdgeLatencyNano(),
-                estimatedPayloadSize,
-                saved.getServiceNameOverride());
+        StatsPoint updated = new StatsPoint(
+            saved.getTags(),
+            saved.getHash(),
+            saved.getParentHash(),
+            saved.getAggregationHash(),
+            saved.getTimestampNanos(),
+            saved.getPathwayLatencyNano(),
+            saved.getEdgeLatencyNano(),
+            estimatedPayloadSize,
+            saved.getServiceNameOverride()
+        );
         // then send the point
         AgentTracer.get().getDataStreamsMonitoring().add(updated);
       }

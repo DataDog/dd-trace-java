@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.akka.concurrent;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextHandle;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -14,8 +13,9 @@ import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public class AkkaMailboxInstrumentation extends InstrumenterModule.ContextTracking
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AkkaMailboxInstrumentation() {
     super("akka_actor_mailbox", "akka_actor", "akka_concurrent", "java_concurrent");
   }
@@ -28,7 +28,9 @@ public class AkkaMailboxInstrumentation extends InstrumenterModule.ContextTracki
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        isMethod().and(named("run")), getClass().getName() + "$SuppressMailboxRunAdvice");
+        isMethod().and(named("run")),
+        getClass().getName() + "$SuppressMailboxRunAdvice"
+    );
   }
 
   /**

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.civisibility.utils.ShellCommandExecutor.ShellCommandFailedException;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 class GitRepoUnshallowTest {
   private static final String SELECTED = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   private static final String UPSTREAM = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-
   private final GitClient gitClient = mock(GitClient.class);
   private final Config config = mock(Config.class);
   private final GitRepoUnshallow unshallow = new GitRepoUnshallow(config, gitClient);
@@ -30,11 +28,11 @@ class GitRepoUnshallowTest {
   @Test
   void recoveredSelectedRevisionSkipsUpstreamFallbacks() throws Exception {
     doThrow(new ShellCommandFailedException(128, "no recent commits"))
-        .when(gitClient)
-        .unshallow(UPSTREAM);
-    doThrow(new ShellCommandFailedException(128, "no recent commits"))
-        .when(gitClient)
-        .unshallow(null);
+      .when(gitClient)
+      .unshallow(UPSTREAM);
+    doThrow(new ShellCommandFailedException(128, "no recent commits")).when(gitClient).unshallow(
+        null
+    );
 
     assertTrue(unshallow.unshallow(SELECTED));
 
@@ -45,9 +43,9 @@ class GitRepoUnshallowTest {
 
   @Test
   void unavailableSelectedRevisionFallsBackToUpstream() throws Exception {
-    doThrow(new ShellCommandFailedException(128, "not on remote"))
-        .when(gitClient)
-        .unshallow(SELECTED);
+    doThrow(new ShellCommandFailedException(128, "not on remote")).when(gitClient).unshallow(
+        SELECTED
+    );
 
     assertTrue(unshallow.unshallow(SELECTED));
 

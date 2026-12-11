@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.trace.api.KnownTags;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -29,21 +28,18 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(value = 3)
 public class GetTagBenchmark {
   static final CoreTracer TRACER = CoreTracer.builder().build();
-
   private DDSpan span;
-
   /**
    * The known tags the span holds, read in turn by the {@code *_cycle} arms so a read's cost is
    * averaged over the span's tags rather than decided by whether one particular tag collides in its
    * bucket. A power-of-two length lets the index wrap with a mask.
    */
   private static final String[] KNOWN_HELD = {
-    KnownTags.SPAN_KIND_NAME,
-    KnownTags.HTTP_ROUTE_NAME,
-    KnownTags.PEER_HOSTNAME_NAME,
-    KnownTags.HTTP_STATUS_CODE_NAME
+      KnownTags.SPAN_KIND_NAME,
+      KnownTags.HTTP_ROUTE_NAME,
+      KnownTags.PEER_HOSTNAME_NAME,
+      KnownTags.HTTP_STATUS_CODE_NAME
   };
-
   private int next;
 
   @Setup
@@ -82,7 +78,9 @@ public class GetTagBenchmark {
     return span.getTag("not.there");
   }
 
-  /** A known tag the span doesn't hold: a clear slot bit can answer without a probe. */
+  /**
+   * A known tag the span doesn't hold: a clear slot bit can answer without a probe.
+   */
   @Benchmark
   public Object missingKnownTag_getTag() {
     return span.getTag(KnownTags.HTTP_METHOD_NAME);
@@ -98,7 +96,9 @@ public class GetTagBenchmark {
     return span.unsafeGetTag(KnownTags.HTTP_ROUTE_NAME);
   }
 
-  /** Every known tag the span holds, in turn; see {@link #KNOWN_HELD}. */
+  /**
+   * Every known tag the span holds, in turn; see {@link #KNOWN_HELD}.
+   */
   @Benchmark
   public Object knownTags_cycle_unsafeGetTag() {
     return span.unsafeGetTag(KNOWN_HELD[next++ & (KNOWN_HELD.length - 1)]);

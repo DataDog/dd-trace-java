@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import com.google.api.client.http.HttpHeaders;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.HttpResponse;
@@ -28,7 +27,6 @@ import org.tabletest.junit.TableTest;
  * behavior ({@code throwExceptionOnExecuteError = true}), or returns the response.
  */
 class GoogleHttpClientErrorStatusCodeTest extends AbstractGoogleHttpClientErrorTest {
-
   @TableTest({
     "scenario      | status                         | throwOnError",
     "4xx exception | {400, 401, 403, 404, 409, 429} | true        ",
@@ -88,16 +86,18 @@ class GoogleHttpClientErrorStatusCodeTest extends AbstractGoogleHttpClientErrorT
         () -> assertEquals("GET /error", span.getResourceName().toString()),
         () -> assertEquals(status, span.getHttpStatusCode(), "http.status_code"),
         () -> assertEquals(clientError, span.isError(), "error"),
-        () -> {
-          if (clientError && thrown) {
-            assertEquals(
-                HttpResponseException.class.getName(),
-                String.valueOf(span.getTag("error.type")),
-                "error.type");
-          } else {
-            assertNull(span.getTag("error.type"), "error.type");
-          }
-        },
-        () -> assertFalse(span.getTags().containsKey("test.request_id"), "response header tag"));
+          () -> {
+            if (clientError && thrown) {
+              assertEquals(
+                  HttpResponseException.class.getName(),
+                  String.valueOf(span.getTag("error.type")),
+                  "error.type"
+              );
+            } else {
+              assertNull(span.getTag("error.type"), "error.type");
+            }
+          },
+        () -> assertFalse(span.getTags().containsKey("test.request_id"), "response header tag")
+    );
   }
 }

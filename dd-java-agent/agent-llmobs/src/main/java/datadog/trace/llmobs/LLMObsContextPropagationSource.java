@@ -16,7 +16,6 @@ import javax.annotation.Nullable;
  * because nothing is stored: the values are returned to the caller and serialized immediately.
  */
 public final class LLMObsContextPropagationSource implements LLMObsPropagationSource {
-
   @Override
   @Nullable
   public LLMObsPropagationValues valuesFor(AgentSpanContext spanContext) {
@@ -40,6 +39,7 @@ public final class LLMObsContextPropagationSource implements LLMObsPropagationSo
         LLMObsContext.currentParentAgentName(),
         String.valueOf(llmObsContext.getSpanId()),
         LLMObsContext.currentSampleRate(),
-        LLMObsContext.currentSamplingDecision());
+        LLMObsContext.currentSamplingDecision()
+    );
   }
 }

@@ -2,7 +2,6 @@ package com.datadog.openfeature.internal.exposure;
 
 import static com.datadog.openfeature.internal.JsonWriting.writeKeyObject;
 import static com.datadog.openfeature.internal.JsonWriting.writeValue;
-
 import com.datadog.openfeature.internal.JsonWriting;
 import java.util.List;
 import java.util.Map;

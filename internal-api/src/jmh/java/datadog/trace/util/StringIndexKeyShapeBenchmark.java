@@ -35,10 +35,8 @@ import org.openjdk.jmh.annotations.Warmup;
 public class StringIndexKeyShapeBenchmark {
   @Param({"sequential", "random"})
   public String keys;
-
   @Param({"64", "1024", "10030"})
   public int size;
-
   private StringIndex index;
   private String[] hits;
   private String[] misses;
@@ -69,11 +67,12 @@ public class StringIndexKeyShapeBenchmark {
     return new String(chars);
   }
 
-  /** Each thread walks the keys from its own offset. */
+  /**
+   * Each thread walks the keys from its own offset.
+   */
   @State(Scope.Thread)
   public static class Cursor {
     private static final AtomicInteger THREADS = new AtomicInteger();
-
     int next = THREADS.getAndIncrement() * 7919;
 
     int next(final int size) {

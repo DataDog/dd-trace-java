@@ -21,7 +21,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.event.EventProducerService;
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.datadog.appsec.report.AppSecEvent;
@@ -55,7 +54,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 class AppSecSystemTest extends DDJavaSpecification {
-
   private final SubscriptionService subService = mock(SubscriptionService.class);
   private final ConfigurationPoller poller = mock(ConfigurationPoller.class);
 
@@ -68,7 +66,6 @@ class AppSecSystemTest extends DDJavaSpecification {
   void registersPowerwafModule() {
     // when
     AppSecSystem.start(subService, sharedCommunicationObjects());
-
     // then
     assertTrue(AppSecSystem.getStartedModulesInfo().contains("ddwaf"));
   }
@@ -77,11 +74,10 @@ class AppSecSystemTest extends DDJavaSpecification {
   @WithConfig(key = APPSEC_RULES_FILE, value = "/file/that/does/not/exist")
   void throwsIfCustomConfigDoesNotExist() {
     // when
-    AbortStartupException exception =
-        assertThrows(
-            AbortStartupException.class,
-            () -> AppSecSystem.start(subService, sharedCommunicationObjects()));
-
+    AbortStartupException exception = assertThrows(AbortStartupException.class, () -> AppSecSystem.start(
+        subService,
+        sharedCommunicationObjects()
+    ));
     // then
     assertTrue(exception.getCause().toString().contains("/file/that/does/not/exist"));
   }
@@ -91,15 +87,14 @@ class AppSecSystemTest extends DDJavaSpecification {
       throws IOException {
     // given: 'a temporary file with invalid JSON content'
     Path path = tempDir.resolve("dd-trace-rules.json");
-    Files.write(path, "{".getBytes(UTF_8)); // Invalid JSON - missing closing brace
+    // Invalid JSON - missing closing brace
+    Files.write(path, "{".getBytes(UTF_8));
     injectSysConfig(APPSEC_RULES_FILE, path.toString());
-
     // when: 'starting the AppSec system'
-    AbortStartupException exception =
-        assertThrows(
-            AbortStartupException.class,
-            () -> AppSecSystem.start(subService, sharedCommunicationObjects()));
-
+    AbortStartupException exception = assertThrows(AbortStartupException.class, () -> AppSecSystem.start(
+        subService,
+        sharedCommunicationObjects()
+    ));
     // then: 'an AbortStartupException should be thrown'
     assertInstanceOf(IOException.class, exception.getCause());
   }
@@ -116,14 +111,13 @@ class AppSecSystemTest extends DDJavaSpecification {
     when(requestContext.<AppSecRequestContext>getData(APPSEC)).thenReturn(appSecReqCtx);
     when(requestContext.getTraceSegment()).thenReturn(traceSegment);
     when(transferCollectedEvents(appSecReqCtx)).thenReturn(singletonList(mock(AppSecEvent.class)));
-    when(getRequestHeaders(appSecReqCtx))
-        .thenReturn(singletonMap("foo-bar", singletonList("1.1.1.1")));
+    when(getRequestHeaders(appSecReqCtx)).thenReturn(
+        singletonMap("foo-bar", singletonList("1.1.1.1"))
+    );
     when(getResponseHeaders(appSecReqCtx)).thenReturn(emptyMap());
-
     // when
     AppSecSystem.start(subService, sharedCommunicationObjects());
     requestEndedCallback().apply(requestContext, span);
-
     // then
     verify(span).getTags();
     verify(requestContext).getData(APPSEC);
@@ -145,7 +139,6 @@ class AppSecSystemTest extends DDJavaSpecification {
     // when
     AppSecSystem.start(subService, sharedCommunicationObjects());
     EventProducerService initialEPS = AppSecSystem.currentEventProducer();
-
     // then
     ArgumentCaptor<ProductListener> asmListenerCaptor =
         ArgumentCaptor.forClass(ProductListener.class);
@@ -153,16 +146,15 @@ class AppSecSystemTest extends DDJavaSpecification {
     ArgumentCaptor<ConfigurationEndListener> confEndListenerCaptor =
         ArgumentCaptor.forClass(ConfigurationEndListener.class);
     verify(poller).addConfigurationEndListener(confEndListenerCaptor.capture());
-
     // when
     asmListenerCaptor
-        .getValue()
-        .accept(
-            mock(ConfigKey.class),
-            readResource("appsec_system/asm_dd_config.json").getBytes(UTF_8),
-            null);
+      .getValue()
+      .accept(
+          mock(ConfigKey.class),
+          readResource("appsec_system/asm_dd_config.json").getBytes(UTF_8),
+          null
+      );
     confEndListenerCaptor.getValue().onConfigurationEnd();
-
     // then
     assertNotSame(initialEPS, AppSecSystem.currentEventProducer());
   }
@@ -176,13 +168,12 @@ class AppSecSystemTest extends DDJavaSpecification {
   }
 
   private SharedCommunicationObjects sharedCommunicationObjects() {
-    SharedCommunicationObjects sco =
-        new SharedCommunicationObjects() {
-          @Override
-          public ConfigurationPoller configurationPoller(Config config) {
-            return poller;
-          }
-        };
+    SharedCommunicationObjects sco = new SharedCommunicationObjects() {
+      @Override
+      public ConfigurationPoller configurationPoller(Config config) {
+        return poller;
+      }
+    };
     sco.agentHttpClient = mock(OkHttpClient.class);
     sco.monitoring = mock(Monitoring.class);
     sco.setFeaturesDiscovery(mock(DDAgentFeaturesDiscovery.class));

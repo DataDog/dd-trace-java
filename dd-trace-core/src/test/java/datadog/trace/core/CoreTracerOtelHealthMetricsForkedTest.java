@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
@@ -82,18 +81,15 @@ class CoreTracerOtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
 
       DDSpan root = (DDSpan) tracer.buildSpan("test", "root").start();
       DDSpan child = (DDSpan) tracer.buildSpan("test", "child").asChildOf(root).start();
-      DDSpan server =
-          (DDSpan)
-              tracer
-                  .buildSpan("test", "server")
-                  .asChildOf(remoteParent(PrioritySampling.SAMPLER_KEEP))
-                  .start();
+      DDSpan server = (DDSpan) tracer
+        .buildSpan("test", "server")
+        .asChildOf(remoteParent(PrioritySampling.SAMPLER_KEEP))
+        .start();
       child.finish();
 
       Snapshot running = Snapshot.take();
       assertEquals(byOrigin(1, 1, 1), running.startedSince(before));
       assertEquals(2L, running.liveSince(before));
-
       // finishing twice does not count twice
       root.finish();
       server.finish();
@@ -115,7 +111,6 @@ class CoreTracerOtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
 
       DDSpan span = (DDSpan) tracer.buildSpan("test", "phased").start();
       assertEquals(1L, Snapshot.take().liveSince(before));
-
       // semantic conventions end live when end is called, not when the span is published
       assertTrue(span.phasedFinish());
       assertEquals(0L, Snapshot.take().liveSince(before));
@@ -141,7 +136,8 @@ class CoreTracerOtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
         null,
         PropagationTags.factory().empty(),
         null,
-        DATADOG);
+        DATADOG
+    );
   }
 
   private static Map<String, Long> byOrigin(long none, long local, long remote) {
@@ -158,19 +154,23 @@ class CoreTracerOtelHealthMetricsForkedTest extends DDCoreJavaSpecification {
    */
   private CoreTracer newTracer() {
     return tracerBuilder()
-        .writer(new ListWriter())
-        .sharedCommunicationObjects(new SharedCommunicationObjects(true))
-        .build();
+      .writer(new ListWriter())
+      .sharedCommunicationObjects(new SharedCommunicationObjects(true))
+      .build();
   }
 
-  /** One collection of {@code otel.sdk.span.started} by parent origin and {@code live}. */
+  /**
+   * One collection of {@code otel.sdk.span.started} by parent origin and {@code live}.
+   */
   private static final class Snapshot {
     final Map<String, Long> started = new HashMap<>();
     final long live;
 
     private Snapshot(OtelMetricCollector collector) {
-      for (DataPointEntry point :
-          collector.points.getOrDefault("otel.sdk.span.started", emptyList())) {
+      for (DataPointEntry point : collector.points.getOrDefault(
+          "otel.sdk.span.started",
+          emptyList()
+      )) {
         started.put((String) point.attrs.get("otel.span.parent.origin"), point.value.longValue());
       }
       // every origin is reported on every collection, 0 included

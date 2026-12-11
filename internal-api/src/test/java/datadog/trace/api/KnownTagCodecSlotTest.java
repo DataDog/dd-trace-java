@@ -3,13 +3,14 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** {@link KnownTagCodec}'s slot: bits [47-32] of an id, assigned by graph coloring. */
+/**
+ * {@link KnownTagCodec}'s slot: bits [47-32] of an id, assigned by graph coloring.
+ */
 class KnownTagCodecSlotTest {
   @Test
   void everySlotIsBelowTheSlotCount() throws IllegalAccessException {
@@ -29,14 +30,14 @@ class KnownTagCodecSlotTest {
   @Test
   void tagsOnAnHttpServerSpanHaveDistinctSlots() {
     long[] httpServerTags = {
-      KnownTags.SERVICE,
-      KnownTags.COMPONENT,
-      KnownTags.SPAN_KIND,
-      KnownTags.HTTP_METHOD,
-      KnownTags.HTTP_URL,
-      KnownTags.HTTP_STATUS_CODE,
-      KnownTags.HTTP_ROUTE,
-      KnownTags.HTTP_HOSTNAME,
+        KnownTags.SERVICE,
+        KnownTags.COMPONENT,
+        KnownTags.SPAN_KIND,
+        KnownTags.HTTP_METHOD,
+        KnownTags.HTTP_URL,
+        KnownTags.HTTP_STATUS_CODE,
+        KnownTags.HTTP_ROUTE,
+        KnownTags.HTTP_HOSTNAME
     };
     Set<Integer> slots = new HashSet<>();
     for (long tagId : httpServerTags) {

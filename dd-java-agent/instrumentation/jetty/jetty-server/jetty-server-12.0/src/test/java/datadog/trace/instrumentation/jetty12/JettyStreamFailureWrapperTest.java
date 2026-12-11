@@ -5,7 +5,6 @@ import static datadog.trace.instrumentation.jetty12.JettyFakes.fake;
 import static datadog.trace.instrumentation.jetty12.JettyFakes.proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -21,9 +20,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Unit tests for {@link JettyStreamFailureWrapper}. */
+/**
+ * Unit tests for {@link JettyStreamFailureWrapper}.
+ */
 class JettyStreamFailureWrapperTest {
-
   private final List<String> streamCalls = new ArrayList<>();
   private final List<String> removedAttributes = new ArrayList<>();
   private boolean previousAppSecActive;
@@ -78,15 +78,12 @@ class JettyStreamFailureWrapperTest {
   void installWrapsTheStreamOnlyWhenAppSecIsActive(boolean appSecActive, int expectedInstalled) {
     ActiveSubsystems.APPSEC_ACTIVE = appSecActive;
     List<Function<HttpStream, HttpStream>> installed = new ArrayList<>();
-    Request request =
-        proxy(
-            Request.class,
-            (name, args) -> {
-              if ("addHttpStreamWrapper".equals(name)) {
-                installed.add((Function<HttpStream, HttpStream>) args[0]);
-              }
-              return null;
-            });
+    Request request = proxy(Request.class, (name, args) -> {
+      if ("addHttpStreamWrapper".equals(name)) {
+        installed.add((Function<HttpStream, HttpStream>) args[0]);
+      }
+      return null;
+    });
 
     JettyStreamFailureWrapper.install(request, fake(Response.class));
 
@@ -103,23 +100,19 @@ class JettyStreamFailureWrapperTest {
   }
 
   private HttpStream stream() {
-    return proxy(
-        HttpStream.class,
-        (name, args) -> {
-          streamCalls.add(name);
-          return null;
-        });
+    return proxy(HttpStream.class, (name, args) -> {
+      streamCalls.add(name);
+      return null;
+    });
   }
 
   private Request request(Context context) {
-    return proxy(
-        Request.class,
-        (name, args) -> {
-          if ("removeAttribute".equals(name)) {
-            removedAttributes.add((String) args[0]);
-            return DD_CONTEXT_ATTRIBUTE.equals(args[0]) ? context : null;
-          }
-          return null;
-        });
+    return proxy(Request.class, (name, args) -> {
+      if ("removeAttribute".equals(name)) {
+        removedAttributes.add((String) args[0]);
+        return DD_CONTEXT_ATTRIBUTE.equals(args[0]) ? context : null;
+      }
+      return null;
+    });
   }
 }

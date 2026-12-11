@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.config.BazelMode;
 import datadog.trace.api.git.CommitInfo;
@@ -31,15 +30,22 @@ import org.tabletest.junit.TableTest;
 
 class CiVisibilityBazelCheckoutForkedTest {
   private static final String SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-  @TempDir Path workspace;
+  @TempDir
+  Path workspace;
 
   @TableTest({
-    "Scenario                     | enabled | virtualRoot | nested | source   | checkoutTag | customTag | ciTarget",
-    "virtual runfiles workspace   | true    | true        | false  | runfiles | false       | false     | true    ",
-    "Bazel without a virtual root | true    | false       | false  | checkout | true        | false     | true    ",
-    "disabled Bazel with runfiles | false   | true        | false  | checkout | true        | false     | true    ",
-    "nested Git checkout          | false   | false       | true   | checkout | true        | true      | false   ",
-    "Bazel with nested checkout   | true    | false       | true   | checkout | true        | true      | false   "
+      "Scenario                     | enabled | virtualRoot | nested | source   | "
+      + "checkoutTag | customTag | ciTarget",
+      "virtual runfiles workspace   | true    | true        | false  | runfiles | false  "
+      + "     | false     | true    ",
+      "Bazel without a virtual root | true    | false       | false  | checkout | true   "
+      + "     | false     | true    ",
+      "disabled Bazel with runfiles | false   | true        | false  | checkout | true   "
+      + "     | false     | true    ",
+      "nested Git checkout          | false   | false       | true   | checkout | true   "
+      + "     | true      | false   ",
+      "Bazel with nested checkout   | true    | false       | true   | checkout | true   "
+      + "     | true      | false   "
   })
   void distinguishesRunfilesFromDiscoveredCheckouts(
       boolean enabled,
@@ -48,8 +54,8 @@ class CiVisibilityBazelCheckoutForkedTest {
       String source,
       boolean checkoutTag,
       boolean customTag,
-      boolean ciTarget)
-      throws Exception {
+      boolean ciTarget
+  ) throws Exception {
     Path checkout = Files.createDirectories(workspace.resolve(nested ? "tools" : "checkout"));
     Path ciWorkspace = (nested ? workspace : checkout).toRealPath();
     Path runfiles = Files.createDirectories(workspace.resolve("test.runfiles/project"));
@@ -70,11 +76,10 @@ class CiVisibilityBazelCheckoutForkedTest {
       CIProviderInfo provider = mock(CIProviderInfo.class);
       when(provider.getProvider()).thenReturn(GITHUBACTIONS);
       when(provider.buildCIInfo())
-          .thenReturn(CIInfo.builder(environment).ciWorkspace(ciWorkspace.toString()).build());
-      when(provider.buildCIGitInfo())
-          .thenReturn(new GitInfo(null, null, null, new CommitInfo(SHA)));
+        .thenReturn(CIInfo.builder(environment).ciWorkspace(ciWorkspace.toString()).build());
+      when(provider.buildCIGitInfo()).thenReturn(new GitInfo(null, null, null, new CommitInfo(SHA)));
       when(provider.buildPullRequestInfo())
-          .thenReturn(new PullRequestInfo("main", null, null, CommitInfo.NOOP, "42"));
+        .thenReturn(new PullRequestInfo("main", null, null, CommitInfo.NOOP, "42"));
       CIProviderInfoFactory providers = mock(CIProviderInfoFactory.class);
       when(providers.createCIProviderInfo(tested)).thenReturn(provider);
       GitClient git = mock(GitClient.class);
@@ -83,7 +88,7 @@ class CiVisibilityBazelCheckoutForkedTest {
       when(clients.create(anyString())).thenReturn(git);
       GitInfoProvider selected = mock(GitInfoProvider.class);
       when(selected.getGitInfo(anyString()))
-          .thenReturn(new GitInfo(null, null, null, new CommitInfo(SHA)));
+        .thenReturn(new GitInfo(null, null, null, new CommitInfo(SHA)));
       ProcessHierarchy hierarchy = mock(ProcessHierarchy.class);
       when(hierarchy.isHeadless()).thenReturn(true);
       RepoIndexProvider.Factory indexes = mock(RepoIndexProvider.Factory.class);
@@ -92,18 +97,16 @@ class CiVisibilityBazelCheckoutForkedTest {
           createServices(config, environment, providers, clients, selected, hierarchy, indexes);
       CiVisibilityRepoServices repository = new CiVisibilityRepoServices(services, tested);
       verify(indexes).create(("runfiles".equals(source) ? runfiles : checkout).toString());
-      assertAll(
-          () ->
-              assertEquals(
-                  checkoutTag ? checkout.toString() : null,
-                  repository.ciTags.get("git.checkout.root")),
-          () ->
-              assertEquals(
-                  customTag ? "true" : null, repository.ciTags.get("git.checkout.is_custom")),
-          () -> assertEquals(ciWorkspace.toString(), repository.ciTags.get("ci.workspace_path")),
-          () ->
-              assertEquals(
-                  ciTarget ? "main" : null, settingsPullRequestInfo(repository).getBaseBranch()));
+      assertAll(() -> assertEquals(
+          checkoutTag ? checkout.toString() : null,
+          repository.ciTags.get("git.checkout.root")
+      ), () -> assertEquals(
+          customTag ? "true" : null,
+          repository.ciTags.get("git.checkout.is_custom")
+      ), () -> assertEquals(ciWorkspace.toString(), repository.ciTags.get("ci.workspace_path")), () -> assertEquals(
+          ciTarget ? "main" : null,
+          settingsPullRequestInfo(repository).getBaseBranch()
+      ));
     } finally {
       singleton.set(null, original);
     }

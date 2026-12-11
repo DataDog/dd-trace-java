@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.bootstrap.instrumentation.decorator.AwsRdsEndpoint;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(WithConfigExtension.class)
 class DBInfoTest {
-
   private static final String CLUSTER_HOST =
       "orders.cluster-c9akciq32bzq.us-east-1.rds.amazonaws.com";
   private static final String INSTANCE_HOST = "orders-1.c9akciq32bzq.us-east-1.rds.amazonaws.com";
@@ -36,8 +34,12 @@ class DBInfoTest {
 
   @Test
   void hasNoRdsEndpointForOtherHosts() {
-    assertNull(
-        new DBInfo.Builder().type("postgresql").host("db.example.com").build().getRdsEndpoint());
+    assertNull(new DBInfo.Builder()
+      .type("postgresql")
+      .host("db.example.com")
+      .build()
+      .getRdsEndpoint()
+    );
     assertNull(new DBInfo.Builder().type("postgresql").build().getRdsEndpoint());
     assertNull(DBInfo.DEFAULT.getRdsEndpoint());
   }

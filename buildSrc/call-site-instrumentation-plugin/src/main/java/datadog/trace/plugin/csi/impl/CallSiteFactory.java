@@ -9,15 +9,17 @@ import java.nio.file.Path;
 import javax.annotation.Nonnull;
 
 public abstract class CallSiteFactory {
-
-  private CallSiteFactory() {}
+  private CallSiteFactory() {
+  }
 
   public static AdviceGenerator adviceGenerator(final File targetFolder) {
     return adviceGenerator(targetFolder, typeResolver());
   }
 
   public static AdviceGenerator adviceGenerator(
-      @Nonnull final File targetFolder, @Nonnull final TypeResolver typeResolver) {
+      @Nonnull final File targetFolder,
+      @Nonnull final TypeResolver typeResolver
+  ) {
     return new AdviceGeneratorImpl(targetFolder, pointcutParser(), typeResolver);
   }
 
@@ -25,7 +27,9 @@ public abstract class CallSiteFactory {
     return new AsmSpecificationBuilder();
   }
 
-  /** A builder that adds the classes in {@code classesFolder} each call site's helpers need. */
+  /**
+   * A builder that adds the classes in {@code classesFolder} each call site's helpers need.
+   */
   public static SpecificationBuilder specificationBuilder(@Nonnull final Path classesFolder) {
     return new AsmSpecificationBuilder(classesFolder);
   }

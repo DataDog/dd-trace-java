@@ -19,7 +19,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -46,14 +45,11 @@ import org.tabletest.junit.TableTest;
  * declared here run again against every subclass decorator.
  */
 class BaseDecoratorTest extends DDJavaSpecification {
-
   protected BaseDecorator decorator;
-
   /**
    * Priority expected on {@code addThrowable}; {@code null} means {@link ErrorPriorities#DEFAULT}.
    */
   protected Byte errorPriority;
-
   protected AgentSpan span;
 
   @BeforeAll
@@ -79,18 +75,16 @@ class BaseDecoratorTest extends DDJavaSpecification {
   @Test
   void testAfterStart() {
     RecordingSpan recordingSpan = new RecordingSpan();
-
     // when
     decorator.afterStart(recordingSpan);
-
     // then
     // The base spec runs polymorphically against every subclass decorator, so it only asserts the
     // baseline identity every decorator applies, tolerating the tags subclasses layer on. Each
     // level's exact tag set is asserted by its own afterStart spec.
     expectedSpan()
-        .spanType(decorator.spanType())
-        .component("test-component")
-        .assertIdentityAppliedTo(recordingSpan);
+      .spanType(decorator.spanType())
+      .component("test-component")
+      .assertIdentityAppliedTo(recordingSpan);
   }
 
   @TableTest({
@@ -102,12 +96,10 @@ class BaseDecoratorTest extends DDJavaSpecification {
   void testOnPeerConnection(String host, int port, boolean resolved) {
     InetSocketAddress connection =
         resolved
-            ? new InetSocketAddress(host, port)
-            : InetSocketAddress.createUnresolved(host, port);
-
+        ? new InetSocketAddress(host, port)
+        : InetSocketAddress.createUnresolved(host, port);
     // when
     decorator.onPeerConnection(span, connection);
-
     // then
     if (!connection.isUnresolved()) {
       verify(span).setTag(PEER_HOSTNAME, connection.getHostName());
@@ -130,14 +122,14 @@ class BaseDecoratorTest extends DDJavaSpecification {
   })
   void testOnError(boolean withError) {
     Exception error = withError ? new Exception() : null;
-
     // when
     decorator.onError(span, error);
-
     // then
     if (error != null) {
-      verify(span)
-          .addThrowable(error, errorPriority != null ? errorPriority : ErrorPriorities.DEFAULT);
+      verify(span).addThrowable(
+          error,
+          errorPriority != null ? errorPriority : ErrorPriorities.DEFAULT
+      );
     }
     verifyNoMoreInteractions(span);
   }
@@ -146,7 +138,6 @@ class BaseDecoratorTest extends DDJavaSpecification {
   void testBeforeFinish() {
     // when
     decorator.beforeFinish(span);
-
     // then
     verify(span, atMost(1)).getLocalRootSpan();
     verify(span, atLeast(0)).get(any());
@@ -172,10 +163,10 @@ class BaseDecoratorTest extends DDJavaSpecification {
     BlockingException blocking = new BlockingException("blocked");
     BaseDecorator throwing = newThrowingDecorator(blocking);
 
-    BlockingException caught =
-        assertThrows(
-            BlockingException.class,
-            () -> throwing.onError(span, new IllegalStateException("original")));
+    BlockingException caught = assertThrows(BlockingException.class, () -> throwing.onError(
+        span,
+        new IllegalStateException("original")
+    ));
     assertSame(blocking, caught);
   }
 
@@ -196,60 +187,74 @@ class BaseDecoratorTest extends DDJavaSpecification {
     "empty instrumentation names | false          | true           | 1.0       "
   })
   void testAnalyticsRateDefaultDisabled(
-      boolean defaultEnabled, boolean hasConfigNames, double sampleRate) {
+      boolean defaultEnabled,
+      boolean hasConfigNames,
+      double sampleRate
+  ) {
     // when
     BaseDecorator dec = newDecorator(defaultEnabled, hasConfigNames);
-
     // then
     assertEquals(defaultEnabled, dec.traceAnalyticsEnabled);
     assertEquals(sampleRate, dec.traceAnalyticsSampleRate);
   }
 
   @TableTest({
-    "scenario                        | enabled | integName | sampleRate | expectedEnabled | expectedRate",
-    "disabled without integration    | false   | ''        | ''         | false           | 1.0         ",
-    "enabled without integration     | true    | ''        | ''         | true            | 1.0         ",
-    "disabled with test1 rate        | false   | test1     | 0.5        | true            | 0.5         ",
-    "disabled with test2 rate        | false   | test2     | 0.75       | true            | 0.75        ",
-    "enabled with test1 rate         | true    | test1     | 0.2        | true            | 0.2         ",
-    "enabled with test2 rate         | true    | test2     | 0.4        | true            | 0.4         ",
-    "enabled with test1 without rate | true    | test1     | ''         | true            | 1.0         ",
-    "enabled with test2 without rate | true    | test2     | ''         | true            | 1.0         "
+      "scenario                        | enabled | integName | sampleRate | "
+      + "expectedEnabled | expectedRate",
+      "disabled without integration    | false   | ''        | ''         | false        "
+      + "   | 1.0         ",
+      "enabled without integration     | true    | ''        | ''         | true         "
+      + "   | 1.0         ",
+      "disabled with test1 rate        | false   | test1     | 0.5        | true         "
+      + "   | 0.5         ",
+      "disabled with test2 rate        | false   | test2     | 0.75       | true         "
+      + "   | 0.75        ",
+      "enabled with test1 rate         | true    | test1     | 0.2        | true         "
+      + "   | 0.2         ",
+      "enabled with test2 rate         | true    | test2     | 0.4        | true         "
+      + "   | 0.4         ",
+      "enabled with test1 without rate | true    | test1     | ''         | true         "
+      + "   | 1.0         ",
+      "enabled with test2 without rate | true    | test2     | ''         | true         "
+      + "   | 1.0         "
   })
   void testAnalyticsRateEnabled(
       boolean enabled,
       String integName,
       String sampleRate,
       boolean expectedEnabled,
-      float expectedRate) {
+      float expectedRate
+  ) {
     injectSysConfig("dd." + integName + ".analytics.enabled", "true");
     injectSysConfig("dd." + integName + ".analytics.sample-rate", sampleRate);
-
     // when
     BaseDecorator dec = newDecorator(enabled);
-
     // then
     assertEquals(expectedEnabled, dec.traceAnalyticsEnabled);
     assertEquals((double) expectedRate, dec.traceAnalyticsSampleRate);
   }
 
   @TableTest({
-    "scenario        | target                                                                              | name             ",
-    "inner class     | datadog.trace.bootstrap.instrumentation.decorator.BaseDecoratorTest$SomeInnerClass  | SomeInnerClass   ",
-    "nested class    | datadog.trace.bootstrap.instrumentation.decorator.BaseDecoratorTest$SomeNestedClass | SomeNestedClass  ",
-    "anonymous class | datadog.trace.bootstrap.instrumentation.decorator.SampleJavaClass$1                 | SampleJavaClass$1"
+      "scenario        | target                                                          "
+      + "                    | name             ",
+      "inner class     | datadog.trace.bootstrap.instrumentation.decorator."
+      + "BaseDecoratorTest$SomeInnerClass  | SomeInnerClass   ",
+      "nested class    | datadog.trace.bootstrap.instrumentation.decorator."
+      + "BaseDecoratorTest$SomeNestedClass | SomeNestedClass  ",
+      "anonymous class | datadog.trace.bootstrap.instrumentation.decorator."
+      + "SampleJavaClass$1                 | SampleJavaClass$1"
   })
   void testSpanNameForMethod(Class<?> target, String name) throws NoSuchMethodException {
     Method method = target.getDeclaredMethod("run");
-
     // when
     CharSequence result = decorator.spanNameForMethod(method);
-
     // then
     assertEquals(name + ".run", result.toString());
   }
 
-  /** Builds a request map with the given HTTP method and URL. */
+  /**
+   * Builds a request map with the given HTTP method and URL.
+   */
   static Map<String, Object> request(String method, URI url) {
     Map<String, Object> request = new HashMap<>();
     request.put("method", method);
@@ -257,7 +262,9 @@ class BaseDecoratorTest extends DDJavaSpecification {
     return request;
   }
 
-  /** Matches a {@link CharSequence} argument whose text is {@code expected}. */
+  /**
+   * Matches a {@link CharSequence} argument whose text is {@code expected}.
+   */
   static CharSequence hasText(String expected) {
     return argThat(value -> value != null && expected.equals(value.toString()));
   }
@@ -275,7 +282,9 @@ class BaseDecoratorTest extends DDJavaSpecification {
     }
   }
 
-  /** Asserts that no {@code setTag} overload was called on {@code span} for {@code tag}. */
+  /**
+   * Asserts that no {@code setTag} overload was called on {@code span} for {@code tag}.
+   */
   static void assertTagNotSet(AgentSpan span, String tag) {
     for (Invocation invocation : mockingDetails(span).getInvocations()) {
       if ("setTag".equals(invocation.getMethod().getName())
@@ -295,7 +304,9 @@ class BaseDecoratorTest extends DDJavaSpecification {
   }
 
   protected BaseDecorator newDecorator(
-      boolean analyticsEnabledDefault, boolean emptyInstrumentationNames) {
+      boolean analyticsEnabledDefault,
+      boolean emptyInstrumentationNames
+  ) {
     String[] names = emptyInstrumentationNames ? new String[0] : new String[] {"test1", "test2"};
     boolean analyticsDefault = emptyInstrumentationNames || analyticsEnabledDefault;
     return new BaseDecorator() {
@@ -340,7 +351,10 @@ class BaseDecoratorTest extends DDJavaSpecification {
 
       @Override
       protected void doOnError(
-          @Nonnull AgentSpan span, @Nonnull Throwable throwable, byte errorPriority) {
+          @Nonnull AgentSpan span,
+          @Nonnull Throwable throwable,
+          byte errorPriority
+      ) {
         throw toThrow;
       }
 

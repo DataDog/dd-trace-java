@@ -11,7 +11,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.bootstrap.otel.common.OtelInstrumentationScope;
@@ -38,18 +37,21 @@ class OtelHealthMetricsLogProcessorForkedTest {
 
   @Test
   void reportsCreatedLogRecordsAndTheProcessorQueueAndOutcomes() {
-    assertNotNull(OtelHealthMetrics.INSTANCE); // registers the instruments
-    addLogs(3); // the third doesn't fit in the queue
+    // registers the instruments
+    assertNotNull(OtelHealthMetrics.INSTANCE);
+    // the third doesn't fit in the queue
+    addLogs(3);
 
     OtelMetricCollector collector = collect();
     assertEquals(3L, value(collector, CREATED, null));
     assertEquals(2L, value(collector, CAPACITY, null));
     assertEquals(2L, value(collector, SIZE, null));
     assertEquals(1L, value(collector, PROCESSED, "queue_full"));
-
-    OtlpLogsProtoCollector.INSTANCE.waitForLogs(0); // hands the 2 queued records on
+    // hands the 2 queued records on
+    OtlpLogsProtoCollector.INSTANCE.waitForLogs(0);
     OtelLogRecordProcessor.INSTANCE.shutdown();
-    addLogs(2); // rejected
+    // rejected
+    addLogs(2);
 
     collector = collect();
     assertEquals(5L, value(collector, CREATED, null));
@@ -57,7 +59,6 @@ class OtelHealthMetricsLogProcessorForkedTest {
     assertEquals(2L, value(collector, PROCESSED, null));
     assertEquals(1L, value(collector, PROCESSED, "queue_full"));
     assertEquals(2L, value(collector, PROCESSED, "already_shutdown"));
-
     // log.created has no attributes; the processor metrics carry its component
     assertEquals(emptyMap(), point(collector, CREATED, null).attrs);
     DataPointEntry capacity = point(collector, CAPACITY, null);
@@ -77,7 +78,8 @@ class OtelHealthMetricsLogProcessorForkedTest {
     OtelInstrumentationScope scope = new OtelInstrumentationScope("test", null, null);
     for (int i = 0; i < count; i++) {
       OtelLogRecordProcessor.INSTANCE.addLog(
-          new OtlpLogRecord(scope, 1L, 1L, 9, "INFO", "log " + i, emptyMap(), null, null));
+          new OtlpLogRecord(scope, 1L, 1L, 9, "INFO", "log " + i, emptyMap(), null, null)
+      );
     }
   }
 
@@ -85,13 +87,19 @@ class OtelHealthMetricsLogProcessorForkedTest {
     return point(collector, metric, errorType).value.longValue();
   }
 
-  /** The only point of {@code metric} with {@code errorType} (null for none). */
+  /**
+   * The only point of {@code metric} with {@code errorType} (null for none).
+   */
   private static DataPointEntry point(
-      OtelMetricCollector collector, String metric, String errorType) {
-    List<DataPointEntry> points =
-        collector.points(metric).stream()
-            .filter(point -> Objects.equals(errorType, point.attrs.get("error.type")))
-            .collect(toList());
+      OtelMetricCollector collector,
+      String metric,
+      String errorType
+  ) {
+    List<DataPointEntry> points = collector
+      .points(metric)
+      .stream()
+      .filter(point -> Objects.equals(errorType, point.attrs.get("error.type")))
+      .collect(toList());
     assertEquals(1, points.size(), metric + " points with " + errorType + ": " + points);
     return points.get(0);
   }

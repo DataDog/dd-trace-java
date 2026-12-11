@@ -8,4 +8,5 @@ import org.springframework.boot.autoconfigure.security.SecurityAutoConfiguration
  * Security is on the test classpath: its auto-configuration is excluded so every route is open.
  */
 @SpringBootApplication(exclude = SecurityAutoConfiguration.class)
-public class NormalizedRouteAppConfig {}
+public class NormalizedRouteAppConfig {
+}

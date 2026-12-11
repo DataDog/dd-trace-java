@@ -10,20 +10,23 @@ import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 
 public final class Utils {
-  private Utils() {} // prevent instantiation
+  // prevent instantiation
+  private Utils() {
+  }
 
-  public static DataStreamsTransactionTracker.TransactionSourceReader
-      DSM_TRANSACTION_SOURCE_READER =
-          (source, headerName) -> {
-            try {
-              // Kafka headers declare no charset. Keep the existing JVM default for application
-              // transaction IDs so changing the decoder does not change checkpoint correlation.
-              return new String(
-                  ((Headers) source).lastHeader(headerName).value(), Charset.defaultCharset());
-            } catch (Throwable ignored) {
-              return null;
-            }
-          };
+  public static DataStreamsTransactionTracker.TransactionSourceReader DSM_TRANSACTION_SOURCE_READER =
+      (source, headerName) -> {
+    try {
+      // Kafka headers declare no charset. Keep the existing JVM default for application
+      // transaction IDs so changing the decoder does not change checkpoint correlation.
+      return new String(
+          ((Headers) source).lastHeader(headerName).value(),
+          Charset.defaultCharset()
+      );
+    } catch (Throwable ignored) {
+      return null;
+    }
+  };
 
   /**
    * Reads the produce time a producer wrote to its header, as 8 big-endian bytes.
@@ -63,11 +66,12 @@ public final class Utils {
   public static long computePayloadSizeBytes(ConsumerRecord<?, ?> val) {
     long headersSize = 0;
     Headers headers = val.headers();
-    if (headers != null)
+    if (headers != null) {
       for (Header h : headers) {
         int valueSize = h.value() == null ? 0 : h.value().length;
         headersSize += valueSize + h.key().getBytes(StandardCharsets.UTF_8).length;
       }
+    }
     return headersSize + val.serializedKeySize() + val.serializedValueSize();
   }
 }

@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.rum.RumInjector;
@@ -58,7 +57,6 @@ class RumInjectionUnclosedWriterForkedTest extends AbstractInstrumentationTest {
   // the marker is never found, so the injecting writer still buffers the end of the page on exit
   private static final String PAGE_WITHOUT_HEAD =
       "<!doctype html>\n<html>\n<body>no head element</body>\n</html>";
-
   private static Tomcat tomcat;
   private static int port;
 
@@ -115,15 +113,16 @@ class RumInjectionUnclosedWriterForkedTest extends AbstractInstrumentationTest {
       HttpServletRequest request = request(span);
       StringWriter body = new StringWriter();
       AtomicBoolean drainedAtPrincipalExtraction = new AtomicBoolean();
-      when(request.getUserPrincipal())
-          .thenAnswer(invocation -> {
-            drainedAtPrincipalExtraction.set(PAGE_WITHOUT_HEAD.equals(body.toString()));
-            return (java.security.Principal) () -> "user";
-          });
+      when(request.getUserPrincipal()).thenAnswer(invocation -> {
+        drainedAtPrincipalExtraction.set(PAGE_WITHOUT_HEAD.equals(body.toString()));
+        return (java.security.Principal) () -> "user";
+      });
       new PublicHttpServlet(PAGE_WITHOUT_HEAD).service(request, response(body));
       assertEquals(PAGE_WITHOUT_HEAD, body.toString());
       assertTrue(
-          drainedAtPrincipalExtraction.get(), "RUM must exit before tracing reads the principal");
+          drainedAtPrincipalExtraction.get(),
+          "RUM must exit before tracing reads the principal"
+      );
       assertEquals("user", span.getTag(DDTags.USER_NAME));
     } finally {
       span.finish();
@@ -189,10 +188,8 @@ class RumInjectionUnclosedWriterForkedTest extends AbstractInstrumentationTest {
   @Test
   void failedGenericServletDrainsWithoutTracingContext() throws Exception {
     StringWriter body = new StringWriter();
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () -> new FailingGenericServlet().service(request(null), response(body)));
+    IOException error = assertThrows(IOException.class, () -> new FailingGenericServlet()
+      .service(request(null), response(body)));
     assertEquals("servlet failure", error.getMessage());
     assertEquals(PAGE_WITHOUT_HEAD, body.toString());
   }
@@ -211,14 +208,11 @@ class RumInjectionUnclosedWriterForkedTest extends AbstractInstrumentationTest {
     Map<String, Object> attributes = new HashMap<>();
     attributes.put(DD_CONTEXT_ATTRIBUTE, span);
     when(request.getAttribute(anyString()))
-        .thenAnswer(invocation -> attributes.get(invocation.getArgument(0)));
-    doAnswer(
-            invocation -> {
-              attributes.put(invocation.getArgument(0), invocation.getArgument(1));
-              return null;
-            })
-        .when(request)
-        .setAttribute(anyString(), any());
+      .thenAnswer(invocation -> attributes.get(invocation.getArgument(0)));
+    doAnswer(invocation -> {
+      attributes.put(invocation.getArgument(0), invocation.getArgument(1));
+      return null;
+    }).when(request).setAttribute(anyString(), any());
     return request;
   }
 
@@ -246,13 +240,12 @@ class RumInjectionUnclosedWriterForkedTest extends AbstractInstrumentationTest {
   static final class DelegatingGenericServlet extends GenericServlet {
     @Override
     public void service(ServletRequest request, ServletResponse response) throws IOException {
-      HttpServletRequest inner =
-          new HttpServletRequestWrapper((HttpServletRequest) request) {
-            @Override
-            public java.security.Principal getUserPrincipal() {
-              return () -> "inner";
-            }
-          };
+      HttpServletRequest inner = new HttpServletRequestWrapper((HttpServletRequest) request) {
+        @Override
+        public java.security.Principal getUserPrincipal() {
+          return () -> "inner";
+        }
+      };
       new PublicHttpServlet(PAGE_WITH_HEAD).service(inner, response);
     }
   }

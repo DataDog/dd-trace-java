@@ -1,7 +1,6 @@
 package com.datadog.profiling.remoteconfig;
 
 import static java.util.Collections.unmodifiableMap;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -17,12 +16,15 @@ import java.util.Map;
  * configuration, see {@link RemoteConfigurationStack}, or, if none sets it, the local one.
  */
 public final class RemoteConfiguration {
-
-  /** The features that can be set remotely, with their names in the payload. */
+  /**
+   * The features that can be set remotely, with their names in the payload.
+   */
   public enum Feature {
     CPU_TIME("cpuTime"),
     WALL_TIME("wallTime"),
-    /** Samples the live heap objects. */
+    /**
+     * Samples the live heap objects.
+     */
     HEAP_OBJECTS("heapObjects"),
     /**
      * Tracks the size of the live heap. It is part of live heap profiling, so it samples the live
@@ -30,7 +32,6 @@ public final class RemoteConfiguration {
      */
     HEAP_SIZE("heapSize"),
     ALLOCATIONS("allocations");
-
     private final String jsonName;
 
     Feature(String jsonName) {
@@ -38,18 +39,23 @@ public final class RemoteConfiguration {
     }
   }
 
-  /** A configuration that sets no feature. */
+  /**
+   * A configuration that sets no feature.
+   */
   public static final RemoteConfiguration EMPTY =
       new RemoteConfiguration(new EnumMap<>(Feature.class));
-
-  /** Only the features that are set. */
+  /**
+   * Only the features that are set.
+   */
   private final Map<Feature, Boolean> values;
 
   private RemoteConfiguration(Map<Feature, Boolean> values) {
     this.values = unmodifiableMap(values);
   }
 
-  /** A configuration that sets the given features. */
+  /**
+   * A configuration that sets the given features.
+   */
   public static RemoteConfiguration of(Map<Feature, Boolean> values) {
     return values.isEmpty() ? EMPTY : new RemoteConfiguration(new EnumMap<>(values));
   }

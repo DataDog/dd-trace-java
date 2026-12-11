@@ -5,7 +5,6 @@ import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.context.ContextKey;
@@ -76,17 +75,17 @@ class AwsContextRestorationTest extends DDJavaSpecification {
     ExecutionAttributes outerAttributes = new ExecutionAttributes();
     outerAttributes.putAttribute(TracingExecutionInterceptor.CONTEXT_ATTRIBUTE, span);
     interceptor.beforeTransmission(null, outerAttributes);
-    ContextHandle outer =
-        AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
-            requestContext(outerAttributes));
+    ContextHandle outer = AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
+        requestContext(outerAttributes)
+    );
 
     Context enclosingTransmission = Context.current();
     ExecutionAttributes innerAttributes = new ExecutionAttributes();
     innerAttributes.putAttribute(TracingExecutionInterceptor.CONTEXT_ATTRIBUTE, span);
     interceptor.beforeTransmission(null, innerAttributes);
-    ContextHandle inner =
-        AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
-            requestContext(innerAttributes));
+    ContextHandle inner = AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
+        requestContext(innerAttributes)
+    );
     AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodExit(inner);
     assertSame(enclosingTransmission, Context.current());
     AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodExit(outer);
@@ -109,15 +108,17 @@ class AwsContextRestorationTest extends DDJavaSpecification {
 
   static RequestExecutionContext requestContext(ExecutionAttributes attributes) {
     GetObjectRequest request = GetObjectRequest.builder().bucket("bucket").key("key").build();
-    return RequestExecutionContext.builder()
-        .originalRequest(request)
-        .executionContext(
-            ExecutionContext.builder()
-                .signer((httpRequest, executionAttributes) -> httpRequest)
-                .interceptorContext(InterceptorContext.builder().request(request).build())
-                .interceptorChain(new ExecutionInterceptorChain(emptyList()))
-                .executionAttributes(attributes)
-                .build())
-        .build();
+    return RequestExecutionContext
+      .builder()
+      .originalRequest(request)
+      .executionContext(ExecutionContext
+        .builder()
+        .signer((httpRequest, executionAttributes) -> httpRequest)
+        .interceptorContext(InterceptorContext.builder().request(request).build())
+        .interceptorChain(new ExecutionInterceptorChain(emptyList()))
+        .executionAttributes(attributes)
+        .build()
+      )
+      .build();
   }
 }

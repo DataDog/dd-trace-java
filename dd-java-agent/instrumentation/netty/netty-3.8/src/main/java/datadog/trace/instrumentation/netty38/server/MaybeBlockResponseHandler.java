@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.netty38.server;
 import static datadog.trace.instrumentation.netty38.server.NettyHttpServerDecorator.DECORATE;
 import static datadog.trace.instrumentation.netty38.server.NettyHttpServerDecorator.NettyBlockResponseFunction.log;
 import static org.jboss.netty.handler.codec.http.HttpHeaders.setContentLength;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
@@ -67,9 +66,12 @@ public class MaybeBlockResponseHandler extends SimpleChannelDownstreamHandler {
       return;
     }
 
-    Flow<Void> flow =
-        DECORATE.callIGCallbackResponseAndHeaders(
-            span, origResponse, origResponse.getStatus().getCode(), ResponseExtractAdapter.GETTER);
+    Flow<Void> flow = DECORATE.callIGCallbackResponseAndHeaders(
+        span,
+        origResponse,
+        origResponse.getStatus().getCode(),
+        ResponseExtractAdapter.GETTER
+    );
     channelTraceContext.setAnalyzedResponse(true);
     Flow.Action action = flow.getAction();
     if (!(action instanceof Flow.Action.RequestBlockingAction)) {

@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.WireFormat;
 import datadog.trace.api.time.ControllableTimeSource;
@@ -70,13 +69,13 @@ import org.junit.jupiter.params.provider.MethodSource;
  * </pre>
  */
 class OtlpMetricsProtoTest {
-
   // ── spec classes (test-data descriptors) ──────────────────────────────────
-
   static final class ScopeSpec {
     final String name;
-    final String version; // null → absent from wire
-    final String schemaUrl; // null → absent from wire
+    // null → absent from wire
+    final String version;
+    // null → absent from wire
+    final String schemaUrl;
     final List<MetricSpec> metrics;
 
     ScopeSpec(String name, String version, String schemaUrl, List<MetricSpec> metrics) {
@@ -93,8 +92,10 @@ class OtlpMetricsProtoTest {
 
   static final class MetricSpec {
     final String name;
-    final String description; // null → absent from wire
-    final String unit; // null → absent from wire
+    // null → absent from wire
+    final String description;
+    // null → absent from wire
+    final String unit;
     final OtelInstrumentType type;
     final boolean longValues;
     final OtlpDataPoint point;
@@ -107,7 +108,8 @@ class OtlpMetricsProtoTest {
         OtelInstrumentType type,
         boolean longValues,
         OtlpDataPoint point,
-        List<AttrSpec> attrs) {
+        List<AttrSpec> attrs
+    ) {
       this.name = name;
       this.description = description;
       this.unit = unit;
@@ -149,13 +151,16 @@ class OtlpMetricsProtoTest {
   }
 
   // ── shorthand builders ────────────────────────────────────────────────────
-
   private static ScopeSpec scope(String name, MetricSpec... metrics) {
     return new ScopeSpec(name, null, null, asList(metrics));
   }
 
   private static ScopeSpec scopeFull(
-      String name, String version, String schemaUrl, MetricSpec... metrics) {
+      String name,
+      String version,
+      String schemaUrl,
+      MetricSpec... metrics
+  ) {
     return new ScopeSpec(name, version, schemaUrl, asList(metrics));
   }
 
@@ -164,7 +169,12 @@ class OtlpMetricsProtoTest {
   }
 
   private static MetricSpec counterLongFull(
-      String name, String desc, String unit, long value, AttrSpec... attrs) {
+      String name,
+      String desc,
+      String unit,
+      long value,
+      AttrSpec... attrs
+  ) {
     return new MetricSpec(name, desc, unit, COUNTER, true, longPoint(value), asList(attrs));
   }
 
@@ -186,7 +196,14 @@ class OtlpMetricsProtoTest {
 
   private static MetricSpec upDownDouble(String name, double value, AttrSpec... attrs) {
     return new MetricSpec(
-        name, null, null, UP_DOWN_COUNTER, false, doublePoint(value), asList(attrs));
+        name,
+        null,
+        null,
+        UP_DOWN_COUNTER,
+        false,
+        doublePoint(value),
+        asList(attrs)
+    );
   }
 
   private static MetricSpec observableGaugeLong(String name, long value) {
@@ -195,27 +212,54 @@ class OtlpMetricsProtoTest {
 
   private static MetricSpec observableGaugeDouble(String name, double value) {
     return new MetricSpec(
-        name, null, null, OBSERVABLE_GAUGE, false, doublePoint(value), emptyList());
+        name,
+        null,
+        null,
+        OBSERVABLE_GAUGE,
+        false,
+        doublePoint(value),
+        emptyList()
+    );
   }
 
   private static MetricSpec observableCounterLong(String name, long value) {
-    return new MetricSpec(
-        name, null, null, OBSERVABLE_COUNTER, true, longPoint(value), emptyList());
+    return new MetricSpec(name, null, null, OBSERVABLE_COUNTER, true, longPoint(value), emptyList());
   }
 
   private static MetricSpec observableCounterDouble(String name, double value) {
     return new MetricSpec(
-        name, null, null, OBSERVABLE_COUNTER, false, doublePoint(value), emptyList());
+        name,
+        null,
+        null,
+        OBSERVABLE_COUNTER,
+        false,
+        doublePoint(value),
+        emptyList()
+    );
   }
 
   private static MetricSpec observableUpDownCounterLong(String name, long value) {
     return new MetricSpec(
-        name, null, null, OBSERVABLE_UP_DOWN_COUNTER, true, longPoint(value), emptyList());
+        name,
+        null,
+        null,
+        OBSERVABLE_UP_DOWN_COUNTER,
+        true,
+        longPoint(value),
+        emptyList()
+    );
   }
 
   private static MetricSpec observableUpDownCounterDouble(String name, double value) {
     return new MetricSpec(
-        name, null, null, OBSERVABLE_UP_DOWN_COUNTER, false, doublePoint(value), emptyList());
+        name,
+        null,
+        null,
+        OBSERVABLE_UP_DOWN_COUNTER,
+        false,
+        doublePoint(value),
+        emptyList()
+    );
   }
 
   private static MetricSpec histogram(
@@ -226,7 +270,8 @@ class OtlpMetricsProtoTest {
       double sum,
       double min,
       double max,
-      AttrSpec... attrs) {
+      AttrSpec... attrs
+  ) {
     return new MetricSpec(
         name,
         null,
@@ -234,7 +279,8 @@ class OtlpMetricsProtoTest {
         HISTOGRAM,
         false,
         histogramPoint(count, bounds, counts, sum, min, max),
-        asList(attrs));
+        asList(attrs)
+    );
   }
 
   private static AttrSpec strAttr(String key, String value) {
@@ -254,283 +300,342 @@ class OtlpMetricsProtoTest {
   }
 
   // ── test cases ─────────────────────────────────────────────────────────────
-
   static Stream<Arguments> cases() {
-    return Stream.of(
-        // ── empty ─────────────────────────────────────────────────────────────
-        Arguments.of("empty — no scopes produces empty payload", emptyList()),
-
-        // ── scope with no metrics ─────────────────────────────────────────────
-        Arguments.of("scope with no metrics", asList(scope("io.empty"))),
-
-        // ── counter long boundary values ──────────────────────────────────────
-        Arguments.of(
-            "counter long zero — boundary", asList(scope("io.test", counterLong("requests", 0L)))),
-        Arguments.of(
-            "counter long Long.MAX_VALUE — boundary",
-            asList(scope("io.test", counterLong("requests", Long.MAX_VALUE)))),
-        Arguments.of(
-            "counter long Long.MIN_VALUE — negative boundary",
-            asList(scope("io.test", counterLong("requests", Long.MIN_VALUE)))),
-
-        // ── gauge long boundary values (no start time) ───────────────────────
-        Arguments.of("gauge long zero", asList(scope("io.gauge", gaugeLong("connections", 0L)))),
-        Arguments.of(
-            "gauge long Long.MAX_VALUE",
-            asList(scope("io.gauge", gaugeLong("connections", Long.MAX_VALUE)))),
-        Arguments.of(
-            "gauge long Long.MIN_VALUE — negative",
-            asList(scope("io.gauge", gaugeLong("balance", Long.MIN_VALUE)))),
-
-        // ── gauge double special values (no start time) ───────────────────────
-        Arguments.of("gauge double zero", asList(scope("io.gauge", gaugeDouble("rate", 0.0)))),
-        Arguments.of(
-            "gauge double -0.0 — negative zero",
-            asList(scope("io.gauge", gaugeDouble("temperature", -0.0)))),
-        Arguments.of(
-            "gauge double Double.MAX_VALUE",
-            asList(scope("io.gauge", gaugeDouble("temperature", Double.MAX_VALUE)))),
-        Arguments.of(
-            "gauge double +Infinity",
-            asList(scope("io.gauge", gaugeDouble("temperature", Double.POSITIVE_INFINITY)))),
-        Arguments.of(
-            "gauge double -Infinity",
-            asList(scope("io.gauge", gaugeDouble("temperature", Double.NEGATIVE_INFINITY)))),
-        Arguments.of(
-            "gauge double NaN", asList(scope("io.gauge", gaugeDouble("invalid", Double.NaN)))),
-
-        // ── up-down counter long (non-monotonic sum) ──────────────────────────
-        Arguments.of(
-            "up-down-counter long zero", asList(scope("io.test", upDownLong("queue.size", 0L)))),
-        Arguments.of(
-            "up-down-counter long Long.MAX_VALUE",
-            asList(scope("io.test", upDownLong("queue.size", Long.MAX_VALUE)))),
-        Arguments.of(
-            "up-down-counter long negative with string attr",
-            asList(scope("io.test", upDownLong("queue.size", -42L, strAttr("host", "my-host"))))),
-
-        // ── up-down counter double ────────────────────────────────────────────
-        Arguments.of(
-            "up-down-counter double positive",
-            asList(scope("io.test", upDownDouble("balance", 3.14)))),
-        Arguments.of(
-            "up-down-counter double negative",
-            asList(scope("io.test", upDownDouble("delta", -2.71)))),
-        Arguments.of(
-            "up-down-counter double zero", asList(scope("io.test", upDownDouble("offset", 0.0)))),
-
-        // ── counter double ────────────────────────────────────────────────────
-        Arguments.of(
-            "counter double zero — no attrs",
-            asList(scope("io.test", counterDouble("errors", 0.0)))),
-
-        // ── counter double with multiple attribute types ───────────────────────
-        Arguments.of(
-            "counter double with string, long, bool, double attrs",
-            asList(
-                scope(
-                    "io.test",
-                    counterDouble(
-                        "latency",
-                        3.14,
-                        strAttr("service", "web"),
-                        longAttr("status", 200L),
-                        boolAttr("success", true),
-                        dblAttr("rate", 0.5))))),
-
-        // ── histogram — overflow only (no explicit bounds) ────────────────────
-        Arguments.of(
-            "histogram no explicit bounds — overflow bucket only",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "response.time",
-                        1.0,
-                        asList(Double.POSITIVE_INFINITY),
-                        asList(1.0),
-                        0.5,
-                        0.5,
-                        0.5)))),
-
-        // ── histogram — zero count and sum with overflow bucket ───────────────
-        Arguments.of(
-            "histogram zero count and sum",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "idle.time",
-                        0.0,
-                        asList(Double.POSITIVE_INFINITY),
-                        asList(0.0),
-                        0.0,
-                        0.0,
-                        0.0)))),
-
-        // ── histogram — single explicit bound with overflow ───────────────────
-        Arguments.of(
-            "histogram single bound with overflow",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "request.size",
-                        5.0,
-                        asList(100.0, Double.POSITIVE_INFINITY),
-                        asList(4.0, 1.0),
-                        280.0,
-                        20.0,
-                        200.0)))),
-
-        // ── histogram — finite bounds only (no overflow) — extra zero appended ─
-        Arguments.of(
-            "histogram finite bounds — no overflow — extra zero bucket appended",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "queue.size",
-                        8.0,
-                        asList(50.0, 100.0),
-                        asList(3.0, 5.0),
-                        750.0,
-                        10.0,
-                        95.0)))),
-
-        // ── histogram — with explicit bounds, overflow, and attrs ─────────────
-        Arguments.of(
-            "histogram with bounds, overflow, and string attr",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "response.time",
-                        10.0,
-                        asList(1.0, 5.0, 10.0, Double.POSITIVE_INFINITY),
-                        asList(2.0, 3.0, 4.0, 1.0),
-                        45.5,
-                        0.5,
-                        12.0,
-                        strAttr("region", "us-east"))))),
-
-        // ── histogram — many buckets with overflow and multiple attrs ──────────
-        Arguments.of(
-            "histogram many buckets with overflow, long and bool attrs",
-            asList(
-                scope(
-                    "io.hist",
-                    histogram(
-                        "latency.ms",
-                        100.0,
-                        asList(1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0, Double.POSITIVE_INFINITY),
-                        asList(5.0, 10.0, 20.0, 30.0, 15.0, 12.0, 6.0, 2.0),
-                        4321.0,
-                        0.5,
-                        150.0,
-                        longAttr("shard", 3L),
-                        boolAttr("cached", false))))),
-
-        // ── scope metadata — optional version and schema URL ──────────────────
-        Arguments.of(
-            "scope with version and schemaUrl",
-            asList(
-                scopeFull(
-                    "io.opentelemetry",
-                    "1.2.3",
-                    "https://opentelemetry.io/schemas/1.21",
-                    counterLong("events", 1L)))),
-        Arguments.of(
-            "scope with version only — no schemaUrl",
-            asList(scopeFull("io.versioned", "2.0.0", null, counterLong("events", 1L)))),
-        Arguments.of(
-            "scope with schemaUrl only — no version",
-            asList(
-                scopeFull(
-                    "io.schemed",
-                    null,
-                    "https://opentelemetry.io/schemas/1.21",
-                    counterLong("events", 1L)))),
-
-        // ── metric metadata — optional description and unit ───────────────────
-        Arguments.of(
-            "metric with description and unit",
-            asList(
-                scope(
-                    "io.test",
-                    counterLongFull("cpu.usage", "CPU utilisation of the process", "%", 75L)))),
-
-        // ── observable gauge ──────────────────────────────────────────────────
-        Arguments.of(
-            "observable gauge long — no start time written",
-            asList(scope("io.obs", observableGaugeLong("heap.used", 1024L * 1024L)))),
-        Arguments.of(
-            "observable gauge long zero", asList(scope("io.obs", observableGaugeLong("idle", 0L)))),
-        Arguments.of(
-            "observable gauge long Long.MIN_VALUE — negative",
-            asList(scope("io.obs", observableGaugeLong("balance", Long.MIN_VALUE)))),
-        Arguments.of(
-            "observable gauge double",
-            asList(scope("io.obs", observableGaugeDouble("cpu.percent", 75.5)))),
-        Arguments.of(
-            "observable gauge double NaN",
-            asList(scope("io.obs", observableGaugeDouble("invalid", Double.NaN)))),
-
-        // ── observable counter (monotonic sum) ────────────────────────────────
-        Arguments.of(
-            "observable counter long Long.MAX_VALUE — has temporality and is_monotonic",
-            asList(scope("io.obs", observableCounterLong("file.reads", Long.MAX_VALUE)))),
-        Arguments.of(
-            "observable counter long zero",
-            asList(scope("io.obs", observableCounterLong("events", 0L)))),
-        Arguments.of(
-            "observable counter double",
-            asList(scope("io.obs", observableCounterDouble("bytes.sent", 1024.5)))),
-        Arguments.of(
-            "observable counter double zero",
-            asList(scope("io.obs", observableCounterDouble("noop", 0.0)))),
-
-        // ── observable up-down-counter (non-monotonic sum) ────────────────────
-        Arguments.of(
-            "observable up-down-counter long positive",
-            asList(scope("io.obs", observableUpDownCounterLong("queue.depth", 42L)))),
-        Arguments.of(
-            "observable up-down-counter long negative",
-            asList(scope("io.obs", observableUpDownCounterLong("balance", -10L)))),
-        Arguments.of(
-            "observable up-down-counter long zero",
-            asList(scope("io.obs", observableUpDownCounterLong("empty", 0L)))),
-        Arguments.of(
-            "observable up-down-counter double",
-            asList(scope("io.obs", observableUpDownCounterDouble("ratio", 0.75)))),
-        Arguments.of(
-            "observable up-down-counter double negative",
-            asList(scope("io.obs", observableUpDownCounterDouble("delta", -1.5)))),
-
-        // ── empty scope between two scopes with metrics ───────────────────────
-        Arguments.of(
-            "middle scope with no metrics — flanked by scopes with metrics",
-            asList(
-                scope("io.first", counterLong("a", 1L)),
-                scope("io.empty"),
-                scope("io.last", counterLong("b", 2L)))),
-
-        // ── multiple scopes and multiple metrics ──────────────────────────────
-        Arguments.of(
-            "two scopes each with two metrics",
-            asList(
-                scope(
-                    "io.http",
-                    counterLong("requests", 100L, strAttr("method", "GET")),
-                    gaugeDouble("active.connections", 5.0)),
-                scope(
-                    "io.db",
-                    counterLong("queries", 50L),
-                    upDownLong("pool.size", 10L, longAttr("pool.id", 1L))))));
+    return Stream
+      .of(
+          // ── empty ─────────────────────────────────────────────────────────────
+          Arguments.of("empty — no scopes produces empty payload", emptyList()),
+          // ── scope with no metrics ─────────────────────────────────────────────
+          Arguments.of("scope with no metrics", asList(scope("io.empty"))),
+          // ── counter long boundary values ──────────────────────────────────────
+          Arguments.of(
+              "counter long zero — boundary",
+              asList(scope("io.test", counterLong("requests", 0L)))
+          ),
+          Arguments.of(
+              "counter long Long.MAX_VALUE — boundary",
+              asList(scope("io.test", counterLong("requests", Long.MAX_VALUE)))
+          ),
+          Arguments.of(
+              "counter long Long.MIN_VALUE — negative boundary",
+              asList(scope("io.test", counterLong("requests", Long.MIN_VALUE)))
+          ),
+          // ── gauge long boundary values (no start time) ───────────────────────
+          Arguments.of("gauge long zero", asList(scope("io.gauge", gaugeLong("connections", 0L)))),
+          Arguments.of(
+              "gauge long Long.MAX_VALUE",
+              asList(scope("io.gauge", gaugeLong("connections", Long.MAX_VALUE)))
+          ),
+          Arguments.of(
+              "gauge long Long.MIN_VALUE — negative",
+              asList(scope("io.gauge", gaugeLong("balance", Long.MIN_VALUE)))
+          ),
+          // ── gauge double special values (no start time) ───────────────────────
+          Arguments.of("gauge double zero", asList(scope("io.gauge", gaugeDouble("rate", 0.0)))),
+          Arguments.of(
+              "gauge double -0.0 — negative zero",
+              asList(scope("io.gauge", gaugeDouble("temperature", -0.0)))
+          ),
+          Arguments.of(
+              "gauge double Double.MAX_VALUE",
+              asList(scope("io.gauge", gaugeDouble("temperature", Double.MAX_VALUE)))
+          ),
+          Arguments.of(
+              "gauge double +Infinity",
+              asList(scope("io.gauge", gaugeDouble("temperature", Double.POSITIVE_INFINITY)))
+          ),
+          Arguments.of(
+              "gauge double -Infinity",
+              asList(scope("io.gauge", gaugeDouble("temperature", Double.NEGATIVE_INFINITY)))
+          ),
+          Arguments.of(
+              "gauge double NaN",
+              asList(scope("io.gauge", gaugeDouble("invalid", Double.NaN)))
+          ),
+          // ── up-down counter long (non-monotonic sum) ──────────────────────────
+          Arguments.of(
+              "up-down-counter long zero",
+              asList(scope("io.test", upDownLong("queue.size", 0L)))
+          ),
+          Arguments.of(
+              "up-down-counter long Long.MAX_VALUE",
+              asList(scope("io.test", upDownLong("queue.size", Long.MAX_VALUE)))
+          ),
+          Arguments.of(
+              "up-down-counter long negative with string attr",
+              asList(scope("io.test", upDownLong("queue.size", -42L, strAttr("host", "my-host"))))
+          ),
+          // ── up-down counter double ────────────────────────────────────────────
+          Arguments.of(
+              "up-down-counter double positive",
+              asList(scope("io.test", upDownDouble("balance", 3.14)))
+          ),
+          Arguments.of(
+              "up-down-counter double negative",
+              asList(scope("io.test", upDownDouble("delta", -2.71)))
+          ),
+          Arguments.of(
+              "up-down-counter double zero",
+              asList(scope("io.test", upDownDouble("offset", 0.0)))
+          ),
+          // ── counter double ────────────────────────────────────────────────────
+          Arguments.of(
+              "counter double zero — no attrs",
+              asList(scope("io.test", counterDouble("errors", 0.0)))
+          ),
+          // ── counter double with multiple attribute types ───────────────────────
+          Arguments.of(
+              "counter double with string, long, bool, double attrs",
+              asList(
+                  scope(
+                      "io.test",
+                      counterDouble(
+                          "latency",
+                          3.14,
+                          strAttr("service", "web"),
+                          longAttr("status", 200L),
+                          boolAttr("success", true),
+                          dblAttr("rate", 0.5)
+                      )
+                  )
+              )
+          ),
+          // ── histogram — overflow only (no explicit bounds) ────────────────────
+          Arguments.of(
+              "histogram no explicit bounds — overflow bucket only",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "response.time",
+                          1.0,
+                          asList(Double.POSITIVE_INFINITY),
+                          asList(1.0),
+                          0.5,
+                          0.5,
+                          0.5
+                      )
+                  )
+              )
+          ),
+          // ── histogram — zero count and sum with overflow bucket ───────────────
+          Arguments.of(
+              "histogram zero count and sum",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "idle.time",
+                          0.0,
+                          asList(Double.POSITIVE_INFINITY),
+                          asList(0.0),
+                          0.0,
+                          0.0,
+                          0.0
+                      )
+                  )
+              )
+          ),
+          // ── histogram — single explicit bound with overflow ───────────────────
+          Arguments.of(
+              "histogram single bound with overflow",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "request.size",
+                          5.0,
+                          asList(100.0, Double.POSITIVE_INFINITY),
+                          asList(4.0, 1.0),
+                          280.0,
+                          20.0,
+                          200.0
+                      )
+                  )
+              )
+          ),
+          // ── histogram — finite bounds only (no overflow) — extra zero appended ─
+          Arguments.of(
+              "histogram finite bounds — no overflow — extra zero bucket appended",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "queue.size",
+                          8.0,
+                          asList(50.0, 100.0),
+                          asList(3.0, 5.0),
+                          750.0,
+                          10.0,
+                          95.0
+                      )
+                  )
+              )
+          ),
+          // ── histogram — with explicit bounds, overflow, and attrs ─────────────
+          Arguments.of(
+              "histogram with bounds, overflow, and string attr",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "response.time",
+                          10.0,
+                          asList(1.0, 5.0, 10.0, Double.POSITIVE_INFINITY),
+                          asList(2.0, 3.0, 4.0, 1.0),
+                          45.5,
+                          0.5,
+                          12.0,
+                          strAttr("region", "us-east")
+                      )
+                  )
+              )
+          ),
+          // ── histogram — many buckets with overflow and multiple attrs ──────────
+          Arguments.of(
+              "histogram many buckets with overflow, long and bool attrs",
+              asList(
+                  scope(
+                      "io.hist",
+                      histogram(
+                          "latency.ms",
+                          100.0,
+                          asList(1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0, Double.POSITIVE_INFINITY),
+                          asList(5.0, 10.0, 20.0, 30.0, 15.0, 12.0, 6.0, 2.0),
+                          4321.0,
+                          0.5,
+                          150.0,
+                          longAttr("shard", 3L),
+                          boolAttr("cached", false)
+                      )
+                  )
+              )
+          ),
+          // ── scope metadata — optional version and schema URL ──────────────────
+          Arguments.of(
+              "scope with version and schemaUrl",
+              asList(
+                  scopeFull(
+                      "io.opentelemetry",
+                      "1.2.3",
+                      "https://opentelemetry.io/schemas/1.21",
+                      counterLong("events", 1L)
+                  )
+              )
+          ),
+          Arguments.of(
+              "scope with version only — no schemaUrl",
+              asList(scopeFull("io.versioned", "2.0.0", null, counterLong("events", 1L)))
+          ),
+          Arguments.of(
+              "scope with schemaUrl only — no version",
+              asList(
+                  scopeFull(
+                      "io.schemed",
+                      null,
+                      "https://opentelemetry.io/schemas/1.21",
+                      counterLong("events", 1L)
+                  )
+              )
+          ),
+          // ── metric metadata — optional description and unit ───────────────────
+          Arguments.of(
+              "metric with description and unit",
+              asList(
+                  scope(
+                      "io.test",
+                      counterLongFull("cpu.usage", "CPU utilisation of the process", "%", 75L)
+                  )
+              )
+          ),
+          // ── observable gauge ──────────────────────────────────────────────────
+          Arguments.of(
+              "observable gauge long — no start time written",
+              asList(scope("io.obs", observableGaugeLong("heap.used", 1024L * 1024L)))
+          ),
+          Arguments.of(
+              "observable gauge long zero",
+              asList(scope("io.obs", observableGaugeLong("idle", 0L)))
+          ),
+          Arguments.of(
+              "observable gauge long Long.MIN_VALUE — negative",
+              asList(scope("io.obs", observableGaugeLong("balance", Long.MIN_VALUE)))
+          ),
+          Arguments.of(
+              "observable gauge double",
+              asList(scope("io.obs", observableGaugeDouble("cpu.percent", 75.5)))
+          ),
+          Arguments.of(
+              "observable gauge double NaN",
+              asList(scope("io.obs", observableGaugeDouble("invalid", Double.NaN)))
+          ),
+          // ── observable counter (monotonic sum) ────────────────────────────────
+          Arguments.of(
+              "observable counter long Long.MAX_VALUE — has temporality and is_monotonic",
+              asList(scope("io.obs", observableCounterLong("file.reads", Long.MAX_VALUE)))
+          ),
+          Arguments.of(
+              "observable counter long zero",
+              asList(scope("io.obs", observableCounterLong("events", 0L)))
+          ),
+          Arguments.of(
+              "observable counter double",
+              asList(scope("io.obs", observableCounterDouble("bytes.sent", 1024.5)))
+          ),
+          Arguments.of(
+              "observable counter double zero",
+              asList(scope("io.obs", observableCounterDouble("noop", 0.0)))
+          ),
+          // ── observable up-down-counter (non-monotonic sum) ────────────────────
+          Arguments.of(
+              "observable up-down-counter long positive",
+              asList(scope("io.obs", observableUpDownCounterLong("queue.depth", 42L)))
+          ),
+          Arguments.of(
+              "observable up-down-counter long negative",
+              asList(scope("io.obs", observableUpDownCounterLong("balance", -10L)))
+          ),
+          Arguments.of(
+              "observable up-down-counter long zero",
+              asList(scope("io.obs", observableUpDownCounterLong("empty", 0L)))
+          ),
+          Arguments.of(
+              "observable up-down-counter double",
+              asList(scope("io.obs", observableUpDownCounterDouble("ratio", 0.75)))
+          ),
+          Arguments.of(
+              "observable up-down-counter double negative",
+              asList(scope("io.obs", observableUpDownCounterDouble("delta", -1.5)))
+          ),
+          // ── empty scope between two scopes with metrics ───────────────────────
+          Arguments.of(
+              "middle scope with no metrics — flanked by scopes with metrics",
+              asList(
+                  scope("io.first", counterLong("a", 1L)),
+                  scope("io.empty"),
+                  scope("io.last", counterLong("b", 2L))
+              )
+          ),
+          // ── multiple scopes and multiple metrics ──────────────────────────────
+          Arguments.of(
+              "two scopes each with two metrics",
+              asList(
+                  scope(
+                      "io.http",
+                      counterLong("requests", 100L, strAttr("method", "GET")),
+                      gaugeDouble("active.connections", 5.0)
+                  ),
+                  scope(
+                      "io.db",
+                      counterLong("queries", 50L),
+                      upDownLong("pool.size", 10L, longAttr("pool.id", 1L))
+                  )
+              )
+          )
+      );
   }
 
   // ── parameterized test ────────────────────────────────────────────────────
-
   private static final long START_EPOCH_NS = TimeUnit.SECONDS.toNanos(1330837567);
   private static final long END_EPOCH_NS = START_EPOCH_NS + TimeUnit.MINUTES.toNanos(30);
 
@@ -538,29 +643,32 @@ class OtlpMetricsProtoTest {
   @MethodSource("cases")
   void testCollectMetrics(String caseName, List<ScopeSpec> expectedScopes) throws IOException {
     ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(START_EPOCH_NS); // captured in constructor
+    // captured in constructor
+    timeSource.set(START_EPOCH_NS);
     OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource);
-    timeSource.set(END_EPOCH_NS); // captured during collection
-    OtlpPayload payload =
-        collector.collectMetrics(visitor -> {
-          for (ScopeSpec scope : expectedScopes) {
-            OtlpScopedMetricsVisitor sv = visitor.visitScopedMetrics(scope.toScope());
-            for (MetricSpec metric : scope.metrics) {
-              OtlpMetricVisitor mv = sv.visitMetric(metric.toDescriptor());
-              for (AttrSpec attr : metric.attrs) {
-                mv.visitAttribute(attr.type, attr.key, attr.value);
-              }
-              mv.visitDataPoint(metric.point);
-            }
+    // captured during collection
+    timeSource.set(END_EPOCH_NS);
+    OtlpPayload payload = collector.collectMetrics(visitor -> {
+      for (ScopeSpec scope : expectedScopes) {
+        OtlpScopedMetricsVisitor sv = visitor.visitScopedMetrics(scope.toScope());
+        for (MetricSpec metric : scope.metrics) {
+          OtlpMetricVisitor mv = sv.visitMetric(metric.toDescriptor());
+          for (AttrSpec attr : metric.attrs) {
+            mv.visitAttribute(attr.type, attr.key, attr.value);
           }
-        });
-
+          mv.visitDataPoint(metric.point);
+        }
+      }
+    });
     // Scopes with no metrics produce no wire output — filter them for verification
     List<ScopeSpec> nonEmptyScopes = new ArrayList<>();
     int dataPoints = 0;
     for (ScopeSpec scope : expectedScopes) {
-      if (!scope.metrics.isEmpty()) nonEmptyScopes.add(scope);
-      dataPoints += scope.metrics.size(); // one data point per metric
+      if (!scope.metrics.isEmpty()) {
+        nonEmptyScopes.add(scope);
+      }
+      // one data point per metric
+      dataPoints += scope.metrics.size();
     }
     assertEquals(dataPoints, payload.getItemCount(), "data point count in case: " + caseName);
 
@@ -570,17 +678,18 @@ class OtlpMetricsProtoTest {
     }
 
     assertTrue(payload.getContentLength() > 0, "non-empty registry must produce bytes");
-
     // ── parse MetricsData ──────────────────────────────────────────────────
     // The full payload encodes a single MetricsData.resource_metrics (field 1, LEN).
     CodedInputStream metricsData = CodedInputStream.newInstance(payload.getContent());
     int metricsTag = metricsData.readTag();
     assertEquals(
-        1, WireFormat.getTagFieldNumber(metricsTag), "MetricsData.resource_metrics is field 1");
+        1,
+        WireFormat.getTagFieldNumber(metricsTag),
+        "MetricsData.resource_metrics is field 1"
+    );
     assertEquals(WireFormat.WIRETYPE_LENGTH_DELIMITED, WireFormat.getTagWireType(metricsTag));
     CodedInputStream resourceMetrics = metricsData.readBytes().newCodedInput();
     assertTrue(metricsData.isAtEnd(), "expected exactly one ResourceMetrics");
-
     // ── parse ResourceMetrics (order-insensitive) ──────────────────────────
     // Fields: resource=1, scope_metrics=2 (repeated)
     boolean resourceFound = false;
@@ -600,19 +709,24 @@ class OtlpMetricsProtoTest {
     }
     assertTrue(resourceFound, "Resource message must be present in ResourceMetrics");
     assertEquals(
-        nonEmptyScopes.size(), parsedScopes.size(), "scope count mismatch in case: " + caseName);
+        nonEmptyScopes.size(),
+        parsedScopes.size(),
+        "scope count mismatch in case: " + caseName
+    );
 
     for (ScopeSpec expected : nonEmptyScopes) {
       ParsedScopeMetrics parsedScope = parsedScopes.get(expected.name);
       assertNotNull(
           parsedScope,
-          "no ScopeMetrics found for scope '" + expected.name + "' [" + caseName + "]");
+          "no ScopeMetrics found for scope '" + expected.name + "' [" + caseName + "]"
+      );
       assertEquals(expected.version, parsedScope.version, "scope version");
       assertEquals(expected.schemaUrl, parsedScope.schemaUrl, "scope schemaUrl");
       assertEquals(
           expected.metrics.size(),
           parsedScope.metricBlobs.size(),
-          "metric count in scope " + expected.name);
+          "metric count in scope " + expected.name
+      );
 
       Map<String, MetricSpec> expectedMetricsByName = new HashMap<>();
       for (MetricSpec metricSpec : expected.metrics) {
@@ -623,20 +737,14 @@ class OtlpMetricsProtoTest {
         MetricSpec metricSpec = expectedMetricsByName.get(metricName);
         assertNotNull(
             metricSpec,
-            "unexpected metric '"
-                + metricName
-                + "' in scope "
-                + expected.name
-                + " ["
-                + caseName
-                + "]");
+            "unexpected metric '" + metricName + "' in scope " + expected.name + " [" + caseName + "]"
+        );
         verifyMetric(CodedInputStream.newInstance(metricBlob), metricSpec);
       }
     }
   }
 
   // ── verification helpers ──────────────────────────────────────────────────
-
   /**
    * Parses a {@code Resource} message body and asserts it contains a {@code service.name}
    * attribute. The value is not verified as it depends on the runtime environment.
@@ -649,7 +757,8 @@ class OtlpMetricsProtoTest {
     boolean foundServiceName = false;
     while (!resource.isAtEnd()) {
       int tag = resource.readTag();
-      if (WireFormat.getTagFieldNumber(tag) == 1) { // attributes (repeated KeyValue)
+      if (WireFormat.getTagFieldNumber(tag) == 1) {
+        // attributes (repeated KeyValue)
         String key = readKeyValueKey(resource.readBytes().newCodedInput());
         if ("service.name".equals(key)) {
           foundServiceName = true;
@@ -732,8 +841,7 @@ class OtlpMetricsProtoTest {
    *   Metric { name=1, description=2, unit=3, gauge=5, sum=7, histogram=9 }
    * </pre>
    */
-  private static void verifyMetric(CodedInputStream metric, MetricSpec expected)
-      throws IOException {
+  private static void verifyMetric(CodedInputStream metric, MetricSpec expected) throws IOException {
     String parsedName = null;
     String parsedDesc = null;
     String parsedUnit = null;
@@ -808,7 +916,10 @@ class OtlpMetricsProtoTest {
       if (WireFormat.getTagFieldNumber(tag) == 1) {
         assertFalse(foundDataPoint, "expected exactly one data point in gauge " + expected.name);
         verifyNumberDataPoint(
-            gauge.readBytes().newCodedInput(), expected, /* hasStartTime= */ false);
+            gauge.readBytes().newCodedInput(),
+            expected,
+            /* hasStartTime= */ false
+        );
         foundDataPoint = true;
       } else {
         gauge.skipField(tag);
@@ -835,8 +946,7 @@ class OtlpMetricsProtoTest {
         case 1: // NumberDataPoint
           // spotless:on
           assertFalse(foundDataPoint, "expected exactly one data point in sum " + expected.name);
-          verifyNumberDataPoint(
-              sum.readBytes().newCodedInput(), expected, /* hasStartTime= */ true);
+          verifyNumberDataPoint(sum.readBytes().newCodedInput(), expected, /* hasStartTime= */ true);
           foundDataPoint = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -845,7 +955,8 @@ class OtlpMetricsProtoTest {
           int temporality = sum.readEnum();
           assertTrue(
               temporality == 1 || temporality == 2,
-              "aggregation_temporality must be DELTA(1) or CUMULATIVE(2)");
+              "aggregation_temporality must be DELTA(1) or CUMULATIVE(2)"
+          );
           foundTemporality = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -884,7 +995,9 @@ class OtlpMetricsProtoTest {
         case 1: // HistogramDataPoint
           // spotless:on
           assertFalse(
-              foundDataPoint, "expected exactly one data point in histogram " + expected.name);
+              foundDataPoint,
+              "expected exactly one data point in histogram " + expected.name
+          );
           verifyHistogramDataPoint(histogram.readBytes().newCodedInput(), expected);
           foundDataPoint = true;
           break;
@@ -894,7 +1007,8 @@ class OtlpMetricsProtoTest {
           int temporality = histogram.readEnum();
           assertTrue(
               temporality == 1 || temporality == 2,
-              "aggregation_temporality must be DELTA(1) or CUMULATIVE(2)");
+              "aggregation_temporality must be DELTA(1) or CUMULATIVE(2)"
+          );
           foundTemporality = true;
           break;
         default:
@@ -903,7 +1017,8 @@ class OtlpMetricsProtoTest {
     }
 
     assertTrue(foundDataPoint, "no data point found in histogram " + expected.name);
-    assertTrue(foundTemporality, "aggregation_temporality missing from histogram " + expected.name);
+    assertTrue(foundTemporality, "aggregation_temporality missing from histogram "
+        + expected.name);
   }
 
   /**
@@ -917,7 +1032,10 @@ class OtlpMetricsProtoTest {
    * @param hasStartTime true for non-gauge types; gauges omit {@code start_time_unix_nano}
    */
   private static void verifyNumberDataPoint(
-      CodedInputStream dataPoint, MetricSpec expected, boolean hasStartTime) throws IOException {
+      CodedInputStream dataPoint,
+      MetricSpec expected,
+      boolean hasStartTime
+  ) throws IOException {
     boolean foundStartTime = false;
     boolean foundEndTime = false;
     boolean foundValue = false;
@@ -930,14 +1048,17 @@ class OtlpMetricsProtoTest {
         case 2: // start_time_unix_nano (fixed64)
           // spotless:on
           assertEquals(
-              START_EPOCH_NS, dataPoint.readFixed64(), "start_time_unix_nano for " + expected.name);
+              START_EPOCH_NS,
+              dataPoint.readFixed64(),
+              "start_time_unix_nano for " + expected.name
+          );
           foundStartTime = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // time_unix_nano (fixed64)
           // spotless:on
-          assertEquals(
-              END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for " + expected.name);
+          assertEquals(END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for "
+              + expected.name);
           foundEndTime = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -948,7 +1069,8 @@ class OtlpMetricsProtoTest {
           assertEquals(
               Double.doubleToRawLongBits(expectedDouble.value),
               Double.doubleToRawLongBits(parsedDouble),
-              "as_double for " + expected.name);
+              "as_double for " + expected.name
+          );
           foundValue = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -969,17 +1091,21 @@ class OtlpMetricsProtoTest {
       }
     }
 
-    assertEquals(
-        hasStartTime, foundStartTime, "start_time_unix_nano presence for " + expected.name);
+    assertEquals(hasStartTime, foundStartTime, "start_time_unix_nano presence for "
+        + expected.name);
     assertTrue(foundEndTime, "time_unix_nano required for " + expected.name);
     assertTrue(foundValue, "value field required for " + expected.name);
     assertEquals(
-        expected.attrs.size(), parsedAttrKeys.size(), "attribute count for " + expected.name);
+        expected.attrs.size(),
+        parsedAttrKeys.size(),
+        "attribute count for " + expected.name
+    );
     for (int i = 0; i < expected.attrs.size(); i++) {
       assertEquals(
           expected.attrs.get(i).key,
           parsedAttrKeys.get(i),
-          "attribute key[" + i + "] for " + expected.name);
+          "attribute key[" + i + "] for " + expected.name
+      );
     }
   }
 
@@ -1013,14 +1139,17 @@ class OtlpMetricsProtoTest {
         case 2: // start_time_unix_nano
           // spotless:on
           assertEquals(
-              START_EPOCH_NS, dataPoint.readFixed64(), "start_time_unix_nano for " + expected.name);
+              START_EPOCH_NS,
+              dataPoint.readFixed64(),
+              "start_time_unix_nano for " + expected.name
+          );
           foundStartTime = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // time_unix_nano
           // spotless:on
-          assertEquals(
-              END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for " + expected.name);
+          assertEquals(END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for "
+              + expected.name);
           foundEndTime = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -1035,7 +1164,8 @@ class OtlpMetricsProtoTest {
           assertEquals(
               Double.doubleToRawLongBits(hp.sum),
               Double.doubleToRawLongBits(dataPoint.readDouble()),
-              "histogram sum");
+              "histogram sum"
+          );
           foundSum = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -1059,7 +1189,8 @@ class OtlpMetricsProtoTest {
           assertEquals(
               Double.doubleToRawLongBits(hp.min),
               Double.doubleToRawLongBits(dataPoint.readDouble()),
-              "histogram min");
+              "histogram min"
+          );
           foundMin = true;
           break;
         // spotless:off - Keep the case label on one line with Prince 2.4.1.
@@ -1068,7 +1199,8 @@ class OtlpMetricsProtoTest {
           assertEquals(
               Double.doubleToRawLongBits(hp.max),
               Double.doubleToRawLongBits(dataPoint.readDouble()),
-              "histogram max");
+              "histogram max"
+          );
           foundMax = true;
           break;
         default:
@@ -1082,7 +1214,6 @@ class OtlpMetricsProtoTest {
     assertTrue(foundSum, "sum required for histogram " + expected.name);
     assertTrue(foundMin, "min required for histogram " + expected.name);
     assertTrue(foundMax, "max required for histogram " + expected.name);
-
     // Input uses equal counts and boundaries; derive the expected OTLP wire output:
     // - finite boundaries are written as explicit_bounds (+Infinity overflow marker is dropped)
     // - when there is no overflow boundary, one extra zero count is appended so that
@@ -1103,58 +1234,68 @@ class OtlpMetricsProtoTest {
     if (!expectedCounts.isEmpty() && !hasOverflow) {
       expectedCounts.add(0L);
     }
-
     // OTLP spec: bucket_counts.size() == explicit_bounds.size() + 1, or both 0
     if (expectedCounts.isEmpty()) {
       assertEquals(
           0,
           parsedBounds.size(),
-          "explicit_bounds must be 0 when bucket_counts is 0 for " + expected.name);
+          "explicit_bounds must be 0 when bucket_counts is 0 for " + expected.name
+      );
       assertEquals(
           0,
           parsedBucketCounts.size(),
-          "bucket_counts must be 0 when explicit_bounds is 0 for " + expected.name);
+          "bucket_counts must be 0 when explicit_bounds is 0 for " + expected.name
+      );
     } else {
       assertEquals(
           parsedBounds.size() + 1,
           parsedBucketCounts.size(),
-          "OTLP spec: bucket_counts must be explicit_bounds + 1 for " + expected.name);
+          "OTLP spec: bucket_counts must be explicit_bounds + 1 for " + expected.name
+      );
     }
-
     // +Infinity must never appear as an explicit bound on the wire
     assertFalse(
         parsedBounds.stream().anyMatch(b -> Double.isInfinite(b)),
-        "+Infinity must not appear in explicit_bounds for " + expected.name);
+        "+Infinity must not appear in explicit_bounds for " + expected.name
+    );
 
     assertEquals(
-        expectedBounds.size(), parsedBounds.size(), "explicit_bounds size for " + expected.name);
+        expectedBounds.size(),
+        parsedBounds.size(),
+        "explicit_bounds size for " + expected.name
+    );
     for (int i = 0; i < expectedBounds.size(); i++) {
       assertEquals(
           Double.doubleToRawLongBits(expectedBounds.get(i)),
           Double.doubleToRawLongBits(parsedBounds.get(i)),
-          "explicit_bounds[" + i + "] for " + expected.name);
+          "explicit_bounds[" + i + "] for " + expected.name
+      );
     }
 
     assertEquals(
         expectedCounts.size(),
         parsedBucketCounts.size(),
-        "bucket_counts size for " + expected.name);
+        "bucket_counts size for " + expected.name
+    );
     for (int i = 0; i < expectedCounts.size(); i++) {
       assertEquals(
           (long) expectedCounts.get(i),
           (long) parsedBucketCounts.get(i),
-          "bucket_counts[" + i + "] for " + expected.name);
+          "bucket_counts[" + i + "] for " + expected.name
+      );
     }
 
     assertEquals(
         expected.attrs.size(),
         parsedAttrKeys.size(),
-        "attribute count for histogram " + expected.name);
+        "attribute count for histogram " + expected.name
+    );
     for (int i = 0; i < expected.attrs.size(); i++) {
       assertEquals(
           expected.attrs.get(i).key,
           parsedAttrKeys.get(i),
-          "attribute key[" + i + "] for histogram " + expected.name);
+          "attribute key[" + i + "] for histogram " + expected.name
+      );
     }
   }
 
@@ -1187,7 +1328,8 @@ class OtlpMetricsProtoTest {
       List<Double> bucketCounts,
       double sum,
       double min,
-      double max) {
+      double max
+  ) {
     return new OtlpHistogramPoint(count, bucketBoundaries, bucketCounts, sum, min, max);
   }
 }

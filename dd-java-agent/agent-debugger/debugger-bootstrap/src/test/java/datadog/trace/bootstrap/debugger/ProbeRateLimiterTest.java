@@ -2,14 +2,12 @@ package datadog.trace.bootstrap.debugger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.sampling.Sampler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ProbeRateLimiterTest {
-
   private static final int BURST_SIZE = 10_000;
 
   @BeforeEach
@@ -54,7 +52,8 @@ class ProbeRateLimiterTest {
   void oneOrMorePerSecondRateEmitsSnapshots() {
     assertTrue(countSampled(ProbeRateLimiter.createSampler(1.0)) >= 1);
     assertTrue(
-        countSampled(ProbeRateLimiter.createSampler(ProbeRateLimiter.DEFAULT_SNAPSHOT_RATE)) >= 1);
+        countSampled(ProbeRateLimiter.createSampler(ProbeRateLimiter.DEFAULT_SNAPSHOT_RATE)) >= 1
+    );
   }
 
   private static int countSampled(Sampler sampler) {

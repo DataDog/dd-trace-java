@@ -33,8 +33,9 @@ public interface Controller {
    */
   @Nonnull
   OngoingRecording createRecording(
-      @Nonnull String recordingName, ControllerContext.Snapshot context)
-      throws UnsupportedEnvironmentException;
+      @Nonnull String recordingName,
+      ControllerContext.Snapshot context
+  ) throws UnsupportedEnvironmentException;
 
   default void configure(ControllerContext context) {}
 
@@ -46,6 +47,5 @@ public interface Controller {
    * @param modeOverrides the Datadog profiler modes to switch on ({@code true}) or off ({@code
    *     false}) over what the configuration enables, e.g. by remote config
    */
-  default void reconfigure(
-      ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {}
+  default void reconfigure(ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {}
 }

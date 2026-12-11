@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -37,24 +36,25 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
   void untracedOperatorsDoNotAllocateTracingObservers() {
     assertSame(Context.root(), Context.current());
     AtomicReference<Observer<? super Integer>> sourceObserver = new AtomicReference<>();
-    Observable.<Integer>unsafeCreate(
-            observer -> {
-              sourceObserver.set(observer);
-              observer.onSubscribe(Disposable.empty());
-              observer.onNext(1);
-              observer.onNext(2);
-              observer.onComplete();
-            })
-        .map(value -> value + 1)
-        .filter(value -> (value & 1) == 0)
-        .map(value -> value * 2)
-        .reduce(0, Integer::sum)
-        .toObservable()
-        .test()
-        .assertResult(4);
+    Observable
+      .<Integer>unsafeCreate(observer -> {
+        sourceObserver.set(observer);
+        observer.onSubscribe(Disposable.empty());
+        observer.onNext(1);
+        observer.onNext(2);
+        observer.onComplete();
+      })
+      .map(value -> value + 1)
+      .filter(value -> (value & 1) == 0)
+      .map(value -> value * 2)
+      .reduce(0, Integer::sum)
+      .toObservable()
+      .test()
+      .assertResult(4);
     assertNotEquals(
         "datadog.trace.instrumentation.rxjava3.TracingObserver",
-        sourceObserver.get().getClass().getName());
+        sourceObserver.get().getClass().getName()
+    );
     assertSame(Context.root(), Context.current());
     tracer.flush();
     assertEquals(0, writer.getTraceCount());
@@ -71,14 +71,14 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
     Disposable source = Disposable.fromRunnable(disposals::incrementAndGet);
     // The shared publisher is assembled without a parent. Each subscription owns its Context.
     ConnectableObservable<String> published =
-        Observable.<String>unsafeCreate(
-                observer -> {
-                  subscriptions.incrementAndGet();
-                  upstream.set(observer);
-                  observer.onSubscribe(source);
-                })
-            .takeLast(1)
-            .publish();
+        Observable
+      .<String>unsafeCreate(observer -> {
+        subscriptions.incrementAndGet();
+        upstream.set(observer);
+        observer.onSubscribe(source);
+      })
+      .takeLast(1)
+      .publish();
     AgentSpan firstParent = startSpan("test", "first-parent");
     AgentSpan secondParent = startSpan("test", "second-parent");
     AgentSpan deliveryParent = startSpan("test", "delivery-parent");
@@ -110,32 +110,30 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
       }
       assertEquals(1, subscriptions.get());
       assertSame(original, Context.current());
-      FutureTask<Void> delivery =
-          new FutureTask<>(
-              new Callable<Void>() {
-                @Override
-                public Void call() {
-                  Context before = Context.current();
-                  AgentSpan beforeSpan = activeSpan();
-                  assertSame(original, before);
-                  assertSame(originalSpan, beforeSpan);
-                  try (ContextScope ignored = activateSpan(deliveryParent)) {
-                    Context deliveryContext = Context.current();
-                    upstream.get().onNext("first");
-                    upstream.get().onNext("last");
-                    if (error) {
-                      upstream.get().onError(failure);
-                    } else {
-                      upstream.get().onComplete();
-                    }
-                    assertSame(deliveryContext, Context.current());
-                    assertSame(deliveryParent, activeSpan());
-                  }
-                  assertSame(before, Context.current(), "delivery thread Context must be restored");
-                  assertSame(beforeSpan, activeSpan());
-                  return null;
-                }
-              });
+      FutureTask<Void> delivery = new FutureTask<>(new Callable<Void>() {
+        @Override
+        public Void call() {
+          Context before = Context.current();
+          AgentSpan beforeSpan = activeSpan();
+          assertSame(original, before);
+          assertSame(originalSpan, beforeSpan);
+          try (ContextScope ignored = activateSpan(deliveryParent)) {
+            Context deliveryContext = Context.current();
+            upstream.get().onNext("first");
+            upstream.get().onNext("last");
+            if (error) {
+              upstream.get().onError(failure);
+            } else {
+              upstream.get().onComplete();
+            }
+            assertSame(deliveryContext, Context.current());
+            assertSame(deliveryParent, activeSpan());
+          }
+          assertSame(before, Context.current(), "delivery thread Context must be restored");
+          assertSame(beforeSpan, activeSpan());
+          return null;
+        }
+      });
       worker = new Thread(delivery, "observable-multicast-delivery");
       worker.start();
       delivery.get(5, SECONDS);
@@ -155,7 +153,9 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
         worker.interrupt();
         worker.join(5000);
       }
-      if (connection != null) connection.dispose();
+      if (connection != null) {
+        connection.dispose();
+      }
       untraced.dispose();
       source.dispose();
       firstParent.finish();
@@ -168,12 +168,15 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("first-parent"),
-            span().childOfIndex(0).operationName("callback")),
+            span().childOfIndex(0).operationName("callback")
+        ),
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("second-parent"),
-            span().childOfIndex(0).operationName("callback")),
-        trace(span().root().operationName("delivery-parent")));
+            span().childOfIndex(0).operationName("callback")
+        ),
+        trace(span().root().operationName("delivery-parent"))
+    );
   }
 
   private static final class ContextObserver extends TestObserver<String> {

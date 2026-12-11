@@ -18,7 +18,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.propagation.Propagator;
@@ -73,7 +72,6 @@ import org.tabletest.junit.TableTest;
 
 @Timeout(value = 10, unit = TimeUnit.SECONDS)
 public class CoreTracerTest extends DDCoreJavaSpecification {
-
   private static final String FAKE_ENGINE = "fake-engine";
 
   @BeforeAll
@@ -81,8 +79,9 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     assumeFalse(
         JavaVirtualMachine.isOracleJDK8(),
         "Oracle JDK 1.8 did not merge the fix in JDK-8058322, leading to the JVM failing to"
-            + " correctly extract method parameters without args, when the code is compiled on a"
-            + " later JDK (targeting 8). This can manifest when creating mocks.");
+        + " correctly extract method parameters without args, when the code is compiled on a"
+        + " later JDK (targeting 8). This can manifest when creating mocks."
+    );
   }
 
   @Test
@@ -100,8 +99,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   private static final long SNAPSTART_CONSTRUCTION_TIME_NANOS = TimeUnit.SECONDS.toNanos(1000);
 
   @Test
-  void
-      getTimeWithNanoTicks_whenNanoTicksStaleAfterSimulatedRestore_thenTimestampStaysAnchoredToConstructionTime() {
+  void getTimeWithNanoTicks_whenNanoTicksStaleAfterSimulatedRestore_thenTimestampStaysAnchoredToConstructionTime() {
     // Characterizes the AWS Lambda SnapStart bug this fix addresses: System.nanoTime() does not
     // accumulate the frozen checkpoint/restore duration, so the nanoTicks a span is timestamped
     // with right after restore is (almost) unchanged from construction (snapshot creation) time,
@@ -111,14 +109,14 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).timeSource(timeSource).build();
     try {
       long constructionTimeNanoTicks = timeSource.getNanoTicks();
-
       // The restore happens much later: wall-clock jumps forward by 2 hours, but nanoTicks - tied
       // to monotonic JVM uptime, which does not advance while the snapshot is frozen - does not.
       timeSource.simulateSnapStartRestore(TimeUnit.HOURS.toNanos(2));
 
       assertEquals(
           SNAPSTART_CONSTRUCTION_TIME_NANOS,
-          tracer.getTimeWithNanoTicks(constructionTimeNanoTicks));
+          tracer.getTimeWithNanoTicks(constructionTimeNanoTicks)
+      );
     } finally {
       tracer.close();
     }
@@ -126,8 +124,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
 
   @Test
   @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
-  void
-      maybeResyncClockForLambdaInvocation_whenEnabledAndCalledAfterSimulatedRestore_thenTimestampReflectsPostRestoreTime() {
+  void maybeResyncClockForLambdaInvocation_whenEnabledAndCalledAfterSimulatedRestore_thenTimestampReflectsPostRestoreTime() {
     SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).timeSource(timeSource).build();
     try {
@@ -136,7 +133,6 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       long postRestoreNanos = timeSource.getCurrentTimeNanos();
 
       tracer.maybeResyncClockForLambdaInvocation();
-
       // A span timestamped with the near-frozen, post-restore nanoTicks reading now reflects the
       // real post-restore time, not the stale construction-time anchor - proving the resync
       // actually corrected counterDrift rather than the assertion just re-deriving the same
@@ -160,7 +156,6 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       long postRestoreNanos = timeSource.getCurrentTimeNanos();
 
       tracer.notifyLambdaStart(new Object(), "lambda-request-123");
-
       // Same near-frozen-nanoTicks check as above: proves notifyLambdaStart's resync corrected
       // the drift, rather than the assertion re-deriving the answer independently.
       assertEquals(postRestoreNanos, tracer.getTimeWithNanoTicks(timeSource.getNanoTicks()));
@@ -187,20 +182,19 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void
-      notifyLambdaStart_whenResyncDefaultsToDisabled_thenTimestampStaysAnchoredToConstructionTime() {
+  void notifyLambdaStart_whenResyncDefaultsToDisabled_thenTimestampStaysAnchoredToConstructionTime() {
     SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).timeSource(timeSource).build();
     try {
       long constructionTimeNanoTicks = timeSource.getNanoTicks();
       timeSource.simulateSnapStartRestore(TimeUnit.HOURS.toNanos(2));
-
       // No @WithConfig override here - this is an opt-in feature, off by default.
       tracer.notifyLambdaStart(new Object(), "lambda-request-123");
 
       assertEquals(
           SNAPSTART_CONSTRUCTION_TIME_NANOS,
-          tracer.getTimeWithNanoTicks(constructionTimeNanoTicks));
+          tracer.getTimeWithNanoTicks(constructionTimeNanoTicks)
+      );
     } finally {
       tracer.close();
     }
@@ -331,7 +325,10 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     "empty value    | a:b,c:d,e:            | [a: b, c: d]"
   })
   void verifyBaggageMappingConfigsOnTracer(
-      String scenario, String mapString, Map<String, String> map) {
+      String scenario,
+      String mapString,
+      Map<String, String> map
+  ) {
     injectSysConfig(TracerConfig.BAGGAGE_MAPPING, mapString);
     CoreTracer tracer = tracerBuilder().build();
     try {
@@ -389,7 +386,10 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     localRootSpanTags.put("only_root", "value");
     CoreTracer tracer = tracerBuilder().localRootSpanTags(localRootSpanTags).build();
     AgentSpan root = tracer.buildSpan("datadog", "my_root").start();
-    AgentSpan child = tracer.buildSpan("datadog", "my_child").asChildOf(root.spanContext()).start();
+    AgentSpan child = tracer
+      .buildSpan("datadog", "my_child")
+      .asChildOf(root.spanContext())
+      .start();
     try {
       assertTrue(root.getTags().containsKey("only_root"));
       assertFalse(child.getTags().containsKey("only_root"));
@@ -504,16 +504,17 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -526,38 +527,38 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
 
       String json =
           "{\n"
-              + "  \"lib_config\":\n"
-              + "  {\n"
-              + "    \"tracing_service_mapping\":\n"
-              + "    [{\n"
-              + "       \"from_key\": \"foobar\",\n"
-              + "       \"to_name\": \"bar\"\n"
-              + "    }, {\n"
-              + "       \"from_key\": \"snafu\",\n"
-              + "       \"to_name\": \"foo\"\n"
-              + "    }]\n"
-              + "    ,\n"
-              + "    \"tracing_header_tags\":\n"
-              + "    [{\n"
-              + "       \"header\": \"Cookie\",\n"
-              + "       \"tag_name\": \"\"\n"
-              + "    }, {\n"
-              + "       \"header\": \"Referer\",\n"
-              + "       \"tag_name\": \"http.referer\"\n"
-              + "    }, {\n"
-              + "       \"header\": \"  Some.Header  \",\n"
-              + "       \"tag_name\": \"\"\n"
-              + "    }, {\n"
-              + "       \"header\": \"C!!!ont_____ent----tYp!/!e\",\n"
-              + "       \"tag_name\": \"\"\n"
-              + "    }, {\n"
-              + "       \"header\": \"this.header\",\n"
-              + "       \"tag_name\": \"whatever.the.user.wants.this.header\"\n"
-              + "    }]\n"
-              + "    ,\n"
-              + "    \"tracing_sampling_rate\": 0.5\n"
-              + "  }\n"
-              + "}";
+          + "  \"lib_config\":\n"
+          + "  {\n"
+          + "    \"tracing_service_mapping\":\n"
+          + "    [{\n"
+          + "       \"from_key\": \"foobar\",\n"
+          + "       \"to_name\": \"bar\"\n"
+          + "    }, {\n"
+          + "       \"from_key\": \"snafu\",\n"
+          + "       \"to_name\": \"foo\"\n"
+          + "    }]\n"
+          + "    ,\n"
+          + "    \"tracing_header_tags\":\n"
+          + "    [{\n"
+          + "       \"header\": \"Cookie\",\n"
+          + "       \"tag_name\": \"\"\n"
+          + "    }, {\n"
+          + "       \"header\": \"Referer\",\n"
+          + "       \"tag_name\": \"http.referer\"\n"
+          + "    }, {\n"
+          + "       \"header\": \"  Some.Header  \",\n"
+          + "       \"tag_name\": \"\"\n"
+          + "    }, {\n"
+          + "       \"header\": \"C!!!ont_____ent----tYp!/!e\",\n"
+          + "       \"tag_name\": \"\"\n"
+          + "    }, {\n"
+          + "       \"header\": \"this.header\",\n"
+          + "       \"tag_name\": \"whatever.the.user.wants.this.header\"\n"
+          + "    }]\n"
+          + "    ,\n"
+          + "    \"tracing_sampling_rate\": 0.5\n"
+          + "  }\n"
+          + "}";
 
       capturedUpdater[0].accept(key, json.getBytes(StandardCharsets.UTF_8), null);
       capturedUpdater[0].commit(null);
@@ -565,22 +566,32 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       Map<String, String> expectedServiceMapping = buildStringMap("foobar", "bar", "snafu", "foo");
       assertEquals(expectedServiceMapping, tracer.captureTraceConfig().getServiceMapping());
 
-      Map<String, String> expectedRequestHeaderTags =
-          buildStringMap(
-              "cookie", "http.request.headers.cookie",
-              "referer", "http.referer",
-              "some.header", "http.request.headers.some_header",
-              "c!!!ont_____ent----typ!/!e", "http.request.headers.c___ont_____ent----typ_/_e",
-              "this.header", "whatever.the.user.wants.this.header");
+      Map<String, String> expectedRequestHeaderTags = buildStringMap(
+          "cookie",
+          "http.request.headers.cookie",
+          "referer",
+          "http.referer",
+          "some.header",
+          "http.request.headers.some_header",
+          "c!!!ont_____ent----typ!/!e",
+          "http.request.headers.c___ont_____ent----typ_/_e",
+          "this.header",
+          "whatever.the.user.wants.this.header"
+      );
       assertEquals(expectedRequestHeaderTags, tracer.captureTraceConfig().getRequestHeaderTags());
 
-      Map<String, String> expectedResponseHeaderTags =
-          buildStringMap(
-              "cookie", "http.response.headers.cookie",
-              "referer", "http.referer",
-              "some.header", "http.response.headers.some_header",
-              "c!!!ont_____ent----typ!/!e", "http.response.headers.c___ont_____ent----typ_/_e",
-              "this.header", "whatever.the.user.wants.this.header");
+      Map<String, String> expectedResponseHeaderTags = buildStringMap(
+          "cookie",
+          "http.response.headers.cookie",
+          "referer",
+          "http.referer",
+          "some.header",
+          "http.response.headers.some_header",
+          "c!!!ont_____ent----typ!/!e",
+          "http.response.headers.c___ont_____ent----typ_/_e",
+          "this.header",
+          "whatever.the.user.wants.this.header"
+      );
       assertEquals(expectedResponseHeaderTags, tracer.captureTraceConfig().getResponseHeaderTags());
 
       assertEquals(0.5, tracer.captureTraceConfig().getTraceSampleRate(), 0.0001);
@@ -598,31 +609,42 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario      | json                                                               | expectedValue     ",
-    "a:b c:d e:f   | '{\"lib_config\":{\"tracing_tags\": [\"a:b\", \"c:d\", \"e:f\"]}}' | [a: b, c: d, e: f]",
-    "empty and c:d | '{\"lib_config\":{\"tracing_tags\": [\"\", \"c:d\", \"\"]}}'       | [c: d]            ",
-    ":b c: e:f     | '{\"lib_config\":{\"tracing_tags\": [\":b\", \"c:\", \"e:f\"]}}'   | [e: f]            ",
-    ": c: e:f      | '{\"lib_config\":{\"tracing_tags\": [\":\", \"c:\", \"e:f\"]}}'    | [e: f]            ",
-    ": c: empty    | '{\"lib_config\":{\"tracing_tags\": [\":\", \"c:\", \"\"]}}'       | [:]               ",
-    "empty array   | '{\"lib_config\":{\"tracing_tags\": []}}'                          | [:]               "
+      "scenario      | json                                                              "
+      + " | expectedValue     ",
+      "a:b c:d e:f   | '{\"lib_config\":{\"tracing_tags\": [\"a:b\", \"c:d\", \"e:f\"]}}"
+      + "' | [a: b, c: d, e: f]",
+      "empty and c:d | '{\"lib_config\":{\"tracing_tags\": [\"\", \"c:d\", \"\"]}}'      "
+      + " | [c: d]            ",
+      ":b c: e:f     | '{\"lib_config\":{\"tracing_tags\": [\":b\", \"c:\", \"e:f\"]}}'  "
+      + " | [e: f]            ",
+      ": c: e:f      | '{\"lib_config\":{\"tracing_tags\": [\":\", \"c:\", \"e:f\"]}}'   "
+      + " | [e: f]            ",
+      ": c: empty    | '{\"lib_config\":{\"tracing_tags\": [\":\", \"c:\", \"\"]}}'      "
+      + " | [:]               ",
+      "empty array   | '{\"lib_config\":{\"tracing_tags\": []}}'                         "
+      + " | [:]               "
   })
   void verifyConfigurationPollingWithCustomTags(
-      String scenario, String json, Map<String, String> expectedValue) throws Exception {
+      String scenario,
+      String json,
+      Map<String, String> expectedValue
+  ) throws Exception {
     ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
     ConfigurationPoller poller = mock(ConfigurationPoller.class);
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -657,16 +679,17 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -701,16 +724,17 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -723,7 +747,6 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       capturedUpdater[0].commit(null);
 
       assertSame(dsmPropagator, Propagators.forConcern(DSM_CONCERN));
-
       // Stays registered once disabled: the propagator checks the live config itself
       capturedUpdater[0].remove(key, null);
       capturedUpdater[0].commit(null);
@@ -735,27 +758,29 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     }
   }
 
-  /** A remote config DSM enable applied while the tracer is still being constructed is kept. */
+  /**
+   * A remote config DSM enable applied while the tracer is still being constructed is kept.
+   */
   @Test
   void remoteConfigDataStreamsEnableDuringConstructionRegistersPropagator() throws Exception {
     ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
     ConfigurationPoller poller = mock(ConfigurationPoller.class);
     SharedCommunicationObjects sco = createScoWithPoller(poller);
-
     // Applied when the poller starts, before the constructor creates Data Streams Monitoring
-    doAnswer(
-            inv -> {
-              ProductListener updater = inv.getArgument(1, ProductListener.class);
-              String json = "{\"lib_config\":{\"data_streams_enabled\": true}}";
-              updater.accept(key, json.getBytes(StandardCharsets.UTF_8), null);
-              updater.commit(null);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      ProductListener updater = inv.getArgument(1, ProductListener.class);
+      String json = "{\"lib_config\":{\"data_streams_enabled\": true}}";
+      updater.accept(key, json.getBytes(StandardCharsets.UTF_8), null);
+      updater.commit(null);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -798,24 +823,25 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       String scenario,
       String localTagsKey,
       String overrideTags,
-      Map<String, String> expectedWithOverride)
-      throws Exception {
+      Map<String, String> expectedWithOverride
+  ) throws Exception {
     ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
     ConfigurationPoller poller = mock(ConfigurationPoller.class);
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     injectSysConfig(localTagsKey, "local_key:local_val");
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -848,20 +874,21 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     injectSysConfig(GeneralConfig.TAGS, "global_key:global_val,shared_key:global_val");
     injectSysConfig(TracerConfig.SPAN_TAGS, "span_key:span_val,shared_key:span_val");
     injectSysConfig(GeneralConfig.ENV, "prod");
     injectSysConfig(GeneralConfig.VERSION, "1.2.3");
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -872,19 +899,31 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       // Config adds DD_ENV and DD_VERSION to the global tags
       assertEquals(
           buildStringMap(
-              "global_key", "global_val",
-              "shared_key", "global_val",
-              "env", "prod",
-              "version", "1.2.3"),
-          config.globalTags);
+              "global_key",
+              "global_val",
+              "shared_key",
+              "global_val",
+              "env",
+              "prod",
+              "version",
+              "1.2.3"
+          ),
+          config.globalTags
+      );
       assertEquals(spanDefaults, config.spanDefaultTags);
       assertEquals(
           buildStringMap(
-              "global_key", "global_val",
-              "span_key", "span_val",
-              "shared_key", "span_val",
-              "env", "prod"),
-          config.mergedTracerTags);
+              "global_key",
+              "global_val",
+              "span_key",
+              "span_val",
+              "shared_key",
+              "span_val",
+              "env",
+              "prod"
+          ),
+          config.mergedTracerTags
+      );
 
       String json = "{\"lib_config\":{\"tracing_tags\": [\"rc_key:rc_val\"]}}";
       capturedUpdater[0].accept(key, json.getBytes(StandardCharsets.UTF_8), null);
@@ -893,7 +932,9 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       config = tracer.captureTraceConfig();
       // the override keeps the configured env and version
       assertEquals(
-          buildStringMap("rc_key", "rc_val", "env", "prod", "version", "1.2.3"), config.globalTags);
+          buildStringMap("rc_key", "rc_val", "env", "prod", "version", "1.2.3"),
+          config.globalTags
+      );
       assertEquals(buildStringMap("env", "prod"), config.spanDefaultTags);
       assertEquals(buildStringMap("rc_key", "rc_val", "env", "prod"), config.mergedTracerTags);
 
@@ -942,16 +983,16 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
 
   static final String ACTION_JSON =
       "'{\"action\": \"enable\", \"lib_config\":"
-          + "{\"tracing_sampling_rate\": null,"
-          + " \"log_injection_enabled\": null, "
-          + "\"tracing_header_tags\": null,"
-          + " \"runtime_metrics_enabled\": null,"
-          + "\"tracing_debug\": null,"
-          + " \"tracing_service_mapping\": null,"
-          + "\"tracing_sampling_rules\": null,"
-          + " \"span_sampling_rules\": null,"
-          + "\"data_streams_enabled\": null,"
-          + " \"tracing_enabled\": false}}'";
+      + "{\"tracing_sampling_rate\": null,"
+      + " \"log_injection_enabled\": null, "
+      + "\"tracing_header_tags\": null,"
+      + " \"runtime_metrics_enabled\": null,"
+      + "\"tracing_debug\": null,"
+      + " \"tracing_service_mapping\": null,"
+      + "\"tracing_sampling_rules\": null,"
+      + " \"span_sampling_rules\": null,"
+      + "\"data_streams_enabled\": null,"
+      + " \"tracing_enabled\": false}}'";
 
   @TableTest({
     "scenario         | json                                            | expectedValue",
@@ -959,24 +1000,30 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     "tracing enabled  | '{\"lib_config\":{\"tracing_enabled\": true}}'  | true         "
   })
   @ParameterizedTest
-  @CsvSource(delimiter = '|', value = "action with tracing disabled | " + ACTION_JSON + " | false")
+  @CsvSource(delimiter = '|', value = "action with tracing disabled | "
+      + ACTION_JSON
+      + " | false")
   void verifyConfigurationPollingWithTracingEnabled(
-      String scenario, String json, boolean expectedValue) throws Exception {
+      String scenario,
+      String json,
+      boolean expectedValue
+  ) throws Exception {
     ParsedConfigKey key = ParsedConfigKey.parse("datadog/2/APM_TRACING/config_overrides/config");
     ConfigurationPoller poller = mock(ConfigurationPoller.class);
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -1020,9 +1067,10 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     TagsPostProcessorFactory.withAddInternalTags(true);
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
-      DDSpan span =
-          (DDSpan)
-              tracer.buildSpan("datadog", "def").withTag(GeneralConfig.SERVICE_NAME, "foo").start();
+      DDSpan span = (DDSpan) tracer
+        .buildSpan("datadog", "def")
+        .withTag(GeneralConfig.SERVICE_NAME, "foo")
+        .start();
       span.finish();
       assertEquals("foo", span.getServiceName());
       assertFalse(span.getTags().containsKey("version"));
@@ -1052,7 +1100,11 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     "diff target service and env | service | env | service_2     | env_2    "
   })
   void verifyNoFilteringOfServiceEnvWhenMismatchedWithDdServiceDdEnv(
-      String service, String env, String targetService, String targetEnv) throws Exception {
+      String service,
+      String env,
+      String targetService,
+      String targetEnv
+  ) throws Exception {
     injectSysConfig(GeneralConfig.SERVICE_NAME, service);
     injectSysConfig(GeneralConfig.ENV, env);
 
@@ -1061,16 +1113,17 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     SharedCommunicationObjects sco = createScoWithPoller(poller);
 
     ProductListener[] capturedUpdater = {null};
-    doAnswer(
-            inv -> {
-              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
-              return null;
-            })
-        .when(poller)
-        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+    doAnswer(inv -> {
+      capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+      return null;
+    }).when(poller).addListener(eq(Product.APM_TRACING), any(ProductListener.class));
 
     CoreTracer tracer =
-        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+        CoreTracer
+      .builder()
+      .sharedCommunicationObjects(sco)
+      .pollForTracingConfiguration()
+      .build();
     unclosedTracers.add(tracer);
 
     try {
@@ -1078,18 +1131,20 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
       assertNotNull(capturedUpdater[0]);
       assertEquals(Collections.emptyMap(), tracer.captureTraceConfig().getServiceMapping());
 
-      String json =
-          String.format(
-              "{\"service_target\":{\"service\":\"%s\",\"env\":\"%s\"},"
-                  + "\"lib_config\":{\"tracing_service_mapping\":"
-                  + "[{\"from_key\":\"foobar\",\"to_name\":\"bar\"}]}}",
-              targetService, targetEnv);
+      String json = String.format(
+          "{\"service_target\":{\"service\":\"%s\",\"env\":\"%s\"},"
+          + "\"lib_config\":{\"tracing_service_mapping\":"
+          + "[{\"from_key\":\"foobar\",\"to_name\":\"bar\"}]}}",
+          targetService,
+          targetEnv
+      );
 
       capturedUpdater[0].accept(key, json.getBytes(StandardCharsets.UTF_8), null);
       capturedUpdater[0].commit(null);
 
-      assertEquals(
-          buildStringMap("foobar", "bar"), tracer.captureTraceConfig().getServiceMapping());
+      assertEquals(buildStringMap("foobar", "bar"), tracer
+        .captureTraceConfig()
+        .getServiceMapping());
     } finally {
       tracer.close();
     }
@@ -1143,7 +1198,6 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   // --- helpers ---
-
   private SharedCommunicationObjects createScoWithPoller(ConfigurationPoller poller)
       throws Exception {
     SharedCommunicationObjects sco = new SharedCommunicationObjects();
@@ -1166,7 +1220,6 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   // --- inner classes ---
-
   /**
    * A profiling context integration whose availability can be released after the tracer has been
    * built, the way an integration whose construction is deferred off the premain thread does.

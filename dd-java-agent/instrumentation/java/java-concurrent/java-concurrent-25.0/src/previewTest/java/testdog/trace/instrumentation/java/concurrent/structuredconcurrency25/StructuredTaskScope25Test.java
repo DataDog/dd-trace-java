@@ -6,7 +6,6 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static java.util.Comparator.comparing;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.core.DDSpan;
@@ -20,7 +19,9 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   static final Comparator<DDSpan> SORT_BY_OPERATION_NAME =
       comparing(DDSpan::getOperationName, comparing(CharSequence::toString));
 
-  /** Tests the structured task scope with a single task. */
+  /**
+   * Tests the structured task scope with a single task.
+   */
   @Test
   void testSingleTaskTracking() throws Exception {
     var span = tracer.startSpan("test", "parent");
@@ -36,7 +37,9 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
         trace(
             SORT_BY_START_TIME,
             span().root().operationName("parent"),
-            span().childOfPrevious().operationName("child")));
+            span().childOfPrevious().operationName("child")
+        )
+    );
   }
 
   /**
@@ -68,7 +71,9 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
             span().childOfIndex(3).operationName("child1"),
             span().childOfIndex(3).operationName("child2"),
             span().childOfIndex(3).operationName("child3"),
-            span().root().operationName("parent")));
+            span().root().operationName("parent")
+        )
+    );
   }
 
   /**
@@ -102,7 +107,9 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
             span().childOfIndex(4).operationName("child2"),
             span().childOfIndex(0).operationName("grandchild1"),
             span().childOfIndex(0).operationName("grandchild2"),
-            span().root().operationName("parent")));
+            span().root().operationName("parent")
+        )
+    );
   }
 
   Void nestedChildren(String name) throws Exception {
@@ -145,7 +152,10 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
         assertThrows(Exception.class, scope::join);
       }
       assertEquals(
-          parentSpanId, tracer.getSpanId(), "parent context should be restored after the scope");
+          parentSpanId,
+          tracer.getSpanId(),
+          "parent context should be restored after the scope"
+      );
     }
     span.finish();
 
@@ -162,10 +172,9 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
     ThreadFactory idleFactory = subtask -> new Thread(() -> {});
     var span = tracer.startSpan("test", "parent");
     try (var ignored = tracer.activateSpan(span)) {
-      var scope =
-          StructuredTaskScope.open(
-              StructuredTaskScope.Joiner.awaitAllSuccessfulOrThrow(),
-              cf -> cf.withThreadFactory(idleFactory));
+      var scope = StructuredTaskScope.open(StructuredTaskScope.Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withThreadFactory(
+          idleFactory
+      ));
       scope.fork(() -> task("child"));
       assertThrows(IllegalStateException.class, scope::close);
     }

@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.civisibility.utils.ShellCommandExecutor.OutputParser;
 import datadog.trace.civisibility.utils.ShellCommandExecutor.ShellCommandFailedException;
@@ -25,7 +24,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ShellCommandExecutorTest {
   private static final long COMMAND_TIMEOUT_MILLIS = 5_000;
   private static final String SECRET = "Authorization: test-secret";
-  @TempDir Path directory;
+  @TempDir
+  Path directory;
 
   @Test
   void executesCommands() throws Exception {
@@ -33,7 +33,8 @@ class ShellCommandExecutorTest {
         new ShellCommandExecutor(directory.toFile(), COMMAND_TIMEOUT_MILLIS);
     assertEquals(
         "this is a test",
-        executor.executeCommand(IOUtils::readFully, echo("this is a test")).trim());
+        executor.executeCommand(IOUtils::readFully, echo("this is a test")).trim()
+    );
   }
 
   @Test
@@ -43,18 +44,19 @@ class ShellCommandExecutorTest {
     assertEquals(
         "this is a test",
         executor
-            .executeCommand(
-                IOUtils::readFully,
-                "this is a test".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                cat())
-            .trim());
+          .executeCommand(
+              IOUtils::readFully,
+              "this is a test".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+              cat()
+          )
+          .trim()
+    );
   }
 
   @Test
   void enforcesCommandTimeout() {
     ShellCommandExecutor executor = new ShellCommandExecutor(directory.toFile(), 1_000);
-    assertThrows(
-        TimeoutException.class, () -> executor.executeCommand(IOUtils::readFully, sleep(2)));
+    assertThrows(TimeoutException.class, () -> executor.executeCommand(IOUtils::readFully, sleep(2)));
   }
 
   @ParameterizedTest
@@ -62,19 +64,19 @@ class ShellCommandExecutorTest {
   void sensitiveFailuresNeverRetainCommandOutput(String kind) throws Exception {
     ShellCommandExecutor executor =
         spy(new ShellCommandExecutor(directory.toFile(), COMMAND_TIMEOUT_MILLIS));
-    Exception failure =
-        "timeout".equals(kind)
-            ? new TimeoutException(SECRET)
-            : "io".equals(kind)
-                ? new IOException(SECRET)
-                : "exit".equals(kind)
-                    ? new ShellCommandFailedException(128, SECRET)
-                    : new InterruptedException("cancelled");
+    Exception failure = "timeout".equals(kind)
+        ? new TimeoutException(SECRET)
+        : "io".equals(kind)
+        ? new IOException(SECRET)
+        : "exit".equals(kind)
+        ? new ShellCommandFailedException(128, SECRET)
+        : new InterruptedException("cancelled");
     doThrow(failure).when(executor).executeCommand(OutputParser.IGNORE, "git", "config");
-    Exception actual =
-        assertThrows(
-            failure.getClass(),
-            () -> executor.executeSensitiveCommand(OutputParser.IGNORE, "git", "config"));
+    Exception actual = assertThrows(failure.getClass(), () -> executor.executeSensitiveCommand(
+        OutputParser.IGNORE,
+        "git",
+        "config"
+    ));
     if (failure instanceof InterruptedException) {
       assertSame(failure, actual);
     } else {

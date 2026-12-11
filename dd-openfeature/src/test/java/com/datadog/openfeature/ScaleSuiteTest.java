@@ -1,7 +1,6 @@
 package com.datadog.openfeature;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -23,8 +22,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class ScaleSuiteTest {
   private static final List<String> SUITES = Arrays.asList("scale", "scale-json");
-
-  /** One provider per suite, so each configuration is parsed once. */
+  /**
+   * One provider per suite, so each configuration is parsed once.
+   */
   private static final Map<String, Provider> PROVIDERS = new HashMap<>();
 
   static Stream<String> caseFiles() throws IOException {

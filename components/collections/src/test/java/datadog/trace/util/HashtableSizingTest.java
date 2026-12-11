@@ -6,11 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 
 class HashtableSizingTest {
-
   @Test
   void boundedRejectsNegativeMaxCapacity() {
     assertThrows(IllegalArgumentException.class, () -> Hashtable.Sizing.bounded(-1));
@@ -36,23 +34,32 @@ class HashtableSizingTest {
   @Test
   void growableStartsAtAQuarterOfTheFullSize() {
     assertEquals(
-        512, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(0)));
+        512,
+        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(0))
+    );
     // At least 16 buckets, and never more than the full size.
     assertEquals(16, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(30).initialCapacity(0)));
     assertEquals(
         Hashtable.capacityFor(5),
-        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(5).initialCapacity(0)));
+        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(5).initialCapacity(0))
+    );
     assertEquals(1, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(0).initialCapacity(0)));
   }
 
   @Test
   void explicitInitialCapacityRaisesButNeverLowersTheStart() {
     assertEquals(
-        512, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(1)));
+        512,
+        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(1))
+    );
     assertEquals(
-        1024, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(700)));
+        1024,
+        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(700))
+    );
     assertEquals(
-        2048, Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(5000)));
+        2048,
+        Hashtable.initialBucketsFor(Hashtable.Sizing.bounded(1000).initialCapacity(5000))
+    );
   }
 
   @Test
@@ -87,11 +94,14 @@ class HashtableSizingTest {
     assertNotEquals(a, "not a sizing");
     // An explicit initial capacity equal to the default is still distinguishable from the default.
     assertNotEquals(
-        Hashtable.Sizing.bounded(100), Hashtable.Sizing.bounded(100).initialCapacity(12));
+        Hashtable.Sizing.bounded(100),
+        Hashtable.Sizing.bounded(100).initialCapacity(12)
+    );
 
     assertEquals("Hashtable.Sizing{maxCapacity=100, initialCapacity=40}", a.toString());
     assertEquals(
         "Hashtable.Sizing{maxCapacity=100, initialCapacity=default}",
-        Hashtable.Sizing.bounded(100).toString());
+        Hashtable.Sizing.bounded(100).toString()
+    );
   }
 }

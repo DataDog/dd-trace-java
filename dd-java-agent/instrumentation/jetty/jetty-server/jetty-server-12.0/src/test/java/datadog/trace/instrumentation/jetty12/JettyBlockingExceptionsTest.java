@@ -3,14 +3,14 @@ package datadog.trace.instrumentation.jetty12;
 import static datadog.trace.instrumentation.jetty12.JettyBlockingExceptions.findBlockingException;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.appsec.api.blocking.BlockingException;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 
-/** Unit tests for {@link JettyBlockingExceptions}. */
+/**
+ * Unit tests for {@link JettyBlockingExceptions}.
+ */
 class JettyBlockingExceptionsTest {
-
   @Test
   void findsDirectBlockingException() {
     BlockingException blocking = new BlockingException("blocked");
@@ -23,7 +23,9 @@ class JettyBlockingExceptionsTest {
     BlockingException blocking = new BlockingException("blocked");
 
     assertSame(
-        blocking, findBlockingException(new RuntimeException(new IllegalStateException(blocking))));
+        blocking,
+        findBlockingException(new RuntimeException(new IllegalStateException(blocking)))
+    );
   }
 
   @Test

@@ -3,12 +3,10 @@ package datadog.trace.api.appsec.route;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class RouteEncodingTest {
-
   @TableTest({
     "Scenario                 | Text       | Expected      ",
     "unreserved kept          | '~a-b.c_d' | '~a-b.c_d'    ",

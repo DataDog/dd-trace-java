@@ -10,7 +10,6 @@ import static datadog.trace.api.sampling.SamplingMechanism.AGENT_RATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.common.sampling.PrioritySampler;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.common.sampling.Sampler;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
-
   @TableTest({
     "scenario                                  | rate            | expected",
     "1.0                                       | 1.0             | 1       ",
@@ -53,7 +51,10 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     "0.00000051 rounds up                      | 0.00000051      | 0.000001"
   })
   void probabilitySamplingDecisionFormatsRateCorrectly(
-      String scenario, double rate, String expected) {
+      String scenario,
+      double rate,
+      String expected
+  ) {
     PropagationTags pTags = PropagationTags.factory().empty();
     int priority = rate == 1.0 ? SAMPLER_KEEP : SAMPLER_DROP;
     pTags.tryUpdateProbabilitySamplingDecision(priority, AGENT_RATE, rate, false, 1L, false);
@@ -77,14 +78,12 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     response.put("rate_by_service", rates);
     serviceSampler.onResponse("traces", response);
 
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "fakeOperation")
-                .withServiceName("spock")
-                .withTag("env", "test")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "fakeOperation")
+      .withServiceName("spock")
+      .withTag("env", "test")
+      .ignoreActiveSpan()
+      .start();
     serviceSampler.setSamplingPriority(span);
 
     Map<String, String> propagationMap = span.spanContext().getPropagationTags().createTagMap();
@@ -95,27 +94,32 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario                                                        | jsonRules                                            | expectedKsr",
-    "Matching rule with rate 1 -> ksr is 1                           | '[{\"service\": \"service\", \"sample_rate\": 1}]'   | 1          ",
-    "Matching rule with rate 0.5 -> ksr is 0.5                       | '[{\"service\": \"service\", \"sample_rate\": 0.5}]' | 0.5        ",
-    "Matching rule with rate 0 -> ksr is 0 (drop, but ksr still set) | '[{\"service\": \"service\", \"sample_rate\": 0}]'   | 0          "
+      "scenario                                                        | jsonRules       "
+      + "                                     | expectedKsr",
+      "Matching rule with rate 1 -> ksr is 1                           | '[{\"service\": "
+      + "\"service\", \"sample_rate\": 1}]'   | 1          ",
+      "Matching rule with rate 0.5 -> ksr is 0.5                       | '[{\"service\": "
+      + "\"service\", \"sample_rate\": 0.5}]' | 0.5        ",
+      "Matching rule with rate 0 -> ksr is 0 (drop, but ksr still set) | '[{\"service\": "
+      + "\"service\", \"sample_rate\": 0}]'   | 0          "
   })
   void ruleBasedSamplerSetsKsrPropagatedTagWhenRuleMatches(
-      String scenario, String jsonRules, String expectedKsr) {
+      String scenario,
+      String jsonRules,
+      String expectedKsr
+  ) {
     Properties properties = new Properties();
     properties.setProperty(TRACE_SAMPLING_RULES, jsonRules);
     properties.setProperty(TRACE_RATE_LIMIT, "50");
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
 
     Sampler sampler = Sampler.Builder.forConfig(properties);
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "operation")
-                .withServiceName("service")
-                .withTag("env", "bar")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "operation")
+      .withServiceName("service")
+      .withTag("env", "bar")
+      .ignoreActiveSpan()
+      .start();
     ((PrioritySampler) sampler).setSamplingPriority(span);
 
     Map<String, String> propagationMap = span.spanContext().getPropagationTags().createTagMap();
@@ -130,19 +134,19 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     Properties properties = new Properties();
     // Rule that does NOT match "service"
     properties.setProperty(
-        TRACE_SAMPLING_RULES, "[{\"service\": \"nomatch\", \"sample_rate\": 0.5}]");
+        TRACE_SAMPLING_RULES,
+        "[{\"service\": \"nomatch\", \"sample_rate\": 0.5}]"
+    );
     properties.setProperty(TRACE_RATE_LIMIT, "50");
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
 
     Sampler sampler = Sampler.Builder.forConfig(properties);
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "operation")
-                .withServiceName("service")
-                .withTag("env", "bar")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "operation")
+      .withServiceName("service")
+      .withTag("env", "bar")
+      .ignoreActiveSpan()
+      .start();
     ((PrioritySampler) sampler).setSamplingPriority(span);
 
     Map<String, String> propagationMap = span.spanContext().getPropagationTags().createTagMap();
@@ -161,14 +165,12 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
 
     Sampler sampler = Sampler.Builder.forConfig(properties);
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "operation")
-                .withServiceName("service")
-                .withTag("env", "bar")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "operation")
+      .withServiceName("service")
+      .withTag("env", "bar")
+      .ignoreActiveSpan()
+      .start();
     ((PrioritySampler) sampler).setSamplingPriority(span);
 
     Map<String, String> propagationMap = span.spanContext().getPropagationTags().createTagMap();
@@ -186,14 +188,12 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
 
     Sampler sampler = Sampler.Builder.forConfig(properties);
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "operation")
-                .withServiceName("service")
-                .withTag("env", "bar")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "operation")
+      .withServiceName("service")
+      .withTag("env", "bar")
+      .ignoreActiveSpan()
+      .start();
     ((PrioritySampler) sampler).setSamplingPriority(span);
 
     Map<String, String> propagationMap = span.spanContext().getPropagationTags().createTagMap();
@@ -214,14 +214,12 @@ public class KnuthSamplingRateTest extends DDCoreJavaSpecification {
     response.put("rate_by_service", rates);
     serviceSampler.onResponse("traces", response);
 
-    DDSpan span =
-        (DDSpan)
-            tracer
-                .buildSpan("datadog", "fakeOperation")
-                .withServiceName("spock")
-                .withTag("env", "test")
-                .ignoreActiveSpan()
-                .start();
+    DDSpan span = (DDSpan) tracer
+      .buildSpan("datadog", "fakeOperation")
+      .withServiceName("spock")
+      .withTag("env", "test")
+      .ignoreActiveSpan()
+      .start();
     serviceSampler.setSamplingPriority(span);
 
     String headerValue =

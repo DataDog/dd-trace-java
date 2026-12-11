@@ -9,7 +9,6 @@ import static datadog.trace.bootstrap.blocking.BlockingActionHelper.getTemplate;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_IGNORE_COMMIT_ATTRIBUTE;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
@@ -45,10 +44,10 @@ import org.slf4j.LoggerFactory;
  */
 public final class JettyBlockResponseHelper {
   private static final Logger log = LoggerFactory.getLogger(JettyBlockResponseHelper.class);
-
   private static final ByteBuffer EMPTY_BODY = ByteBuffer.allocate(0).asReadOnlyBuffer();
 
-  private JettyBlockResponseHelper() {}
+  private JettyBlockResponseHelper() {
+  }
 
   /**
    * Prepares the blocking response: resets the response, marks the request with {@code
@@ -67,7 +66,8 @@ public final class JettyBlockResponseHelper {
       int statusCode,
       BlockingContentType bct,
       Map<String, String> extraHeaders,
-      String securityResponseId) {
+      String securityResponseId
+  ) {
     if (response.isCommitted()) {
       return null;
     }
@@ -124,14 +124,20 @@ public final class JettyBlockResponseHelper {
       BlockingContentType bct,
       Map<String, String> extraHeaders,
       String securityResponseId,
-      Callback onWritten) {
+      Callback onWritten
+  ) {
     Request request = brf.getRequest();
     Response response = brf.getResponse();
     ByteBuffer body;
     try {
-      body =
-          prepareBlockResponse(
-              request, response, statusCode, bct, extraHeaders, securityResponseId);
+      body = prepareBlockResponse(
+          request,
+          response,
+          statusCode,
+          bct,
+          extraHeaders,
+          securityResponseId
+      );
     } catch (Exception e) {
       // template failure or reset() failing on a concurrent commit: the response was not prepared
       log.debug("Failed to prepare blocking response", e);
@@ -143,23 +149,23 @@ public final class JettyBlockResponseHelper {
       brf.release();
       return false;
     }
-    Callback writeCallback =
-        Callback.from(
-            brf.writeCallbackType(Invocable.getInvocationType(onWritten)),
-            () -> {
-              // recorded before a parked completion is replayed and the span can finish
-              markEffectivelyBlocked(segment);
-              brf.blockWriteFinished();
-              onWritten.succeeded();
-            },
-            failure -> {
-              logWriteFailure("Blocking response write failed", failure);
-              if (reqCtx != null) {
-                reportBlockFailure(reqCtx);
-              }
-              brf.releaseAfterFailedWrite();
-              onWritten.failed(failure);
-            });
+    Callback writeCallback = Callback.from(
+        brf.writeCallbackType(Invocable.getInvocationType(onWritten)),
+          () -> {
+            // recorded before a parked completion is replayed and the span can finish
+            markEffectivelyBlocked(segment);
+            brf.blockWriteFinished();
+            onWritten.succeeded();
+          },
+          failure -> {
+            logWriteFailure("Blocking response write failed", failure);
+            if (reqCtx != null) {
+              reportBlockFailure(reqCtx);
+            }
+            brf.releaseAfterFailedWrite();
+            onWritten.failed(failure);
+          }
+    );
     // before the write: Jetty may run the write callback inside write()
     brf.blockWriteStarted();
     try {
@@ -228,7 +234,8 @@ public final class JettyBlockResponseHelper {
           rba.getBlockingContentType(),
           rba.getExtraHeaders(),
           rba.getSecurityResponseId(),
-          callback)) {
+          callback
+      )) {
         return true;
       }
       reportBlockFailure(reqCtx);
@@ -362,7 +369,9 @@ public final class JettyBlockResponseHelper {
    * @return true only if the blocking response was committed
    */
   public static boolean tryCommitBlockingResponse(
-      RequestContext reqCtx, Flow.Action.RequestBlockingAction rba) {
+      RequestContext reqCtx,
+      Flow.Action.RequestBlockingAction rba
+  ) {
     if (reqCtx == null || rba == null) {
       return false;
     }
@@ -379,13 +388,17 @@ public final class JettyBlockResponseHelper {
     }
   }
 
-  /** Returns the server span stored in the request context attribute, or {@code null}. */
+  /**
+   * Returns the server span stored in the request context attribute, or {@code null}.
+   */
   static AgentSpan spanFrom(Request request) {
     Object contextObj = request.getAttribute(DD_CONTEXT_ATTRIBUTE);
     return contextObj instanceof Context ? fromContext((Context) contextObj) : null;
   }
 
-  /** Can run inside a Jetty write callback, so it never lets anything escape. */
+  /**
+   * Can run inside a Jetty write callback, so it never lets anything escape.
+   */
   static void markEffectivelyBlocked(TraceSegment segment) {
     try {
       segment.effectivelyBlocked();
@@ -395,7 +408,9 @@ public final class JettyBlockResponseHelper {
     }
   }
 
-  /** Can run inside a Jetty write callback, so it never lets anything escape. */
+  /**
+   * Can run inside a Jetty write callback, so it never lets anything escape.
+   */
   static void reportBlockFailure(RequestContext reqCtx) {
     try {
       Object appSecCtx = reqCtx.getData(RequestContextSlot.APPSEC);
@@ -407,7 +422,9 @@ public final class JettyBlockResponseHelper {
     }
   }
 
-  /** Client-caused I/O failures (e.g. a closed connection) are not reported to telemetry. */
+  /**
+   * Client-caused I/O failures (e.g. a closed connection) are not reported to telemetry.
+   */
   static void logWriteFailure(String message, Throwable failure) {
     if (failure instanceof IOException) {
       log.debug(EXCLUDE_TELEMETRY, message, failure);

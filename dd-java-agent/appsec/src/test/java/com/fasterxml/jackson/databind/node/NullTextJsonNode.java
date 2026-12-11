@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A text node whose textual value is {@code null}. */
+/**
+ * A text node whose textual value is {@code null}.
+ */
 public class NullTextJsonNode extends BaseJsonNode {
   @Override
   public JsonNodeType getNodeType() {
@@ -57,8 +59,10 @@ public class NullTextJsonNode extends BaseJsonNode {
 
   @Override
   public void serializeWithType(
-      JsonGenerator gen, SerializerProvider serializers, TypeSerializer typeSer)
-      throws IOException {
+      JsonGenerator gen,
+      SerializerProvider serializers,
+      TypeSerializer typeSer
+  ) throws IOException {
     gen.writeNull();
   }
 

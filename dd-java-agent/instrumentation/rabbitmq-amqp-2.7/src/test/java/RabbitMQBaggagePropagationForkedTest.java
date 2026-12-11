@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
@@ -58,10 +57,10 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
 
   @BeforeAll
   static void startBroker() {
-    broker =
-        new RabbitMQContainer(
-            DockerImageName.parse(System.getProperty("test.rabbitmq.image"))
-                .asCompatibleSubstituteFor("rabbitmq"));
+    broker = new RabbitMQContainer(DockerImageName
+      .parse(System.getProperty("test.rabbitmq.image"))
+      .asCompatibleSubstituteFor("rabbitmq")
+    );
     broker.withStartupTimeout(Duration.ofSeconds(120));
     broker.start();
   }
@@ -101,35 +100,35 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
     String inbound = channel.queueDeclare().getQueue();
     String outbound = channel.queueDeclare().getQueue();
     CompletableFuture<String> handled = new CompletableFuture<>();
-    channel.basicConsume(
-        inbound,
-        true,
-        new DefaultConsumer(channel) {
-          @Override
-          public void handleDelivery(
-              String tag, Envelope envelope, AMQP.BasicProperties properties, byte[] body)
-              throws IOException {
-            try {
-              assertEquals(VALUE, currentUser());
-              assertEquals(HEADER, properties.getHeaders().get(BAGGAGE_HEADER).toString());
-              AgentSpan received = AgentSpan.current();
-              assertNotNull(received);
-              channel.basicPublish("", outbound, null, body);
-              assertSame(received, AgentSpan.current());
-              handled.complete(currentUser());
-            } catch (Throwable failure) {
-              handled.completeExceptionally(failure);
-            }
-          }
-        });
+    channel.basicConsume(inbound, true, new DefaultConsumer(channel) {
+      @Override
+      public void handleDelivery(
+          String tag,
+          Envelope envelope,
+          AMQP.BasicProperties properties,
+          byte[] body
+      ) throws IOException {
+        try {
+          assertEquals(VALUE, currentUser());
+          assertEquals(HEADER, properties.getHeaders().get(BAGGAGE_HEADER).toString());
+          AgentSpan received = AgentSpan.current();
+          assertNotNull(received);
+          channel.basicPublish("", outbound, null, body);
+          assertSame(received, AgentSpan.current());
+          handled.complete(currentUser());
+        } catch (Throwable failure) {
+          handled.completeExceptionally(failure);
+        }
+      }
+    });
     AgentSpan parent = withParent ? AgentTracer.startSpan("test", "parent") : null;
     Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
     Map<String, Object> originalHeaders = singletonMap("application", "kept");
     AMQP.BasicProperties original =
         new AMQP.BasicProperties.Builder()
-            .contentType("text/plain")
-            .headers(originalHeaders)
-            .build();
+      .contentType("text/plain")
+      .headers(originalHeaders)
+      .build();
     try (ContextScope ignored = Context.root().with(baggage).with(parent).attach()) {
       channel.basicPublish("", inbound, original, "hello".getBytes(UTF_8));
       assertSame(baggage, Baggage.fromContext(Context.current()));
@@ -215,11 +214,11 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   private GetResponse receive(String queue) {
     AtomicReference<GetResponse> response = new AtomicReference<>();
     new PollingConditions(ASYNC_TIMEOUT_SECONDS)
-        .delay(0)
-        .eventually(() -> {
-          response.set(channel.basicGet(queue, true));
-          assertNotNull(response.get());
-        });
+      .delay(0)
+      .eventually(() -> {
+        response.set(channel.basicGet(queue, true));
+        assertNotNull(response.get());
+      });
     return response.get();
   }
 
@@ -229,11 +228,14 @@ abstract class RabbitMQBaggagePropagationTest extends AbstractInstrumentationTes
   }
 }
 
-class RabbitMQBaggagePropagationForkedTest extends RabbitMQBaggagePropagationTest {}
+class RabbitMQBaggagePropagationForkedTest extends RabbitMQBaggagePropagationTest {
+}
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class RabbitMQBaggageSwapPropagationForkedTest extends RabbitMQBaggagePropagationTest {}
+class RabbitMQBaggageSwapPropagationForkedTest extends RabbitMQBaggagePropagationTest {
+}
 
 @WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "true")
-class RabbitMQBaggageDataStreamsForkedTest extends RabbitMQBaggagePropagationTest {}
+class RabbitMQBaggageDataStreamsForkedTest extends RabbitMQBaggagePropagationTest {
+}

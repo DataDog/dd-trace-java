@@ -12,7 +12,6 @@ import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrume
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.INSTRUMENTATION_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
-
 import com.google.auto.service.AutoService;
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -29,8 +28,9 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class NettyChannelHandlerContextInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public NettyChannelHandlerContextInstrumentation() {
     super(INSTRUMENTATION_NAME, ADDITIONAL_INSTRUMENTATION_NAMES);
   }
@@ -48,19 +48,19 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
   @Override
   public String[] helperClassNames() {
     return new String[] {
-      packageName + ".AttributeKeys",
-      packageName + ".ServerRequestContext",
-      packageName + ".client.NettyHttpClientDecorator",
-      packageName + ".client.HttpClientResponseTracingHandler",
-      packageName + ".server.ResponseExtractAdapter",
-      packageName + ".server.NettyHttpServerDecorator",
-      packageName + ".server.NettyHttpServerDecorator$NettyBlockResponseFunction",
-      packageName + ".server.BlockingResponseHandler",
-      packageName + ".server.BlockingResponseHandler$IgnoreAllWritesHandler",
-      packageName + ".server.BlockingResponseHandler$PendingBlockResponse",
-      packageName + ".server.HttpServerRequestTracingHandler",
-      packageName + ".server.HttpServerResponseTracingHandler",
-      packageName + ".server.HttpServerTracingHandler"
+        packageName + ".AttributeKeys",
+        packageName + ".ServerRequestContext",
+        packageName + ".client.NettyHttpClientDecorator",
+        packageName + ".client.HttpClientResponseTracingHandler",
+        packageName + ".server.ResponseExtractAdapter",
+        packageName + ".server.NettyHttpServerDecorator",
+        packageName + ".server.NettyHttpServerDecorator$NettyBlockResponseFunction",
+        packageName + ".server.BlockingResponseHandler",
+        packageName + ".server.BlockingResponseHandler$IgnoreAllWritesHandler",
+        packageName + ".server.BlockingResponseHandler$PendingBlockResponse",
+        packageName + ".server.HttpServerRequestTracingHandler",
+        packageName + ".server.HttpServerResponseTracingHandler",
+        packageName + ".server.HttpServerTracingHandler"
     };
   }
 
@@ -69,7 +69,8 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
     transformer.applyAdvice(
         // this may be overly aggressive:
         isMethod().and(nameStartsWith("fire")).and(isPublic()),
-        NettyChannelHandlerContextInstrumentation.class.getName() + "$FireAdvice");
+        NettyChannelHandlerContextInstrumentation.class.getName() + "$FireAdvice"
+    );
   }
 
   public static class FireAdvice {

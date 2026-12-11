@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import com.datadog.openfeature.ExperimentationOptOutMode;
 import com.datadog.openfeature.internal.ufc.Allocation;
 import com.datadog.openfeature.internal.ufc.ConditionConfiguration;
@@ -49,7 +48,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class FlagEvaluatorTest {
-
   @AfterEach
   void tearDown() {
     FlagEvaluator.WARNED_FEATURE_DESTINATIONS.clear();
@@ -68,7 +66,8 @@ class FlagEvaluatorTest {
       final boolean doLog,
       final Integer serialId,
       final boolean hasDoLog,
-      final boolean hasSerialId) {
+      final boolean hasSerialId
+  ) {
     final Map<String, Object> metadata =
         evaluate(new FlagEvaluator(enrichment, notExposed()), doLog, serialId, null);
 
@@ -84,12 +83,10 @@ class FlagEvaluatorTest {
   void stampsWhetherTheExposureWasAlreadyRecorded() {
     final List<String> lookups = new ArrayList<>();
     final FlagEvaluator evaluator =
-        new FlagEvaluator(
-            false,
-            (flag, subject, allocation, variant, serialId) -> {
-              lookups.add(flag + "/" + subject + "/" + allocation + "/" + variant + "/" + serialId);
-              return "user-2".equals(subject);
-            });
+        new FlagEvaluator(false, (flag, subject, allocation, variant, serialId) -> {
+      lookups.add(flag + "/" + subject + "/" + allocation + "/" + variant + "/" + serialId);
+      return "user-2".equals(subject);
+    });
 
     assertEquals(Boolean.FALSE, evaluate(evaluator, "user-1").get(EXPOSURE_CACHE_HIT));
     assertEquals(Boolean.TRUE, evaluate(evaluator, "user-2").get(EXPOSURE_CACHE_HIT));
@@ -99,11 +96,9 @@ class FlagEvaluatorTest {
   @Test
   void doesNotLookUpExposuresForAnAllocationThatDoesNotLogThem() {
     final FlagEvaluator evaluator =
-        new FlagEvaluator(
-            true,
-            (flag, subject, allocation, variant, serialId) -> {
-              throw new AssertionError("no exposure lookup expected");
-            });
+        new FlagEvaluator(true, (flag, subject, allocation, variant, serialId) -> {
+      throw new AssertionError("no exposure lookup expected");
+    });
 
     assertFalse(evaluate(evaluator, false, 7, null).containsKey(EXPOSURE_CACHE_HIT));
   }
@@ -111,14 +106,14 @@ class FlagEvaluatorTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void reportsNoExposureWhenExposuresAreDisabled(final boolean enrichment) {
-    final FlagEvaluator evaluator =
-        new FlagEvaluator(
-            enrichment,
-            (flag, subject, allocation, variant, serialId) -> {
-              throw new AssertionError("no exposure lookup expected");
-            },
-            ExperimentationOptOutMode.DISABLED,
-            false);
+    final FlagEvaluator evaluator = new FlagEvaluator(
+        enrichment,
+          (flag, subject, allocation, variant, serialId) -> {
+            throw new AssertionError("no exposure lookup expected");
+          },
+        ExperimentationOptOutMode.DISABLED,
+        false
+    );
 
     final Map<String, Object> metadata = evaluate(evaluator, true, 7, null);
 
@@ -132,16 +127,17 @@ class FlagEvaluatorTest {
 
   @Test
   void routesEachFeatureToTheDestinationsItLists() {
-    final Map<String, Object> metadata =
-        evaluate(
-            new FlagEvaluator(false, notExposed()),
-            false,
-            null,
-            asList(
-                new Feature("holdout.key", "q4-global", singletonList("HOOK")),
-                new Feature("bandit.arm", "a", singletonList("EXPOSURE")),
-                new Feature("holdout.weight", 1, asList("HOOK", "EVALUATION")),
-                new Feature("holdout.enabled", true, singletonList("EXPOSURE"))));
+    final Map<String, Object> metadata = evaluate(
+        new FlagEvaluator(false, notExposed()),
+        false,
+        null,
+        asList(
+            new Feature("holdout.key", "q4-global", singletonList("HOOK")),
+            new Feature("bandit.arm", "a", singletonList("EXPOSURE")),
+            new Feature("holdout.weight", 1, asList("HOOK", "EVALUATION")),
+            new Feature("holdout.enabled", true, singletonList("EXPOSURE"))
+        )
+    );
 
     assertEquals("q4-global", metadata.get(FEATURE_PREFIX + "holdout.key"));
     assertEquals("a", metadata.get(EXPOSURE_FEATURE_PREFIX + "bandit.arm"));
@@ -153,30 +149,31 @@ class FlagEvaluatorTest {
 
   @Test
   void marksEvaluationFeaturesOnlyWhenTheSplitHasSome() {
-    final Map<String, Object> metadata =
-        evaluate(
-            new FlagEvaluator(false, notExposed()),
-            false,
-            null,
-            singletonList(new Feature("holdout.key", "q4-global", singletonList("HOOK"))));
+    final Map<String, Object> metadata = evaluate(
+        new FlagEvaluator(false, notExposed()),
+        false,
+        null,
+        singletonList(new Feature("holdout.key", "q4-global", singletonList("HOOK")))
+    );
 
     assertFalse(metadata.containsKey(HAS_EVALUATION_FEATURES));
   }
 
   @Test
   void keepsTheFirstFeatureOfARepeatedKeyAndSkipsIncompleteOnes() {
-    final Map<String, Object> metadata =
-        evaluate(
-            new FlagEvaluator(false, notExposed()),
-            false,
+    final Map<String, Object> metadata = evaluate(
+        new FlagEvaluator(false, notExposed()),
+        false,
+        null,
+        asList(
             null,
-            asList(
-                null,
-                new Feature(null, "x", singletonList("HOOK")),
-                new Feature("no.destination", "x", null),
-                new Feature("holdout.key", "q4-global", singletonList("HOOK")),
-                new Feature("holdout.key", "q1-global", asList("HOOK", "EXPOSURE")),
-                new Feature("unsupported", singletonList("x"), singletonList("HOOK"))));
+            new Feature(null, "x", singletonList("HOOK")),
+            new Feature("no.destination", "x", null),
+            new Feature("holdout.key", "q4-global", singletonList("HOOK")),
+            new Feature("holdout.key", "q1-global", asList("HOOK", "EXPOSURE")),
+            new Feature("unsupported", singletonList("x"), singletonList("HOOK"))
+        )
+    );
 
     assertEquals("q4-global", metadata.get(FEATURE_PREFIX + "holdout.key"));
     assertFalse(metadata.containsKey(EXPOSURE_FEATURE_PREFIX + "holdout.key"));
@@ -187,16 +184,15 @@ class FlagEvaluatorTest {
   @Test
   void warnsOnceForEachUnknownDestination() {
     final FlagEvaluator evaluator = new FlagEvaluator(false, notExposed());
-    final List<Feature> features =
-        asList(
-            new Feature("holdout.key", "q4-global", asList("HOOK", "NEW_A")),
-            new Feature("other", "x", asList("NEW_A", "NEW_B", "EXPOSURE")));
+    final List<Feature> features = asList(
+        new Feature("holdout.key", "q4-global", asList("HOOK", "NEW_A")),
+        new Feature("other", "x", asList("NEW_A", "NEW_B", "EXPOSURE"))
+    );
 
     evaluate(evaluator, true, 7, features);
     final Map<String, Object> metadata = evaluate(evaluator, true, 7, features);
 
-    assertEquals(
-        new HashSet<>(asList("NEW_A", "NEW_B")), FlagEvaluator.WARNED_FEATURE_DESTINATIONS);
+    assertEquals(new HashSet<>(asList("NEW_A", "NEW_B")), FlagEvaluator.WARNED_FEATURE_DESTINATIONS);
     assertEquals("q4-global", metadata.get(FEATURE_PREFIX + "holdout.key"));
     assertEquals("x", metadata.get(EXPOSURE_FEATURE_PREFIX + "other"));
   }
@@ -207,16 +203,17 @@ class FlagEvaluatorTest {
       FlagEvaluator.WARNED_FEATURE_DESTINATIONS.add("OLD_" + i);
     }
 
-    final Map<String, Object> metadata =
-        evaluate(
-            new FlagEvaluator(false, notExposed()),
-            true,
-            7,
-            singletonList(new Feature("holdout.key", "q4-global", asList("HOOK", "NEW_A"))));
+    final Map<String, Object> metadata = evaluate(
+        new FlagEvaluator(false, notExposed()),
+        true,
+        7,
+        singletonList(new Feature("holdout.key", "q4-global", asList("HOOK", "NEW_A")))
+    );
 
     assertEquals(
         FlagEvaluator.MAX_WARNED_FEATURE_DESTINATIONS,
-        FlagEvaluator.WARNED_FEATURE_DESTINATIONS.size());
+        FlagEvaluator.WARNED_FEATURE_DESTINATIONS.size()
+    );
     assertFalse(FlagEvaluator.WARNED_FEATURE_DESTINATIONS.contains("NEW_A"));
     assertEquals("q4-global", metadata.get(FEATURE_PREFIX + "holdout.key"));
   }
@@ -239,7 +236,9 @@ class FlagEvaluatorTest {
   }
 
   private static Map<String, Object> evaluate(
-      final FlagEvaluator evaluator, final String targetingKey) {
+      final FlagEvaluator evaluator,
+      final String targetingKey
+  ) {
     return evaluate(evaluator, true, 7, null, targetingKey);
   }
 
@@ -247,7 +246,8 @@ class FlagEvaluatorTest {
       final FlagEvaluator evaluator,
       final boolean doLog,
       final Integer serialId,
-      final List<Feature> features) {
+      final List<Feature> features
+  ) {
     return evaluate(evaluator, doLog, serialId, features, "user-1");
   }
 
@@ -256,7 +256,8 @@ class FlagEvaluatorTest {
       final boolean doLog,
       final Integer serialId,
       final List<Feature> features,
-      final String targetingKey) {
+      final String targetingKey
+  ) {
     final Map<String, Variant> variations = new HashMap<>();
     variations.put("on", new Variant("on", 1));
     final Split split = new Split(emptyList(), "on", emptyMap(), serialId, features);
@@ -264,44 +265,61 @@ class FlagEvaluatorTest {
         new Allocation("allocation", null, null, null, singletonList(split), doLog);
     final Map<String, Flag> flags = new HashMap<>();
     flags.put(
-        "flag", new Flag("flag", true, ValueType.INTEGER, variations, singletonList(allocation)));
+        "flag",
+        new Flag("flag", true, ValueType.INTEGER, variations, singletonList(allocation))
+    );
     return evaluator
-        .evaluate(
-            new ServerConfiguration("", "", false, null, flags),
-            Integer.class,
-            "flag",
-            0,
-            new MutableContext(targetingKey))
-        .getFlagMetadata()
-        .asUnmodifiableMap();
+      .evaluate(
+          new ServerConfiguration("", "", false, null, flags),
+          Integer.class,
+          "flag",
+          0,
+          new MutableContext(targetingKey)
+      )
+      .getFlagMetadata()
+      .asUnmodifiableMap();
   }
 
   private static final int SEMVER_STEPS = 10;
 
   @TableTest({
-    "scenario                    | appVersion                                             | osVersion | variant",
-    "lowest step                 | 1.0.0                                                  | 2.1.0     | v0     ",
-    "middle step                 | 1.4.9                                                  | 2.1.0     | v4     ",
-    "prerelease precedes release | 1.5.0-beta.11.rc-7+build.20261117.sha.0123456789abcdef | 2.1.0     | v4     ",
-    "release of the prerelease   | 1.5.0                                                  | 2.1.0     | v5     ",
-    "omitted patch               | 1.3                                                    | 2.1.0     | v3     ",
-    "highest step                | 1.9.99                                                 | 2.1.0     | v9     ",
-    "above the ladder            | 1.10.0                                                 | 2.1.0     | none   ",
-    "below the ladder            | 0.9.0                                                  | 2.1.0     | none   ",
-    "invalid version             | not-a-version                                          | 2.1.0     | none   ",
-    "other attribute fails       | 1.4.9                                                  | 1.9.0     | none   ",
-    "other attribute invalid     | 1.4.9                                                  | 2.x       | none   "
+      "scenario                    | appVersion                                          "
+      + "   | osVersion | variant",
+      "lowest step                 | 1.0.0                                               "
+      + "   | 2.1.0     | v0     ",
+      "middle step                 | 1.4.9                                               "
+      + "   | 2.1.0     | v4     ",
+      "prerelease precedes release | 1.5.0-beta.11.rc-7+build.20261117.sha."
+      + "0123456789abcdef | 2.1.0     | v4     ",
+      "release of the prerelease   | 1.5.0                                               "
+      + "   | 2.1.0     | v5     ",
+      "omitted patch               | 1.3                                                 "
+      + "   | 2.1.0     | v3     ",
+      "highest step                | 1.9.99                                              "
+      + "   | 2.1.0     | v9     ",
+      "above the ladder            | 1.10.0                                              "
+      + "   | 2.1.0     | none   ",
+      "below the ladder            | 0.9.0                                               "
+      + "   | 2.1.0     | none   ",
+      "invalid version             | not-a-version                                       "
+      + "   | 2.1.0     | none   ",
+      "other attribute fails       | 1.4.9                                               "
+      + "   | 1.9.0     | none   ",
+      "other attribute invalid     | 1.4.9                                               "
+      + "   | 2.x       | none   "
   })
   void evaluatesSemverLadderSteps(
-      final String appVersion, final String osVersion, final String variant) throws IOException {
+      final String appVersion,
+      final String osVersion,
+      final String variant
+  ) throws IOException {
     final MutableContext context = new MutableContext("user");
     context.add("app_version", appVersion);
     context.add("os_version", osVersion);
 
-    final String value =
-        new FlagEvaluator(false, (flag, subject, allocation, v, serialId) -> false)
-            .evaluate(semverLadder(), String.class, "ladder", "default", context)
-            .getValue();
+    final String value = new FlagEvaluator(false, (flag, subject, allocation, v, serialId) -> false)
+      .evaluate(semverLadder(), String.class, "ladder", "default", context)
+      .getValue();
 
     assertEquals(variant, value);
   }
@@ -319,34 +337,37 @@ class FlagEvaluatorTest {
       variations.append(",\"v").append(i).append("\":{\"key\":\"v").append(i);
       variations.append("\",\"value\":\"v").append(i).append("\"}");
       allocations
-          .append("{\"key\":\"step-")
-          .append(i)
-          .append("\",\"rules\":[{\"conditions\":[")
-          .append(semverCondition("app_version", "SEMVER_GTE", "1." + i + ".0"))
-          .append(',')
-          .append(semverCondition("app_version", "SEMVER_LT", "1." + (i + 1) + ".0"))
-          .append(',')
-          .append(semverCondition("os_version", "SEMVER_GTE", "2.0.0"))
-          .append("]}],\"splits\":[{\"variationKey\":\"v")
-          .append(i)
-          .append("\",\"shards\":[]}],\"doLog\":false},");
+        .append("{\"key\":\"step-")
+        .append(i)
+        .append("\",\"rules\":[{\"conditions\":[")
+        .append(semverCondition("app_version", "SEMVER_GTE", "1." + i + ".0"))
+        .append(',')
+        .append(semverCondition("app_version", "SEMVER_LT", "1." + (i + 1) + ".0"))
+        .append(',')
+        .append(semverCondition("os_version", "SEMVER_GTE", "2.0.0"))
+        .append("]}],\"splits\":[{\"variationKey\":\"v")
+        .append(i)
+        .append("\",\"shards\":[]}],\"doLog\":false},");
     }
     allocations.append(
         "{\"key\":\"fallback\",\"splits\":[{\"variationKey\":\"none\",\"shards\":[]}],"
-            + "\"doLog\":false}");
-    final String json =
-        "{\"flags\":{"
-            + "\"ladder\":{\"key\":\"ladder\",\"enabled\":true,\"variationType\":\"STRING\","
-            + "\"variations\":{"
-            + variations
-            + "},\"allocations\":["
-            + allocations
-            + "]}}}";
+        + "\"doLog\":false}"
+    );
+    final String json = "{\"flags\":{"
+        + "\"ladder\":{\"key\":\"ladder\",\"enabled\":true,\"variationType\":\"STRING\","
+        + "\"variations\":{"
+        + variations
+        + "},\"allocations\":["
+        + allocations
+        + "]}}}";
     return UniversalFlagConfigParser.parse(json.getBytes(UTF_8));
   }
 
   private static String semverCondition(
-      final String attribute, final String operator, final String value) {
+      final String attribute,
+      final String operator,
+      final String value
+  ) {
     return "{\"attribute\":\""
         + attribute
         + "\",\"operator\":\""
@@ -384,11 +405,10 @@ class FlagEvaluatorTest {
     final MutableContext context = new MutableContext("user");
     context.add("score", 5);
 
-    final ProviderEvaluation<Integer> result =
-        evaluateCondition(
-            new ConditionConfiguration(
-                ConditionOperator.ONE_OF, "score", singletonList((Object) null)),
-            context);
+    final ProviderEvaluation<Integer> result = evaluateCondition(
+        new ConditionConfiguration(ConditionOperator.ONE_OF, "score", singletonList((Object) null)),
+        context
+    );
 
     assertEquals(ErrorCode.GENERAL, result.getErrorCode());
     assertEquals(Reason.ERROR.name(), result.getReason());
@@ -397,12 +417,15 @@ class FlagEvaluatorTest {
     final String errorMessage = result.getErrorMessage();
     assumeTrue(
         errorMessage != null,
-        "NullPointerException has no detailed message (unsupported, disabled, or dropped by JVM)");
+        "NullPointerException has no detailed message (unsupported, disabled, or dropped by JVM)"
+    );
     assertTrue(
         errorMessage.startsWith(
             "Cannot invoke \"java.lang.Double.doubleValue()\" because the return value of "
-                + "\"com.datadog.openfeature.internal.evaluation.FlagEvaluator.mapValue("),
-        "Unexpected diagnostic: " + errorMessage);
+            + "\"com.datadog.openfeature.internal.evaluation.FlagEvaluator.mapValue("
+        ),
+        "Unexpected diagnostic: " + errorMessage
+    );
   }
 
   @Test
@@ -417,26 +440,37 @@ class FlagEvaluatorTest {
     assertEquals(Integer.valueOf(1), result.getValue());
   }
 
-  /** Evaluates a flag with one rule of one condition, with full evaluation data observed. */
+  /**
+   * Evaluates a flag with one rule of one condition, with full evaluation data observed.
+   */
   private static ProviderEvaluation<Integer> evaluateCondition(
-      final ConditionConfiguration condition, final MutableContext context) {
+      final ConditionConfiguration condition,
+      final MutableContext context
+  ) {
     final Map<String, Variant> variations = new HashMap<>();
     variations.put("on", new Variant("on", 1));
     final Split split = new Split(emptyList(), "on", emptyMap(), null, null);
-    final Allocation allocation =
-        new Allocation(
-            "allocation",
-            singletonList(new Rule(singletonList(condition))),
-            null,
-            null,
-            singletonList(split),
-            false);
+    final Allocation allocation = new Allocation(
+        "allocation",
+        singletonList(new Rule(singletonList(condition))),
+        null,
+        null,
+        singletonList(split),
+        false
+    );
     final Map<String, Flag> flags = new HashMap<>();
     flags.put(
-        "flag", new Flag("flag", true, ValueType.INTEGER, variations, singletonList(allocation)));
+        "flag",
+        new Flag("flag", true, ValueType.INTEGER, variations, singletonList(allocation))
+    );
     return new FlagEvaluator(false, (flag, subject, alloc, variant, serialId) -> false)
-        .evaluate(
-            new ServerConfiguration("", "", true, null, flags), Integer.class, "flag", 0, context);
+      .evaluate(
+          new ServerConfiguration("", "", true, null, flags),
+          Integer.class,
+          "flag",
+          0,
+          context
+      );
   }
 
   @TableTest({
@@ -452,7 +486,8 @@ class FlagEvaluatorTest {
       final ConditionOperator operator,
       final String attribute,
       final String comparand,
-      final boolean matches) {
+      final boolean matches
+  ) {
     final ConditionConfiguration condition =
         new ConditionConfiguration(operator, "version", comparand);
     condition.semverComparand = ParsedSemver.parse(comparand);

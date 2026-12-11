@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.akkahttp;
 
 import static datadog.context.ContextKey.named;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
-
 import akka.http.scaladsl.model.Uri;
 import datadog.context.Context;
 import datadog.context.ContextKey;
@@ -18,11 +17,11 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 public final class AkkaHttpRouteState {
   private static final boolean OTEL_SEMANTICS = Config.get().isTraceOtelSemanticsEnabled();
   private static final ContextKey<AkkaHttpRouteState> KEY = named("akka-http-route");
-
   Uri.Path remaining;
   Part part;
-
-  /** Set once this directive's result is known; later work under its context updates the parent. */
+  /**
+   * Set once this directive's result is known; later work under its context updates the parent.
+   */
   private AkkaHttpRouteState retiredTo;
 
   AkkaHttpRouteState(Uri.Path remaining) {
@@ -101,7 +100,9 @@ public final class AkkaHttpRouteState {
     return new String(chars);
   }
 
-  /** Publishes only the selected route, before normal HTTP response naming. */
+  /**
+   * Publishes only the selected route, before normal HTTP response naming.
+   */
   public static void onComplete(Context context, AgentSpan span) {
     AkkaHttpRouteState state = context.get(KEY);
     if (state == null) {
@@ -113,10 +114,13 @@ public final class AkkaHttpRouteState {
     if (template == null) {
       return;
     }
-    Object method =
-        span.getTag(OTEL_SEMANTICS ? KnownTags.HTTP_METHOD_OTEL_NAME : Tags.HTTP_METHOD);
+    Object method = span.getTag(OTEL_SEMANTICS ? KnownTags.HTTP_METHOD_OTEL_NAME : Tags.HTTP_METHOD);
     HTTP_RESOURCE_DECORATOR.withRoute(
-        span, method == null ? null : method.toString(), template, true);
+        span,
+        method == null ? null : method.toString(),
+        template,
+        true
+    );
   }
 
   static final class Part {

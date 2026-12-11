@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.InstrumentationTestHelper.getLineForLineProbe;
-
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ProbeCondition;
 import com.datadog.debugger.el.expressions.BooleanExpression;
@@ -73,11 +72,12 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
       BooleanExpression cond3,
       int numSamples,
       int expectedSnapshots,
-      ProbeId... probeIds)
-      throws IOException, URISyntaxException {
-    TestSnapshotListener listener =
-        doCoordinatedSamplingTest(
-            () -> coordinatedSamplingWithCondition(cond1, cond2, cond3), numSamples);
+      ProbeId... probeIds
+  ) throws IOException, URISyntaxException {
+    TestSnapshotListener listener = doCoordinatedSamplingTest(
+        () -> coordinatedSamplingWithCondition(cond1, cond2, cond3),
+        numSamples
+    );
     assertSnapshots(listener, expectedSnapshots, probeIds);
   }
 
@@ -90,7 +90,8 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
         arguments(FALSE, FALSE, TRUE, 1, 1, new ProbeId[] {PROBE_ID3}),
         arguments(FALSE, TRUE, TRUE, 1, 2, new ProbeId[] {PROBE_ID3, PROBE_ID2}),
         arguments(FALSE, TRUE, FALSE, 1, 1, new ProbeId[] {PROBE_ID2}),
-        arguments(TRUE, TRUE, TRUE, 0, 0, new ProbeId[] {}));
+        arguments(TRUE, TRUE, TRUE, 0, 0, new ProbeId[] {})
+    );
   }
 
   @Test
@@ -125,11 +126,12 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
       BooleanExpression cond3,
       int numSamples,
       int expectedSnapshots,
-      ProbeId... probeIds)
-      throws IOException, URISyntaxException {
-    TestSnapshotListener listener =
-        doCoordinatedSamplingTest(
-            () -> coordinatedSamplingLineWithCondition(cond1, cond2, cond3), numSamples);
+      ProbeId... probeIds
+  ) throws IOException, URISyntaxException {
+    TestSnapshotListener listener = doCoordinatedSamplingTest(
+        () -> coordinatedSamplingLineWithCondition(cond1, cond2, cond3),
+        numSamples
+    );
     assertSnapshots(listener, expectedSnapshots, probeIds);
   }
 
@@ -139,11 +141,18 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
         arguments(TRUE, FALSE, FALSE, 1, 1, new ProbeId[] {LINE_PROBE_ID1}),
         arguments(TRUE, TRUE, FALSE, 1, 2, new ProbeId[] {LINE_PROBE_ID1, LINE_PROBE_ID2}),
         arguments(
-            TRUE, TRUE, TRUE, 1, 3, new ProbeId[] {LINE_PROBE_ID1, LINE_PROBE_ID2, LINE_PROBE_ID3}),
+            TRUE,
+            TRUE,
+            TRUE,
+            1,
+            3,
+            new ProbeId[] {LINE_PROBE_ID1, LINE_PROBE_ID2, LINE_PROBE_ID3}
+        ),
         arguments(FALSE, FALSE, TRUE, 1, 1, new ProbeId[] {LINE_PROBE_ID3}),
         arguments(FALSE, TRUE, TRUE, 1, 2, new ProbeId[] {LINE_PROBE_ID2, LINE_PROBE_ID3}),
         arguments(FALSE, TRUE, FALSE, 1, 1, new ProbeId[] {LINE_PROBE_ID2}),
-        arguments(TRUE, TRUE, TRUE, 0, 0, new ProbeId[] {}));
+        arguments(TRUE, TRUE, TRUE, 0, 0, new ProbeId[] {})
+    );
   }
 
   @Test
@@ -187,18 +196,16 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
       tracer = CoreTracer.builder().build();
       TracerInstaller.forceInstallGlobalTracer(tracer);
       final String className = "com.datadog.debugger.CapturedSnapshot21";
-      LogProbe logProbe2 =
-          createProbeBuilder(PROBE_ID2)
-              .where(className, "process2")
-              .template("arg={arg}", parseTemplate("arg={arg}"))
-              .captureSnapshot(false)
-              .build();
-      LogProbe logProbe3 =
-          createProbeBuilder(PROBE_ID3)
-              .where(className, "process3")
-              .template("arg={arg}", parseTemplate("arg={arg}"))
-              .captureSnapshot(false)
-              .build();
+      LogProbe logProbe2 = createProbeBuilder(PROBE_ID2)
+        .where(className, "process2")
+        .template("arg={arg}", parseTemplate("arg={arg}"))
+        .captureSnapshot(false)
+        .build();
+      LogProbe logProbe3 = createProbeBuilder(PROBE_ID3)
+        .where(className, "process3")
+        .template("arg={arg}", parseTemplate("arg={arg}"))
+        .captureSnapshot(false)
+        .build();
       LogProbe snapshotProbe = createMethodProbeAtExit(PROBE_ID1, className, "process1", null);
       TestSnapshotListener listener = installProbes(snapshotProbe, logProbe2, logProbe3);
       Class<?> testClass = compileAndLoadClass(className);
@@ -206,12 +213,14 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
       Reflect.onClass(testClass).call("main", "1").get();
 
       assertEquals(2, listener.snapshots.size());
-      assertTrue(
-          listener.snapshots.stream()
-              .anyMatch(snapshot -> snapshot.getProbe().getId().equals(PROBE_ID1.getId())));
-      assertTrue(
-          listener.snapshots.stream()
-              .anyMatch(snapshot -> !snapshot.getProbe().getId().equals(PROBE_ID1.getId())));
+      assertTrue(listener.snapshots
+        .stream()
+        .anyMatch(snapshot -> snapshot.getProbe().getId().equals(PROBE_ID1.getId()))
+      );
+      assertTrue(listener.snapshots
+        .stream()
+        .anyMatch(snapshot -> !snapshot.getProbe().getId().equals(PROBE_ID1.getId()))
+      );
       assertEquals(3, probeSampler.getCallCount());
     } finally {
       ProbeRateLimiter.setSamplerSupplier(null);
@@ -224,18 +233,19 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
    */
   @Test
   public void parentProbesLimitedAndChildCapturedForEachSampledParent()
-      throws IOException, URISyntaxException {
+      throws IOException,
+      URISyntaxException {
     MockSampler globalSampler = installGlobalSampler(Integer.MAX_VALUE);
     MockSampler samplerA = new MockSampler(1);
     MockSampler samplerB = new MockSampler(1);
     MockSampler samplerC = new MockSampler(1);
     MockSampler samplerD = new MockSampler(1);
-    TestSnapshotListener listener =
-        installBudgetProbes(
-            probe(PROBE_ID_A, "entryA", samplerA),
-            probe(PROBE_ID_B, "processB", samplerB),
-            probe(PROBE_ID_C, "entryC", samplerC),
-            probe(PROBE_ID_D, "entryD", samplerD));
+    TestSnapshotListener listener = installBudgetProbes(
+        probe(PROBE_ID_A, "entryA", samplerA),
+        probe(PROBE_ID_B, "processB", samplerB),
+        probe(PROBE_ID_C, "entryC", samplerC),
+        probe(PROBE_ID_D, "entryD", samplerD)
+    );
     Class<?> testClass = compileAndLoadClass(BUDGET_CLASS_NAME);
 
     int requestsPerEntryPoint = 500;
@@ -259,15 +269,18 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
     assertEquals(3 * requestsPerEntryPoint, globalSampler.getCallCount());
   }
 
-  /** When the parent is rate limited for a request, the child skips that request too. */
+  /**
+   * When the parent is rate limited for a request, the child skips that request too.
+   */
   @Test
   public void parentRateLimitedSkipsChildForSameRequest() throws IOException, URISyntaxException {
     installGlobalSampler(Integer.MAX_VALUE);
     MockSampler samplerA = new MockSampler(1);
     MockSampler samplerB = new MockSampler();
-    TestSnapshotListener listener =
-        installBudgetProbes(
-            probe(PROBE_ID_A, "entryA", samplerA), probe(PROBE_ID_B, "processB", samplerB));
+    TestSnapshotListener listener = installBudgetProbes(
+        probe(PROBE_ID_A, "entryA", samplerA),
+        probe(PROBE_ID_B, "processB", samplerB)
+    );
     Class<?> testClass = compileAndLoadClass(BUDGET_CLASS_NAME);
 
     int requests = 10;
@@ -291,11 +304,11 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
     MockSampler samplerLoop = new MockSampler();
     MockSampler samplerB = new MockSampler();
     MockSampler samplerE = new MockSampler();
-    TestSnapshotListener listener =
-        installBudgetProbes(
-            probe(PROBE_ID_A, "entryLoop", samplerLoop),
-            probe(PROBE_ID_B, "processB", samplerB),
-            probe(PROBE_ID_E, "processE", samplerE));
+    TestSnapshotListener listener = installBudgetProbes(
+        probe(PROBE_ID_A, "entryLoop", samplerLoop),
+        probe(PROBE_ID_B, "processB", samplerB),
+        probe(PROBE_ID_E, "processE", samplerE)
+    );
     Class<?> testClass = compileAndLoadClass(BUDGET_CLASS_NAME);
 
     int requests = 3;
@@ -321,12 +334,12 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
     int globalLimit = 2;
     MockSampler globalSampler = installGlobalSampler(globalLimit);
     MockSampler samplerB = new MockSampler();
-    TestSnapshotListener listener =
-        installBudgetProbes(
-            probe(PROBE_ID_A, "entryA", new MockSampler()),
-            probe(PROBE_ID_B, "processB", samplerB),
-            probe(PROBE_ID_C, "entryC", new MockSampler()),
-            probe(PROBE_ID_D, "entryD", new MockSampler()));
+    TestSnapshotListener listener = installBudgetProbes(
+        probe(PROBE_ID_A, "entryA", new MockSampler()),
+        probe(PROBE_ID_B, "processB", samplerB),
+        probe(PROBE_ID_C, "entryC", new MockSampler()),
+        probe(PROBE_ID_D, "entryD", new MockSampler())
+    );
     Class<?> testClass = compileAndLoadClass(BUDGET_CLASS_NAME);
 
     int requestsPerEntryPoint = 10;
@@ -335,7 +348,6 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
       Reflect.onClass(testClass).call("main", "C").get();
       Reflect.onClass(testClass).call("main", "D").get();
     }
-
     // only the first 2 requests (A then C) are sampled, each producing a parent and a B snapshot
     assertEquals(2 * globalLimit, listener.snapshots.size());
     assertEquals(1, countSnapshots(listener, PROBE_ID_A));
@@ -359,7 +371,9 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
     return globalSampler;
   }
 
-  /** A method probe on the budget test class paired with the sampler it must use. */
+  /**
+   * A method probe on the budget test class paired with the sampler it must use.
+   */
   private static final class ProbeWithSampler {
     final LogProbe probe;
     final Sampler sampler;
@@ -372,14 +386,19 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
 
   private static ProbeWithSampler probe(ProbeId id, String methodName, Sampler sampler) {
     return new ProbeWithSampler(
-        createMethodProbeAtExit(id, BUDGET_CLASS_NAME, methodName, null), sampler);
+        createMethodProbeAtExit(id, BUDGET_CLASS_NAME, methodName, null),
+        sampler
+    );
   }
 
   private TestSnapshotListener installBudgetProbes(ProbeWithSampler... probes) {
     CoreTracer tracer = CoreTracer.builder().build();
     TracerInstaller.forceInstallGlobalTracer(tracer);
     TestSnapshotListener listener =
-        installProbes(Arrays.stream(probes).map(p -> p.probe).toArray(LogProbe[]::new));
+        installProbes(Arrays
+      .stream(probes)
+      .map(p -> p.probe)
+      .toArray(LogProbe[]::new));
     // installProbes re-initializes samplers, so give each probe its own sampler afterward
     for (ProbeWithSampler p : probes) {
       Reflect.on(p.probe).set("sampler", p.sampler);
@@ -388,9 +407,10 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
   }
 
   private static long countSnapshots(TestSnapshotListener listener, ProbeId probeId) {
-    return listener.snapshots.stream()
-        .filter(snapshot -> snapshot.getProbe().getId().equals(probeId.getId()))
-        .count();
+    return listener.snapshots
+      .stream()
+      .filter(snapshot -> snapshot.getProbe().getId().equals(probeId.getId()))
+      .count();
   }
 
   private TestSnapshotListener coordinatedSampling() throws IOException, URISyntaxException {
@@ -423,23 +443,22 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
   }
 
   private TestSnapshotListener coordinatedSamplingWithCondition(
-      BooleanExpression cond1, BooleanExpression cond2, BooleanExpression cond3)
-      throws IOException, URISyntaxException {
+      BooleanExpression cond1,
+      BooleanExpression cond2,
+      BooleanExpression cond3
+  ) throws IOException, URISyntaxException {
     tracer = CoreTracer.builder().build();
     TracerInstaller.forceInstallGlobalTracer(tracer);
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot21";
-    LogProbe probe1 =
-        createProbeBuilder(PROBE_ID1, CLASS_NAME, "process1", null)
-            .when(new ProbeCondition(DSL.when(cond1), ""))
-            .build();
-    LogProbe probe2 =
-        createProbeBuilder(PROBE_ID2, CLASS_NAME, "process2", null)
-            .when(new ProbeCondition(DSL.when(cond2), ""))
-            .build();
-    LogProbe probe3 =
-        createProbeBuilder(PROBE_ID3, CLASS_NAME, "process3", null)
-            .when(new ProbeCondition(DSL.when(cond3), ""))
-            .build();
+    LogProbe probe1 = createProbeBuilder(PROBE_ID1, CLASS_NAME, "process1", null)
+      .when(new ProbeCondition(DSL.when(cond1), ""))
+      .build();
+    LogProbe probe2 = createProbeBuilder(PROBE_ID2, CLASS_NAME, "process2", null)
+      .when(new ProbeCondition(DSL.when(cond2), ""))
+      .build();
+    LogProbe probe3 = createProbeBuilder(PROBE_ID3, CLASS_NAME, "process3", null)
+      .when(new ProbeCondition(DSL.when(cond3), ""))
+      .build();
     TestSnapshotListener listener = installProbes(probe1, probe2, probe3);
     Class<?> testClass = compileAndLoadClass(CLASS_NAME);
     Reflect.onClass(testClass).call("main", "1").get();
@@ -447,26 +466,25 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
   }
 
   private TestSnapshotListener coordinatedSamplingLineWithCondition(
-      BooleanExpression cond1, BooleanExpression cond2, BooleanExpression cond3)
-      throws IOException, URISyntaxException {
+      BooleanExpression cond1,
+      BooleanExpression cond2,
+      BooleanExpression cond3
+  ) throws IOException, URISyntaxException {
     tracer = CoreTracer.builder().build();
     TracerInstaller.forceInstallGlobalTracer(tracer);
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot21";
     int line = getLineForLineProbe(CLASS_NAME, LINE_PROBE_ID1);
-    LogProbe probe1 =
-        createProbeBuilder(LINE_PROBE_ID1, CLASS_NAME, line)
-            .when(new ProbeCondition(DSL.when(cond1), ""))
-            .build();
+    LogProbe probe1 = createProbeBuilder(LINE_PROBE_ID1, CLASS_NAME, line)
+      .when(new ProbeCondition(DSL.when(cond1), ""))
+      .build();
     line = getLineForLineProbe(CLASS_NAME, LINE_PROBE_ID2);
-    LogProbe probe2 =
-        createProbeBuilder(LINE_PROBE_ID2, CLASS_NAME, line)
-            .when(new ProbeCondition(DSL.when(cond2), ""))
-            .build();
+    LogProbe probe2 = createProbeBuilder(LINE_PROBE_ID2, CLASS_NAME, line)
+      .when(new ProbeCondition(DSL.when(cond2), ""))
+      .build();
     line = getLineForLineProbe(CLASS_NAME, LINE_PROBE_ID3);
-    LogProbe probe3 =
-        createProbeBuilder(LINE_PROBE_ID3, CLASS_NAME, line)
-            .when(new ProbeCondition(DSL.when(cond3), ""))
-            .build();
+    LogProbe probe3 = createProbeBuilder(LINE_PROBE_ID3, CLASS_NAME, line)
+      .when(new ProbeCondition(DSL.when(cond3), ""))
+      .build();
     TestSnapshotListener listener = installProbes(probe1, probe2, probe3);
     Class<?> testClass = compileAndLoadClass(CLASS_NAME);
     Reflect.onClass(testClass).call("main", "1").get();
@@ -499,28 +517,26 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
   }
 
   private TestSnapshotListener coordinatedSamplingLogTemplate()
-      throws IOException, URISyntaxException {
+      throws IOException,
+      URISyntaxException {
     tracer = CoreTracer.builder().build();
     TracerInstaller.forceInstallGlobalTracer(tracer);
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot21";
-    LogProbe probe1 =
-        createProbeBuilder(PROBE_ID1)
-            .where(CLASS_NAME, "process1")
-            .template("arg={arg}", parseTemplate("arg={arg}"))
-            .captureSnapshot(false)
-            .build();
-    LogProbe probe2 =
-        createProbeBuilder(PROBE_ID2)
-            .where(CLASS_NAME, "process2")
-            .template("arg={arg}", parseTemplate("arg={arg}"))
-            .captureSnapshot(false)
-            .build();
-    LogProbe probe3 =
-        createProbeBuilder(PROBE_ID3)
-            .where(CLASS_NAME, "process3")
-            .template("arg={arg}", parseTemplate("arg={arg}"))
-            .captureSnapshot(false)
-            .build();
+    LogProbe probe1 = createProbeBuilder(PROBE_ID1)
+      .where(CLASS_NAME, "process1")
+      .template("arg={arg}", parseTemplate("arg={arg}"))
+      .captureSnapshot(false)
+      .build();
+    LogProbe probe2 = createProbeBuilder(PROBE_ID2)
+      .where(CLASS_NAME, "process2")
+      .template("arg={arg}", parseTemplate("arg={arg}"))
+      .captureSnapshot(false)
+      .build();
+    LogProbe probe3 = createProbeBuilder(PROBE_ID3)
+      .where(CLASS_NAME, "process3")
+      .template("arg={arg}", parseTemplate("arg={arg}"))
+      .captureSnapshot(false)
+      .build();
     TestSnapshotListener listener = installProbes(probe1, probe2, probe3);
     Class<?> testClass = compileAndLoadClass(CLASS_NAME);
     Reflect.onClass(testClass).call("main", "1").get();
@@ -528,7 +544,8 @@ public class CoordinatedSamplingTest extends CapturingTestBase {
   }
 
   private TestSnapshotListener doCoordinatedSamplingTest(TestListenerMethod testRun, int numSamples)
-      throws IOException, URISyntaxException {
+      throws IOException,
+      URISyntaxException {
     MockSampler probeSampler = new MockSampler(numSamples);
     ProbeRateLimiter.setSamplerSupplier(rate -> probeSampler);
     try {

@@ -20,11 +20,13 @@ import org.testng.annotations.DataProvider;
 
 @AutoService(InstrumenterModule.class)
 public class TestNGInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
-  /** Package containing shared instrumentation helpers. */
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
+  /**
+   * Package containing shared instrumentation helpers.
+   */
   public static final String TESTNG_INST_PACKAGE = "datadog.trace.instrumentation.testng";
-
   public static final int ORDER = 0;
 
   public TestNGInstrumentation() {
@@ -44,13 +46,17 @@ public class TestNGInstrumentation extends InstrumenterModule.CiVisibility
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        MethodDescription::isConstructor, TestNGInstrumentation.class.getName() + "$TestNGAdvice");
+        MethodDescription::isConstructor,
+        TestNGInstrumentation.class.getName() + "$TestNGAdvice"
+    );
   }
 
   @Override
   public Map<String, String> contextStore() {
     return Collections.singletonMap(
-        "org.testng.ITestResult", "datadog.trace.api.civisibility.DDTest");
+        "org.testng.ITestResult",
+        "datadog.trace.api.civisibility.DDTest"
+    );
   }
 
   public static class TestNGAdvice {

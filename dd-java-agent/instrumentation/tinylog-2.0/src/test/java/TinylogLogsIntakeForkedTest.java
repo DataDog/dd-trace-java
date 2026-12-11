@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.Config;
@@ -36,7 +35,9 @@ import org.junit.jupiter.api.Test;
 import org.tinylog.Logger;
 import org.tinylog.ThreadContext;
 
-/** Each subclass runs in its own JVM with the agent installed for its configuration. */
+/**
+ * Each subclass runs in its own JVM with the agent installed for its configuration.
+ */
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "true")
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_LEVEL, value = "WARN")
@@ -45,11 +46,13 @@ import org.tinylog.ThreadContext;
 @WithConfig(
     key = "tinylog.writer1",
     value = "datadog.trace.instrumentation.tinylog2.ContextWriter",
-    addPrefix = false)
+    addPrefix = false
+)
 @WithConfig(
     key = "tinylog.writer2",
     value = "datadog.trace.instrumentation.tinylog2.ContextWriter",
-    addPrefix = false)
+    addPrefix = false
+)
 @WithConfig(key = SERVICE_NAME, value = "tinylog-service")
 @WithConfig(key = ENV, value = "tinylog-env")
 @WithConfig(key = VERSION, value = "1.0")
@@ -104,7 +107,9 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
     return Boolean.getBoolean("tinylog.writingthread");
   }
 
-  /** Waits for both writers to receive the entries and returns the contexts of the first one. */
+  /**
+   * Waits for both writers to receive the entries and returns the contexts of the first one.
+   */
   static List<Map<String, String>> writtenContexts(int count) throws InterruptedException {
     long deadline = System.currentTimeMillis() + 5_000;
     while (ContextWriter.CONTEXTS.size() < count * 2 && System.currentTimeMillis() < deadline) {
@@ -115,9 +120,10 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
     for (Map<String, String> context : ContextWriter.CONTEXTS) {
       assertEquals(writingThread(), !producer.equals(context.get("thread")));
     }
-    return ContextWriter.CONTEXTS.stream()
-        .filter(context -> "0".equals(context.get("writer")))
-        .collect(Collectors.toList());
+    return ContextWriter.CONTEXTS
+      .stream()
+      .filter(context -> "0".equals(context.get("writer")))
+      .collect(Collectors.toList());
   }
 
   @Test
@@ -143,8 +149,11 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
     Map<?, ?> thrown = (Map<?, ?>) MESSAGES.get(2).get("thrown");
     assertEquals(IllegalStateException.class.getName(), thrown.get("name"));
     assertEquals("failure", thrown.get("message"));
-    assertTrue(
-        thrown.get("extendedStackTrace").toString().contains("IllegalStateException: failure"));
+    assertTrue(thrown
+      .get("extendedStackTrace")
+      .toString()
+      .contains("IllegalStateException: failure")
+    );
   }
 
   @Test
@@ -198,7 +207,10 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
   }
 
   static List<Object> values(String key) {
-    return MESSAGES.stream().map(message -> message.get(key)).collect(Collectors.toList());
+    return MESSAGES
+      .stream()
+      .map(message -> message.get(key))
+      .collect(Collectors.toList());
   }
 
   static Map<?, ?> contextMap(int index) {
@@ -219,26 +231,32 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
   }
 }
 
-class TinylogLogsIntakeForkedTest extends AbstractTinylogLogsIntakeForkedTest {}
+class TinylogLogsIntakeForkedTest extends AbstractTinylogLogsIntakeForkedTest {
+}
 
 @WithConfig(key = "tinylog.writingthread", value = "true", addPrefix = false)
-class TinylogWritingThreadForkedTest extends AbstractTinylogLogsIntakeForkedTest {}
+class TinylogWritingThreadForkedTest extends AbstractTinylogLogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "false")
-class TinylogNoSubmissionForkedTest extends AbstractTinylogLogsIntakeForkedTest {}
+class TinylogNoSubmissionForkedTest extends AbstractTinylogLogsIntakeForkedTest {
+}
 
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "false")
-class TinylogNoInjectionForkedTest extends AbstractTinylogLogsIntakeForkedTest {}
+class TinylogNoInjectionForkedTest extends AbstractTinylogLogsIntakeForkedTest {
+}
 
 @WithConfig(key = TRACE_ENABLED, value = "false")
-class TinylogTraceDisabledForkedTest extends AbstractTinylogLogsIntakeForkedTest {}
+class TinylogTraceDisabledForkedTest extends AbstractTinylogLogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 @WithConfig(key = "tinylog.writingthread", value = "false", addPrefix = false)
 @WithConfig(
     key = "tinylog.writer",
     value = "datadog.trace.instrumentation.tinylog2.ContextWriter",
-    addPrefix = false)
+    addPrefix = false
+)
 class TinylogNestedLoggingForkedTest extends AbstractInstrumentationTest {
   static final List<Map<String, Object>> MESSAGES = AbstractTinylogLogsIntakeForkedTest.MESSAGES;
 
@@ -254,19 +272,21 @@ class TinylogNestedLoggingForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void doesNotSubmitEntriesLoggedDuringSubmission() {
-    Logger.error(
-        new IllegalStateException() {
-          @Override
-          public String getMessage() {
-            Logger.error("nested");
-            return "failure";
-          }
-        },
-        "outer");
+    Logger.error(new IllegalStateException() {
+      @Override
+      public String getMessage() {
+        Logger.error("nested");
+        return "failure";
+      }
+    }, "outer");
 
     assertEquals(
         asList("outer"),
-        MESSAGES.stream().map(message -> message.get("message")).collect(Collectors.toList()));
+        MESSAGES
+          .stream()
+          .map(message -> message.get("message"))
+          .collect(Collectors.toList())
+    );
   }
 }
 

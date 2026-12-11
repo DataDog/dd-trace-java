@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -180,21 +179,19 @@ class ContextCaptureTest extends ContextTestBase {
     try (ContextScope ignored = context.attach()) {
       setCaptureEnabled(false);
       ContextHandle checkpoint = current().checkpoint();
-      CompletableFuture.runAsync(
-              () -> {
-                assertSame(root(), current());
-                assertTrue(isCaptureEnabled());
-                ContextHandle previous = checkpoint.swap();
-                try {
-                  assertSame(context, current());
-                  assertFalse(isCaptureEnabled());
-                } finally {
-                  previous.swap();
-                }
-                assertSame(root(), current());
-                assertTrue(isCaptureEnabled());
-              })
-          .join();
+      CompletableFuture.runAsync(() -> {
+        assertSame(root(), current());
+        assertTrue(isCaptureEnabled());
+        ContextHandle previous = checkpoint.swap();
+        try {
+          assertSame(context, current());
+          assertFalse(isCaptureEnabled());
+        } finally {
+          previous.swap();
+        }
+        assertSame(root(), current());
+        assertTrue(isCaptureEnabled());
+      }).join();
       assertSame(context, current());
       assertFalse(isCaptureEnabled());
     }
@@ -342,7 +339,9 @@ class ContextCaptureTest extends ContextTestBase {
   }
 
   private static void assertSuppressionAcrossParkAndSwap(
-      Context context, CompletableFuture<Void> result) {
+      Context context,
+      CompletableFuture<Void> result
+  ) {
     try {
       assertTrue(isCaptureEnabled());
       try (ContextScope scope = context.attach()) {

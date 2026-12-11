@@ -8,7 +8,6 @@ import static net.bytebuddy.jar.asm.Opcodes.INVOKESTATIC;
 import static net.bytebuddy.jar.asm.Opcodes.IRETURN;
 import static net.bytebuddy.jar.asm.Opcodes.RETURN;
 import static net.bytebuddy.jar.asm.Opcodes.V1_8;
-
 import javax.servlet.http.HttpServletResponse;
 import net.bytebuddy.jar.asm.ClassWriter;
 import net.bytebuddy.jar.asm.MethodVisitor;
@@ -18,39 +17,50 @@ import net.bytebuddy.jar.asm.MethodVisitor;
  * produce them against the 3.0 API on the test classpath, so they're generated as bytecode.
  */
 final class LegacyResponses {
-  private LegacyResponses() {}
+  private LegacyResponses() {
+  }
 
-  /** Implements {@link HttpServletResponse} but none of its methods. */
+  /**
+   * Implements {@link HttpServletResponse} but none of its methods.
+   */
   static HttpServletResponse oldResponse(String name) throws Exception {
-    return (HttpServletResponse)
-        define(name, "java/lang/Object", "()V", true, false, -1).getConstructor().newInstance();
+    return (HttpServletResponse) define(name, "java/lang/Object", "()V", true, false, -1)
+      .getConstructor()
+      .newInstance();
   }
 
-  /** Like {@link #oldResponse}, but implements {@code getStatus}, returning {@code status}. */
+  /**
+   * Like {@link #oldResponse}, but implements {@code getStatus}, returning {@code status}.
+   */
   static HttpServletResponse oldResponseWithStatus(String name, int status) throws Exception {
-    return (HttpServletResponse)
-        define(name, "java/lang/Object", "()V", true, false, status).getConstructor().newInstance();
+    return (HttpServletResponse) define(name, "java/lang/Object", "()V", true, false, status)
+      .getConstructor()
+      .newInstance();
   }
 
-  /** Like {@link #oldResponse}, but implements {@code getHeaderNames} (one name) only. */
+  /**
+   * Like {@link #oldResponse}, but implements {@code getHeaderNames} (one name) only.
+   */
   static HttpServletResponse partialResponse(String name) throws Exception {
-    return (HttpServletResponse)
-        define(name, "java/lang/Object", "()V", true, true, -1).getConstructor().newInstance();
+    return (HttpServletResponse) define(name, "java/lang/Object", "()V", true, true, -1)
+      .getConstructor()
+      .newInstance();
   }
 
-  /** A {@code HttpServletResponseWrapper} subclass that, like 2.5 code, overrides nothing. */
-  static HttpServletResponse oldWrapper(String name, HttpServletResponse delegate)
-      throws Exception {
-    return (HttpServletResponse)
-        define(
-                name,
-                "javax/servlet/http/HttpServletResponseWrapper",
-                "(Ljavax/servlet/http/HttpServletResponse;)V",
-                false,
-                false,
-                -1)
-            .getConstructor(HttpServletResponse.class)
-            .newInstance(delegate);
+  /**
+   * A {@code HttpServletResponseWrapper} subclass that, like 2.5 code, overrides nothing.
+   */
+  static HttpServletResponse oldWrapper(String name, HttpServletResponse delegate) throws Exception {
+    return (HttpServletResponse) define(
+        name,
+        "javax/servlet/http/HttpServletResponseWrapper",
+        "(Ljavax/servlet/http/HttpServletResponse;)V",
+        false,
+        false,
+        -1
+    )
+      .getConstructor(HttpServletResponse.class)
+      .newInstance(delegate);
   }
 
   /**
@@ -63,8 +73,8 @@ final class LegacyResponses {
       String ctorDesc,
       boolean implementsResponse,
       boolean withHeaderNames,
-      int status)
-      throws Exception {
+      int status
+  ) throws Exception {
     String internalName = "test/" + name;
     ClassWriter writer = new ClassWriter(0);
     writer.visit(
@@ -73,7 +83,8 @@ final class LegacyResponses {
         internalName,
         null,
         superName,
-        implementsResponse ? new String[] {"javax/servlet/http/HttpServletResponse"} : null);
+        implementsResponse ? new String[] {"javax/servlet/http/HttpServletResponse"} : null
+    );
     MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", ctorDesc, null, null);
     init.visitCode();
     init.visitVarInsn(ALOAD, 0);
@@ -94,7 +105,8 @@ final class LegacyResponses {
           "java/util/Collections",
           "singletonList",
           "(Ljava/lang/Object;)Ljava/util/List;",
-          false);
+          false
+      );
       names.visitInsn(ARETURN);
       names.visitMaxs(1, 1);
       names.visitEnd();

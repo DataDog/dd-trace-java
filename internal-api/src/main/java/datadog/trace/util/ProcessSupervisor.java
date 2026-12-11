@@ -8,7 +8,6 @@ import static datadog.trace.util.ProcessSupervisor.Health.INTERRUPTED;
 import static datadog.trace.util.ProcessSupervisor.Health.READY_TO_START;
 import static datadog.trace.util.ProcessSupervisor.Health.UNHEALTHY;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.context.TraceScope;
@@ -16,16 +15,19 @@ import java.io.Closeable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Starts an external process and restarts the process if it dies */
+/**
+ * Starts an external process and restarts the process if it dies
+ */
 public class ProcessSupervisor implements Closeable {
-
   public enum Health {
     NEVER_CHECKED,
     READY_TO_START,
     INTERRUPTED,
     FAULTED,
     HEALTHY,
-    /** A process is serving, but did not pass the health check. */
+    /**
+     * A process is serving, but did not pass the health check.
+     */
     UNHEALTHY
   }
 
@@ -48,43 +50,43 @@ public class ProcessSupervisor implements Closeable {
   public interface HealthCheck {
     Health run(Health previousHealth) throws InterruptedException;
 
-    /** Releases what the check holds. Called once, on the supervisor thread, when it stops. */
+    /**
+     * Releases what the check holds. Called once, on the supervisor thread, when it stops.
+     */
     default void close() {}
   }
 
-  /** Starts a process whenever none is running, and never checks a running one. */
+  /**
+   * Starts a process whenever none is running, and never checks a running one.
+   */
   public static final HealthCheck ALWAYS_READY = health -> READY_TO_START;
-
   private static final Logger log = LoggerFactory.getLogger(ProcessSupervisor.class);
-
   private static final long HEALTHY_DELAY_MILLIS = 10_000;
   private static final long FAULTED_DELAY_MILLIS = 2_000;
   private static final long MAX_FAULTED_DELAY_MILLIS = 60_000;
-
   /**
    * Lifecycle events are logged at info level. A process that keeps failing quickly would flood the
    * log, so after this many failures in a row the details go to debug level until the process stays
    * up for {@link #STABLE_RUN_MILLIS}.
    */
   private static final int QUIET_AFTER_FAILURES = 5;
-
-  /** How long a process must stay up, or healthy, before earlier failures are forgotten. */
+  /**
+   * How long a process must stay up, or healthy, before earlier failures are forgotten.
+   */
   private static final long STABLE_RUN_MILLIS = 60_000;
-
-  /** How long to wait after each stop request. */
+  /**
+   * How long to wait after each stop request.
+   */
   private static final long STOP_WAIT_MILLIS = 200;
-
   /**
    * A process this supervisor started is restarted after failing this many health checks in a row.
    * When a process it did not start fails this many, it starts its own.
    */
   private static final int MAX_FAILED_HEALTH_CHECKS = 3;
-
   private final String imageName;
   private final ProcessBuilder processBuilder;
   private final HealthCheck healthCheck;
   private final Thread supervisorThread;
-
   private long nextCheckMillis = 0;
   private Health currentHealth = Health.NEVER_CHECKED;
   private Health lastCheckResult = Health.NEVER_CHECKED;
@@ -94,7 +96,6 @@ public class ProcessSupervisor implements Closeable {
   private int otherProcessFailedHealthChecks;
   private long otherProcessHealthySinceMillis;
   private final FaultBackoff faultBackoff = new FaultBackoff();
-
   private volatile boolean stopping = false;
 
   /**
@@ -105,8 +106,7 @@ public class ProcessSupervisor implements Closeable {
     this(imageName, processBuilder, ALWAYS_READY);
   }
 
-  public ProcessSupervisor(
-      String imageName, ProcessBuilder processBuilder, HealthCheck healthCheck) {
+  public ProcessSupervisor(String imageName, ProcessBuilder processBuilder, HealthCheck healthCheck) {
     this.imageName = imageName;
     this.processBuilder = processBuilder;
     this.healthCheck = healthCheck;
@@ -161,25 +161,29 @@ public class ProcessSupervisor implements Closeable {
         log.info(
             "Process [{}] that this process (pid {}) is using is passing health checks again",
             imageName,
-            PidHelper.getPid());
+            PidHelper.getPid()
+        );
       } else {
         log.info(
             "Process [{}] is already running and was not started by this process (pid {}); using it",
             imageName,
-            PidHelper.getPid());
+            PidHelper.getPid()
+        );
       }
     } else if (result == UNHEALTHY) {
       logLifecycle(
           "Process [{}] is running but was not started by this process (pid {}) and failed a health"
-              + " check; starting a new one if it fails {} checks in a row",
+          + " check; starting a new one if it fails {} checks in a row",
           imageName,
           PidHelper.getPid(),
-          MAX_FAILED_HEALTH_CHECKS);
+          MAX_FAILED_HEALTH_CHECKS
+      );
     } else if (result == READY_TO_START && (previous == HEALTHY || previous == UNHEALTHY)) {
       logLifecycle(
           "Process [{}] that this process (pid {}) was using is no longer available",
           imageName,
-          PidHelper.getPid());
+          PidHelper.getPid()
+      );
     }
   }
 
@@ -207,7 +211,8 @@ public class ProcessSupervisor implements Closeable {
       nextCheckMillis = now + HEALTHY_DELAY_MILLIS;
     } else if (currentHealth == FAULTED) {
       nextCheckMillis = now + recordFault();
-    } else { // interrupted
+    } else {
+      // interrupted
       nextCheckMillis = Long.max(nextCheckMillis, now + 100);
     }
   }
@@ -227,11 +232,11 @@ public class ProcessSupervisor implements Closeable {
           "Started process [{}] with pid {} from this process (pid {})",
           imageName,
           pidOrUnknown(currentProcess),
-          PidHelper.getPid());
+          PidHelper.getPid()
+      );
     }
 
     String childPid = pidOrUnknown(currentProcess);
-
     // Keep checking on the process until it exits
     while (!currentProcess.waitFor(HEALTHY_DELAY_MILLIS, MILLISECONDS)) {
       // Time up counts only while the process passes its checks. One that is failing them, or
@@ -258,8 +263,8 @@ public class ProcessSupervisor implements Closeable {
         imageName,
         childPid,
         code,
-        ranMillis);
-
+        ranMillis
+    );
     // Process is dead, no longer needs to be tracked
     currentProcess = null;
   }
@@ -272,8 +277,7 @@ public class ProcessSupervisor implements Closeable {
   private boolean passesHealthCheck(String childPid) throws InterruptedException {
     if (healthCheck.run(HEALTHY) == HEALTHY) {
       if (failedHealthChecks > 0) {
-        logLifecycle(
-            "Process [{}] with pid {} is passing health checks again", imageName, childPid);
+        logLifecycle("Process [{}] with pid {} is passing health checks again", imageName, childPid);
       }
       failedHealthChecks = 0;
       return true;
@@ -283,7 +287,8 @@ public class ProcessSupervisor implements Closeable {
           "Process [{}] with pid {} started by this process (pid {}) failed a health check",
           imageName,
           childPid,
-          PidHelper.getPid());
+          PidHelper.getPid()
+      );
     }
     return failedHealthChecks < MAX_FAILED_HEALTH_CHECKS;
   }
@@ -293,7 +298,8 @@ public class ProcessSupervisor implements Closeable {
         "Process [{}] with pid {} failed {} health checks in a row; restarting it",
         imageName,
         childPid,
-        failedHealthChecks);
+        failedHealthChecks
+    );
     stopProcess();
     // The next health check starts a new process through the normal start path, after a backoff
     currentHealth = FAULTED;
@@ -332,7 +338,8 @@ public class ProcessSupervisor implements Closeable {
         logFailure(
             "Process [{}] with pid {} was still running after the stop request",
             imageName,
-            childPid);
+            childPid
+        );
       }
     } else {
       log.debug("No process [{}] started by this process to stop", imageName);
@@ -347,7 +354,9 @@ public class ProcessSupervisor implements Closeable {
     }
   }
 
-  /** Logs a failure at warn level, or at debug level once the log has gone quiet. */
+  /**
+   * Logs a failure at warn level, or at debug level once the log has gone quiet.
+   */
   private void logFailure(String format, Object... arguments) {
     if (!faultBackoff.isQuiet()) {
       log.warn(format, arguments);
@@ -366,10 +375,11 @@ public class ProcessSupervisor implements Closeable {
     if (faultBackoff.faultsInARow() == QUIET_AFTER_FAILURES) {
       log.warn(
           "Process [{}] has failed {} times in a row; "
-              + "further starts and exits are logged at debug level until it stays up for {} seconds",
+          + "further starts and exits are logged at debug level until it stays up for {} seconds",
           imageName,
           QUIET_AFTER_FAILURES,
-          MILLISECONDS.toSeconds(STABLE_RUN_MILLIS));
+          MILLISECONDS.toSeconds(STABLE_RUN_MILLIS)
+      );
     }
     return delayMillis;
   }
@@ -390,9 +400,10 @@ public class ProcessSupervisor implements Closeable {
     if (supervisorThread.isAlive()) {
       log.warn(
           "Supervisor for process [{}] did not finish stopping within {} ms; "
-              + "the process may be left running",
+          + "the process may be left running",
           imageName,
-          THREAD_JOIN_TIMOUT_MS);
+          THREAD_JOIN_TIMOUT_MS
+      );
     }
   }
 
@@ -405,10 +416,11 @@ public class ProcessSupervisor implements Closeable {
   @VisibleForTesting
   static final class FaultBackoff {
     private static final int MAX_DOUBLINGS = 5;
-
     private int faults;
 
-    /** Records a fault and returns how long to wait before the next health check. */
+    /**
+     * Records a fault and returns how long to wait before the next health check.
+     */
     long recordFault() {
       faults++;
       int doublings = Math.min(faults - 1, MAX_DOUBLINGS);
@@ -419,12 +431,16 @@ public class ProcessSupervisor implements Closeable {
       return faults;
     }
 
-    /** Whether lifecycle lines go to debug level, after {@link #QUIET_AFTER_FAILURES} faults. */
+    /**
+     * Whether lifecycle lines go to debug level, after {@link #QUIET_AFTER_FAILURES} faults.
+     */
     boolean isQuiet() {
       return faults >= QUIET_AFTER_FAILURES;
     }
 
-    /** Forgets earlier faults once a process has been up for a stable period. */
+    /**
+     * Forgets earlier faults once a process has been up for a stable period.
+     */
     void recordUptime(long upMillis) {
       if (upMillis >= STABLE_RUN_MILLIS) {
         faults = 0;

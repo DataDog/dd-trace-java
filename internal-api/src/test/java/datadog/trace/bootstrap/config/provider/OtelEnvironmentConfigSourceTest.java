@@ -31,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.io.IOException;
@@ -47,18 +46,19 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class OtelEnvironmentConfigSourceTest {
-
   private static final String REQUEST_HEADER_TAGS_VALUE =
-      "content-type:http.request.header.content-type,custom-header:http.request.header.custom-header";
+      "content-type:http.request.header.content-type,custom-header:http.request.header."
+      + "custom-header";
   private static final String RESPONSE_HEADER_TAGS_VALUE =
-      "content-length:http.response.header.content-length,another-header:http.response.header.another-header";
+      "content-length:http.response.header.content-length,another-header:http.response."
+      + "header.another-header";
   private static final String TAGS_VALUE =
-      "key1:one,key2:two,key3:three,key4:four,key5:five,key6:six,key7:seven,key8:eight,key9:nine,key10:ten,key11:eleven,key12:twelve";
-
+      "key1:one,key2:two,key3:three,key4:four,key5:five,key6:six,key7:seven,key8:eight,"
+      + "key9:nine,key10:ten,key11:eleven,key12:twelve";
   private static final String OTLP_TIMEOUT = "500";
   private static final List<String> SIGNALS = asList("traces", "metrics", "logs");
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   // ignore this test when we enable the OpenTelemetry integration by default
   @Test
@@ -72,27 +72,33 @@ class OtelEnvironmentConfigSourceTest {
   @WithConfig(
       key = "otel.resource.attributes",
       value = "service.name=DEV_SERVICE",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-request-headers",
       value = "content-type",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-response-headers",
       value = "content-length",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-request-headers",
       value = "custom-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-response-headers",
       value = "another-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.javaagent.extensions",
       value = "/opt/opentelemetry/extensions",
-      addPrefix = false)
+      addPrefix = false
+  )
   void noOtelSystemPropertiesAreMappedByDefault() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -109,7 +115,8 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_TRACES_SAMPLER",
       value = "parentbased_traceidratio",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "OTEL_TRACES_SAMPLER_ARG", value = "0.5", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_METRICS_EXPORTER", value = "none", env = true, addPrefix = false)
@@ -118,32 +125,38 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_RESOURCE_ATTRIBUTES",
       value = "service.name=DEV_SERVICE",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_REQUEST_HEADERS",
       value = "content-type",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_RESPONSE_HEADERS",
       value = "content-length",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS",
       value = "custom-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_RESPONSE_HEADERS",
       value = "another-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_JAVAAGENT_EXTENSIONS",
       value = "/opt/opentelemetry/extensions",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void noOtelEnvironmentVariablesAreMappedByDefault() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -163,27 +176,33 @@ class OtelEnvironmentConfigSourceTest {
   @WithConfig(
       key = "otel.resource.attributes",
       value = "service.name=DEV_SERVICE",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-request-headers",
       value = "content-type",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-response-headers",
       value = "content-length",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-request-headers",
       value = "custom-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-response-headers",
       value = "another-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.javaagent.extensions",
       value = "/opt/opentelemetry/extensions",
-      addPrefix = false)
+      addPrefix = false
+  )
   void disablingOtelSdkWithSystemPropertyDisablesTracing() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -199,7 +218,8 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_TRACES_SAMPLER",
       value = "parentbased_traceidratio",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "OTEL_TRACES_SAMPLER_ARG", value = "0.5", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_METRICS_EXPORTER", value = "none", env = true, addPrefix = false)
@@ -208,32 +228,38 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_RESOURCE_ATTRIBUTES",
       value = "service.name=DEV_SERVICE",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_REQUEST_HEADERS",
       value = "content-type",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_RESPONSE_HEADERS",
       value = "content-length",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS",
       value = "custom-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_RESPONSE_HEADERS",
       value = "another-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_JAVAAGENT_EXTENSIONS",
       value = "/opt/opentelemetry/extensions",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void disablingOtelSdkWithEnvironmentVariableDisablesTracing() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -248,7 +274,8 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_TRACES_SPAN_METRICS_ENABLED",
       value = "true",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void otelSdkDisabledTakesPrecedenceOverTraceOtelEnabled() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -280,30 +307,35 @@ class OtelEnvironmentConfigSourceTest {
   @WithConfig(
       key = "otel.resource.attributes",
       value = "service.name=DEV_SERVICE",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-request-headers",
       value = "content-type",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.client.capture-response-headers",
       value = "content-length",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-request-headers",
       value = "custom-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.instrumentation.http.server.capture-response-headers",
       value = "another-header",
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "otel.javaagent.extensions",
       value = "/opt/opentelemetry/extensions",
-      addPrefix = false)
+      addPrefix = false
+  )
   void otelSystemPropertiesAreMappedWhenOtelIsEnabled() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
-
     // value from otel.service.name overrides the one from otel.resource.attributes
     assertEquals("TEST_SERVICE", source.get(SERVICE_NAME));
     assertEquals("xray,b3single,datadog", source.get(TRACE_PROPAGATION_STYLE));
@@ -324,7 +356,8 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_TRACES_SAMPLER",
       value = "parentbased_traceidratio",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "OTEL_TRACES_SAMPLER_ARG", value = "0.5", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
   @WithConfig(key = "OTEL_METRICS_EXPORTER", value = "none", env = true, addPrefix = false)
@@ -333,32 +366,38 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_RESOURCE_ATTRIBUTES",
       value = "service.name=DEV_SERVICE",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_REQUEST_HEADERS",
       value = "content-type",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_RESPONSE_HEADERS",
       value = "content-length",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS",
       value = "custom-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_RESPONSE_HEADERS",
       value = "another-header",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(
       key = "OTEL_JAVAAGENT_EXTENSIONS",
       value = "/opt/opentelemetry/extensions",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void otelEnvironmentVariablesAreMappedWhenOtelIsEnabled() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -435,19 +474,29 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @TableTest({
-    "scenario              | exporters      | DD_TRACE_OTEL_ENABLED=true | DD_TRACE_OTEL_ENABLED=false",
-    "unset                 |                | DATADOG                    | DATADOG                    ",
-    "empty                 | ''             | DATADOG                    | DATADOG                    ",
-    "otlp                  | otlp           | OTLP                       | DATADOG                    ",
-    "otlp with unsupported | 'otlp,console' | OTLP                       | DATADOG                    ",
-    "none                  | none           | DISABLED                   | DATADOG                    ",
-    // none combined with another exporter is not expected input from a customer
-    "none with otlp        | 'none,otlp'    | OTLP                       | DATADOG                    "
+      "scenario              | exporters      | DD_TRACE_OTEL_ENABLED=true | DD_TRACE_"
+      + "OTEL_ENABLED=false",
+      "unset                 |                | DATADOG                    | DATADOG     "
+      + "               ",
+      "empty                 | ''             | DATADOG                    | DATADOG     "
+      + "               ",
+      "otlp                  | otlp           | OTLP                       | DATADOG     "
+      + "               ",
+      "otlp with unsupported | 'otlp,console' | OTLP                       | DATADOG     "
+      + "               ",
+      "none                  | none           | DISABLED                   | DATADOG     "
+      + "               ",
+      // none combined with another exporter is not expected input from a customer
+      "none with otlp        | 'none,otlp'    | OTLP                       | DATADOG     "
+      + "               "
   })
   // keeps the OpenTelemetry mapping active when DD_TRACE_OTEL_ENABLED=false
   @WithConfig(key = METRICS_OTEL_ENABLED, value = "true")
   void otelTracesExporterSelection(
-      String exporters, Export traceOtelEnabled, Export traceOtelDisabled) {
+      String exporters,
+      Export traceOtelEnabled,
+      Export traceOtelDisabled
+  ) {
     injectExporterConfig("traces", exporters);
 
     injectSysConfig(TRACE_OTEL_ENABLED, "true");
@@ -458,19 +507,29 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @TableTest({
-    "scenario              | exporters      | DD_METRICS_OTEL_ENABLED=true | DD_METRICS_OTEL_ENABLED=false",
-    "unset                 |                | OTLP                         | DATADOG                      ",
-    "empty                 | ''             | OTLP                         | DATADOG                      ",
-    "otlp                  | otlp           | OTLP                         | DATADOG                      ",
-    "otlp with unsupported | 'otlp,console' | OTLP                         | DATADOG                      ",
-    "none                  | none           | DISABLED                     | DISABLED                     ",
-    // none combined with another exporter is not expected input from a customer
-    "none with otlp        | 'none,otlp'    | OTLP                         | DATADOG                      "
+      "scenario              | exporters      | DD_METRICS_OTEL_ENABLED=true | DD_"
+      + "METRICS_OTEL_ENABLED=false",
+      "unset                 |                | OTLP                         | DATADOG   "
+      + "                   ",
+      "empty                 | ''             | OTLP                         | DATADOG   "
+      + "                   ",
+      "otlp                  | otlp           | OTLP                         | DATADOG   "
+      + "                   ",
+      "otlp with unsupported | 'otlp,console' | OTLP                         | DATADOG   "
+      + "                   ",
+      "none                  | none           | DISABLED                     | DISABLED  "
+      + "                   ",
+      // none combined with another exporter is not expected input from a customer
+      "none with otlp        | 'none,otlp'    | OTLP                         | DATADOG   "
+      + "                   "
   })
   // keeps the OpenTelemetry mapping active when DD_METRICS_OTEL_ENABLED=false
   @WithConfig(key = TRACE_OTEL_ENABLED, value = "true")
   void otelMetricsExporterSelection(
-      String exporters, Export metricsOtelEnabled, Export metricsOtelDisabled) {
+      String exporters,
+      Export metricsOtelEnabled,
+      Export metricsOtelDisabled
+  ) {
     injectExporterConfig("metrics", exporters);
 
     injectSysConfig(METRICS_OTEL_ENABLED, "true");
@@ -481,19 +540,25 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @TableTest({
-    "scenario              | exporters      | DD_LOGS_OTEL_ENABLED=true | DD_LOGS_OTEL_ENABLED=false",
-    "unset                 |                | OTLP                      | DISABLED                  ",
-    "empty                 | ''             | OTLP                      | DISABLED                  ",
-    "otlp                  | otlp           | OTLP                      | DISABLED                  ",
-    "otlp with unsupported | 'otlp,console' | OTLP                      | DISABLED                  ",
-    "none                  | none           | DISABLED                  | DISABLED                  ",
-    // none combined with another exporter is not expected input from a customer
-    "none with otlp        | 'none,otlp'    | OTLP                      | DISABLED                  "
+      "scenario              | exporters      | DD_LOGS_OTEL_ENABLED=true | DD_LOGS_OTEL_"
+      + "ENABLED=false",
+      "unset                 |                | OTLP                      | DISABLED     "
+      + "             ",
+      "empty                 | ''             | OTLP                      | DISABLED     "
+      + "             ",
+      "otlp                  | otlp           | OTLP                      | DISABLED     "
+      + "             ",
+      "otlp with unsupported | 'otlp,console' | OTLP                      | DISABLED     "
+      + "             ",
+      "none                  | none           | DISABLED                  | DISABLED     "
+      + "             ",
+      // none combined with another exporter is not expected input from a customer
+      "none with otlp        | 'none,otlp'    | OTLP                      | DISABLED     "
+      + "             "
   })
   // keeps the OpenTelemetry mapping active when DD_LOGS_OTEL_ENABLED=false
   @WithConfig(key = TRACE_OTEL_ENABLED, value = "true")
-  void otelLogsExporterSelection(
-      String exporters, Export logsOtelEnabled, Export logsOtelDisabled) {
+  void otelLogsExporterSelection(String exporters, Export logsOtelEnabled, Export logsOtelDisabled) {
     injectExporterConfig("logs", exporters);
 
     injectSysConfig(LOGS_OTEL_ENABLED, "true");
@@ -584,8 +649,11 @@ class OtelEnvironmentConfigSourceTest {
   })
   @WithConfig(key = LOGS_OTEL_ENABLED, value = "true")
   void otelLogsExporterFollowsOtelPrecedence(
-      String sysProp, String envVar, String configFile, String logsOtelExporter)
-      throws IOException {
+      String sysProp,
+      String envVar,
+      String configFile,
+      String logsOtelExporter
+  ) throws IOException {
     if (sysProp != null) {
       injectSysConfig("otel.logs.exporter", sysProp, false);
     }
@@ -607,23 +675,23 @@ class OtelEnvironmentConfigSourceTest {
   @WithConfig(key = TRACE_OTEL_ENABLED, value = "true")
   @WithConfig(
       key = "otel.resource.attributes",
-      value =
-          "key1=one,"
-              + "key2=two,"
-              + "key3=three,"
-              + "service.name=DEV_SERVICE,"
-              + "key4=four,"
-              + "key5=five,"
-              + "key6=six,"
-              + "deployment.environment.name=staging,"
-              + "key7=seven,"
-              + "key8=eight,"
-              + "key9=nine,"
-              + "service.version=42,"
-              + "key10=ten,"
-              + "key11=eleven,"
-              + "key12=twelve",
-      addPrefix = false)
+      value = "key1=one,"
+      + "key2=two,"
+      + "key3=three,"
+      + "service.name=DEV_SERVICE,"
+      + "key4=four,"
+      + "key5=five,"
+      + "key6=six,"
+      + "deployment.environment.name=staging,"
+      + "key7=seven,"
+      + "key8=eight,"
+      + "key9=nine,"
+      + "service.version=42,"
+      + "key10=ten,"
+      + "key11=eleven,"
+      + "key12=twelve",
+      addPrefix = false
+  )
   void otelResourceAttributesSystemPropertyIsMapped() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -637,24 +705,24 @@ class OtelEnvironmentConfigSourceTest {
   @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
   @WithConfig(
       key = "OTEL_RESOURCE_ATTRIBUTES",
-      value =
-          "key1=one,"
-              + "key2=two,"
-              + "key3=three,"
-              + "service.name=DEV_SERVICE,"
-              + "key4=four,"
-              + "key5=five,"
-              + "key6=six,"
-              + "deployment.environment=staging,"
-              + "key7=seven,"
-              + "key8=eight,"
-              + "key9=nine,"
-              + "service.version=42,"
-              + "key10=ten,"
-              + "key11=eleven,"
-              + "key12=twelve",
+      value = "key1=one,"
+      + "key2=two,"
+      + "key3=three,"
+      + "service.name=DEV_SERVICE,"
+      + "key4=four,"
+      + "key5=five,"
+      + "key6=six,"
+      + "deployment.environment=staging,"
+      + "key7=seven,"
+      + "key8=eight,"
+      + "key9=nine,"
+      + "service.version=42,"
+      + "key10=ten,"
+      + "key11=eleven,"
+      + "key12=twelve",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void otelResourceAttributesEnvironmentVariableIsMapped() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
 
@@ -665,11 +733,10 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "deployment.environment.name=production,deployment.environment=staging",
-        "deployment.environment=staging,deployment.environment.name=production"
-      })
+  @ValueSource(strings = {
+      "deployment.environment.name=production,deployment.environment=staging",
+      "deployment.environment=staging,deployment.environment.name=production"
+  })
   @WithConfig(key = TRACE_OTEL_ENABLED, value = "true")
   void namedDeploymentEnvironmentTakesPrecedenceOverLegacyAttribute(String resourceAttributes) {
     injectSysConfig("otel.resource.attributes", resourceAttributes, false);
@@ -687,10 +754,10 @@ class OtelEnvironmentConfigSourceTest {
       key = "OTEL_RESOURCE_ATTRIBUTES",
       value = "service.name=DEV_SERVICE",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   void emptyOtelEnvironmentVariableIsIgnored() {
     OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
-
     // empty OTEL_SERVICE_NAME does not override the one from OTEL_RESOURCE_ATTRIBUTES
     assertEquals("DEV_SERVICE", source.get(SERVICE_NAME));
   }
@@ -734,17 +801,27 @@ class OtelEnvironmentConfigSourceTest {
     assertNull(source.get(TRACE_EXTENSIONS_PATH));
   }
 
-  /** Outcome of an OpenTelemetry exporter setting for one signal. */
+  /**
+   * Outcome of an OpenTelemetry exporter setting for one signal.
+   */
   enum Export {
-    /** Exported over OTLP. */
+    /**
+     * Exported over OTLP.
+     */
     OTLP,
-    /** Not exported over OTLP; Datadog collection keeps its default. */
+    /**
+     * Not exported over OTLP; Datadog collection keeps its default.
+     */
     DATADOG,
-    /** Not collected. */
+    /**
+     * Not collected.
+     */
     DISABLED
   }
 
-  /** Sets the exporter list, plus an OTLP timeout that is only mapped when OTLP is selected. */
+  /**
+   * Sets the exporter list, plus an OTLP timeout that is only mapped when OTLP is selected.
+   */
   private static void injectExporterConfig(String signal, String exporters) {
     injectSysConfig("otel.exporter.otlp." + signal + ".timeout", OTLP_TIMEOUT, false);
     String sysProp = "otel." + signal + ".exporter";
@@ -761,7 +838,11 @@ class OtelEnvironmentConfigSourceTest {
 
   private static Export metricsExport(OtelEnvironmentConfigSource source) {
     return collectionExport(
-        source, METRICS_OTEL_EXPORTER, OTLP_METRICS_TIMEOUT, RUNTIME_METRICS_ENABLED);
+        source,
+        METRICS_OTEL_EXPORTER,
+        OTLP_METRICS_TIMEOUT,
+        RUNTIME_METRICS_ENABLED
+    );
   }
 
   private static Export logsExport(OtelEnvironmentConfigSource source) {
@@ -773,7 +854,8 @@ class OtelEnvironmentConfigSourceTest {
       OtelEnvironmentConfigSource source,
       String exporterKey,
       String otlpTimeoutKey,
-      String collectionEnabledKey) {
+      String collectionEnabledKey
+  ) {
     if (isOtlpExported(source, exporterKey, otlpTimeoutKey)) {
       return Export.OTLP;
     }
@@ -781,16 +863,23 @@ class OtelEnvironmentConfigSourceTest {
     return collectionDisabled ? Export.DISABLED : Export.DATADOG;
   }
 
-  /** Also checks that OTLP settings are mapped only alongside the OTLP exporter. */
+  /**
+   * Also checks that OTLP settings are mapped only alongside the OTLP exporter.
+   */
   private static boolean isOtlpExported(
-      OtelEnvironmentConfigSource source, String exporterKey, String otlpTimeoutKey) {
+      OtelEnvironmentConfigSource source,
+      String exporterKey,
+      String otlpTimeoutKey
+  ) {
     boolean otlp = "otlp".equals(source.get(exporterKey));
     String expectedTimeout = otlp ? OTLP_TIMEOUT : null;
     assertEquals(expectedTimeout, source.get(otlpTimeoutKey));
     return otlp;
   }
 
-  /** Asserts that both exporter lists of the signal map to the same outcome on every signal. */
+  /**
+   * Asserts that both exporter lists of the signal map to the same outcome on every signal.
+   */
   private static void assertSameMapping(String signal, String exporters, String equivalent) {
     injectSysConfig(TRACE_OTEL_ENABLED, "true");
     injectSysConfig(METRICS_OTEL_ENABLED, "true");

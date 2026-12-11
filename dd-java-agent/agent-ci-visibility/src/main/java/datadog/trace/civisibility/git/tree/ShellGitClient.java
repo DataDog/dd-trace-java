@@ -11,7 +11,6 @@ import static datadog.trace.util.Strings.isNotBlank;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
@@ -60,9 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ShellGitClient implements GitClient {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(ShellGitClient.class);
-
   private static final String DD_TEMP_DIRECTORY_PREFIX = "dd-ci-vis-";
   private static final List<String> POSSIBLE_BASE_BRANCHES =
       Arrays.asList("main", "master", "preprod", "prod", "dev", "development", "trunk");
@@ -71,7 +68,6 @@ public class ShellGitClient implements GitClient {
   private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
   private static final String ORIGIN = "origin";
   private static final Pattern COMMIT_INFO_SPLIT = Pattern.compile("\\x00");
-
   private final CiVisibilityMetricCollector metricCollector;
   private final String repoRoot;
   private final String latestCommitsSince;
@@ -95,7 +91,8 @@ public class ShellGitClient implements GitClient {
       @Nonnull String repoRoot,
       String latestCommitsSince,
       int latestCommitsLimit,
-      long timeoutMillis) {
+      long timeoutMillis
+  ) {
     this.metricCollector = metricCollector;
     this.latestCommitsSince = latestCommitsSince;
     this.latestCommitsLimit = latestCommitsLimit;
@@ -201,17 +198,15 @@ public class ShellGitClient implements GitClient {
    */
   @Override
   public boolean isShallow() throws IOException, TimeoutException, InterruptedException {
-    return executeCommand(
-        Command.CHECK_SHALLOW,
-        () -> {
-          String output =
-              commandExecutor
-                  .executeCommand(
-                      ShellGitClient::readUtf8,
-                      buildGitCommand("rev-parse", "--is-shallow-repository"))
-                  .trim();
-          return Boolean.parseBoolean(output);
-        });
+    return executeCommand(Command.CHECK_SHALLOW, () -> {
+      String output = commandExecutor
+        .executeCommand(
+            ShellGitClient::readUtf8,
+            buildGitCommand("rev-parse", "--is-shallow-repository")
+        )
+        .trim();
+      return Boolean.parseBoolean(output);
+    });
   }
 
   /**
@@ -230,13 +225,9 @@ public class ShellGitClient implements GitClient {
   @Nullable
   @Override
   public String getUpstreamBranchSha() throws IOException, TimeoutException, InterruptedException {
-    return executeCommand(
-        Command.OTHER,
-        () ->
-            commandExecutor
-                .executeCommand(
-                    ShellGitClient::readUtf8, buildGitCommand("rev-parse", "@{upstream}"))
-                .trim());
+    return executeCommand(Command.OTHER, () -> commandExecutor
+      .executeCommand(ShellGitClient::readUtf8, buildGitCommand("rev-parse", "@{upstream}"))
+      .trim());
   }
 
   /**
@@ -252,39 +243,42 @@ public class ShellGitClient implements GitClient {
    */
   @Override
   public void unshallow(@Nullable String remoteCommitReference)
-      throws IOException, TimeoutException, InterruptedException {
-    executeCommand(
-        Command.UNSHALLOW,
-        () -> {
-          String remote = getRemoteName();
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
+    executeCommand(Command.UNSHALLOW, () -> {
+      String remote = getRemoteName();
+      // refetch data from the server for the given period of time
+      if (remoteCommitReference != null && GitUtils.isValidRef(remoteCommitReference)) {
+        String commitSha = getSha(remoteCommitReference);
+        commandExecutor.executeCommand(
+            ShellCommandExecutor.OutputParser.IGNORE,
+            buildGitCommand(
+                "fetch",
+                "--update-shallow",
+                "--filter=blob:none",
+                "--recurse-submodules=no",
+                Strings.format("--shallow-since='%s'", latestCommitsSince),
+                remote,
+                commitSha
+            )
+        );
+      } else {
+        commandExecutor.executeCommand(
+            ShellCommandExecutor.OutputParser.IGNORE,
+            buildGitCommand(
+                "fetch",
+                "--update-shallow",
+                "--filter=blob:none",
+                "--recurse-submodules=no",
+                Strings.format("--shallow-since='%s'", latestCommitsSince),
+                remote
+            )
+        );
+      }
 
-          // refetch data from the server for the given period of time
-          if (remoteCommitReference != null && GitUtils.isValidRef(remoteCommitReference)) {
-            String commitSha = getSha(remoteCommitReference);
-            commandExecutor.executeCommand(
-                ShellCommandExecutor.OutputParser.IGNORE,
-                buildGitCommand(
-                    "fetch",
-                    "--update-shallow",
-                    "--filter=blob:none",
-                    "--recurse-submodules=no",
-                    Strings.format("--shallow-since='%s'", latestCommitsSince),
-                    remote,
-                    commitSha));
-          } else {
-            commandExecutor.executeCommand(
-                ShellCommandExecutor.OutputParser.IGNORE,
-                buildGitCommand(
-                    "fetch",
-                    "--update-shallow",
-                    "--filter=blob:none",
-                    "--recurse-submodules=no",
-                    Strings.format("--shallow-since='%s'", latestCommitsSince),
-                    remote));
-          }
-
-          return (Void) null;
-        });
+      return (Void) null;
+    });
   }
 
   /**
@@ -300,11 +294,10 @@ public class ShellGitClient implements GitClient {
   @Override
   public String getGitFolder() throws IOException, TimeoutException, InterruptedException {
     // Git for Windows uses UTF-8 paths; Git's log output encoding does not govern pathname output.
-    return executeCommand(
-        Command.OTHER,
-        () ->
-            commandExecutor.executeCommand(
-                ShellGitClient::readPath, buildGitCommand("rev-parse", "--absolute-git-dir")));
+    return executeCommand(Command.OTHER, () -> commandExecutor.executeCommand(
+        ShellGitClient::readPath,
+        buildGitCommand("rev-parse", "--absolute-git-dir")
+    ));
   }
 
   /**
@@ -320,11 +313,10 @@ public class ShellGitClient implements GitClient {
   @Override
   public String getRepoRoot() throws IOException, TimeoutException, InterruptedException {
     // This path is used for filesystem access, so it needs the pathname policy, not display text.
-    return executeCommand(
-        Command.OTHER,
-        () ->
-            commandExecutor.executeCommand(
-                ShellGitClient::readPath, buildGitCommand("rev-parse", "--show-toplevel")));
+    return executeCommand(Command.OTHER, () -> commandExecutor.executeCommand(
+        ShellGitClient::readPath,
+        buildGitCommand("rev-parse", "--show-toplevel")
+    ));
   }
 
   /**
@@ -340,18 +332,18 @@ public class ShellGitClient implements GitClient {
   @Nullable
   @Override
   public String getRemoteUrl(String remoteName)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (!GitUtils.isValidRef(remoteName)) {
       return null;
     }
-    return executeCommand(
-        Command.GET_REPOSITORY,
-        () ->
-            commandExecutor
-                .executeSensitiveCommand(
-                    ShellGitClient::readMetadata,
-                    buildGitCommand("config", "--get", "remote." + remoteName + ".url"))
-                .trim());
+    return executeCommand(Command.GET_REPOSITORY, () -> commandExecutor
+      .executeSensitiveCommand(
+          ShellGitClient::readMetadata,
+          buildGitCommand("config", "--get", "remote." + remoteName + ".url")
+      )
+      .trim());
   }
 
   /**
@@ -370,13 +362,12 @@ public class ShellGitClient implements GitClient {
   }
 
   private String getCurrentBranch(OutputParser<String> parser)
-      throws IOException, TimeoutException, InterruptedException {
-    return executeCommand(
-        Command.GET_BRANCH,
-        () ->
-            commandExecutor
-                .executeCommand(parser, buildGitCommand("branch", "--show-current"))
-                .trim());
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
+    return executeCommand(Command.GET_BRANCH, () -> commandExecutor
+      .executeCommand(parser, buildGitCommand("branch", "--show-current"))
+      .trim());
   }
 
   /**
@@ -392,16 +383,16 @@ public class ShellGitClient implements GitClient {
   @Nonnull
   @Override
   public List<String> getTags(String commit)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (isNotValidCommit(commit)) {
       return emptyList();
     }
-    return executeCommand(
-        Command.OTHER,
-        () ->
-            commandExecutor.executeCommand(
-                ShellGitClient::readMetadataLines,
-                buildGitCommand("tag", "--no-column", "--points-at", commit)));
+    return executeCommand(Command.OTHER, () -> commandExecutor.executeCommand(
+        ShellGitClient::readMetadataLines,
+        buildGitCommand("tag", "--no-column", "--points-at", commit)
+    ));
   }
 
   /**
@@ -416,62 +407,65 @@ public class ShellGitClient implements GitClient {
    */
   @Nullable
   @Override
-  public String getSha(String reference)
-      throws IOException, TimeoutException, InterruptedException {
+  public String getSha(String reference) throws IOException, TimeoutException, InterruptedException {
     if (isNotValidCommit(reference)) {
       return null;
     }
-    return executeCommand(
-        Command.OTHER,
-        () ->
-            commandExecutor
-                .executeCommand(ShellGitClient::readUtf8, buildGitCommand("rev-parse", reference))
-                .trim());
+    return executeCommand(Command.OTHER, () -> commandExecutor
+      .executeCommand(ShellGitClient::readUtf8, buildGitCommand("rev-parse", reference))
+      .trim());
   }
 
-  /** Checks whether the provided reference object is present or not. */
+  /**
+   * Checks whether the provided reference object is present or not.
+   */
   private boolean isCommitPresent(String commitReference)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (isNotValidCommit(commitReference)) {
       return false;
     }
-    return executeCommand(
-        Command.OTHER,
-        () -> {
-          try {
-            commandExecutor.executeCommand(
-                ShellCommandExecutor.OutputParser.IGNORE,
-                buildGitCommand("cat-file", "-e", commitReference + "^{commit}"));
-            return true;
-          } catch (ShellCommandExecutor.ShellCommandFailedException ignored) {
-            return false;
-          }
-        });
+    return executeCommand(Command.OTHER, () -> {
+      try {
+        commandExecutor.executeCommand(
+            ShellCommandExecutor.OutputParser.IGNORE,
+            buildGitCommand("cat-file", "-e", commitReference + "^{commit}")
+        );
+        return true;
+      } catch (ShellCommandExecutor.ShellCommandFailedException ignored) {
+        return false;
+      }
+    });
   }
 
-  /** Fetches provided commit object from the server. */
+  /**
+   * Fetches provided commit object from the server.
+   */
   @Override
   public void fetchCommit(String remoteCommitReference)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (isNotValidCommit(remoteCommitReference)) {
       return;
     }
-    executeCommand(
-        Command.FETCH_COMMIT,
-        () -> {
-          String remote = getRemoteName();
-          commandExecutor.executeCommand(
-              IGNORE,
-              buildGitCommand(
-                  "fetch",
-                  "--filter=blob:none",
-                  "--recurse-submodules=no",
-                  "--no-write-fetch-head",
-                  remote,
-                  remoteCommitReference));
+    executeCommand(Command.FETCH_COMMIT, () -> {
+      String remote = getRemoteName();
+      commandExecutor.executeCommand(
+          IGNORE,
+          buildGitCommand(
+              "fetch",
+              "--filter=blob:none",
+              "--recurse-submodules=no",
+              "--no-write-fetch-head",
+              remote,
+              remoteCommitReference
+          )
+      );
 
-          return (Void) null;
-        });
+      return (Void) null;
+    });
   }
 
   /**
@@ -488,7 +482,9 @@ public class ShellGitClient implements GitClient {
   @Nonnull
   @Override
   public CommitInfo getCommitInfo(String commit, boolean fetchIfNotPresent)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     if (isNotValidCommit(commit)) {
       return CommitInfo.NOOP;
     }
@@ -498,39 +494,39 @@ public class ShellGitClient implements GitClient {
         fetchCommit(commit);
       }
     }
-    return executeCommand(
-        Command.OTHER,
-        () -> {
-          String info = "";
-          try {
-            // Git can return original bytes for unlabelled commits or failed UTF-8 conversions.
-            info =
-                commandExecutor
-                    .executeCommand(
-                        ShellGitClient::readMetadata,
-                        buildGitCommand(
-                            "log",
-                            commit,
-                            "--no-walk",
-                            "--no-show-signature",
-                            "--format=%H%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B"))
-                    .trim();
-          } catch (ShellCommandExecutor.ShellCommandFailedException e) {
-            LOGGER.error("Failed to fetch commit info", e);
-            return CommitInfo.NOOP;
-          }
+    return executeCommand(Command.OTHER, () -> {
+      String info = "";
+      try {
+        // Git can return original bytes for unlabelled commits or failed UTF-8 conversions.
+        info = commandExecutor
+          .executeCommand(
+              ShellGitClient::readMetadata,
+              buildGitCommand(
+                  "log",
+                  commit,
+                  "--no-walk",
+                  "--no-show-signature",
+                  "--format=%H%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B"
+              )
+          )
+          .trim();
+      } catch (ShellCommandExecutor.ShellCommandFailedException e) {
+        LOGGER.error("Failed to fetch commit info", e);
+        return CommitInfo.NOOP;
+      }
 
-          String[] fields = COMMIT_INFO_SPLIT.split(info, 8);
-          if (fields.length < 8) {
-            LOGGER.error("Could not parse commit info: {}", info);
-            return CommitInfo.NOOP;
-          }
-          return new CommitInfo(
-              fields[0],
-              new PersonInfo(fields[1], fields[2], fields[3]),
-              new PersonInfo(fields[4], fields[5], fields[6]),
-              fields[7]);
-        });
+      String[] fields = COMMIT_INFO_SPLIT.split(info, 8);
+      if (fields.length < 8) {
+        LOGGER.error("Could not parse commit info: {}", info);
+        return CommitInfo.NOOP;
+      }
+      return new CommitInfo(
+          fields[0],
+          new PersonInfo(fields[1], fields[2], fields[3]),
+          new PersonInfo(fields[4], fields[5], fields[6]),
+          fields[7]
+      );
+    });
   }
 
   /**
@@ -545,15 +541,16 @@ public class ShellGitClient implements GitClient {
    */
   @Nonnull
   @Override
-  public List<String> getLatestCommits()
-      throws IOException, TimeoutException, InterruptedException {
+  public List<String> getLatestCommits() throws IOException, TimeoutException, InterruptedException {
     return getLatestCommits(HEAD);
   }
 
   @Nonnull
   @Override
   public List<String> getLatestCommits(String commit)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (latestCommitsLimit <= 0 || isNotValidCommit(commit)) {
       return emptyList();
     }
@@ -568,40 +565,40 @@ public class ShellGitClient implements GitClient {
     final String canonicalCommit = resolvedCommit;
     List<String> commits;
     try {
-      commits =
-          executeCommand(
-              Command.GET_LOCAL_COMMITS,
-              () -> {
-                String since =
-                    commandExecutor
-                        .executeCommand(
-                            ShellGitClient::readUtf8,
-                            buildGitCommand("rev-parse", "--since=" + latestCommitsSince))
-                        .trim();
-                long cutoff = Long.parseUnsignedLong(since.substring("--max-age=".length()));
-                // Bound discovery before date filtering; old children must not prune newer parents.
-                return commandExecutor.executeCommand(
-                    input -> {
-                      List<String> recent = new ArrayList<>();
-                      for (String line : IOUtils.readLines(input, UTF_8)) {
-                        int separator = line.indexOf(' ');
-                        if (Long.compareUnsigned(
-                                Long.parseUnsignedLong(line.substring(separator + 1)), cutoff)
-                            >= 0) {
-                          recent.add(line.substring(0, separator));
-                        }
-                      }
-                      return recent;
-                    },
-                    buildGitCommand(
-                        "log",
-                        "--no-show-signature",
-                        "--format=%H %ct",
-                        "-n",
-                        String.valueOf(latestCommitsLimit),
-                        canonicalCommit,
-                        "--"));
-              });
+      commits = executeCommand(Command.GET_LOCAL_COMMITS, () -> {
+        String since = commandExecutor
+          .executeCommand(
+              ShellGitClient::readUtf8,
+              buildGitCommand("rev-parse", "--since=" + latestCommitsSince)
+          )
+          .trim();
+        long cutoff = Long.parseUnsignedLong(since.substring("--max-age=".length()));
+        // Bound discovery before date filtering; old children must not prune newer parents.
+        return commandExecutor.executeCommand(
+              input -> {
+                List<String> recent = new ArrayList<>();
+                for (String line : IOUtils.readLines(input, UTF_8)) {
+                  int separator = line.indexOf(' ');
+                  if (Long.compareUnsigned(
+                      Long.parseUnsignedLong(line.substring(separator + 1)),
+                      cutoff
+                  ) >= 0) {
+                    recent.add(line.substring(0, separator));
+                  }
+                }
+                return recent;
+              },
+            buildGitCommand(
+                "log",
+                "--no-show-signature",
+                "--format=%H %ct",
+                "-n",
+                String.valueOf(latestCommitsLimit),
+                canonicalCommit,
+                "--"
+            )
+        );
+      });
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       if (!isCommitPresent(canonicalCommit)) {
         return emptyList();
@@ -634,79 +631,84 @@ public class ShellGitClient implements GitClient {
   @Nonnull
   @Override
   public List<String> getObjects(
-      Collection<String> commitsToSkip, Collection<String> commitsToInclude)
-      throws IOException, TimeoutException, InterruptedException {
-    return executeCommand(
-        Command.GET_OBJECTS,
-        () -> {
-          LinkedHashSet<String> roots = new LinkedHashSet<>();
-          for (String commit : commitsToInclude) {
-            if (roots.size() >= latestCommitsLimit) {
-              break;
-            }
-            roots.add(commit);
-          }
-          if (roots.isEmpty()) {
-            return emptyList();
-          }
-          List<String> exclusions = new ArrayList<>();
-          for (String commit : commitsToSkip) {
-            exclusions.add("^" + commit);
-          }
-          if (!exclusions.isEmpty()) {
-            Map<String, List<String>> parents = new HashMap<>();
-            Set<String> tips = new LinkedHashSet<>(roots);
-            tips.addAll(commitsToSkip);
-            readCommitParents(tips, false, parents);
-            if (!removeKnownRoots(roots, commitsToSkip, parents)) {
-              readCommitParents(commitsToSkip, true, parents);
-              if (!removeKnownRoots(roots, commitsToSkip, parents)) {
-                // Stream exact unrelated-root walks only when the incremental graph is
-                // inconclusive.
-                Path knownHistory = Files.createTempFile(DD_TEMP_DIRECTORY_PREFIX, ".commits");
-                try {
-                  List<String> known = new ArrayList<>();
-                  addAll(
-                      known,
-                      "log",
-                      "--no-show-signature",
-                      "--format=%H",
-                      "--output=" + knownHistory,
-                      "--end-of-options");
-                  known.addAll(commitsToSkip);
-                  known.add("--");
-                  commandExecutor.executeCommand(
-                      ShellCommandExecutor.OutputParser.IGNORE,
-                      buildGitCommand(known.toArray(new String[0])));
-                  try (BufferedReader reader = Files.newBufferedReader(knownHistory)) {
-                    String commit;
-                    while ((commit = reader.readLine()) != null && !roots.isEmpty()) {
-                      roots.remove(commit);
-                    }
-                  }
-                } finally {
-                  Files.deleteIfExists(knownHistory);
+      Collection<String> commitsToSkip,
+      Collection<String> commitsToInclude
+  ) throws IOException, TimeoutException, InterruptedException {
+    return executeCommand(Command.GET_OBJECTS, () -> {
+      LinkedHashSet<String> roots = new LinkedHashSet<>();
+      for (String commit : commitsToInclude) {
+        if (roots.size() >= latestCommitsLimit) {
+          break;
+        }
+        roots.add(commit);
+      }
+      if (roots.isEmpty()) {
+        return emptyList();
+      }
+      List<String> exclusions = new ArrayList<>();
+      for (String commit : commitsToSkip) {
+        exclusions.add("^" + commit);
+      }
+      if (!exclusions.isEmpty()) {
+        Map<String, List<String>> parents = new HashMap<>();
+        Set<String> tips = new LinkedHashSet<>(roots);
+        tips.addAll(commitsToSkip);
+        readCommitParents(tips, false, parents);
+        if (!removeKnownRoots(roots, commitsToSkip, parents)) {
+          readCommitParents(commitsToSkip, true, parents);
+          if (!removeKnownRoots(roots, commitsToSkip, parents)) {
+            // Stream exact unrelated-root walks only when the incremental graph is
+            // inconclusive.
+            Path knownHistory = Files.createTempFile(DD_TEMP_DIRECTORY_PREFIX, ".commits");
+            try {
+              List<String> known = new ArrayList<>();
+              addAll(
+                  known,
+                  "log",
+                  "--no-show-signature",
+                  "--format=%H",
+                  "--output=" + knownHistory,
+                  "--end-of-options"
+              );
+              known.addAll(commitsToSkip);
+              known.add("--");
+              commandExecutor.executeCommand(
+                  ShellCommandExecutor.OutputParser.IGNORE,
+                  buildGitCommand(known.toArray(new String[0]))
+              );
+              try (BufferedReader reader = Files.newBufferedReader(knownHistory)) {
+                String commit;
+                while ((commit = reader.readLine()) != null && !roots.isEmpty()) {
+                  roots.remove(commit);
                 }
               }
-            }
-            if (roots.isEmpty()) {
-              return emptyList();
+            } finally {
+              Files.deleteIfExists(knownHistory);
             }
           }
-          List<String> objects = new ArrayList<>();
-          addAll(objects, "rev-list", "--objects", "--no-object-names", "--filter=blob:none");
-          objects.addAll(exclusions);
-          // Put this after negative refs: parsing a negative ref resets Git's no-walk flag.
-          objects.add("--no-walk=unsorted");
-          objects.addAll(roots);
-          return commandExecutor.executeCommand(
-              ShellGitClient::readUtf8Lines, buildGitCommand(objects.toArray(new String[0])));
-        });
+        }
+        if (roots.isEmpty()) {
+          return emptyList();
+        }
+      }
+      List<String> objects = new ArrayList<>();
+      addAll(objects, "rev-list", "--objects", "--no-object-names", "--filter=blob:none");
+      objects.addAll(exclusions);
+      // Put this after negative refs: parsing a negative ref resets Git's no-walk flag.
+      objects.add("--no-walk=unsorted");
+      objects.addAll(roots);
+      return commandExecutor.executeCommand(
+          ShellGitClient::readUtf8Lines,
+          buildGitCommand(objects.toArray(new String[0]))
+      );
+    });
   }
 
   private void readCommitParents(
-      Collection<String> tips, boolean walk, Map<String, List<String>> parents)
-      throws IOException, InterruptedException, TimeoutException {
+      Collection<String> tips,
+      boolean walk,
+      Map<String, List<String>> parents
+  ) throws IOException, InterruptedException, TimeoutException {
     List<String> command = new ArrayList<>();
     addAll(command, "log", "--no-show-signature", "--format=%H %P");
     if (walk) {
@@ -719,15 +721,19 @@ public class ShellGitClient implements GitClient {
     command.add("--");
     for (String line :
         commandExecutor.executeCommand(
-            ShellGitClient::readUtf8Lines, buildGitCommand(command.toArray(new String[0])))) {
+            ShellGitClient::readUtf8Lines,
+            buildGitCommand(command.toArray(new String[0]))
+    )) {
       List<String> commits = Arrays.asList(WHITESPACE_PATTERN.split(line));
       parents.put(commits.get(0), commits.subList(1, commits.size()));
     }
   }
 
   private static boolean removeKnownRoots(
-      Set<String> roots, Collection<String> known, Map<String, List<String>> parents)
-      throws IOException {
+      Set<String> roots,
+      Collection<String> known,
+      Map<String, List<String>> parents
+  ) throws IOException {
     Set<String> covered = new HashSet<>();
     Set<String> frontier = new HashSet<>();
     ArrayDeque<String> pending = new ArrayDeque<>(known);
@@ -765,8 +771,10 @@ public class ShellGitClient implements GitClient {
   }
 
   private static BitSet reachableFrontiers(
-      String root, Map<String, List<String>> parents, Map<String, BitSet> reachable)
-      throws IOException {
+      String root,
+      Map<String, List<String>> parents,
+      Map<String, BitSet> reachable
+  ) throws IOException {
     ArrayDeque<String> pending = new ArrayDeque<>();
     Set<String> visiting = new HashSet<>();
     pending.add(root);
@@ -815,22 +823,23 @@ public class ShellGitClient implements GitClient {
    */
   @Override
   public Path createPackFiles(List<String> objectHashes)
-      throws IOException, TimeoutException, InterruptedException {
-    return executeCommand(
-        Command.PACK_OBJECTS,
-        () -> {
-          byte[] input = String.join("\n", objectHashes).getBytes(UTF_8);
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
+    return executeCommand(Command.PACK_OBJECTS, () -> {
+      byte[] input = String.join("\n", objectHashes).getBytes(UTF_8);
 
-          Path tempDirectory = createTempDirectory();
-          String basename = Strings.random(8);
-          String path = tempDirectory.toString() + File.separator + basename;
+      Path tempDirectory = createTempDirectory();
+      String basename = Strings.random(8);
+      String path = tempDirectory.toString() + File.separator + basename;
 
-          commandExecutor.executeCommand(
-              ShellCommandExecutor.OutputParser.IGNORE,
-              input,
-              buildGitCommand("pack-objects", "--compression=9", "--max-pack-size=3m", path));
-          return tempDirectory;
-        });
+      commandExecutor.executeCommand(
+          ShellCommandExecutor.OutputParser.IGNORE,
+          input,
+          buildGitCommand("pack-objects", "--compression=9", "--max-pack-size=3m", path)
+      );
+      return tempDirectory;
+    });
   }
 
   private Path createTempDirectory() throws IOException {
@@ -866,57 +875,53 @@ public class ShellGitClient implements GitClient {
   @Nullable
   @Override
   public String getBaseCommitSha(
-      @Nullable String baseBranch, @Nullable String settingsDefaultBranch)
-      throws IOException, TimeoutException, InterruptedException {
+      @Nullable String baseBranch,
+      @Nullable String settingsDefaultBranch
+  ) throws IOException, TimeoutException, InterruptedException {
     if ((baseBranch != null && !GitUtils.isValidRef(baseBranch))
         || (settingsDefaultBranch != null && !GitUtils.isValidRef(settingsDefaultBranch))) {
       return null;
     }
-    return executeCommand(
-        Command.BASE_COMMIT_SHA,
-        () -> {
-          String sourceBranch =
-              getCurrentBranch(input -> IOUtils.readFully(input, getCommandCharset()));
-          if (Strings.isBlank(sourceBranch)) {
-            return null;
-          }
-          LOGGER.debug("Source branch: {}", sourceBranch);
+    return executeCommand(Command.BASE_COMMIT_SHA, () -> {
+      String sourceBranch = getCurrentBranch(input -> IOUtils.readFully(input, getCommandCharset()));
+      if (Strings.isBlank(sourceBranch)) {
+        return null;
+      }
+      LOGGER.debug("Source branch: {}", sourceBranch);
 
-          String remoteName = getRemoteName();
-          LOGGER.debug("Remote name: {}", remoteName);
+      String remoteName = getRemoteName();
+      LOGGER.debug("Remote name: {}", remoteName);
 
-          if (baseBranch != null) {
-            tryFetchingIfNotFoundLocally(baseBranch, remoteName);
-            String fullBaseBranchName =
-                remoteName + "/" + removeRemotePrefix(baseBranch, remoteName);
-            return getMergeBase(fullBaseBranchName, sourceBranch);
-          } else {
-            return guessBestBaseBranchSha(sourceBranch, remoteName, settingsDefaultBranch);
-          }
-        });
+      if (baseBranch != null) {
+        tryFetchingIfNotFoundLocally(baseBranch, remoteName);
+        String fullBaseBranchName = remoteName + "/" + removeRemotePrefix(baseBranch, remoteName);
+        return getMergeBase(fullBaseBranchName, sourceBranch);
+      } else {
+        return guessBestBaseBranchSha(sourceBranch, remoteName, settingsDefaultBranch);
+      }
+    });
   }
 
   String getRemoteName() throws IOException, InterruptedException, TimeoutException {
     try {
-      String remote =
-          commandExecutor
-              .executeCommand(
-                  input -> IOUtils.readFully(input, getCommandCharset()),
-                  buildGitCommand(
-                      "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"))
-              .trim();
+      String remote = commandExecutor
+        .executeCommand(
+            input -> IOUtils.readFully(input, getCommandCharset()),
+            buildGitCommand("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+        )
+        .trim();
 
       int slashIdx = remote.indexOf('/');
       return slashIdx != -1 ? remote.substring(0, slashIdx) : remote;
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       LOGGER.debug("Error getting remote from upstream, falling back to first remote", e);
     }
-
     // fallback to first remote if no upstream
     try {
-      List<String> remotes =
-          commandExecutor.executeCommand(
-              input -> IOUtils.readLines(input, getCommandCharset()), buildGitCommand("remote"));
+      List<String> remotes = commandExecutor.executeCommand(
+          input -> IOUtils.readLines(input, getCommandCharset()),
+          buildGitCommand("remote")
+      );
       return remotes.isEmpty() ? ORIGIN : remotes.get(0);
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       LOGGER.debug("Error getting remotes", e);
@@ -926,8 +931,10 @@ public class ShellGitClient implements GitClient {
 
   @Nullable
   String guessBestBaseBranchSha(
-      String sourceBranch, String remoteName, @Nullable String settingsDefaultBranch)
-      throws IOException, InterruptedException, TimeoutException {
+      String sourceBranch,
+      String remoteName,
+      @Nullable String settingsDefaultBranch
+  ) throws IOException, InterruptedException, TimeoutException {
     for (String branch : POSSIBLE_BASE_BRANCHES) {
       tryFetchingIfNotFoundLocally(branch, remoteName);
     }
@@ -947,10 +954,9 @@ public class ShellGitClient implements GitClient {
       return null;
     }
 
-    String defaultBranch =
-        Strings.isNotBlank(settingsDefaultBranch)
-            ? settingsDefaultBranch
-            : detectDefaultBranch(remoteName);
+    String defaultBranch = Strings.isNotBlank(settingsDefaultBranch)
+        ? settingsDefaultBranch
+        : detectDefaultBranch(remoteName);
 
     List<BaseBranchMetric> sortedMetrics =
         sortBaseBranchCandidates(metrics, defaultBranch, remoteName);
@@ -966,7 +972,9 @@ public class ShellGitClient implements GitClient {
   }
 
   void tryFetchingIfNotFoundLocally(String branch, String remoteName)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     String shortBranchName = removeRemotePrefix(branch, remoteName);
     try {
       // check if branch exists locally as a remote ref
@@ -976,23 +984,27 @@ public class ShellGitClient implements GitClient {
               "show-ref",
               "--verify",
               "--quiet",
-              "refs/remotes/" + remoteName + "/" + shortBranchName));
+              "refs/remotes/" + remoteName + "/" + shortBranchName
+          )
+      );
       LOGGER.debug("Branch {}/{} exists locally, skipping fetch", remoteName, shortBranchName);
       return;
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       LOGGER.debug(
-          "Branch {}/{} does not exist locally, checking remote", remoteName, shortBranchName);
+          "Branch {}/{} does not exist locally, checking remote",
+          remoteName,
+          shortBranchName
+      );
     }
-
     // check if branch exists in remote
     String remoteHeads = null;
     try {
-      remoteHeads =
-          commandExecutor
-              .executeCommand(
-                  ShellGitClient::readUtf8,
-                  buildGitCommand("ls-remote", "--heads", remoteName, shortBranchName))
-              .trim();
+      remoteHeads = commandExecutor
+        .executeCommand(
+            ShellGitClient::readUtf8,
+            buildGitCommand("ls-remote", "--heads", remoteName, shortBranchName)
+        )
+        .trim();
     } catch (ShellCommandExecutor.ShellCommandFailedException ignored) {
     }
 
@@ -1000,28 +1012,30 @@ public class ShellGitClient implements GitClient {
       LOGGER.debug("Branch {}/{} does not exist in remote", remoteName, shortBranchName);
       return;
     }
-
     // fetch latest commit for branch from remote
     LOGGER.debug("Branch {}/{} exists in remote, fetching", remoteName, shortBranchName);
     try {
       commandExecutor.executeCommand(
           ShellCommandExecutor.OutputParser.IGNORE,
-          buildGitCommand("fetch", "--depth", "1", remoteName, shortBranchName));
+          buildGitCommand("fetch", "--depth", "1", remoteName, shortBranchName)
+      );
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       LOGGER.debug("Branch {}/{} couldn't be fetched from remote", remoteName, shortBranchName, e);
     }
   }
 
   List<String> getBaseBranchCandidates(@Nullable String defaultBranch, String remoteName)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     List<String> candidates = new ArrayList<>();
     try {
       // only consider remote branches
-      List<String> branches =
-          commandExecutor.executeCommand(
-              input -> IOUtils.readLines(input, getCommandCharset()),
-              buildGitCommand(
-                  "for-each-ref", "--format=%(refname:short)", "refs/remotes/" + remoteName));
+      List<String> branches = commandExecutor.executeCommand(
+          input -> IOUtils.readLines(input, getCommandCharset()),
+          buildGitCommand("for-each-ref", "--format=%(refname:short)", "refs/remotes/"
+          + remoteName)
+      );
       for (String branch : branches) {
         if (isBaseLikeBranch(branch, remoteName)
             || branchesEquals(branch, defaultBranch, remoteName)) {
@@ -1065,15 +1079,21 @@ public class ShellGitClient implements GitClient {
 
   @Nullable
   String detectDefaultBranch(String remoteName)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     try {
-      String defaultRef =
-          commandExecutor
-              .executeCommand(
-                  input -> IOUtils.readFully(input, getCommandCharset()),
-                  buildGitCommand(
-                      "symbolic-ref", "--quiet", "--short", "refs/remotes/" + remoteName + "/HEAD"))
-              .trim();
+      String defaultRef = commandExecutor
+        .executeCommand(
+            input -> IOUtils.readFully(input, getCommandCharset()),
+            buildGitCommand(
+                "symbolic-ref",
+                "--quiet",
+                "--short",
+                "refs/remotes/" + remoteName + "/HEAD"
+            )
+        )
+        .trim();
       if (Strings.isNotBlank(defaultRef)) {
         return removeRemotePrefix(defaultRef, remoteName);
       }
@@ -1087,7 +1107,12 @@ public class ShellGitClient implements GitClient {
         commandExecutor.executeCommand(
             ShellCommandExecutor.OutputParser.IGNORE,
             buildGitCommand(
-                "show-ref", "--verify", "--quiet", "refs/remotes/" + remoteName + "/" + branch));
+                "show-ref",
+                "--verify",
+                "--quiet",
+                "refs/remotes/" + remoteName + "/" + branch
+            )
+        );
         LOGGER.debug("Found fallback default branch: {}", branch);
         return branch;
       } catch (ShellCommandExecutor.ShellCommandFailedException ignored) {
@@ -1111,7 +1136,9 @@ public class ShellGitClient implements GitClient {
 
     @Override
     public boolean equals(Object o) {
-      if (!(o instanceof BaseBranchMetric)) return false;
+      if (!(o instanceof BaseBranchMetric)) {
+        return false;
+      }
       BaseBranchMetric that = (BaseBranchMetric) o;
       return behind == that.behind && ahead == that.ahead && Objects.equals(branch, that.branch);
     }
@@ -1136,18 +1163,24 @@ public class ShellGitClient implements GitClient {
   }
 
   List<BaseBranchMetric> computeBranchMetrics(List<String> candidates, String sourceBranch)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     List<BaseBranchMetric> branchMetrics = new ArrayList<>();
 
     for (String candidate : candidates) {
       try {
-        String countsResult =
-            commandExecutor
-                .executeCommand(
-                    ShellGitClient::readUtf8,
-                    buildGitCommand(
-                        "rev-list", "--left-right", "--count", candidate + "..." + sourceBranch))
-                .trim();
+        String countsResult = commandExecutor
+          .executeCommand(
+              ShellGitClient::readUtf8,
+              buildGitCommand(
+                  "rev-list",
+                  "--left-right",
+                  "--count",
+                  candidate + "..." + sourceBranch
+              )
+          )
+          .trim();
 
         String[] counts = WHITESPACE_PATTERN.split(countsResult);
         int behind = Integer.parseInt(counts[0]);
@@ -1170,10 +1203,13 @@ public class ShellGitClient implements GitClient {
   }
 
   List<BaseBranchMetric> sortBaseBranchCandidates(
-      List<BaseBranchMetric> metrics, String defaultBranch, String remoteName) {
-    Comparator<BaseBranchMetric> comparator =
-        Comparator.comparingInt((BaseBranchMetric b) -> b.ahead)
-            .thenComparing(b -> !isDefaultBranch(b.branch, defaultBranch, remoteName));
+      List<BaseBranchMetric> metrics,
+      String defaultBranch,
+      String remoteName
+  ) {
+    Comparator<BaseBranchMetric> comparator = Comparator
+      .comparingInt((BaseBranchMetric b) -> b.ahead)
+      .thenComparing(b -> !isDefaultBranch(b.branch, defaultBranch, remoteName));
 
     return metrics.stream().sorted(comparator).collect(Collectors.toList());
   }
@@ -1186,14 +1222,16 @@ public class ShellGitClient implements GitClient {
    * @return Merge base between the two references
    */
   public String getMergeBase(@Nullable String base, @Nullable String source)
-      throws IOException, InterruptedException, TimeoutException {
+      throws IOException,
+      InterruptedException,
+      TimeoutException {
     if (isNotValidCommit(base) || isNotValidCommit(source)) {
       return null;
     }
     try {
       return commandExecutor
-          .executeCommand(ShellGitClient::readUtf8, buildGitCommand("merge-base", base, source))
-          .trim();
+        .executeCommand(ShellGitClient::readUtf8, buildGitCommand("merge-base", base, source))
+        .trim();
     } catch (ShellCommandExecutor.ShellCommandFailedException e) {
       LOGGER.debug("Error calculating common ancestor for {} and {}", base, source, e);
     }
@@ -1214,31 +1252,29 @@ public class ShellGitClient implements GitClient {
   @Nullable
   @Override
   public LineDiff getGitDiff(String baseCommit, String targetCommit)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     if (Strings.isBlank(baseCommit) || !isValidCommitSha(baseCommit)) {
       LOGGER.debug("Base commit info is not available, returning empty git diff");
       return null;
     } else if (Strings.isNotBlank(targetCommit) && isValidCommitSha(targetCommit)) {
-      return executeCommand(
-          Command.DIFF,
-          () ->
-              commandExecutor.executeCommand(
-                  GitDiffParser::parse,
-                  buildGitCommand(
-                      "diff",
-                      "-U0",
-                      "--word-diff=porcelain",
-                      "--no-prefix",
-                      baseCommit,
-                      targetCommit)));
+      return executeCommand(Command.DIFF, () -> commandExecutor.executeCommand(
+          GitDiffParser::parse,
+          buildGitCommand(
+              "diff",
+              "-U0",
+              "--word-diff=porcelain",
+              "--no-prefix",
+              baseCommit,
+              targetCommit
+          )
+      ));
     } else {
-      return executeCommand(
-          Command.DIFF,
-          () ->
-              commandExecutor.executeCommand(
-                  GitDiffParser::parse,
-                  buildGitCommand(
-                      "diff", "-U0", "--word-diff=porcelain", "--no-prefix", baseCommit)));
+      return executeCommand(Command.DIFF, () -> commandExecutor.executeCommand(
+          GitDiffParser::parse,
+          buildGitCommand("diff", "-U0", "--word-diff=porcelain", "--no-prefix", baseCommit)
+      ));
     }
   }
 
@@ -1252,25 +1288,27 @@ public class ShellGitClient implements GitClient {
   }
 
   private <T> T executeCommand(Command commandType, GitCommand<T> command)
-      throws IOException, TimeoutException, InterruptedException {
+      throws IOException,
+      TimeoutException,
+      InterruptedException {
     long startTime = System.currentTimeMillis();
     try {
       return command.execute();
-
     } catch (IOException | TimeoutException | InterruptedException e) {
       metricCollector.add(
           CiVisibilityCountMetric.GIT_COMMAND_ERRORS,
           1,
           commandType,
-          ShellCommandExecutor.getExitCode(e));
+          ShellCommandExecutor.getExitCode(e)
+      );
       throw e;
-
     } finally {
       metricCollector.add(CiVisibilityCountMetric.GIT_COMMAND, 1, commandType);
       metricCollector.add(
           CiVisibilityDistributionMetric.GIT_COMMAND_MS,
           (int) (System.currentTimeMillis() - startTime),
-          commandType);
+          commandType
+      );
     }
   }
 
@@ -1293,7 +1331,8 @@ public class ShellGitClient implements GitClient {
               Paths.get(repoRoot).toString(),
               "1 month ago",
               1000,
-              commandTimeoutMillis);
+              commandTimeoutMillis
+          );
         } catch (InvalidPathException ignored) {
         }
       }

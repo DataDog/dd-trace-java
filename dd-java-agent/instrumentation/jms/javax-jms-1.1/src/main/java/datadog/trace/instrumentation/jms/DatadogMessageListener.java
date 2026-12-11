@@ -6,7 +6,6 @@ import static datadog.trace.instrumentation.jms.JMSDecorator.CONSUMER_DECORATE;
 import static datadog.trace.instrumentation.jms.JMSDecorator.setInboundCheckpoint;
 import static datadog.trace.instrumentation.jms.JMSDecorator.startConsumeSpan;
 import static datadog.trace.instrumentation.jms.MessageExtractAdapter.GETTER;
-
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -17,7 +16,6 @@ import javax.jms.Message;
 import javax.jms.MessageListener;
 
 public class DatadogMessageListener implements MessageListener {
-
   private final ContextStore<Message, SessionState> messageAckStore;
   private final MessageConsumerState consumerState;
   private final MessageListener messageListener;
@@ -25,7 +23,8 @@ public class DatadogMessageListener implements MessageListener {
   public DatadogMessageListener(
       ContextStore<Message, SessionState> messageAckStore,
       MessageConsumerState consumerState,
-      MessageListener messageListener) {
+      MessageListener messageListener
+  ) {
     this.messageAckStore = messageAckStore;
     this.consumerState = consumerState;
     this.messageListener = messageListener;

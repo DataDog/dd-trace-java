@@ -4,7 +4,6 @@ import static datadog.trace.api.git.GitUtils.filterSensitiveInfo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -12,7 +11,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
 class GitUtilsTest {
-
   @TableTest({
     "scenario        | revision        | invalid",
     "all refs option | --all           | true   ",
@@ -33,7 +31,10 @@ class GitUtilsTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("testSplitGitAuthorIntoNameAndEmailArguments")
   void testSplitGitAuthorIntoNameAndEmail(
-      String description, String author, PersonInfo expectedPersonInfo) {
+      String description,
+      String author,
+      PersonInfo expectedPersonInfo
+  ) {
     PersonInfo result = GitUtils.splitAuthorAndEmail(author);
 
     assertEquals(expectedPersonInfo, result);
@@ -44,7 +45,8 @@ class GitUtilsTest {
         arguments("null author", null, PersonInfo.NOOP),
         arguments("empty author", "", PersonInfo.NOOP),
         arguments("wrong data", "wrong-data", PersonInfo.NOOP),
-        arguments("name and email", "Jane Doe <jane.doe@email.com>", JANE_DOE_PERSON_INFO));
+        arguments("name and email", "Jane Doe <jane.doe@email.com>", JANE_DOE_PERSON_INFO)
+    );
   }
 
   @TableTest({
@@ -77,13 +79,20 @@ class GitUtilsTest {
   }
 
   @TableTest({
-    "scenario      | sha                                                              | expectedResult                                                  ",
-    "null          |                                                                  |                                                                 ",
-    "abbreviated   | ABCDEF0                                                          |                                                                 ",
-    "41 characters | 1234567890123456789012345678901234ABCDEF0                        |                                                                 ",
-    "non-hex char  | 1234567890123456789012345678901234ABCDEX                         |                                                                 ",
-    "SHA-1         | 1234567890123456789012345678901234ABCDEF                         | 1234567890123456789012345678901234abcdef                        ",
-    "SHA-256       | 1234567890123456789012345678901234567890123456789012345678ABCDEF | 1234567890123456789012345678901234567890123456789012345678abcdef"
+      "scenario      | sha                                                              "
+      + "| expectedResult                                                  ",
+      "null          |                                                                  "
+      + "|                                                                 ",
+      "abbreviated   | ABCDEF0                                                          "
+      + "|                                                                 ",
+      "41 characters | 1234567890123456789012345678901234ABCDEF0                        "
+      + "|                                                                 ",
+      "non-hex char  | 1234567890123456789012345678901234ABCDEX                         "
+      + "|                                                                 ",
+      "SHA-1         | 1234567890123456789012345678901234ABCDEF                         "
+      + "| 1234567890123456789012345678901234abcdef                        ",
+      "SHA-256       | 1234567890123456789012345678901234567890123456789012345678ABCDEF "
+      + "| 1234567890123456789012345678901234567890123456789012345678abcdef"
   })
   void testFullCommitShaNormalization(String sha, String expectedResult) {
     assertEquals(expectedResult, GitUtils.normalizeFullCommitSha(sha));
@@ -103,82 +112,140 @@ class GitUtilsTest {
   }
 
   @TableTest({
-    "scenario                           | url                                                       | expectedResult                             ",
-    "null                               |                                                           |                                            ",
-    "empty                              | ''                                                        |                                            ",
-    "http                               | 'http://host.com/path'                                    | 'http://host.com/path'                     ",
-    "https                              | 'https://host.com/path'                                   | 'https://host.com/path'                    ",
-    "ssh                                | 'ssh://host.com/path'                                     | 'ssh://host.com/path'                      ",
-    "http with user                     | 'http://user@host.com/path'                               | 'http://host.com/path'                     ",
-    "https with user                    | 'https://user@host.com/path'                              | 'https://host.com/path'                    ",
-    "ssh with user                      | 'ssh://user@host.com/path'                                | 'ssh://host.com/path'                      ",
-    "http with user and password        | 'http://user:password@host.com/path'                      | 'http://host.com/path'                     ",
-    "https with user and password       | 'https://user:password@host.com/path'                     | 'https://host.com/path'                    ",
-    "ssh with user and password         | 'ssh://user:password@host.com/path'                       | 'ssh://host.com/path'                      ",
-    "ssh with port                      | 'ssh://host.com:2222/path'                                | 'ssh://host.com:2222/path'                 ",
-    "at sign in path                    | 'https://example.com/user/repo@version.git'               | 'https://example.com/user/repo@version.git'",
-    "user and at sign in path           | 'https://user@example.com/user/repo@version.git'          | 'https://example.com/user/repo@version.git'",
-    "user, password and at sign in path | 'https://user:password@example.com/user/repo@version.git' | 'https://example.com/user/repo@version.git'",
-    "scp-like syntax                    | 'git@example.com:repo.git'                                | 'git@example.com:repo.git'                 "
+      "scenario                           | url                                          "
+      + "             | expectedResult                             ",
+      "null                               |                                              "
+      + "             |                                            ",
+      "empty                              | ''                                           "
+      + "             |                                            ",
+      "http                               | 'http://host.com/path'                       "
+      + "             | 'http://host.com/path'                     ",
+      "https                              | 'https://host.com/path'                      "
+      + "             | 'https://host.com/path'                    ",
+      "ssh                                | 'ssh://host.com/path'                        "
+      + "             | 'ssh://host.com/path'                      ",
+      "http with user                     | 'http://user@host.com/path'                  "
+      + "             | 'http://host.com/path'                     ",
+      "https with user                    | 'https://user@host.com/path'                 "
+      + "             | 'https://host.com/path'                    ",
+      "ssh with user                      | 'ssh://user@host.com/path'                   "
+      + "             | 'ssh://host.com/path'                      ",
+      "http with user and password        | 'http://user:password@host.com/path'         "
+      + "             | 'http://host.com/path'                     ",
+      "https with user and password       | 'https://user:password@host.com/path'        "
+      + "             | 'https://host.com/path'                    ",
+      "ssh with user and password         | 'ssh://user:password@host.com/path'          "
+      + "             | 'ssh://host.com/path'                      ",
+      "ssh with port                      | 'ssh://host.com:2222/path'                   "
+      + "             | 'ssh://host.com:2222/path'                 ",
+      "at sign in path                    | 'https://example.com/user/repo@version.git'  "
+      + "             | 'https://example.com/user/repo@version.git'",
+      "user and at sign in path           | 'https://user@example.com/user/repo@version."
+      + "git'          | 'https://example.com/user/repo@version.git'",
+      "user, password and at sign in path | 'https://user:password@example."
+      + "com/user/repo@version.git' | 'https://example.com/user/repo@version.git'",
+      "scp-like syntax                    | 'git@example.com:repo.git'                   "
+      + "             | 'git@example.com:repo.git'                 "
   })
   void testSensitiveInfoFilteringInUrl(String url, String expectedResult) {
     assertEquals(expectedResult, filterSensitiveInfo(url));
   }
 
   @TableTest({
-    "scenario            | url                                                                 | expectedResult                                  ",
-    "ftps credentials    | 'ftps://user:password@host.com/repo.git'                            | 'ftps://host.com/repo.git'                      ",
-    "git custom scheme   | 'git+ssh://user:password@host.com:2222/repo.git'                    | 'git+ssh://host.com:2222/repo.git'              ",
-    "uppercase scheme    | 'HTTPS://user:password@host.com/repo.git'                           | 'HTTPS://host.com/repo.git'                     ",
-    "encoded components  | 'ftps://user%40name:p%3Ass@host.com/repo%2Fpart.git?q=%40#revision' | 'ftps://host.com/repo%2Fpart.git?q=%40#revision'",
-    "network path        | '//user:password@host.com/repo.git'                                 | '//host.com/repo.git'                           ",
-    "IPv6 URI            | 'ftps://user:password@[2001:db8::1]:2121/repo.git'                  | 'ftps://[2001:db8::1]:2121/repo.git'            ",
-    "IPv6 scp            | 'git@[2001:db8::1]:repo.git'                                        | 'git@[2001:db8::1]:repo.git'                    ",
-    "plain CI value      | 'integration test job'                                              | 'integration test job'                          ",
-    "CI value with colon | 'build: integration tests'                                          | 'build: integration tests'                      ",
-    "malformed path      | 'ftps://user:password@host.com/repo name.git'                       |                                                 ",
-    "malformed authority | 'ftps://user:password@@host.com/repo.git'                           |                                                 ",
-    "missing host        | 'ftps://user:password@/repo.git'                                    |                                                 ",
-    "opaque credentials  | 'ftps:user:password@host.com/repo.git'                              |                                                 "
+      "scenario            | url                                                         "
+      + "        | expectedResult                                  ",
+      "ftps credentials    | 'ftps://user:password@host.com/repo.git'                    "
+      + "        | 'ftps://host.com/repo.git'                      ",
+      "git custom scheme   | 'git+ssh://user:password@host.com:2222/repo.git'            "
+      + "        | 'git+ssh://host.com:2222/repo.git'              ",
+      "uppercase scheme    | 'HTTPS://user:password@host.com/repo.git'                   "
+      + "        | 'HTTPS://host.com/repo.git'                     ",
+      "encoded components  | 'ftps://user%40name:p%3Ass@host.com/repo%2Fpart.git?"
+      + "q=%40#revision' | 'ftps://host.com/repo%2Fpart.git?q=%40#revision'",
+      "network path        | '//user:password@host.com/repo.git'                         "
+      + "        | '//host.com/repo.git'                           ",
+      "IPv6 URI            | 'ftps://user:password@[2001:db8::1]:2121/repo.git'          "
+      + "        | 'ftps://[2001:db8::1]:2121/repo.git'            ",
+      "IPv6 scp            | 'git@[2001:db8::1]:repo.git'                                "
+      + "        | 'git@[2001:db8::1]:repo.git'                    ",
+      "plain CI value      | 'integration test job'                                      "
+      + "        | 'integration test job'                          ",
+      "CI value with colon | 'build: integration tests'                                  "
+      + "        | 'build: integration tests'                      ",
+      "malformed path      | 'ftps://user:password@host.com/repo name.git'               "
+      + "        |                                                 ",
+      "malformed authority | 'ftps://user:password@@host.com/repo.git'                   "
+      + "        |                                                 ",
+      "missing host        | 'ftps://user:password@/repo.git'                            "
+      + "        |                                                 ",
+      "opaque credentials  | 'ftps:user:password@host.com/repo.git'                      "
+      + "        |                                                 "
   })
   void testCredentialsAreFilteredForAllUriSchemes(String url, String expectedResult) {
     assertEquals(expectedResult, filterSensitiveInfo(url));
   }
 
   @TableTest({
-    "scenario                 | url                                                   | expectedResult                          ",
-    "regional helper          | codecommit::us-east-1://MyDemoRepo                    | codecommit::us-east-1://MyDemoRepo      ",
-    "profile                  | codecommit::us-east-1://demo-profile@MyRepositoryName | codecommit::us-east-1://MyRepositoryName",
-    "nested HTTPS credentials | custom::https://user:secret@host/repo                 | custom::https://host/repo               ",
-    "nested helper            | outer::inner::https://user:secret@host/repo           | outer::inner::https://host/repo         ",
-    "plain helper address     | hg::host/repo                                         | hg::host/repo                           ",
-    "numeric helper           | 1helper::https://user:secret@host/repo                | 1helper::https://host/repo              ",
-    "opaque credentials       | custom::ftps:user:password@host/repo                  |                                         ",
-    "malformed authority      | custom::https://user:secret@@host/repo                |                                         ",
-    "empty address            | codecommit::                                          |                                         "
+      "scenario                 | url                                                   "
+      + "| expectedResult                          ",
+      "regional helper          | codecommit::us-east-1://MyDemoRepo                    "
+      + "| codecommit::us-east-1://MyDemoRepo      ",
+      "profile                  | codecommit::us-east-1://demo-profile@MyRepositoryName "
+      + "| codecommit::us-east-1://MyRepositoryName",
+      "nested HTTPS credentials | custom::https://user:secret@host/repo                 "
+      + "| custom::https://host/repo               ",
+      "nested helper            | outer::inner::https://user:secret@host/repo           "
+      + "| outer::inner::https://host/repo         ",
+      "plain helper address     | hg::host/repo                                         "
+      + "| hg::host/repo                           ",
+      "numeric helper           | 1helper::https://user:secret@host/repo                "
+      + "| 1helper::https://host/repo              ",
+      "opaque credentials       | custom::ftps:user:password@host/repo                  "
+      + "|                                         ",
+      "malformed authority      | custom::https://user:secret@@host/repo                "
+      + "|                                         ",
+      "empty address            | codecommit::                                          "
+      + "|                                         "
   })
   void testRemoteHelperAddressesKeepTheirSanitizedIdentity(String url, String expectedResult) {
     assertEquals(expectedResult, filterSensitiveInfo(url));
   }
 
   @TableTest({
-    "scenario          | url                                                | expectedResult                                    ",
-    "SSH alias         | 'ssh://git@git_alias/team/repo.git'                | 'ssh://git_alias/team/repo.git'                   ",
-    "alias credentials | 'ssh://user:password@git_alias:2222/team/repo.git' | 'ssh://git_alias:2222/team/repo.git'              ",
-    "custom scheme     | 'git+ssh://git@git_alias/team/repo.git'            | 'git+ssh://git_alias/team/repo.git'               ",
-    "SCP alias path    | 'git_alias:repos/@team/project.git'                | 'git_alias:repos/@team/project.git'               ",
-    "SCP host path     | 'host.com:repos/team@version/project.git'          | 'host.com:repos/team@version/project.git'         ",
-    "SCP leading at    | 'git_alias:@team/project.git'                      | 'git_alias:@team/project.git'                     ",
-    "SCP path at       | 'git_alias:project@version.git'                    | 'git_alias:project@version.git'                   ",
-    "SCP IPv6 path     | '[2001:db8::1]:repos/@team/project.git'            | '[2001:db8::1]:repos/@team/project.git'           ",
-    "SCP path colons   | 'git_alias:repos/release:1@stable/project.git'     | 'git_alias:repos/release:1@stable/project.git'    ",
-    "SCP IPv6 colons   | '[2001:db8::1]:repos/release:1@stable/project.git' | '[2001:db8::1]:repos/release:1@stable/project.git'",
-    "SSH plus alias    | 'ssh://git@git+work/team/repo.git'                 | 'ssh://git+work/team/repo.git'                    ",
-    "plus credentials  | 'ssh://user:password@git+work/team/repo.git'       | 'ssh://git+work/team/repo.git'                    ",
-    "SSH tilde alias   | 'ssh://git@git~work/team/repo.git'                 | 'ssh://git~work/team/repo.git'                    ",
-    "tilde credentials | 'git+ssh://user:password@git~work:2222/repo.git'   | 'git+ssh://git~work:2222/repo.git'                ",
-    "IPv6 first colon  | '[2001:db8::1]:release:1@stable/project.git'       | '[2001:db8::1]:release:1@stable/project.git'      ",
-    "invalid port      | 'ssh://user:password@git_alias:invalid/repo.git'   |                                                   "
+      "scenario          | url                                                | "
+      + "expectedResult                                    ",
+      "SSH alias         | 'ssh://git@git_alias/team/repo.git'                | 'ssh:"
+      + "//git_alias/team/repo.git'                   ",
+      "alias credentials | 'ssh://user:password@git_alias:2222/team/repo.git' | 'ssh:"
+      + "//git_alias:2222/team/repo.git'              ",
+      "custom scheme     | 'git+ssh://git@git_alias/team/repo.git'            | 'git+ssh:"
+      + "//git_alias/team/repo.git'               ",
+      "SCP alias path    | 'git_alias:repos/@team/project.git'                | 'git_"
+      + "alias:repos/@team/project.git'               ",
+      "SCP host path     | 'host.com:repos/team@version/project.git'          | 'host."
+      + "com:repos/team@version/project.git'         ",
+      "SCP leading at    | 'git_alias:@team/project.git'                      | 'git_"
+      + "alias:@team/project.git'                     ",
+      "SCP path at       | 'git_alias:project@version.git'                    | 'git_"
+      + "alias:project@version.git'                   ",
+      "SCP IPv6 path     | '[2001:db8::1]:repos/@team/project.git'            | '[2001:"
+      + "db8::1]:repos/@team/project.git'           ",
+      "SCP path colons   | 'git_alias:repos/release:1@stable/project.git'     | 'git_"
+      + "alias:repos/release:1@stable/project.git'    ",
+      "SCP IPv6 colons   | '[2001:db8::1]:repos/release:1@stable/project.git' | '[2001:"
+      + "db8::1]:repos/release:1@stable/project.git'",
+      "SSH plus alias    | 'ssh://git@git+work/team/repo.git'                 | 'ssh:"
+      + "//git+work/team/repo.git'                    ",
+      "plus credentials  | 'ssh://user:password@git+work/team/repo.git'       | 'ssh:"
+      + "//git+work/team/repo.git'                    ",
+      "SSH tilde alias   | 'ssh://git@git~work/team/repo.git'                 | 'ssh:"
+      + "//git~work/team/repo.git'                    ",
+      "tilde credentials | 'git+ssh://user:password@git~work:2222/repo.git'   | 'git+ssh:"
+      + "//git~work:2222/repo.git'                ",
+      "IPv6 first colon  | '[2001:db8::1]:release:1@stable/project.git'       | '[2001:"
+      + "db8::1]:release:1@stable/project.git'      ",
+      "invalid port      | 'ssh://user:password@git_alias:invalid/repo.git'   |          "
+      + "                                         "
   })
   void testHostAliasesKeepSanitizedRepositoryIdentity(String url, String expectedResult) {
     assertEquals(expectedResult, filterSensitiveInfo(url));

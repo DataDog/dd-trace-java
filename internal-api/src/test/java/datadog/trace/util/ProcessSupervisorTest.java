@@ -14,7 +14,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -42,7 +41,6 @@ import org.slf4j.LoggerFactory;
 // This test looks at the private "currentProcess" variable because the alternative
 // would be calling "ps -e" repeatedly
 class ProcessSupervisorTest {
-
   private final Logger supervisorLogger = (Logger) LoggerFactory.getLogger(ProcessSupervisor.class);
   private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
@@ -74,7 +72,6 @@ class ProcessSupervisorTest {
       assertNotNull(process);
       assertTrue(process.isAlive());
     });
-
     // code coverage: give the supervisor thread a reasonable chance to start waiting for the exit
     // code
     Thread.sleep(1000);
@@ -114,11 +111,9 @@ class ProcessSupervisorTest {
     ProcessSupervisor.FaultBackoff backoff = new ProcessSupervisor.FaultBackoff();
     backoff.recordFault();
     backoff.recordFault();
-
     // a start that exits again quickly keeps the earlier faults
     backoff.recordUptime(59_999);
     assertEquals(8_000, backoff.recordFault());
-
     // staying up for the stable period forgets them
     backoff.recordUptime(60_000);
     assertEquals(2_000, backoff.recordFault());
@@ -154,7 +149,6 @@ class ProcessSupervisorTest {
       assertNotNull(process);
       assertTrue(process.isAlive());
     });
-
     // code coverage: give the supervisor thread a reasonable chance to start waiting for the exit
     // code
     Thread.sleep(1000);
@@ -169,7 +163,6 @@ class ProcessSupervisorTest {
       assertNotEquals(firstProcess, process);
       assertTrue(process.isAlive());
     });
-
     // code coverage: give the supervisor thread a reasonable chance to start waiting for the exit
     // code
     Thread.sleep(1000);
@@ -190,25 +183,23 @@ class ProcessSupervisorTest {
     AtomicInteger checksWhileRunning = new AtomicInteger();
     HealthCheck failsWhileRunning =
         previous -> {
-          if (previous == HEALTHY) {
-            checksWhileRunning.incrementAndGet();
-            return FAULTED;
-          }
-          return READY_TO_START;
-        };
+      if (previous == HEALTHY) {
+        checksWhileRunning.incrementAndGet();
+        return FAULTED;
+      }
+      return READY_TO_START;
+    };
 
     try (ProcessSupervisor ignored =
         new ProcessSupervisor("test", startsFakeProcesses(started, true), failsWhileRunning)) {
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertEquals(1, started.size());
-            assertFalse(started.get(0).isAlive());
-          });
+      new PollingConditions(5).eventually(() -> {
+        assertEquals(1, started.size());
+        assertFalse(started.get(0).isAlive());
+      });
       // the replacement only starts after a fault backoff of a few seconds
       assertEquals(3, checksWhileRunning.get());
       assertEquals(1, countLogs(Level.INFO, "failed a health check"));
       assertEquals(1, countLogs(Level.WARN, "failed 3 health checks in a row; restarting it"));
-
       // a replacement is started (it keeps failing its health checks, so it is restarted too)
       new PollingConditions(5).eventually(() -> assertTrue(started.size() >= 2));
     }
@@ -221,15 +212,18 @@ class ProcessSupervisorTest {
     // fails two checks in a row, then passes one, over and over
     HealthCheck sometimesFailsWhileRunning =
         previous -> {
-          if (previous == HEALTHY) {
-            return checksWhileRunning.incrementAndGet() % 3 == 0 ? HEALTHY : FAULTED;
-          }
-          return READY_TO_START;
-        };
+      if (previous == HEALTHY) {
+        return checksWhileRunning.incrementAndGet() % 3 == 0 ? HEALTHY : FAULTED;
+      }
+      return READY_TO_START;
+    };
 
     try (ProcessSupervisor ignored =
         new ProcessSupervisor(
-            "test", startsFakeProcesses(started, true), sometimesFailsWhileRunning)) {
+            "test",
+            startsFakeProcesses(started, true),
+            sometimesFailsWhileRunning
+    )) {
       new PollingConditions(5).eventually(() -> assertTrue(checksWhileRunning.get() >= 9));
 
       assertEquals(1, started.size());
@@ -247,41 +241,41 @@ class ProcessSupervisorTest {
 
     try (ProcessSupervisor ignored =
         new ProcessSupervisor(
-            "test", startsFakeProcesses(started, true), answersWhileAnyProcessRuns)) {
+            "test",
+            startsFakeProcesses(started, true),
+            answersWhileAnyProcessRuns
+    )) {
       new PollingConditions(5)
-          .eventually(() ->
-              assertEquals(
-                  1,
-                  countLogs(Level.INFO, "is already running and was not started by this process")));
+        .eventually(() -> assertEquals(
+            1,
+            countLogs(Level.INFO, "is already running and was not started by this process")
+        ));
       assertTrue(started.isEmpty());
 
       otherProcessRunning.set(false);
-
       // the next check runs once the ten second healthy interval has passed
       new PollingConditions(15)
-          .eventually(() -> assertEquals(1, countLogs(Level.INFO, "Started process [test]")));
+        .eventually(() -> assertEquals(1, countLogs(Level.INFO, "Started process [test]")));
       assertEquals(1, started.size());
       assertEquals(1, countLogs(Level.INFO, "was using is no longer available"));
     }
   }
 
   @Test
-  void startsItsOwnProcessOnlyAfterAProcessItDidNotStartFailsThreeChecksInARow()
-      throws IOException {
+  void startsItsOwnProcessOnlyAfterAProcessItDidNotStartFailsThreeChecksInARow() throws IOException {
     List<FakeProcess> started = new CopyOnWriteArrayList<>();
     AtomicInteger checksBeforeStart = new AtomicInteger();
     HealthCheck otherProcessNeverAnswers =
         previous -> {
-          if (started.isEmpty()) {
-            checksBeforeStart.incrementAndGet();
-            return UNHEALTHY;
-          }
-          return HEALTHY;
-        };
+      if (started.isEmpty()) {
+        checksBeforeStart.incrementAndGet();
+        return UNHEALTHY;
+      }
+      return HEALTHY;
+    };
 
     try (ProcessSupervisor ignored =
-        new ProcessSupervisor(
-            "test", startsFakeProcesses(started, true), otherProcessNeverAnswers)) {
+        new ProcessSupervisor("test", startsFakeProcesses(started, true), otherProcessNeverAnswers)) {
       // checks of a process it did not start run ten seconds apart
       new PollingConditions(30).eventually(() -> assertEquals(1, started.size()));
       assertEquals(3, checksBeforeStart.get());
@@ -293,19 +287,18 @@ class ProcessSupervisorTest {
   void closesItsHealthCheckWhenClosed() {
     AtomicInteger checks = new AtomicInteger();
     AtomicInteger closes = new AtomicInteger();
-    HealthCheck otherProcessAnswers =
-        new HealthCheck() {
-          @Override
-          public ProcessSupervisor.Health run(ProcessSupervisor.Health previous) {
-            checks.incrementAndGet();
-            return HEALTHY;
-          }
+    HealthCheck otherProcessAnswers = new HealthCheck() {
+      @Override
+      public ProcessSupervisor.Health run(ProcessSupervisor.Health previous) {
+        checks.incrementAndGet();
+        return HEALTHY;
+      }
 
-          @Override
-          public void close() {
-            closes.incrementAndGet();
-          }
-        };
+      @Override
+      public void close() {
+        closes.incrementAndGet();
+      }
+    };
 
     ProcessSupervisor processSupervisor =
         new ProcessSupervisor("test", createProcessBuilder(), otherProcessAnswers);
@@ -322,12 +315,12 @@ class ProcessSupervisorTest {
     AtomicInteger checksWhileRunning = new AtomicInteger();
     HealthCheck failsWhileRunning =
         previous -> {
-          if (previous == HEALTHY) {
-            checksWhileRunning.incrementAndGet();
-            return FAULTED;
-          }
-          return READY_TO_START;
-        };
+      if (previous == HEALTHY) {
+        checksWhileRunning.incrementAndGet();
+        return FAULTED;
+      }
+      return READY_TO_START;
+    };
 
     try (ProcessSupervisor ignored =
         new ProcessSupervisor("test", startsFakeProcesses(started, false), failsWhileRunning)) {
@@ -347,8 +340,8 @@ class ProcessSupervisorTest {
     List<FakeProcess> started = new CopyOnWriteArrayList<>();
     ProcessBuilder processBuilder = mock(ProcessBuilder.class);
     when(processBuilder.start())
-        .thenThrow(new IOException("cannot start"))
-        .thenAnswer(invocation -> startFakeProcess(started, true));
+      .thenThrow(new IOException("cannot start"))
+      .thenAnswer(invocation -> startFakeProcess(started, true));
 
     try (ProcessSupervisor ignored = new ProcessSupervisor("test", processBuilder)) {
       new PollingConditions(5).eventually(() -> assertEquals(1, started.size()));
@@ -377,12 +370,11 @@ class ProcessSupervisorTest {
     // the trace agent exits with 0 at once when APM is disabled
     List<FakeProcess> started = new CopyOnWriteArrayList<>();
     ProcessBuilder processBuilder = mock(ProcessBuilder.class);
-    when(processBuilder.start())
-        .thenAnswer(invocation -> {
-          FakeProcess process = startFakeProcess(started, true);
-          process.exit(0);
-          return process;
-        });
+    when(processBuilder.start()).thenAnswer(invocation -> {
+      FakeProcess process = startFakeProcess(started, true);
+      process.exit(0);
+      return process;
+    });
 
     try (ProcessSupervisor ignored = new ProcessSupervisor("test", processBuilder)) {
       new PollingConditions(5).eventually(() -> assertEquals(1, started.size()));
@@ -393,10 +385,11 @@ class ProcessSupervisorTest {
   }
 
   private static ProcessBuilder startsFakeProcesses(
-      List<FakeProcess> started, boolean stopsWhenAsked) throws IOException {
+      List<FakeProcess> started,
+      boolean stopsWhenAsked
+  ) throws IOException {
     ProcessBuilder processBuilder = mock(ProcessBuilder.class);
-    when(processBuilder.start())
-        .thenAnswer(invocation -> startFakeProcess(started, stopsWhenAsked));
+    when(processBuilder.start()).thenAnswer(invocation -> startFakeProcess(started, stopsWhenAsked));
     return processBuilder;
   }
 
@@ -426,7 +419,6 @@ class ProcessSupervisorTest {
    */
   private static final class FakeProcess extends Process {
     private static final long WAIT_MILLIS = 20;
-
     private final CountDownLatch exited = new CountDownLatch(1);
     private final boolean stopsWhenAsked;
     private volatile int exitCode;

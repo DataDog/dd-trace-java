@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -24,9 +23,7 @@ import org.junit.jupiter.api.Test;
  * sizing the output containers by the input.
  */
 class ObjectIntrospectionBudgetTest {
-
   private static final int OVERSIZED = MAX_ELEMENTS * 100;
-
   private WafMetricCollector originalMetricCollector;
   private AppSecRequestContext ctx;
 
@@ -58,7 +55,9 @@ class ObjectIntrospectionBudgetTest {
     assertEquals("v0", map.get("k0"));
   }
 
-  /** Some JSON libraries expose objects as an iterable of entries rather than as a {@code Map}. */
+  /**
+   * Some JSON libraries expose objects as an iterable of entries rather than as a {@code Map}.
+   */
   @Test
   void oversizedEntryCollectionKeepsTheFirstEntriesWithinBudget() {
     Map<String, Object> entries = new LinkedHashMap<>();
