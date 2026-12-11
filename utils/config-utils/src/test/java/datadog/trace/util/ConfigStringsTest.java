@@ -3,6 +3,8 @@ package datadog.trace.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -45,5 +47,22 @@ class ConfigStringsTest {
   })
   void canonicalizesKeysToEnvVarForm(String key, String canonical) {
     assertEquals(canonical, ConfigStrings.toCanonicalEnvVar(key));
+  }
+
+  @TableTest({
+    "scenario          | value      | splitOnWhitespace | items   ",
+    "commas            | 'ab,cd'    | false             | [ab, cd]",
+    "whitespace        | 'ab cd'    | true              | [ab, cd]",
+    "kept whitespace   | 'ab cd'    | false             | [ab cd] ",
+    "duplicates        | 'ab,cd,ab' | false             | [ab, cd]",
+    "single characters | 'a,bc,d'   | false             | [bc]    ",
+    "empty items       | ',,ab,,'   | false             | [ab]    ",
+    "empty             | ''         | true              | []      "
+  })
+  void parseSetOfItemsSplitsDistinctItems(
+      String value, boolean splitOnWhitespace, List<String> items) {
+    assertEquals(
+        new ArrayList<>(items),
+        new ArrayList<>(ConfigStrings.parseSetOfItems(value, splitOnWhitespace)));
   }
 }

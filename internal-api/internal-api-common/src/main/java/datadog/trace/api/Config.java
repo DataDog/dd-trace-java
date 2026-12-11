@@ -155,10 +155,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_TRANSACTION_EXTRACTORS;
-import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_ARGS;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_HOST;
-import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_NAMED_PIPE;
-import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PATH;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_PORT;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_URL;
 import static datadog.trace.api.config.GeneralConfig.ENV;
@@ -179,9 +176,6 @@ import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.SSI_INJECTION_FORCE;
 import static datadog.trace.api.config.GeneralConfig.STACK_TRACE_LENGTH_LIMIT;
 import static datadog.trace.api.config.GeneralConfig.STARTUP_LOGS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.STATSD_CLIENT_QUEUE_SIZE;
-import static datadog.trace.api.config.GeneralConfig.STATSD_CLIENT_SOCKET_BUFFER;
-import static datadog.trace.api.config.GeneralConfig.STATSD_CLIENT_SOCKET_TIMEOUT;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_DEBUG_REQUESTS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_DEPENDENCY_COLLECTION_ENABLED;
@@ -424,6 +418,7 @@ import static datadog.trace.api.debugger.DynamicInstrumentationConfig.DYNAMIC_IN
 import static datadog.trace.api.debugger.ExceptionReplayConfig.EXCEPTION_REPLAY_CONFIG_DESC;
 import static datadog.trace.api.debugger.SymbolDatabaseConfig.SYMBOL_DATABASE_CONFIG_DESC;
 import static datadog.trace.api.debugger.ThirdPartyLibrariesConfig.THIRD_PARTY_LIBRARIES_CONFIG_DESC;
+import static datadog.trace.api.dogstatsd.DogStatsDConfig.DOG_STATS_D_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
@@ -470,6 +465,7 @@ import datadog.trace.api.debugger.DynamicInstrumentationConfig;
 import datadog.trace.api.debugger.ExceptionReplayConfig;
 import datadog.trace.api.debugger.SymbolDatabaseConfig;
 import datadog.trace.api.debugger.ThirdPartyLibrariesConfig;
+import datadog.trace.api.dogstatsd.DogStatsDConfig;
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastConfig;
 import datadog.trace.api.iast.IastContext;
@@ -498,6 +494,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.context.TraceScope;
+import datadog.trace.util.ConfigStrings;
 import datadog.trace.util.PidHelper;
 import datadog.trace.util.RandomUtils;
 import datadog.trace.util.Strings;
@@ -702,11 +699,7 @@ public class Config {
   private final boolean logsInjectionEnabled;
   private final boolean appLogsCollectionEnabled;
 
-  private final String dogStatsDNamedPipe;
-
-  private final Integer statsDClientQueueSize;
-  private final Integer statsDClientSocketBuffer;
-  private final Integer statsDClientSocketTimeout;
+  private final DogStatsDConfig dogStatsD;
 
   private final boolean runtimeMetricsEnabled;
   private final JmxFetchConfig jmxFetch;
@@ -930,9 +923,6 @@ public class Config {
   private final String traceAgentPath;
   private final String testAgentSessionToken;
   private final List<String> traceAgentArgs;
-  private final String dogStatsDPath;
-  private final List<String> dogStatsDArgs;
-  private final int dogStatsDPort;
   private final boolean lambdaStripInjectedContextEnabled;
 
   private String env;
@@ -1536,13 +1526,7 @@ public class Config {
     appLogsCollectionEnabled =
         configProvider.getBoolean(APP_LOGS_COLLECTION_ENABLED, DEFAULT_APP_LOGS_COLLECTION_ENABLED);
 
-    dogStatsDNamedPipe = configProvider.getString(DOGSTATSD_NAMED_PIPE);
-
-    dogStatsDPort = configProvider.getInteger(DOGSTATSD_PORT, DEFAULT_DOGSTATSD_PORT);
-
-    statsDClientQueueSize = configProvider.getInteger(STATSD_CLIENT_QUEUE_SIZE);
-    statsDClientSocketBuffer = configProvider.getInteger(STATSD_CLIENT_SOCKET_BUFFER);
-    statsDClientSocketTimeout = configProvider.getInteger(STATSD_CLIENT_SOCKET_TIMEOUT);
+    this.dogStatsD = source.load(DOG_STATS_D_CONFIG_DESC);
 
     logsOtelExporter = configProvider.getString(LOGS_OTEL_EXPORTER);
 
@@ -1744,8 +1728,10 @@ public class Config {
 
     this.jmxFetch = source.load(JMX_FETCH_CONFIG_DESC);
 
-    // TODO(CFG-23) Resolve the StatsD endpoint from config groups once the DogStatsD settings are
-    //  ported. It needs the source precedence across the JMXFetch and DogStatsD keys.
+    // TODO(CFG-23) Resolve the StatsD endpoint from config groups. A group resolves each key on
+    //  its own, but the endpoint checks the JMXFetch key, then the DogStatsD key, in each source,
+    //  and no registry alias links them. It also defaults to the agent host of another group, and
+    //  its telemetry reports the DogStatsD values under the JMXFetch keys.
     // Resolve the legacy host and port by source priority. JVM properties beat environment
     // variables. Within each source, check the JMXFetch key before its DogStatsD fallback.
     // Cache the JMXFetch-only port first so the combined lookup reports the winning priority.
@@ -2175,16 +2161,6 @@ public class Config {
       traceAgentArgs =
           Collections.unmodifiableList(
               new ArrayList<>(parseStringIntoSetOfNonEmptyStrings(traceAgentArgsString)));
-    }
-
-    dogStatsDPath = configProvider.getString(DOGSTATSD_PATH);
-    String dogStatsDArgsString = configProvider.getString(DOGSTATSD_ARGS);
-    if (dogStatsDArgsString == null) {
-      dogStatsDArgs = Collections.emptyList();
-    } else {
-      dogStatsDArgs =
-          Collections.unmodifiableList(
-              new ArrayList<>(parseStringIntoSetOfNonEmptyStrings(dogStatsDArgsString)));
     }
 
     boolean longRunningEnabled =
@@ -2985,25 +2961,68 @@ public class Config {
     return clockSyncPeriod;
   }
 
-  public String getDogStatsDNamedPipe() {
-    return dogStatsDNamedPipe;
+  /**
+   * Returns the DogStatsD settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public DogStatsDConfig getDogStatsDConfig() {
+    return this.dogStatsD;
   }
 
-  // TODO(CFG-23) Read the delay from the DogStatsD settings once they are ported.
+  /**
+   * Returns the named pipe DogStatsD listens on.
+   *
+   * @return the pipe name, or {@code null} for none
+   * @deprecated Use {@link DogStatsDConfig#namedPipe()}.
+   */
+  @Deprecated
+  public String getDogStatsDNamedPipe() {
+    return this.dogStatsD.namedPipe();
+  }
+
+  /**
+   * Returns the delay before the agent starts JMX and connects to DogStatsD.
+   *
+   * @return the delay, in seconds
+   * @deprecated Use {@link JmxFetchConfig#startDelay()}.
+   */
+  @Deprecated
   public int getDogStatsDStartDelay() {
     return this.jmxFetch.startDelay();
   }
 
+  /**
+   * Returns the size of the queue of the StatsD client.
+   *
+   * @return the number of messages, or {@code null} for the client default
+   * @deprecated Use {@link DogStatsDConfig#clientQueueSize()}.
+   */
+  @Deprecated
   public Integer getStatsDClientQueueSize() {
-    return statsDClientQueueSize;
+    return this.dogStatsD.clientQueueSize();
   }
 
+  /**
+   * Returns the size of the socket buffer of the StatsD client.
+   *
+   * @return the size, in bytes, or {@code null} for the client default
+   * @deprecated Use {@link DogStatsDConfig#clientSocketBuffer()}.
+   */
+  @Deprecated
   public Integer getStatsDClientSocketBuffer() {
-    return statsDClientSocketBuffer;
+    return this.dogStatsD.clientSocketBuffer();
   }
 
+  /**
+   * Returns the socket timeout of the StatsD client.
+   *
+   * @return the timeout, in milliseconds, or {@code null} for the client default
+   * @deprecated Use {@link DogStatsDConfig#clientSocketTimeout()}.
+   */
+  @Deprecated
   public Integer getStatsDClientSocketTimeout() {
-    return statsDClientSocketTimeout;
+    return this.dogStatsD.clientSocketTimeout();
   }
 
   public boolean isRuntimeMetricsEnabled() {
@@ -5823,16 +5842,37 @@ public class Config {
     return traceAgentArgs;
   }
 
+  /**
+   * Returns the path of the DogStatsD executable the agent launches.
+   *
+   * @return the path, or {@code null} to not launch DogStatsD
+   * @deprecated Use {@link DogStatsDConfig#path()}.
+   */
+  @Deprecated
   public String getDogStatsDPath() {
-    return dogStatsDPath;
+    return this.dogStatsD.path();
   }
 
+  /**
+   * Returns the arguments of the DogStatsD executable the agent launches.
+   *
+   * @return the arguments
+   * @deprecated Use {@link DogStatsDConfig#args()}.
+   */
+  @Deprecated
   public List<String> getDogStatsDArgs() {
-    return dogStatsDArgs;
+    return this.dogStatsD.args();
   }
 
+  /**
+   * Returns the default port of DogStatsD.
+   *
+   * @return the port
+   * @deprecated Use {@link DogStatsDConfig#port()}.
+   */
+  @Deprecated
   public int getDogsStatsDPort() {
-    return dogStatsDPort;
+    return this.dogStatsD.port();
   }
 
   public String getConfigFileStatus() {
@@ -7052,25 +7092,7 @@ public class Config {
   @Nonnull
   private static Set<String> parseStringIntoSetOfNonEmptyStrings(
       final String str, boolean splitOnWS) {
-    // Using LinkedHashSet to preserve original string order
-    final Set<String> result = new LinkedHashSet<>();
-    // Java returns single value when splitting an empty string. We do not need that value, so
-    // we need to throw it out.
-    int start = 0;
-    int i = 0;
-    for (; i < str.length(); ++i) {
-      char c = str.charAt(i);
-      if (c == ',' || (splitOnWS && Character.isWhitespace(c))) {
-        if (i - start - 1 > 0) {
-          result.add(str.substring(start, i));
-        }
-        start = i + 1;
-      }
-    }
-    if (i - start - 1 > 0) {
-      result.add(str.substring(start));
-    }
-    return Collections.unmodifiableSet(result);
+    return ConfigStrings.parseSetOfItems(str, splitOnWS);
   }
 
   private static <T> Set<T> convertStringSetToSet(

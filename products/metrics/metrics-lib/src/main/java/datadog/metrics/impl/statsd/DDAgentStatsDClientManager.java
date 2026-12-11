@@ -25,17 +25,28 @@ public final class DDAgentStatsDClientManager implements StatsDClientManager {
     return INSTANCE;
   }
 
-  private static final AtomicInteger defaultStatsDPort =
-      new AtomicInteger(Config.get().getDogsStatsDPort());
+  private static final int UNSET_PORT = Integer.MIN_VALUE;
+
+  /**
+   * The default DogStatsD port, read from the config on first use since it is a runtime setting.
+   */
+  private static final AtomicInteger defaultStatsDPort = new AtomicInteger(UNSET_PORT);
 
   public static void setDefaultStatsDPort(final int newPort) {
-    if (newPort > 0 && defaultStatsDPort.getAndSet(newPort) != newPort) {
+    if (newPort > 0
+        && getDefaultStatsDPort() != newPort
+        && defaultStatsDPort.getAndSet(newPort) != newPort) {
       INSTANCE.handleDefaultPortChange(newPort);
     }
   }
 
   public static int getDefaultStatsDPort() {
-    return defaultStatsDPort.get();
+    int port = defaultStatsDPort.get();
+    if (port == UNSET_PORT) {
+      defaultStatsDPort.compareAndSet(UNSET_PORT, Config.get().getDogStatsDConfig().port());
+      port = defaultStatsDPort.get();
+    }
+    return port;
   }
 
   private final ConcurrentHashMap<String, DDAgentStatsDConnection> connectionPool =

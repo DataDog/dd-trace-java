@@ -22,7 +22,7 @@ public class DebuggerMetrics implements StatsDClient {
               .statsDClient(
                   config.getJmxFetchStatsdHost(),
                   config.getJmxFetchStatsdPort(),
-                  config.getDogStatsDNamedPipe(),
+                  config.getDogStatsDConfig().namedPipe(),
                   STATSD_NAMESPACE_PREFIX,
                   new String[0]);
     } else {

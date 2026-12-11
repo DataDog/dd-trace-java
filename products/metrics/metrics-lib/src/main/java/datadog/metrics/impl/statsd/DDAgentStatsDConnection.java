@@ -108,7 +108,7 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
 
   private void scheduleConnect() {
     long remainingDelay =
-        Config.get().getDogStatsDStartDelay()
+        Config.get().getJmxFetchConfig().startDelay()
             - MILLISECONDS.toSeconds(
                 System.currentTimeMillis() - Config.get().getStartTimeMillis());
 
@@ -150,7 +150,7 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
           clientBuilder.entityID(null);
         }
 
-        Integer queueSize = Config.get().getStatsDClientQueueSize();
+        Integer queueSize = Config.get().getDogStatsDConfig().clientQueueSize();
         if (queueSize != null) {
           clientBuilder.queueSize(queueSize);
         }
@@ -158,11 +158,11 @@ final class DDAgentStatsDConnection implements StatsDClientErrorHandler {
         // when using UDS set the datagram size to 8k (2k on Mac due to lower OS default)
         // but also make sure packet size isn't larger than the configured socket buffer
         if (this.port == 0) {
-          Integer timeout = Config.get().getStatsDClientSocketTimeout();
+          Integer timeout = Config.get().getDogStatsDConfig().clientSocketTimeout();
           if (timeout != null) {
             clientBuilder.timeout(timeout);
           }
-          Integer bufferSize = Config.get().getStatsDClientSocketBuffer();
+          Integer bufferSize = Config.get().getDogStatsDConfig().clientSocketBuffer();
           if (bufferSize != null) {
             clientBuilder.socketBufferSize(bufferSize);
           }
