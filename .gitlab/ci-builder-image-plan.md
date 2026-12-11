@@ -12,7 +12,7 @@ distribution of the finished images is a follow-up.
 
 ## 1. Pin the source and identify the build inputs
 
-- Keep the approved image-source commit SHA in the tracer's GitLab configuration.
+- Keep the approved image-source commit SHA in `.gitlab/ci-builder-image.yml`.
   To test a companion image PR, a maintainer starts a trusted pipeline with its
   reviewed commit SHA as the source override. After the image PR merges, update
   the default to the merged SHA. This preserves the two-PR workflow and lets a
@@ -35,10 +35,15 @@ distribution of the finished images is a follow-up.
 
 ## 2. Resolve or build before Gradle jobs start
 
-- Add an image preparation stage before `build`, using a pre-existing CI
-  image that can run Docker Buildx. Check for the expected signed manifests
-  in `registry.ddbuild.io`. A hit skips Buildx. On a confirmed miss, build and
-  smoke-test the missing outputs, publish their manifests, and sign the
+- Define the image preparation jobs and their variables in
+  `.gitlab/ci-builder-image.yml`. Use `include:local` in `.gitlab-ci.yml`
+  and declare the image preparation stage before `build` in the root stage
+  list. Keep the image selection and artifact dependencies with the consumer
+  jobs and templates. [GitLab local includes](https://docs.gitlab.com/ci/yaml/#includelocal)
+- Run image preparation in a pre-existing CI image with Docker Buildx.
+  Check for the expected signed manifests in `registry.ddbuild.io`. A hit skips
+  Buildx. On a confirmed miss, build and smoke-test the missing outputs,
+  publish their manifests, and sign the
   published digests before releasing consumers. Sign multi-platform indexes
   and any single-platform manifests used directly. Treat authentication and
   registry availability errors as job failures.
@@ -53,11 +58,12 @@ distribution of the finished images is a follow-up.
 - Publish the image repository, hash prefix and manifest digests as pipeline
   artifacts. Follow the native pipeline's dotenv hand-off for the job
   `image:` value and confirm the runner resolves it before pulling on both
-  architectures. Give every builder consumer a direct artifact dependency
-  while preserving its existing build and test dependencies. Check
-  `build_tests`, `spotless` and `check-codeowners`, which start with
-  `needs: []`, plus `aggregate_test_counts`, the Java 7 publication check,
-  the JVM matrix and release jobs. [GitLab dotenv inheritance](https://docs.gitlab.com/ci/variables/dotenv_variables/#pass-variables-to-later-jobs)
+  architectures. Give every builder consumer a direct artifact dependency.
+  Add it to the existing `needs` lists so the other build and test
+  dependencies still apply. Check `build_tests`, `spotless` and
+  `check-codeowners`, which start with `needs: []`. Also check
+  `aggregate_test_counts`, the Java 7 publication check, the JVM matrix and
+  release jobs. [GitLab dotenv inheritance](https://docs.gitlab.com/ci/variables/dotenv_variables/#pass-variables-to-later-jobs)
 - Set `ORG_GRADLE_PROJECT_ciBuilderImage` from the selected variant's manifest
   digest before running Gradle. The existing `ciBuilderIdentity` input already
   adds the OS and architecture and applies to selected image-sensitive tasks.
