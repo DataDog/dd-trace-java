@@ -37,6 +37,10 @@ public class LibertyDecorator
   public static final CharSequence SERVLET_REQUEST =
       UTF8BytesString.create(DECORATE.operationName());
   public static final String DD_PARENT_CONTEXT_ATTRIBUTE = "datadog.parent-context";
+
+  /** Request attribute holding the context started by Liberty, which only Liberty finishes. */
+  public static final String DD_LIBERTY_CONTEXT_ATTRIBUTE = "datadog.liberty.context";
+
   public static final String DD_CONTEXT_PATH_ATTRIBUTE = "datadog.context.path";
   public static final String DD_SERVLET_PATH_ATTRIBUTE = "datadog.servlet.path";
 
