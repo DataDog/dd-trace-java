@@ -1285,7 +1285,7 @@ public class ShellGitClient implements GitClient {
 
     @Override
     public GitClient create(@Nullable String repoRoot) {
-      long commandTimeoutMillis = config.getCiVisibilityGitCommandTimeoutMillis();
+      long commandTimeoutMillis = config.getCiVisibilityGitConfig().commandTimeoutMillis();
       if (isNotBlank(repoRoot)) {
         try {
           return new ShellGitClient(

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
@@ -41,8 +42,10 @@ class GitClientGitInfoBuilderUnitTest {
         Files.createDirectories(checkout.resolve(".git")));
     Files.delete(checkout.resolve(".git/config"));
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitRemoteName()).thenReturn("origin");
-    when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.remoteName()).thenReturn("origin");
+    when(ciVisibilityGit.commandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
     GitInfo info =
         new GitClientGitInfoBuilder(
                 config, new ShellGitClient.Factory(config, mock(CiVisibilityMetricCollector.class)))
@@ -122,7 +125,9 @@ class GitClientGitInfoBuilderUnitTest {
     CommitInfo commit = new CommitInfo(actual);
     when(client.getCommitInfo(GitClient.HEAD, false)).thenReturn(commit);
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitRemoteName()).thenReturn("origin");
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.remoteName()).thenReturn("origin");
     GitClient.Factory factory = mock(GitClient.Factory.class);
     when(factory.create(checkout.toString())).thenReturn(client);
     CIProviderInfo provider = mock(CIProviderInfo.class);
@@ -146,7 +151,9 @@ class GitClientGitInfoBuilderUnitTest {
 
   private GitClientGitInfoBuilder builder(GitClient client) {
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitRemoteName()).thenReturn("origin");
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
+    when(ciVisibilityGit.remoteName()).thenReturn("origin");
     GitClient.Factory factory = mock(GitClient.Factory.class);
     when(factory.create("/repo")).thenReturn(client);
     return new GitClientGitInfoBuilder(config, factory);

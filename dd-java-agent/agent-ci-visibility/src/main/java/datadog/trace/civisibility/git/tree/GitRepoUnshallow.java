@@ -25,7 +25,7 @@ public class GitRepoUnshallow {
 
   public synchronized boolean unshallow(String commit)
       throws IOException, InterruptedException, TimeoutException {
-    if (!config.isCiVisibilityGitUnshallowEnabled() || !gitClient.isShallow()) {
+    if (!config.getCiVisibilityGitConfig().unshallowEnabled() || !gitClient.isShallow()) {
       return false;
     }
 

@@ -96,7 +96,7 @@ public class BuildSystemSessionImpl<T extends CoverageProcessor> extends Abstrac
         new BuildSessionSettings(
             executionSettings.isCodeCoverageReportUploadEnabled(),
             getCoverageIncludedPackages(config, repoIndexProvider),
-            config.getCiVisibilityCodeCoverageExcludes());
+            config.getCiVisibilityCoverageConfig().excludes());
 
     DynamicAutoTestRetrySettings dynamicAtrSettings =
         executionSettings.getDynamicAutoTestRetrySettings();
@@ -122,11 +122,11 @@ public class BuildSystemSessionImpl<T extends CoverageProcessor> extends Abstrac
 
   private static List<String> getCoverageIncludedPackages(
       Config config, RepoIndexProvider repoIndexProvider) {
-    if (!config.isCiVisibilityCodeCoverageEnabled()) {
+    if (!config.getCiVisibilityCoverageConfig().enabled()) {
       return Collections.emptyList();
     }
 
-    List<String> includedPackages = config.getCiVisibilityCodeCoverageIncludes();
+    List<String> includedPackages = config.getCiVisibilityCoverageConfig().includes();
     if (includedPackages != null && !includedPackages.isEmpty()) {
       return new ArrayList<>(includedPackages);
     } else {

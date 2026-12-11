@@ -9,6 +9,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -59,7 +60,7 @@ class ConfigCodeCoverageFlagsTest {
 
   @Test
   void omitsAllFlagsWhenMoreThanThirtyTwoAreConfigured() {
-    Logger logger = (Logger) LoggerFactory.getLogger(Config.class);
+    Logger logger = (Logger) LoggerFactory.getLogger(CiVisibilityCoverageConfig.class);
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
     appender.start();
     logger.addAppender(appender);

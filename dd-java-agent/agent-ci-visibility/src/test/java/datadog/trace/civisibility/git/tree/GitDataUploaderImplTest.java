@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.GitInfoProvider;
@@ -48,7 +49,9 @@ class GitDataUploaderImplTest {
     CiVisibilityMetricCollectorImpl metricCollector = mock(CiVisibilityMetricCollectorImpl.class);
 
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitUploadTimeoutMillis()).thenReturn(15_000L);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(ciVisibilityGit.uploadTimeoutMillis()).thenReturn(15_000L);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
     GitDataApi api = mock(GitDataApi.class);
     GitInfoProvider gitInfoProvider = mock(GitInfoProvider.class);
     when(gitInfoProvider.getGitInfo(repoRoot))

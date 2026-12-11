@@ -1,6 +1,7 @@
 package datadog.trace.civisibility.source.index;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -41,10 +42,9 @@ public class PackageTree {
   private final boolean coverageIncludesAutoDetected;
 
   public PackageTree(Config config) {
-    rootPackagesLimit = config.getCiVisibilityCoverageRootPackagesLimit();
-    coverageIncludesAutoDetected =
-        config.isCiVisibilityCodeCoverageEnabled()
-            && config.getCiVisibilityCodeCoverageIncludes().isEmpty();
+    CiVisibilityCoverageConfig coverage = config.getCiVisibilityCoverageConfig();
+    rootPackagesLimit = coverage.rootPackagesLimit();
+    coverageIncludesAutoDetected = coverage.enabled() && coverage.includes().isEmpty();
   }
 
   void add(Path packagePath) {

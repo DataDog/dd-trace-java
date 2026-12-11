@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.PersonInfo;
 import datadog.trace.civisibility.ci.CIProviderInfo;
@@ -58,7 +59,9 @@ class CiVisibilityRepoServicesTest {
             "42");
 
     Config config = mock(Config.class);
-    when(config.getGitPullRequestBaseBranch()).thenReturn(expectedInfo.getBaseBranch());
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(ciVisibilityGit.pullRequestBaseBranch()).thenReturn(expectedInfo.getBaseBranch());
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
 
     CiEnvironment environment = mock(CiEnvironment.class);
     when(environment.get(DDCI_PULL_REQUEST_TARGET_SHA)).thenReturn("targetSha");

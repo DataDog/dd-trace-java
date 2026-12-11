@@ -11,6 +11,7 @@ import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CiVisibilityConfig;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.civisibility.domain.Language;
 import java.io.File;
 import java.io.IOException;
@@ -269,6 +270,7 @@ class RepoIndexSourcePathResolverTest {
   private static Config ciVisibilityConfig() {
     Config config = mock(Config.class);
     when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(mock(CiVisibilityCoverageConfig.class));
     return config;
   }
 

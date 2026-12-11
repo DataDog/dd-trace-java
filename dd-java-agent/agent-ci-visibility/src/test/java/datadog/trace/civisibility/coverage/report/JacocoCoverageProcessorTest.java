@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.civisibility.domain.BuildModuleLayout;
 import datadog.trace.api.civisibility.domain.SourceSet;
 import datadog.trace.civisibility.config.ExecutionSettings;
@@ -152,7 +153,9 @@ class JacocoCoverageProcessorTest {
 
     dumpDir = Files.createTempDirectory("coverage-dump");
     Config config = mock(Config.class);
-    when(config.getCiVisibilityCodeCoverageReportDumpDir()).thenReturn(dumpDir.toString());
+    CiVisibilityCoverageConfig coverage = mock(CiVisibilityCoverageConfig.class);
+    when(coverage.reportDumpDir()).thenReturn(dumpDir.toString());
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(coverage);
 
     RepoIndex repoIndex = mock(RepoIndex.class);
     when(repoIndex.getSourcePaths(anyString())).thenReturn(Collections.emptyList());

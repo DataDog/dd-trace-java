@@ -9,6 +9,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
@@ -34,9 +35,11 @@ class PackageTreeTest {
 
   private static Config config(List<String> coverageIncludes) {
     Config config = mock(Config.class);
-    when(config.getCiVisibilityCoverageRootPackagesLimit()).thenReturn(2);
-    when(config.isCiVisibilityCodeCoverageEnabled()).thenReturn(true);
-    when(config.getCiVisibilityCodeCoverageIncludes()).thenReturn(coverageIncludes);
+    CiVisibilityCoverageConfig coverage = mock(CiVisibilityCoverageConfig.class);
+    when(coverage.rootPackagesLimit()).thenReturn(2);
+    when(coverage.enabled()).thenReturn(true);
+    when(coverage.includes()).thenReturn(coverageIncludes);
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(coverage);
     return config;
   }
 

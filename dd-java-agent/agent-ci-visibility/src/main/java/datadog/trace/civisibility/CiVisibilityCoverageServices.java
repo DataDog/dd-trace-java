@@ -41,7 +41,7 @@ public class CiVisibilityCoverageServices {
               ? new CoverageReportUploader(
                   services.ciIntake,
                   repoServices.ciTags,
-                  services.config.getCodeCoverageFlags(),
+                  services.config.getCiVisibilityCoverageConfig().flags(),
                   services.metricCollector)
               : null;
 
@@ -77,9 +77,9 @@ public class CiVisibilityCoverageServices {
         ExecutionSettings executionSettings) {
 
       CoverageStore.Factory factory;
-      if (!services.config.isCiVisibilityCodeCoverageEnabled()) {
+      if (!services.config.getCiVisibilityCoverageConfig().enabled()) {
         factory = new NoOpCoverageStore.Factory();
-      } else if (services.config.isCiVisibilityCoverageLinesEnabled()) {
+      } else if (services.config.getCiVisibilityCoverageConfig().linesEnabled()) {
         factory =
             new LineCoverageStore.Factory(
                 services.metricCollector, repoServices.sourcePathResolver);
