@@ -127,6 +127,7 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 
 ### MAINT-5.4: Use named constants and expressions in test data, not resolved literals
 - Flag: `2147483647` instead of `Integer.MAX_VALUE`, resolved ordinals instead of the constant references, `20480` instead of `20 << 10`, a bare timeout repeated across `eventually` calls, different timeouts with no reason, or a boundary that production code defines (a range start, a tier or bucket edge) restated as a literal in the test. Reference the production constant, so the test can't drift from it.
+- Not when: the test checks an external contract's limit (a spec or protocol bound, such as W3C's 32 tracestate members). Keep the contract's value there, derived from the contract, so a change to the production constant can't silently change what the test expects.
 - ❌ `eventually(() -> assertFalse(REQUESTS.isEmpty()), 5000);`
 - ✅ `eventually(() -> assertFalse(REQUESTS.isEmpty()), POLL_TIMEOUT_MS);`
 
