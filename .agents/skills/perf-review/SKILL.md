@@ -106,7 +106,7 @@ DataDog remote's `master` to one commit, extract the lookup from it, and stay in
 checkout so the lookup scans it:
 
 ```bash
-TRUSTED_REMOTE=$(git remote -v | awk '$2 ~ /[:\/]DataDog\/dd-trace-java(\.git)?$/ { print $1; exit }')
+TRUSTED_REMOTE=$(git remote -v | awk 'tolower($2) ~ /[:\/]datadog\/dd-trace-java(\.git)?$/ { print $1; exit }')
 TRUSTED=$([ -n "$TRUSTED_REMOTE" ] &&
   git rev-parse --verify -q "refs/remotes/$TRUSTED_REMOTE/master^{commit}")
 LOOKUP=$(mktemp -d)
@@ -117,7 +117,8 @@ LOOKUP=$(mktemp -d)
   echo "contract lookup ready from $TRUSTED"
 ```
 
-Then run it with the merge base from Step 1, or with `--paths` for a direct review of files:
+Then, in the same shell (so `LOOKUP` and Step 1's `MERGE_BASE` stay defined), run it with the merge
+base, or with `--paths` for a direct review of files:
 
 ```bash
 "$LOOKUP/contract-lookup" --diff-base "$MERGE_BASE"
