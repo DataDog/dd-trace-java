@@ -122,6 +122,11 @@ public class ContextManagerBenchmark {
         }
 
         @Override
+        public ContextScope manualAttach(@Nonnull Context ctx) {
+          return csm.manualAttach(ctx);
+        }
+
+        @Override
         public ContextHandle checkpoint(@Nonnull Context ctx) {
           return ctx;
         }

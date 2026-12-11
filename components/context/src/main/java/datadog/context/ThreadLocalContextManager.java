@@ -30,10 +30,16 @@ final class ThreadLocalContextManager implements ContextManager {
 
   @Override
   public ContextScope attach(Context context) {
-    return doAttach(context, null);
+    return doAttach(context, null, false);
   }
 
-  ContextScope doAttach(Context context, @Nullable ContextContinuationImpl continuation) {
+  @Override
+  public ContextScope manualAttach(Context context) {
+    return doAttach(context, null, true);
+  }
+
+  ContextScope doAttach(
+      Context context, @Nullable ContextContinuationImpl continuation, boolean manual) {
     ContextHolder holder = CONTEXT_HOLDER.get();
 
     Context beforeAttach = holder.current;
@@ -48,7 +54,7 @@ final class ThreadLocalContextManager implements ContextManager {
 
     byte flags = holder.flags;
     holder.current = context;
-    holder.flags = 0;
+    holder.flags = manual ? flags : 0;
     notifyUpdate(listeners, beforeAttach, context);
     return continuation == null
         ? new ContextScopeImpl(context, beforeAttach, flags)
@@ -269,7 +275,7 @@ final class ThreadLocalContextManager implements ContextManager {
     public ContextScope resume() {
       if (COUNT.incrementAndGet(this) > 0) {
         // speculative update succeeded, continuation can be resumed
-        return INSTANCE.doAttach(context, this);
+        return INSTANCE.doAttach(context, this, false);
       } else {
         // continuation released or too many resumes; rollback count
         COUNT.decrementAndGet(this);

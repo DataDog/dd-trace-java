@@ -2828,6 +2828,11 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
+  public ContextScope manualAttach(Context context) {
+    return scopeManager.manualAttach(context);
+  }
+
+  @Override
   public ContextHandle checkpoint(Context context) {
     return scopeManager.checkpoint(context);
   }

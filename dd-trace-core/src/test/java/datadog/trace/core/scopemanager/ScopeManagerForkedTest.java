@@ -219,6 +219,68 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     assertTrue(scopeManager.isCaptureEnabled());
   }
 
+  @TableTest({
+    "Scenario                        | before | during | sameSpan",
+    "new span enabled throughout     | true   | true   | false   ",
+    "new span restores enabled       | true   | false  | false   ",
+    "new span restores suppressed    | false  | true   | false   ",
+    "new span suppressed throughout  | false  | false  | false   ",
+    "same span enabled throughout    | true   | true   | true    ",
+    "same span retains suppression   | true   | false  | true    ",
+    "same span retains enabled       | false  | true   | true    ",
+    "same span suppressed throughout | false  | false  | true    "
+  })
+  void manualAttachmentUsesManualSource(boolean before, boolean during, boolean sameSpan) {
+    AgentSpan parent = tracer.startSpan("test", "parent");
+    AgentSpan child = sameSpan ? parent : tracer.startSpan("test", "child");
+    try (ContextScope ignored = parent.manualAttach()) {
+      Context.setCaptureEnabled(before);
+      try (ContextScope scope = child.manualAttach()) {
+        assertSame(child, AgentSpan.current());
+        assertSame(child, scope.context());
+        assertEquals(ContinuableScope.MANUAL, ((ContinuableScope) scope).source());
+        assertEquals(before, Context.isCaptureEnabled());
+        Context.setCaptureEnabled(during);
+      }
+      assertSame(parent, AgentSpan.current());
+      assertEquals(sameSpan ? during : before, Context.isCaptureEnabled());
+    } finally {
+      child.finish();
+      if (!sameSpan) {
+        parent.finish();
+      }
+    }
+    assertSame(Context.root(), Context.current());
+    assertTrue(Context.isCaptureEnabled());
+  }
+
+  @TableTest({
+    "Scenario                       | captureEnabled | withSpan",
+    "context only, capture enabled  | true           | false   ",
+    "context only, capture disabled | false          | false   ",
+    "span context, capture enabled  | true           | true    ",
+    "span context, capture disabled | false          | true    "
+  })
+  void manualAttachmentRetainsAdditionalContext(boolean captureEnabled, boolean withSpan) {
+    ContextKey<String> key = ContextKey.named("test-key");
+    Context parent = Context.root().with(key, "parent");
+    Context child = withSpan ? parent.with(noopSpan()) : parent.with(key, "child");
+    try (ContextScope ignored = parent.attach()) {
+      Context.setCaptureEnabled(captureEnabled);
+      try (ContextScope scope = child.manualAttach()) {
+        assertSame(child, Context.current());
+        assertSame(child, scope.context());
+        assertEquals(ContinuableScope.MANUAL, ((ContinuableScope) scope).source());
+        assertEquals(captureEnabled, Context.isCaptureEnabled());
+        Context.setCaptureEnabled(!captureEnabled);
+      }
+      assertSame(parent, Context.current());
+      assertEquals(captureEnabled, Context.isCaptureEnabled());
+    }
+    assertSame(Context.root(), Context.current());
+    assertTrue(Context.isCaptureEnabled());
+  }
+
   @Test
   void nonDdspanActivationResultsInAContinuableScope() {
     ContextScope scope = scopeManager.activateSpan(noopSpan());
