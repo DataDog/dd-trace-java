@@ -26,7 +26,6 @@ import static datadog.remoteconfig.Capabilities.CAPABILITY_ASM_TRACE_TAGGING_RUL
 import static datadog.remoteconfig.Capabilities.CAPABILITY_ASM_TRUSTED_IPS;
 import static datadog.remoteconfig.Capabilities.CAPABILITY_ASM_USER_BLOCKING;
 import static datadog.remoteconfig.Capabilities.CAPABILITY_ENDPOINT_FINGERPRINT;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 
 import com.datadog.appsec.AppSecModule;
 import com.datadog.appsec.AppSecSystem;
@@ -54,6 +53,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.ConfigCollector;
 import datadog.trace.api.ProductActivation;
 import datadog.trace.api.UserIdCollectionMode;
+import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -133,7 +133,7 @@ public class AppSecConfigServiceImpl implements AppSecConfigService {
     this.configurationPoller = configurationPoller;
     this.reconfiguration = reconfig;
     traceSegmentPostProcessors.add(initReporter);
-    if (tracerConfig.isAppSecWafMetrics()) {
+    if (tracerConfig.getAppSecConfig().wafMetrics()) {
       traceSegmentPostProcessors.add(statsReporter);
     }
   }
@@ -517,7 +517,7 @@ public class AppSecConfigServiceImpl implements AppSecConfigService {
 
   private static Map<String, Object> loadUserWafConfig(Config tracerConfig) throws IOException {
     log.debug("Loading user waf config");
-    String filename = tracerConfig.getAppSecRulesFile();
+    String filename = tracerConfig.getAppSecConfig().rulesFile();
     if (filename == null) {
       return null;
     }
@@ -607,7 +607,7 @@ public class AppSecConfigServiceImpl implements AppSecConfigService {
     } else {
       newState = asm.enabled;
       // Report AppSec activation change via telemetry when modified via remote config
-      ConfigCollector.get().putRemote(APPSEC_ENABLED, asm.enabled);
+      ConfigCollector.get().putRemote("DD_APPSEC_ENABLED", asm.enabled);
     }
     if (AppSecSystem.isActive() != newState) {
       log.info("AppSec {} (runtime)", newState ? "enabled" : "disabled");
@@ -620,7 +620,7 @@ public class AppSecConfigServiceImpl implements AppSecConfigService {
     UserIdCollectionMode current = UserIdCollectionMode.get();
     UserIdCollectionMode newMode;
     if (autoUserInstrum == null) {
-      newMode = tracerConfig.getAppSecUserIdCollectionMode();
+      newMode = tracerConfig.getAppSecConfig().userIdCollectionMode();
     } else {
       newMode = UserIdCollectionMode.fromRemoteConfig(autoUserInstrum.mode);
     }
@@ -631,13 +631,14 @@ public class AppSecConfigServiceImpl implements AppSecConfigService {
 
   private static WafConfig createWafConfig(Config config) {
     WafConfig wafConfig = new WafConfig();
-    String keyRegexp = config.getAppSecObfuscationParameterKeyRegexp();
+    AppSecConfig appSec = config.getAppSecConfig();
+    String keyRegexp = appSec.obfuscationParameterKeyRegexp();
     if (keyRegexp != null) {
       wafConfig.obfuscatorKeyRegex = keyRegexp;
     } else { // reset
       wafConfig.obfuscatorKeyRegex = WafConfig.DEFAULT_KEY_REGEX;
     }
-    String valueRegexp = config.getAppSecObfuscationParameterValueRegexp();
+    String valueRegexp = appSec.obfuscationParameterValueRegexp();
     if (valueRegexp != null) {
       wafConfig.obfuscatorValueRegex = valueRegexp;
     } else { // reset

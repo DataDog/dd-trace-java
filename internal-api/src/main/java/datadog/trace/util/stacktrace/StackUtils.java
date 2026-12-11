@@ -67,7 +67,7 @@ public abstract class StackUtils {
   /** Function generates stack trace of the user code (excluding datadog classes) */
   public static List<StackTraceFrame> generateUserCodeStackTrace(
       final Predicate<StackTraceElement> filterPredicate) {
-    int stackCapacity = Config.get().getAppSecMaxStackTraceDepth();
+    int stackCapacity = Config.get().getAppSecConfig().maxStackTraceDepth();
     List<StackTraceElement> elements =
         StackWalkerFactory.INSTANCE.walk(stream ->
             stream.filter(filterPredicate).limit(stackCapacity).collect(Collectors.toList()));

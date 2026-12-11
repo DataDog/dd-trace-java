@@ -6,6 +6,7 @@ import static java.lang.ClassLoader.getSystemClassLoader;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.Config;
+import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -16,6 +17,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,15 +27,12 @@ public class BlockingActionHelper {
   private static final int DEFAULT_HTTP_CODE = 403;
   private static final int MAX_ALLOWED_TEMPLATE_SIZE = 1024 * 500; // 500 kiB
 
+  private static final Object TEMPLATE_LOCK = new Object();
   private static volatile byte[] TEMPLATE_HTML;
   private static volatile byte[] TEMPLATE_JSON;
 
   public static final String CONTENT_TYPE_HTML = "text/html;charset=utf-8";
   public static final String CONTENT_TYPE_JSON = "application/json";
-
-  static {
-    reset(Config.get());
-  }
 
   public enum TemplateType {
     JSON,
@@ -124,14 +123,17 @@ public class BlockingActionHelper {
   }
 
   public static byte[] getTemplate(TemplateType type, String securityResponseId) {
-    byte[] template;
-    if (type == TemplateType.JSON) {
-      template = TEMPLATE_JSON;
-    } else if (type == TemplateType.HTML) {
-      template = TEMPLATE_HTML;
-    } else {
+    if (type != TemplateType.JSON && type != TemplateType.HTML) {
       return null;
     }
+    if (TEMPLATE_HTML == null) {
+      synchronized (TEMPLATE_LOCK) {
+        if (TEMPLATE_HTML == null) {
+          reset(Config.get());
+        }
+      }
+    }
+    byte[] template = type == TemplateType.JSON ? TEMPLATE_JSON : TEMPLATE_HTML;
 
     // Use empty string when securityResponseId is not present
     String replacementValue =
@@ -190,40 +192,26 @@ public class BlockingActionHelper {
 
   @VisibleForTesting
   public static void reset(Config config) {
-    TEMPLATE_HTML = null;
-    TEMPLATE_JSON = null;
+    AppSecConfig appSec = config.getAppSecConfig();
+    synchronized (TEMPLATE_LOCK) {
+      TEMPLATE_JSON =
+          loadTemplate(appSec.httpBlockedTemplateJson(), APPSEC_HTTP_BLOCKED_TEMPLATE_JSON, "json");
+      TEMPLATE_HTML =
+          loadTemplate(appSec.httpBlockedTemplateHtml(), APPSEC_HTTP_BLOCKED_TEMPLATE_HTML, "html");
+    }
+  }
 
-    String appSecHttpBlockedTemplateHtml = config.getAppSecHttpBlockedTemplateHtml();
-    if (appSecHttpBlockedTemplateHtml != null) {
-      File f = new File(appSecHttpBlockedTemplateHtml);
+  private static byte[] loadTemplate(@Nullable String file, String key, String ext) {
+    byte[] template = null;
+    if (file != null) {
+      File f = new File(file);
       if (!f.isFile()) {
-        log.warn(
-            "File referenced in config option {} does not exist: {}",
-            APPSEC_HTTP_BLOCKED_TEMPLATE_HTML,
-            f);
+        log.warn("File referenced in config option {} does not exist: {}", key, f);
       } else {
-        TEMPLATE_HTML = readIntoByteArray(f);
+        template = readIntoByteArray(f);
       }
     }
-    if (TEMPLATE_HTML == null) {
-      TEMPLATE_HTML = readDefaultTemplate("html");
-    }
-
-    String appSecHttpBlockedTemplateJson = config.getAppSecHttpBlockedTemplateJson();
-    if (appSecHttpBlockedTemplateJson != null) {
-      File f = new File(appSecHttpBlockedTemplateJson);
-      if (!f.isFile()) {
-        log.warn(
-            "File referenced in config option {} does not exist: {}",
-            APPSEC_HTTP_BLOCKED_TEMPLATE_JSON,
-            f);
-      } else {
-        TEMPLATE_JSON = readIntoByteArray(f);
-      }
-    }
-    if (TEMPLATE_JSON == null) {
-      TEMPLATE_JSON = readDefaultTemplate("json");
-    }
+    return template != null ? template : readDefaultTemplate(ext);
   }
 
   private static byte[] readDefaultTemplate(String ext) {

@@ -66,6 +66,7 @@ import datadog.remoteconfig.state.ProductListener;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProductActivation;
 import datadog.trace.api.UserIdCollectionMode;
+import datadog.trace.api.appsec.AppSecConfig;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
@@ -118,6 +119,7 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
 
   private final ConfigurationPoller poller = mock(ConfigurationPoller.class);
   private final Config config = mock(Config.class);
+  private final AppSecConfig appSec = mock(AppSecConfig.class);
   private final AppSecModuleConfigurer.Reconfiguration reconf =
       mock(AppSecModuleConfigurer.Reconfiguration.class);
   private final AppSecModuleConfigurer.SubconfigListener subconfigListener =
@@ -129,6 +131,7 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
   @BeforeEach
   void setup() {
     originalActive = AppSecSystem.isActive();
+    when(config.getAppSecConfig()).thenReturn(appSec);
     appSecConfigService = new AppSecConfigServiceImpl(config, poller, reconf);
     // only count the interactions of the test itself, not the ones of the constructor
     clearInvocations(config, poller);
@@ -208,13 +211,13 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
     // setup
     Path path = resourcePath("test_multi_config_no_action.json");
     AppSecSystem.setActive(false);
-    when(config.getAppSecRulesFile()).thenReturn(path.toString());
+    when(appSec.rulesFile()).thenReturn(path.toString());
 
     // when
     appSecConfigService.init();
 
     // then
-    verify(config).getAppSecRulesFile();
+    verify(appSec).rulesFile();
     clearInvocations(config, poller);
 
     // when
@@ -236,25 +239,25 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
   void canLoadFromADifferentLocation() throws Exception {
     // setup
     Path path = resourcePath("test_multi_config_no_action.json");
-    when(config.getAppSecRulesFile()).thenReturn(path.toString());
+    when(appSec.rulesFile()).thenReturn(path.toString());
 
     // when
     assertDoesNotThrow(() -> appSecConfigService.init());
 
     // then
-    verify(config).getAppSecRulesFile();
+    verify(appSec).rulesFile();
   }
 
   @Test
   void abortsIfAltConfigLocationDoesNotExist() {
     // setup
-    when(config.getAppSecRulesFile()).thenReturn("/file/that/does/not/exist");
+    when(appSec.rulesFile()).thenReturn("/file/that/does/not/exist");
 
     // when
     assertThrows(AbortStartupException.class, () -> appSecConfigService.init());
 
     // then
-    verify(config).getAppSecRulesFile();
+    verify(appSec).rulesFile();
   }
 
   @Test
@@ -262,13 +265,13 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
     // setup
     Path path = Files.createTempFile("appsec", ".json");
     Files.write(path, "THIS IS NOT JSON".getBytes(UTF_8));
-    when(config.getAppSecRulesFile()).thenReturn(path.toString());
+    when(appSec.rulesFile()).thenReturn(path.toString());
 
     // when
     assertThrows(AbortStartupException.class, () -> appSecConfigService.init());
 
     // then
-    verify(config).getAppSecRulesFile();
+    verify(appSec).rulesFile();
   }
 
   @Test
@@ -555,13 +558,13 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
     try {
       String invalidConfig = readResource("config_service/invalid_waf_config.json");
       Files.write(path, invalidConfig.getBytes(UTF_8));
-      when(config.getAppSecRulesFile()).thenReturn(path.toString());
+      when(appSec.rulesFile()).thenReturn(path.toString());
 
       // when
       assertThrows(RuntimeException.class, () -> appSecConfigService.init());
 
       // then
-      verify(config).getAppSecRulesFile();
+      verify(appSec).rulesFile();
       verify(wafMetricCollector).addWafConfigError(anyInt());
     } finally {
       // cleanup
@@ -713,7 +716,7 @@ class AppSecConfigServiceImplTest extends DDJavaSpecification {
       AppSecSystem.setActive(true);
       when(config.getAppSecActivation()).thenReturn(ProductActivation.FULLY_ENABLED);
       // keep the global user id collection mode untouched by the configuration-end listener
-      when(config.getAppSecUserIdCollectionMode()).thenReturn(UserIdCollectionMode.get());
+      when(appSec.userIdCollectionMode()).thenReturn(UserIdCollectionMode.get());
 
       appSecConfigService.init();
       appSecConfigService.maybeSubscribeConfigPolling();

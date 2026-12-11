@@ -1,6 +1,8 @@
 package com.datadog.iast
 
 
+import datadog.trace.api.Config
+import datadog.trace.api.ProductActivation
 import datadog.trace.api.config.IastConfig
 import datadog.trace.api.gateway.Events
 import datadog.trace.api.gateway.IGSpanInfo
@@ -135,7 +137,7 @@ class IastSystemTest extends DDSpecification {
     Agent.AGENT_CLASSLOADER = Thread.currentThread().contextClassLoader
     setSysConfig('iast.enabled', iast)
     setSysConfig('appsec.enabled', appsec)
-    Agent.appSecEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.APPSEC)
+    Agent.appSecEnabled = Config.get().getAppSecConfig().activation() == ProductActivation.FULLY_ENABLED
     Agent.iastEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.IAST)
     Agent.iastFullyDisabled = Agent.isIastFullyDisabled(Agent.appSecEnabled)
 

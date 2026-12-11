@@ -73,7 +73,7 @@ class ApiSecurityDownstreamSamplerTest extends DDJavaSpecification {
     injectSysConfig(env, "0.25");
 
     // when
-    double value = Config.get().getApiSecurityDownstreamRequestBodyAnalysisSampleRate();
+    double value = Config.get().getApiSecurityConfig().downstreamRequestBodyAnalysisSampleRate();
 
     // then
     assertEquals(0.25, value);

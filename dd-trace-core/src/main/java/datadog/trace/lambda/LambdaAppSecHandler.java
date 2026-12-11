@@ -1,9 +1,9 @@
 package datadog.trace.lambda;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.lambda.LambdaEventParser.MAX_EVENT_SIZE;
 import static datadog.trace.lambda.LambdaEventParser.buildFullPath;
 import static datadog.trace.lambda.LambdaEventParser.findHeader;
+import static datadog.trace.lambda.LambdaEventParser.maxEventSize;
 import static datadog.trace.lambda.LambdaEventParser.parseEvent;
 import static datadog.trace.lambda.LambdaEventParser.parseResponse;
 
@@ -215,11 +215,12 @@ public class LambdaAppSecHandler {
 
     try {
       byte[] bytes = ((ByteArrayOutputStream) result).toByteArray();
-      if (bytes.length == 0 || bytes.length > MAX_EVENT_SIZE) {
+      int maxEventSize = maxEventSize();
+      if (bytes.length == 0 || bytes.length > maxEventSize) {
         log.debug(
             "Response size {} exceeds limit {} or is empty, skipping response processing",
             bytes.length,
-            MAX_EVENT_SIZE);
+            maxEventSize);
         return;
       }
 

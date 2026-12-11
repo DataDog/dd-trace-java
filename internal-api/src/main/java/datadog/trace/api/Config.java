@@ -4,22 +4,6 @@ import static datadog.config.internal.ValueParsing.trim;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_ENDPOINT_COLLECTION_MESSAGE_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_MAX_DOWNSTREAM_REQUEST_BODY_ANALYSIS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_SAMPLE_DELAY;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_AGENTIC_ONBOARDING;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_BODY_PARSING_SIZE_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_MAX_FILE_CONTENT_BYTES;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_MAX_FILE_CONTENT_COUNT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_MAX_STACK_TRACES;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_MAX_STACK_TRACE_DEPTH;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_SCA_MAX_TRACKED_DEPENDENCIES;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_STACK_TRACE_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_TRACE_RATE_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_WAF_METRICS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_APPSEC_WAF_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CIVISIBILITY_AGENTLESS_ENABLED;
@@ -172,37 +156,9 @@ import static datadog.trace.api.DDTags.SCHEMA_VERSION_TAG_KEY;
 import static datadog.trace.api.DDTags.SERVICE_TAG;
 import static datadog.trace.api.Platform.isNativeImageBuilder;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_BODY_ANALYSIS_SAMPLE_RATE;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_REQUEST_ANALYSIS_SAMPLE_RATE;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_ENABLED;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_ENABLED_EXPERIMENTAL;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_ENDPOINT_COLLECTION_MESSAGE_LIMIT;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_MAX_DOWNSTREAM_REQUEST_BODY_ANALYSIS;
-import static datadog.trace.api.config.AppSecConfig.API_SECURITY_SAMPLE_DELAY;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_AGENTIC_ONBOARDING;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_AUTOMATED_USER_EVENTS_TRACKING;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_AUTO_USER_INSTRUMENTATION_MODE;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_BODY_PARSING_SIZE_LIMIT;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_HTTP_BLOCKED_TEMPLATE_HTML;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_HTTP_BLOCKED_TEMPLATE_JSON;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_IP_ADDR_HEADER;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_FILE_CONTENT_BYTES;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_FILE_CONTENT_COUNT;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_STACKTRACES_DEPRECATED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_STACKTRACE_DEPTH_DEPRECATED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_STACK_TRACES;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_MAX_STACK_TRACE_DEPTH;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_OBFUSCATION_PARAMETER_KEY_REGEXP;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_OBFUSCATION_PARAMETER_VALUE_REGEXP;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_RULES_FILE;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_SCA_ENABLED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_SCA_MAX_TRACKED_DEPENDENCIES;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_STACKTRACE_ENABLED_DEPRECATED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_STACK_TRACE_ENABLED;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_TRACE_RATE_LIMIT;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_WAF_METRICS;
-import static datadog.trace.api.config.AppSecConfig.APPSEC_WAF_TIMEOUT;
+import static datadog.trace.api.appsec.ApiSecurityConfig.API_SECURITY_CONFIG_DESC;
+import static datadog.trace.api.appsec.AppSecConfig.APP_SEC_CONFIG_DESC;
+import static datadog.trace.api.appsec.ScaConfig.SCA_CONFIG_DESC;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_URL;
@@ -605,6 +561,9 @@ import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
 import datadog.json.JsonReader;
 import datadog.trace.api.aiguard.AIGuardConfig;
+import datadog.trace.api.appsec.ApiSecurityConfig;
+import datadog.trace.api.appsec.AppSecConfig;
+import datadog.trace.api.appsec.ScaConfig;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
@@ -954,30 +913,10 @@ public class Config {
 
   private final boolean clientIpEnabled;
 
-  private final String appSecRulesFile;
-  private final int appSecTraceRateLimit;
-  private final boolean appSecWafMetrics;
-  private final int appSecWafTimeout;
-  private final String appSecAgenticOnboarding;
-  private final String appSecObfuscationParameterKeyRegexp;
-  private final String appSecObfuscationParameterValueRegexp;
-  private final String appSecHttpBlockedTemplateHtml;
-  private final String appSecHttpBlockedTemplateJson;
-  private final UserIdCollectionMode appSecUserIdCollectionMode;
-  private final Boolean appSecScaEnabled;
+  private final AppSecConfig appSec;
+  private final ApiSecurityConfig apiSecurity;
+  private final ScaConfig sca;
   private final String appSecScaCveFile;
-  private final int appSecScaMaxTrackedDependencies;
-  private final boolean appSecStackTraceEnabled;
-  private final int appSecMaxStackTraces;
-  private final int appSecMaxStackTraceDepth;
-  private final int appSecBodyParsingSizeLimit;
-  private final int appSecMaxFileContentBytes;
-  private final int appSecMaxFileContentCount;
-  private final boolean apiSecurityEnabled;
-  private final float apiSecuritySampleDelay;
-  private final int apiSecurityEndpointCollectionMessageLimit;
-  private final int apiSecurityMaxDownstreamRequestBodyAnalysis;
-  private final double apiSecurityDownstreamRequestBodyAnalysisSampleRate;
 
   private final boolean traceResourceRenamingEnabled;
   private final boolean traceResourceRenamingAlwaysSimplifiedEndpoint;
@@ -2134,9 +2073,10 @@ public class Config {
     traceAnalyticsEnabled =
         configProvider.getBoolean(TRACE_ANALYTICS_ENABLED, DEFAULT_TRACE_ANALYTICS_ENABLED);
 
+    this.appSec = source.load(APP_SEC_CONFIG_DESC);
     String traceClientIpHeader = configProvider.getString(TRACE_CLIENT_IP_HEADER);
-    if (traceClientIpHeader == null) {
-      traceClientIpHeader = configProvider.getString(APPSEC_IP_ADDR_HEADER);
+    if (traceClientIpHeader == null && !isNativeImageBuilder()) {
+      traceClientIpHeader = this.appSec.ipHeader();
     }
     if (traceClientIpHeader != null) {
       traceClientIpHeader = traceClientIpHeader.toLowerCase(Locale.ROOT);
@@ -2239,81 +2179,13 @@ public class Config {
             DEFAULT_TELEMETRY_DEPENDENCY_RESOLUTION_QUEUE_SIZE);
     clientIpEnabled = configProvider.getBoolean(CLIENT_IP_ENABLED, DEFAULT_CLIENT_IP_ENABLED);
 
-    appSecRulesFile = configProvider.getString(APPSEC_RULES_FILE, null);
-
-    appSecTraceRateLimit =
-        configProvider.getInteger(APPSEC_TRACE_RATE_LIMIT, DEFAULT_APPSEC_TRACE_RATE_LIMIT);
-
-    appSecWafMetrics = configProvider.getBoolean(APPSEC_WAF_METRICS, DEFAULT_APPSEC_WAF_METRICS);
-
-    appSecWafTimeout = configProvider.getInteger(APPSEC_WAF_TIMEOUT, DEFAULT_APPSEC_WAF_TIMEOUT);
-
-    // RFC-1113: reported verbatim in configuration telemetry; always emitted (empty when unset).
-    appSecAgenticOnboarding =
-        configProvider.getString(APPSEC_AGENTIC_ONBOARDING, DEFAULT_APPSEC_AGENTIC_ONBOARDING);
-
-    appSecObfuscationParameterKeyRegexp =
-        configProvider.getString(APPSEC_OBFUSCATION_PARAMETER_KEY_REGEXP, null);
-    appSecObfuscationParameterValueRegexp =
-        configProvider.getString(APPSEC_OBFUSCATION_PARAMETER_VALUE_REGEXP, null);
-
-    appSecHttpBlockedTemplateHtml =
-        configProvider.getString(APPSEC_HTTP_BLOCKED_TEMPLATE_HTML, null);
-    appSecHttpBlockedTemplateJson =
-        configProvider.getString(APPSEC_HTTP_BLOCKED_TEMPLATE_JSON, null);
-    appSecUserIdCollectionMode =
-        UserIdCollectionMode.fromString(
-            configProvider.getStringNotEmpty(APPSEC_AUTO_USER_INSTRUMENTATION_MODE, null),
-            configProvider.getStringNotEmpty(APPSEC_AUTOMATED_USER_EVENTS_TRACKING, null));
-    appSecScaEnabled = configProvider.getBoolean(APPSEC_SCA_ENABLED);
+    if (!isNativeImageBuilder()) {
+      UserIdCollectionMode.setCurrent(this.appSec.userIdCollectionMode());
+    }
+    this.apiSecurity = source.load(API_SECURITY_CONFIG_DESC);
+    this.sca = source.load(SCA_CONFIG_DESC);
     // Internal override: preserve the underscore prefix and exclude it from config telemetry.
     appSecScaCveFile = ConfigHelper.env("_DD_APPSEC_SCA_CVE_FILE");
-    appSecScaMaxTrackedDependencies =
-        configProvider.getInteger(
-            APPSEC_SCA_MAX_TRACKED_DEPENDENCIES, DEFAULT_APPSEC_SCA_MAX_TRACKED_DEPENDENCIES);
-    appSecStackTraceEnabled =
-        configProvider.getBoolean(
-            APPSEC_STACK_TRACE_ENABLED,
-            DEFAULT_APPSEC_STACK_TRACE_ENABLED,
-            APPSEC_STACKTRACE_ENABLED_DEPRECATED);
-    appSecMaxStackTraces =
-        configProvider.getInteger(
-            APPSEC_MAX_STACK_TRACES,
-            DEFAULT_APPSEC_MAX_STACK_TRACES,
-            APPSEC_MAX_STACKTRACES_DEPRECATED);
-    appSecMaxStackTraceDepth =
-        configProvider.getInteger(
-            APPSEC_MAX_STACK_TRACE_DEPTH,
-            DEFAULT_APPSEC_MAX_STACK_TRACE_DEPTH,
-            APPSEC_MAX_STACKTRACE_DEPTH_DEPRECATED);
-    appSecBodyParsingSizeLimit =
-        configProvider.getInteger(
-            APPSEC_BODY_PARSING_SIZE_LIMIT, DEFAULT_APPSEC_BODY_PARSING_SIZE_LIMIT);
-    appSecMaxFileContentBytes =
-        configProvider.getInteger(
-            APPSEC_MAX_FILE_CONTENT_BYTES, DEFAULT_APPSEC_MAX_FILE_CONTENT_BYTES);
-    appSecMaxFileContentCount =
-        configProvider.getInteger(
-            APPSEC_MAX_FILE_CONTENT_COUNT, DEFAULT_APPSEC_MAX_FILE_CONTENT_COUNT);
-    apiSecurityEnabled =
-        configProvider.getBoolean(
-            API_SECURITY_ENABLED, DEFAULT_API_SECURITY_ENABLED, API_SECURITY_ENABLED_EXPERIMENTAL);
-    apiSecuritySampleDelay =
-        configProvider.getFloat(API_SECURITY_SAMPLE_DELAY, DEFAULT_API_SECURITY_SAMPLE_DELAY);
-    apiSecurityEndpointCollectionMessageLimit =
-        configProvider.getInteger(
-            API_SECURITY_ENDPOINT_COLLECTION_MESSAGE_LIMIT,
-            DEFAULT_API_SECURITY_ENDPOINT_COLLECTION_MESSAGE_LIMIT);
-    apiSecurityMaxDownstreamRequestBodyAnalysis =
-        configProvider.getInteger(
-            API_SECURITY_MAX_DOWNSTREAM_REQUEST_BODY_ANALYSIS,
-            DEFAULT_API_SECURITY_MAX_DOWNSTREAM_REQUEST_BODY_ANALYSIS);
-    apiSecurityDownstreamRequestBodyAnalysisSampleRate =
-        configProvider.getDouble(
-            API_SECURITY_DOWNSTREAM_BODY_ANALYSIS_SAMPLE_RATE,
-            DEFAULT_API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE,
-            API_SECURITY_DOWNSTREAM_REQUEST_ANALYSIS_SAMPLE_RATE,
-            API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE);
 
     // Trace Resource Renaming (Endpoint Inference) configuration
     // Default: enabled if AppSec is enabled, otherwise disabled
@@ -2900,8 +2772,8 @@ public class Config {
             GeneralConfig.TELEMETRY_DEPENDENCY_RESOLUTION_PERIOD_MILLIS,
             1000); // 1 second by default
 
-    if (appSecScaEnabled != null
-        && appSecScaEnabled
+    if (!isNativeImageBuilder()
+        && this.sca.enabled()
         && (!isTelemetryEnabled() || !isTelemetryDependencyServiceEnabled())) {
       log.warn(
           SEND_TELEMETRY,
@@ -4180,57 +4052,174 @@ public class Config {
     return instrumenterConfig.getAppSecActivation();
   }
 
+  /**
+   * Returns the AppSec settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public AppSecConfig getAppSecConfig() {
+    return this.appSec;
+  }
+
+  /**
+   * Returns the API Security settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public ApiSecurityConfig getApiSecurityConfig() {
+    return this.apiSecurity;
+  }
+
+  /**
+   * Returns the Software Composition Analysis settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public ScaConfig getScaConfig() {
+    return this.sca;
+  }
+
+  /**
+   * Returns the largest number of traces with AppSec events kept per second.
+   *
+   * @return the number of traces
+   * @deprecated Use {@link AppSecConfig#traceRateLimit()}.
+   */
+  @Deprecated
   public int getAppSecTraceRateLimit() {
-    return appSecTraceRateLimit;
+    return this.appSec.traceRateLimit();
   }
 
+  /**
+   * Tells whether the WAF metrics are reported.
+   *
+   * @return whether the WAF metrics are enabled
+   * @deprecated Use {@link AppSecConfig#wafMetrics()}.
+   */
+  @Deprecated
   public boolean isAppSecWafMetrics() {
-    return appSecWafMetrics;
+    return this.appSec.wafMetrics();
   }
 
-  // in microseconds
+  /**
+   * Returns the time budget of a WAF run.
+   *
+   * @return the timeout, in microseconds
+   * @deprecated Use {@link AppSecConfig#wafTimeout()}.
+   */
+  @Deprecated
   public int getAppSecWafTimeout() {
-    return appSecWafTimeout;
+    return this.appSec.wafTimeout();
   }
 
+  /**
+   * Returns the regular expression of the parameter keys whose values the WAF obfuscates.
+   *
+   * @return the regular expression, or {@code null} for the WAF default
+   * @deprecated Use {@link AppSecConfig#obfuscationParameterKeyRegexp()}.
+   */
+  @Deprecated
   public String getAppSecObfuscationParameterKeyRegexp() {
-    return appSecObfuscationParameterKeyRegexp;
+    return this.appSec.obfuscationParameterKeyRegexp();
   }
 
+  /**
+   * Returns the regular expression of the parameter values the WAF obfuscates.
+   *
+   * @return the regular expression, or {@code null} for the WAF default
+   * @deprecated Use {@link AppSecConfig#obfuscationParameterValueRegexp()}.
+   */
+  @Deprecated
   public String getAppSecObfuscationParameterValueRegexp() {
-    return appSecObfuscationParameterValueRegexp;
+    return this.appSec.obfuscationParameterValueRegexp();
   }
 
+  /**
+   * Returns the file of the HTML response template of the blocked requests.
+   *
+   * @return the file path, or {@code null} for the default template
+   * @deprecated Use {@link AppSecConfig#httpBlockedTemplateHtml()}.
+   */
+  @Deprecated
   public String getAppSecHttpBlockedTemplateHtml() {
-    return appSecHttpBlockedTemplateHtml;
+    return this.appSec.httpBlockedTemplateHtml();
   }
 
+  /**
+   * Returns the file of the JSON response template of the blocked requests.
+   *
+   * @return the file path, or {@code null} for the default template
+   * @deprecated Use {@link AppSecConfig#httpBlockedTemplateJson()}.
+   */
+  @Deprecated
   public String getAppSecHttpBlockedTemplateJson() {
-    return appSecHttpBlockedTemplateJson;
+    return this.appSec.httpBlockedTemplateJson();
   }
 
+  /**
+   * Returns how the user IDs of the automated user events are collected.
+   *
+   * @return the collection mode
+   * @deprecated Use {@link AppSecConfig#userIdCollectionMode()}.
+   */
+  @Deprecated
   public UserIdCollectionMode getAppSecUserIdCollectionMode() {
-    return appSecUserIdCollectionMode;
+    return this.appSec.userIdCollectionMode();
   }
 
+  /**
+   * Tells whether the API schemas are extracted.
+   *
+   * @return whether API Security is enabled
+   * @deprecated Use {@link ApiSecurityConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isApiSecurityEnabled() {
-    return apiSecurityEnabled;
+    return this.apiSecurity.enabled();
   }
 
+  /**
+   * Returns the delay before the schemas of the same endpoint are extracted again.
+   *
+   * @return the delay, in seconds
+   * @deprecated Use {@link ApiSecurityConfig#sampleDelay()}.
+   */
+  @Deprecated
   public float getApiSecuritySampleDelay() {
-    return apiSecuritySampleDelay;
+    return this.apiSecurity.sampleDelay();
   }
 
+  /**
+   * Returns the largest number of endpoints reported in a telemetry message.
+   *
+   * @return the number of endpoints
+   * @deprecated Use {@link ApiSecurityConfig#endpointCollectionMessageLimit()}.
+   */
+  @Deprecated
   public int getApiSecurityEndpointCollectionMessageLimit() {
-    return apiSecurityEndpointCollectionMessageLimit;
+    return this.apiSecurity.endpointCollectionMessageLimit();
   }
 
+  /**
+   * Returns the largest number of downstream requests whose body is analyzed per request.
+   *
+   * @return the number of downstream requests
+   * @deprecated Use {@link ApiSecurityConfig#maxDownstreamRequestBodyAnalysis()}.
+   */
+  @Deprecated
   public int getApiSecurityMaxDownstreamRequestBodyAnalysis() {
-    return apiSecurityMaxDownstreamRequestBodyAnalysis;
+    return this.apiSecurity.maxDownstreamRequestBodyAnalysis();
   }
 
+  /**
+   * Returns the fraction of the downstream requests whose body is analyzed.
+   *
+   * @return the rate
+   * @deprecated Use {@link ApiSecurityConfig#downstreamRequestBodyAnalysisSampleRate()}.
+   */
+  @Deprecated
   public double getApiSecurityDownstreamRequestBodyAnalysisSampleRate() {
-    return apiSecurityDownstreamRequestBodyAnalysisSampleRate;
+    return this.apiSecurity.downstreamRequestBodyAnalysisSampleRate();
   }
 
   public boolean isApiSecurityEndpointCollectionEnabled() {
@@ -4720,8 +4709,15 @@ public class Config {
     return gitCommitHeadSha;
   }
 
+  /**
+   * Returns the file of the WAF rules that replace the default ones.
+   *
+   * @return the file path, or {@code null} for the default rules
+   * @deprecated Use {@link AppSecConfig#rulesFile()}.
+   */
+  @Deprecated
   public String getAppSecRulesFile() {
-    return appSecRulesFile;
+    return this.appSec.rulesFile();
   }
 
   /**
@@ -6540,8 +6536,15 @@ public class Config {
     return agentlessLogSubmissionProduct;
   }
 
+  /**
+   * Tells whether Software Composition Analysis is enabled.
+   *
+   * @return whether Software Composition Analysis is enabled
+   * @deprecated Use {@link ScaConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isAppSecScaEnabled() {
-    return appSecScaEnabled != null && appSecScaEnabled;
+    return this.sca.enabled();
   }
 
   /** Returns the local SCA catalog override, or null to use the bundled catalog. */
@@ -6549,36 +6552,85 @@ public class Config {
     return appSecScaCveFile;
   }
 
+  /**
+   * Returns the largest number of dependencies whose vulnerabilities are tracked.
+   *
+   * @return the number of dependencies
+   * @deprecated Use {@link ScaConfig#maxTrackedDependencies()}.
+   */
+  @Deprecated
   public int getAppSecScaMaxTrackedDependencies() {
-    return appSecScaMaxTrackedDependencies;
+    return this.sca.maxTrackedDependencies();
   }
 
   public boolean isAppSecRaspEnabled() {
     return instrumenterConfig.isAppSecRaspEnabled();
   }
 
+  /**
+   * Tells whether the stack traces of the exploits are reported.
+   *
+   * @return whether the stack traces are reported
+   * @deprecated Use {@link AppSecConfig#stackTraceEnabled()}.
+   */
+  @Deprecated
   public boolean isAppSecStackTraceEnabled() {
-    return appSecStackTraceEnabled;
+    return this.appSec.stackTraceEnabled();
   }
 
+  /**
+   * Returns the largest number of stack traces reported for a request.
+   *
+   * @return the number of stack traces
+   * @deprecated Use {@link AppSecConfig#maxStackTraces()}.
+   */
+  @Deprecated
   public int getAppSecMaxStackTraces() {
-    return appSecMaxStackTraces;
+    return this.appSec.maxStackTraces();
   }
 
+  /**
+   * Returns the largest number of frames of a reported stack trace.
+   *
+   * @return the number of frames
+   * @deprecated Use {@link AppSecConfig#maxStackTraceDepth()}.
+   */
+  @Deprecated
   public int getAppSecMaxStackTraceDepth() {
-    return appSecMaxStackTraceDepth;
+    return this.appSec.maxStackTraceDepth();
   }
 
+  /**
+   * Returns the largest size of a request or response body that AppSec parses.
+   *
+   * @return the size, in bytes
+   * @deprecated Use {@link AppSecConfig#bodyParsingSizeLimit()}.
+   */
+  @Deprecated
   public int getAppSecBodyParsingSizeLimit() {
-    return appSecBodyParsingSizeLimit;
+    return this.appSec.bodyParsingSizeLimit();
   }
 
+  /**
+   * Returns the largest number of bytes of an uploaded file that AppSec inspects.
+   *
+   * @return the number of bytes
+   * @deprecated Use {@link AppSecConfig#maxFileContentBytes()}.
+   */
+  @Deprecated
   public int getAppSecMaxFileContentBytes() {
-    return appSecMaxFileContentBytes;
+    return this.appSec.maxFileContentBytes();
   }
 
+  /**
+   * Returns the largest number of uploaded files of a request that AppSec inspects.
+   *
+   * @return the number of files
+   * @deprecated Use {@link AppSecConfig#maxFileContentCount()}.
+   */
+  @Deprecated
   public int getAppSecMaxFileContentCount() {
-    return appSecMaxFileContentCount;
+    return this.appSec.maxFileContentCount();
   }
 
   public boolean isCloudPayloadTaggingEnabledFor(String serviceName) {
@@ -7259,21 +7311,6 @@ public class Config {
         + grpcClientErrorStatuses
         + ", clientIpEnabled="
         + clientIpEnabled
-        + ", appSecRulesFile='"
-        + appSecRulesFile
-        + "'"
-        + ", appSecHttpBlockedTemplateHtml="
-        + appSecHttpBlockedTemplateHtml
-        + ", appSecWafTimeout="
-        + appSecWafTimeout
-        + " us, appSecAgenticOnboarding="
-        + appSecAgenticOnboarding
-        + ", appSecHttpBlockedTemplateJson="
-        + appSecHttpBlockedTemplateJson
-        + ", apiSecurityEnabled="
-        + apiSecurityEnabled
-        + ", apiSecurityEndpointCollectionMessageLimit="
-        + apiSecurityEndpointCollectionMessageLimit
         + ", cwsEnabled="
         + cwsEnabled
         + ", cwsTlsRefresh="
@@ -7328,12 +7365,8 @@ public class Config {
         + telemetryDebugRequestsEnabled
         + ", telemetryMetricsEnabled="
         + telemetryMetricsEnabled
-        + ", appSecScaEnabled="
-        + appSecScaEnabled
         + ", appSecScaCveFile="
         + appSecScaCveFile
-        + ", appSecScaMaxTrackedDependencies="
-        + appSecScaMaxTrackedDependencies
         + ", appSecRaspEnabled="
         + isAppSecRaspEnabled()
         + ", dataJobsOpenLineageEnabled="
