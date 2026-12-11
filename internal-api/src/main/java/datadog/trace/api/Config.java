@@ -57,7 +57,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_EN
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_STYLE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RDS_TAGS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_RUM_MAJOR_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_DEPTH_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_ITERATION_KEEP_ALIVE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SECURE_RANDOM;
@@ -201,20 +200,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OL
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_VERY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_VERY_OLD;
-import static datadog.trace.api.config.RumConfig.RUM_APPLICATION_ID;
-import static datadog.trace.api.config.RumConfig.RUM_CLIENT_TOKEN;
-import static datadog.trace.api.config.RumConfig.RUM_DEFAULT_PRIVACY_LEVEL;
-import static datadog.trace.api.config.RumConfig.RUM_ENVIRONMENT;
-import static datadog.trace.api.config.RumConfig.RUM_MAJOR_VERSION;
-import static datadog.trace.api.config.RumConfig.RUM_REMOTE_CONFIGURATION_ID;
-import static datadog.trace.api.config.RumConfig.RUM_SERVICE;
-import static datadog.trace.api.config.RumConfig.RUM_SESSION_REPLAY_SAMPLE_RATE;
-import static datadog.trace.api.config.RumConfig.RUM_SESSION_SAMPLE_RATE;
-import static datadog.trace.api.config.RumConfig.RUM_SITE;
-import static datadog.trace.api.config.RumConfig.RUM_TRACK_LONG_TASKS;
-import static datadog.trace.api.config.RumConfig.RUM_TRACK_RESOURCES;
-import static datadog.trace.api.config.RumConfig.RUM_TRACK_USER_INTERACTION;
-import static datadog.trace.api.config.RumConfig.RUM_VERSION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AXIS_PROMOTE_RESOURCE_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.COUCHBASE_INTERNAL_SPANS_ENABLED;
@@ -392,6 +377,7 @@ import static datadog.trace.api.otlp.OtlpTracesConfig.OTLP_TRACES_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
+import static datadog.trace.api.rum.RumSdkConfig.RUM_SDK_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
@@ -450,7 +436,7 @@ import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.api.rum.RumInjectorConfig;
-import datadog.trace.api.rum.RumInjectorConfig.PrivacyLevel;
+import datadog.trace.api.rum.RumSdkConfig;
 import datadog.trace.api.service.ServiceIdentityConfig;
 import datadog.trace.api.service.ServiceNaming;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
@@ -2168,7 +2154,7 @@ public class Config {
     this.stackTraceLengthLimit =
         configProvider.getInteger(STACK_TRACE_LENGTH_LIMIT, defaultStackTraceLengthLimit);
 
-    this.rumInjectorConfig = parseRumConfig(configProvider);
+    this.rumInjectorConfig = parseRumConfig(source);
 
     this.aiGuard = source.load(AI_GUARD_CONFIG_DESC);
 
@@ -2223,26 +2209,27 @@ public class Config {
     return value;
   }
 
-  private RumInjectorConfig parseRumConfig(ConfigProvider configProvider) {
-    if (!instrumenterConfig.isRumEnabled()) {
+  private RumInjectorConfig parseRumConfig(datadog.config.Config source) {
+    if (!instrumenterConfig.isRumEnabled() || isNativeImageBuilder()) {
       return null;
     }
+    RumSdkConfig rum = source.load(RUM_SDK_CONFIG_DESC);
     try {
       return new RumInjectorConfig(
-          configProvider.getString(RUM_APPLICATION_ID),
-          configProvider.getString(RUM_CLIENT_TOKEN),
-          configProvider.getString(RUM_SITE),
-          configProvider.getString(RUM_SERVICE),
-          configProvider.getString(RUM_ENVIRONMENT),
-          configProvider.getInteger(RUM_MAJOR_VERSION, DEFAULT_RUM_MAJOR_VERSION),
-          configProvider.getString(RUM_VERSION),
-          configProvider.getBoolean(RUM_TRACK_USER_INTERACTION),
-          configProvider.getBoolean(RUM_TRACK_RESOURCES),
-          configProvider.getBoolean(RUM_TRACK_LONG_TASKS),
-          configProvider.getEnum(RUM_DEFAULT_PRIVACY_LEVEL, PrivacyLevel.class, null),
-          configProvider.getFloat(RUM_SESSION_SAMPLE_RATE),
-          configProvider.getFloat(RUM_SESSION_REPLAY_SAMPLE_RATE),
-          configProvider.getString(RUM_REMOTE_CONFIGURATION_ID));
+          rum.applicationId(),
+          rum.clientToken(),
+          rum.site(),
+          rum.service(),
+          rum.environment(),
+          rum.majorVersion(),
+          rum.version(),
+          rum.trackUserInteractions(),
+          rum.trackResources(),
+          rum.trackLongTasks(),
+          rum.defaultPrivacyLevel(),
+          rum.sessionSampleRate(),
+          rum.sessionReplaySampleRate(),
+          rum.remoteConfigurationId());
     } catch (IllegalArgumentException e) {
       log.warn("Unable to configure RUM injection", e);
       return null;

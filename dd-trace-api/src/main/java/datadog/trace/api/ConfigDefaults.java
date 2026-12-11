@@ -255,7 +255,6 @@ public final class ConfigDefaults {
 
   static final boolean DEFAULT_SERVICE_DISCOVERY_ENABLED = true;
 
-  static final boolean DEFAULT_RUM_ENABLED = false;
   public static final String DEFAULT_RUM_SITE = DEFAULT_SITE;
   public static final int DEFAULT_RUM_MAJOR_VERSION = 6;
 
