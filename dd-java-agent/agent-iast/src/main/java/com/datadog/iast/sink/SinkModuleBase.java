@@ -42,7 +42,8 @@ import org.jetbrains.annotations.Contract;
 @SuppressWarnings({"UnusedReturnValue", "SameParameterValue"})
 public abstract class SinkModuleBase {
 
-  private static final int MAX_EVIDENCE_LENGTH = Config.get().getIastTruncationMaxValueLength();
+  private static final int MAX_EVIDENCE_LENGTH =
+      Config.get().getIastConfig().truncationMaxValueLength();
 
   protected final OverheadController overheadController;
   protected final Reporter reporter;

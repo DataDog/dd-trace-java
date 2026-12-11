@@ -41,9 +41,9 @@ public interface OverheadController {
 
   static OverheadController build(final Config config, final AgentTaskScheduler scheduler) {
     return build(
-        config.getIastRequestSampling(),
-        config.getIastMaxConcurrentRequests(),
-        config.getIastContextMode() == IastContext.Mode.GLOBAL,
+        config.getIastConfig().requestSampling(),
+        config.getIastConfig().maxConcurrentRequests(),
+        config.getIastConfig().contextMode() == IastContext.Mode.GLOBAL,
         scheduler);
   }
 
@@ -164,7 +164,7 @@ public interface OverheadController {
     private volatile long lastAcquiredTimestamp = Long.MAX_VALUE;
 
     final OverheadContext globalContext =
-        new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest(), true);
+        new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest(), true);
 
     public OverheadControllerImpl(
         final float requestSampling,

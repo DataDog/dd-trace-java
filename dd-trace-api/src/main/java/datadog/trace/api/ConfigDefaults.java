@@ -173,38 +173,15 @@ public final class ConfigDefaults {
   static final int DEFAULT_APPSEC_MAX_FILE_CONTENT_BYTES = 4096;
   static final int DEFAULT_APPSEC_MAX_FILE_CONTENT_COUNT = 25;
   static final int DEFAULT_APPSEC_SCA_MAX_TRACKED_DEPENDENCIES = 1_000;
-  static final String DEFAULT_IAST_ENABLED = "false";
-  static final boolean DEFAULT_IAST_DEBUG_ENABLED = false;
   public static final int DEFAULT_IAST_MAX_CONCURRENT_REQUESTS = 4;
   public static final int DEFAULT_IAST_VULNERABILITIES_PER_REQUEST = 2;
   public static final int DEFAULT_IAST_REQUEST_SAMPLING = 33;
-  static final Set<String> DEFAULT_IAST_WEAK_HASH_ALGORITHMS =
-      new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4"));
-
-  /**
-   * Default weak cipher pattern. The Triple DES alternatives account for the JCA cipher parser's
-   * use of {@link String#trim()} on the algorithm name.
-   */
-  static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
-      "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
-          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)).*$";
-
-  static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
   public static final String DEFAULT_IAST_REDACTION_NAME_PATTERN =
       "(?:p(?:ass)?w(?:or)?d|pass(?:_?phrase)?|secret|(?:api_?|private_?|public_?|access_?|secret_?)key(?:_?id)?|token|consumer_?(?:id|key|secret)|sign(?:ed|ature)?|auth(?:entication|orization)?)";
   public static final String DEFAULT_IAST_REDACTION_VALUE_PATTERN =
       "(?:bearer\\s+[a-z0-9\\._\\-]+|glpat-[\\w\\-]{20}|gh[opsu]_[0-9a-zA-Z]{36}|ey[I-L][\\w=\\-]+\\.ey[I-L][\\w=\\-]+(?:\\.[\\w.+/=\\-]+)?|(?:[\\-]{5}BEGIN[a-z\\s]+PRIVATE\\sKEY[\\-]{5}[^\\-]+[\\-]{5}END[a-z\\s]+PRIVATE\\sKEY[\\-]{5}|ssh-rsa\\s*[a-z0-9/\\.+]{100,}))";
   public static final int DEFAULT_IAST_MAX_RANGE_COUNT = 10;
-  static final boolean DEFAULT_IAST_STACKTRACE_LEAK_SUPPRESS = false;
-
-  static final boolean DEFAULT_IAST_HARDCODED_SECRET_ENABLED = true;
-
-  static final int DEFAULT_IAST_TRUNCATION_MAX_VALUE_LENGTH = 250;
   public static final boolean DEFAULT_IAST_DEDUPLICATION_ENABLED = true;
-  static final boolean DEFAULT_IAST_ANONYMOUS_CLASSES_ENABLED = true;
-
-  static final boolean DEFAULT_IAST_STACK_TRACE_ENABLED = true;
-  static final int DEFAULT_IAST_DB_ROWS_TO_TAINT = 1;
 
   static final boolean DEFAULT_LLM_OBS_ENABLED = false;
   static final boolean DEFAULT_LLM_OBS_AGENTLESS_ENABLED = false;

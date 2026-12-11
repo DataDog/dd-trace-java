@@ -25,7 +25,8 @@ import javax.annotation.Nullable;
 public class PropagationModuleImpl implements PropagationModule {
 
   /** Prevent copy of values bigger than this threshold */
-  private static final int MAX_VALUE_LENGTH = Config.get().getIastTruncationMaxValueLength();
+  private static final int MAX_VALUE_LENGTH =
+      Config.get().getIastConfig().truncationMaxValueLength();
 
   @Override
   public void taintObject(@Nullable Object target, byte origin) {

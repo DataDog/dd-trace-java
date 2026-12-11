@@ -20,7 +20,7 @@ public class WeakCipherModuleImpl extends SinkModuleBase implements WeakCipherMo
   @Override
   public void onCipherAlgorithm(@Nonnull final String algorithm) {
     final String algorithmId = algorithm.toUpperCase(Locale.ROOT);
-    if (!config.getIastWeakCipherAlgorithms().matcher(algorithmId).matches()) {
+    if (!config.getIastConfig().weakCipherAlgorithms().matcher(algorithmId).matches()) {
       return;
     }
     report(VulnerabilityType.WEAK_CIPHER, new Evidence(algorithm));

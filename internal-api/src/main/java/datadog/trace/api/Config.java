@@ -57,18 +57,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_HTTP_CLIENT_TAG_QUERY_STR
 import static datadog.trace.api.ConfigDefaults.DEFAULT_HTTP_SERVER_ERROR_STATUSES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_HTTP_SERVER_ROUTE_BASED_NAMING;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_HTTP_SERVER_TAG_QUERY_STRING;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_ANONYMOUS_CLASSES_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_DB_ROWS_TO_TAINT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_DEBUG_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_HARDCODED_SECRET_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_REDACTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_REDACTION_NAME_PATTERN;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_REDACTION_VALUE_PATTERN;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_STACKTRACE_LEAK_SUPPRESS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_STACK_TRACE_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_TRUNCATION_MAX_VALUE_LENGTH;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INJECT_DATADOG_ATTRIBUTE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INSTRUMENTATION_SOURCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JAX_RS_EXCEPTION_AS_ERROR_ENABLED;
@@ -301,27 +289,6 @@ import static datadog.trace.api.config.GeneralConfig.TRACE_TRIAGE;
 import static datadog.trace.api.config.GeneralConfig.TRIAGE_REPORT_DIR;
 import static datadog.trace.api.config.GeneralConfig.TRIAGE_REPORT_TRIGGER;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
-import static datadog.trace.api.config.IastConfig.IAST_ANONYMOUS_CLASSES_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_CONTEXT_MODE;
-import static datadog.trace.api.config.IastConfig.IAST_DB_ROWS_TO_TAINT;
-import static datadog.trace.api.config.IastConfig.IAST_DEBUG_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_DETECTION_MODE;
-import static datadog.trace.api.config.IastConfig.IAST_EXPERIMENTAL_PROPAGATION_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_HARDCODED_SECRET_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_REDACTION_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_REDACTION_NAME_PATTERN;
-import static datadog.trace.api.config.IastConfig.IAST_REDACTION_VALUE_PATTERN;
-import static datadog.trace.api.config.IastConfig.IAST_SECURITY_CONTROLS_CONFIGURATION;
-import static datadog.trace.api.config.IastConfig.IAST_SOURCE_MAPPING_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_SOURCE_MAPPING_MAX_SIZE;
-import static datadog.trace.api.config.IastConfig.IAST_STACKTRACE_ENABLED_DEPRECATED;
-import static datadog.trace.api.config.IastConfig.IAST_STACKTRACE_LEAK_SUPPRESS_DEPRECATED;
-import static datadog.trace.api.config.IastConfig.IAST_STACK_TRACE_ENABLED;
-import static datadog.trace.api.config.IastConfig.IAST_STACK_TRACE_LEAK_SUPPRESS;
-import static datadog.trace.api.config.IastConfig.IAST_TELEMETRY_VERBOSITY;
-import static datadog.trace.api.config.IastConfig.IAST_TRUNCATION_MAX_VALUE_LENGTH;
-import static datadog.trace.api.config.IastConfig.IAST_WEAK_CIPHER_ALGORITHMS;
-import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_HOST;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_PORT;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_BATCH_SIZE;
@@ -537,6 +504,7 @@ import static datadog.trace.api.debugger.ExceptionReplayConfig.EXCEPTION_REPLAY_
 import static datadog.trace.api.debugger.SymbolDatabaseConfig.SYMBOL_DATABASE_CONFIG_DESC;
 import static datadog.trace.api.debugger.ThirdPartyLibrariesConfig.THIRD_PARTY_LIBRARIES_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
@@ -578,6 +546,7 @@ import datadog.trace.api.debugger.ExceptionReplayConfig;
 import datadog.trace.api.debugger.SymbolDatabaseConfig;
 import datadog.trace.api.debugger.ThirdPartyLibrariesConfig;
 import datadog.trace.api.env.CapturedEnvironment;
+import datadog.trace.api.iast.IastConfig;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
@@ -921,27 +890,7 @@ public class Config {
   private final boolean traceResourceRenamingEnabled;
   private final boolean traceResourceRenamingAlwaysSimplifiedEndpoint;
 
-  private final IastDetectionMode iastDetectionMode;
-  private final int iastMaxConcurrentRequests;
-  private final int iastVulnerabilitiesPerRequest;
-  private final float iastRequestSampling;
-  private final boolean iastDebugEnabled;
-  private final Verbosity iastTelemetryVerbosity;
-  private final boolean iastRedactionEnabled;
-  private final String iastRedactionNamePattern;
-  private final String iastRedactionValuePattern;
-  private final int iastMaxRangeCount;
-  private final int iastTruncationMaxValueLength;
-  private final boolean iastStacktraceLeakSuppress;
-  private final IastContext.Mode iastContextMode;
-  private final boolean iastHardcodedSecretEnabled;
-  private final boolean iastAnonymousClassesEnabled;
-  private final boolean iastSourceMappingEnabled;
-  private final int iastSourceMappingMaxSize;
-  private final boolean iastStackTraceEnabled;
-  private final boolean iastExperimentalPropagationEnabled;
-  private final String iastSecurityControlsConfiguration;
-  private final int iastDbRowsToTaint;
+  private final IastConfig iast;
 
   private final LLMObsConfig llmObs;
   private final String llmObsAgentlessUrl;
@@ -1122,12 +1071,6 @@ public class Config {
   private final String dataStreamsTransactionExtractors;
 
   private final boolean serviceDiscoveryEnabled;
-
-  private final Set<String> iastWeakHashAlgorithms;
-
-  private final Pattern iastWeakCipherAlgorithms;
-
-  private final boolean iastDeduplicationEnabled;
 
   private final float telemetryHeartbeatInterval;
   private final long telemetryExtendedHeartbeatInterval;
@@ -2200,62 +2143,7 @@ public class Config {
     this.traceResourceRenamingAlwaysSimplifiedEndpoint =
         configProvider.getBoolean(TRACE_RESOURCE_RENAMING_ALWAYS_SIMPLIFIED_ENDPOINT, false);
 
-    iastDebugEnabled = configProvider.getBoolean(IAST_DEBUG_ENABLED, DEFAULT_IAST_DEBUG_ENABLED);
-
-    iastContextMode =
-        configProvider.getEnum(IAST_CONTEXT_MODE, IastContext.Mode.class, IastContext.Mode.REQUEST);
-    iastDetectionMode =
-        configProvider.getEnum(
-            IAST_DETECTION_MODE, IastDetectionMode.class, IastDetectionMode.DEFAULT);
-    iastMaxConcurrentRequests = iastDetectionMode.getIastMaxConcurrentRequests(configProvider);
-    iastVulnerabilitiesPerRequest =
-        iastDetectionMode.getIastVulnerabilitiesPerRequest(configProvider);
-    iastRequestSampling = iastDetectionMode.getIastRequestSampling(configProvider);
-    iastDeduplicationEnabled = iastDetectionMode.isIastDeduplicationEnabled(configProvider);
-    iastWeakHashAlgorithms =
-        tryMakeImmutableSet(
-            configProvider.getSet(IAST_WEAK_HASH_ALGORITHMS, DEFAULT_IAST_WEAK_HASH_ALGORITHMS));
-    iastWeakCipherAlgorithms =
-        getPattern(
-            DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS,
-            configProvider.getString(IAST_WEAK_CIPHER_ALGORITHMS));
-    iastTelemetryVerbosity =
-        configProvider.getEnum(IAST_TELEMETRY_VERBOSITY, Verbosity.class, Verbosity.INFORMATION);
-    iastRedactionEnabled =
-        configProvider.getBoolean(IAST_REDACTION_ENABLED, DEFAULT_IAST_REDACTION_ENABLED);
-    iastRedactionNamePattern =
-        configProvider.getString(IAST_REDACTION_NAME_PATTERN, DEFAULT_IAST_REDACTION_NAME_PATTERN);
-    iastRedactionValuePattern =
-        configProvider.getString(
-            IAST_REDACTION_VALUE_PATTERN, DEFAULT_IAST_REDACTION_VALUE_PATTERN);
-    iastTruncationMaxValueLength =
-        configProvider.getInteger(
-            IAST_TRUNCATION_MAX_VALUE_LENGTH, DEFAULT_IAST_TRUNCATION_MAX_VALUE_LENGTH);
-    iastMaxRangeCount = iastDetectionMode.getIastMaxRangeCount(configProvider);
-    iastStacktraceLeakSuppress =
-        configProvider.getBoolean(
-            IAST_STACK_TRACE_LEAK_SUPPRESS,
-            DEFAULT_IAST_STACKTRACE_LEAK_SUPPRESS,
-            IAST_STACKTRACE_LEAK_SUPPRESS_DEPRECATED);
-    iastHardcodedSecretEnabled =
-        configProvider.getBoolean(
-            IAST_HARDCODED_SECRET_ENABLED, DEFAULT_IAST_HARDCODED_SECRET_ENABLED);
-    iastAnonymousClassesEnabled =
-        configProvider.getBoolean(
-            IAST_ANONYMOUS_CLASSES_ENABLED, DEFAULT_IAST_ANONYMOUS_CLASSES_ENABLED);
-    iastSourceMappingEnabled = configProvider.getBoolean(IAST_SOURCE_MAPPING_ENABLED, false);
-    iastSourceMappingMaxSize = configProvider.getInteger(IAST_SOURCE_MAPPING_MAX_SIZE, 1000);
-    iastStackTraceEnabled =
-        configProvider.getBoolean(
-            IAST_STACK_TRACE_ENABLED,
-            DEFAULT_IAST_STACK_TRACE_ENABLED,
-            IAST_STACKTRACE_ENABLED_DEPRECATED);
-    iastExperimentalPropagationEnabled =
-        configProvider.getBoolean(IAST_EXPERIMENTAL_PROPAGATION_ENABLED, false);
-    iastSecurityControlsConfiguration =
-        configProvider.getString(IAST_SECURITY_CONTROLS_CONFIGURATION, null);
-    iastDbRowsToTaint =
-        configProvider.getInteger(IAST_DB_ROWS_TO_TAINT, DEFAULT_IAST_DB_ROWS_TO_TAINT);
+    this.iast = source.load(IAST_CONFIG_DESC);
 
     this.llmObs = source.load(LLM_OBS_CONFIG_DESC);
 
@@ -3150,16 +3038,37 @@ public class Config {
     return traceResolverEnabled;
   }
 
+  /**
+   * Returns the hash algorithms reported as weak.
+   *
+   * @return the algorithm names
+   * @deprecated Use {@link IastConfig#weakHashAlgorithms()}.
+   */
+  @Deprecated
   public Set<String> getIastWeakHashAlgorithms() {
-    return iastWeakHashAlgorithms;
+    return this.iast.weakHashAlgorithms();
   }
 
+  /**
+   * Returns the pattern of the cipher algorithms reported as weak.
+   *
+   * @return the pattern
+   * @deprecated Use {@link IastConfig#weakCipherAlgorithms()}.
+   */
+  @Deprecated
   public Pattern getIastWeakCipherAlgorithms() {
-    return iastWeakCipherAlgorithms;
+    return this.iast.weakCipherAlgorithms();
   }
 
+  /**
+   * Tells whether the vulnerabilities already reported are dropped.
+   *
+   * @return whether the deduplication is enabled
+   * @deprecated Use {@link IastConfig#deduplicationEnabled()}.
+   */
+  @Deprecated
   public boolean isIastDeduplicationEnabled() {
-    return iastDeduplicationEnabled;
+    return this.iast.deduplicationEnabled();
   }
 
   public int getSpanAttributeSchemaVersion() {
@@ -4238,88 +4147,242 @@ public class Config {
     return instrumenterConfig.getIastActivation();
   }
 
+  /**
+   * Returns the IAST settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public IastConfig getIastConfig() {
+    return this.iast;
+  }
+
+  /**
+   * Tells whether IAST logs its debug information.
+   *
+   * @return whether the debug mode is enabled
+   * @deprecated Use {@link IastConfig#debugEnabled()}.
+   */
+  @Deprecated
   public boolean isIastDebugEnabled() {
-    return iastDebugEnabled;
+    return this.iast.debugEnabled();
   }
 
+  /**
+   * Returns the largest number of requests analyzed at the same time.
+   *
+   * @return the number of requests
+   * @deprecated Use {@link IastConfig#maxConcurrentRequests()}.
+   */
+  @Deprecated
   public int getIastMaxConcurrentRequests() {
-    return iastMaxConcurrentRequests;
+    return this.iast.maxConcurrentRequests();
   }
 
+  /**
+   * Returns the largest number of vulnerabilities reported for a request.
+   *
+   * @return the number of vulnerabilities
+   * @deprecated Use {@link IastConfig#vulnerabilitiesPerRequest()}.
+   */
+  @Deprecated
   public int getIastVulnerabilitiesPerRequest() {
-    return iastVulnerabilitiesPerRequest;
+    return this.iast.vulnerabilitiesPerRequest();
   }
 
+  /**
+   * Returns the percentage of the requests that are analyzed.
+   *
+   * @return the percentage
+   * @deprecated Use {@link IastConfig#requestSampling()}.
+   */
+  @Deprecated
   public float getIastRequestSampling() {
-    return iastRequestSampling;
+    return this.iast.requestSampling();
   }
 
+  /**
+   * Returns the verbosity of the IAST telemetry.
+   *
+   * @return the verbosity, {@link Verbosity#OFF} if telemetry is disabled
+   */
   public Verbosity getIastTelemetryVerbosity() {
-    return isTelemetryEnabled() ? iastTelemetryVerbosity : Verbosity.OFF;
+    return isTelemetryEnabled() ? this.iast.telemetryVerbosity() : Verbosity.OFF;
   }
 
+  /**
+   * Tells whether the sensitive parts of the evidences are redacted.
+   *
+   * @return whether the redaction is enabled
+   * @deprecated Use {@link IastConfig#redactionEnabled()}.
+   */
+  @Deprecated
   public boolean isIastRedactionEnabled() {
-    return iastRedactionEnabled;
+    return this.iast.redactionEnabled();
   }
 
+  /**
+   * Returns the regular expression of the names whose values are redacted.
+   *
+   * @return the regular expression
+   * @deprecated Use {@link IastConfig#redactionNamePattern()}.
+   */
+  @Deprecated
   public String getIastRedactionNamePattern() {
-    return iastRedactionNamePattern;
+    return this.iast.redactionNamePattern();
   }
 
+  /**
+   * Returns the regular expression of the values that are redacted.
+   *
+   * @return the regular expression
+   * @deprecated Use {@link IastConfig#redactionValuePattern()}.
+   */
+  @Deprecated
   public String getIastRedactionValuePattern() {
-    return iastRedactionValuePattern;
+    return this.iast.redactionValuePattern();
   }
 
+  /**
+   * Returns the largest length of a value reported in an evidence or a source.
+   *
+   * @return the length, in characters
+   * @deprecated Use {@link IastConfig#truncationMaxValueLength()}.
+   */
+  @Deprecated
   public int getIastTruncationMaxValueLength() {
-    return iastTruncationMaxValueLength;
+    return this.iast.truncationMaxValueLength();
   }
 
+  /**
+   * Returns the largest number of tainted ranges of a value.
+   *
+   * @return the number of ranges
+   * @deprecated Use {@link IastConfig#maxRangeCount()}.
+   */
+  @Deprecated
   public int getIastMaxRangeCount() {
-    return iastMaxRangeCount;
+    return this.iast.maxRangeCount();
   }
 
+  /**
+   * Tells whether the stack trace leaks of the error pages are suppressed.
+   *
+   * @return whether the stack trace leaks are suppressed
+   * @deprecated Use {@link IastConfig#stackTraceLeakSuppress()}.
+   */
+  @Deprecated
   public boolean isIastStacktraceLeakSuppress() {
-    return iastStacktraceLeakSuppress;
+    return this.iast.stackTraceLeakSuppress();
   }
 
+  /**
+   * Returns where the tainted objects are tracked.
+   *
+   * @return the context mode
+   * @deprecated Use {@link IastConfig#contextMode()}.
+   */
+  @Deprecated
   public IastContext.Mode getIastContextMode() {
-    return iastContextMode;
+    return this.iast.contextMode();
   }
 
+  /**
+   * Tells whether the hardcoded secrets of the loaded classes are reported.
+   *
+   * @return whether the hardcoded secret detection is enabled
+   * @deprecated Use {@link IastConfig#hardcodedSecretEnabled()}.
+   */
+  @Deprecated
   public boolean isIastHardcodedSecretEnabled() {
-    return iastHardcodedSecretEnabled;
+    return this.iast.hardcodedSecretEnabled();
   }
 
+  /**
+   * Tells whether the locations of the vulnerabilities are mapped to their source files.
+   *
+   * @return whether the source mapping is enabled
+   * @deprecated Use {@link IastConfig#sourceMappingEnabled()}.
+   */
+  @Deprecated
   public boolean isIastSourceMappingEnabled() {
-    return iastSourceMappingEnabled;
+    return this.iast.sourceMappingEnabled();
   }
 
+  /**
+   * Returns the largest number of classes whose source mapping is kept.
+   *
+   * @return the number of classes
+   * @deprecated Use {@link IastConfig#sourceMappingMaxSize()}.
+   */
+  @Deprecated
   public int getIastSourceMappingMaxSize() {
-    return iastSourceMappingMaxSize;
+    return this.iast.sourceMappingMaxSize();
   }
 
+  /**
+   * Returns how IAST detects the vulnerabilities.
+   *
+   * @return the detection mode
+   * @deprecated Use {@link IastConfig#detectionMode()}.
+   */
+  @Deprecated
   public IastDetectionMode getIastDetectionMode() {
-    return iastDetectionMode;
+    return this.iast.detectionMode();
   }
 
+  /**
+   * Tells whether the IAST call sites are applied to the anonymous classes.
+   *
+   * @return whether the anonymous classes are instrumented
+   * @deprecated Use {@link IastConfig#anonymousClassesEnabled()}.
+   */
+  @Deprecated
   public boolean isIastAnonymousClassesEnabled() {
-    return iastAnonymousClassesEnabled;
+    return this.iast.anonymousClassesEnabled();
   }
 
+  /**
+   * Tells whether the stack traces of the vulnerabilities are reported.
+   *
+   * @return whether the stack traces are reported
+   * @deprecated Use {@link IastConfig#stackTraceEnabled()}.
+   */
+  @Deprecated
   public boolean isIastStackTraceEnabled() {
-    return iastStackTraceEnabled;
+    return this.iast.stackTraceEnabled();
   }
 
+  /**
+   * Tells whether the experimental propagation call sites are applied.
+   *
+   * @return whether the experimental propagation is enabled
+   * @deprecated Use {@link IastConfig#experimentalPropagationEnabled()}.
+   */
+  @Deprecated
   public boolean isIastExperimentalPropagationEnabled() {
-    return iastExperimentalPropagationEnabled;
+    return this.iast.experimentalPropagationEnabled();
   }
 
+  /**
+   * Returns the security controls that sanitize or validate the tainted values.
+   *
+   * @return the security controls, or {@code null} for none
+   * @deprecated Use {@link IastConfig#securityControlsConfiguration()}.
+   */
+  @Deprecated
   public String getIastSecurityControlsConfiguration() {
-    return iastSecurityControlsConfiguration;
+    return this.iast.securityControlsConfiguration();
   }
 
+  /**
+   * Returns the number of rows of a database result set whose values are tainted.
+   *
+   * @return the number of rows
+   * @deprecated Use {@link IastConfig#dbRowsToTaint()}.
+   */
+  @Deprecated
   public int getIastDbRowsToTaint() {
-    return iastDbRowsToTaint;
+    return this.iast.dbRowsToTaint();
   }
 
   public boolean isLlmObsEnabled() {
@@ -6985,17 +7048,6 @@ public class Config {
       ConfigCollector.get().put(name, value, ConfigOrigin.ENV, NON_DEFAULT_SEQ_ID);
     }
     return value;
-  }
-
-  private static Pattern getPattern(String defaultValue, String userValue) {
-    try {
-      if (userValue != null) {
-        return Pattern.compile(userValue);
-      }
-    } catch (Exception e) {
-      log.debug("Cannot create pattern from user value {}", userValue);
-    }
-    return Pattern.compile(defaultValue);
   }
 
   private static String getProp(String name) {

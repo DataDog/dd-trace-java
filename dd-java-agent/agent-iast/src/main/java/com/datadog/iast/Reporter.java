@@ -52,7 +52,7 @@ public class Reporter {
 
   public Reporter(final Config config, @Nullable final AgentTaskScheduler taskScheduler) {
     this(
-        config.isIastDeduplicationEnabled()
+        config.getIastConfig().deduplicationEnabled()
             ? new HashBasedDeduplication(taskScheduler)
             : v -> false);
   }
@@ -83,7 +83,7 @@ public class Reporter {
     final VulnerabilityBatch batch = getOrCreateVulnerabilityBatch(span);
     if (batch != null) {
       batch.add(vulnerability);
-      if (Config.get().isIastStackTraceEnabled()
+      if (Config.get().getIastConfig().stackTraceEnabled()
           && batch.getVulnerabilities() != null
           && vulnerability.getLocation().getStackId() == null) {
         String stackId =

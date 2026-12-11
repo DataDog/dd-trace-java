@@ -31,14 +31,13 @@ import java.util.concurrent.atomic.AtomicIntegerArray
 class OverheadControllerTest extends DDSpecification {
 
   @Shared
-  static final float DEFAULT_REQUEST_SAMPLING = Config.get().getIastRequestSampling()
+  static final float DEFAULT_REQUEST_SAMPLING = Config.get().getIastConfig().requestSampling()
 
   def 'Request sampling'() {
     given: 'Set the request sampling percentage'
-    def config = Spy(Config.get())
-    config.getIastRequestSampling() >> samplingPct
+    def iastConfig = Config.get().getIastConfig()
     def taskSchedler = Stub(AgentTaskScheduler)
-    def overheadController = OverheadController.build(config, taskSchedler)
+    def overheadController = OverheadController.build(samplingPct, iastConfig.maxConcurrentRequests(), false, taskSchedler)
 
     when:
     int sampledRequests = 0
@@ -71,11 +70,9 @@ class OverheadControllerTest extends DDSpecification {
 
   void 'No more than two request can be acquired concurrently'() {
     given: 'Set sampling to 100%'
-    def config = Spy(Config.get())
-    config.getIastRequestSampling() >> 100
-    def maxRequests = config.iastMaxConcurrentRequests
+    def maxRequests = Config.get().getIastConfig().maxConcurrentRequests()
     def taskSchedler = Stub(AgentTaskScheduler)
-    def overheadController = OverheadController.build(config, taskSchedler)
+    def overheadController = OverheadController.build(100, maxRequests, false, taskSchedler)
 
     when: 'Acquire max concurrent requests'
     assert maxRequests > 0
@@ -93,11 +90,8 @@ class OverheadControllerTest extends DDSpecification {
 
   void 'Unlimited concurrent requests'() {
     given: 'Set sampling to 100%'
-    def config = Spy(Config.get())
-    config.getIastRequestSampling() >> 100
-    config.getIastMaxConcurrentRequests() >> UNLIMITED
     def taskScheduler = Stub(AgentTaskScheduler)
-    def overheadController = OverheadController.build(config, taskScheduler)
+    def overheadController = OverheadController.build(100, UNLIMITED, false, taskScheduler)
 
     when: 'Acquire max concurrent requests'
     def acquired = (1..1_000_000).collect({ overheadController.acquireRequest() })
@@ -215,7 +209,7 @@ class OverheadControllerTest extends DDSpecification {
     def nIters = 50000
     def executorService = Executors.newFixedThreadPool(nThreads)
     def startLatch = new CountDownLatch(nThreads)
-    def sem = new Semaphore(Config.get().getIastMaxConcurrentRequests())
+    def sem = new Semaphore(Config.get().getIastConfig().maxConcurrentRequests())
 
     when:
     List<Future<Boolean[]>> futures = (0..nThreads).collect { thread ->
@@ -249,7 +243,7 @@ class OverheadControllerTest extends DDSpecification {
     // At least one request did not run.
     futuresResults.flatten().any { !it }
     // In the final state, there is no consumed available request.
-    overheadController.availableRequests.available() == Config.get().getIastMaxConcurrentRequests()
+    overheadController.availableRequests.available() == Config.get().getIastConfig().maxConcurrentRequests()
 
     cleanup:
     executorService?.shutdown()
@@ -260,7 +254,7 @@ class OverheadControllerTest extends DDSpecification {
     def taskSchedler = Stub(AgentTaskScheduler)
     injectSysConfig("dd.iast.request-sampling", "100")
     rebuildConfig()
-    def maxConcurrentRequests = Config.get().getIastMaxConcurrentRequests()
+    def maxConcurrentRequests = Config.get().getIastConfig().maxConcurrentRequests()
     def releaseCount = maxConcurrentRequests - 1
     def overheadController = OverheadController.build(Config.get(), taskSchedler)
 
@@ -325,7 +319,7 @@ class OverheadControllerTest extends DDSpecification {
 
   void "maybeSkipVulnerability returns true when global count is higher"() {
     given:
-    final ctx = new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest())
+    final ctx = new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest())
     final controller = new OverheadControllerImpl(100f, 10, true, null)
     // Simulate that in a previous request, GLOBAL has counted 3 SQL_INJECTION for "GET /bar"
     def array = new AtomicIntegerArray(VulnerabilityTypes.STRINGS.length)
@@ -458,7 +452,7 @@ class OverheadControllerTest extends DDSpecification {
 
   private AgentSpan getAgentSpanWithOverheadContext() {
     def iastRequestContext = Stub(IastRequestContext)
-    iastRequestContext.getOverheadContext() >> new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest())
+    iastRequestContext.getOverheadContext() >> new OverheadContext(Config.get().getIastConfig().vulnerabilitiesPerRequest())
     def requestContext = Stub(RequestContext)
     requestContext.getData(RequestContextSlot.IAST) >> iastRequestContext
     def span = Stub(AgentSpan)
