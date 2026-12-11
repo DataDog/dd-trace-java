@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +46,7 @@ public class PauseDetector {
   private static final AtomicReference<PauseDetector> INSTANCE = new AtomicReference<>();
 
   private final Sleeper sleeper;
+  private final LongSupplier clock;
   private final AtomicLong totalPauseMs = new AtomicLong();
   private volatile boolean suspended = true;
   private volatile Thread thread;
@@ -54,7 +56,16 @@ public class PauseDetector {
   }
 
   PauseDetector(Sleeper sleeper) {
+    this(sleeper, System::currentTimeMillis);
+  }
+
+  /**
+   * @param clock returns the current time in milliseconds, replaceable in tests to control the
+   *     measured sleep times
+   */
+  PauseDetector(Sleeper sleeper, LongSupplier clock) {
     this.sleeper = sleeper;
+    this.clock = clock;
   }
 
   /**
@@ -167,13 +178,13 @@ public class PauseDetector {
         continue;
       }
       // baseline taken after any suspension so that time spent parked is not counted as a pause
-      long before = System.currentTimeMillis();
+      long before = clock.getAsLong();
       try {
         sleeper.sleep(SLEEP_MS);
       } catch (InterruptedException e) {
         return;
       }
-      long elapsedMs = System.currentTimeMillis() - before;
+      long elapsedMs = clock.getAsLong() - before;
       if (!suspended) {
         // drop a measurement overlapping a suspend
         onSleep(elapsedMs);

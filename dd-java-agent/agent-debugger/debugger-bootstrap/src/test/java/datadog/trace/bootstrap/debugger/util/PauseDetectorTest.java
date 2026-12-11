@@ -12,6 +12,7 @@ import datadog.trace.api.Config;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
@@ -19,6 +20,9 @@ import org.junit.jupiter.api.Test;
 
 public class PauseDetectorTest {
   private final AtomicInteger sleeps = new AtomicInteger();
+  // fake clock: each sleep advances it by exactly the requested time, plus any injected pause
+  private final AtomicLong clockMs = new AtomicLong();
+  private final AtomicLong nextPauseMs = new AtomicLong();
   private Thread detectorThread;
 
   @AfterEach
@@ -34,7 +38,7 @@ public class PauseDetectorTest {
   public void startsSuspended() throws InterruptedException {
     PauseDetector pauseDetector = startDetector();
     assertTrue(pauseDetector.isSuspended());
-    Thread.sleep(50);
+    waitUntil(() -> detectorThread.getState() == Thread.State.WAITING);
     assertEquals(0, sleeps.get());
   }
 
@@ -62,13 +66,23 @@ public class PauseDetectorTest {
     waitUntil(() -> sleeps.get() > 10);
     pauseDetector.suspend();
     waitUntil(() -> detectorThread.getState() == Thread.State.WAITING);
-    long pauseBeforeSuspension = pauseDetector.getTotalPauseMs();
-    Thread.sleep(200);
+    // 200ms pass while the detector is parked
+    clockMs.addAndGet(200);
     pauseDetector.resume();
     int sleepsAfterResume = sleeps.get();
     waitUntil(() -> sleeps.get() > sleepsAfterResume + 10);
-    // the 200ms spent suspended must not be accounted, only possible small scheduling hiccups
-    assertTrue(pauseDetector.getTotalPauseMs() - pauseBeforeSuspension < 100);
+    // the fake clock only advances by the sleep time, so any pause would be suspended time
+    assertEquals(0, pauseDetector.getTotalPauseMs());
+  }
+
+  @Test
+  public void pauseIsAccounted() throws InterruptedException {
+    PauseDetector pauseDetector = startDetector();
+    pauseDetector.resume();
+    waitUntil(() -> sleeps.get() > 10);
+    assertEquals(0, pauseDetector.getTotalPauseMs());
+    nextPauseMs.set(50);
+    waitUntil(() -> pauseDetector.getTotalPauseMs() == 50);
   }
 
   @Test
@@ -127,10 +141,13 @@ public class PauseDetectorTest {
 
   private PauseDetector startDetector() {
     PauseDetector pauseDetector =
-        new PauseDetector(millis -> {
-          sleeps.incrementAndGet();
-          Thread.sleep(millis);
-        });
+        new PauseDetector(
+            millis -> {
+              Thread.sleep(millis);
+              clockMs.addAndGet(millis + nextPauseMs.getAndSet(0));
+              sleeps.incrementAndGet();
+            },
+            clockMs::get);
     detectorThread = new Thread(pauseDetector::run, "test-pause-detector");
     detectorThread.setDaemon(true);
     detectorThread.start();
