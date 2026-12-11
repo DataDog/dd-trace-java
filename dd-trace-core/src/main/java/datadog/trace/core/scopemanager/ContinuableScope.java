@@ -13,7 +13,6 @@ class ContinuableScope implements ContextScope {
   static final byte INSTRUMENTATION = 0;
   static final byte MANUAL = 1;
   static final byte ITERATION = 2;
-  static final byte CONTEXT = 3;
 
   private final ContinuableScopeManager scopeManager;
 

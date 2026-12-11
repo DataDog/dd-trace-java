@@ -3,7 +3,6 @@ package datadog.trace.core.scopemanager;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ASYNC_PROPAGATING;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
-import static datadog.trace.core.scopemanager.ContinuableScope.CONTEXT;
 import static datadog.trace.core.scopemanager.ContinuableScope.INSTRUMENTATION;
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 import static datadog.trace.core.scopemanager.ContinuableScope.MANUAL;
@@ -103,18 +102,14 @@ public final class ContinuableScopeManager {
   }
 
   public ContextScope activateSpan(final AgentSpan span) {
-    return activate(span, INSTRUMENTATION, true, DEFAULT_ASYNC_PROPAGATING);
+    return activate(span, INSTRUMENTATION);
   }
 
   public ContextScope activateManualSpan(final AgentSpan span) {
-    return activate(span, MANUAL, false, /* ignored */ false);
+    return activate(span, MANUAL);
   }
 
-  private ContextScope activate(
-      final AgentSpan span,
-      final byte source,
-      final boolean overrideAsyncPropagation,
-      final boolean isAsyncPropagating) {
+  private ContextScope activate(final AgentSpan span, final byte source) {
     if (span == null) {
       log.debug(SEND_TELEMETRY, "Attempted to activate a null span.  Returning NoopScope.");
       return INVALID_SCOPE;
@@ -138,11 +133,9 @@ public final class ContinuableScopeManager {
       }
     }
 
-    // Inherit the async propagation from the active scope unless the value is overridden
+    // Manual instrumentation inherits async propagation from the active scope.
     boolean asyncPropagation =
-        overrideAsyncPropagation
-            ? isAsyncPropagating
-            : top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
+        source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     Context context = top != null ? top.context.with(span) : span;
 
@@ -154,7 +147,7 @@ public final class ContinuableScopeManager {
     return scope;
   }
 
-  private ContextScope activate(final Context context) {
+  private ContextScope activate(final Context context, final byte source) {
     ScopeStack scopeStack = scopeStack();
 
     final ContinuableScope top = scopeStack.top;
@@ -175,9 +168,12 @@ public final class ContinuableScopeManager {
 
     assert context != null;
 
+    // Manual instrumentation inherits async propagation from the active scope.
+    boolean asyncPropagation =
+        source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
+
     final ContinuableScope scope =
-        new ContinuableScope(
-            this, context, CONTEXT, DEFAULT_ASYNC_PROPAGATING, createScopeState(context));
+        new ContinuableScope(this, context, source, asyncPropagation, createScopeState(context));
     scopeStack.push(scope);
     healthMetrics.onActivateScope();
 
@@ -351,7 +347,11 @@ public final class ContinuableScopeManager {
   }
 
   public ContextScope attach(@Nonnull Context context) {
-    return activate(context);
+    return activate(context, INSTRUMENTATION);
+  }
+
+  public ContextScope manualAttach(@Nonnull Context context) {
+    return activate(context, MANUAL);
   }
 
   public ContextHandle checkpoint(@Nonnull Context context) {
@@ -390,7 +390,8 @@ public final class ContinuableScopeManager {
       newStack = new ScopeStack(profilingContextIntegration);
       if (context != Context.root()) {
         newStack.top =
-            new ContinuableScope(this, context, CONTEXT, captureEnabled, createScopeState(context));
+            new ContinuableScope(
+                this, context, INSTRUMENTATION, captureEnabled, createScopeState(context));
       }
     }
 
@@ -421,7 +422,7 @@ public final class ContinuableScopeManager {
     } else {
       traceCollector = AgentTracer.NoopAgentTraceCollector.INSTANCE;
     }
-    return new ScopeContinuation(this, context, CONTEXT, traceCollector).register();
+    return new ScopeContinuation(this, context, INSTRUMENTATION, traceCollector).register();
   }
 
   /** Saves a context and the caller's scope boundary for a later swap. */
