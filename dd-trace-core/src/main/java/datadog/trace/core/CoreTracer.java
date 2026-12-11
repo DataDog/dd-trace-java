@@ -1007,7 +1007,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start(this.healthMetrics);
+      OtlpLogsService.get().start(this.healthMetrics);
     }
   }
 
@@ -1601,7 +1601,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     if (initialConfig.isLogsOtlpExporterEnabled()) {
       // reject new records first, so they count as already_shutdown rather than silently queued
       OtelLogRecordProcessor.INSTANCE.shutdown();
-      OtlpLogsService.INSTANCE.shutdown();
+      OtlpLogsService.get().shutdown();
     }
     dataStreamsMonitoring.close();
     externalAgentLauncher.close();
@@ -1647,7 +1647,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   @Override
   public void flushLogs() {
     if (initialConfig.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.flush();
+      OtlpLogsService.get().flush();
     }
   }
 

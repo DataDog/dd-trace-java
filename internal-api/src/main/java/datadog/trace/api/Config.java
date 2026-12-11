@@ -4,7 +4,6 @@ import static datadog.config.internal.ValueParsing.trim;
 import static datadog.environment.JavaVirtualMachine.isJavaVersion;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_API_SECURITY_DOWNSTREAM_REQUEST_BODY_ANALYSIS_SAMPLE_RATE;
@@ -174,7 +173,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_LOG_COLLECTION_
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_METRICS_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_LOGGING_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
@@ -643,11 +641,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_RESOURCE
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_MESSAGES_INHERIT_SAMPLING;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_MESSAGES_SEPARATE_TRACES;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_TAG_SESSION_ID;
-import static datadog.trace.api.config.TracerConfig.AGENT_HOST;
-import static datadog.trace.api.config.TracerConfig.AGENT_NAMED_PIPE;
-import static datadog.trace.api.config.TracerConfig.AGENT_PORT_LEGACY;
-import static datadog.trace.api.config.TracerConfig.AGENT_TIMEOUT;
-import static datadog.trace.api.config.TracerConfig.AGENT_UNIX_DOMAIN_SOCKET;
 import static datadog.trace.api.config.TracerConfig.BAGGAGE_MAPPING;
 import static datadog.trace.api.config.TracerConfig.CLIENT_IP_ENABLED;
 import static datadog.trace.api.config.TracerConfig.CLOCK_SYNC_PERIOD;
@@ -682,9 +675,7 @@ import static datadog.trace.api.config.TracerConfig.TEST_AGENT_SESSION_TOKEN;
 import static datadog.trace.api.config.TracerConfig.TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_ARGS;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PATH;
-import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PORT;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
-import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
 import static datadog.trace.api.config.TracerConfig.TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
@@ -740,6 +731,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LEN
 import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
+import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
@@ -767,6 +759,7 @@ import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.config.TracerConfig;
+import datadog.trace.api.ddagent.AgentConnectionConfig;
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.IastDetectionMode;
@@ -933,13 +926,7 @@ public class Config {
   private final boolean injectBaggageAsTagsEnabled;
   private final boolean traceBuilderTagsPrecedenceEnabled;
   private final boolean injectLinksAsTagsEnabled;
-  private final boolean agentConfiguredUsingDefault;
-  private final String agentUrl;
-  private final String agentHost;
-  private final int agentPort;
-  private final String agentUnixDomainSocket;
-  private final String agentNamedPipe;
-  private final int agentTimeout;
+  private final AgentConnectionConfig agentConnection;
 
   /** Should be set to {@code true} when running in agentless mode in a JVM without TLS */
   private final boolean forceClearTextHttpForIntakeClient;
@@ -1656,82 +1643,10 @@ public class Config {
     }
     idGenerationStrategy = strategy;
 
-    String agentHostFromEnvironment = null;
-    int agentPortFromEnvironment = -1;
-    String unixSocketFromEnvironment = null;
-    boolean rebuildAgentUrl = false;
-
-    final String agentUrlFromEnvironment = configProvider.getString(TRACE_AGENT_URL);
-    if (agentUrlFromEnvironment != null) {
-      try {
-        final URI parsedAgentUrl = new URI(agentUrlFromEnvironment);
-        agentHostFromEnvironment = parsedAgentUrl.getHost();
-        agentPortFromEnvironment = parsedAgentUrl.getPort();
-        if ("unix".equals(parsedAgentUrl.getScheme())) {
-          unixSocketFromEnvironment = parsedAgentUrl.getPath();
-        }
-      } catch (URISyntaxException e) {
-        log.warn("{} not configured correctly: {}. Ignoring", TRACE_AGENT_URL, e.getMessage());
-      }
-    }
-
-    // avoid merging in supplementary host/port settings when dealing with unix: URLs
-    if (unixSocketFromEnvironment == null) {
-      if (agentHostFromEnvironment == null) {
-        agentHostFromEnvironment = configProvider.getString(AGENT_HOST);
-        rebuildAgentUrl = true;
-      }
-      if (agentPortFromEnvironment < 0) {
-        agentPortFromEnvironment =
-            configProvider.getInteger(TRACE_AGENT_PORT, -1, AGENT_PORT_LEGACY);
-        rebuildAgentUrl = true;
-      }
-    }
-
-    if (agentHostFromEnvironment == null || agentHostFromEnvironment.isEmpty()) {
-      agentHost = DEFAULT_AGENT_HOST;
-    } else if (agentHostFromEnvironment.charAt(0) == '[') {
-      agentHost = agentHostFromEnvironment.substring(1, agentHostFromEnvironment.length() - 1);
-    } else {
-      agentHost = agentHostFromEnvironment;
-    }
-
-    if (agentPortFromEnvironment < 0) {
-      agentPort = DEFAULT_TRACE_AGENT_PORT;
-    } else {
-      agentPort = agentPortFromEnvironment;
-    }
-
-    if (rebuildAgentUrl) { // check if agenthost contains ':'
-      if (agentHost.indexOf(':') != -1) { // Checking to see whether host address is IPv6 vs IPv4
-        agentUrl = "http://[" + agentHost + "]:" + agentPort;
-      } else {
-        agentUrl = "http://" + agentHost + ":" + agentPort;
-      }
-    } else {
-      agentUrl = agentUrlFromEnvironment;
-    }
-
-    if (unixSocketFromEnvironment == null) {
-      unixSocketFromEnvironment = configProvider.getString(AGENT_UNIX_DOMAIN_SOCKET);
-      String unixPrefix = "unix://";
-      // handle situation where someone passes us a unix:// URL instead of a socket path
-      if (unixSocketFromEnvironment != null && unixSocketFromEnvironment.startsWith(unixPrefix)) {
-        unixSocketFromEnvironment = unixSocketFromEnvironment.substring(unixPrefix.length());
-      }
-    }
-
-    agentUnixDomainSocket = unixSocketFromEnvironment;
-
-    agentNamedPipe = configProvider.getString(AGENT_NAMED_PIPE);
-
-    agentConfiguredUsingDefault =
-        agentHostFromEnvironment == null
-            && agentPortFromEnvironment < 0
-            && unixSocketFromEnvironment == null
-            && agentNamedPipe == null;
-
-    agentTimeout = configProvider.getInteger(AGENT_TIMEOUT, DEFAULT_AGENT_TIMEOUT);
+    this.agentConnection = source.load(AGENT_CONNECTION_CONFIG_DESC);
+    // The native image builder cannot read the agent connection, which is a runtime one
+    final String agentHost =
+        isNativeImageBuilder() ? DEFAULT_AGENT_HOST : this.agentConnection.host();
 
     forceClearTextHttpForIntakeClient =
         configProvider.getBoolean(FORCE_CLEAR_TEXT_HTTP_FOR_INTAKE_CLIENT, false);
@@ -3785,32 +3700,81 @@ public class Config {
     return injectLinksAsTagsEnabled;
   }
 
+  /**
+   * Tells whether no setting locates the Agent.
+   *
+   * @return {@code true} if the Agent is reached at its default location
+   * @deprecated Use {@link AgentConnectionConfig#configuredUsingDefault()}.
+   */
+  @Deprecated
   public boolean isAgentConfiguredUsingDefault() {
-    return agentConfiguredUsingDefault;
+    return this.agentConnection.configuredUsingDefault();
   }
 
+  /**
+   * Returns the URL of the Agent.
+   *
+   * @return the URL
+   * @deprecated Use {@link AgentConnectionConfig#url()}.
+   */
+  @Deprecated
   public String getAgentUrl() {
-    return agentUrl;
+    return this.agentConnection.url();
   }
 
+  /**
+   * Returns the host of the Agent.
+   *
+   * @return the host
+   * @deprecated Use {@link AgentConnectionConfig#host()}.
+   */
+  @Deprecated
   public String getAgentHost() {
-    return agentHost;
+    return this.agentConnection.host();
   }
 
+  /**
+   * Returns the port of the Agent.
+   *
+   * @return the port
+   * @deprecated Use {@link AgentConnectionConfig#port()}.
+   */
+  @Deprecated
   public int getAgentPort() {
-    return agentPort;
+    return this.agentConnection.port();
   }
 
+  /**
+   * Returns the unix domain socket of the Agent.
+   *
+   * @return the socket path, or {@code null} if none is configured
+   * @deprecated Use {@link AgentConnectionConfig#unixDomainSocket()}.
+   */
+  @Deprecated
   public String getAgentUnixDomainSocket() {
-    return agentUnixDomainSocket;
+    return this.agentConnection.unixDomainSocket();
   }
 
+  /**
+   * Returns the named pipe of the Agent.
+   *
+   * @return the named pipe, or {@code null} if none is configured
+   * @deprecated Use {@link AgentConnectionConfig#namedPipe()}.
+   */
+  @Deprecated
   public String getAgentNamedPipe() {
-    return agentNamedPipe;
+    return this.agentConnection.namedPipe();
   }
 
+  /**
+   * Returns the timeout of the requests to the Agent.
+   *
+   * @return the timeout, in seconds
+   * @deprecated Use {@link AgentConnectionConfig#timeout()}.
+   */
+  @Deprecated
   public int getAgentTimeout() {
-    return agentTimeout;
+    return this.agentConnection.timeout();
   }
 
   public boolean isForceClearTextHttpForIntakeClient() {
@@ -5325,9 +5289,10 @@ public class Config {
   }
 
   private String getFinalDebuggerBaseUrl() {
+    String agentUrl = getAgentUrl();
     if (agentUrl.startsWith("unix:")) {
       // provide placeholder agent URL, in practice we'll be tunnelling over UDS
-      return "http://" + agentHost + ":" + agentPort;
+      return "http://" + getAgentHost() + ":" + getAgentPort();
     } else {
       return agentUrl;
     }
@@ -6099,8 +6064,11 @@ public class Config {
       //
       // There is some magic behind the scenes where the http url will be converted to UDS if the
       // target is a unix socket only
+      String agentUrl = getAgentUrl();
       String baseUrl =
-          agentUrl.startsWith("unix:") ? "http://" + agentHost + ":" + agentPort : agentUrl;
+          agentUrl.startsWith("unix:")
+              ? "http://" + getAgentHost() + ":" + getAgentPort()
+              : agentUrl;
       return baseUrl + "/profiling/v1/input";
     }
   }
@@ -6118,7 +6086,11 @@ public class Config {
       return getDefaultTelemetryUrl();
     } else {
       // when agentless are not set we send to the dd trace agent running locally
-      return "http://" + agentHost + ":" + agentPort + "/telemetry/proxy/api/v2/apmtelemetry";
+      return "http://"
+          + getAgentHost()
+          + ":"
+          + getAgentPort()
+          + "/telemetry/proxy/api/v2/apmtelemetry";
     }
   }
 
@@ -6128,7 +6100,11 @@ public class Config {
       return "https://error-tracking-intake." + getSite() + "/api/v2/errorsintake";
     } else {
       // when agentless are not set we send to the dd trace agent running locally
-      return "http://" + agentHost + ":" + agentPort + "/evp_proxy/v4/api/v2/errorsintake";
+      return "http://"
+          + getAgentHost()
+          + ":"
+          + getAgentPort()
+          + "/evp_proxy/v4/api/v2/errorsintake";
     }
   }
 
@@ -7044,21 +7020,6 @@ public class Config {
         + ", writerType='"
         + writerType
         + '\''
-        + ", agentConfiguredUsingDefault="
-        + agentConfiguredUsingDefault
-        + ", agentUrl='"
-        + agentUrl
-        + '\''
-        + ", agentHost='"
-        + agentHost
-        + '\''
-        + ", agentPort="
-        + agentPort
-        + ", agentUnixDomainSocket='"
-        + agentUnixDomainSocket
-        + '\''
-        + ", agentTimeout="
-        + agentTimeout
         + ", noProxyHosts="
         + noProxyHosts
         + ", prioritySamplingEnabled="
