@@ -1,5 +1,6 @@
 package datadog.remoteconfig;
 
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.squareup.moshi.Moshi;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.AgentTaskScheduler;
@@ -78,7 +80,14 @@ class Rcte1TestVectorsSpecification extends DDJavaSpecification {
     Supplier<String> urlSupplier = URL::toString;
     poller =
         new DefaultConfigurationPoller(
-            Config.get(), "0.0.0", "containerid", "entityid", urlSupplier, okHttpClient, scheduler);
+            Config.get(),
+            GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC),
+            "0.0.0",
+            "containerid",
+            "entityid",
+            urlSupplier,
+            okHttpClient,
+            scheduler);
   }
 
   private static String getFileContents(String baseFileName) throws IOException {

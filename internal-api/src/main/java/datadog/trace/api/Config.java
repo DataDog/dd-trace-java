@@ -141,13 +141,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_EN
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_STYLE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RDS_TAGS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_MAX_EXTRA_SERVICES;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_MAX_PAYLOAD_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_POLL_INTERVAL_SECONDS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_TARGETS_KEY;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_REMOTE_CONFIG_TARGETS_KEY_ID;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUM_MAJOR_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_DEPTH_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_ITERATION_KEEP_ALIVE;
@@ -500,15 +493,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OL
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_VERY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_VERY_OLD;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_ENABLED;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_MAX_EXTRA_SERVICES;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_MAX_PAYLOAD_SIZE;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_POLL_INTERVAL_SECONDS;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_TARGETS_KEY;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_TARGETS_KEY_ID;
-import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIG_URL;
 import static datadog.trace.api.config.RumConfig.RUM_APPLICATION_ID;
 import static datadog.trace.api.config.RumConfig.RUM_CLIENT_TOKEN;
 import static datadog.trace.api.config.RumConfig.RUM_DEFAULT_PRIVACY_LEVEL;
@@ -688,6 +672,7 @@ import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGI
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
@@ -725,6 +710,7 @@ import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.DatadogProfilerEnvironment;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
+import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.api.rum.RumInjectorConfig;
 import datadog.trace.api.rum.RumInjectorConfig.PrivacyLevel;
 import datadog.trace.api.service.ServiceIdentityConfig;
@@ -1187,15 +1173,7 @@ public class Config {
   private final boolean testOptimizationPayloadsInFiles;
   private final Map<String, String> testOptimizationRuntimeTags;
 
-  private final boolean remoteConfigEnabled;
-  private final boolean remoteConfigIntegrityCheckEnabled;
-  private final String remoteConfigUrl;
-  private final float remoteConfigPollIntervalSeconds;
-  private final long remoteConfigMaxPayloadSize;
-  private final String remoteConfigTargetsKeyId;
-  private final String remoteConfigTargetsKey;
-
-  private final int remoteConfigMaxExtraServices;
+  private final RemoteConfigConfig remoteConfig;
 
   private final boolean dbmInjectSqlBaseHash;
   private final String dbmPropagationMode;
@@ -2758,33 +2736,8 @@ public class Config {
     testOptimizationRuntimeTags =
         parseTestOptimizationRuntimeTags(configProvider.getString(TEST_OPTIMIZATION_RUNTIME_TAGS));
 
-    // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration.
     // Must be kept in sync with Agent.isRemoteConfigEnabled().
-    remoteConfigEnabled =
-        configProvider.getBoolean(
-            REMOTE_CONFIGURATION_ENABLED,
-            DEFAULT_REMOTE_CONFIG_ENABLED && !awsServerless,
-            REMOTE_CONFIG_ENABLED);
-    remoteConfigIntegrityCheckEnabled =
-        configProvider.getBoolean(
-            REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED, DEFAULT_REMOTE_CONFIG_INTEGRITY_CHECK_ENABLED);
-    remoteConfigUrl = configProvider.getString(REMOTE_CONFIG_URL);
-    remoteConfigPollIntervalSeconds =
-        configProvider.getFloat(
-            REMOTE_CONFIG_POLL_INTERVAL_SECONDS, DEFAULT_REMOTE_CONFIG_POLL_INTERVAL_SECONDS);
-    remoteConfigMaxPayloadSize =
-        configProvider.getInteger(
-                REMOTE_CONFIG_MAX_PAYLOAD_SIZE, DEFAULT_REMOTE_CONFIG_MAX_PAYLOAD_SIZE)
-            * 1024L;
-    remoteConfigTargetsKeyId =
-        configProvider.getString(
-            REMOTE_CONFIG_TARGETS_KEY_ID, DEFAULT_REMOTE_CONFIG_TARGETS_KEY_ID);
-    remoteConfigTargetsKey =
-        configProvider.getString(REMOTE_CONFIG_TARGETS_KEY, DEFAULT_REMOTE_CONFIG_TARGETS_KEY);
-
-    remoteConfigMaxExtraServices =
-        configProvider.getInteger(
-            REMOTE_CONFIG_MAX_EXTRA_SERVICES, DEFAULT_REMOTE_CONFIG_MAX_EXTRA_SERVICES);
+    this.remoteConfig = source.load(REMOTE_CONFIG_CONFIG_DESC);
 
     if (configProvider.getBoolean(EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED) != null) {
       log.warn(
@@ -4969,36 +4922,101 @@ public class Config {
     return appSecRulesFile;
   }
 
+  /**
+   * Returns the Remote Configuration settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public RemoteConfigConfig getRemoteConfigConfig() {
+    return this.remoteConfig;
+  }
+
+  /**
+   * Returns the largest size of a Remote Configuration response.
+   *
+   * @return the size, in bytes
+   * @deprecated Use {@link RemoteConfigConfig#maxPayloadSizeBytes()}.
+   */
+  @Deprecated
   public long getRemoteConfigMaxPayloadSizeBytes() {
-    return remoteConfigMaxPayloadSize;
+    return this.remoteConfig.maxPayloadSizeBytes();
   }
 
+  /**
+   * Tells whether Remote Configuration is enabled.
+   *
+   * @return whether Remote Configuration is enabled
+   * @deprecated Use {@link RemoteConfigConfig#enabled()}.
+   */
+  @Deprecated
   public boolean isRemoteConfigEnabled() {
-    return remoteConfigEnabled;
+    return this.remoteConfig.enabled();
   }
 
+  /**
+   * Tells whether the Remote Configuration poller checks the integrity of the configurations.
+   *
+   * @return whether the integrity check is enabled
+   * @deprecated Use {@link RemoteConfigConfig#integrityCheckEnabled()}.
+   */
+  @Deprecated
   public boolean isRemoteConfigIntegrityCheckEnabled() {
-    return remoteConfigIntegrityCheckEnabled;
+    return this.remoteConfig.integrityCheckEnabled();
   }
 
+  /**
+   * Returns the URL the Remote Configuration poller fetches the configurations from.
+   *
+   * @return the URL, or {@code null} to discover it from the Agent
+   * @deprecated Use {@link RemoteConfigConfig#url()}.
+   */
+  @Deprecated
   public String getFinalRemoteConfigUrl() {
-    return remoteConfigUrl;
+    return this.remoteConfig.url();
   }
 
+  /**
+   * Returns the interval between two Remote Configuration polls.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link RemoteConfigConfig#pollIntervalSeconds()}.
+   */
+  @Deprecated
   public float getRemoteConfigPollIntervalSeconds() {
-    return remoteConfigPollIntervalSeconds;
+    return this.remoteConfig.pollIntervalSeconds();
   }
 
+  /**
+   * Returns the id of the key that signs the Remote Configuration targets.
+   *
+   * @return the key id
+   * @deprecated Use {@link RemoteConfigConfig#targetsKeyId()}.
+   */
+  @Deprecated
   public String getRemoteConfigTargetsKeyId() {
-    return remoteConfigTargetsKeyId;
+    return this.remoteConfig.targetsKeyId();
   }
 
+  /**
+   * Returns the public key that signs the Remote Configuration targets.
+   *
+   * @return the key, hex encoded
+   * @deprecated Use {@link RemoteConfigConfig#targetsKey()}.
+   */
+  @Deprecated
   public String getRemoteConfigTargetsKey() {
-    return remoteConfigTargetsKey;
+    return this.remoteConfig.targetsKey();
   }
 
+  /**
+   * Returns the largest number of extra services reported to Remote Configuration.
+   *
+   * @return the number of services
+   * @deprecated Use {@link RemoteConfigConfig#maxExtraServices()}.
+   */
+  @Deprecated
   public int getRemoteConfigMaxExtraServices() {
-    return remoteConfigMaxExtraServices;
+    return this.remoteConfig.maxExtraServices();
   }
 
   public boolean isFeatureFlaggingProviderEnabled() {
@@ -7042,16 +7060,6 @@ public class Config {
         + spanSamplingRulesFile
         + ", otelThreadContextEnabled="
         + isOtelThreadContextEnabled()
-        + ", remoteConfigEnabled="
-        + remoteConfigEnabled
-        + ", remoteConfigUrl="
-        + remoteConfigUrl
-        + ", remoteConfigPollIntervalSeconds="
-        + remoteConfigPollIntervalSeconds
-        + ", remoteConfigMaxPayloadSize="
-        + remoteConfigMaxPayloadSize
-        + ", remoteConfigIntegrityCheckEnabled="
-        + remoteConfigIntegrityCheckEnabled
         + ", featureFlaggingProviderEnabled="
         + isFeatureFlaggingProviderEnabled()
         + ", featureFlaggingConfigurationSource="

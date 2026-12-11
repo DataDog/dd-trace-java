@@ -1,6 +1,6 @@
 package datadog.remoteconfig;
 
-import datadog.trace.api.Config;
+import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.util.AgentTaskScheduler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.concurrent.TimeUnit;
@@ -19,9 +19,11 @@ class PollerScheduler {
   private volatile AgentTaskScheduler.Scheduled<ConfigurationPoller> scheduled;
 
   public PollerScheduler(
-      Config config, DefaultConfigurationPoller poller, AgentTaskScheduler taskScheduler) {
+      RemoteConfigConfig remoteConfig,
+      DefaultConfigurationPoller poller,
+      AgentTaskScheduler taskScheduler) {
     // TODO add a jitter to avoid herd issue
-    this.initialPollInterval = (long) (config.getRemoteConfigPollIntervalSeconds() * 1000);
+    this.initialPollInterval = (long) (remoteConfig.pollIntervalSeconds() * 1000);
     this.poller = poller;
     this.taskScheduler = taskScheduler;
   }

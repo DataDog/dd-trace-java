@@ -6,7 +6,9 @@ import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
+import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_AGENT_WRITER_TYPE;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.squareup.moshi.Moshi;
 import datadog.json.JsonMapper;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.common.sampling.Sampler;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -33,6 +36,17 @@ public class StatusLoggerTest extends DDJavaSpecification {
     assertFalse(flag(startupLog, "otlp_traces_export_enabled"));
     assertFalse(flag(startupLog, "otlp_metrics_export_enabled"));
     assertFalse(flag(startupLog, "otlp_logs_export_enabled"));
+  }
+
+  @Test
+  void reportsRemoteConfigEnabledByDefault() throws IOException {
+    assertTrue(flag(startupLog(), "remote_config_enabled"));
+  }
+
+  @Test
+  @WithConfig(key = REMOTE_CONFIGURATION_ENABLED, value = "false")
+  void reportsRemoteConfigDisabled() throws IOException {
+    assertFalse(flag(startupLog(), "remote_config_enabled"));
   }
 
   @Test
@@ -126,7 +140,10 @@ public class StatusLoggerTest extends DDJavaSpecification {
   static String startupLogJson() {
     Config config = Config.get();
     return new Moshi.Builder()
-        .add(new StatusLogger(Sampler.Builder.forConfig(config, null)))
+        .add(
+            new StatusLogger(
+                Sampler.Builder.forConfig(config, null),
+                GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC)))
         .build()
         .adapter(Config.class)
         .toJson(config);

@@ -14,6 +14,7 @@ import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGI
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
 import static datadog.trace.bootstrap.Library.detectLibraries;
@@ -583,8 +584,22 @@ public class Agent {
   public static void startDatadogTracer(InitializationTelemetry initTelemetry) throws Exception {
     Class<?> scoClass =
         AGENT_CLASSLOADER.loadClass("datadog.communication.ddagent.SharedCommunicationObjects");
-    installDatadogTracer(initTelemetry, scoClass, scoClass.getConstructor().newInstance());
+    installDatadogTracer(initTelemetry, scoClass, newSharedCommunicationObjects(scoClass, false));
     startJmx(); // send runtime metrics along with the traces
+  }
+
+  /**
+   * Creates the shared communication objects, with the Remote Configuration settings.
+   *
+   * @param scoClass the shared communication objects class
+   * @param paused whether remote I/O waits until the objects are resumed
+   * @return the shared communication objects
+   */
+  private static Object newSharedCommunicationObjects(Class<?> scoClass, boolean paused)
+      throws ReflectiveOperationException {
+    return scoClass
+        .getConstructor(boolean.class, datadog.trace.api.remoteconfig.RemoteConfigConfig.class)
+        .newInstance(paused, GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC));
   }
 
   private static void registerLogManagerCallback(final ClassLoadCallBack callback) {
@@ -682,12 +697,8 @@ public class Agent {
       try {
         scoClass =
             AGENT_CLASSLOADER.loadClass("datadog.communication.ddagent.SharedCommunicationObjects");
-        sco = scoClass.getConstructor(boolean.class).newInstance(okHttpDelayMillis > 0);
-      } catch (ClassNotFoundException
-          | NoSuchMethodException
-          | InstantiationException
-          | IllegalAccessException
-          | InvocationTargetException e) {
+        sco = newSharedCommunicationObjects(scoClass, okHttpDelayMillis > 0);
+      } catch (ReflectiveOperationException e) {
         throw new UndeclaredThrowableException(e);
       }
 
