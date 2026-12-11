@@ -9,6 +9,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.aiguard.AIGuardConfig.AI_GUARD_CONFIG_DESC;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_COMMAND_PATTERN;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
+import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.Library.WILDFLY;
@@ -37,7 +38,6 @@ import datadog.trace.api.aiguard.AIGuardConfig;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.config.AppSecConfig;
 import datadog.trace.api.config.CiVisibilityConfig;
-import datadog.trace.api.config.CrashTrackingConfig;
 import datadog.trace.api.config.CwsConfig;
 import datadog.trace.api.config.DebuggerConfig;
 import datadog.trace.api.config.FeatureFlaggingConfig;
@@ -50,6 +50,7 @@ import datadog.trace.api.config.RemoteConfigConfig;
 import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.config.UsmConfig;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.git.EmbeddedGitInfoBuilder;
@@ -123,9 +124,6 @@ public class Agent {
     TRACING(TraceInstrumentationConfig.TRACE_ENABLED, true),
     JMXFETCH(JmxFetchConfig.JMX_FETCH_ENABLED, true),
     STARTUP_LOGS(GeneralConfig.STARTUP_LOGS_ENABLED, DEFAULT_STARTUP_LOGS_ENABLED),
-    CRASH_TRACKING(
-        CrashTrackingConfig.CRASH_TRACKING_ENABLED,
-        CrashTrackingConfig.CRASH_TRACKING_ENABLED_DEFAULT),
     PROFILING(ProfilingConfig.PROFILING_ENABLED, false),
     APPSEC(AppSecConfig.APPSEC_ENABLED, false),
     IAST(IastConfig.IAST_ENABLED, false),
@@ -284,7 +282,6 @@ public class Agent {
 
     jmxFetchEnabled = isFeatureEnabled(AgentFeature.JMXFETCH);
     profilingEnabled = isFeatureEnabled(AgentFeature.PROFILING);
-    crashTrackingEnabled = isFeatureEnabled(AgentFeature.CRASH_TRACKING);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
     appSecEnabled = isFeatureEnabled(AgentFeature.APPSEC);
     appSecFullyDisabled = isFullyDisabled(AgentFeature.APPSEC);
@@ -321,6 +318,7 @@ public class Agent {
 
     // the config is a snapshot: it must see the system property defaults set above
     GlobalConfig.tryInstallDefault();
+    crashTrackingEnabled = GlobalConfig.load(CRASH_TRACKING_CONFIG_DESC).enabled();
 
     boolean retryProfilerStart = false;
     if (profilingEnabled) {
@@ -878,25 +876,20 @@ public class Agent {
   }
 
   private static void startCrashTracking() {
+    final CrashTrackingConfig config = GlobalConfig.load(CRASH_TRACKING_CONFIG_DESC);
     if (isJavaVersionAtLeast(9)) {
       // it is safe to initialize crashtracking early
       // since it can take 100ms+ to initialize the native library we will defer the initialization
       // ... unless we request early start with the debug config flag
-      boolean forceEarlyStart = CrashTrackingConfig.CRASH_TRACKING_START_EARLY_DEFAULT;
-      String forceEarlyStartStr =
-          ddGetProperty("dd." + CrashTrackingConfig.CRASH_TRACKING_START_EARLY);
-      if (forceEarlyStartStr != null) {
-        forceEarlyStart = Boolean.parseBoolean(forceEarlyStartStr);
-      }
-      if (forceEarlyStart) {
-        initializeCrashTrackingDefault();
+      if (config.startForceFirst()) {
+        initializeCrashTrackingDefault(config);
       } else {
-        AgentTaskScheduler.get().execute(Agent::initializeCrashTrackingDefault);
+        AgentTaskScheduler.get().execute(() -> initializeCrashTrackingDefault(config));
       }
     } else {
       // for Java 8 we are relying on JMX to give us the process PID
       // we need to delay the crash tracking initialization until JMX is available
-      CRASHTRACKER_INIT_AFTER_JMX = Agent::initializeDelayedCrashTracking;
+      CRASHTRACKER_INIT_AFTER_JMX = () -> initializeDelayedCrashTracking(config);
     }
   }
 
@@ -1425,46 +1418,31 @@ public class Agent {
     }
   }
 
-  private static void initializeDelayedCrashTracking() {
-    initializeCrashTracking(true, isCrashTrackingAutoconfigEnabled());
+  private static void initializeDelayedCrashTracking(CrashTrackingConfig config) {
+    initializeCrashTracking(config, true, config.autoconfigEnabled(profilingEnabled));
   }
 
-  private static void initializeDelayedCrashTrackingOnlyJmx() {
-    initializeCrashTracking(true, false);
+  private static void initializeCrashTrackingDefault(CrashTrackingConfig config) {
+    initializeCrashTracking(config, false, config.autoconfigEnabled(profilingEnabled));
   }
 
-  private static void initializeCrashTrackingDefault() {
-    initializeCrashTracking(false, isCrashTrackingAutoconfigEnabled());
-  }
-
-  private static boolean isCrashTrackingAutoconfigEnabled() {
-    String enabledVal = ddGetProperty("dd." + CrashTrackingConfig.CRASH_TRACKING_ENABLE_AUTOCONFIG);
-    boolean enabled = CrashTrackingConfig.CRASH_TRACKING_ENABLE_AUTOCONFIG_DEFAULT;
-    if (enabledVal != null) {
-      enabled = Boolean.parseBoolean(enabledVal);
-    } else {
-      // If the property is not set, then we check if profiling is enabled
-      enabled = profilingEnabled;
-    }
-    return enabled;
-  }
-
-  private static void initializeCrashTracking(boolean delayed, boolean checkNative) {
+  private static void initializeCrashTracking(
+      CrashTrackingConfig config, boolean delayed, boolean checkNative) {
     log.debug("Initializing crashtracking");
     try {
       Class<?> clz = AGENT_CLASSLOADER.loadClass("datadog.crashtracking.Initializer");
+      Method initialize = clz.getMethod("initialize", boolean.class, CrashTrackingConfig.class);
       // first try to use the JVMAccess using the native library; unless `checkNative` is false
-      Boolean rslt =
-          checkNative && (Boolean) clz.getMethod("initialize", boolean.class).invoke(null, false);
+      Boolean rslt = checkNative && (Boolean) initialize.invoke(null, false, config);
       if (!rslt) {
         if (delayed) {
           // already delayed initialization, so no need to reschedule it again
           // just call initialize and force JMX
-          rslt = (Boolean) clz.getMethod("initialize", boolean.class).invoke(null, true);
+          rslt = (Boolean) initialize.invoke(null, true, config);
         } else {
           // delayed initialization, so we need to reschedule it and mark as delayed but do not
           // re-check the native library
-          CRASHTRACKER_INIT_AFTER_JMX = Agent::initializeDelayedCrashTrackingOnlyJmx;
+          CRASHTRACKER_INIT_AFTER_JMX = () -> initializeCrashTracking(config, true, false);
           rslt = null; // we will initialize it later
         }
       }

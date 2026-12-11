@@ -10,6 +10,7 @@ import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
 import datadog.libs.ddprof.DdprofLibraryLoader;
 import datadog.trace.api.Platform;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.util.TempLocationManager;
 import java.io.File;
 import java.io.IOException;
@@ -77,10 +78,17 @@ public final class Initializer {
     }
   }
 
-  public static boolean initialize(boolean forceJmx) {
+  /**
+   * Installs crash tracking.
+   *
+   * @param forceJmx whether to configure the JVM through JMX rather than the native library
+   * @param config the crash tracking settings
+   * @return whether crash tracking is installed
+   */
+  public static boolean initialize(boolean forceJmx, CrashTrackingConfig config) {
     // J9/OpenJ9 requires different initialization path
     if (JavaVirtualMachine.isJ9()) {
-      return initializeJ9();
+      return initializeJ9(config);
     }
 
     try {
@@ -104,8 +112,8 @@ public final class Initializer {
         }
       }
 
-      initializeCrashUploader(access);
-      initializeOOMENotifier(access);
+      initializeCrashUploader(access, config);
+      initializeOOMENotifier(access, config);
       return true;
     } catch (Throwable t) {
       LOG.debug("Failed to initialize crash tracking: {}", t.getMessage(), t);
@@ -124,9 +132,10 @@ public final class Initializer {
    *   <li>Logs instructions for manual configuration if not configured
    * </ol>
    *
+   * @param config the crash tracking settings
    * @return true if -Xdump is properly configured, false otherwise
    */
-  private static boolean initializeJ9() {
+  private static boolean initializeJ9(CrashTrackingConfig config) {
     try {
       // Check if -Xdump:tool is already configured via JVM arguments
       boolean xdumpConfigured = isXdumpToolConfigured();
@@ -146,10 +155,10 @@ public final class Initializer {
         String extractedPath = extractJ9ScriptPathFromXdumpArg();
         String scriptPath = extractedPath != null ? extractedPath : getJ9CrashUploaderScriptPath();
         // Initialize the crash uploader script and config manager
-        CrashUploaderScriptInitializer.initialize(scriptPath, null, javacorePath);
+        CrashUploaderScriptInitializer.initialize(config, scriptPath, null, javacorePath);
         // Also set up OOME notifier script
         String oomeScript = getScript("dd_oome_notifier");
-        OOMENotifierScriptInitializer.initialize(oomeScript);
+        OOMENotifierScriptInitializer.initialize(config, oomeScript);
         return true;
       } else {
         String scriptPath = getJ9CrashUploaderScriptPath();
@@ -345,7 +354,7 @@ public final class Initializer {
    * `dd_crash_uploader.bat` and the script does not exist it will be created and prefilled with
    * code ensuring the error log upload will be triggered on JVM crash.
    */
-  private static void initializeCrashUploader(FlagAccess flags) {
+  private static void initializeCrashUploader(FlagAccess flags, CrashTrackingConfig config) {
     try {
       String onErrorVal = flags.getValue("OnError");
       String onErrorFile = flags.getValue("ErrorFile");
@@ -369,7 +378,7 @@ public final class Initializer {
         }
       }
 
-      if (CrashUploaderScriptInitializer.initialize(uploadScript, onErrorFile)) {
+      if (CrashUploaderScriptInitializer.initialize(config, uploadScript, onErrorFile)) {
         // set the JVM flag only if the script was successfully initialized
         boolean rslt = flags.setValue("OnError", onErrorVal);
         if (!rslt && LOG.isDebugEnabled()) {
@@ -387,7 +396,7 @@ public final class Initializer {
     }
   }
 
-  private static void initializeOOMENotifier(FlagAccess flags) {
+  private static void initializeOOMENotifier(FlagAccess flags, CrashTrackingConfig config) {
     try {
       String onOutOfMemoryVal = flags.getValue("OnOutOfMemoryError");
 
@@ -410,7 +419,7 @@ public final class Initializer {
         }
       }
 
-      if (OOMENotifierScriptInitializer.initialize(notifierScript)) {
+      if (OOMENotifierScriptInitializer.initialize(config, notifierScript)) {
         // set the JVM flag only if the script was successfully initialized
         boolean rslt = flags.setValue("OnOutOfMemoryError", onOutOfMemoryVal);
         if (!rslt && LOG.isDebugEnabled()) {

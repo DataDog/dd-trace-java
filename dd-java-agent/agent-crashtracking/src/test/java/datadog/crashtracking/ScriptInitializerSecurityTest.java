@@ -1,11 +1,14 @@
 package datadog.crashtracking;
 
+import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import datadog.config.test.TestConfigs;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.Test;
  * <p>POSIX-only (skipped automatically on non-POSIX).
  */
 public class ScriptInitializerSecurityTest {
+  private static final CrashTrackingConfig CONFIG = TestConfigs.create(CRASH_TRACKING_CONFIG_DESC);
 
   private Path tempDir;
 
@@ -61,7 +65,7 @@ public class ScriptInitializerSecurityTest {
   @Test
   void crashUploaderFreshDirIsOwnerRestricted() throws Exception {
     Path scriptFile = tempDir.resolve("dd_crash_uploader.sh");
-    CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log");
+    CrashUploaderScriptInitializer.initialize(CONFIG, scriptFile.toString(), "/tmp/hs_err.log");
 
     assertTrue(Files.exists(scriptFile), "Script should have been created");
     assertNoGroupWorldWriteBit(scriptFile);
@@ -77,7 +81,7 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptFile, PosixFilePermissions.fromString("r-xr-xr-x"));
 
     assertTrue(
-        CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log"),
+        CrashUploaderScriptInitializer.initialize(CONFIG, scriptFile.toString(), "/tmp/hs_err.log"),
         "Initializer should repair the stale script file instead of refusing it");
 
     // Repair strips the group/world bits while preserving the owner's own bits
@@ -85,7 +89,9 @@ public class ScriptInitializerSecurityTest {
         scriptFile, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE));
 
     // The repaired file must pass validation on the next JVM start as well
-    assertTrue(CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log"));
+    assertTrue(
+        CrashUploaderScriptInitializer.initialize(
+            CONFIG, scriptFile.toString(), "/tmp/hs_err.log"));
   }
 
   @Test
@@ -95,14 +101,14 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptFile, PosixFilePermissions.fromString("r-xr-xr-x"));
 
     assertTrue(
-        OOMENotifierScriptInitializer.initialize(scriptFile + " %p"),
+        OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p"),
         "Initializer should repair the stale script file instead of refusing it");
 
     assertPermissions(
         scriptFile, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE));
 
     // The repaired file must pass validation on the next JVM start as well
-    assertTrue(OOMENotifierScriptInitializer.initialize(scriptFile + " %p"));
+    assertTrue(OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p"));
   }
 
   @Test
@@ -115,8 +121,9 @@ public class ScriptInitializerSecurityTest {
     long sizeBefore = Files.size(scriptFile);
 
     // Initializer must not proceed to write config (it returns false internally)
-    assertDoesNotThrow(
-        () -> CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log"));
+    assertDoesNotThrow(() ->
+        CrashUploaderScriptInitializer.initialize(
+            CONFIG, scriptFile.toString(), "/tmp/hs_err.log"));
 
     // The config file must NOT have been written (init refused)
     String cfgName = scriptFile.getFileName().toString().replace(".sh", "") + "_pid*.cfg";
@@ -139,8 +146,9 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptDir, PosixFilePermissions.fromString("rwxrwxrwx"));
 
     Path scriptFile = scriptDir.resolve("dd_crash_uploader.sh");
-    assertDoesNotThrow(
-        () -> CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log"));
+    assertDoesNotThrow(() ->
+        CrashUploaderScriptInitializer.initialize(
+            CONFIG, scriptFile.toString(), "/tmp/hs_err.log"));
 
     // Script must not have been written into the untrusted dir
     assertFalse(Files.exists(scriptFile), "Script must not be written into a hijacked directory");
@@ -156,7 +164,7 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptDir, PosixFilePermissions.fromString("rwxr-xr-x"));
 
     Path scriptFile = scriptDir.resolve("dd_crash_uploader.sh");
-    CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log");
+    CrashUploaderScriptInitializer.initialize(CONFIG, scriptFile.toString(), "/tmp/hs_err.log");
 
     assertTrue(Files.exists(scriptFile), "Script should have been created in the repaired dir");
     assertPermissions(
@@ -174,7 +182,7 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptDir, PosixFilePermissions.fromString("rwxr-xr-x"));
 
     Path scriptFile = scriptDir.resolve("dd_oome_notifier.sh");
-    OOMENotifierScriptInitializer.initialize(scriptFile + " %p");
+    OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p");
 
     assertTrue(Files.exists(scriptFile), "Script should have been created in the repaired dir");
     assertPermissions(
@@ -191,7 +199,7 @@ public class ScriptInitializerSecurityTest {
     // must go through its mkdirs()/permission-reset branch rather than the existing-directory
     // (already owner-only) branch that tempDir itself would take.
     Path scriptFile = tempDir.resolve("fresh-crash-dir").resolve("dd_crash_uploader.sh");
-    CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log");
+    CrashUploaderScriptInitializer.initialize(CONFIG, scriptFile.toString(), "/tmp/hs_err.log");
 
     // The directory is created by mkdirs() (subject to the process umask) before the
     // owner-only bits are applied, so any stray group/other bits left over from that
@@ -210,7 +218,7 @@ public class ScriptInitializerSecurityTest {
     // must go through its mkdirs()/permission-reset branch rather than the existing-directory
     // (already owner-only) branch that tempDir itself would take.
     Path scriptFile = tempDir.resolve("fresh-oome-dir").resolve("dd_oome_notifier.sh");
-    OOMENotifierScriptInitializer.initialize(scriptFile + " %p");
+    OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p");
 
     assertPermissions(
         scriptFile.getParent(),
@@ -223,7 +231,7 @@ public class ScriptInitializerSecurityTest {
   @Test
   void crashUploaderScriptFileHasNoGroupOrWorldReadBit() throws Exception {
     Path scriptFile = tempDir.resolve("dd_crash_uploader.sh");
-    CrashUploaderScriptInitializer.initialize(scriptFile.toString(), "/tmp/hs_err.log");
+    CrashUploaderScriptInitializer.initialize(CONFIG, scriptFile.toString(), "/tmp/hs_err.log");
 
     // The script is created with FileOutputStream, so its initial mode is subject to the
     // process umask (e.g. 0644 under a typical 0022 umask). The owner-only restriction must strip
@@ -236,7 +244,7 @@ public class ScriptInitializerSecurityTest {
   @Test
   void oomeNotifierScriptFileIsNotOwnerWritable() throws Exception {
     Path scriptFile = tempDir.resolve("dd_oome_notifier.sh");
-    OOMENotifierScriptInitializer.initialize(scriptFile + " %p");
+    OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p");
 
     // The write bit is deliberately not restored after the clear/set-owner-only sequence,
     // so the copied script must end up read+execute only, even for the owner.
@@ -247,7 +255,7 @@ public class ScriptInitializerSecurityTest {
   @Test
   void oomeNotifierFreshDirIsOwnerRestricted() throws Exception {
     Path scriptFile = tempDir.resolve("dd_oome_notifier.sh");
-    OOMENotifierScriptInitializer.initialize(scriptFile + " %p");
+    OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p");
 
     assertTrue(Files.exists(scriptFile), "OOME notifier script should have been created");
     assertNoGroupWorldWriteBit(scriptFile);
@@ -263,7 +271,7 @@ public class ScriptInitializerSecurityTest {
 
     long sizeBefore = Files.size(scriptFile);
 
-    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(scriptFile + " %p"));
+    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p"));
 
     // Config must not be written when initializer refuses
     boolean configWritten =
@@ -283,7 +291,7 @@ public class ScriptInitializerSecurityTest {
     Files.setPosixFilePermissions(scriptDir, PosixFilePermissions.fromString("rwxrwxrwx"));
 
     Path scriptFile = scriptDir.resolve("dd_oome_notifier.sh");
-    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(scriptFile + " %p"));
+    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(CONFIG, scriptFile + " %p"));
 
     assertFalse(Files.exists(scriptFile), "Script must not be written into a hijacked directory");
   }
@@ -294,11 +302,12 @@ public class ScriptInitializerSecurityTest {
     Path oomeScript = tempDir.resolve("dd_oome_notifier.sh");
 
     // Initialise crash uploader
-    assertDoesNotThrow(
-        () -> CrashUploaderScriptInitializer.initialize(crashScript.toString(), "/tmp/hs_err.log"));
+    assertDoesNotThrow(() ->
+        CrashUploaderScriptInitializer.initialize(
+            CONFIG, crashScript.toString(), "/tmp/hs_err.log"));
 
     // Initialise OOME notifier
-    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(oomeScript + " %p"));
+    assertDoesNotThrow(() -> OOMENotifierScriptInitializer.initialize(CONFIG, oomeScript + " %p"));
 
     // Both scripts must exist and be non-empty
     assertTrue(Files.exists(crashScript), "dd_crash_uploader.sh must exist");

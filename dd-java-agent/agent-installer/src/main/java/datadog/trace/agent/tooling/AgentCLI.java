@@ -1,6 +1,7 @@
 package datadog.trace.agent.tooling;
 
 import static datadog.crashtracking.ConfigManager.readConfig;
+import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 
 import datadog.crashtracking.ConfigManager;
 import datadog.crashtracking.CrashUploader;
@@ -9,6 +10,8 @@ import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
 import datadog.trace.agent.tooling.profiler.EnvironmentChecker;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.bootstrap.Agent;
 import datadog.trace.bootstrap.InitializationTelemetry;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -81,6 +84,7 @@ public final class AgentCLI {
   }
 
   public static void uploadCrash(final String configFile, final String file) throws Exception {
+    final CrashTrackingConfig crashTracking = GlobalConfig.load(CRASH_TRACKING_CONFIG_DESC);
     String error = null;
     ConfigManager.StoredConfig storedConfig = null;
     if (configFile != null) {
@@ -89,7 +93,7 @@ public final class AgentCLI {
         log.error("Config file {} does not exist", configFile);
         error = "Config file does not exist";
       }
-      storedConfig = readConfig(Config.get(), configFilePath);
+      storedConfig = readConfig(Config.get(), crashTracking, configFilePath);
       if (storedConfig == null) {
         log.error("Unable to parse config file {}", configFile);
         if (error == null) {
@@ -101,7 +105,7 @@ public final class AgentCLI {
     }
     if (storedConfig == null) {
       // if the PID is not provided, the config file will be null
-      storedConfig = new ConfigManager.StoredConfig.Builder(Config.get()).build();
+      storedConfig = new ConfigManager.StoredConfig.Builder(Config.get(), crashTracking).build();
     }
 
     final Path path = Paths.get(file);
@@ -114,7 +118,7 @@ public final class AgentCLI {
       }
     }
 
-    final CrashUploader crashUploader = new CrashUploader(storedConfig);
+    final CrashUploader crashUploader = new CrashUploader(crashTracking, storedConfig);
     // send the crash ping
     crashUploader.notifyCrashStarted(error);
 

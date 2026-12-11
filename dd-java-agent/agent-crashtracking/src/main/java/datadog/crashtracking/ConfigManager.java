@@ -8,6 +8,7 @@ import datadog.environment.SystemProperties;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.WellKnownTags;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.util.PidHelper;
 import datadog.trace.util.RandomUtils;
@@ -81,16 +82,16 @@ public class ConfigManager {
       boolean sendToErrorTracking;
       boolean extendedInfoEnabled;
 
-      public Builder(Config config) {
+      public Builder(Config config, CrashTrackingConfig crashTracking) {
         // get sane defaults
         this.service = config.getServiceName();
         this.env = config.getEnv();
         this.version = config.getVersion();
         this.runtimeId = config.getRuntimeId();
         this.reportUUID = RandomUtils.randomUUID().toString();
-        this.agentless = config.isCrashTrackingAgentless();
-        this.sendToErrorTracking = config.isCrashTrackingErrorsIntakeEnabled();
-        this.extendedInfoEnabled = config.isCrashTrackingExtendedInfoEnabled();
+        this.agentless = crashTracking.agentless();
+        this.sendToErrorTracking = crashTracking.errorsIntakeEnabled();
+        this.extendedInfoEnabled = crashTracking.extendedInfoEnabled();
       }
 
       public Builder service(String service) {
@@ -190,14 +191,16 @@ public class ConfigManager {
     writer.newLine();
   }
 
-  public static void writeConfigToPath(File scriptFile, String... additionalEntries) {
+  public static void writeConfigToPath(
+      File scriptFile, CrashTrackingConfig crashTracking, String... additionalEntries) {
     String cfgFileName = getBaseName(scriptFile) + PID_PREFIX + PidHelper.getPid() + ".cfg";
     File cfgFile = new File(scriptFile.getParentFile(), cfgFileName);
-    writeConfigToFile(Config.get(), cfgFile, additionalEntries);
+    writeConfigToFile(Config.get(), crashTracking, cfgFile, additionalEntries);
   }
 
   @VisibleForTesting
-  static void writeConfigToFile(Config config, File cfgFile, String... additionalEntries) {
+  static void writeConfigToFile(
+      Config config, CrashTrackingConfig crashTracking, File cfgFile, String... additionalEntries) {
     final WellKnownTags wellKnownTags = config.getWellKnownTags();
 
     LOGGER.debug("Writing config file: {}", cfgFile);
@@ -214,10 +217,9 @@ public class ConfigManager {
       writeEntry(bw, "process_tags", ProcessTags.getTagsForSerialization());
       writeEntry(bw, "runtime_id", wellKnownTags.getRuntimeId());
       writeEntry(bw, "java_home", SystemProperties.get("java.home"));
-      writeEntry(bw, "agentless", Boolean.toString(config.isCrashTrackingAgentless()));
-      writeEntry(bw, "upload_to_et", Boolean.toString(config.isCrashTrackingErrorsIntakeEnabled()));
-      writeEntry(
-          bw, "extended_info", Boolean.toString(config.isCrashTrackingExtendedInfoEnabled()));
+      writeEntry(bw, "agentless", Boolean.toString(crashTracking.agentless()));
+      writeEntry(bw, "upload_to_et", Boolean.toString(crashTracking.errorsIntakeEnabled()));
+      writeEntry(bw, "extended_info", Boolean.toString(crashTracking.extendedInfoEnabled()));
 
       Runtime.getRuntime()
           .addShutdownHook(
@@ -235,11 +237,12 @@ public class ConfigManager {
   }
 
   @Nullable
-  public static StoredConfig readConfig(Config config, File scriptFile) {
+  public static StoredConfig readConfig(
+      Config config, CrashTrackingConfig crashTracking, File scriptFile) {
     try (final BufferedReader reader =
         new BufferedReader(
             new InputStreamReader(new FileInputStream(scriptFile), StandardCharsets.UTF_8))) {
-      final StoredConfig.Builder cfgBuilder = new StoredConfig.Builder(config);
+      final StoredConfig.Builder cfgBuilder = new StoredConfig.Builder(config, crashTracking);
       String line;
       while ((line = reader.readLine()) != null) {
         if (line.isEmpty()) {
