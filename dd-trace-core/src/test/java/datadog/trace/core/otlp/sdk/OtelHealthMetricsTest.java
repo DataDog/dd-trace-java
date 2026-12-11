@@ -38,7 +38,7 @@ class OtelHealthMetricsTest {
         "number of " + PREFIX + "* constants differs from ORIGINS.length" + FIX);
     assertEquals(
         ORIGINS.length,
-        OtelHealthMetrics.INSTANCE.started.length,
+        OtelHealthMetrics.get().started.length,
         "started.length differs from ORIGINS.length" + FIX);
 
     Map<Byte, String> seen = new HashMap<>();

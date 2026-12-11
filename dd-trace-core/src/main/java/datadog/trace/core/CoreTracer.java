@@ -1002,13 +1002,13 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     AgentTaskScheduler.get()
         .scheduleWithJitter(MetricsAggregator::start, metricsAggregator, 1, SECONDS);
 
-    if (config.isMetricsOtlpExporterEnabled()) {
+    if (config.getOtlpMetricsConfig().otlpExporterEnabled()) {
       OtlpMetricsService.get().start(this.healthMetrics);
     }
   }
 
   private void maybeStartLogsExport(Config config) {
-    if (config.isLogsOtlpExporterEnabled()) {
+    if (config.getOtlpLogsConfig().otlpExporterEnabled()) {
       OtlpLogsService.get().start(this.healthMetrics);
     }
   }
@@ -1597,12 +1597,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     RumInjector.shutdownTelemetry();
     AgentMeter.statsDClient().close();
     metricsAggregator.close();
-    if (initialConfig.isMetricsOtlpExporterEnabled()) {
+    if (initialConfig.getOtlpMetricsConfig().otlpExporterEnabled()) {
       OtlpMetricsService.get().shutdown();
     }
-    if (initialConfig.isLogsOtlpExporterEnabled()) {
+    if (initialConfig.getOtlpLogsConfig().otlpExporterEnabled()) {
       // reject new records first, so they count as already_shutdown rather than silently queued
-      OtelLogRecordProcessor.INSTANCE.shutdown();
+      OtelLogRecordProcessor.get().shutdown();
       OtlpLogsService.get().shutdown();
     }
     dataStreamsMonitoring.close();
@@ -1641,14 +1641,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       log.debug("Failed to wait for metrics flush.", e);
     }
 
-    if (initialConfig.isMetricsOtlpExporterEnabled()) {
+    if (initialConfig.getOtlpMetricsConfig().otlpExporterEnabled()) {
       OtlpMetricsService.get().flush();
     }
   }
 
   @Override
   public void flushLogs() {
-    if (initialConfig.isLogsOtlpExporterEnabled()) {
+    if (initialConfig.getOtlpLogsConfig().otlpExporterEnabled()) {
       OtlpLogsService.get().flush();
     }
   }

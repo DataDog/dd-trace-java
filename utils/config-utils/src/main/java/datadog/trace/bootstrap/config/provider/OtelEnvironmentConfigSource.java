@@ -51,6 +51,7 @@ import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
 import static java.util.Collections.unmodifiableMap;
 
 import datadog.config.ConfigOrigin;
+import datadog.config.internal.ValueParsing;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
@@ -66,6 +67,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -319,29 +321,47 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   private boolean traceOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + TRACE_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_TRACE_OTEL_ENABLED;
-    }
+    return datadogBoolean("dd." + TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED);
   }
 
   private boolean metricsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + METRICS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_METRICS_OTEL_ENABLED;
-    }
+    return datadogBoolean("dd." + METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED);
   }
 
   private boolean logsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + LOGS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_LOGS_OTEL_ENABLED;
+    return datadogBoolean("dd." + LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED);
+  }
+
+  /**
+   * Gets a Datadog boolean property as the config groups resolve it: invalid values are skipped, so
+   * the next source, then the default, applies.
+   *
+   * @param sysProp the system property name
+   * @param defaultValue the value when no source sets a valid one
+   * @return the resolved value
+   */
+  private boolean datadogBoolean(String sysProp, boolean defaultValue) {
+    // Always validate through ConfigHelper so STRICT_TEST mode can detect unsupported configs
+    String envValue = ConfigHelper.env(toEnvVar(sysProp));
+    Boolean value = parsedBoolean(SystemProperties.get(sysProp));
+    if (value == null) {
+      value = parsedBoolean(envValue);
+    }
+    if (value == null && null != datadogConfigFile) {
+      value = parsedBoolean(datadogConfigFile.getProperty(sysProp));
+    }
+    return value != null ? value : defaultValue;
+  }
+
+  @Nullable
+  private static Boolean parsedBoolean(@Nullable String value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      return ValueParsing.parseBoolean(value.trim());
+    } catch (IllegalArgumentException e) {
+      return null;
     }
   }
 

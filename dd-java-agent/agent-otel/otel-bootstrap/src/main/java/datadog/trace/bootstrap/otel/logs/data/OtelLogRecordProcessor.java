@@ -28,10 +28,32 @@ public final class OtelLogRecordProcessor {
   private static final Map<ClassLoader, BiConsumer<Map<?, ?>, OtlpAttributeVisitor>>
       ATTRIBUTE_READERS = Collections.synchronizedMap(new WeakHashMap<>());
 
-  public static final OtelLogRecordProcessor INSTANCE = new OtelLogRecordProcessor();
+  private static final Object LOCK = new Object();
 
-  private final int maxQueueSize = Config.get().getLogsOtelQueueSize();
-  private final int maxBatchSize = Config.get().getLogsOtelBatchSize();
+  /** Created on first use, since its queue and batch sizes are runtime settings. */
+  private static volatile OtelLogRecordProcessor instance;
+
+  /**
+   * Returns the log record processor of the JVM, creating it on first use.
+   *
+   * @return the log record processor
+   */
+  public static OtelLogRecordProcessor get() {
+    OtelLogRecordProcessor processor = instance;
+    if (processor == null) {
+      synchronized (LOCK) {
+        processor = instance;
+        if (processor == null) {
+          processor = new OtelLogRecordProcessor();
+          instance = processor;
+        }
+      }
+    }
+    return processor;
+  }
+
+  private final int maxQueueSize = Config.get().getOtlpLogsConfig().queueSize();
+  private final int maxBatchSize = Config.get().getOtlpLogsConfig().batchSize();
 
   private final Queue<OtlpLogRecord> queue = new ArrayBlockingQueue<>(maxQueueSize);
 

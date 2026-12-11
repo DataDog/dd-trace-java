@@ -42,7 +42,7 @@ class OtelHealthMetricsExportTest {
   private static final String INFLIGHT = "otel.sdk.exporter.span.inflight";
   private static final String EXPORTED = "otel.sdk.exporter.span.exported";
   private static final HttpUrl DESTINATION = HttpUrl.get("http://collector:4318/v1/traces");
-  private static final OtelHealthMetrics SINK = OtelHealthMetrics.INSTANCE;
+  private static final OtelHealthMetrics SINK = OtelHealthMetrics.get();
 
   @BeforeAll
   static void registerHistogramFactory() {

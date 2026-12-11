@@ -43,21 +43,12 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_INJECT_DATADOG_ATTRIBUTE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INSTRUMENTATION_SOURCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_JAX_RS_EXCEPTION_AS_ERROR_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_INJECTION_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_BATCH_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_QUEUE_SIZE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_TIMEOUT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_CARDINALITY_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTEL_HTTP_CLIENT_ERROR_STATUSES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_GRPC_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_LOGS_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_METRICS_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PARTIAL_FLUSH_MIN_SPANS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PERF_METRICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PRIORITY_SAMPLING_ENABLED;
@@ -100,7 +91,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LAMBDA_SNAPSTART_CL
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
@@ -202,35 +192,11 @@ import static datadog.trace.api.config.GeneralConfig.TRIAGE_REPORT_TRIGGER;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_HOST;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_STATSD_PORT;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_BATCH_SIZE;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_EXPORTER;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_INTERVAL;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_QUEUE_SIZE;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_TIMEOUT;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CARDINALITY_LIMIT;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPERIMENTAL_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPORTER;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_INTERVAL;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_COMPRESSION;
-import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_ENDPOINT;
 import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_HEADERS;
-import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_PROTOCOL;
-import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_TIMEOUT;
-import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_COMPRESSION;
-import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_ENDPOINT;
 import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_HEADERS;
-import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_PROTOCOL;
-import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_TEMPORALITY_PREFERENCE;
-import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_TIMEOUT;
-import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_COMPRESSION;
-import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_ENDPOINT;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_HEADERS;
-import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
-import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
-import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_FILE_VERY_OLD;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_API_KEY_OLD;
@@ -420,6 +386,9 @@ import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpLogsConfig.OTLP_LOGS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpMetricsConfig.OTLP_METRICS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpTracesConfig.OTLP_TRACES_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
@@ -472,6 +441,9 @@ import datadog.trace.api.intake.IntakeConfig;
 import datadog.trace.api.jmx.JmxFetchConfig;
 import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.naming.SpanNaming;
+import datadog.trace.api.otlp.OtlpLogsConfig;
+import datadog.trace.api.otlp.OtlpMetricsConfig;
+import datadog.trace.api.otlp.OtlpTracesConfig;
 import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.DatadogProfilerEnvironment;
 import datadog.trace.api.profiling.ProfilingConfig;
@@ -704,39 +676,21 @@ public class Config {
   private final String statsdHostWithoutDogStatsDUrl;
   private final Integer statsdPortWithoutDogStatsDUrl;
 
-  private final String logsOtelExporter;
-  private final int logsOtelInterval;
-  private final int logsOtelTimeout;
-  private final int logsOtelQueueSize;
-  private final int logsOtelBatchSize;
+  private final OtlpLogsConfig otlpLogs;
   private final String otlpLogsEndpoint;
   private final Map<String, String> otlpLogsHeaders;
-  private final OtlpConfig.Protocol otlpLogsProtocol;
-  private final OtlpConfig.Compression otlpLogsCompression;
-  private final int otlpLogsTimeout;
 
-  private final String metricsOtelExporter;
-  private final int metricsOtelInterval;
-  private final int metricsOtelTimeout;
-  private final int metricsOtelCardinalityLimit;
-  private final boolean metricsOtelExperimentalEnabled;
-  private final boolean traceOtelSdkSelfMonitoringMetricsEnabled;
+  private final OtlpMetricsConfig otlpMetrics;
   private final String otlpMetricsEndpoint;
   private final Map<String, String> otlpMetricsHeaders;
-  private final OtlpConfig.Protocol otlpMetricsProtocol;
-  private final OtlpConfig.Compression otlpMetricsCompression;
-  private final int otlpMetricsTimeout;
-  private final OtlpConfig.Temporality otlpMetricsTemporalityPreference;
 
   private final boolean otelTracesSpanMetricsEnabled;
   private final boolean traceOtelSemanticsEnabled;
 
+  private final OtlpTracesConfig otlpTraces;
   private final String traceOtelExporter;
   private final String otlpTracesEndpoint;
   private final Map<String, String> otlpTracesHeaders;
-  private final OtlpConfig.Protocol otlpTracesProtocol;
-  private final OtlpConfig.Compression otlpTracesCompression;
-  private final int otlpTracesTimeout;
 
   private final String otlpEndpoint;
   private final Map<String, String> otlpHeaders;
@@ -1042,7 +996,10 @@ public class Config {
     traceOtelSemanticsEnabled =
         configProvider.getBoolean(
             TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
-    String configuredTraceOtelExporter = configProvider.getString(TRACE_OTEL_EXPORTER);
+    this.otlpTraces = source.load(OTLP_TRACES_CONFIG_DESC);
+    // The native image builder cannot read the OTLP traces settings, which are runtime ones
+    String configuredTraceOtelExporter =
+        isNativeImageBuilder() ? null : this.otlpTraces.configuredExporter();
     if (traceOtelSemanticsEnabled) {
       if (configuredTraceOtelExporter != null
           && !"otlp".equalsIgnoreCase(configuredTraceOtelExporter)) {
@@ -1520,183 +1477,50 @@ public class Config {
 
     this.dogStatsD = source.load(DOG_STATS_D_CONFIG_DESC);
 
-    logsOtelExporter = configProvider.getString(LOGS_OTEL_EXPORTER);
-
-    int otelInterval = configProvider.getInteger(LOGS_OTEL_INTERVAL, DEFAULT_LOGS_OTEL_INTERVAL);
-    if (otelInterval < 0) {
-      log.warn("Invalid OTel logs interval: {}. The value must be positive", otelInterval);
-      otelInterval = DEFAULT_LOGS_OTEL_INTERVAL;
-    }
-    logsOtelInterval = otelInterval;
-
-    int otelTimeout = configProvider.getInteger(LOGS_OTEL_TIMEOUT, DEFAULT_LOGS_OTEL_TIMEOUT);
-    if (otelTimeout < 0) {
-      log.warn("Invalid OTel logs timeout: {}. The value must be positive", otelTimeout);
-      otelTimeout = DEFAULT_LOGS_OTEL_TIMEOUT;
-    }
-    logsOtelTimeout = otelTimeout;
-
-    int otelQueueSize =
-        configProvider.getInteger(LOGS_OTEL_QUEUE_SIZE, DEFAULT_LOGS_OTEL_QUEUE_SIZE);
-    if (otelQueueSize <= 0) {
-      log.warn("Invalid OTel logs queue size: {}. The value must be positive", otelQueueSize);
-      otelQueueSize = DEFAULT_LOGS_OTEL_QUEUE_SIZE;
-    }
-    logsOtelQueueSize = otelQueueSize;
-
-    int otelBatchSize =
-        configProvider.getInteger(LOGS_OTEL_BATCH_SIZE, DEFAULT_LOGS_OTEL_BATCH_SIZE);
-    if (otelBatchSize <= 0) {
-      log.warn("Invalid OTel logs batch size: {}. The value must be positive", otelBatchSize);
-      otelBatchSize = DEFAULT_LOGS_OTEL_BATCH_SIZE;
-    }
-    logsOtelBatchSize = otelBatchSize;
-
-    // keep OTLP default timeout below the overall export timeout
-    int defaultOtlpLogsTimeout = Math.min(logsOtelTimeout, DEFAULT_LOGS_OTEL_TIMEOUT);
-    int otlpTimeout = configProvider.getInteger(OTLP_LOGS_TIMEOUT, defaultOtlpLogsTimeout);
-    if (otlpTimeout < 0) {
-      log.warn("Invalid OTLP logs timeout: {}. The value must be positive", otlpTimeout);
-      otlpTimeout = defaultOtlpLogsTimeout;
-    }
-    otlpLogsTimeout = otlpTimeout;
-
+    this.otlpLogs = source.load(OTLP_LOGS_CONFIG_DESC);
+    this.otlpMetrics = source.load(OTLP_METRICS_CONFIG_DESC);
+    // TODO(CFG-23) Read the OTLP headers from the groups. They merge the entries of every source
+    //  with an '=' separator and decode them, while a map key only merges ':' separated entries.
     otlpLogsHeaders = decodeOtlpHeaders(configProvider.getMergedMap(OTLP_LOGS_HEADERS, '='));
-    otlpLogsProtocol =
-        configProvider.getEnum(
-            OTLP_LOGS_PROTOCOL, OtlpConfig.Protocol.class, OtlpConfig.Protocol.HTTP_PROTOBUF);
-    otlpLogsCompression =
-        configProvider.getEnum(
-            OTLP_LOGS_COMPRESSION, OtlpConfig.Compression.class, OtlpConfig.Compression.NONE);
-
-    String otlpLogsEndpointFromEnvironment = configProvider.getString(OTLP_LOGS_ENDPOINT);
-    if (otlpLogsEndpointFromEnvironment == null) {
-      if (otlpLogsProtocol == OtlpConfig.Protocol.GRPC) {
-        otlpLogsEndpointFromEnvironment = "http://" + agentHost + ':' + DEFAULT_OTLP_GRPC_PORT;
-      } else {
-        otlpLogsEndpointFromEnvironment =
-            "http://"
-                + agentHost
-                + ':'
-                + DEFAULT_OTLP_HTTP_PORT
-                + '/'
-                + DEFAULT_OTLP_HTTP_LOGS_ENDPOINT;
-      }
-    }
-    otlpLogsEndpoint = otlpLogsEndpointFromEnvironment;
-
-    metricsOtelExporter = configProvider.getString(METRICS_OTEL_EXPORTER);
-
-    int cardinalityLimit =
-        configProvider.getInteger(
-            METRICS_OTEL_CARDINALITY_LIMIT, DEFAULT_METRICS_OTEL_CARDINALITY_LIMIT);
-    if (cardinalityLimit < 0) {
-      log.warn(
-          "Invalid OTel metrics cardinality limit: {}. The value must be positive",
-          cardinalityLimit);
-      cardinalityLimit = DEFAULT_METRICS_OTEL_CARDINALITY_LIMIT;
-    }
-    metricsOtelCardinalityLimit = cardinalityLimit;
-
-    otelInterval = configProvider.getInteger(METRICS_OTEL_INTERVAL, DEFAULT_METRICS_OTEL_INTERVAL);
-    if (otelInterval < 0) {
-      log.warn("Invalid OTel metrics interval: {}. The value must be positive", otelInterval);
-      otelInterval = DEFAULT_METRICS_OTEL_INTERVAL;
-    }
-    metricsOtelInterval = otelInterval;
-
-    otelTimeout = configProvider.getInteger(METRICS_OTEL_TIMEOUT, DEFAULT_METRICS_OTEL_TIMEOUT);
-    if (otelTimeout < 0) {
-      log.warn("Invalid OTel metrics timeout: {}. The value must be positive", otelTimeout);
-      otelTimeout = DEFAULT_METRICS_OTEL_TIMEOUT;
-    }
-    metricsOtelTimeout = otelTimeout;
-
-    metricsOtelExperimentalEnabled =
-        configProvider.getBoolean(
-            METRICS_OTEL_EXPERIMENTAL_ENABLED, DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED);
-
-    traceOtelSdkSelfMonitoringMetricsEnabled =
-        configProvider.getBoolean(
-            TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED,
-            DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED);
-
-    // keep OTLP default timeout below the overall export timeout
-    int defaultOtlpMetricsTimeout = Math.min(metricsOtelTimeout, DEFAULT_METRICS_OTEL_TIMEOUT);
-    otlpTimeout = configProvider.getInteger(OTLP_METRICS_TIMEOUT, defaultOtlpMetricsTimeout);
-    if (otlpTimeout < 0) {
-      log.warn("Invalid OTLP metrics timeout: {}. The value must be positive", otlpTimeout);
-      otlpTimeout = defaultOtlpMetricsTimeout;
-    }
-    otlpMetricsTimeout = otlpTimeout;
-
     otlpMetricsHeaders = decodeOtlpHeaders(configProvider.getMergedMap(OTLP_METRICS_HEADERS, '='));
-    otlpMetricsProtocol =
-        configProvider.getEnum(
-            OTLP_METRICS_PROTOCOL, OtlpConfig.Protocol.class, OtlpConfig.Protocol.HTTP_PROTOBUF);
-    otlpMetricsCompression =
-        configProvider.getEnum(
-            OTLP_METRICS_COMPRESSION, OtlpConfig.Compression.class, OtlpConfig.Compression.NONE);
-
-    String otlpMetricsEndpointFromEnvironment = configProvider.getString(OTLP_METRICS_ENDPOINT);
-    if (otlpMetricsEndpointFromEnvironment == null) {
-      if (otlpMetricsProtocol == OtlpConfig.Protocol.GRPC) {
-        otlpMetricsEndpointFromEnvironment = "http://" + agentHost + ':' + DEFAULT_OTLP_GRPC_PORT;
-      } else {
-        otlpMetricsEndpointFromEnvironment =
-            "http://"
-                + agentHost
-                + ':'
-                + DEFAULT_OTLP_HTTP_PORT
-                + '/'
-                + DEFAULT_OTLP_HTTP_METRICS_ENDPOINT;
-      }
+    otlpTracesHeaders = decodeOtlpHeaders(configProvider.getMergedMap(OTLP_TRACES_HEADERS, '='));
+    // The native image builder cannot read the OTLP settings, which are runtime ones
+    if (isNativeImageBuilder()) {
+      otlpLogsEndpoint = null;
+      otlpMetricsEndpoint = null;
+      otlpTracesEndpoint = null;
+    } else {
+      otlpLogsEndpoint =
+          otlpEndpoint(
+              this.otlpLogs.configuredEndpoint(),
+              this.otlpLogs.protocol(),
+              agentHost,
+              DEFAULT_OTLP_HTTP_LOGS_ENDPOINT);
+      otlpMetricsEndpoint =
+          otlpEndpoint(
+              this.otlpMetrics.configuredEndpoint(),
+              this.otlpMetrics.protocol(),
+              agentHost,
+              DEFAULT_OTLP_HTTP_METRICS_ENDPOINT);
+      otlpTracesEndpoint =
+          otlpEndpoint(
+              this.otlpTraces.configuredEndpoint(),
+              this.otlpTraces.protocol(),
+              agentHost,
+              DEFAULT_OTLP_HTTP_TRACES_ENDPOINT);
     }
-    otlpMetricsEndpoint = otlpMetricsEndpointFromEnvironment;
 
-    otlpMetricsTemporalityPreference =
-        configProvider.getEnum(
-            OTLP_METRICS_TEMPORALITY_PREFERENCE,
-            OtlpConfig.Temporality.class,
-            OtlpConfig.Temporality.DELTA);
-
+    // TODO(CFG-23) Read the span metrics switch from a group. Its OpenTelemetry name is read from
+    //  the OpenTelemetry sources whenever an OpenTelemetry signal is enabled, which the mapped
+    //  settings do not express, and OTEL_SDK_DISABLED turns it off.
     otelTracesSpanMetricsEnabled =
         configProvider.getBoolean(OTEL_TRACES_SPAN_METRICS_ENABLED, false)
             && !configProvider.isOtelSdkDisabled();
 
-    otlpTimeout = configProvider.getInteger(OTLP_TRACES_TIMEOUT, DEFAULT_OTLP_TRACES_TIMEOUT);
-    if (otlpTimeout < 0) {
-      log.warn("Invalid OTLP traces timeout: {}. The value must be positive", otlpTimeout);
-      otlpTimeout = DEFAULT_OTLP_TRACES_TIMEOUT;
-    }
-    otlpTracesTimeout = otlpTimeout;
-
-    otlpTracesHeaders = decodeOtlpHeaders(configProvider.getMergedMap(OTLP_TRACES_HEADERS, '='));
-    otlpTracesProtocol =
-        configProvider.getEnum(
-            OTLP_TRACES_PROTOCOL, OtlpConfig.Protocol.class, OtlpConfig.Protocol.HTTP_PROTOBUF);
-    otlpTracesCompression =
-        configProvider.getEnum(
-            OTLP_TRACES_COMPRESSION, OtlpConfig.Compression.class, OtlpConfig.Compression.NONE);
-
-    String otlpTracesEndpointFromEnvironment = configProvider.getString(OTLP_TRACES_ENDPOINT);
-    if (otlpTracesEndpointFromEnvironment == null) {
-      if (otlpTracesProtocol == OtlpConfig.Protocol.GRPC) {
-        otlpTracesEndpointFromEnvironment = "http://" + agentHost + ':' + DEFAULT_OTLP_GRPC_PORT;
-      } else {
-        otlpTracesEndpointFromEnvironment =
-            "http://"
-                + agentHost
-                + ':'
-                + DEFAULT_OTLP_HTTP_PORT
-                + '/'
-                + DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
-      }
-    }
-    otlpTracesEndpoint = otlpTracesEndpointFromEnvironment;
-
     // The general OTLP settings have no Datadog equivalent: they only apply through the signal
     // settings they are the fallback of, and default like them.
+    // TODO(CFG-23) Read the general OTLP settings from a group. They are only read when an
+    //  OpenTelemetry signal is enabled, from the OpenTelemetry sources and configuration file.
     otlpHeaders =
         decodeOtlpHeaders(configProvider.getOtelSettingMap(OTEL_EXPORTER_OTLP_HEADERS, '='));
     otlpProtocol = parseOtlpProtocol(configProvider.getOtelSetting(OTEL_EXPORTER_OTLP_PROTOCOL));
@@ -2349,6 +2173,28 @@ public class Config {
     this.aiGuard = source.load(AI_GUARD_CONFIG_DESC);
 
     log.debug("New instance: {}", this);
+  }
+
+  /**
+   * Returns the endpoint of an OTLP export.
+   *
+   * @param configured the configured endpoint, or {@code null} if unset
+   * @param protocol the protocol of the export
+   * @param agentHost the host of the Datadog Agent
+   * @param httpPath the path of the default endpoint of the HTTP protocols
+   * @return the configured endpoint, or the default one of the protocol on the agent host
+   */
+  private static String otlpEndpoint(
+      @Nullable String configured,
+      OtlpConfig.Protocol protocol,
+      String agentHost,
+      String httpPath) {
+    if (configured != null) {
+      return configured;
+    }
+    return protocol == OtlpConfig.Protocol.GRPC
+        ? "http://" + agentHost + ':' + DEFAULT_OTLP_GRPC_PORT
+        : "http://" + agentHost + ':' + DEFAULT_OTLP_HTTP_PORT + '/' + httpPath;
   }
 
   /** Parses an OTLP protocol like the signal protocols are, defaulting to HTTP/protobuf. */
@@ -6442,32 +6288,76 @@ public class Config {
     return configProvider.isEnabled(integrationNames, "jmxfetch.", ".enabled", defaultEnabled);
   }
 
+  /**
+   * Returns the OpenTelemetry logs settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public OtlpLogsConfig getOtlpLogsConfig() {
+    return this.otlpLogs;
+  }
+
   public boolean isLogsOtelEnabled() {
     return instrumenterConfig.isLogsOtelEnabled();
   }
 
+  /**
+   * Tells whether the OpenTelemetry logs are exported with OTLP.
+   *
+   * @return whether the exporter is {@code otlp}
+   * @deprecated Use {@link OtlpLogsConfig#otlpExporterEnabled()}.
+   */
+  @Deprecated
   public boolean isLogsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(logsOtelExporter);
+    return this.otlpLogs.otlpExporterEnabled();
   }
 
   public boolean isOtlpLogsExportEnabled() {
-    return isLogsOtelEnabled() && isLogsOtlpExporterEnabled();
+    return isLogsOtelEnabled() && this.otlpLogs.otlpExporterEnabled();
   }
 
+  /**
+   * Returns the delay between two exports of the OpenTelemetry logs.
+   *
+   * @return the delay, in milliseconds
+   * @deprecated Use {@link OtlpLogsConfig#interval()}.
+   */
+  @Deprecated
   public int getLogsOtelInterval() {
-    return logsOtelInterval;
+    return this.otlpLogs.interval();
   }
 
+  /**
+   * Returns the timeout of an export of the OpenTelemetry logs.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link OtlpLogsConfig#timeout()}.
+   */
+  @Deprecated
   public int getLogsOtelTimeout() {
-    return logsOtelTimeout;
+    return this.otlpLogs.timeout();
   }
 
+  /**
+   * Returns the size of the queue of the OpenTelemetry logs.
+   *
+   * @return the number of log records
+   * @deprecated Use {@link OtlpLogsConfig#queueSize()}.
+   */
+  @Deprecated
   public int getLogsOtelQueueSize() {
-    return logsOtelQueueSize;
+    return this.otlpLogs.queueSize();
   }
 
+  /**
+   * Returns the size of a batch of the OpenTelemetry logs.
+   *
+   * @return the number of log records
+   * @deprecated Use {@link OtlpLogsConfig#batchSize()}.
+   */
+  @Deprecated
   public int getLogsOtelBatchSize() {
-    return logsOtelBatchSize;
+    return this.otlpLogs.batchSize();
   }
 
   public String getOtlpLogsEndpoint() {
@@ -6478,37 +6368,88 @@ public class Config {
     return otlpLogsHeaders;
   }
 
+  /**
+   * Returns the protocol of the OTLP logs export.
+   *
+   * @return the protocol
+   * @deprecated Use {@link OtlpLogsConfig#protocol()}.
+   */
+  @Deprecated
   public OtlpConfig.Protocol getOtlpLogsProtocol() {
-    return otlpLogsProtocol;
+    return this.otlpLogs.protocol();
   }
 
+  /**
+   * Returns the compression of the OTLP logs export.
+   *
+   * @return the compression
+   * @deprecated Use {@link OtlpLogsConfig#compression()}.
+   */
+  @Deprecated
   public OtlpConfig.Compression getOtlpLogsCompression() {
-    return otlpLogsCompression;
+    return this.otlpLogs.compression();
   }
 
+  /**
+   * Returns the timeout of the OTLP logs export.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link OtlpLogsConfig#otlpTimeout()}.
+   */
+  @Deprecated
   public int getOtlpLogsTimeout() {
-    return otlpLogsTimeout;
+    return this.otlpLogs.otlpTimeout();
+  }
+
+  /**
+   * Returns the OpenTelemetry metrics settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public OtlpMetricsConfig getOtlpMetricsConfig() {
+    return this.otlpMetrics;
   }
 
   public boolean isMetricsOtelEnabled() {
     return instrumenterConfig.isMetricsOtelEnabled();
   }
 
+  /**
+   * Tells whether the OpenTelemetry metrics are exported with OTLP.
+   *
+   * @return whether the exporter is {@code otlp}
+   * @deprecated Use {@link OtlpMetricsConfig#otlpExporterEnabled()}.
+   */
+  @Deprecated
   public boolean isMetricsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(metricsOtelExporter);
+    return this.otlpMetrics.otlpExporterEnabled();
   }
 
   public boolean isOtlpMetricsExportEnabled() {
-    return (isMetricsOtelEnabled() && isMetricsOtlpExporterEnabled())
+    return (isMetricsOtelEnabled() && this.otlpMetrics.otlpExporterEnabled())
         || isOtelTracesSpanMetricsEnabled();
   }
 
+  /**
+   * Tells whether the experimental OpenTelemetry runtime metrics are emitted.
+   *
+   * @return whether the experimental metrics are enabled
+   * @deprecated Use {@link OtlpMetricsConfig#experimentalEnabled()}.
+   */
+  @Deprecated
   public boolean isMetricsOtelExperimentalEnabled() {
-    return metricsOtelExperimentalEnabled;
+    return this.otlpMetrics.experimentalEnabled();
   }
 
+  /**
+   * Tells whether the OpenTelemetry SDK self-monitoring metrics are opted in.
+   *
+   * @return whether the self-monitoring metrics are opted in
+   * @deprecated Use {@link OtlpMetricsConfig#sdkSelfMonitoringEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceOtelSdkSelfMonitoringMetricsEnabled() {
-    return traceOtelSdkSelfMonitoringMetricsEnabled;
+    return this.otlpMetrics.sdkSelfMonitoringEnabled();
   }
 
   /**
@@ -6519,21 +6460,42 @@ public class Config {
    */
   public boolean isOtelSdkSelfMonitoringMetricsActive() {
     return isMetricsOtelEnabled()
-        && isMetricsOtlpExporterEnabled()
-        && metricsOtelExperimentalEnabled
-        && traceOtelSdkSelfMonitoringMetricsEnabled;
+        && this.otlpMetrics.otlpExporterEnabled()
+        && this.otlpMetrics.experimentalEnabled()
+        && this.otlpMetrics.sdkSelfMonitoringEnabled();
   }
 
+  /**
+   * Returns the largest number of points of an OpenTelemetry metric.
+   *
+   * @return the number of points
+   * @deprecated Use {@link OtlpMetricsConfig#cardinalityLimit()}.
+   */
+  @Deprecated
   public int getMetricsOtelCardinalityLimit() {
-    return metricsOtelCardinalityLimit;
+    return this.otlpMetrics.cardinalityLimit();
   }
 
+  /**
+   * Returns the interval between two exports of the OpenTelemetry metrics.
+   *
+   * @return the interval, in milliseconds
+   * @deprecated Use {@link OtlpMetricsConfig#interval()}.
+   */
+  @Deprecated
   public int getMetricsOtelInterval() {
-    return metricsOtelInterval;
+    return this.otlpMetrics.interval();
   }
 
+  /**
+   * Returns the timeout of an export of the OpenTelemetry metrics.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link OtlpMetricsConfig#timeout()}.
+   */
+  @Deprecated
   public int getMetricsOtelTimeout() {
-    return metricsOtelTimeout;
+    return this.otlpMetrics.timeout();
   }
 
   public String getOtlpMetricsEndpoint() {
@@ -6544,20 +6506,48 @@ public class Config {
     return otlpMetricsHeaders;
   }
 
+  /**
+   * Returns the protocol of the OTLP metrics export.
+   *
+   * @return the protocol
+   * @deprecated Use {@link OtlpMetricsConfig#protocol()}.
+   */
+  @Deprecated
   public OtlpConfig.Protocol getOtlpMetricsProtocol() {
-    return otlpMetricsProtocol;
+    return this.otlpMetrics.protocol();
   }
 
+  /**
+   * Returns the compression of the OTLP metrics export.
+   *
+   * @return the compression
+   * @deprecated Use {@link OtlpMetricsConfig#compression()}.
+   */
+  @Deprecated
   public OtlpConfig.Compression getOtlpMetricsCompression() {
-    return otlpMetricsCompression;
+    return this.otlpMetrics.compression();
   }
 
+  /**
+   * Returns the timeout of the OTLP metrics export.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link OtlpMetricsConfig#otlpTimeout()}.
+   */
+  @Deprecated
   public int getOtlpMetricsTimeout() {
-    return otlpMetricsTimeout;
+    return this.otlpMetrics.otlpTimeout();
   }
 
+  /**
+   * Returns the aggregation temporality the OTLP metrics export prefers.
+   *
+   * @return the temporality
+   * @deprecated Use {@link OtlpMetricsConfig#temporalityPreference()}.
+   */
+  @Deprecated
   public OtlpConfig.Temporality getOtlpMetricsTemporalityPreference() {
-    return otlpMetricsTemporalityPreference;
+    return this.otlpMetrics.temporalityPreference();
   }
 
   public boolean isOtelTracesSpanMetricsEnabled() {
@@ -6566,6 +6556,15 @@ public class Config {
 
   public boolean isTraceOtelSemanticsEnabled() {
     return traceOtelSemanticsEnabled;
+  }
+
+  /**
+   * Returns the OpenTelemetry traces settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public OtlpTracesConfig getOtlpTracesConfig() {
+    return this.otlpTraces;
   }
 
   public boolean isTraceOtelEnabled() {
@@ -6597,12 +6596,26 @@ public class Config {
     return otlpTracesHeaders;
   }
 
+  /**
+   * Returns the protocol of the OTLP traces export.
+   *
+   * @return the protocol
+   * @deprecated Use {@link OtlpTracesConfig#protocol()}.
+   */
+  @Deprecated
   public OtlpConfig.Protocol getOtlpTracesProtocol() {
-    return otlpTracesProtocol;
+    return this.otlpTraces.protocol();
   }
 
+  /**
+   * Returns the compression of the OTLP traces export.
+   *
+   * @return the compression
+   * @deprecated Use {@link OtlpTracesConfig#compression()}.
+   */
+  @Deprecated
   public OtlpConfig.Compression getOtlpTracesCompression() {
-    return otlpTracesCompression;
+    return this.otlpTraces.compression();
   }
 
   /** The general OTLP endpoint ({@code OTEL_EXPORTER_OTLP_ENDPOINT}). */
@@ -6620,8 +6633,15 @@ public class Config {
     return otlpProtocol;
   }
 
+  /**
+   * Returns the timeout of the OTLP traces export.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link OtlpTracesConfig#otlpTimeout()}.
+   */
+  @Deprecated
   public int getOtlpTracesTimeout() {
-    return otlpTracesTimeout;
+    return this.otlpTraces.otlpTimeout();
   }
 
   public boolean isRuleEnabled(final String name) {
@@ -7562,50 +7582,14 @@ public class Config {
         + processTagsMapping
         + ", rumInjectorConfig="
         + (rumInjectorConfig == null ? "null" : rumInjectorConfig.jsonPayload())
-        + ", logsOtelExporter="
-        + logsOtelExporter
-        + ", logsOtelInterval="
-        + logsOtelInterval
-        + ", logsOtelTimeout="
-        + logsOtelTimeout
-        + ", logsOtelQueueSize="
-        + logsOtelQueueSize
-        + ", logsOtelBatchSize="
-        + logsOtelBatchSize
         + ", otlpLogsEndpoint="
         + otlpLogsEndpoint
         + ", otlpLogsHeaders="
         + otlpLogsHeaders
-        + ", otlpLogsProtocol="
-        + otlpLogsProtocol
-        + ", otlpLogsCompression="
-        + otlpLogsCompression
-        + ", otlpLogsTimeout="
-        + otlpLogsTimeout
-        + ", metricsOtelExporter="
-        + metricsOtelExporter
-        + ", metricsOtelInterval="
-        + metricsOtelInterval
-        + ", metricsOtelTimeout="
-        + metricsOtelTimeout
-        + ", metricsOtelCardinalityLimit="
-        + metricsOtelCardinalityLimit
-        + ", metricsOtelExperimentalEnabled="
-        + metricsOtelExperimentalEnabled
-        + ", traceOtelSdkSelfMonitoringMetricsEnabled="
-        + traceOtelSdkSelfMonitoringMetricsEnabled
         + ", otlpMetricsEndpoint="
         + otlpMetricsEndpoint
         + ", otlpMetricsHeaders="
         + otlpMetricsHeaders
-        + ", otlpMetricsProtocol="
-        + otlpMetricsProtocol
-        + ", otlpMetricsCompression="
-        + otlpMetricsCompression
-        + ", otlpMetricsTimeout="
-        + otlpMetricsTimeout
-        + ", otlpMetricsTemporalityPreference="
-        + otlpMetricsTemporalityPreference
         + ", otelTracesSpanMetricsEnabled="
         + otelTracesSpanMetricsEnabled
         + ", traceOtelSemanticsEnabled="
@@ -7618,12 +7602,6 @@ public class Config {
         + otlpTracesEndpoint
         + ", otlpTracesHeaders="
         + otlpTracesHeaders
-        + ", otlpTracesProtocol="
-        + otlpTracesProtocol
-        + ", otlpTracesCompression="
-        + otlpTracesCompression
-        + ", otlpTracesTimeout="
-        + otlpTracesTimeout
         + ", otlpProtocol="
         + otlpProtocol
         + ", serviceDiscoveryEnabled="

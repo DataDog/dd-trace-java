@@ -75,18 +75,19 @@ public final class OtlpMetricsService {
   OtlpMetricsService(Config config) {
     this.scheduler = new AgentTaskScheduler(OTLP_METRICS_EXPORTER);
     this.sender = OtlpMetricsSenderFactory.create(config);
-    this.exporter = exporterId(config.getOtlpMetricsProtocol(), sender);
+    this.exporter = exporterId(config.getOtlpMetricsConfig().protocol(), sender);
     if (this.sender == null) {
-      LOGGER.debug("Unsupported OTLP metrics protocol: {}", config.getOtlpMetricsProtocol());
+      LOGGER.debug(
+          "Unsupported OTLP metrics protocol: {}", config.getOtlpMetricsConfig().protocol());
       this.collector = null;
     } else {
       this.collector =
-          config.getOtlpMetricsProtocol() == OtlpConfig.Protocol.HTTP_JSON
+          config.getOtlpMetricsConfig().protocol() == OtlpConfig.Protocol.HTTP_JSON
               ? new OtlpMetricsJsonCollector(SystemTimeSource.INSTANCE)
               : new OtlpMetricsProtoCollector(SystemTimeSource.INSTANCE);
     }
 
-    this.intervalMillis = config.getMetricsOtelInterval();
+    this.intervalMillis = config.getOtlpMetricsConfig().interval();
   }
 
   OtlpMetricsService(

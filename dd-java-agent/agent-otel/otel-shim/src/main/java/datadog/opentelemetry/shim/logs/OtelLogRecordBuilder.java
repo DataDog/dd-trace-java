@@ -148,17 +148,18 @@ final class OtelLogRecordBuilder implements LogRecordBuilder {
     }
     Context context = this.context != null ? this.context : Context.current();
     if (logger.isEnabled(severity, context)) {
-      OtelLogRecordProcessor.INSTANCE.addLog(
-          new OtlpLogRecord(
-              logger.instrumentationScope,
-              timestampNanos,
-              observedNanos != 0 ? observedNanos : TIME_SOURCE.getCurrentTimeNanos(),
-              severity.getSeverityNumber(),
-              severityText,
-              body,
-              attributes != null ? attributes : Collections.emptyMap(),
-              extract(context),
-              eventName));
+      OtelLogRecordProcessor.get()
+          .addLog(
+              new OtlpLogRecord(
+                  logger.instrumentationScope,
+                  timestampNanos,
+                  observedNanos != 0 ? observedNanos : TIME_SOURCE.getCurrentTimeNanos(),
+                  severity.getSeverityNumber(),
+                  severityText,
+                  body,
+                  attributes != null ? attributes : Collections.emptyMap(),
+                  extract(context),
+                  eventName));
 
       attributesEmitted = true;
     }

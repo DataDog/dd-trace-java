@@ -63,7 +63,6 @@ class ConfigCollectorTest {
 
   @TableTest({
     "scenario                                        | configKey                                                  | configValue                                   ",
-    "ConfigProvider.getEnum                          | OtlpConfig.OTLP_TRACES_COMPRESSION                         | GZIP                                          ",
     "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
     "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.TRACE_RESOURCE_RENAMING_ENABLED | true                                          ",
     "ConfigProvider.getInteger                       | GeneralConfig.HEALTH_METRICS_STATSD_PORT                   | 60                                            ",
