@@ -1,33 +1,32 @@
 package datadog.trace.agent.tooling.bytebuddy.memoize;
 
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
-import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
-import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
-import static java.nio.file.StandardOpenOption.CREATE_NEW;
-import static java.nio.file.StandardOpenOption.WRITE;
 
 import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.internal.VisibleForTesting;
-import datadog.trace.util.AgentTaskScheduler;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Builds a persistable compact filter that records uninteresting types. */
+/**
+ * Builds a persistable compact filter that records uninteresting types.
+ *
+ * <p>Only uses {@code java.io} for file access, because this runs during premain where {@code
+ * java.nio.file} must be avoided (see docs/bootstrap_design_guidelines.md).
+ */
 final class NoMatchFilter {
   private static final Logger log = LoggerFactory.getLogger(NoMatchFilter.class);
 
@@ -40,11 +39,11 @@ final class NoMatchFilter {
   private NoMatchFilter() {}
 
   public static ClassNameFilter build() {
-    Path noMatchFile = discoverNoMatchFile();
+    File noMatchFile = discoverNoMatchFile();
     if (null != noMatchFile) {
       // support persisting/restoring no-match results
       try {
-        if (Files.exists(noMatchFile)) {
+        if (noMatchFile.exists()) {
           // restore existing filter with previously collected results
           return seedNoMatchFilter(noMatchFile);
         } else {
@@ -68,19 +67,20 @@ final class NoMatchFilter {
    * Persists a snapshot of the filter once the agent has finished matching already loaded types.
    *
    * <p>Applications restored from an AOT cache load most of their classes before the agent starts,
-   * so this snapshot already covers most of the matching work. Writing it now means the filter is
-   * kept even when the JVM exits without running shutdown hooks, such as {@code Runtime.halt} from
-   * {@code -Dspring.context.exit=onRefresh}. The shutdown hook still persists the complete filter.
+   * so this snapshot already covers most of the matching work. It is written synchronously, so the
+   * filter is kept even when the JVM halts right after startup without running shutdown hooks, such
+   * as {@code Runtime.halt} from {@code -Dspring.context.exit=onRefresh}. The snapshot never
+   * replaces a filter that another JVM has already published; the shutdown hook still persists the
+   * complete filter.
    */
   static void persistAfterInstall() {
     Persister persister = pendingPersister;
     if (null != persister) {
-      // write from an agent thread to keep file I/O off the premain thread
-      AgentTaskScheduler.get().execute(persister);
+      persister.persist(false);
     }
   }
 
-  private static Path discoverNoMatchFile() {
+  private static File discoverNoMatchFile() {
     String cacheDir = InstrumenterConfig.get().getResolverCacheDir();
     if (null == cacheDir) {
       return null;
@@ -97,7 +97,7 @@ final class NoMatchFilter {
     String noMatchFilterName =
         UUID.nameUUIDFromBytes(filterKey.getBytes(StandardCharsets.UTF_8)) + "-nomatch.filter";
 
-    return Paths.get(cacheDir, noMatchFilterName);
+    return new File(cacheDir, noMatchFilterName);
   }
 
   private static ClassNameFilter emptyNoMatchFilter() {
@@ -105,10 +105,10 @@ final class NoMatchFilter {
   }
 
   @VisibleForTesting
-  static ClassNameFilter seedNoMatchFilter(Path noMatchFile) {
+  static ClassNameFilter seedNoMatchFilter(File noMatchFile) {
     log.debug("Seeding NoMatchFilter from {}", noMatchFile);
     try (DataInputStream in =
-        new DataInputStream(new BufferedInputStream(Files.newInputStream(noMatchFile)))) {
+        new DataInputStream(new BufferedInputStream(new FileInputStream(noMatchFile)))) {
       while (true) {
         switch (in.readUTF()) {
           case TRACER_VERSION_HEADER:
@@ -136,32 +136,34 @@ final class NoMatchFilter {
     }
   }
 
-  static void persistNoMatchFilter(Path noMatchFile, ClassNameFilter filter) {
+  /**
+   * Writes the filter to a temporary file, then renames it into place so readers never see a
+   * partially written filter. The temporary file is created with {@code java.io}, so its
+   * permissions follow the umask and the filter stays readable by applications running as another
+   * user.
+   *
+   * @param replaceExisting whether to replace a filter file that already exists
+   */
+  @VisibleForTesting
+  static void persistNoMatchFilter(
+      File noMatchFile, ClassNameFilter filter, boolean replaceExisting) {
     log.debug("Persisting NoMatchFilter to {}", noMatchFile);
-    Path tempFile = null;
+    File tempFile =
+        new File(
+            noMatchFile.getAbsoluteFile().getParentFile(),
+            noMatchFile.getName()
+                + "."
+                + Long.toHexString(ThreadLocalRandom.current().nextLong())
+                + ".tmp");
     try {
-      // write to a temporary file first, so readers never see a partially written filter;
-      // not Files.createTempFile, which ignores the umask and would make the filter owner-only
-      tempFile =
-          noMatchFile.resolveSibling(
-              noMatchFile.getFileName()
-                  + "."
-                  + Long.toHexString(ThreadLocalRandom.current().nextLong())
-                  + ".tmp");
       try (DataOutputStream out =
-          new DataOutputStream(
-              new BufferedOutputStream(Files.newOutputStream(tempFile, CREATE_NEW, WRITE)))) {
+          new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tempFile)))) {
         out.writeUTF(TRACER_VERSION_HEADER);
         out.writeUTF(DDTraceApiInfo.VERSION);
         out.writeUTF(NO_MATCH_FILTER_HEADER);
         filter.writeTo(out);
       }
-      try {
-        Files.move(tempFile, noMatchFile, ATOMIC_MOVE);
-      } catch (AtomicMoveNotSupportedException e) {
-        Files.move(tempFile, noMatchFile, REPLACE_EXISTING);
-      }
-      tempFile = null;
+      publish(tempFile, noMatchFile, replaceExisting);
     } catch (IOException e) {
       if (log.isDebugEnabled()) {
         log.info("Unable to persist NoMatchFilter to {}", noMatchFile, e);
@@ -169,28 +171,47 @@ final class NoMatchFilter {
         log.info("Unable to persist NoMatchFilter to {}: {}", noMatchFile, e.getMessage());
       }
     } finally {
-      if (null != tempFile) {
-        try {
-          Files.deleteIfExists(tempFile);
-        } catch (IOException ignore) {
-        }
+      if (tempFile.exists() && !tempFile.delete()) {
+        log.debug("Unable to delete {}", tempFile);
       }
     }
   }
 
+  private static void publish(File tempFile, File noMatchFile, boolean replaceExisting)
+      throws IOException {
+    if (!replaceExisting && noMatchFile.exists()) {
+      // another JVM sharing the cache directory got there first, keep its (fuller) filter
+      return;
+    }
+    // atomically replaces any existing file on POSIX systems
+    if (tempFile.renameTo(noMatchFile)) {
+      return;
+    }
+    // some platforms such as Windows refuse to rename over an existing file
+    if (replaceExisting && noMatchFile.delete() && tempFile.renameTo(noMatchFile)) {
+      return;
+    }
+    throw new IOException("unable to rename " + tempFile + " to " + noMatchFile);
+  }
+
   /** Persists the filter collected by this run; writes are serialized. */
   private static final class Persister implements Runnable {
-    private final Path noMatchFile;
+    private final File noMatchFile;
     private final ClassNameFilter filter;
 
-    Persister(Path noMatchFile, ClassNameFilter filter) {
+    Persister(File noMatchFile, ClassNameFilter filter) {
       this.noMatchFile = noMatchFile;
       this.filter = filter;
     }
 
+    synchronized void persist(boolean replaceExisting) {
+      persistNoMatchFilter(noMatchFile, filter, replaceExisting);
+    }
+
+    /** Shutdown hook: persists the complete filter. */
     @Override
-    public synchronized void run() {
-      persistNoMatchFilter(noMatchFile, filter);
+    public void run() {
+      persist(true);
     }
   }
 }
