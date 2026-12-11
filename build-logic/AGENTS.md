@@ -18,8 +18,9 @@ each compile task, so its main code targets `release = 8`: no Java 9+ APIs or sy
 depend on main-build projects, so it names the `components/config` types it reads and generates
 code for as strings (`Names`).
 
-`ValueRulesTest` checks the parsing rules the processor copies (`ValueRules`) against the
-component's `ValueParsing`, which it compiles from `components/config/src/main/java`.
+Its tests check groups in-process against those types, which javac reads from the component
+source directories that the test task passes. `ValueRulesTest` checks the parsing rules the
+processor copies (`ValueRules`) against the component's `ValueParsing`.
 
 ## Tests
 

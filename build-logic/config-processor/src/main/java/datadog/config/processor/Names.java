@@ -16,6 +16,7 @@ import javax.lang.model.type.TypeMirror;
 final class Names {
   static final String CONFIG = "datadog.config.Config";
   static final String CONFIG_GROUP = "datadog.config.ConfigGroup";
+  static final String CONFIG_GROUP_KEY = "datadog.config.ConfigGroupKey";
   static final String CONFIG_KEY = "datadog.config.ConfigKey";
   static final String CONFIG_KEY_FAMILY = "datadog.config.ConfigKeyFamily";
   static final String DERIVED = "datadog.config.Derived";
@@ -93,6 +94,17 @@ final class Names {
       constant.append(c);
     }
     return constant.toString().toUpperCase(Locale.ROOT);
+  }
+
+  /**
+   * Returns the name of the key field that a group declares.
+   *
+   * @param group the simple name of the group, such as {@code AIGuardConfig}
+   * @return the upper snake case name with a {@code _DESC} suffix, such as {@code
+   *     AI_GUARD_CONFIG_DESC}
+   */
+  static String keyField(String group) {
+    return constant(group) + "_DESC";
   }
 
   /**

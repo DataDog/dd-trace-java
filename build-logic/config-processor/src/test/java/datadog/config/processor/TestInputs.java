@@ -1,11 +1,17 @@
 package datadog.config.processor;
 
+import static java.util.Objects.requireNonNull;
+
 import java.io.File;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-/** The inputs of the tests: the sources of the components, and the jars they compile against. */
+/**
+ * The inputs of the tests: their resources, the sources of the components, and the jars they
+ * compile against.
+ */
 final class TestInputs {
   /** The system property that the build sets to the source directories of the components. */
   private static final String SOURCES = "datadog.config.processor.sourcePath";
@@ -50,6 +56,20 @@ final class TestInputs {
       }
     }
     throw new IllegalStateException("No component source directory has " + file);
+  }
+
+  /**
+   * Returns a test resource.
+   *
+   * @param name the absolute resource name
+   * @return the path of the resource
+   */
+  static Path resource(String name) {
+    try {
+      return Paths.get(requireNonNull(TestInputs.class.getResource(name)).toURI());
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static String property(String name) {
