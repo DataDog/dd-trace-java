@@ -18,5 +18,6 @@ dependencies {
   testImplementation(libs.bundles.junit5)
   testImplementation(libs.bundles.mockito)
   testImplementation(project(":utils:test-utils"))
+  testImplementation(testFixtures(project(":components:config")))
   testImplementation(project(":dd-java-agent:testing"))
 }

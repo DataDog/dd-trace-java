@@ -23,7 +23,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_NATIVE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_USM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_ENABLED;
-import static datadog.trace.api.FeatureFlaggingSource.AGENTLESS;
 import static datadog.trace.api.FeatureFlaggingSource.INVALID;
 import static datadog.trace.api.FeatureFlaggingSource.REMOTE_CONFIG;
 import static datadog.trace.api.FeatureFlaggingSource.UNSET;
@@ -33,7 +32,6 @@ import static datadog.trace.api.config.AppSecConfig.APPSEC_RASP_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
-import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
@@ -80,13 +78,15 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKE
 import static datadog.trace.api.config.TraceInstrumentationConfig.UNSAFE_CLASS_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.VISITOR_CLASS_PARSING;
 import static datadog.trace.api.config.UsmConfig.USM_ENABLED;
+import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableSet;
-import static java.lang.Boolean.FALSE;
 import static java.util.Collections.singletonList;
 
+import datadog.config.ConfigGroupKey;
 import datadog.environment.JavaVirtualMachine;
+import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.instrumentation.InstrumentationConfig;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
@@ -283,20 +283,24 @@ public class InstrumenterConfig {
             CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT,
             DEFAULT_CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT);
     traceEnabled = configProvider.getBoolean(TRACE_ENABLED, DEFAULT_TRACE_ENABLED);
-    // The product switch wins, then an explicit source, then the deprecated experimental toggle.
-    final Boolean featureFlagsEnabled = configProvider.getBoolean(FEATURE_FLAGS_ENABLED);
-    final FeatureFlaggingSource featureFlagsSource = featureFlaggingSource(configProvider);
+    // The deprecated toggle decides unless the product switch is off or a source is set.
+    // TODO(CFG-20) Remove the deprecated toggle with the legacy configuration: groups cannot bind a
+    //  deprecated key, and the group's declared defaults hide whether the switch or source is set.
+    final FeatureFlaggingConfig featureFlagging = load(FEATURE_FLAGGING_CONFIG_DESC);
     final Boolean legacyFeatureFlagsEnabled =
         configProvider.getBoolean(EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED);
-    if (FALSE.equals(featureFlagsEnabled) || featureFlagsSource != UNSET) {
-      featureFlaggingEnabled = !FALSE.equals(featureFlagsEnabled) && featureFlagsSource != INVALID;
-      featureFlaggingConfigurationSource = featureFlagsSource;
-    } else if (legacyFeatureFlagsEnabled != null) {
+    final String configuredFeatureFlagsSource =
+        configProvider.getString(FEATURE_FLAGS_CONFIGURATION_SOURCE);
+    if (legacyFeatureFlagsEnabled != null
+        && featureFlagging.enabled()
+        && (configuredFeatureFlagsSource == null
+            || configuredFeatureFlagsSource.trim().isEmpty())) {
       featureFlaggingEnabled = legacyFeatureFlagsEnabled;
       featureFlaggingConfigurationSource = legacyFeatureFlagsEnabled ? REMOTE_CONFIG : UNSET;
     } else {
-      featureFlaggingEnabled = true;
-      featureFlaggingConfigurationSource = AGENTLESS;
+      featureFlaggingConfigurationSource = featureFlagging.configurationSource();
+      featureFlaggingEnabled =
+          featureFlagging.enabled() && featureFlaggingConfigurationSource != INVALID;
     }
     // OTEL_SDK_DISABLED=true turns off every OpenTelemetry signal, whatever its Datadog setting
     final boolean otelSdkEnabled = !configProvider.isOtelSdkDisabled();
@@ -430,10 +434,19 @@ public class InstrumenterConfig {
 
   /** Loads the instrumentation settings, never kept: see {@link #source}. */
   private InstrumentationConfig instrumentation() {
+    return load(INSTRUMENTATION_CONFIG_DESC);
+  }
+
+  /**
+   * Loads a group, never kept: see {@link #source}.
+   *
+   * @param key the key of the group
+   * @param <G> the type of the group
+   * @return the group
+   */
+  private <G> G load(ConfigGroupKey<G> key) {
     datadog.config.Config source = this.source;
-    return source != null
-        ? source.load(INSTRUMENTATION_CONFIG_DESC)
-        : GlobalConfig.load(INSTRUMENTATION_CONFIG_DESC);
+    return source != null ? source.load(key) : GlobalConfig.load(key);
   }
 
   public boolean isCodeOriginEnabled() {
@@ -506,23 +519,12 @@ public class InstrumenterConfig {
   }
 
   /**
-   * @return the Feature Flags configuration source, {@link FeatureFlaggingSource#UNSET} when none
-   *     is configured or {@link FeatureFlaggingSource#INVALID} when unsupported.
+   * @return the Feature Flags configuration source, {@link FeatureFlaggingSource#UNSET} when the
+   *     deprecated toggle disables the product, or {@link FeatureFlaggingSource#INVALID} when
+   *     unsupported.
    */
   public FeatureFlaggingSource getFeatureFlaggingConfigurationSource() {
     return featureFlaggingConfigurationSource;
-  }
-
-  private static FeatureFlaggingSource featureFlaggingSource(final ConfigProvider configProvider) {
-    final String value = configProvider.getString(FEATURE_FLAGS_CONFIGURATION_SOURCE);
-    if (value == null || value.trim().isEmpty()) {
-      return UNSET;
-    }
-    final FeatureFlaggingSource source =
-        configProvider.getEnum(
-            FEATURE_FLAGS_CONFIGURATION_SOURCE, FeatureFlaggingSource.class, INVALID);
-    // UNSET is not a valid value to configure.
-    return source == UNSET ? INVALID : source;
   }
 
   public boolean isTraceOtelEnabled() {
