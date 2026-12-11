@@ -39,6 +39,13 @@ public class SqsInterceptor implements ExecutionInterceptor {
 
   @Override
   public SdkRequest modifyRequest(ModifyRequest context, ExecutionAttributes executionAttributes) {
+    // With injection off, no-op unless DSM is on and a tracing context exists. Inject flag first:
+    // this runs for every AWS request.
+    if (!Config.get().isSqsInjectDatadogAttributeEnabled()
+        && (!traceConfig().isDataStreamsEnabled()
+            || executionAttributes.getAttribute(CONTEXT_ATTRIBUTE) == null)) {
+      return context.request();
+    }
     if (context.request() instanceof SendMessageRequest) {
       SendMessageRequest request = (SendMessageRequest) context.request();
       Optional<String> optionalQueueUrl = request.getValueForField("QueueUrl", String.class);
@@ -95,7 +102,8 @@ public class SqsInterceptor implements ExecutionInterceptor {
   private Context getContext(ExecutionAttributes executionAttributes, String queueUrl) {
     Context context = executionAttributes.getAttribute(CONTEXT_ATTRIBUTE);
     // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
-    if (!traceConfig().isDataStreamsEnabled()) {
+    // No context without the general AWS SDK interceptor: nothing to add DSM to.
+    if (context == null || !traceConfig().isDataStreamsEnabled()) {
       return context;
     }
 

@@ -114,6 +114,7 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
     "scenario                   | gradleVersion | projectName                                   | configurationCache | successExpected | flakyRetries | expectedTraces | expectedCoverages",
     "succeed-new-8.3            | 8.3           | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-new-8.9            | 8.9           | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
+    "succeed-new-latest-8       | latest-8      | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-new-latest         | latest        | test-succeed-new-instrumentation              | {false, true}      | true            | false        | 5              | 1                ",
     "succeed-multi-module-new   | latest        | test-succeed-multi-module-new-instrumentation | false              | true            | false        | 7              | 2                ",
     "succeed-multi-forks-new    | latest        | test-succeed-multi-forks-new-instrumentation  | false              | true            | false        | 6              | 2                ",
@@ -349,11 +350,15 @@ class GradleDaemonSmokeTest extends AbstractGradleTest {
 
   // Resolves the symbolic versions used in the scenario tables:
   //  - "latest": the newest eligible Gradle release
+  //  - "latest-<major>": the latest eligible patch of the given Gradle major release
   //  - "oldest": the latest patch of the oldest major the current Gradle TestKit still supports
   // Any other value is treated as a concrete version and returned as-is.
   private static String resolveVersion(String gradleVersion) {
     if ("latest".equals(gradleVersion)) {
       return LATEST_GRADLE_VERSION;
+    }
+    if (gradleVersion != null && gradleVersion.startsWith("latest-")) {
+      return toolVersion("gradle.latest." + gradleVersion.substring("latest-".length()));
     }
     if ("oldest".equals(gradleVersion)) {
       return oldestSupportedGradleVersion();
