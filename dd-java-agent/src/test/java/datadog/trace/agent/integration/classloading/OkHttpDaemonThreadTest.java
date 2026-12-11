@@ -37,6 +37,7 @@ class OkHttpDaemonThreadTest {
           loader.loadClass("datadog.okhttp3.Protocol").getField("H2_PRIOR_KNOWLEDGE").get(null);
       builderClass.getMethod("protocols", List.class).invoke(builder, singletonList(protocol));
       Object client = builderClass.getMethod("build").invoke(builder);
+      Object pool = clientClass.getMethod("connectionPool").invoke(client);
       try {
         Class<?> requestBuilderClass = loader.loadClass("datadog.okhttp3.Request$Builder");
         Object requestBuilder = requestBuilderClass.getConstructor().newInstance();
@@ -52,22 +53,30 @@ class OkHttpDaemonThreadTest {
             (Closeable)
                 loader.loadClass("datadog.okhttp3.Call").getMethod("execute").invoke(call)) {
           assertEquals(200, response.getClass().getMethod("code").invoke(response));
-          List<Thread> readers =
-              Thread.getAllStackTraces().keySet().stream()
-                  .filter(thread -> !existingThreads.contains(thread))
-                  .filter(thread -> thread.getName().equals("OkHttp " + server.getHostName()))
-                  .filter(thread ->
-                      Arrays.stream(thread.getStackTrace())
-                          .anyMatch(frame ->
-                              frame.getClassName().startsWith("datadog.okhttp3.internal.http2.")))
-                  .collect(Collectors.toList());
-          assertFalse(readers.isEmpty(), "Expected a live HTTP/2 reader on the pooled connection");
-          for (Thread reader : readers) {
-            assertTrue(reader.isDaemon(), reader.getName() + " must not prevent JVM exit");
-          }
+          Object body = response.getClass().getMethod("body").invoke(response);
+          assertEquals(
+              "ok",
+              loader.loadClass("datadog.okhttp3.ResponseBody").getMethod("string").invoke(body));
+        }
+        assertEquals(
+            1,
+            pool.getClass().getMethod("idleConnectionCount").invoke(pool),
+            "Expected one idle HTTP/2 connection");
+        List<Thread> readers =
+            Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> !existingThreads.contains(thread))
+                .filter(thread -> thread.getName().equals("OkHttp " + server.getHostName()))
+                .filter(thread ->
+                    Arrays.stream(thread.getStackTrace())
+                        .anyMatch(frame ->
+                            frame.getClassName().startsWith("datadog.okhttp3.internal.http2.")))
+                .collect(Collectors.toList());
+        assertFalse(
+            readers.isEmpty(), "Expected a live HTTP/2 reader on the idle pooled connection");
+        for (Thread reader : readers) {
+          assertTrue(reader.isDaemon(), reader.getName() + " must not prevent JVM exit");
         }
       } finally {
-        Object pool = clientClass.getMethod("connectionPool").invoke(client);
         pool.getClass().getMethod("evictAll").invoke(pool);
       }
     }
