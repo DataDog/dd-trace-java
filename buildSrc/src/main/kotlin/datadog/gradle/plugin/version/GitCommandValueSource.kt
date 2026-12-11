@@ -3,6 +3,7 @@ package datadog.gradle.plugin.version
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.process.ExecOperations
@@ -17,48 +18,55 @@ abstract class GitCommandValueSource @Inject constructor(
     val workDir = parameters.workingDirectory.get()
     val commands = parameters.gitCommand.get()
 
-    val outputStream = ByteArrayOutputStream()
+    val stdout = ByteArrayOutputStream()
+    val stderr = ByteArrayOutputStream()
     val result = try {
       execOperations.exec {
         commandLine(commands)
         workingDir(workDir)
-        standardOutput = outputStream
-        errorOutput = outputStream
+        standardOutput = stdout
+        errorOutput = stderr
         isIgnoreExitValue = true
       }
     } catch (e: Exception) {
       throw GradleException("Failed to run: ${commands.joinToString(" ")}", e)
     }
 
-    val output = outputStream.toString(Charset.defaultCharset().name()).trim()
+    val charset = Charset.defaultCharset().name()
+    val output = stdout.toString(charset).trim()
+    val error = stderr.toString(charset).trim()
     when {
+      result.exitValue == 0 -> return output
+
+      parameters.ignoreFailure.getOrElse(false) -> return ""
+
       result.exitValue == 128 &&
         (
-          output.startsWith("fatal: not a git repository") ||
-            output.startsWith("fatal: No names found, cannot describe anything.")
+          error.startsWith("fatal: not a git repository") ||
+            error.startsWith("fatal: No names found, cannot describe anything.")
           )
       -> {
         // Behaves as if not a git repo
         return ""
       }
 
-      result.exitValue != 0 -> {
+      else -> {
         throw GradleException(
           """
             Failed to run: ${commands.joinToString(" ")}
               (exit code: ${result.exitValue})
             Output:
             $output
+            $error
           """.trimIndent()
         )
       }
     }
-
-    return output
   }
 
   interface Parameters : ValueSourceParameters {
     val workingDirectory: DirectoryProperty
     val gitCommand: ListProperty<String>
+    val ignoreFailure: Property<Boolean>
   }
 }
