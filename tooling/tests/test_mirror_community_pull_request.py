@@ -1439,6 +1439,165 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             int(self._git(["show", "-s", "--format=%ct", sha_after_partial], cwd=self.origin)) + 1,
         )
 
+    def test_noop_push_when_remote_advances_to_replayed_sha_after_preflight_is_rejected(self):
+        first_sha = self._create_pr_commits(14022, "master", [{"files": {"r.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14022, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14022"])
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+
+        second_sha = self._create_pr_commits(
+            14022,
+            "release/v1.42.x",
+            [{"files": {"r.txt": "v2\n"}, "message": "v2\n\nCo-authored-by: Helper <h@example.com>"}],
+        )
+        self._write_pr_metadata(14022, second_sha, base_branch="release/v1.42.x")
+
+        # Produce the exact deterministic replayed commit SHA B that another concurrent refresh would push
+        fixed_env = {"GIT_COMMITTER_DATE": "1700000000 +0000"}
+        res_preview = self._run_script(
+            ["--sha", second_sha, "--source-base", "release/v1.42.x", "--no-push", "--yes", "14022"],
+            extra_env=fixed_env,
+        )
+        self.assertEqual(res_preview.returncode, 0, res_preview.stdout + res_preview.stderr)
+        replayed_sha_b = self._git(["rev-parse", "refs/heads/community-pr-14022"], cwd=self.work)
+        # Store object B in bare origin under a scratch ref so update-ref can point the mirror branch at B
+        self._git(["push", "origin", f"{replayed_sha_b}:refs/tmp/replayed-14022"], cwd=self.work)
+        self._git(["checkout", "master"], cwd=self.work)
+        self._git(["branch", "-D", "community-pr-14022"], cwd=self.work)
+
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14022\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        (self.state_dir / "existing_community-pr-14022.json").write_text(
+            json.dumps([{"number": 99989, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        # Simulate another refresh publishing B after git ls-remote preflight, retargeting the PR
+        # to release/v1.42.x, and failing its CI-triggering synchronize push
+        (self.state_dir / "on_pr_list_advance_ref.json").write_text(
+            json.dumps(
+                {
+                    "origin": str(self.origin),
+                    "ref": "refs/heads/community-pr-14022",
+                    "sha": replayed_sha_b,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99989_views.json").write_text(
+            json.dumps(
+                [
+                    {"number": 99989, "state": "OPEN", "baseRefName": "master", "body": existing_body},
+                    {"number": 99989, "state": "OPEN", "baseRefName": "release/v1.42.x", "body": existing_body},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        edits_file = self.state_dir / "edits.json"
+        if edits_file.exists():
+            edits_file.unlink()
+
+        res_race = self._run_script(
+            ["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14022"],
+            extra_env=fixed_env,
+        )
+        self.assertNotEqual(res_race.returncode, 0, "no-op push after remote advanced must fail instead of reporting success")
+        self.assertIn("was a no-op ([up to date]", res_race.stdout)
+        self.assertIn("remote branch changed before push", res_race.stdout)
+        self.assertFalse(edits_file.exists(), "rejected no-op push must not edit the existing mirror PR")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+        # Subsequent retry sees REMOTE_HEAD_SHA == B at preflight, re-signs to B' (+1s), and triggers CI
+        (self.state_dir / "existing_community-pr-14022.json").write_text(
+            json.dumps([{"number": 99989, "baseRefName": "release/v1.42.x", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99989_views.json").unlink()
+        (self.state_dir / "pr_99989.json").write_text(
+            json.dumps({"number": 99989, "state": "OPEN", "baseRefName": "release/v1.42.x", "body": existing_body}),
+            encoding="utf-8",
+        )
+        res_retry = self._run_script(
+            ["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14022"],
+            extra_env=fixed_env,
+        )
+        self.assertEqual(res_retry.returncode, 0, res_retry.stdout + res_retry.stderr)
+        remote_after_retry = self._git(["rev-parse", "refs/heads/community-pr-14022"], cwd=self.origin)
+        self.assertNotEqual(remote_after_retry, replayed_sha_b)
+        self.assertEqual(
+            int(self._git(["show", "-s", "--format=%ct", remote_after_retry], cwd=self.origin)),
+            int(self._git(["show", "-s", "--format=%ct", replayed_sha_b], cwd=self.origin)) + 1,
+        )
+
+    def test_noop_push_when_concurrent_run_creates_new_branch_at_same_sha_is_rejected(self):
+        pr_sha = self._create_pr_commits(14023, "master", [{"files": {"nb.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14023, pr_sha, base_branch="master")
+
+        fixed_env = {"GIT_COMMITTER_DATE": "1700000000 +0000"}
+        res_preview = self._run_script(
+            ["--sha", pr_sha, "--source-base", "master", "--no-push", "14023"],
+            extra_env=fixed_env,
+        )
+        self.assertEqual(res_preview.returncode, 0, res_preview.stdout + res_preview.stderr)
+        replayed_sha = self._git(["rev-parse", "refs/heads/community-pr-14023"], cwd=self.work)
+        self._git(["push", "origin", f"{replayed_sha}:refs/tmp/replayed-14023"], cwd=self.work)
+        self._git(["checkout", "master"], cwd=self.work)
+        self._git(["branch", "-D", "community-pr-14023"], cwd=self.work)
+
+        # Remote branch is absent at git ls-remote preflight, then created at the exact same SHA during gh pr list
+        (self.state_dir / "on_pr_list_advance_ref.json").write_text(
+            json.dumps(
+                {
+                    "origin": str(self.origin),
+                    "ref": "refs/heads/community-pr-14023",
+                    "sha": replayed_sha,
+                }
+            ),
+            encoding="utf-8",
+        )
+        created_file = self.state_dir / "created.json"
+        if created_file.exists():
+            created_file.unlink()
+
+        res = self._run_script(
+            ["--sha", pr_sha, "--source-base", "master", "--yes", "14023"],
+            extra_env=fixed_env,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("was a no-op ([up to date]", res.stdout)
+        self.assertIn("expected remote absent", res.stdout)
+        self.assertFalse(created_file.exists(), "must not create a PR after a no-op push caused by concurrent branch creation")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+    def test_retry_pr_create_on_same_sha_without_existing_pr_allows_uptodate_push(self):
+        pr_sha = self._create_pr_commits(14024, "master", [{"files": {"oc.txt": "v1\n"}, "message": "v1"}])
+        self._write_pr_metadata(14024, pr_sha, base_branch="master")
+        fixed_env = {"GIT_COMMITTER_DATE": "1700000000 +0000"}
+
+        # Attempt 1: branch push succeeds, gh pr create fails
+        fail_create = self.state_dir / "fail_pr_create"
+        fail_create.write_text("1", encoding="utf-8")
+        try:
+            res1 = self._run_script(["--sha", pr_sha, "--source-base", "master", "14024"], extra_env=fixed_env)
+        finally:
+            fail_create.unlink()
+        self.assertNotEqual(res1.returncode, 0)
+        self.assertIn("Partial failure", res1.stdout)
+        pushed_sha = self._git(["rev-parse", "refs/heads/community-pr-14024"], cwd=self.origin)
+
+        # Attempt 2: same fixed committer date -> same SHA already on remote with no existing PR -> allowed, creates PR
+        created_file = self.state_dir / "created.json"
+        if created_file.exists():
+            created_file.unlink()
+        res2 = self._run_script(["--sha", pr_sha, "--source-base", "master", "--yes", "14024"], extra_env=fixed_env)
+        self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+        self.assertTrue(created_file.exists(), "retry without an existing PR should proceed to gh pr create")
+        self.assertEqual(self._git(["rev-parse", "refs/heads/community-pr-14024"], cwd=self.origin), pushed_sha)
+
 
 if __name__ == "__main__":
     unittest.main()

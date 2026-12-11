@@ -110,6 +110,71 @@ resign_head_for_synchronize() {
     return 0
 }
 
+PUSH_REF_STATUS=""
+PUSH_ERROR=""
+
+push_mirror_branch_with_lease() {
+    local expected_remote_sha="$1"
+    local require_update="$2"
+    local set_upstream="$3"
+    PUSH_REF_STATUS=""
+    PUSH_ERROR=""
+
+    local refspec="refs/heads/$MIRROR_BRANCH:refs/heads/$MIRROR_BRANCH"
+    local push_args=(push --porcelain)
+    if [ "$set_upstream" = true ]; then
+        push_args+=(-u)
+    fi
+    push_args+=(origin "$refspec" --no-verify "--force-with-lease=refs/heads/$MIRROR_BRANCH:$expected_remote_sha")
+
+    local push_output=""
+    local push_rc=0
+    push_output=$(git "${push_args[@]}") || push_rc=$?
+    if [ -n "$push_output" ]; then
+        printf '%s\n' "$push_output"
+    fi
+    if [ "$push_rc" -ne 0 ]; then
+        PUSH_ERROR="git push failed (exit $push_rc)"
+        return 1
+    fi
+
+    PUSH_REF_STATUS=$(printf '%s\n' "$push_output" | PUSH_EXPECTED_REFSPEC="$refspec" awk -F'\t' '
+        BEGIN { refspec = ENVIRON["PUSH_EXPECTED_REFSPEC"]; found = 0 }
+        !found {
+            sub(/\r$/, "")
+            if (NF >= 2 && $2 == refspec) {
+                found = 1
+                if ($1 == " ") print "ff"
+                else if ($1 == "+") print "forced"
+                else if ($1 == "*") print "new"
+                else if ($1 == "=") print "up-to-date"
+                else if ($1 == "!") print "rejected"
+                else if ($1 == "-") print "deleted"
+                else print "unknown:" $1
+            }
+        }
+    ')
+
+    case "$PUSH_REF_STATUS" in
+        ff|forced|new)
+            return 0
+            ;;
+        up-to-date)
+            if [ "$require_update" = true ]; then
+                local head_sha
+                head_sha=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+                PUSH_ERROR="push to '$MIRROR_BRANCH' was a no-op ([up to date] at $head_sha, expected remote ${expected_remote_sha:-absent}); remote branch changed before push"
+                return 1
+            fi
+            return 0
+            ;;
+        *)
+            PUSH_ERROR="could not verify push status for '$MIRROR_BRANCH' (status: ${PUSH_REF_STATUS:-missing})"
+            return 1
+            ;;
+    esac
+}
+
 #
 # Parse arguments.
 #
@@ -632,8 +697,15 @@ if [ -n "$EXISTING_PR" ] && [ -n "$REMOTE_HEAD_SHA" ] && [ "$PUSHED_MIRROR_SHA" 
     fi
     PUSHED_MIRROR_SHA="$RESYNCED_MIRROR_SHA"
 fi
+REQUIRE_PUSH_UPDATE=true
+if [ -z "$EXISTING_PR" ] && [ -n "$REMOTE_HEAD_SHA" ] && [ "$PUSHED_MIRROR_SHA" = "$REMOTE_HEAD_SHA" ]; then
+    # Retrying PR creation after a branch push already landed at the same SHA:
+    # gh pr create will emit pull_request opened, so an up-to-date push is valid.
+    REQUIRE_PUSH_UPDATE=false
+fi
 echo "- Pushing $MIRROR_BRANCH to origin"
-if ! git push -u origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$REMOTE_HEAD_SHA"; then
+if ! push_mirror_branch_with_lease "$REMOTE_HEAD_SHA" "$REQUIRE_PUSH_UPDATE" true; then
+    echo "❌ Failed to push '$MIRROR_BRANCH' to origin: $PUSH_ERROR"
     restore_checkout
     exit 1
 fi
@@ -760,9 +832,9 @@ if [ -n "$EXISTING_PR" ]; then
                             PR_OP_FAILED=true
                             PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but $RESIGN_ERROR to re-trigger system tests against '$TARGET_BRANCH'"
                             echo "❌ $PR_OP_ERROR"
-                        elif ! git push origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$PUSHED_MIRROR_SHA"; then
+                        elif ! push_mirror_branch_with_lease "$PUSHED_MIRROR_SHA" true false; then
                             PR_OP_FAILED=true
-                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to push synchronize commit to re-trigger system tests against '$TARGET_BRANCH'"
+                            PR_OP_ERROR="Retargeted existing mirror PR #$EXISTING_PR to '$TARGET_BRANCH', but failed to push synchronize commit to re-trigger system tests against '$TARGET_BRANCH' ($PUSH_ERROR)"
                             echo "❌ $PR_OP_ERROR"
                         else
                             echo "- Triggered pull_request synchronize on $MIRROR_BRANCH ($RESYNCED_MIRROR_SHA) against $TARGET_BRANCH"
