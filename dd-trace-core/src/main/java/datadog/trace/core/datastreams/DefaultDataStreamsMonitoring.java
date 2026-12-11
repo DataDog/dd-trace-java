@@ -435,6 +435,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
             continue;
           }
 
+          // Acknowledge test resets even when Data Streams is disabled.
           if (payload instanceof ClearRequest) {
             timeToBucket.clear();
             ((ClearRequest) payload).countDown();
