@@ -3,10 +3,10 @@ name: handle-community-pr
 description: >
   Handle external contributor (fork) pull requests in dd-trace-java using
   tooling/mirror-community-pull-request.sh: why fork PRs cannot run internal CI or merge directly,
-  mandatory security review before mirroring, running and refreshing mirrors with --sha, routing
-  CI and review feedback back to the contributor PR without editing the mirror branch, and
-  pre-merge verification. Use when triaging, mirroring, refreshing, or preparing a community PR
-  for CI and merge.
+  mandatory security review before mirroring, running and refreshing mirrors with --sha and
+  --source-base, routing CI and review feedback back to the contributor PR without editing the
+  mirror branch, and pre-merge verification. Use when triaging, mirroring, refreshing, or preparing
+  a community PR for CI and merge.
 ---
 
 # Handle community pull requests
@@ -37,10 +37,10 @@ squash-merge it.
   the exact `headRefOid` — paying close attention to `.github/workflows/`, `.gitlab*`, Gradle
   build/plugin scripts, dependency and `gradle.lockfile` changes, tests, and network or credential
   access. Stop and hand off to a maintainer if any changed content cannot be verified.
-- **Use `tooling/mirror-community-pull-request.sh` with `--sha`.** Do not manually re-implement
-  the mirror branch creation, cherry-picking, signing, PR body, or label wiring that the script
-  already handles. Always pass `--sha <reviewed-head-sha>` so the script aborts if `#<N>` moved
-  after your review.
+- **Use `tooling/mirror-community-pull-request.sh` with `--sha` and `--source-base`.** Do not
+  manually re-implement the mirror branch creation, cherry-picking, signing, PR body, or label
+  wiring that the script already handles. Always pass `--sha <reviewed-head-sha> --source-base <baseRefName>`
+  so the script aborts if `#<N>` moved or was retargeted after your review.
 - **Keep the mirror branch a faithful mirror — never push fixes directly to it.** Do not commit
   maintainer or agent fixes onto the mirror branch to resolve review comments or CI failures;
   direct edits break the mirror and are overwritten when the script refreshes it. Route
@@ -64,38 +64,49 @@ squash-merge it.
    ```
    If it differs from `<reviewed-head-sha>`, restart inspection from the live SHA.
 3. Review the pinned change set against `origin/<baseRefName>`:
-   - `git log --patch origin/<baseRefName>..<reviewed-head-sha>`
+   - `git log --diff-merges=first-parent --patch origin/<baseRefName>..<reviewed-head-sha>`
    - `git diff origin/<baseRefName>...<reviewed-head-sha>`
-   - `git log --numstat origin/<baseRefName>..<reviewed-head-sha>` and
+   - `git log --diff-merges=first-parent --numstat origin/<baseRefName>..<reviewed-head-sha>` and
      `git diff --numstat origin/<baseRefName>...<reviewed-head-sha>` (binary files show `- -`)
    - `git rev-list --merges origin/<baseRefName>..<reviewed-head-sha>` (if merge commits are
      present, prefer asking the contributor to rebase onto `<baseRefName>`)
 
 ### 2. Mirror or refresh with `tooling/mirror-community-pull-request.sh`
 
-Run the script from a clean checkout (it defaults to `#<N>`'s live `baseRefName`, signs commits
-with `-S`, preserves commit authorship and trailers, adds `tag: community`, and records/updates
-`Mirrored Head SHA` on the mirror PR):
+Run the script from a clean checkout (it selects commits relative to `#<N>`'s `baseRefName`,
+defaults the mirror target to `<baseRefName>`, signs commits with `-S`, preserves commit
+authorship and trailers, adds `tag: community`, and records/updates `Original Base`,
+`Mirrored Head SHA`, and `Target Branch` on the mirror PR):
 
 - **Initial mirror** (prefer `--draft` first per [CONTRIBUTING.md](../../../CONTRIBUTING.md#draft-first)):
   ```shell
-  ./tooling/mirror-community-pull-request.sh --sha <reviewed-head-sha> --draft <N>
+  ./tooling/mirror-community-pull-request.sh \
+    --sha <reviewed-head-sha> --source-base <baseRefName> --draft <N>
   ```
-- **Inspect replayed commits before pushing** (recommended if `<baseRefName>` has moved or
+- **Inspect replayed commits before pushing** (recommended if `<target-branch>` has moved or
   conflicts are possible):
   ```shell
-  ./tooling/mirror-community-pull-request.sh --sha <reviewed-head-sha> --no-push <N>
+  ./tooling/mirror-community-pull-request.sh \
+    --sha <reviewed-head-sha> --source-base <baseRefName> --no-push <N>
   ```
-  Inspect `git log --patch origin/<baseRefName>..HEAD` and
-  `git diff --numstat origin/<baseRefName>...HEAD`, then switch off the mirror branch and re-run
-  without `--no-push` (adding `--yes` to replace the local branch).
-- **Refresh an existing mirror** after `#<N>` receives new commits (repeat Step 1 on the new SHA
-  first):
+  Record the `Target Base SHA` (`<target-base-sha>`) printed by the script, inspect
+  `git log --patch <target-base-sha>..HEAD` and `git diff --numstat <target-base-sha>...HEAD`,
+  then switch off the mirror branch and publish that exact replay by passing
+  `--target-sha <target-base-sha>` (and `--yes` to replace the local branch):
   ```shell
-  ./tooling/mirror-community-pull-request.sh --sha <new-reviewed-head-sha> --yes <N>
+  ./tooling/mirror-community-pull-request.sh \
+    --sha <reviewed-head-sha> --source-base <baseRefName> --target-sha <target-base-sha> \
+    --draft --yes <N>
   ```
-- **Useful overrides:** pass `<target-branch>` as a second positional argument to override
-  `<baseRefName>`, or `--branch <name>` if your environment restricts upstream branch prefixes.
+- **Refresh an existing mirror** after `#<N>` receives new commits or is retargeted (repeat Step 1
+  on the new SHA and base first):
+  ```shell
+  ./tooling/mirror-community-pull-request.sh \
+    --sha <new-reviewed-head-sha> --source-base <new-baseRefName> --yes <N>
+  ```
+- **Useful overrides:** pass `<target-branch>` as a second positional argument to replay onto a
+  different destination branch (commits are still derived from `<baseRefName>`), or
+  `--branch <name>` if your environment restricts upstream branch prefixes.
 
 After opening the mirror PR, verify that it has required `type: *` and `comp: *` (or `inst: *`)
 labels (plus `tag: community`) and a compliant title (no `[TAG]` brackets) before marking it
@@ -119,8 +130,8 @@ CI failure caused by the change:
   3. Reply in the mirror PR's review thread linking to the comment on `#<N>` and stating that
      the mirror will be refreshed once `#<N>` is updated. Do not mark the mirror ready to merge
      while waiting on `#<N>`.
-  4. Once the contributor updates `#<N>`, repeat Steps 1–2 with the new `--sha` to refresh the
-     mirror.
+  4. Once the contributor updates `#<N>`, repeat Steps 1–2 with the new `--sha` and
+     `--source-base` to refresh the mirror.
 - **If the finding is not worth addressing** (false positive, pre-existing behavior, or already
   explicitly scoped out on `#<N>`):
   1. Reply concisely inside the mirror PR's review thread explaining why no change is being made.
@@ -131,15 +142,17 @@ CI failure caused by the change:
 Immediately before a maintainer merges the mirror PR:
 
 1. Recheck **both** PRs (`gh pr view <num> -R DataDog/dd-trace-java --json state,headRefOid,baseRefName`):
-   - `#<N>` must still be `OPEN` with the exact `Mirrored Head SHA` and `Target Branch` recorded
+   - `#<N>` must still be `OPEN` with the exact `Mirrored Head SHA` and `Original Base` recorded
      in the mirror PR body. If `#<N>` was closed (e.g. withdrawn), pause for a maintainer
-     decision rather than merging. If `#<N>` changed while CI ran, re-review and refresh first.
+     decision rather than merging. If `#<N>` changed or was retargeted while CI ran, re-review
+     and refresh first.
    - The mirror PR's live `headRefOid` and `baseRefName` must still match the verified mirror
-     commit and recorded target branch.
+     commit and recorded `Target Branch` (which may differ from `Original Base` when an intentional
+     `<target-branch>` override was used).
 2. Confirm required checks are green, review threads are resolved, and another maintainer has
    approved (GitHub prevents the mirror PR's author from approving their own PR).
-3. **Squash and merge** into `<baseRefName>` (pinned to the verified mirror head SHA), keeping
-   contributor attribution (`Co-authored-by:`) in the squash commit message.
+3. **Squash and merge** into the mirror's `Target Branch` (pinned to the verified mirror head SHA),
+   keeping contributor attribution (`Co-authored-by:`) in the squash commit message.
 4. Merging into the default branch (`master`) auto-closes `#<N>` via the `Closes #<N>` line
-   added by the script (do not remove it); if `<baseRefName>` is not `master`, close `#<N>`
-   manually after merge.
+   added by the script (do not remove it); if the mirror's `Target Branch` is not `master`, close
+   `#<N>` manually after merge.

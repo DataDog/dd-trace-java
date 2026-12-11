@@ -11,8 +11,8 @@ set -euo pipefail
 # This allows running CI with the maintainer's permissions.
 #
 # Few hints:
-# - Always review the PR diff at a specific commit SHA before mirroring onto an upstream branch,
-#   and pass --sha <sha> so the mirrored head matches what you reviewed.
+# - Always review the PR diff at a specific commit SHA and base branch before mirroring onto an upstream branch,
+#   and pass --sha <sha> --source-base <base> so the mirrored head and commit range match what you reviewed.
 # - Avoid merge commits with the target branch and rebase the contributor's branch instead.
 # - Avoid pushing changes directly to the mirror branch as it will be overwritten when rerunning the script.
 #
@@ -21,8 +21,15 @@ set -euo pipefail
 REPO="DataDog/dd-trace-java"
 PR_NUMBER=""
 TARGET_BRANCH_OVERRIDE=""
+TARGET_BRANCH_OVERRIDE_SET=false
 EXPECTED_SHA=""
+EXPECTED_SHA_SET=false
+EXPECTED_SOURCE_BASE=""
+EXPECTED_SOURCE_BASE_SET=false
+EXPECTED_TARGET_SHA=""
+EXPECTED_TARGET_SHA_SET=false
 MIRROR_BRANCH_OVERRIDE=""
+MIRROR_BRANCH_SET=false
 DRAFT=false
 NO_PUSH=false
 AUTO_YES=false
@@ -31,19 +38,32 @@ usage() {
     echo "Usage: $0 [options] <pr-number> [<target-branch>]"
     echo ""
     echo "Arguments:"
-    echo "  <pr-number>          PR number to mirror"
-    echo "  <target-branch>      Target branch for the mirror (default: the PR's base branch)"
+    echo "  <pr-number>              PR number to mirror"
+    echo "  <target-branch>          Target branch for the mirror (default: the PR's base branch)"
     echo ""
     echo "Options:"
-    echo "  --sha <sha>          Require the PR head commit to match this full 40-char SHA"
-    echo "  --branch <name>      Override mirror branch name (default: community-pr-<pr-number>)"
-    echo "  --draft              Open a new mirror PR as a draft"
-    echo "  --no-push            Replay commits locally without pushing or opening/updating a PR"
-    echo "  -y, --yes            Overwrite existing local/remote mirror branch without prompting"
-    echo "  -h, --help           Show this help message"
+    echo "  --sha <sha>              Require the PR head commit to match this full 40-char SHA"
+    echo "                           (requires --source-base to also pin the reviewed PR base)"
+    echo "  --source-base <branch>   Require the PR's base branch to match <branch>"
+    echo "  --target-sha <sha>       Replay onto this exact 40-char ancestor commit of <target-branch>"
+    echo "                           (useful to publish the exact replay inspected with --no-push)"
+    echo "  --branch <name>          Override mirror branch name (default: community-pr-<pr-number>)"
+    echo "  --draft                  Open a new mirror PR as a draft"
+    echo "  --no-push                Replay commits locally without pushing or opening/updating a PR"
+    echo "  -y, --yes                Overwrite/retarget existing mirror without prompting"
+    echo "  -h, --help               Show this help message"
     echo ""
     echo "This script mirrors a reviewed community PR to an upstream branch so internal CI can run."
     echo "It cherry-picks and signs (-S) each commit onto 'community-pr-<number>' (or --branch)."
+}
+
+restore_checkout() {
+    echo "- Restoring original branch"
+    if [ "$CURRENT_BRANCH" = "HEAD" ]; then
+        git checkout --detach "$CURRENT_COMMIT"
+    else
+        git checkout "$CURRENT_BRANCH"
+    fi
 }
 
 #
@@ -53,27 +73,75 @@ POSITIONAL=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --sha)
-            if [ $# -lt 2 ]; then
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
                 echo "❌ Missing value for --sha"
                 exit 1
             fi
             EXPECTED_SHA=$2
+            EXPECTED_SHA_SET=true
             shift 2
             ;;
         --sha=*)
             EXPECTED_SHA=${1#--sha=}
+            if [ -z "$EXPECTED_SHA" ]; then
+                echo "❌ Missing value for --sha"
+                exit 1
+            fi
+            EXPECTED_SHA_SET=true
+            shift
+            ;;
+        --source-base)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "❌ Missing value for --source-base"
+                exit 1
+            fi
+            EXPECTED_SOURCE_BASE=$2
+            EXPECTED_SOURCE_BASE_SET=true
+            shift 2
+            ;;
+        --source-base=*)
+            EXPECTED_SOURCE_BASE=${1#--source-base=}
+            if [ -z "$EXPECTED_SOURCE_BASE" ]; then
+                echo "❌ Missing value for --source-base"
+                exit 1
+            fi
+            EXPECTED_SOURCE_BASE_SET=true
+            shift
+            ;;
+        --target-sha)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "❌ Missing value for --target-sha"
+                exit 1
+            fi
+            EXPECTED_TARGET_SHA=$2
+            EXPECTED_TARGET_SHA_SET=true
+            shift 2
+            ;;
+        --target-sha=*)
+            EXPECTED_TARGET_SHA=${1#--target-sha=}
+            if [ -z "$EXPECTED_TARGET_SHA" ]; then
+                echo "❌ Missing value for --target-sha"
+                exit 1
+            fi
+            EXPECTED_TARGET_SHA_SET=true
             shift
             ;;
         --branch)
-            if [ $# -lt 2 ]; then
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
                 echo "❌ Missing value for --branch"
                 exit 1
             fi
             MIRROR_BRANCH_OVERRIDE=$2
+            MIRROR_BRANCH_SET=true
             shift 2
             ;;
         --branch=*)
             MIRROR_BRANCH_OVERRIDE=${1#--branch=}
+            if [ -z "$MIRROR_BRANCH_OVERRIDE" ]; then
+                echo "❌ Missing value for --branch"
+                exit 1
+            fi
+            MIRROR_BRANCH_SET=true
             shift
             ;;
         --draft)
@@ -119,6 +187,11 @@ fi
 PR_NUMBER=${POSITIONAL[0]}
 if [ ${#POSITIONAL[@]} -eq 2 ]; then
     TARGET_BRANCH_OVERRIDE=${POSITIONAL[1]}
+    TARGET_BRANCH_OVERRIDE_SET=true
+    if [ -z "$TARGET_BRANCH_OVERRIDE" ]; then
+        echo "❌ Target branch cannot be empty"
+        exit 1
+    fi
 fi
 
 # Validate PR number is numeric
@@ -131,16 +204,33 @@ if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
-# Validate pinned SHA format if provided
-if [ -n "$EXPECTED_SHA" ]; then
+# Validate pinned SHA format if provided, and require --source-base alongside --sha
+if [ "$EXPECTED_SHA_SET" = true ]; then
     if ! [[ "$EXPECTED_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
         echo "❌ --sha must be a full 40-character hexadecimal commit SHA"
         exit 1
     fi
     EXPECTED_SHA=$(printf '%s' "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')
+    if [ "$EXPECTED_SOURCE_BASE_SET" != true ]; then
+        echo "❌ --sha requires --source-base <branch> so the reviewed PR base branch is also verified"
+        exit 1
+    fi
 fi
 
-MIRROR_BRANCH="${MIRROR_BRANCH_OVERRIDE:-community-pr-$PR_NUMBER}"
+# Validate pinned target SHA format if provided
+if [ "$EXPECTED_TARGET_SHA_SET" = true ]; then
+    if ! [[ "$EXPECTED_TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+        echo "❌ --target-sha must be a full 40-character hexadecimal commit SHA"
+        exit 1
+    fi
+    EXPECTED_TARGET_SHA=$(printf '%s' "$EXPECTED_TARGET_SHA" | tr '[:upper:]' '[:lower:]')
+fi
+
+if [ "$MIRROR_BRANCH_SET" = true ]; then
+    MIRROR_BRANCH="$MIRROR_BRANCH_OVERRIDE"
+else
+    MIRROR_BRANCH="community-pr-$PR_NUMBER"
+fi
 
 #
 # Check requirements.
@@ -195,15 +285,30 @@ if [ -z "$PR_HEAD_SHA" ]; then
     echo "❌ Could not determine head commit SHA for PR #$PR_NUMBER"
     exit 1
 fi
+if [ -z "$PR_BASE_BRANCH" ]; then
+    echo "❌ Could not determine base branch for PR #$PR_NUMBER"
+    exit 1
+fi
 if [ -z "$FORK_REPO" ] || [ -z "$FORK_BRANCH" ]; then
     FORK_REF="unknown"
 else
     FORK_REF="$FORK_REPO:$FORK_BRANCH"
 fi
 
-TARGET_BRANCH="${TARGET_BRANCH_OVERRIDE:-${PR_BASE_BRANCH:-master}}"
+SOURCE_BASE_BRANCH="$PR_BASE_BRANCH"
+if [ "$TARGET_BRANCH_OVERRIDE_SET" = true ]; then
+    TARGET_BRANCH="$TARGET_BRANCH_OVERRIDE"
+else
+    TARGET_BRANCH="$SOURCE_BASE_BRANCH"
+fi
 
-if [ -n "$EXPECTED_SHA" ] && [ "$PR_HEAD_SHA" != "$EXPECTED_SHA" ]; then
+if [ "$EXPECTED_SOURCE_BASE_SET" = true ] && [ "$SOURCE_BASE_BRANCH" != "$EXPECTED_SOURCE_BASE" ]; then
+    echo "❌ PR #$PR_NUMBER base branch mismatch: expected $EXPECTED_SOURCE_BASE, got $SOURCE_BASE_BRANCH"
+    echo "   Re-review the updated PR before mirroring."
+    exit 1
+fi
+
+if [ "$EXPECTED_SHA_SET" = true ] && [ "$PR_HEAD_SHA" != "$EXPECTED_SHA" ]; then
     echo "❌ PR #$PR_NUMBER head SHA mismatch: expected $EXPECTED_SHA, got $PR_HEAD_SHA"
     echo "   Re-review the updated PR before mirroring."
     exit 1
@@ -218,9 +323,88 @@ while IFS= read -r LABEL; do
 done < <(echo "$PR_DATA" | jq -r '([.labels[].name | select(. != "Bits AI" and . != "campaigner-automated-change" and . != "type: bug")] + ["tag: community"]) | unique | .[]')
 
 #
+# Pre-flight checks on existing remote branch and existing mirror PR (before modifying branches or pushing).
+#
+REMOTE_HEAD_SHA=""
+EXISTING_PR=""
+EXISTING_PR_BASE=""
+EXISTING_BODY=""
+if [ "$NO_PUSH" = false ]; then
+    echo "- Checking if mirror branch $MIRROR_BRANCH already exists on remote"
+    LS_REMOTE_RC=0
+    REMOTE_REF_LINE=$(git ls-remote --exit-code --heads origin "refs/heads/$MIRROR_BRANCH" 2>/dev/null) || LS_REMOTE_RC=$?
+    if [ "$LS_REMOTE_RC" -eq 0 ]; then
+        REMOTE_HEAD_SHA=$(printf '%s\n' "$REMOTE_REF_LINE" | awk 'NR==1 { print $1 }')
+    elif [ "$LS_REMOTE_RC" -ne 2 ]; then
+        echo "❌ Failed to query remote origin for branch $MIRROR_BRANCH (exit $LS_REMOTE_RC)"
+        exit 1
+    fi
+
+    echo "- Checking if PR already exists for branch $MIRROR_BRANCH"
+    if ! EXISTING_PR_LIST=$(gh pr list -R "$REPO" --head "$MIRROR_BRANCH" --state open --json number,baseRefName,isCrossRepository 2>/dev/null); then
+        echo "❌ Failed to query existing pull requests for branch $MIRROR_BRANCH"
+        exit 1
+    fi
+    EXISTING_PR_COUNT=$(printf '%s\n' "$EXISTING_PR_LIST" | jq '[.[] | select(.isCrossRepository == false)] | length')
+    if [ "$EXISTING_PR_COUNT" -gt 1 ]; then
+        echo "❌ Multiple open pull requests found for branch '$MIRROR_BRANCH'; resolve manually before refreshing."
+        exit 1
+    fi
+    if [ "$EXISTING_PR_COUNT" -eq 1 ]; then
+        EXISTING_PR_DATA=$(printf '%s\n' "$EXISTING_PR_LIST" | jq -c '[.[] | select(.isCrossRepository == false)][0]')
+        EXISTING_PR=$(printf '%s\n' "$EXISTING_PR_DATA" | jq -r '.number // empty')
+        EXISTING_PR_BASE=$(printf '%s\n' "$EXISTING_PR_DATA" | jq -r '.baseRefName // empty')
+
+        if ! EXISTING_PR_VIEW=$(gh pr view "$EXISTING_PR" -R "$REPO" --json body 2>/dev/null); then
+            echo "❌ Failed to read body of existing mirror PR #$EXISTING_PR before pushing"
+            exit 1
+        fi
+        EXISTING_BODY=$(printf '%s\n' "$EXISTING_PR_VIEW" | jq -r '.body // empty')
+        if [ -z "$EXISTING_BODY" ]; then
+            echo "❌ Existing open PR #$EXISTING_PR for branch '$MIRROR_BRANCH' has an empty body; refusing to overwrite."
+            exit 1
+        fi
+        if ! printf '%s\n' "$EXISTING_BODY" | awk -v expected_url="https://github.com/$REPO/pull/$PR_NUMBER" '
+            BEGIN { target = tolower(expected_url); found = 0 }
+            {
+                sub(/\r$/, "")
+                if ($0 ~ /^\*\*Original PR:\*\*[[:space:]]*/) {
+                    val = $0
+                    sub(/^\*\*Original PR:\*\*[[:space:]]*/, "", val)
+                    sub(/[[:space:]]*$/, "", val)
+                    if (tolower(val) == target) found = 1
+                }
+            }
+            END { exit(found ? 0 : 1) }
+        '; then
+            echo "❌ Existing open PR #$EXISTING_PR for branch '$MIRROR_BRANCH' does not reference PR #$PR_NUMBER as its Original PR; refusing to overwrite."
+            exit 1
+        fi
+    fi
+
+    if [ -n "$REMOTE_HEAD_SHA" ] && [ "$AUTO_YES" != true ]; then
+        echo -n "Branch $MIRROR_BRANCH already exists on remote. Force push over it? (y/n) "
+        read -r ANSWER
+        if [ "$ANSWER" != "y" ]; then
+            echo "Aborting."
+            exit 1
+        fi
+    fi
+
+    if [ -n "$EXISTING_PR" ] && [ -n "$EXISTING_PR_BASE" ] && [ "$EXISTING_PR_BASE" != "$TARGET_BRANCH" ] && [ "$AUTO_YES" != true ]; then
+        echo -n "Existing mirror PR #$EXISTING_PR targets '$EXISTING_PR_BASE', not '$TARGET_BRANCH'. Retarget it to '$TARGET_BRANCH'? (y/n) "
+        read -r ANSWER
+        if [ "$ANSWER" != "y" ]; then
+            echo "Aborting."
+            exit 1
+        fi
+    fi
+fi
+
+#
 # Create mirror branch.
 #
-echo "- Mirroring PR #$PR_NUMBER ($FORK_REF @ $PR_HEAD_SHA) onto $REPO:$MIRROR_BRANCH (base: $TARGET_BRANCH)"
+echo "- Mirroring PR #$PR_NUMBER ($FORK_REF @ $PR_HEAD_SHA, source base: $SOURCE_BASE_BRANCH) onto $REPO:$MIRROR_BRANCH (target: $TARGET_BRANCH)"
 
 # Check if mirror branch already exists locally
 echo "- Checking if mirror branch $MIRROR_BRANCH already exists locally"
@@ -239,31 +423,13 @@ if git show-ref --verify --quiet "refs/heads/$MIRROR_BRANCH" 2>/dev/null; then
     fi
 fi
 
-# Check if mirror branch exists on remote (only when pushing)
-REMOTE_HEAD_SHA=""
-if [ "$NO_PUSH" = false ]; then
-    echo "- Checking if mirror branch $MIRROR_BRANCH already exists on remote"
-    LS_REMOTE_RC=0
-    REMOTE_REF_LINE=$(git ls-remote --exit-code --heads origin "refs/heads/$MIRROR_BRANCH" 2>/dev/null) || LS_REMOTE_RC=$?
-    if [ "$LS_REMOTE_RC" -eq 0 ]; then
-        REMOTE_HEAD_SHA=$(printf '%s\n' "$REMOTE_REF_LINE" | awk 'NR==1 { print $1 }')
-        if [ "$AUTO_YES" != true ]; then
-            echo -n "Branch $MIRROR_BRANCH already exists on remote. Force push over it? (y/n) "
-            read -r ANSWER
-            if [ "$ANSWER" != "y" ]; then
-                echo "Aborting."
-                exit 1
-            fi
-        fi
-    elif [ "$LS_REMOTE_RC" -ne 2 ]; then
-        echo "❌ Failed to query remote origin for branch $MIRROR_BRANCH (exit $LS_REMOTE_RC)"
-        exit 1
-    fi
-fi
-
-# Fetch target branch and PR head ref directly from origin and verify exact SHA
+# Fetch target branch, source base branch (when different), and PR head ref directly from origin and verify exact SHA
 echo "- Fetching $TARGET_BRANCH and PR #$PR_NUMBER head from origin"
 git fetch --quiet origin "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
+if [ "$SOURCE_BASE_BRANCH" != "$TARGET_BRANCH" ]; then
+    echo "- Fetching source base branch $SOURCE_BASE_BRANCH from origin"
+    git fetch --quiet origin "+refs/heads/$SOURCE_BASE_BRANCH:refs/remotes/origin/$SOURCE_BASE_BRANCH"
+fi
 git fetch --quiet origin "+refs/pull/$PR_NUMBER/head"
 FETCHED_HEAD_SHA=$(git rev-parse FETCH_HEAD | tr '[:upper:]' '[:lower:]')
 
@@ -273,27 +439,48 @@ if [ "$FETCHED_HEAD_SHA" != "$PR_HEAD_SHA" ]; then
     exit 1
 fi
 
-if ! git merge-base "origin/$TARGET_BRANCH" "$FETCHED_HEAD_SHA" >/dev/null 2>&1; then
-    echo "❌ Could not find a merge base between origin/$TARGET_BRANCH and $FETCHED_HEAD_SHA."
+if [ "$EXPECTED_TARGET_SHA_SET" = true ]; then
+    if ! git cat-file -e "${EXPECTED_TARGET_SHA}^{commit}" 2>/dev/null; then
+        echo "❌ Target base commit $EXPECTED_TARGET_SHA was not found in local repository history."
+        echo "   If this is a shallow clone, deepen the repository history and retry."
+        exit 1
+    fi
+    if ! git merge-base --is-ancestor "$EXPECTED_TARGET_SHA" "origin/$TARGET_BRANCH" 2>/dev/null; then
+        echo "❌ Target base commit $EXPECTED_TARGET_SHA is not an ancestor of origin/$TARGET_BRANCH."
+        exit 1
+    fi
+    TARGET_BASE_SHA="$EXPECTED_TARGET_SHA"
+else
+    TARGET_BASE_SHA=$(git rev-parse "origin/$TARGET_BRANCH" | tr '[:upper:]' '[:lower:]')
+fi
+
+if [ "$SOURCE_BASE_BRANCH" = "$TARGET_BRANCH" ] && [ "$EXPECTED_TARGET_SHA_SET" = true ]; then
+    SOURCE_BASE_REF="$TARGET_BASE_SHA"
+else
+    SOURCE_BASE_REF="origin/$SOURCE_BASE_BRANCH"
+fi
+
+if ! git merge-base "$SOURCE_BASE_REF" "$FETCHED_HEAD_SHA" >/dev/null 2>&1; then
+    echo "❌ Could not find a merge base between $SOURCE_BASE_REF and $FETCHED_HEAD_SHA."
     echo "   If this is a shallow clone, deepen the repository history and retry."
     exit 1
 fi
 
-# Get list of commits from the verified git range (avoids REST commit pagination caps and TOCTOU races)
-echo "- Getting list of commits from PR"
-MERGE_COMMITS=$(git rev-list --merges "origin/$TARGET_BRANCH..$FETCHED_HEAD_SHA")
+# Get list of commits from the verified git range against the PR's original base branch
+echo "- Getting list of commits from PR (against $SOURCE_BASE_REF)"
+MERGE_COMMITS=$(git rev-list --merges "$SOURCE_BASE_REF..$FETCHED_HEAD_SHA")
 if [ -n "$MERGE_COMMITS" ]; then
-    echo "⚠️  PR #$PR_NUMBER contains merge commit(s). Prefer rebasing the contributor branch onto $TARGET_BRANCH if cherry-picking conflicts."
+    echo "⚠️  PR #$PR_NUMBER contains merge commit(s). Prefer rebasing the contributor branch onto $SOURCE_BASE_BRANCH if cherry-picking conflicts."
 fi
-PR_COMMITS=$(git rev-list --reverse "origin/$TARGET_BRANCH..$FETCHED_HEAD_SHA")
+PR_COMMITS=$(git rev-list --reverse "$SOURCE_BASE_REF..$FETCHED_HEAD_SHA")
 if [ -z "$PR_COMMITS" ]; then
-    echo "❌ No commits found in PR #$PR_NUMBER relative to origin/$TARGET_BRANCH"
+    echo "❌ No commits found in PR #$PR_NUMBER relative to $SOURCE_BASE_REF"
     exit 1
 fi
 
-# Create the mirror branch from target branch (we'll cherry-pick commits)
-echo "- Creating mirror branch $MIRROR_BRANCH from origin/$TARGET_BRANCH"
-git checkout -b "$MIRROR_BRANCH" "origin/$TARGET_BRANCH"
+# Create the mirror branch from target base commit (we'll cherry-pick commits)
+echo "- Creating mirror branch $MIRROR_BRANCH from $TARGET_BRANCH ($TARGET_BASE_SHA)"
+git checkout -b "$MIRROR_BRANCH" "$TARGET_BASE_SHA"
 
 #
 # Mirror commits.
@@ -327,62 +514,119 @@ if [ "$NO_PUSH" = true ]; then
     echo ""
     echo "✅ Prepared local mirror branch $MIRROR_BRANCH for PR #$PR_NUMBER (not pushed)"
     echo "   Original: https://github.com/$REPO/pull/$PR_NUMBER (@$PR_AUTHOR)"
+    echo "   Original Base: $SOURCE_BASE_BRANCH"
     echo "   Mirrored Head SHA: $FETCHED_HEAD_SHA"
     echo "   Target Branch: $TARGET_BRANCH"
+    echo "   Target Base SHA: $TARGET_BASE_SHA"
     echo "   Current Branch: $MIRROR_BRANCH"
-    echo "   Review with: git log --patch origin/$TARGET_BRANCH..HEAD && git diff --numstat origin/$TARGET_BRANCH...HEAD"
+    echo "   Review with: git log --patch $TARGET_BASE_SHA..HEAD && git diff --numstat $TARGET_BASE_SHA...HEAD"
+    echo "   Publish this exact replay by switching off '$MIRROR_BRANCH' and re-running without --no-push, adding --target-sha $TARGET_BASE_SHA --yes"
     exit 0
+fi
+
+# Retarget existing mirror PR before pushing so GitHub compares and runs CI against the updated base
+RETARGETED_EXISTING_PR=false
+if [ -n "$EXISTING_PR" ] && [ -n "$EXISTING_PR_BASE" ] && [ "$EXISTING_PR_BASE" != "$TARGET_BRANCH" ]; then
+    echo "- Retargeting existing mirror PR #$EXISTING_PR base from $EXISTING_PR_BASE to $TARGET_BRANCH"
+    if ! gh pr edit "$EXISTING_PR" -R "$REPO" --base "$TARGET_BRANCH" >/dev/null 2>&1; then
+        echo "❌ Failed to retarget existing mirror PR #$EXISTING_PR from '$EXISTING_PR_BASE' to '$TARGET_BRANCH'; aborting before push."
+        restore_checkout
+        exit 1
+    fi
+    RETARGETED_EXISTING_PR=true
 fi
 
 # Push the mirror branch to origin
 echo "- Pushing $MIRROR_BRANCH to origin"
-git push -u origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$REMOTE_HEAD_SHA"
+if ! git push -u origin "$MIRROR_BRANCH" --no-verify --force-with-lease="refs/heads/$MIRROR_BRANCH:$REMOTE_HEAD_SHA"; then
+    if [ "$RETARGETED_EXISTING_PR" = true ]; then
+        echo "⚠️  Push failed after retargeting PR #$EXISTING_PR; attempting to restore base to '$EXISTING_PR_BASE'"
+        gh pr edit "$EXISTING_PR" -R "$REPO" --base "$EXISTING_PR_BASE" >/dev/null 2>&1 || true
+    fi
+    restore_checkout
+    exit 1
+fi
 
 #
 # Create or update PR.
 #
-echo "- Checking if PR already exists for branch $MIRROR_BRANCH"
-EXISTING_PR_LIST=$(gh pr list -R "$REPO" --head "$MIRROR_BRANCH" --state open --json number,baseRefName,isCrossRepository 2>/dev/null || echo "[]")
-EXISTING_PR_DATA=$(printf '%s\n' "$EXISTING_PR_LIST" | jq -c '([.[] | select(.isCrossRepository == false)][0]) // empty' 2>/dev/null || true)
-EXISTING_PR=$(printf '%s\n' "$EXISTING_PR_DATA" | jq -r '.number // empty' 2>/dev/null || true)
-EXISTING_PR_BASE=$(printf '%s\n' "$EXISTING_PR_DATA" | jq -r '.baseRefName // empty' 2>/dev/null || true)
-
+PR_OP_FAILED=false
+PR_OP_ERROR=""
 if [ -n "$EXISTING_PR" ]; then
     MIRROR_PR_URL="https://github.com/$REPO/pull/$EXISTING_PR"
-    if [ -n "$EXISTING_PR_BASE" ] && [ "$EXISTING_PR_BASE" != "$TARGET_BRANCH" ]; then
-        echo "⚠️  Existing mirror PR #$EXISTING_PR targets '$EXISTING_PR_BASE', but this refresh was built from '$TARGET_BRANCH'."
-    fi
-    EXISTING_BODY=$(gh pr view "$EXISTING_PR" -R "$REPO" --json body 2>/dev/null | jq -r '.body // empty' 2>/dev/null || true)
-    if [ -n "$EXISTING_BODY" ]; then
-        if UPDATED_BODY=$(printf '%s\n' "$EXISTING_BODY" | awk -v sha="$FETCHED_HEAD_SHA" '
-            BEGIN { updated = 0; has_sha = 0 }
-            {
-                sub(/\r$/, "")
-                lines[NR] = $0
-                if ($0 ~ /^\*\*Mirrored Head SHA:\*\*/) has_sha = 1
-            }
-            END {
-                for (i = 1; i <= NR; i++) {
-                    if (has_sha && lines[i] ~ /^\*\*Mirrored Head SHA:\*\*/) {
+    if UPDATED_BODY=$(printf '%s\n' "$EXISTING_BODY" | awk \
+        -v orig_base="$SOURCE_BASE_BRANCH" \
+        -v sha="$FETCHED_HEAD_SHA" \
+        -v target="$TARGET_BRANCH" '
+        BEGIN {
+            has_orig_base = 0; has_sha = 0; has_target = 0
+            anchor_branch = 0; anchor_pr = 0
+            wrote_base = 0; wrote_sha = 0; wrote_target = 0
+        }
+        {
+            sub(/\r$/, "")
+            lines[NR] = $0
+            if ($0 ~ /^\*\*Original Base:\*\*/) has_orig_base = 1
+            if ($0 ~ /^\*\*Mirrored Head SHA:\*\*/) has_sha = 1
+            if ($0 ~ /^\*\*Target Branch:\*\*/) has_target = 1
+            if (!anchor_branch && $0 ~ /^\*\*Original Branch:\*\*/) anchor_branch = NR
+            if (!anchor_pr && $0 ~ /^\*\*Original PR:\*\*/) anchor_pr = NR
+        }
+        END {
+            insert_anchor = anchor_branch > 0 ? anchor_branch : anchor_pr
+            if (insert_anchor == 0) exit 1
+            for (i = 1; i <= NR; i++) {
+                if (lines[i] ~ /^\*\*Original Base:\*\*/) {
+                    if (!wrote_base) {
+                        print "**Original Base:** " orig_base
+                        wrote_base = 1
+                    }
+                } else if (lines[i] ~ /^\*\*Mirrored Head SHA:\*\*/) {
+                    if (!wrote_sha) {
                         print "**Mirrored Head SHA:** " sha
-                        updated = 1
-                    } else if (!has_sha && !updated && lines[i] ~ /^\*\*Original Branch:\*\*/) {
-                        print lines[i]
-                        print "**Mirrored Head SHA:** " sha
-                        updated = 1
-                    } else {
-                        print lines[i]
+                        wrote_sha = 1
+                        if (!has_target && !wrote_target) {
+                            print "**Target Branch:** " target
+                            wrote_target = 1
+                        }
+                    }
+                } else if (lines[i] ~ /^\*\*Target Branch:\*\*/) {
+                    if (!wrote_target) {
+                        print "**Target Branch:** " target
+                        wrote_target = 1
+                    }
+                } else {
+                    print lines[i]
+                    if (i == insert_anchor) {
+                        if (!has_orig_base && !wrote_base) {
+                            print "**Original Base:** " orig_base
+                            wrote_base = 1
+                        }
+                        if (!has_sha && !wrote_sha) {
+                            print "**Mirrored Head SHA:** " sha
+                            wrote_sha = 1
+                        }
+                        if (!has_target && !has_sha && !wrote_target) {
+                            print "**Target Branch:** " target
+                            wrote_target = 1
+                        }
                     }
                 }
-                if (!updated) exit 1
             }
-        '); then
-            if gh pr edit "$EXISTING_PR" -R "$REPO" --body "$UPDATED_BODY" >/dev/null 2>&1; then
-                echo "- Updated Mirrored Head SHA on existing mirror PR #$EXISTING_PR"
-            else
-                echo "⚠️  Could not update Mirrored Head SHA on existing mirror PR #$EXISTING_PR"
-            fi
+            if (!wrote_base || !wrote_sha || !wrote_target) exit 1
+        }
+    '); then
+        if gh pr edit "$EXISTING_PR" -R "$REPO" --body "$UPDATED_BODY" >/dev/null 2>&1; then
+            echo "- Updated mirror metadata on existing mirror PR #$EXISTING_PR"
+        else
+            PR_OP_FAILED=true
+            PR_OP_ERROR="Failed to update body metadata on existing mirror PR #$EXISTING_PR"
+            echo "❌ $PR_OP_ERROR"
         fi
+    else
+        PR_OP_FAILED=true
+        PR_OP_ERROR="Could not update mirror metadata markers in existing mirror PR #$EXISTING_PR body"
+        echo "❌ $PR_OP_ERROR"
     fi
 else
     echo "- Creating new PR for mirror branch $MIRROR_BRANCH"
@@ -394,6 +638,7 @@ else
 **Original PR:** https://github.com/$REPO/pull/$PR_NUMBER
 **Original Author:** @$PR_AUTHOR
 **Original Branch:** $FORK_REF
+**Original Base:** $SOURCE_BASE_BRANCH
 **Mirrored Head SHA:** $FETCHED_HEAD_SHA
 **Target Branch:** $TARGET_BRANCH
 
@@ -419,27 +664,36 @@ Closes #$PR_NUMBER
             MIRROR_PR_URL="https://github.com/$REPO/compare/$TARGET_BRANCH...$MIRROR_BRANCH"
         fi
     else
-        echo "⚠️  Failed to create PR automatically: $CREATE_OUTPUT"
+        PR_OP_FAILED=true
+        PR_OP_ERROR="Failed to create mirror PR automatically: $CREATE_OUTPUT"
+        echo "❌ $PR_OP_ERROR"
         MIRROR_PR_URL="https://github.com/$REPO/compare/$TARGET_BRANCH...$MIRROR_BRANCH"
     fi
+fi
+
+#
+# Clean up.
+#
+restore_checkout
+
+if [ "$PR_OP_FAILED" = true ]; then
+    echo ""
+    echo "❌ Partial failure while mirroring PR #$PR_NUMBER: branch $REPO:$MIRROR_BRANCH was pushed, but PR metadata could not be created/updated."
+    echo "   Error: $PR_OP_ERROR"
+    echo "   Original: https://github.com/$REPO/pull/$PR_NUMBER (@$PR_AUTHOR)"
+    echo "   Original Base: $SOURCE_BASE_BRANCH"
+    echo "   Mirrored Head SHA: $FETCHED_HEAD_SHA"
+    echo "   Target Branch: $TARGET_BRANCH"
+    echo "   Mirror: $MIRROR_PR_URL"
+    exit 1
 fi
 
 echo ""
 echo "✅ Successfully mirrored PR #$PR_NUMBER"
 echo "   Original: https://github.com/$REPO/pull/$PR_NUMBER (@$PR_AUTHOR)"
+echo "   Original Base: $SOURCE_BASE_BRANCH"
 echo "   Mirrored Head SHA: $FETCHED_HEAD_SHA"
 echo "   Target Branch: $TARGET_BRANCH"
 echo "   Mirror: $MIRROR_PR_URL"
 echo "   Branch: $REPO:$MIRROR_BRANCH"
-
-#
-# Clean up.
-#
-echo "- Restoring original branch"
-if [ "$CURRENT_BRANCH" = "HEAD" ]; then
-    git checkout --detach "$CURRENT_COMMIT"
-else
-    git checkout "$CURRENT_BRANCH"
-fi
-
 echo "Done."

@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import tempfile
@@ -122,6 +123,9 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                     sys.exit(0)
 
                 if args[:2] == ["pr", "list"]:
+                    if (state_dir / "fail_pr_list").exists():
+                        sys.stderr.write("API error listing PRs\\n")
+                        sys.exit(1)
                     head = get_flag("--head")
                     existing = state_dir / f"existing_{{head.replace('/', '_')}}.json"
                     if existing.exists():
@@ -131,14 +135,26 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                     sys.exit(0)
 
                 if args[:2] == ["pr", "create"]:
+                    if (state_dir / "fail_pr_create").exists():
+                        sys.stderr.write("Validation Failed\\n")
+                        sys.exit(1)
                     created = state_dir / "created.json"
                     created.write_text(json.dumps(args), encoding="utf-8")
                     print("https://github.com/DataDog/dd-trace-java/pull/99999")
                     sys.exit(0)
 
                 if args[:2] == ["pr", "edit"]:
-                    edited = state_dir / "edited.json"
-                    edited.write_text(json.dumps(args), encoding="utf-8")
+                    if "--base" in args and (state_dir / "fail_pr_edit_base").exists():
+                        sys.stderr.write("Base update rejected\\n")
+                        sys.exit(1)
+                    if "--body" in args and (state_dir / "fail_pr_edit_body").exists():
+                        sys.stderr.write("Body update rejected\\n")
+                        sys.exit(1)
+                    edits_file = state_dir / "edits.json"
+                    edits = json.loads(edits_file.read_text(encoding="utf-8")) if edits_file.exists() else []
+                    edits.append(args)
+                    edits_file.write_text(json.dumps(edits), encoding="utf-8")
+                    (state_dir / "edited.json").write_text(json.dumps(args), encoding="utf-8")
                     sys.exit(0)
 
                 sys.stderr.write(f"Unhandled mock gh args: {{args}}\\n")
@@ -230,7 +246,9 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             labels=["type: bug fix", "comp: ci visibility", "Bits AI", "type: bug"],
         )
 
-        res = self._run_script(["--sha", head_sha.upper(), "--draft", "13963"])
+        res = self._run_script(
+            ["--sha", head_sha.upper(), "--source-base", "release/v1.42.x", "--draft", "13963"]
+        )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
         # Restored original branch
@@ -251,6 +269,7 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertEqual(create_args[create_args.index("--head") + 1], "community-pr-13963")
         self.assertEqual(create_args[create_args.index("--title") + 1], "🪞 13963 - Fix Scala package parsing")
         pr_body = create_args[create_args.index("--body") + 1]
+        self.assertIn("**Original Base:** release/v1.42.x", pr_body)
         self.assertIn(f"**Mirrored Head SHA:** {head_sha}", pr_body)
         self.assertIn("**Target Branch:** release/v1.42.x", pr_body)
         self.assertIn("Closes #13963", pr_body)
@@ -259,12 +278,36 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         labels = [create_args[i + 1] for i, tok in enumerate(create_args) if tok == "--label"]
         self.assertEqual(labels, ["comp: ci visibility", "tag: community", "type: bug fix"])
 
+    def test_rejects_empty_option_values_and_unpinned_or_mismatched_source_base(self):
+        head_sha = self._create_pr_commits(14001, "master", [{"files": {"a.txt": "1\n"}, "message": "Add a"}])
+        self._write_pr_metadata(14001, head_sha, base_branch="master")
+
+        for bad_args, expected_msg in [
+            (["--sha", "", "14001"], "Missing value for --sha"),
+            (["--sha=", "14001"], "Missing value for --sha"),
+            (["--source-base", "", "14001"], "Missing value for --source-base"),
+            (["--source-base=", "14001"], "Missing value for --source-base"),
+            (["--target-sha", "", "14001"], "Missing value for --target-sha"),
+            (["--target-sha=", "14001"], "Missing value for --target-sha"),
+            (["--branch", "", "14001"], "Missing value for --branch"),
+            (["--branch=", "14001"], "Missing value for --branch"),
+            (["14001", ""], "Target branch cannot be empty"),
+            (["--sha", head_sha, "14001"], "--sha requires --source-base"),
+            (["--sha", head_sha, "--source-base", "release/v1.42.x", "14001"], "base branch mismatch"),
+        ]:
+            res = self._run_script(bad_args)
+            self.assertNotEqual(res.returncode, 0, f"expected failure for {bad_args}")
+            self.assertIn(expected_msg, res.stdout, f"unexpected output for {bad_args}: {res.stdout}")
+
+        branches = self._git(["branch", "--list", "community-pr-14001"], cwd=self.work)
+        self.assertEqual(branches, "")
+
     def test_sha_mismatch_aborts_before_creating_branch(self):
         head_sha = self._create_pr_commits(14001, "master", [{"files": {"a.txt": "1\n"}, "message": "Add a"}])
         self._write_pr_metadata(14001, head_sha)
 
         wrong_sha = "0" * 40
-        res = self._run_script(["--sha", wrong_sha, "14001"])
+        res = self._run_script(["--sha", wrong_sha, "--source-base", "master", "14001"])
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("head SHA mismatch", res.stdout)
         # Branch must not have been created
@@ -277,37 +320,91 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         # PR metadata still reports first_sha, while refs/pull/14002/head points to second_sha
         self._write_pr_metadata(14002, first_sha)
 
-        res = self._run_script(["--sha", first_sha, "14002"])
+        res = self._run_script(["--sha", first_sha, "--source-base", "master", "14002"])
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("does not match expected head", res.stdout)
         self.assertIn(second_sha, res.stdout)
 
-    def test_no_push_prepares_custom_branch_locally_without_push_or_pr(self):
+    def test_no_push_and_target_sha_publish_exact_inspected_replay_when_target_advances(self):
         head_sha = self._create_pr_commits(14003, "master", [{"files": {"b.txt": "2\n"}, "message": "Add b"}])
         self._write_pr_metadata(14003, head_sha)
 
-        res = self._run_script(["--sha", head_sha, "--branch", "custom/mirror-14003", "--no-push", "14003"])
+        res = self._run_script(
+            ["--sha", head_sha, "--source-base", "master", "--branch", "custom/mirror-14003", "--no-push", "14003"]
+        )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("not pushed", res.stdout)
         self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "custom/mirror-14003")
         self.assertEqual((self.work / "b.txt").read_text(encoding="utf-8"), "2\n")
         self.assertFalse((self.state_dir / "created.json").exists())
-        # Remote branch must not exist
         ls = self._git(["ls-remote", "--heads", "origin", "refs/heads/custom/mirror-14003"], cwd=self.work)
         self.assertEqual(ls, "")
 
-    def test_refresh_with_yes_updates_mirrored_sha_in_existing_pr_preserving_custom_notes(self):
+        match = re.search(r"Target Base SHA:\s+([0-9a-f]{40})", res.stdout)
+        self.assertIsNotNone(match, res.stdout)
+        assert match is not None
+        target_base_sha = match.group(1)
+        inspected_tree = self._git(["rev-parse", "HEAD^{tree}"], cwd=self.work)
+
+        # Advance origin/master before publishing the inspected replay
+        self._git(["checkout", "master"], cwd=self.work)
+        (self.work / "later.txt").write_text("advanced master\n", encoding="utf-8")
+        self._git(["add", "later.txt"], cwd=self.work)
+        self._git(["commit", "-m", "Advance master"], cwd=self.work)
+        self._git(["push", "origin", "master"], cwd=self.work)
+
+        res_pub = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--target-sha",
+                target_base_sha,
+                "--branch",
+                "custom/mirror-14003",
+                "--yes",
+                "14003",
+            ]
+        )
+        self.assertEqual(res_pub.returncode, 0, res_pub.stdout + res_pub.stderr)
+        remote_sha = self._git(["rev-parse", "refs/heads/custom/mirror-14003"], cwd=self.origin)
+        remote_parent = self._git(["rev-parse", f"{remote_sha}^"], cwd=self.origin)
+        remote_tree = self._git(["rev-parse", f"{remote_sha}^{{tree}}"], cwd=self.origin)
+        self.assertEqual(remote_parent, target_base_sha)
+        self.assertEqual(remote_tree, inspected_tree)
+
+        # --target-sha that is not an ancestor of target branch must fail
+        release_tip = self._git(["rev-parse", "origin/release/v1.42.x"], cwd=self.work)
+        res_bad = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--target-sha",
+                release_tip,
+                "--no-push",
+                "--yes",
+                "14003",
+            ]
+        )
+        self.assertNotEqual(res_bad.returncode, 0)
+        self.assertIn("not an ancestor of origin/master", res_bad.stdout)
+
+    def test_refresh_with_yes_retargets_base_before_push_and_updates_metadata(self):
         first_sha = self._create_pr_commits(14004, "master", [{"files": {"c.txt": "v1\n"}, "message": "v1"}])
-        self._write_pr_metadata(14004, first_sha)
-        res1 = self._run_script(["--sha", first_sha, "14004"])
+        self._write_pr_metadata(14004, first_sha, base_branch="master")
+        res1 = self._run_script(["--sha", first_sha, "--source-base", "master", "14004"])
         self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
 
-        # Simulate existing open mirror PR with custom notes and CRLF line endings
+        # Simulate existing open mirror PR with custom notes and CRLF line endings targeting master
         existing_body = (
             "# What Does This Do\r\n\r\nMaintainer summary.\r\n\r\n"
             "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14004\r\n"
             "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\r\n"
-            f"**Mirrored Head SHA:** {first_sha}\r\n\r\n"
+            f"**Mirrored Head SHA:** {first_sha}\r\n"
+            "**Target Branch:** master\r\n\r\n"
             "Closes #14004\r\n"
         )
         (self.state_dir / "existing_community-pr-14004.json").write_text(
@@ -323,20 +420,43 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             json.dumps({"number": 99999, "body": existing_body}), encoding="utf-8"
         )
 
-        # Contributor updates PR #14004
-        second_sha = self._create_pr_commits(14004, "master", [{"files": {"c.txt": "v2\n"}, "message": "v2"}])
-        self._write_pr_metadata(14004, second_sha)
+        # Contributor rebases and retargets PR #14004 onto release/v1.42.x
+        second_sha = self._create_pr_commits(
+            14004, "release/v1.42.x", [{"files": {"c.txt": "v2\n"}, "message": "v2"}]
+        )
+        self._write_pr_metadata(14004, second_sha, base_branch="release/v1.42.x")
 
-        res2 = self._run_script(["--sha", second_sha, "--yes", "14004"])
+        # First verify that if retargeting the existing PR fails, we abort BEFORE pushing
+        old_remote_sha = self._git(["rev-parse", "refs/heads/community-pr-14004"], cwd=self.origin)
+        fail_flag = self.state_dir / "fail_pr_edit_base"
+        fail_flag.write_text("1", encoding="utf-8")
+        res_fail = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14004"])
+        fail_flag.unlink()
+        self.assertNotEqual(res_fail.returncode, 0)
+        self.assertIn("aborting before push", res_fail.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14004"], cwd=self.origin),
+            old_remote_sha,
+            "remote branch must not be overwritten when retargeting fails",
+        )
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+        # Now succeed: retargets base before push, then updates body markers together
+        res2 = self._run_script(["--sha", second_sha, "--source-base", "release/v1.42.x", "--yes", "14004"])
         self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
 
-        edit_args = json.loads((self.state_dir / "edited.json").read_text(encoding="utf-8"))
-        updated_body = edit_args[edit_args.index("--body") + 1]
+        edits = json.loads((self.state_dir / "edits.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(edits), 2)
+        self.assertEqual(edits[0][edits[0].index("--base") + 1], "release/v1.42.x")
+        updated_body = edits[1][edits[1].index("--body") + 1]
         self.assertIn("Maintainer summary.", updated_body)
+        self.assertIn("**Original Base:** release/v1.42.x", updated_body)
         self.assertIn(f"**Mirrored Head SHA:** {second_sha}", updated_body)
+        self.assertIn("**Target Branch:** release/v1.42.x", updated_body)
         self.assertNotIn(first_sha, updated_body)
+        self.assertNotIn("**Target Branch:** master", updated_body)
 
-    def test_refresh_inserts_mirrored_sha_on_legacy_pr_body(self):
+    def test_refresh_backfills_original_base_sha_and_target_on_legacy_pr_body(self):
         first_sha = self._create_pr_commits(14005, "master", [{"files": {"d.txt": "v1\n"}, "message": "v1"}])
         self._write_pr_metadata(14005, first_sha)
         legacy_body = (
@@ -354,16 +474,87 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             json.dumps({"number": 99998, "body": legacy_body}), encoding="utf-8"
         )
 
-        res = self._run_script(["--sha", first_sha, "--yes", "14005"])
+        res = self._run_script(["--sha", first_sha, "--source-base", "master", "--yes", "14005"])
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
         edit_args = json.loads((self.state_dir / "edited.json").read_text(encoding="utf-8"))
         updated_body = edit_args[edit_args.index("--body") + 1]
         self.assertIn(
             "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
-            f"**Mirrored Head SHA:** {first_sha}\n",
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {first_sha}\n"
+            "**Target Branch:** master\n",
             updated_body,
         )
+
+    def test_refresh_refuses_to_overwrite_existing_pr_for_different_contribution(self):
+        first_sha = self._create_pr_commits(14009, "master", [{"files": {"x.txt": "1\n"}, "message": "x"}])
+        self._write_pr_metadata(14009, first_sha, base_branch="master")
+
+        # Seed a remote branch owned by an open PR for a different contribution (#11111)
+        master_sha = self._git(["rev-parse", "origin/master"], cwd=self.work)
+        self._git(["push", "origin", f"{master_sha}:refs/heads/shared-mirror"], cwd=self.work)
+        (self.state_dir / "existing_shared-mirror.json").write_text(
+            json.dumps([{"number": 99997, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99997.json").write_text(
+            json.dumps(
+                {
+                    "number": 99997,
+                    "body": "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/11111\n",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        res = self._run_script(
+            ["--sha", first_sha, "--source-base", "master", "--branch", "shared-mirror", "--yes", "14009"]
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("does not reference PR #14009 as its Original PR", res.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/shared-mirror"], cwd=self.origin),
+            master_sha,
+            "remote branch for another PR must not be overwritten",
+        )
+
+    def test_partial_failure_exits_nonzero_and_restores_checkout_when_pr_create_or_edit_fails(self):
+        head_sha = self._create_pr_commits(14010, "master", [{"files": {"p.txt": "1\n"}, "message": "p"}])
+        self._write_pr_metadata(14010, head_sha)
+
+        fail_create = self.state_dir / "fail_pr_create"
+        fail_create.write_text("1", encoding="utf-8")
+        res_create = self._run_script(["--sha", head_sha, "--source-base", "master", "14010"])
+        fail_create.unlink()
+        self.assertNotEqual(res_create.returncode, 0)
+        self.assertIn("Partial failure", res_create.stdout)
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+        # Now simulate existing mirror PR where body edit fails after push
+        (self.state_dir / "existing_community-pr-14010.json").write_text(
+            json.dumps([{"number": 99996, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99996.json").write_text(
+            json.dumps(
+                {
+                    "number": 99996,
+                    "body": (
+                        "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14010\n"
+                        "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+                    ),
+                }
+            ),
+            encoding="utf-8",
+        )
+        fail_body = self.state_dir / "fail_pr_edit_body"
+        fail_body.write_text("1", encoding="utf-8")
+        res_edit = self._run_script(["--sha", head_sha, "--source-base", "master", "--yes", "14010"])
+        fail_body.unlink()
+        self.assertNotEqual(res_edit.returncode, 0)
+        self.assertIn("Partial failure", res_edit.stdout)
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
 
     def test_rejects_closed_pr_and_staged_changes_and_checked_out_mirror_branch(self):
         head_sha = self._create_pr_commits(14006, "master", [{"files": {"e.txt": "1\n"}, "message": "e"}])
@@ -402,21 +593,55 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         master_sha = self._git(["rev-parse", "origin/master"], cwd=self.work)
         self._git(["update-ref", "refs/remotes/origin/community-pr-14007", master_sha], cwd=self.work)
 
-        res = self._run_script(["--sha", head_sha, "14007"])
+        res = self._run_script(["--sha", head_sha, "--source-base", "master", "14007"])
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("(empty commit, skipping)", res.stdout)
         remote_content = self._git(["show", "refs/heads/community-pr-14007:f.txt"], cwd=self.origin)
         self.assertEqual(remote_content, "ok")
 
-    def test_positional_target_branch_override_remains_backwards_compatible(self):
-        head_sha = self._create_pr_commits(14008, "master", [{"files": {"g.txt": "ok\n"}, "message": "Add g"}])
-        self._write_pr_metadata(14008, head_sha, base_branch="release/v1.42.x")
+    def test_cross_branch_target_override_derives_commits_from_original_pr_base(self):
+        # Advance master with an unrelated commit that does not exist on release/v1.42.x
+        (self.work / "master_only.txt").write_text("unrelated master work\n", encoding="utf-8")
+        self._git(["add", "master_only.txt"], cwd=self.work)
+        self._git(["commit", "-m", "Unrelated master commit"], cwd=self.work)
+        self._git(["push", "origin", "master"], cwd=self.work)
 
-        res = self._run_script(["14008", "master"])
+        # Contributor PR is based on master, and maintainer mirrors it onto release/v1.42.x
+        head_sha = self._create_pr_commits(
+            14008, "master", [{"files": {"g.txt": "ok\n"}, "message": "Add g"}]
+        )
+        self._write_pr_metadata(14008, head_sha, base_branch="master")
+
+        res = self._run_script(["--sha", head_sha, "--source-base", "master", "14008", "release/v1.42.x"])
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        tree_files = self._git(
+            ["ls-tree", "-r", "--name-only", "refs/heads/community-pr-14008"], cwd=self.origin
+        ).splitlines()
+        self.assertIn("release.txt", tree_files)
+        self.assertIn("g.txt", tree_files)
+        self.assertNotIn("master_only.txt", tree_files, "unrelated master commits must not leak into release mirror")
+
         create_args = json.loads((self.state_dir / "created.json").read_text(encoding="utf-8"))
-        self.assertEqual(create_args[create_args.index("--base") + 1], "master")
+        self.assertEqual(create_args[create_args.index("--base") + 1], "release/v1.42.x")
         self.assertNotIn("--draft", create_args)
+        pr_body = create_args[create_args.index("--body") + 1]
+        self.assertIn("**Original Base:** master", pr_body)
+        self.assertIn("**Target Branch:** release/v1.42.x", pr_body)
+
+        # Reverse direction: PR based on release/v1.42.x mirrored onto master must not import release.txt
+        rel_head_sha = self._create_pr_commits(
+            14011, "release/v1.42.x", [{"files": {"h.txt": "rel\n"}, "message": "Add h"}]
+        )
+        self._write_pr_metadata(14011, rel_head_sha, base_branch="release/v1.42.x")
+        res_rev = self._run_script(["14011", "master"])
+        self.assertEqual(res_rev.returncode, 0, res_rev.stdout + res_rev.stderr)
+        rev_files = self._git(
+            ["ls-tree", "-r", "--name-only", "refs/heads/community-pr-14011"], cwd=self.origin
+        ).splitlines()
+        self.assertIn("master_only.txt", rev_files)
+        self.assertIn("h.txt", rev_files)
+        self.assertNotIn("release.txt", rev_files, "unrelated release commits must not leak into master mirror")
 
 
 if __name__ == "__main__":
