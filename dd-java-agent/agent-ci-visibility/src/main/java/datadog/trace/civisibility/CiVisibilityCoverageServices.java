@@ -16,6 +16,8 @@ import datadog.trace.civisibility.coverage.report.JacocoCoverageProcessor;
 import datadog.trace.civisibility.coverage.report.child.ChildProcessCoverageReporter;
 import datadog.trace.civisibility.coverage.report.child.JacocoChildProcessCoverageReporter;
 import datadog.trace.civisibility.domain.buildsystem.ModuleSignalRouter;
+import datadog.trace.civisibility.source.index.PackageResolverImpl;
+import java.nio.file.FileSystems;
 import java.util.Map;
 
 /**
@@ -49,7 +51,8 @@ public class CiVisibilityCoverageServices {
               repoServices.repoIndexProvider,
               coverageReportUploader,
               repoServices.repoRoot,
-              moduleSignalRouter);
+              moduleSignalRouter,
+              new PackageResolverImpl(FileSystems.getDefault()));
     }
   }
 
