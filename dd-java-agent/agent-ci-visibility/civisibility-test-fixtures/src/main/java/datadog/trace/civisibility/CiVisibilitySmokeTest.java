@@ -41,9 +41,9 @@ public abstract class CiVisibilitySmokeTest {
       System.getProperty("datadog.smoketest.agent.shadowJar.path");
   protected static final String TEST_ENVIRONMENT_NAME = "integration-test";
   protected static final String JAVAC_PLUGIN_VERSION =
-      Config.get().getCiVisibilityCompilerPluginVersion();
+      Config.get().getCiVisibilityBuildConfig().compilerPluginVersion();
   protected static final String JACOCO_PLUGIN_VERSION =
-      Config.get().getCiVisibilityJacocoPluginVersion();
+      Config.get().getCiVisibilityBuildConfig().jacocoPluginVersion();
 
   private static final Map<String, String> DEFAULT_TRACER_CONFIG = defaultJvmArguments();
 

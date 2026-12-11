@@ -55,7 +55,7 @@ public class GradleBuildListener extends BuildAdapter {
       return;
     }
 
-    if (config.isCiVisibilityAutoConfigurationEnabled()) {
+    if (config.getCiVisibilityBuildConfig().autoConfigurationEnabled()) {
       BuildSessionSettings sessionSettings = buildEventsHandler.getSessionSettings(gradle);
 
       Project rootProject = gradle.getRootProject();
@@ -106,7 +106,7 @@ public class GradleBuildListener extends BuildAdapter {
         return;
       }
 
-      List<String> sourceSetNames = Config.get().getCiVisibilityJacocoGradleSourceSets();
+      List<String> sourceSetNames = Config.get().getCiVisibilityBuildConfig().gradleSourceSets();
       BuildModuleLayout moduleLayout = GradleUtils.getModuleLayout(project, sourceSetNames);
       Path jvmExecutable = GradleUtils.getEffectiveExecutable(task);
       List<Path> classpath = GradleUtils.getClasspath(task);

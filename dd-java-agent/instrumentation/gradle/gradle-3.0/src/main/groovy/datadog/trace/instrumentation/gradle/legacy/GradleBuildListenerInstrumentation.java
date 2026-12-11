@@ -33,7 +33,8 @@ public class GradleBuildListenerInstrumentation extends InstrumenterModule.CiVis
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityBuildInstrumentationEnabled();
+    return super.isEnabled()
+        && Config.get().getCiVisibilityBuildConfig().buildInstrumentationEnabled();
   }
 
   @Override

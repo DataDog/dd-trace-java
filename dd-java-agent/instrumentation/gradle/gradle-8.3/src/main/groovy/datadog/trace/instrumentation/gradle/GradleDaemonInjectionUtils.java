@@ -23,7 +23,7 @@ public class GradleDaemonInjectionUtils {
       return jvmOptions;
     }
 
-    File agentJar = Config.get().getCiVisibilityAgentJarFile();
+    File agentJar = Config.get().getCiVisibilityBuildConfig().agentJarFile();
     Path agentJarPath = agentJar.toPath();
     StringBuilder agentArg = new StringBuilder("-javaagent:").append(agentJarPath).append('=');
 

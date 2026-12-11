@@ -88,7 +88,7 @@ public class MavenLifecycleParticipant extends AbstractMavenLifecycleParticipant
       }
     }
 
-    if (!config.isCiVisibilityAutoConfigurationEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().autoConfigurationEnabled()) {
       return;
     }
 
