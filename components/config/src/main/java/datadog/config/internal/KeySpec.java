@@ -1,18 +1,22 @@
 package datadog.config.internal;
 
+import static datadog.config.Lifecycle.RUNTIME;
 import static datadog.config.Resolution.FIRST;
 import static datadog.config.Resolution.MERGE;
 
+import datadog.config.Lifecycle;
 import datadog.config.Resolution;
 import javax.annotation.Nullable;
 
 /**
  * What resolving one key needs: its declaration name and aliases, its sensitivity, its default, its
- * conversion and its resolution mode. Specs are immutable.
+ * conversion, its resolution mode and the lifecycle of its binding. Specs are immutable.
  *
  * <p>Specs that share a declaration name describe the same declared key, so they must have the same
- * aliases, sensitivity, conversion and resolution mode. Their defaults may differ: key families
- * resolve their members with the caller's fallback.
+ * aliases, sensitivity, conversion, resolution mode and lifecycle; a {@link datadog.config.Config}
+ * refuses a lifecycle that differs from the one of a spec it already resolved. Their defaults and
+ * bindings may differ: key families resolve their members with the caller's fallback, and several
+ * groups may bind one key.
  *
  * @param <T> the type of the value of the key
  */
@@ -25,6 +29,8 @@ public final class KeySpec<T> {
   @Nullable private final T defaultValue;
   private final Conversion<T> conversion;
   private final Resolution resolution;
+  private final Lifecycle lifecycle;
+  @Nullable private final String binding;
 
   private KeySpec(Builder<T> builder) {
     this.name = builder.name;
@@ -33,11 +39,13 @@ public final class KeySpec<T> {
     this.defaultValue = builder.defaultValue;
     this.conversion = builder.conversion;
     this.resolution = builder.resolution;
+    this.lifecycle = builder.lifecycle;
+    this.binding = builder.binding;
   }
 
   /**
-   * Starts the spec of a key, with no alias, not sensitive, a {@code null} default and the {@link
-   * Resolution#FIRST} resolution mode.
+   * Starts the spec of a key, with no alias, not sensitive, a {@code null} default, the {@link
+   * Resolution#FIRST} resolution mode, the {@link Lifecycle#RUNTIME} lifecycle and no binding.
    *
    * @param name the declaration name of the key
    * @param conversion the conversion of the raw values of the key
@@ -104,6 +112,26 @@ public final class KeySpec<T> {
   }
 
   /**
+   * Returns when the key may be read.
+   *
+   * @return the lifecycle of the binding of the key
+   */
+  public Lifecycle lifecycle() {
+    return this.lifecycle;
+  }
+
+  /**
+   * Returns the accessor that binds the key, named in lifecycle errors.
+   *
+   * @return the binding, such as {@code ExampleConfig.timeout()}, or {@code null} for a key read
+   *     outside config groups
+   */
+  @Nullable
+  public String binding() {
+    return this.binding;
+  }
+
+  /**
    * Builds a {@link KeySpec}.
    *
    * @param <T> the type of the value of the key
@@ -115,6 +143,8 @@ public final class KeySpec<T> {
     private boolean sensitive;
     @Nullable private T defaultValue;
     private Resolution resolution = FIRST;
+    private Lifecycle lifecycle = RUNTIME;
+    @Nullable private String binding;
 
     private Builder(String name, Conversion<T> conversion) {
       this.name = name;
@@ -162,6 +192,28 @@ public final class KeySpec<T> {
      */
     public Builder<T> resolution(Resolution resolution) {
       this.resolution = resolution;
+      return this;
+    }
+
+    /**
+     * Sets when the key may be read.
+     *
+     * @param lifecycle the lifecycle of the binding of the key
+     * @return this builder
+     */
+    public Builder<T> lifecycle(Lifecycle lifecycle) {
+      this.lifecycle = lifecycle;
+      return this;
+    }
+
+    /**
+     * Sets the accessor that binds the key, named in lifecycle errors.
+     *
+     * @param binding the binding, such as {@code ExampleConfig.timeout()}, or {@code null} for none
+     * @return this builder
+     */
+    public Builder<T> binding(@Nullable String binding) {
+      this.binding = binding;
       return this;
     }
 

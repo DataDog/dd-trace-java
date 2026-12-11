@@ -18,6 +18,10 @@ class NoOpTest {
       ConfigDiagnostics.NO_OP.invalidValue(
           "DD_TRACE_ENABLED", "yes", ENV, new IllegalArgumentException(), false);
       ConfigDiagnostics.NO_OP.ambiguousSpelling("DD_APP_KEY", ENV, "dd.app-key", "dd.app.key");
+      ConfigDiagnostics.NO_OP.undeclaredFamilyMember(
+          "DD_TRACE_{name}_ENABLED", "DD_TRACE_UNKNOWN_ENABLED");
+      ConfigDiagnostics.NO_OP.ignoredBuildTimeOverride(
+          "DD_TRACE_KAFKA_ENABLED", true, false, false);
     });
   }
 }

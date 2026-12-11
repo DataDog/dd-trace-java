@@ -5,6 +5,7 @@ import static java.util.Collections.emptySet;
 
 import datadog.config.ConfigDiagnostics;
 import datadog.config.ConfigOrigin;
+import datadog.config.internal.PropertyNames;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -44,7 +45,7 @@ public final class PropertiesConfigSource implements ConfigSource {
     for (String propertyName : properties.stringPropertyNames()) {
       entries.put(propertyName, properties.getProperty(propertyName));
     }
-    this.values = PropertyNames.index(entries, true, emptySet(), JVM_PROP, diagnostics);
+    this.values = PropertyNames.index(entries, emptySet(), JVM_PROP, diagnostics);
   }
 
   @Nullable

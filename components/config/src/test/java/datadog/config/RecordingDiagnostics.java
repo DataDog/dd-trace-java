@@ -33,4 +33,16 @@ public final class RecordingDiagnostics implements ConfigDiagnostics {
       String name, ConfigOrigin origin, String usedProperty, String ignoredProperty) {
     this.events.add(name + " " + origin + " " + usedProperty + " " + ignoredProperty);
   }
+
+  @Override
+  public void undeclaredFamilyMember(String pattern, String name) {
+    this.events.add("undeclared " + pattern + " " + name);
+  }
+
+  @Override
+  public void ignoredBuildTimeOverride(
+      String name, @Nullable Object frozenValue, Object liveValue, boolean sensitive) {
+    this.events.add(
+        "ignored " + name + " " + frozenValue + " " + liveValue + (sensitive ? " sensitive" : ""));
+  }
 }
