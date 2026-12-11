@@ -77,14 +77,21 @@ if [ -f "${proxy_init_source}" ]; then
   fi
 fi
 
+if [ "${refresh_submodules}" = false ]; then
+  if ! submodule_status="$(git submodule status --recursive)" ||
+    grep -q '^[-+U]' <<<"${submodule_status}"; then
+    refresh_submodules=true
+  fi
+fi
+
 if [ "${refresh_submodules}" = true ]; then
-  log "Updating submodules changed by the selected branch"
+  log "Refreshing repository submodules"
   git submodule sync --recursive
   git submodule update --init --recursive --depth 1 || {
     warn "Unable to update one or more optional submodules in this sandbox"
   }
 else
-  log "Submodule gitlinks are unchanged; skipping update"
+  log "Submodule checkouts match the gitlinks; skipping update"
 fi
 
 if [ "${refresh_gradle}" = true ]; then

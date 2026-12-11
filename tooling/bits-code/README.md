@@ -20,7 +20,8 @@ Setup installs missing build tools and JDK 21 or newer, attempts to initialize
 optional submodules, configures Gradle proxies, runs `DDSpanIdTest` with up to two
 attempts, and records the revision. Update uses that revision marker, falling
 back to `origin/master`, to decide whether to refresh submodules and warm Gradle.
-It also refreshes changed proxy init-script contents.
+It also retries uninitialized or mismatched submodules and refreshes changed
+proxy init-script contents.
 
 The scripts use `dd-trace-java-proxy-repositories.init.gradle.kts` in Gradle's
 `init.d` directory and `.dd-trace-java-bits-snapshot-sha` in the Gradle user home.
