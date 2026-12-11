@@ -28,13 +28,6 @@ public class PathPatternInstrumentation extends InstrumenterModule.AppSec
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.play.appsec.PathExtractionHelpers",
-    };
-  }
-
-  @Override
   public String instrumentedType() {
     return "play.core.routing.PathPattern";
   }

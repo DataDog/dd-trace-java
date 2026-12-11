@@ -73,24 +73,6 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
   }
 
   @Override
-  public String[] helperClassNames() {
-    String pkg9 = "datadog.trace.instrumentation.jetty9";
-    return new String[] {
-      pkg9 + ".ExtractAdapter",
-      pkg9 + ".ExtractAdapter$Request",
-      pkg9 + ".ExtractAdapter$Response",
-      pkg9 + ".JettyDecorator",
-      pkg9 + ".RequestURIDataAdapter",
-      "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
-      packageName + ".JettyCommitResponseHelper",
-      packageName + ".JettyOnCommitBlockingHelper",
-      packageName + ".JettyOnCommitBlockingHelper$CloseCallback",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("sendResponse")

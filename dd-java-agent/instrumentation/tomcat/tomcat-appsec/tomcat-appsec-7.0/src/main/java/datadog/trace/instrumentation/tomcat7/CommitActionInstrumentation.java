@@ -66,22 +66,6 @@ public class CommitActionInstrumentation extends InstrumenterModule.AppSec
         CommitActionInstrumentation.class.getName() + "$ProcessCommitActionAdvice");
   }
 
-  @Override
-  public String[] helperClassNames() {
-    String pkg = "datadog.trace.instrumentation.tomcat";
-    return new String[] {
-      pkg + ".ExtractAdapter",
-      pkg + ".ExtractAdapter$Request",
-      pkg + ".ExtractAdapter$Response",
-      pkg + ".ExtractAdapter$CoyoteResponse",
-      pkg + ".TomcatDecorator",
-      pkg + ".TomcatDecorator$TomcatBlockResponseFunction",
-      pkg + ".TomcatBlockingHelper",
-      pkg + ".BlockFailureReporter",
-      pkg + ".RequestURIDataAdapter",
-    };
-  }
-
   static class ProcessCommitActionAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class, skipOn = Advice.OnNonDefaultValue.class)
     static boolean /* skip body */ before(
