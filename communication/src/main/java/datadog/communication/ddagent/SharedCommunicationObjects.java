@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import okhttp3.ConnectionPool;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import org.slf4j.Logger;
@@ -270,7 +271,11 @@ public class SharedCommunicationObjects {
       if (this.intakeHttpClient == null) {
         this.intakeHttpClient =
             OkHttpUtils.buildHttpClient(
-                forceClearTextHttpForIntakeClient, null, null, httpClientTimeout);
+                    forceClearTextHttpForIntakeClient, null, null, httpClientTimeout)
+                .newBuilder()
+                // an idle HTTP/2 connection keeps a non-daemon thread that delays the JVM exit
+                .connectionPool(new ConnectionPool(5, 1, TimeUnit.SECONDS))
+                .build();
       }
       return this.intakeHttpClient;
     }
