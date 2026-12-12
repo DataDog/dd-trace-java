@@ -12,6 +12,13 @@ muzzle {
     module = "grpc-core"
     versions = "[1.5.0,)"
   }
+  pass {
+    name = "async-propagation-suppression"
+    group = "io.grpc"
+    module = "grpc-core"
+    versions = "1.5.0"
+    skipFromReport = true
+  }
 }
 
 // First version with Mac M1 support
