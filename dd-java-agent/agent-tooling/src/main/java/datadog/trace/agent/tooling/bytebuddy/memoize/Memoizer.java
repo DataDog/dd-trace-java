@@ -96,6 +96,11 @@ public final class Memoizer {
     memos.clear();
   }
 
+  /** Called once the agent has finished matching types that were loaded before it started. */
+  static void endInstall() {
+    NoMatchFilter.persistAfterInstall();
+  }
+
   static MemoizingMatcher withMatcherId(ElementMatcher matcher) {
     return new MemoizingMatcher(matchers.size());
   }
