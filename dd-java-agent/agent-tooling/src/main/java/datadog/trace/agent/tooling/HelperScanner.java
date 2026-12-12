@@ -1,5 +1,7 @@
 package datadog.trace.agent.tooling;
 
+import static datadog.trace.agent.tooling.advice.AdviceScanResult.isInstrumentationClass;
+
 import datadog.trace.bootstrap.Constants;
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -61,7 +63,7 @@ public final class HelperScanner extends ClassVisitor {
     if (isBootstrapClass(className)) {
       return false;
     }
-    if (fromModuleOutput) {
+    if (fromModuleOutput || isInstrumentationClass(className)) {
       return true;
     }
     for (String prefix : SHARED_HELPER_PREFIXES) {
