@@ -166,6 +166,7 @@ include(
   ":communication",
   ":components:annotations",
   ":components:collections",
+  ":components:config",
   ":components:context",
   ":components:environment",
   ":components:function",

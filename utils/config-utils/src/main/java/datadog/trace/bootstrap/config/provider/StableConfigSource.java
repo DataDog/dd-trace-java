@@ -4,7 +4,7 @@ import static datadog.environment.OperatingSystem.isWindows;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
 
 import datadog.common.filesystem.Files;
-import datadog.trace.api.ConfigOrigin;
+import datadog.config.ConfigOrigin;
 import datadog.trace.bootstrap.config.provider.stableconfig.StableConfigMappingException;
 import java.io.File;
 import java.util.Collections;

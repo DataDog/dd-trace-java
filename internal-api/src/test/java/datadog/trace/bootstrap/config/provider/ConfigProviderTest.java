@@ -1,10 +1,10 @@
 package datadog.trace.bootstrap.config.provider;
 
-import static datadog.trace.api.ConfigOrigin.CALCULATED;
-import static datadog.trace.api.ConfigOrigin.CODE;
-import static datadog.trace.api.ConfigOrigin.DEFAULT;
-import static datadog.trace.api.ConfigOrigin.ENV;
-import static datadog.trace.api.ConfigOrigin.JVM_PROP;
+import static datadog.config.ConfigOrigin.CALCULATED;
+import static datadog.config.ConfigOrigin.CODE;
+import static datadog.config.ConfigOrigin.DEFAULT;
+import static datadog.config.ConfigOrigin.ENV;
+import static datadog.config.ConfigOrigin.JVM_PROP;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import datadog.config.ConfigOrigin;
 import datadog.trace.api.ConfigCollector;
-import datadog.trace.api.ConfigOrigin;
 import datadog.trace.api.ConfigSetting;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;

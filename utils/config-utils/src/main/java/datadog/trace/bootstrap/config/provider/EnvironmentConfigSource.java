@@ -1,9 +1,9 @@
 package datadog.trace.bootstrap.config.provider;
 
-import static datadog.trace.api.ConfigOrigin.ENV;
+import static datadog.config.ConfigOrigin.ENV;
 import static datadog.trace.util.ConfigStrings.propertyNameToEnvironmentVariableName;
 
-import datadog.trace.api.ConfigOrigin;
+import datadog.config.ConfigOrigin;
 import datadog.trace.config.inversion.ConfigHelper;
 
 final class EnvironmentConfigSource extends ConfigProvider.Source {
