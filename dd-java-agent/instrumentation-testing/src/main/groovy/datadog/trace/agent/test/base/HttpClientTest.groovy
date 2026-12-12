@@ -14,6 +14,7 @@ import datadog.trace.api.appsec.HttpClientRequest
 import datadog.trace.api.appsec.HttpClientResponse
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.api.datastreams.DataStreamsContext
+import datadog.trace.api.datastreams.DataStreamsTags
 import datadog.trace.api.gateway.Events
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
@@ -52,7 +53,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   protected static final int READ_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(5) as int
   protected static final BASIC_AUTH_KEY = "custom_authorization_header"
   protected static final BASIC_AUTH_VAL = "plain text auth token"
-  protected static final DSM_EDGE_TAGS = DataStreamsContext.forHttpClient().tags()
+  /** Expected DSM tags for HTTP client checkpoints, built from the current base hash. */
+  protected static DataStreamsTags dsmEdgeTags() {
+    DataStreamsContext.forHttpClient().tags()
+  }
 
   @AutoCleanup
   @Shared
@@ -219,7 +223,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -265,7 +269,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -316,7 +320,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -354,7 +358,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -394,7 +398,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -435,7 +439,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -470,7 +474,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -505,7 +509,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -553,7 +557,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
   }
@@ -603,7 +607,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -643,7 +647,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -681,7 +685,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -745,7 +749,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -840,7 +844,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -870,7 +874,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -905,7 +909,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 

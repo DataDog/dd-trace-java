@@ -11,18 +11,15 @@ import javax.annotation.Nonnull;
 public class DataStreamsContext implements ImplicitContextKeyed {
   private static final ContextKey<DataStreamsContext> CONTEXT_KEY =
       ContextKey.named("dsm-context-key");
-  private static final DataStreamsTags CLIENT_PATHWAY_EDGE_TAGS;
-  private static final DataStreamsTags SERVER_PATHWAY_EDGE_TAGS;
+  private static final CachedDataStreamsTags CLIENT_PATHWAY_EDGE_TAGS =
+      new CachedDataStreamsTags("http", OUTBOUND);
+  private static final CachedDataStreamsTags SERVER_PATHWAY_EDGE_TAGS =
+      new CachedDataStreamsTags("http", INBOUND);
 
   final DataStreamsTags tags;
   final long defaultTimestamp;
   final long payloadSizeBytes;
   final boolean sendCheckpoint;
-
-  static {
-    CLIENT_PATHWAY_EDGE_TAGS = DataStreamsTags.create("http", OUTBOUND);
-    SERVER_PATHWAY_EDGE_TAGS = DataStreamsTags.create("http", INBOUND);
-  }
 
   public static DataStreamsContext fromContext(Context context) {
     return context.get(CONTEXT_KEY);
@@ -34,7 +31,7 @@ public class DataStreamsContext implements ImplicitContextKeyed {
    * @return The default DSM context for HTTP clients.
    */
   public static DataStreamsContext forHttpClient() {
-    return fromTags(CLIENT_PATHWAY_EDGE_TAGS);
+    return fromTags(CLIENT_PATHWAY_EDGE_TAGS.get());
   }
 
   /**
@@ -43,7 +40,7 @@ public class DataStreamsContext implements ImplicitContextKeyed {
    * @return The default DSM context for HTTP servers.
    */
   public static DataStreamsContext forHttpServer() {
-    return fromTags(SERVER_PATHWAY_EDGE_TAGS);
+    return fromTags(SERVER_PATHWAY_EDGE_TAGS.get());
   }
 
   /**

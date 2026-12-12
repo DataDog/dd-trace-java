@@ -81,7 +81,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
 
     AgentTracer.get()
         .getDataStreamsMonitoring()
-        .setCheckpoint(span, fromTags(SERVER_PATHWAY_EDGE_TAGS));
+        .setCheckpoint(span, fromTags(SERVER_PATHWAY_EDGE_TAGS.get()));
 
     RequestContext reqContext = span.getRequestContext();
     if (reqContext != null) {
