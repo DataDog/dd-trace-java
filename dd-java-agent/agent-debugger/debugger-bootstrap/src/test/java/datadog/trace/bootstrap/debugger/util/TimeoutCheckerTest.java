@@ -16,9 +16,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 public class TimeoutCheckerTest {
+  @BeforeEach
+  @AfterEach
+  void resetPauseDetector() {
+    // the shared detector is JVM-wide: do not leak it between tests
+    PauseDetector.resetForTesting();
+  }
+
   @Test
   public void wallTimedOut() {
     long start = System.currentTimeMillis();
@@ -55,6 +64,7 @@ public class TimeoutCheckerTest {
     Thread detectorThread = new Thread(pauseDetector::run, "test-pause-detector");
     detectorThread.setDaemon(true);
     detectorThread.start();
+    pauseDetector.resume();
     Duration wallTimeout = Duration.ofMillis(50);
     long fakeGcPauseMs = 200;
     CountDownLatch checkersCreated = new CountDownLatch(1);
@@ -162,6 +172,9 @@ public class TimeoutCheckerTest {
     assertFalse(((WallTimeoutChecker) wall).isCompensatingPauses());
     when(config.getDynamicInstrumentationTimeoutCheckerMode())
         .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
+    // detector not started yet: plain wall-clock checker
+    TimeoutChecker notStarted = TimeoutChecker.create(config, Duration.ofMillis(50));
+    assertFalse(((WallTimeoutChecker) notStarted).isCompensatingPauses());
     TimeoutChecker.startPauseDetectorIfEnabled(config);
     TimeoutChecker wallPauseDetector = TimeoutChecker.create(config, Duration.ofMillis(50));
     assertInstanceOf(WallTimeoutChecker.class, wallPauseDetector);
