@@ -1,11 +1,14 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_DROP;
 import static datadog.trace.api.sampling.PrioritySampling.UNSET;
+import static datadog.trace.api.sampling.PrioritySampling.USER_DROP;
 import static java.util.concurrent.TimeUnit.MINUTES;
 
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +74,9 @@ public abstract class RemoteWriter implements Writer {
       // We can't add events after shutdown otherwise it will never complete shutting down.
       log.debug("Dropped due to shutdown: {}", trace);
       handleDroppedTrace(trace);
+      if (primaryBound(trace)) {
+        healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.ALREADY_SHUTDOWN);
+      }
     } else {
       if (trace.isEmpty()) {
         log.debug("Dropped an empty trace.");
@@ -100,6 +106,7 @@ public abstract class RemoteWriter implements Writer {
                   trace.size());
             }
             handleDroppedTrace(trace);
+            healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.QUEUE_FULL);
             break;
           case DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT:
             // Only sampled-out traces were lost, so this is not worth alarming the user over.
@@ -118,6 +125,39 @@ public abstract class RemoteWriter implements Writer {
             }
             handleDroppedTrace(trace);
             break;
+          case DROPPED_SPAN_BUDGET:
+            if (log.isDebugEnabled()) {
+              log.debug("Dropped a kept trace over the writer's span budget: {}", trace);
+            } else {
+              rlLog.warn(
+                  "Dropped a kept trace over the writer's span budget: [{} spans]."
+                      + " The writer is holding too many spans that haven't been sent yet.",
+                  trace.size());
+            }
+            handleDroppedTrace(trace);
+            // the budget bounds the processor's queue in spans, so to the span processor's
+            // metrics this is a full queue
+            healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.QUEUE_FULL);
+            break;
+          case DROPPED_SPAN_BUDGET_SAMPLED_OUT:
+            // Only sampled-out traces were lost, so this is not worth alarming the user over.
+            log.debug("Dropped a sampled-out trace over the writer's span budget: {}", trace);
+            handleDroppedTrace(trace);
+            break;
+          case DROPPED_SPAN_BUDGET_SINGLE_SPAN:
+            if (log.isDebugEnabled()) {
+              log.debug(
+                  "Dropped a single span sampling candidate over the writer's span budget: {}",
+                  trace);
+            } else {
+              rlLog.warn(
+                  "Dropped a single span sampling candidate over the writer's span budget:"
+                      + " [{} spans]. The writer is holding too many spans that haven't been sent"
+                      + " yet.",
+                  trace.size());
+            }
+            handleDroppedTrace(trace);
+            break;
         }
       }
     }
@@ -130,6 +170,21 @@ public abstract class RemoteWriter implements Writer {
     int samplingPriority = trace.isEmpty() ? UNSET : trace.get(0).samplingPriority();
     healthMetrics.onFailedPublish(samplingPriority, trace.size());
     incrementDropCounts(trace.size());
+  }
+
+  /**
+   * Whether an open writer would have put the trace on the primary queue, as {@code Prioritization}
+   * does: force-kept, or not sampled out. Sampled-out traces are sampling drops, which the span
+   * processor never sees.
+   */
+  private static boolean primaryBound(final List<DDSpan> trace) {
+    if (trace.isEmpty()) {
+      return false;
+    }
+    DDSpan root = trace.get(0);
+    int samplingPriority = root.samplingPriority();
+    return root.isForceKeep()
+        || (samplingPriority != SAMPLER_DROP && samplingPriority != USER_DROP);
   }
 
   // Exposing some statistics for consumption by monitors

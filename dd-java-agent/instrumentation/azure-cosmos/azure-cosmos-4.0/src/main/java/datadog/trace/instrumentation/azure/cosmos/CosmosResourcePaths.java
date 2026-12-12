@@ -98,7 +98,7 @@ public final class CosmosResourcePaths {
         // skips the value, including nested objects that could hold another id
         reader.nextValue();
       }
-    } catch (IOException e) {
+    } catch (IOException | IllegalStateException e) {
       // not a JSON object, or the id is not a string
     }
     return null;

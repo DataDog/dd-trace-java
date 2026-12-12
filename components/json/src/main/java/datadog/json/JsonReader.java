@@ -23,26 +23,9 @@ public class JsonReader implements AutoCloseable {
   private int lineNumber = 1;
   private int linePosition = 0;
 
-  /** How deep {@link #nextValue()} reads nested objects and arrays, see {@link #enterNested()}. */
-  private final int maxDepth;
-
-  private int depth = 0;
-
   /** Creates a reader with structure check. */
   public JsonReader(String json) {
     this(new StringReader(json), true);
-  }
-
-  /**
-   * Creates a reader with structure check, whose {@link #nextValue()} rejects objects and arrays
-   * nested deeper than the given depth, instead of reading them recursively until the stack
-   * overflows, e.g. for input that could be crafted.
-   *
-   * @param json The JSON to read.
-   * @param maxDepth The deepest nesting of objects and arrays to read.
-   */
-  public JsonReader(String json, int maxDepth) {
-    this(new StringReader(json), true, maxDepth);
   }
 
   /** Creates a reader with structure check. */
@@ -57,16 +40,11 @@ public class JsonReader implements AutoCloseable {
    * @param safe {@code true} to use safe structure check, {@code false} for lenient mode.
    */
   public JsonReader(Reader reader, boolean safe) {
-    this(reader, safe, Integer.MAX_VALUE);
-  }
-
-  private JsonReader(Reader reader, boolean safe, int maxDepth) {
     if (reader == null) {
       throw new IllegalArgumentException("reader cannot be null");
     }
     this.reader = reader;
     this.structure = safe ? new SafeJsonStructure() : new LenientJsonStructure();
-    this.maxDepth = maxDepth;
   }
 
   /**
@@ -296,37 +274,70 @@ public class JsonReader implements AutoCloseable {
    * @throws IOException If the JSON is invalid, or a reader error occurs.
    */
   public Object nextValue() throws IOException {
+    return nextValue(advanceUpToNextValueChar());
+  }
+
+  /**
+   * Skips the next value, including all the nested values of an object or an array, without
+   * building it.
+   *
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  public void skipValue() throws IOException {
     char c = advanceUpToNextValueChar();
+    switch (c) {
+      case '"':
+        skipString();
+        return;
+      case '{':
+        beginObject();
+        while (nextName() != null) {
+          skipValue();
+        }
+        endObject();
+        return;
+      case '[':
+        beginArray();
+        while (hasNext()) {
+          skipValue();
+        }
+        endArray();
+        return;
+      default:
+        // literals and numbers are short, so reuse their validation from nextValue()
+        nextValue(c);
+    }
+  }
+
+  /**
+   * Reads the value starting at the current position.
+   *
+   * @param c The first character of the value, already reached by {@link
+   *     #advanceUpToNextValueChar()}.
+   * @return The value as its related Java type.
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  private Object nextValue(char c) throws IOException {
     switch (c) {
       case '"':
         return nextString();
       case '{':
-        enterNested();
-        try {
-          Map<String, Object> map = new HashMap<>();
-          beginObject();
-          String name;
-          while ((name = nextName()) != null) {
-            map.put(name, nextValue());
-          }
-          endObject();
-          return map;
-        } finally {
-          depth--;
+        Map<String, Object> map = new HashMap<>();
+        beginObject();
+        String name;
+        while ((name = nextName()) != null) {
+          map.put(name, nextValue());
         }
+        endObject();
+        return map;
       case '[':
-        enterNested();
-        try {
-          List<Object> list = new ArrayList<>();
-          beginArray();
-          while (hasNext()) {
-            list.add(nextValue());
-          }
-          endArray();
-          return list;
-        } finally {
-          depth--;
+        List<Object> list = new ArrayList<>();
+        beginArray();
+        while (hasNext()) {
+          list.add(nextValue());
         }
+        endArray();
+        return list;
       case 't':
       case 'f':
         return nextBoolean();
@@ -364,14 +375,6 @@ public class JsonReader implements AutoCloseable {
       default:
         throw syntaxError("Unexpected character: " + c);
     }
-  }
-
-  /** Enters an object or array of {@link #nextValue()}, rejecting it beyond {@link #maxDepth}. */
-  private void enterNested() throws IOException {
-    if (depth >= maxDepth) {
-      throw syntaxError("Objects and arrays nested deeper than " + maxDepth);
-    }
-    depth++;
   }
 
   private char advanceUpToNextValueChar() throws IOException {
@@ -428,12 +431,27 @@ public class JsonReader implements AutoCloseable {
 
   private String readString() throws IOException {
     StringBuilder sb = new StringBuilder();
+    scanString(sb);
+    return sb.toString();
+  }
+
+  private void skipString() throws IOException {
+    scanString(null);
+  }
+
+  /**
+   * Scans a string value, and collect it into an optional {@link StringBuilder}.
+   *
+   * @param sb The builder to append the unescaped characters to, or {@code null} to skip them.
+   * @throws IOException If the string is invalid, or a reader error occurs.
+   */
+  private void scanString(StringBuilder sb) throws IOException {
     advance(); // Skip opening quote
     while (true) {
       char c = peek();
       if (c == '"') {
         advance();
-        break;
+        return;
       }
       if (c == '\\') {
         advance();
@@ -442,51 +460,68 @@ public class JsonReader implements AutoCloseable {
           case '"':
           case '\\':
           case '/':
-            sb.append(c);
             break;
           case 'b':
-            sb.append('\b');
+            c = '\b';
             break;
           case 'f':
-            sb.append('\f');
+            c = '\f';
             break;
           case 'n':
-            sb.append('\n');
+            c = '\n';
             break;
           case 'r':
-            sb.append('\r');
+            c = '\r';
             break;
           case 't':
-            sb.append('\t');
+            c = '\t';
             break;
           case 'u':
-            sb.append(readUnicodeEscape());
+            char unescaped = readUnicodeEscape();
+            if (sb != null) {
+              sb.append(unescaped);
+            }
             continue;
           default:
             throw syntaxError("Invalid escape sequence: \\" + c);
         }
       } else if (c < ' ') {
         throw syntaxError("Unterminated string");
-      } else {
+      }
+      if (sb != null) {
         sb.append(c);
       }
       advance();
     }
-    return sb.toString();
   }
 
   private char readUnicodeEscape() throws IOException {
     advance(); // Skip 'u'
-    StringBuilder hex = new StringBuilder(4);
+    int value = 0;
     for (int i = 0; i < 4; i++) {
-      hex.append(peek());
+      char c = peek();
+      int digit = hexDigit(c);
+      if (digit < 0) {
+        throw unexpectedSyntaxError("hexadecimal digit", c);
+      }
+      value = (value << 4) | digit;
       advance();
     }
-    try {
-      return (char) Integer.parseInt(hex.toString(), 16);
-    } catch (NumberFormatException e) {
-      throw syntaxError("Invalid unicode escape sequence: \\u" + hex);
+    return (char) value;
+  }
+
+  /** Returns the value of an ASCII hexadecimal digit, or {@code -1} for any other character. */
+  private static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') {
+      return c - '0';
     }
+    if (c >= 'a' && c <= 'f') {
+      return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+      return c - 'A' + 10;
+    }
+    return -1;
   }
 
   private String readNumber() throws IOException {

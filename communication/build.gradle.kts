@@ -39,6 +39,7 @@ extra["excludedClassesCoverage"] = listOf(
   "okhttp3.internal.PatchUtil.1",
   "okhttp3.internal.PatchUtil.2",
   "okhttp3.internal.platform.PatchPlatform",
+  "okhttp3.internal.http2.PatchHttp2Connection*",
   "datadog.communication.ddagent.ExternalAgentLauncher",
   "datadog.communication.ddagent.NoopFeaturesDiscovery",
   "datadog.communication.ddagent.ExternalAgentLauncher.NamedPipeHealthCheck",

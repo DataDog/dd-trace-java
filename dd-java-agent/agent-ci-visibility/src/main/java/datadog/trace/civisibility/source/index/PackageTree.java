@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * This class maintains the list of packages present in a repository.
@@ -31,12 +33,18 @@ import java.util.Map;
  */
 public class PackageTree {
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(PackageTree.class);
+
   private final Node root = new Node(null, "");
 
   private final int rootPackagesLimit;
+  private final boolean coverageIncludesAutoDetected;
 
   public PackageTree(Config config) {
     rootPackagesLimit = config.getCiVisibilityCoverageRootPackagesLimit();
+    coverageIncludesAutoDetected =
+        config.isCiVisibilityCodeCoverageEnabled()
+            && config.getCiVisibilityCodeCoverageIncludes().isEmpty();
   }
 
   void add(Path packagePath) {
@@ -82,6 +90,12 @@ public class PackageTree {
           // stop as soon as we have truncated enough, even if it's mid-level
           return;
         } else {
+          if (node == root && coverageIncludesAutoDetected) {
+            LOGGER.warn(
+                "The repository has more than {} root packages, so the automatically detected code coverage includes were cleared. "
+                    + "If code coverage is collected, raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
+                rootPackagesLimit);
+          }
           node.truncate();
         }
       }
