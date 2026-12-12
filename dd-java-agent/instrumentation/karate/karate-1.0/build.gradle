@@ -55,6 +55,7 @@ dependencies {
     // excluding logback to avoid conflicts with libs.bundles.test.logging
     exclude group: 'ch.qos.logback', module: 'logback-classic'
   }
+  karate131TestRuntimeOnly project(':dd-java-agent:instrumentation:armeria:armeria-core-0.84')
 
   karate141TestImplementation (group: 'com.intuit.karate', name: 'karate-core', version: '1.4.1') {
     // excluding logback to avoid conflicts with libs.bundles.test.logging
@@ -64,6 +65,7 @@ dependencies {
     // excluding logback to avoid conflicts with libs.bundles.test.logging
     exclude group: 'ch.qos.logback', module: 'logback-classic'
   }
+  karate141TestRuntimeOnly project(':dd-java-agent:instrumentation:armeria:armeria-core-0.84')
 
   // Karate 1.5.0+ is published under io.karatelabs. Bound below 2.0.0 because Karate 2.x
   // is a ground-up rewrite and does not publish karate-junit5.
@@ -76,6 +78,7 @@ dependencies {
     // excluding logback to avoid conflicts with libs.bundles.test.logging
     exclude group: 'ch.qos.logback', module: 'logback-classic'
   }
+  latestDepTestRuntimeOnly project(':dd-java-agent:instrumentation:armeria:armeria-core-0.84')
 }
 
 // latestDepTest extends test, which pulls in com.intuit.karate
