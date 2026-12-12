@@ -8,9 +8,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,13 +26,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpProxy implements Closeable {
   private final ExecutorService executorService;
   private final ServerSocket serverSocket;
+  private final URI target;
   private final Collection<Socket> openSockets = new CopyOnWriteArrayList<>();
   public final int port;
   private final AtomicInteger requestCount = new AtomicInteger();
 
   @SuppressForbidden
-  HttpProxy() throws IOException {
-    serverSocket = new ServerSocket(0); // random port
+  HttpProxy(URI target) throws IOException {
+    this.target = target;
+    serverSocket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress());
     serverSocket.setSoTimeout(0);
     port = serverSocket.getLocalPort();
     executorService =
@@ -100,24 +104,25 @@ public final class HttpProxy implements Closeable {
 
         String requestString = clientToProxyIn.readLine();
         System.out.println("Request Received " + requestString);
-        String request = requestString.substring(0, requestString.indexOf(' '));
-        assert request.equals("CONNECT");
-
-        String urlString = requestString.substring(requestString.indexOf(' ') + 1);
-        urlString = urlString.substring(0, urlString.indexOf(' '));
-
-        System.out.println("HTTPS Request for : " + urlString);
-
-        String remainder = null;
-        while (remainder == null || !remainder.isEmpty()) {
-          remainder = clientToProxyIn.readLine();
-          System.out.println("Remainder(" + remainder.length() + "):" + remainder);
+        String header;
+        while ((header = clientToProxyIn.readLine()) != null && !header.isEmpty()) {
+          System.out.println("Remainder(" + header.length() + "):" + header);
         }
 
-        String[] hostSplit = urlString.split(":");
-        assert hostSplit.length == 2;
+        if (header == null
+            || requestString == null
+            || !requestString.startsWith("CONNECT " + target.getRawAuthority() + " ")) {
+          try {
+            clientToProxyOut.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+            clientToProxyOut.flush();
+          } finally {
+            openSockets.remove(clientToProxy);
+            clientToProxy.close();
+          }
+          return;
+        }
 
-        Socket proxyToServer = new Socket(hostSplit[0], Integer.parseInt(hostSplit[1]));
+        Socket proxyToServer = new Socket(target.getHost(), target.getPort());
         openSockets.add(proxyToServer);
         proxyToServer.setSoTimeout(0);
 
