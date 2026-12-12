@@ -303,12 +303,14 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
     final boolean shouldTagIps =
         config.isClientIpEnabled() || traceClientIpResolverEnabled && APPSEC_ACTIVE;
     // Whether to stash IP data for later tagging or not.
-    // AI Guard requires client IP tags on the local root span when an ai_guard span is created.
+    // AI Guard and LLM Observability need the client IP when an ai_guard / LLMObs span is created.
     // Resolve the IPs eagerly but do not tag the span yet; stash them on the request context so
     // AIGuardInternal can apply them lazily, only on requests that actually create an ai_guard
     // span.
     final boolean shouldStashIps =
-        !shouldTagIps && traceClientIpResolverEnabled && config.isAiGuardEnabled();
+        !shouldTagIps
+            && traceClientIpResolverEnabled
+            && (config.isAiGuardEnabled() || config.isLlmObsEnabled());
     // Whether to resolve client IP based on proxy headers or no.
     final boolean shouldResolveIp = shouldTagIps || shouldStashIps;
 

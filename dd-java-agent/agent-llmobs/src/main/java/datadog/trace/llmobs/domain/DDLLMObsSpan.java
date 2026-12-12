@@ -6,6 +6,7 @@ import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.WellKnownTags;
+import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.llmobs.GenAiApmTags;
 import datadog.trace.api.llmobs.LLMObs;
 import datadog.trace.api.llmobs.LLMObsContext;
@@ -17,6 +18,7 @@ import datadog.trace.api.llmobs.LLMObsTraceId;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.ClientIpAddressData;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,6 +88,7 @@ public class DDLLMObsSpan implements LLMObsSpan {
   // they inherit agent attribution correctly.
   private final ContextScope standaloneApmScope;
 
+  private final boolean llmObsRoot;
   private boolean finished = false;
 
   public DDLLMObsSpan(
@@ -166,6 +169,7 @@ public class DDLLMObsSpan implements LLMObsSpan {
           span.getSpanId());
     }
     String parentSpanID = parent.parentId;
+    llmObsRoot = parentSpanID == null || LLMObsContext.ROOT_SPAN_ID.equals(parentSpanID);
     // Stay on the parent's LLMObs trace. Never re-seeded from the APM trace id when there is one:
     // the parent may itself have adopted a trace id from another service, and every span below it
     // has to keep reporting that one.
@@ -737,6 +741,7 @@ public class DDLLMObsSpan implements LLMObsSpan {
     } catch (Throwable t) {
       LOGGER.debug("failed to set gen_ai APM tags", t);
     }
+    enrichWithClientIp();
     span.finish();
     if (standaloneApmScope != null) {
       standaloneApmScope.close();
@@ -752,6 +757,40 @@ public class DDLLMObsSpan implements LLMObsSpan {
             false,
             span.isError(),
             hasSessionId);
+  }
+
+  /**
+   * Copies the client IP onto the LLMObs root span so the anomaly detection pipeline does not need
+   * to join with APM traces. Reads the local root span tags (set by AppSec or client IP config),
+   * else the {@link ClientIpAddressData} stashed on the request context by {@code
+   * HttpServerDecorator}.
+   */
+  private void enrichWithClientIp() {
+    if (!llmObsRoot) {
+      return;
+    }
+    AgentSpan root = span.getLocalRootSpan();
+    if (root == null) {
+      return;
+    }
+    Object clientIp = root.getTag(Tags.HTTP_CLIENT_IP);
+    Object networkClientIp = root.getTag(Tags.NETWORK_CLIENT_IP);
+    if (clientIp == null && networkClientIp == null) {
+      RequestContext requestContext = root.getRequestContext();
+      ClientIpAddressData data =
+          requestContext == null ? null : requestContext.getClientIpAddressData();
+      if (data == null) {
+        return;
+      }
+      clientIp = data.getInferredClientIp();
+      networkClientIp = data.getPeerIp();
+    }
+    if (clientIp != null) {
+      span.setTag(LLMOBS_TAG_PREFIX + Tags.HTTP_CLIENT_IP, clientIp.toString());
+    }
+    if (networkClientIp != null) {
+      span.setTag(LLMOBS_TAG_PREFIX + Tags.NETWORK_CLIENT_IP, networkClientIp.toString());
+    }
   }
 
   @Override
