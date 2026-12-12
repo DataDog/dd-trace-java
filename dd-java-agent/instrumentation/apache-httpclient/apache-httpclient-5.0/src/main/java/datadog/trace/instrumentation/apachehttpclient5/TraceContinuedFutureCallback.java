@@ -9,6 +9,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import javax.annotation.Nullable;
 import org.apache.hc.core5.concurrent.FutureCallback;
 import org.apache.hc.core5.http.HttpResponse;
+import org.apache.hc.core5.http.Message;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.http.protocol.HttpCoreContext;
 
@@ -17,6 +18,12 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   private final AgentSpan clientSpan;
   private final HttpContext context;
   private final FutureCallback<T> delegate;
+
+  /**
+   * The response head as the server sent it, recorded when the exchange's consumer receives it;
+   * null until then, or if the consumer isn't instrumented.
+   */
+  private volatile HttpResponse receivedResponse;
 
   public TraceContinuedFutureCallback(
       final ContextContinuation parentContinuation,
@@ -76,6 +83,18 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
     }
   }
 
+  /**
+   * Records the response head the exchange's consumer received. A consumer may build its result
+   * from it, even replace it (a custom consumer returning a synthesized response), so the span
+   * prefers this head: it is the server's own answer to this exchange.
+   */
+  // public: called from advice inlined into the library's consumer classes, in other packages
+  public void onResponseReceived(final HttpResponse response) {
+    if (receivedResponse == null) {
+      receivedResponse = response;
+    }
+  }
+
   private void completeDelegate(final T result) {
     if (delegate != null) {
       delegate.completed(result);
@@ -95,15 +114,41 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   }
 
   @Nullable
-  private HttpResponse extractHttpResponse(Object futureResult) {
+  private HttpResponse extractHttpResponse(@Nullable Object futureResult) {
+    return extractHttpResponse(receivedResponse, futureResult, context);
+  }
+
+  /**
+   * Returns the response of this exchange: the head its consumer received, then the one carried by
+   * the future result, then the context's.
+   *
+   * <p>The context is supplied by the application and may be shared across concurrent requests, in
+   * which case its response attribute can belong to another in-flight exchange. It is only used
+   * when neither of the others is available, such as a request cancelled or failed before any
+   * response arrived.
+   */
+  @Nullable
+  static HttpResponse extractHttpResponse(
+      @Nullable HttpResponse receivedResponse,
+      @Nullable Object futureResult,
+      @Nullable HttpContext context) {
+    if (receivedResponse != null) {
+      return receivedResponse;
+    }
+    if (futureResult instanceof HttpResponse) {
+      return (HttpResponse) futureResult;
+    }
+    if (futureResult instanceof Message) {
+      Object head = ((Message<?, ?>) futureResult).getHead();
+      if (head instanceof HttpResponse) {
+        return (HttpResponse) head;
+      }
+    }
     if (context != null) {
       Object fromContext = context.getAttribute(HttpCoreContext.HTTP_RESPONSE);
       if (fromContext instanceof HttpResponse) {
         return (HttpResponse) fromContext;
       }
-    }
-    if (futureResult instanceof HttpResponse) {
-      return (HttpResponse) futureResult;
     }
     return null;
   }
