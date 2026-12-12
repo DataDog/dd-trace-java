@@ -31,11 +31,16 @@ public class TestDescriptorHandle {
     TestDescriptor copy;
     if (JUPITER_TEST_DESCRIPTOR_CLASS != null
         && JUPITER_TEST_DESCRIPTOR_CLASS.isInstance(original)) {
-      copy =
-          WITH_UNIQUE_ID != null
-              ? METHOD_HANDLES.invoke(
-                  WITH_UNIQUE_ID, original, (UnaryOperator<UniqueId>) id -> retryId)
-              : LegacyJupiterDescriptor.copy(original, retryId);
+      // withUniqueId calls the template's display name provider again, which can change the
+      // parameters reported for the same invocation. Reuse the name computed at discovery.
+      if (WITH_UNIQUE_ID == null
+          || JupiterDescriptorConstructor.TEMPLATE.equals(original.getClass().getName())) {
+        copy = JupiterDescriptorConstructor.copy(original, retryId);
+      } else {
+        copy =
+            METHOD_HANDLES.invoke(
+                WITH_UNIQUE_ID, original, (UnaryOperator<UniqueId>) id -> retryId);
+      }
     } else {
       RetryDescriptorFactory factory =
           RetryDescriptorFactories.forEngine(JUnitPlatformUtils.getEngineId(original));

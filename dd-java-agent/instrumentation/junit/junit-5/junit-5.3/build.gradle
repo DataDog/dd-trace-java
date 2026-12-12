@@ -60,8 +60,8 @@ dependencies {
   testImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: libs.versions.junit5.get()
 
   v513TestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '1.13.0'
-  v513TestImplementation  group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '5.13.0'
-  v513TestImplementation  group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: '5.13.0'
+  v513TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '5.13.0'
+  v513TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: '5.13.0'
 
   latest5TestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '1.+'
   latest5TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '5.+'
@@ -70,6 +70,17 @@ dependencies {
   latestDepTestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '+'
   latestDepTestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '+'
   latestDepTestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: '+'
+}
+
+// Spock imports a newer JUnit BOM. Exercise the first release that supports withUniqueId.
+configurations.matching { it.name.startsWith('v513Test') }.configureEach {
+  resolutionStrategy.eachDependency {
+    if (requested.group in ['org.junit.jupiter', 'org.junit']) {
+      useVersion '5.13.0'
+    } else if (requested.group == 'org.junit.platform') {
+      useVersion '1.13.0'
+    }
+  }
 }
 
 configurations.matching { it.name.startsWith('test') }.configureEach {

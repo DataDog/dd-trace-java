@@ -15,7 +15,8 @@ import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
  */
 public class AttemptToFix implements TestExecutionPolicy {
 
-  private int maxExecutions;
+  private final int maxExecutions;
+  private boolean retriesDisabled;
   private int executions;
   private ExecutionAggregation results;
   private TestStatus lastStatus;
@@ -46,7 +47,8 @@ public class AttemptToFix implements TestExecutionPolicy {
   private boolean retriesLeft() {
     // stop retrying if the test was skipped, max executions reached,
     // or a failure was observed (the fix didn't work)
-    return lastStatus != TestStatus.skip
+    return !retriesDisabled
+        && lastStatus != TestStatus.skip
         && executions < maxExecutions
         && results != ExecutionAggregation.ONLY_FAILED
         && results != ExecutionAggregation.MIXED;
@@ -67,8 +69,14 @@ public class AttemptToFix implements TestExecutionPolicy {
     if (executions == 0) {
       return null;
     }
-    maxExecutions = executions + 1;
+    retriesDisabled = true;
     return this;
+  }
+
+  /** A failure is conclusive immediately. A shortened run cannot establish success. */
+  public boolean hasConclusiveResult() {
+    return lastStatus == TestStatus.fail
+        || (lastStatus == TestStatus.pass && executions >= maxExecutions);
   }
 
   @Override

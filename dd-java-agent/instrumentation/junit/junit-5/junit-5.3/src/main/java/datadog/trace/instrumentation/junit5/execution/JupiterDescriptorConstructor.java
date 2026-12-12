@@ -15,11 +15,11 @@ import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
 
-/** Constructors and their argument sources for Jupiter 5.3 through 5.12 leaf descriptors. */
-final class LegacyJupiterDescriptor {
+/** Rebuilds template invocations on all Jupiter versions and other leaves before Jupiter 5.13. */
+final class JupiterDescriptorConstructor {
   private static final String PACKAGE = "org.junit.jupiter.engine.descriptor.";
   private static final String METHOD = PACKAGE + "TestMethodTestDescriptor";
-  private static final String TEMPLATE = PACKAGE + "TestTemplateInvocationTestDescriptor";
+  static final String TEMPLATE = PACKAGE + "TestTemplateInvocationTestDescriptor";
   private static final String DYNAMIC = PACKAGE + "DynamicTestTestDescriptor";
 
   private static final MethodHandles HANDLES =
@@ -37,8 +37,8 @@ final class LegacyJupiterDescriptor {
   private static final MethodHandle INTERCEPTOR =
       HANDLES.privateFieldGetter(METHOD, "interceptorCall");
 
-  private static final LegacyJupiterDescriptor METHOD_COPY =
-      new LegacyJupiterDescriptor(
+  private static final JupiterDescriptorConstructor METHOD_COPY =
+      new JupiterDescriptorConstructor(
           METHOD,
           HANDLES.method(AbstractTestDescriptor.class, "getDisplayName"),
           TEST_CLASS,
@@ -47,16 +47,16 @@ final class LegacyJupiterDescriptor {
   private static final MethodHandle INVOCATION_CONTEXT =
       HANDLES.privateFieldGetter(TEMPLATE, "invocationContext");
 
-  private static final LegacyJupiterDescriptor TEMPLATE_COPY =
-      new LegacyJupiterDescriptor(
+  private static final JupiterDescriptorConstructor TEMPLATE_COPY =
+      new JupiterDescriptorConstructor(
           TEMPLATE,
           TEST_CLASS,
           TEST_METHOD,
           INVOCATION_CONTEXT,
           HANDLES.privateFieldGetter(TEMPLATE, "index"));
 
-  private static final LegacyJupiterDescriptor DYNAMIC_COPY =
-      new LegacyJupiterDescriptor(
+  private static final JupiterDescriptorConstructor DYNAMIC_COPY =
+      new JupiterDescriptorConstructor(
           DYNAMIC,
           HANDLES.privateFieldGetter(PACKAGE + "DynamicNodeTestDescriptor", "index"),
           HANDLES.privateFieldGetter(DYNAMIC, "dynamicTest"),
@@ -66,7 +66,7 @@ final class LegacyJupiterDescriptor {
 
   private final List<MethodHandle> getters;
 
-  private LegacyJupiterDescriptor(String type, MethodHandle... required) {
+  private JupiterDescriptorConstructor(String type, MethodHandle... required) {
     getters = new ArrayList<>(Arrays.asList(required));
     // Jupiter added the configuration argument in 5.4 and the method interceptor in 5.5.
     if (CONFIGURATION != null) {

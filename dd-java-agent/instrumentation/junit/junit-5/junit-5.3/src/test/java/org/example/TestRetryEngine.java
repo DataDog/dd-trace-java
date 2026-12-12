@@ -1,5 +1,6 @@
 package org.example;
 
+import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactories;
 import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.ExecutionRequest;
 import org.junit.platform.engine.TestDescriptor;
@@ -12,13 +13,32 @@ import org.junit.platform.engine.support.hierarchical.EngineExecutionContext;
 import org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine;
 import org.junit.platform.engine.support.hierarchical.Node;
 
-/** A hierarchical engine with a leaf that has no registered retry descriptor factory. */
-public class TestFailedCustomEngine extends HierarchicalTestEngine<EngineExecutionContext> {
+/** A hierarchical engine that can supply either no retry descriptor or exactly one. */
+public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionContext> {
+  private static final String SINGLE_RETRY = "custom-single-retry";
+  private final String engineId;
+  private final int failFrom;
   public int executions;
+
+  public TestRetryEngine() {
+    this("custom", 1);
+  }
+
+  private TestRetryEngine(String engineId, int failFrom) {
+    this.engineId = engineId;
+    this.failFrom = failFrom;
+  }
+
+  /** A zero failure threshold lets every execution pass. */
+  public static TestRetryEngine withOneRetry(int failFrom) {
+    RetryDescriptorFactories.register(
+        SINGLE_RETRY, (original, id) -> ((Leaf) original).copyOnce(id));
+    return new TestRetryEngine(SINGLE_RETRY, failFrom);
+  }
 
   @Override
   public String getId() {
-    return "custom";
+    return engineId;
   }
 
   @Override
@@ -33,7 +53,7 @@ public class TestFailedCustomEngine extends HierarchicalTestEngine<EngineExecuti
           }
         };
     root.addChild(suite);
-    suite.addChild(new Leaf(suite.getUniqueId().append("method", "failure")));
+    suite.addChild(new Leaf(suite.getUniqueId().append("method", "test")));
     return root;
   }
 
@@ -42,14 +62,20 @@ public class TestFailedCustomEngine extends HierarchicalTestEngine<EngineExecuti
     return new EngineExecutionContext() {};
   }
 
-  public void failure() {
+  public void test() {
     executions++;
-    throw new AssertionError("test body failed");
+    if (failFrom > 0 && executions >= failFrom) {
+      throw new AssertionError("test body failed");
+    }
   }
 
   private final class Leaf extends AbstractTestDescriptor implements Node<EngineExecutionContext> {
     Leaf(UniqueId id) {
-      super(id, "failure", MethodSource.from(TestFailedCustomEngine.class.getName(), "failure"));
+      super(id, "test", MethodSource.from(TestRetryEngine.class.getName(), "test"));
+    }
+
+    Leaf copyOnce(UniqueId id) {
+      return executions == 0 ? new Leaf(id) : null;
     }
 
     @Override
@@ -60,7 +86,7 @@ public class TestFailedCustomEngine extends HierarchicalTestEngine<EngineExecuti
     @Override
     public EngineExecutionContext execute(
         EngineExecutionContext context, DynamicTestExecutor executor) {
-      failure();
+      test();
       return context;
     }
   }

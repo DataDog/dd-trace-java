@@ -25,12 +25,11 @@ import org.example.TestFailedParameterized
 import org.example.TestFailedSuiteSetup
 import org.example.TestFailedSuiteTearDown
 import org.example.TestFailedTemplate
-import org.example.TestFailedCustomEngine
-import org.example.TestFailedTemplateWithDisplayNameError
 import org.example.TestFailedThenSucceed
 import org.example.TestInheritance
 import org.example.TestParameterized
 import org.example.TestRepeated
+import org.example.TestRetryEngine
 import org.example.TestSkipped
 import org.example.TestSkippedClass
 import org.example.TestSkippedNested
@@ -47,6 +46,7 @@ import org.example.TestSucceedWithCategories
 import org.example.TestSucceedWithReportEntry
 import org.example.TestSuiteSetUpAssumption
 import org.example.TestTemplate
+import org.example.TestTemplateRetryCases
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.engine.JupiterTestEngine
 import org.junit.platform.engine.DiscoverySelector
@@ -235,10 +235,30 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     platform << ["1.3.0", "1.4.0", "1.12.2"]
   }
 
+  def "Jupiter retries preserve the original template display name"() {
+    given:
+    TestTemplateRetryCases.methodExecutions = 0
+    TestTemplateRetryCases.templateExecutions = 0
+    TestTemplateRetryCases.dynamicExecutions = 0
+    TestTemplateRetryCases.displayNameCalls = 0
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(TestTemplateRetryCases.name, it) })
+
+    when:
+    def listener = runTests([TestTemplateRetryCases])
+
+    then:
+    TestTemplateRetryCases.templateExecutions == 3
+    TestTemplateRetryCases.displayNameCalls == 1
+    listener.dynamicTests.findAll { it.test && it.uniqueId.contains("test-template-invocation") }*.displayName == ["label-1"] * 3
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * 3
+  }
+
   def "an unsupported engine executes once with #policy and quarantine #quarantined"() {
     given:
-    def engine = new TestFailedCustomEngine()
-    def id = new TestFQN(TestFailedCustomEngine.name, "failure")
+    def engine = new TestRetryEngine()
+    def id = new TestFQN(TestRetryEngine.name, "test")
     if (quarantined) {
       givenQuarantinedTests([id])
     }
@@ -253,13 +273,13 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     }
 
     when:
-    def listener = runTests([TestFailedCustomEngine], status == TestExecutionResult.Status.ABORTED, engine)
+    def listener = runTests([TestRetryEngine], status == TestExecutionResult.Status.ABORTED, engine)
 
     then:
     engine.executions == 1
     listener.dynamicTests.isEmpty()
     listener.testsByStatus[status].count { it.test } == 1
-    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "failure" }
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
     span.getTag("test.status") == TestStatus.fail
     span.getTag("test.failure_suppressed") == (status == TestExecutionResult.Status.ABORTED ? true : null)
 
@@ -274,7 +294,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "auto retry ends when a later retry cannot be built with quarantine #quarantined"() {
     given:
-    def id = new TestFQN(TestFailedTemplateWithDisplayNameError.name, "test_template")
+    def id = new TestFQN(TestRetryEngine.name, "test")
     givenFlakyRetryEnabled(true)
     givenFlakyTests([id])
     if (quarantined) {
@@ -282,14 +302,14 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     }
 
     when:
-    def listener = runTests([TestFailedTemplateWithDisplayNameError], quarantined)
+    def listener = runTests([TestRetryEngine], quarantined, TestRetryEngine.withOneRetry(1))
 
     then:
     def retryIds = listener.dynamicTests*.uniqueId.findAll { it.contains("[retry-attempt:") }
     retryIds.size() == 1
     listener.testsByStatus[TestExecutionResult.Status.ABORTED].count { it.test } == (quarantined ? 2 : 1)
     listener.testsByStatus[status].any { it.uniqueId == retryIds[0] }
-    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test_template" }
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
     spans.size() == 2
     def retrySpan = spans.find { it.getTag("test.is_retry") == true }
     retrySpan.getTag("test.status") == TestStatus.fail
@@ -300,6 +320,26 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     quarantined | status
     false       | TestExecutionResult.Status.FAILED
     true        | TestExecutionResult.Status.ABORTED
+  }
+
+  def "attempt to fix reports only conclusive results when the next retry cannot be built"() {
+    given:
+    def engine = TestRetryEngine.withOneRetry(failFrom)
+    givenAttemptToFixTests([new TestFQN(TestRetryEngine.name, "test")])
+
+    when:
+    runTests([TestRetryEngine], status == TestStatus.pass, engine)
+
+    then:
+    engine.executions == 2
+    def retry = TEST_WRITER.toList().flatten().find { it.getTag("test.is_retry") == true }
+    retry.getTag("test.final_status") == status
+    retry.getTag("test.test_management.attempt_to_fix_passed") == result
+
+    where:
+    failFrom | status          | result
+    0        | TestStatus.pass | null
+    2        | TestStatus.fail | false
   }
 
   def "test quarantined #testcaseName"() {

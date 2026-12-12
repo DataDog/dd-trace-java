@@ -4,6 +4,7 @@ import static datadog.trace.api.civisibility.execution.ExecutionAggregation.ONLY
 import static datadog.trace.api.civisibility.execution.ExecutionAggregation.ONLY_PASSED;
 import static datadog.trace.api.civisibility.execution.TestStatus.fail;
 import static datadog.trace.api.civisibility.execution.TestStatus.pass;
+import static datadog.trace.api.civisibility.execution.TestStatus.skip;
 import static datadog.trace.api.civisibility.telemetry.tag.RetryReason.attemptToFix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,6 +15,25 @@ import datadog.trace.api.civisibility.execution.TestExecutionTracker.ExecutionOu
 import org.junit.jupiter.api.Test;
 
 class AttemptToFixTest {
+
+  @Test
+  void unavailableRetryAfterTheRequiredExecutionsDoesNotInvalidateSuccess() {
+    AttemptToFix policy = new AttemptToFix(2);
+    policy.registerExecution(pass, 0);
+    policy.withoutRetries();
+
+    assertTrue(policy.registerExecution(pass, 0).lastExecution());
+    assertTrue(policy.hasConclusiveResult());
+  }
+
+  @Test
+  void skippedLastAttemptDoesNotEstablishSuccess() {
+    AttemptToFix policy = new AttemptToFix(2);
+    policy.registerExecution(pass, 0);
+
+    assertTrue(policy.registerExecution(skip, 0).lastExecution());
+    assertFalse(policy.hasConclusiveResult());
+  }
 
   @Test
   void attemptToFixExitsOnFailure() {
