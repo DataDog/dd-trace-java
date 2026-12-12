@@ -10,6 +10,7 @@ import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResourceAttributes;
+import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -46,10 +47,12 @@ import org.junit.jupiter.params.provider.MethodSource;
  * <pre>
  *   Resource { repeated KeyValue attributes = 1; }
  *   KeyValue { string key = 1; AnyValue value = 2; }
- *   AnyValue { string string_value = 1; }
+ *   AnyValue { string string_value = 1; int64 int_value = 3; ArrayValue array_value = 5; }
  * </pre>
  */
 class OtlpResourceProtoTest {
+
+  private static final String POD_UID = "2b308a1a-ce47-4c71-a201-5e6f637107c4";
 
   // ── test data ─────────────────────────────────────────────────────────────
 
@@ -248,6 +251,22 @@ class OtlpResourceProtoTest {
   }
 
   @Test
+  void metricsResourceAttributesCarryPodUidAndContainerIdentity() throws IOException {
+    Config config = Config.get(props(SERVICE_NAME, "my-service"));
+
+    Map<String, Object> attributes =
+        parseResourceAttributes(
+            OtlpResourceProto.buildResourceMessage(
+                config,
+                metricsResourceAttributes(config.getGlobalTags(), POD_UID, "app", null, 19971L)));
+
+    assertEquals(POD_UID, attributes.get("k8s.pod.uid"));
+    assertEquals("app", attributes.get("k8s.container.name"));
+    assertEquals(19971L, attributes.get("datadog.container.cgroup_inode"));
+    assertFalse(attributes.containsKey("container.id"));
+  }
+
+  @Test
   void statsComputedVariantCarriesMarker() throws IOException {
     Config withMetrics =
         Config.get(props(SERVICE_NAME, "my-service", OTEL_TRACES_SPAN_METRICS_ENABLED, "true"));
@@ -329,12 +348,21 @@ class OtlpResourceProtoTest {
     return kv.readBytes().newCodedInput();
   }
 
-  /** Reads {@code AnyValue.string_value} (field 1) or {@code AnyValue.array_value} (field 5). */
+  /**
+   * Reads {@code AnyValue.string_value} (field 1), {@code AnyValue.int_value} (field 3) or {@code
+   * AnyValue.array_value} (field 5).
+   */
   private static Object readAnyValueBody(CodedInputStream av) throws IOException {
     int avTag = av.readTag();
     int field = WireFormat.getTagFieldNumber(avTag);
-    assertEquals(WireFormat.WIRETYPE_LENGTH_DELIMITED, WireFormat.getTagWireType(avTag));
     Object value;
+    if (field == 3) {
+      assertEquals(WireFormat.WIRETYPE_VARINT, WireFormat.getTagWireType(avTag));
+      value = av.readInt64();
+      assertTrue(av.isAtEnd(), "no extra fields in AnyValue");
+      return value;
+    }
+    assertEquals(WireFormat.WIRETYPE_LENGTH_DELIMITED, WireFormat.getTagWireType(avTag));
     if (field == 5) {
       value = readArrayValue(av.readBytes().newCodedInput());
     } else {
