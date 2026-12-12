@@ -54,6 +54,28 @@ final class OtlpSpanAttributes {
   static final UTF8BytesString HTTP_STATUS_CODE_KEY_DD =
       UTF8BytesString.create(KnownTags.HTTP_STATUS_CODE_NAME);
 
+  /** Writes primitive integer attributes through a format-specific sink. */
+  @FunctionalInterface
+  interface LongAttributeWriter<T> {
+    void write(T target, UTF8BytesString key, long value);
+  }
+
+  /** Writes an integer HTTP-status tag, or leaves opaque manual tags to the ordinary writer. */
+  static <T> boolean writeIntegerHttpStatus(
+      T target, TagMap.EntryReader entry, boolean otelSemantics, LongAttributeWriter<T> writer) {
+    if (entry.tagId() != KnownTags.HTTP_STATUS_CODE) {
+      return false;
+    }
+    final long status;
+    try {
+      status = Long.parseLong(entry.stringValue());
+    } catch (NumberFormatException ignored) {
+      return false;
+    }
+    writer.write(target, otelSemantics ? HTTP_STATUS_CODE_KEY : HTTP_STATUS_CODE_KEY_DD, status);
+    return true;
+  }
+
   /**
    * Keys that baggage must not export as attributes: the attributes the writers emit directly from
    * span fields and intercepted Metadata fields (the span's own value wins), plus _dd.p.tid, whose

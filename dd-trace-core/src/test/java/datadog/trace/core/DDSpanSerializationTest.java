@@ -6,12 +6,15 @@ import static datadog.trace.api.DDTags.SPAN_LINKS;
 import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.config.GeneralConfig.EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.core.TestSpanEvents.typedAttributes;
+import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.communication.serialization.ByteBufferConsumer;
 import datadog.communication.serialization.FlushingBuffer;
@@ -49,6 +52,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.msgpack.core.MessageFormat;
 import org.msgpack.core.MessagePack;
 import org.msgpack.core.MessageUnpacker;
@@ -67,6 +72,54 @@ public class DDSpanSerializationTest extends DDCoreJavaSpecification {
   @AfterAll
   static void afterAll() {
     ProcessTags.reset(Config.get());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      longs = {
+        Long.MIN_VALUE,
+        Short.MIN_VALUE - 1L,
+        Short.MIN_VALUE,
+        -1,
+        0,
+        200,
+        Short.MAX_VALUE,
+        Short.MAX_VALUE + 1L,
+        Long.MAX_VALUE
+      })
+  void signedIntegerStatusSurvivesLookupAndSerialization(long status) throws Exception {
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+    DDSpan span = (DDSpan) tracer.buildSpan("test", "status").start();
+    try {
+      // Exercise numeric/string setters and transitions back to the ordinary HTTP status cache.
+      for (boolean numeric : new boolean[] {false, true}) {
+        for (long value : new long[] {status, 201, status}) {
+          if (numeric) {
+            span.setTag(HTTP_STATUS, value);
+          } else {
+            span.setTag(HTTP_STATUS, Long.toString(value));
+          }
+          String expected = Long.toString(value);
+          assertEquals(expected, span.getTag(HTTP_STATUS).toString());
+          assertEquals(expected, span.getTag("http.response.status_code").toString());
+          assertEquals(expected, span.getTags().get(HTTP_STATUS).toString());
+          List<DDSpan> trace = singletonList(span);
+          assertEquals(expected, serializeV04Metadata(trace).get(0).get(HTTP_STATUS));
+          assertEquals(expected, serializeV05Metadata(trace).get(0).get(HTTP_STATUS));
+          assertEquals(
+              expected,
+              V1PayloadReader.readFirstSpan(serializeV1Payload(trace))
+                  .getAttributes()
+                  .get(HTTP_STATUS));
+        }
+      }
+      span.setHttpStatusCode(0);
+      assertNull(span.getTag(HTTP_STATUS));
+      assertFalse(serializeV04Metadata(singletonList(span)).get(0).containsKey(HTTP_STATUS));
+    } finally {
+      span.finish();
+      tracer.close();
+    }
   }
 
   @TableTest({
