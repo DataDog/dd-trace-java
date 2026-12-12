@@ -219,7 +219,9 @@ class OtlpStatsMetricWriterTest {
         case 3:
           metric.unit = m.readString();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 9: // Histogram
+          // spotless:on
           parseHistogram(m.readBytes().newCodedInput(), metric);
           break;
         default:
@@ -233,10 +235,14 @@ class OtlpStatsMetricWriterTest {
     while (!h.isAtEnd()) {
       int tag = h.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // HistogramDataPoint (repeated)
+          // spotless:on
           metric.dataPoints.add(parseDataPoint(h.readBytes().newCodedInput()));
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // aggregation_temporality
+          // spotless:on
           metric.temporality = h.readEnum();
           break;
         default:
@@ -259,7 +265,9 @@ class OtlpStatsMetricWriterTest {
         case 4:
           p.count = dp.readFixed64();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 9: // attributes (KeyValue)
+          // spotless:on
           readKeyValue(dp.readBytes().newCodedInput(), p.attributes);
           break;
         default: // sum, bucket_counts, explicit_bounds, min, max — not asserted here
@@ -283,7 +291,9 @@ class OtlpStatsMetricWriterTest {
         case 1:
           key = kv.readString();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // AnyValue
+          // spotless:on
           value = readAnyValue(kv.readBytes().newCodedInput());
           break;
         default:
@@ -300,16 +310,24 @@ class OtlpStatsMetricWriterTest {
     while (!any.isAtEnd()) {
       int tag = any.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // string_value
+          // spotless:on
           value = any.readString();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // bool_value
+          // spotless:on
           value = any.readBool();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // int_value
+          // spotless:on
           value = any.readInt64();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 5: // array_value
+          // spotless:on
           value = readArrayValue(any.readBytes().newCodedInput());
           break;
         default:

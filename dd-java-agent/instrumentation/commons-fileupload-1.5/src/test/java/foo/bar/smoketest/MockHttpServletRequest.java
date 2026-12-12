@@ -165,11 +165,13 @@ public class MockHttpServletRequest implements HttpServletRequest {
     return null;
   }
 
+  // spotless:off - Keep Javadoc before declaration modifiers with Prince 2.4.1.
   @Override
   /**
    * @deprecated
    */
   public String getRealPath(String var1) {
+    // spotless:on
     return null;
   }
 
@@ -349,11 +351,13 @@ public class MockHttpServletRequest implements HttpServletRequest {
     return false;
   }
 
+  // spotless:off - Keep Javadoc before declaration modifiers with Prince 2.4.1.
   @Override
   /**
    * @deprecated
    */
   public boolean isRequestedSessionIdFromUrl() {
+    // spotless:on
     return false;
   }
 

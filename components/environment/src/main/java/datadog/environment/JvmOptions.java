@@ -106,18 +106,24 @@ class JvmOptions {
       // Inflate arg files
       if (argument.startsWith("@")) {
         vmOptions.addAll(getArgumentsFromFile(argument));
+        // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
       }
       // Skip classpath argument (not part of VM options)
       else if ("-cp".equals(argument)) {
+        // spotless:on
         index++;
+        // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
       }
       // Check "-jar" or class name argument as the end of the VM options
       else if ("-jar".equals(argument) || !argument.startsWith("-")) {
+        // spotless:on
         // End of VM options
         break;
+        // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
       }
       // Otherwise add as a VM option
       else {
+        // spotless:on
         vmOptions.add(argument);
       }
     }
