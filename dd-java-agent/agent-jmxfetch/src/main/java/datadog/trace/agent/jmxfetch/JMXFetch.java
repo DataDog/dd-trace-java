@@ -235,7 +235,7 @@ public class JMXFetch {
       log.debug("reading found metricconfigs");
       // copyMetricConfigs writes this packaged resource list with Files.write's UTF-8 overload.
       Scanner scanner = new Scanner(metricConfigsStream, StandardCharsets.UTF_8.name());
-      scanner.useDelimiter("\n");
+      scanner.useDelimiter("\\r?\\n");
       final List<String> result = new ArrayList<>();
       final SortedSet<String> integrationName = new TreeSet<>();
       while (scanner.hasNext()) {
