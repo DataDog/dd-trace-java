@@ -12,17 +12,20 @@ import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.TraceConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
@@ -232,6 +235,34 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     return connectionContext;
   }
 
+  /**
+   * The DB service for a statement's SQL comment when the span doesn't carry one: Oracle, which
+   * needs its instance-based name, and a muted pool check, whose {@code BlackHoleSpan} has no
+   * service name. It's the service the span would have had, service mapping included.
+   */
+  public String commentDbService(final AgentSpan span, final DBInfo dbInfo) {
+    String service;
+    if (!"oracle".equals(dbInfo.getType())
+        && dbInfo.getHost() != null
+        && Config.get().isDbClientSplitByHost()) {
+      service = dbInfo.getHost();
+    } else {
+      service = getDbService(dbInfo);
+    }
+    if (service == null && span instanceof BlackHoleSpan) {
+      // under naming schema v1 a database span has no service of its own and inherits its
+      // parent's; a muted check has no real parent, so use the application's, as a traced query
+      // outside a request would
+      service = Config.get().getServiceName();
+    }
+    if (service == null) {
+      return null;
+    }
+    // a black-hole span carries a no-op config, without the service mapping
+    TraceConfig config = span instanceof BlackHoleSpan ? traceConfig() : traceConfig(span);
+    return config.getServiceMapping().getOrDefault(service, service);
+  }
+
   public String getDbService(final DBInfo dbInfo) {
     if (null == dbInfo) {
       return null;
@@ -438,8 +469,12 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     DECORATE.afterStart(instrumentationSpan);
     DECORATE.onConnection(instrumentationSpan, connectionContext);
     try (ContextScope scope = activateSpan(instrumentationSpan)) {
-      final byte samplingDecision =
-          (byte) (instrumentationSpan.forceSamplingDecision() > 0 ? 1 : 0);
+      final Integer priority = instrumentationSpan.forceSamplingDecision();
+      if (priority == null) {
+        // no trace to correlate with, e.g. tracing is muted for this call
+        return spanID;
+      }
+      final byte samplingDecision = (byte) (priority > 0 ? 1 : 0);
       final byte versionAndSamplingDecision =
           (byte) ((VERSION << 4) & 0b11110000 | samplingDecision & 0b00000001);
 

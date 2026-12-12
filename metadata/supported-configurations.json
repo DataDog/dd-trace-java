@@ -7596,6 +7596,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_JDBC_ENABLED", "DD_INTEGRATION_JDBC_ENABLED"]
       }
     ],
+    "DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_JDBC_PREPARED_STATEMENT_CLASS_NAME": [
       {
         "version": "A",

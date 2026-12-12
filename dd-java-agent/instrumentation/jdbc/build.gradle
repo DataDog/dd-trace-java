@@ -11,6 +11,8 @@ muzzle {
     coreJdk()
     extraDependency 'com.ibm.db2:jcc:11.1.4.4'
     extraDependency 'com.zaxxer:HikariCP:2.4.0'
+    extraDependency 'org.apache.tomcat:tomcat-jdbc:7.0.19'
+    extraDependency 'org.apache.tomcat:tomcat-juli:7.0.19'
   }
 }
 
@@ -19,6 +21,8 @@ addTestSuiteForDir('oldH2Test', 'test', false)
 addTestSuiteForDir('oldPostgresTest', 'test', false)
 addTestSuiteForDir('latestDepTest', 'test')
 addTestSuiteExtendingForDir('latestDepJava11Test', 'latestDepTest', 'test')
+// c3p0 0.10+ (pinned out of latestDepTest, AIDM-165) for the pool-validation advice alone
+addTestSuite('c3p0LatestTest', false)
 
 // This non-Docker-Hub image has a separate mirror in CI.
 def sqlServerImage = providers.environmentVariable('CI').isPresent()
@@ -32,6 +36,7 @@ dependencies {
   testContainerImage(image('gvenzl/oracle-free:23.5-slim-faststart', 'test.oracle.image'))
 
   compileOnly group: 'com.zaxxer', name: 'HikariCP', version: '2.4.0'
+  compileOnly group: 'org.apache.tomcat', name: 'tomcat-jdbc', version: '7.0.19'
   testImplementation project(':dd-java-agent:agent-iast:iast-test-fixtures')
 
   // jdbc unit testing
@@ -83,10 +88,13 @@ dependencies {
 
   latestDepJava11TestImplementation group: 'com.h2database', name: 'h2', version: '+'
   latestDepJava11TestImplementation group: 'com.zaxxer', name: 'HikariCP', version: '+'
+
+  c3p0LatestTestImplementation group: 'com.mchange', name: 'c3p0', version: '0.+'
 }
 
 tasks.named("check") {
   dependsOn "oldH2Test"
+  dependsOn "c3p0LatestTest"
   dependsOn "oldPostgresTest"
 }
 
