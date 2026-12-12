@@ -19,6 +19,13 @@ import java.util.concurrent.CompletionStage
 
 @Timeout(5)
 abstract class PekkoHttpClientInstrumentationTest extends HttpClientTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig('trace.okhttp.enabled', 'false')
+  }
+
   @Shared
   ActorSystem system = ActorSystem.create()
 

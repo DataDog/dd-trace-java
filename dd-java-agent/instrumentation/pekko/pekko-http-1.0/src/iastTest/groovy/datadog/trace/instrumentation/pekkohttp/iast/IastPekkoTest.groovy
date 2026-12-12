@@ -15,6 +15,13 @@ import java.nio.charset.StandardCharsets
 import static org.hamcrest.Matchers.greaterThan
 
 class IastPekkoTest extends IastRequestTestRunner {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig('trace.okhttp.enabled', 'false')
+  }
+
   @Shared
   @AutoCleanup
   Closeable testWebServer
