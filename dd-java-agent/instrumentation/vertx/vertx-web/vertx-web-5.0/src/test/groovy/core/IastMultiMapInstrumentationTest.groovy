@@ -13,8 +13,6 @@ import io.netty.handler.codec.http.DefaultHttpHeaders
 import io.netty.handler.codec.http2.DefaultHttp2Headers
 import io.vertx.core.MultiMap
 import io.vertx.core.http.impl.headers.HeadersAdaptor
-import io.vertx.core.http.impl.headers.HeadersMultiMap
-import io.vertx.core.http.impl.headers.Http2HeadersAdaptor
 import spock.lang.IgnoreIf
 
 import static datadog.trace.api.iast.SourceTypes.namedSource
@@ -167,11 +165,14 @@ class IastMultiMapInstrumentationTest extends InstrumentationSpecification {
   }
 
   private List<MultiMap> multiMaps() {
-    return [
-      HeadersMultiMap.caseInsensitive(),
-      new HeadersAdaptor(new DefaultHttpHeaders()),
-      new Http2HeadersAdaptor(new DefaultHttp2Headers())
-    ]
+    final List<MultiMap> maps = [MultiMap.caseInsensitiveMultiMap(), new HeadersAdaptor(new DefaultHttpHeaders())]
+    try {
+      final adapter = Class.forName('io.vertx.core.http.impl.headers.Http2HeadersAdaptor')
+      maps.add(adapter.getConstructor(io.netty.handler.codec.http2.Http2Headers).newInstance(new DefaultHttp2Headers()) as MultiMap)
+    } catch (ClassNotFoundException ignored) {
+      // Vert.x 5.1 removed this implementation.
+    }
+    return maps
   }
 
   private static void addAll(final Map<String, String> map, final MultiMap headers) {

@@ -11,7 +11,7 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class HeadersMultiMapInstrumentation extends MultiMapInstrumentation
-    implements Instrumenter.ForSingleType {
+    implements Instrumenter.ForKnownTypes {
 
   @Override
   protected ElementMatcher.Junction<MethodDescription> matcherForGetAdvice() {
@@ -20,7 +20,10 @@ public class HeadersMultiMapInstrumentation extends MultiMapInstrumentation
   }
 
   @Override
-  public String instrumentedType() {
-    return "io.vertx.core.http.impl.headers.HeadersMultiMap";
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      "io.vertx.core.http.impl.headers.HeadersMultiMap",
+      "io.vertx.core.http.impl.headers.Http1xHeaders"
+    };
   }
 }
