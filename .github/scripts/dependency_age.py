@@ -25,11 +25,40 @@ URL_RETRY_DELAYS = (10, 30)
 # targets Gradle 3.0+ (the `gradle-3.0` module), so older majors are never exercised.
 OLDEST_TRACKED_GRADLE_MAJOR = 3
 
+# Package Version Updates table rendered in the dependency update PR bodies.
+# The heading and header row are parsed by tooling outside this repo (shared with dd-trace-dotnet), keep them stable.
+BUMP_TABLE_HEADING = "## Package Version Updates"
+BUMP_TABLE_HEADER = "| Package | Integration | Previous | New | Published |\n| --- | --- | --- | --- | --- |"
+BUMP_TABLE_EMPTY = "No latest-dependency version changed."
+# GitHub caps PR bodies at 65536 characters; leave room for the rest of the body (template, age policy summary)
+BUMP_TABLE_MAX_CHARS = 45000
+# configurations resolving the latest versions of a library (latestDepTest, latest7DepForkedTest, boot2LatestDepTest, latest10Test, ...)
+LATEST_CONFIGURATION = re.compile(r"latest", re.IGNORECASE)
+# muzzle `pass { group = "..."; module = "..." }` blocks name the artifacts an instrumentation targets
+MUZZLE_PASS_BLOCK = re.compile(r"\bpass\s*\{(.*?)\}", re.DOTALL)
+MUZZLE_GROUP = re.compile(r"\bgroup\s*=\s*['\"]([^'\"]+)['\"]")
+MUZZLE_MODULE = re.compile(r"\bmodule\s*=\s*['\"]([^'\"]+)['\"]")
+# Groovy interpolation in muzzle modules, e.g. akka-actor_$scalaVersion or spark-sql_${scalaVersion}
+GROOVY_INTERPOLATION = re.compile(r"\$\{?\w+\}?")
+# fallback for modules without muzzle: artifacts declared on a latest configuration, e.g.
+# latestDepTestImplementation group: 'org.foo', name: 'bar', version: '+'  or  latestDepTestImplementation 'org.foo:bar:+'
+LATEST_DECLARATION = re.compile(r"^\s*\w*[lL]atest\w*(?:Implementation|RuntimeOnly|CompileOnly)\b(.*)$", re.MULTILINE)
+DECLARED_MAP_NOTATION = re.compile(r"group:\s*['\"]([^'\"]+)['\"]\s*,\s*name:\s*['\"]([^'\"]+)['\"]")
+DECLARED_STRING_NOTATION = re.compile(r"['\"]([\w.\-]+):([\w.\-]+):[^'\"]*['\"]")
+
 
 @dataclass(frozen=True)
 class Candidate:
     version: str
     published_at: datetime
+
+
+@dataclass(frozen=True)
+class DependencyBump:
+    package: str  # group:artifact
+    integration: str  # instrumentation module name (lockfile directory name)
+    previous: str | None  # None when the dependency is newly added
+    new: str
 
 
 # Entry point for GitHub Actions workflows
@@ -389,7 +418,14 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
     changed = changed_lockfile_coordinates(baseline_dir=baseline_dir, current_dir=current_dir)
     if not changed:
         print("No dependency version changes detected across Gradle lockfiles.")
-        emit_outputs({"cutoff_at": format_datetime(cutoff), "reverted_files": 0}, args.github_output)
+        emit_outputs(
+            {
+                "cutoff_at": format_datetime(cutoff),
+                "reverted_files": 0,
+                "bumps_instrumentation": render_bump_table(bumps=[], published_at={}),
+            },
+            args.github_output,
+        )
         return 0
 
     baseline_lockfiles = collect_lockfiles(baseline_dir)
@@ -422,6 +458,7 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
                 )
                 if eligible:
                     replacement_gav = f"{group_id}:{artifact_id}:{eligible[0]}"
+                    timestamp_cache[replacement_gav] = (eligible[1], None)
                     replacements_by_file.setdefault(relative_path, {})[gav] = (replacement_gav, hours_remaining)
                     print(f"Latest version {gav} did not meet 48h cooldown requirement, updating to {replacement_gav} instead.")
                 else:
@@ -449,12 +486,19 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
     reverted_files = len(violations_by_file)
     summary_instrumentation = build_validation_summary(violations_by_file=violations_by_file, replacements_by_file=replacements_by_file, baseline_lockfiles=baseline_lockfiles, min_age_hours=args.min_age_hours, path_filter=is_instrumentation_path)
     summary_core = build_validation_summary(violations_by_file=violations_by_file, replacements_by_file=replacements_by_file, baseline_lockfiles=baseline_lockfiles, min_age_hours=args.min_age_hours, path_filter=lambda path: not is_instrumentation_path(path))
+    # built from the lockfiles after downgrades and reverts so the table matches what is committed
+    published_at = {gav: timestamp for gav, (timestamp, _) in timestamp_cache.items() if timestamp is not None}
+    bumps_instrumentation = render_bump_table(
+        bumps=collect_latest_dependency_bumps(baseline_dir=baseline_dir, current_dir=current_dir),
+        published_at=published_at,
+    )
     emit_outputs(
         {
             "cutoff_at": format_datetime(cutoff),
             "reverted_files": reverted_files,
             "summary_core": summary_core,
             "summary_instrumentation": summary_instrumentation,
+            "bumps_instrumentation": bumps_instrumentation,
         },
         args.github_output,
     )
@@ -546,6 +590,85 @@ def build_validation_summary(
     if not blocks:  # nothing matched the filter
         return ""
     return "## Dependency age policy\n\n" + "\n\n".join(blocks)
+
+
+# list the latest-dependency versions changed between baseline and current instrumentation lockfiles, one
+# entry per (module, group:artifact, previous, new), keeping only the artifacts the module instruments
+def collect_latest_dependency_bumps(*, baseline_dir: Path, current_dir: Path) -> list[DependencyBump]:
+    baseline_entries = collect_lockfile_entries(baseline_dir)
+    current_entries = collect_lockfile_entries(current_dir)
+    bumps: set[DependencyBump] = set()
+    for relative_path in sorted(set(baseline_entries) | set(current_entries)):
+        if not is_instrumentation_path(relative_path):
+            continue
+        latest_before = _latest_versions_by_configuration(baseline_entries.get(relative_path, {}))
+        latest_after = _latest_versions_by_configuration(current_entries.get(relative_path, {}))
+        module_dir = (current_dir / relative_path).parent
+        for package in instrumented_packages(module_dir, set(latest_after)):
+            previous_configurations = latest_before.get(package, {})
+            for configuration, new_version in latest_after[package].items():
+                previous_version = previous_configurations.get(configuration)
+                if previous_version != new_version:
+                    bumps.add(DependencyBump(package, module_dir.name, previous_version, new_version))
+    return sorted(bumps, key=lambda bump: (bump.integration, bump.package, _version_sort_key(bump.new), bump.previous or ""))
+
+
+# group:artifact the module instruments, among the packages resolved in its latest configurations: its muzzle
+# pass targets, or, for modules without muzzle, the artifacts its build file declares on a latest configuration
+def instrumented_packages(module_dir: Path, latest_packages: set[str]) -> set[str]:
+    build_file = next((module_dir / name for name in ("build.gradle", "build.gradle.kts") if (module_dir / name).is_file()), None)
+    if build_file is None:
+        return set()
+    text = build_file.read_text(encoding="utf-8")
+    muzzle_patterns = []
+    for block in MUZZLE_PASS_BLOCK.findall(text):
+        group, module = MUZZLE_GROUP.search(block), MUZZLE_MODULE.search(block)
+        if group and module:
+            artifact = ".+".join(re.escape(part) for part in GROOVY_INTERPOLATION.split(module.group(1)))
+            muzzle_patterns.append(re.compile(f"{re.escape(group.group(1))}:{artifact}"))
+    if muzzle_patterns:
+        return {package for package in latest_packages if any(pattern.fullmatch(package) for pattern in muzzle_patterns)}
+    declared = set()
+    for declaration in LATEST_DECLARATION.findall(text):
+        if match := DECLARED_MAP_NOTATION.search(declaration) or DECLARED_STRING_NOTATION.search(declaration):
+            declared.add(f"{match.group(1)}:{match.group(2)}")
+    return declared & latest_packages
+
+
+# group:artifact -> {latest configuration -> version}; annotation processors are tooling, not the library under test
+def _latest_versions_by_configuration(entries: dict[str, set[str]]) -> dict[str, dict[str, str]]:
+    versions: dict[str, dict[str, str]] = {}
+    for gav, configurations in entries.items():
+        group_id, artifact_id, version = gav.split(":", 2)
+        for configuration in configurations:
+            if LATEST_CONFIGURATION.search(configuration) and not configuration.endswith("AnnotationProcessor"):
+                versions.setdefault(f"{group_id}:{artifact_id}", {})[configuration] = version
+    return versions
+
+
+# render the Package Version Updates markdown table for a PR body, truncated to stay under GitHub's body limit
+def render_bump_table(
+    *,
+    bumps: list[DependencyBump],
+    published_at: dict[str, datetime],
+    max_chars: int = BUMP_TABLE_MAX_CHARS,
+) -> str:
+    if not bumps:
+        return f"{BUMP_TABLE_HEADING}\n\n{BUMP_TABLE_EMPTY}"
+    text = f"{BUMP_TABLE_HEADING}\n\n{BUMP_TABLE_HEADER}"
+    for index, bump in enumerate(bumps):
+        published = published_at.get(f"{bump.package}:{bump.new}")
+        row = (
+            f"\n| {bump.package} | {bump.integration} | {bump.previous or '(new)'} | {bump.new} | "
+            f"{format_date(published) if published else ''} |"
+        )
+        remaining_after_row = len(bumps) - index - 1
+        # unless this is the last row, keep room for the truncation line in case the next rows do not fit
+        reserved = len(f"\n… {remaining_after_row} more rows omitted") if remaining_after_row else 0
+        if len(text) + len(row) + reserved > max_chars:
+            return f"{text}\n… {len(bumps) - index} more rows omitted"
+        text += row
+    return text
 
 
 # replace specific coordinates in lockfiles (for version downgrades)
@@ -743,6 +866,29 @@ def collect_lockfiles(root: Path) -> dict[str, set[str]]:
         str(path.relative_to(root)): parse_lockfile(path)
         for path in root.rglob("gradle.lockfile")
     }
+
+
+# recursively find all gradle.lockfile paths under root and parse them into coordinate -> configurations maps
+def collect_lockfile_entries(root: Path) -> dict[str, dict[str, set[str]]]:
+    if not root.exists():
+        return {}
+    return {
+        str(path.relative_to(root)): parse_lockfile_entries(path)
+        for path in root.rglob("gradle.lockfile")
+    }
+
+
+# parse a lockfile into group:artifact:version -> configurations (skipping comments, empty lines and "empty=" lines)
+def parse_lockfile_entries(path: Path) -> dict[str, set[str]]:
+    entries: dict[str, set[str]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        coordinate, _, configurations = line.partition("=")
+        if coordinate.count(":") == 2:
+            entries[coordinate] = {configuration for configuration in configurations.split(",") if configuration}
+    return entries
 
 
 # parse a lockfile into a set of group:artifact:version coordinates (skipping comments and empty lines)
