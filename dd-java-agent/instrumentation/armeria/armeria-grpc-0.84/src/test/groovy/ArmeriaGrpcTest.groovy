@@ -538,7 +538,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
             "status.code" "${status.code.name()}"
             "grpc.status.code" "${status.code.name()}"
             "$InstrumentationTags.GRPC_STATUS_CODE" status.code.value()
-            "status.description"  { it == null || String}
+            "status.description"  { it == null || it instanceof String }
             "canceled" { true } // 1.0.0 handles cancellation incorrectly so accesting any value
             if (this.isDataStreamsEnabled()) {
               "$DDTags.PATHWAY_HASH" String

@@ -131,7 +131,7 @@ class MuleForkedTest extends WithHttpServer<MuleTestContainer> {
             "$Tags.HTTP_STATUS" 200
             "$Tags.HTTP_URL" "${requestServer.address.resolve("/remote-client-request")}"
             "$Tags.PEER_HOSTNAME" "localhost"
-            "$Tags.PEER_PORT" { Integer }
+            "$Tags.PEER_PORT" Integer
             defaultTags()
           }
         }
@@ -173,7 +173,7 @@ class MuleForkedTest extends WithHttpServer<MuleTestContainer> {
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
-            "$Tags.PEER_PORT" { Integer }
+            "$Tags.PEER_PORT" Integer
             defaultTags()
           }
         }
