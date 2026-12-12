@@ -1,60 +1,66 @@
 # Repeated work on hot paths
 
-Checks #2, J8. #2 base P3; J8 base P2, P1 on per-request AppSec paths.
+Checks #2, J8.
 
-Tracing is repetitive. Work repeated per-span or per-trace compounds quickly. The focus is on
-*allocating* repeat work — patterns that produce garbage the GC must collect — not pure CPU-micro
-work like an `.equals()` call.
+Tracing is repetitive, so work repeated per span or per trace adds up quickly. The focus is on
+repeated work that allocates, not on pure CPU work like an extra `.equals()`.
 
-## Checks
+## #2 Repeated work across calls
 
-- **#2 — Repeat work across calls/traces** — *string concat / case-conversion / regex *compile* /
-  format / parse recomputed each hot-path call, on a recurring (low-cardinality) input or
-  allocating each time* — flag-with-confidence — P3 — fix: memoize (bounded — see #3 in
-  `memory.md`) or compile-once (hoist regex to static).
-- **J8 — Backtracking regex on external input → RE2J / bounded input** *(distinct from #2
-  compile-per-call)*. `java.util.regex` backtracks → exponential worst-case (ReDoS) on adversarial
-  input — a CPU / tail-latency / DoS hazard, **not** an allocation one. Flag the **conjunction**:
-  (a) input is user/external-controllable AND (b) the pattern is backtracking-prone
-  (nested/overlapping quantifiers, `(a+)+`, unanchored `.*` around a quantified group).
-  **flag-with-confidence** when both hold — P2 (tail latency), **P1** on a per-request
-  AppSec/security-scan path (IAST Reporter / WAF run regex on untrusted input every request). Fix:
-  RE2J (`com.google.re2j`, guaranteed linear; no backrefs/lookaround), anchor/de-nest, or hard-cap
-  input length.
+- **Flag:** work recomputed on every hot-path call for input that recurs (low cardinality), or
+  that allocates each time:
+  - string concatenation, case conversion, or formatting of values that don't change;
+  - `Pattern.compile(...)` at a non-static site;
+  - `String.format`, which parses the format string and allocates on every call;
+  - resolving a setting on every call through the configuration provider (a `ConfigProvider`
+    lookup, or a `Config` method that reads one) instead of a value resolved once. `Config.get()`
+    and `InstrumenterConfig.get()` themselves return a singleton, and their getters usually return
+    a field, so those reads are not a finding;
+  - Java Streams (`stream()`, `parallelStream()`), which always allocate a `Spliterator` and
+    pipeline objects.
+- **Not when:**
+  - the only fix proposed is memoization and the input has open cardinality, so a cache would
+    rarely hit (see "Not when" on #3 in `memory.md`). Fixes that cache nothing (direct
+    concatenation, a loop instead of a stream) still apply;
+  - the cost is a buffer sized larger than its typical result: that is flagged once, by the
+    pre-sizing line of "Heavier collection than needed" in `collections.md`;
+  - the code is cold: startup, a one-time init, or a rare error path;
+  - for Streams: the stream is inside a cache-miss body or a length-guarded error path that is
+    shown to be cold (misses are rare, or the guard rarely trips). A miss handler that runs on
+    most calls is a hot path.
+- **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
+- **Fix:** memoize (with a bound; see #3 in `memory.md`) or compute once: `static final Pattern`,
+  resolve the setting once (at startup, in a `static final` field or the constructor), use direct
+  concatenation
+  instead of `String.format`, and a plain `for` loop instead of a stream.
+- **Why:** on JDK 17 (M1, 8 threads), plain loops allocate about 0 B/op, `stream()` allocates
+  56–88 B/op, and `parallelStream()` 128–5,200 B/op depending on list size.
+- **Example:** a per-trace path with a regex compiled on every call and a `String.format`. The
+  format was also locale-dependent and put a comma decimal on the wire, which is a correctness bug
+  for the correctness lens.
+- **Locales and charsets:** overloads that use an implicit locale or charset are forbidden. Use
+  `Strings.format(...)` for machine-readable formatting where `internal-api` is available,
+  `Locale.ROOT` for case conversion and direct JDK formatting, and the protocol's charset (usually
+  `StandardCharsets.UTF_8`) for byte conversions; when the JVM default really is intended, pass it
+  explicitly or use a narrowly scoped `@SuppressForbidden`, with a comment explaining why.
+  `Strings.format(...)` keeps `String.format`'s parsing and allocation costs, so it is not a fix
+  for this check on a hot path.
 
-## Patterns
+## J8 Backtracking regex on external input
 
-**Regex compile per call.** `Pattern.compile(...)` at a non-static site allocates and compiles on
-every call. Fix: `static final Pattern`.
-
-**`String.format` / format-string parsing.** Re-parses and allocates per call. Fix: direct
-concatenation, or pre-compute the result. Also watch for locale-dependent formatting crossing the
-wire — a correctness issue on top of the perf one.
-
-**Explicit locales and charsets.**
-
-- Overloads that use an implicit locale or charset are forbidden.
-- Use:
-  - `Strings.format(...)` for machine-readable formatting where `internal-api` is available.
-  - `Locale.ROOT` for case conversion and direct JDK formatting.
-  - The protocol's charset, usually `StandardCharsets.UTF_8`, for byte conversions.
-  - An explicit JVM default or a narrowly scoped `@SuppressForbidden`, with a comment explaining
-    why the default is intentional.
-- `Strings.format(...)` retains `String.format`'s parsing and allocation costs.
-
-**`Config.get()` per call.** Walks a config-resolution chain; not a free read. Fix: hoist to a
-`static final` field at class initialization. This is the single most recurring DBM finding —
-surfaced independently in five separate PRs.
-
-**Java Streams on hot paths.** `stream()` and `parallelStream()` always allocate `Spliterator`
-and pipeline objects. JIT elision is fragile — small changes to the pipeline or surrounding code
-break it silently. Fix: plain `for` loop. Any of `cstyleFor`, `enhancedFor`, `forEach`, or
-`iterator` are equivalent and zero-allocation. Benchmark evidence (Java 17, M1, 8 threads,
-@Fork(2)): plain loops allocate ≈ 10⁻⁷ B/op; `stream()` always allocates 56–88 B/op;
-`parallelStream()` scales from 128 B/op (empty list) to 5 200 B/op (100-element list).
-
-*Examples (patterns from back-test calibration):*
-- A per-trace path with regex compile per call + `String.format` + a locale-dependent formatting
-  bug — the clearest recall case for mechanism-certain patterns.
-- A `StringBuilder(1024)` per query for a ~200-character result. Two-sided error:
-  under-size causes realloc, over-size wastes memory. Target accurate, not generous.
+- **Flag:** a `java.util.regex` pattern whose match or search can take superlinear time, applied
+  to input a user or another external party controls. Both conditions must hold. Superlinear
+  shapes include nested or overlapping quantifiers such as `(a+)+`, an unanchored `.*` around a
+  quantified group, and a single quantifier that `Matcher.find()` retries from every start
+  position, such as `\s+$` over a long run of spaces (quadratic).
+- **Not when:** the input is trusted (our own formatter's output, config written by the operator),
+  the match is linear for this pattern and call (anchored with `^`, say, so `find()` fails at once
+  from every start but the first, provided the match from that first start is itself linear), or
+  an enforced length cap keeps the worst-case match within the path's latency budget.
+- **Confidence / level:** flag-with-confidence. P2; P1 on a per-request AppSec or security-scan
+  path (IAST Reporter, WAF), which runs regex on untrusted input on every request.
+- **Fix:** RE2J (`com.google.re2j`, guaranteed linear time, no backreferences or lookaround),
+  anchor or de-nest the pattern, or cap the input length low enough that the worst case stays
+  within the latency budget.
+- **Why:** this is a CPU, tail-latency and denial-of-service risk (ReDoS), not an allocation
+  problem. It is separate from #2's compile-per-call.
