@@ -28,8 +28,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     super(EXECUTOR_INSTRUMENTATION_NAME);
   }
 
-  private static final String LETTUCE_HANDSHAKE_HANDLER =
-      "io.lettuce.core.protocol.RedisHandshakeHandler";
   private static final ElementMatcher<TypeDescription> PEKKO_HTTP_STREAM_STAGE =
       nameStartsWith("org.apache.pekko.http.impl.util.StreamUtils$")
           .and(extendsClass(named("org.apache.pekko.stream.stage.GraphStageLogic")));
@@ -45,11 +43,9 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "java.util.concurrent.ScheduledThreadPoolExecutor",
       "org.springframework.cglib.core.internal.LoadingCache",
       "org.jvnet.hk2.internal.ServiceLocatorImpl",
-      "com.zaxxer.hikari.pool.HikariPool",
       "net.sf.ehcache.store.disk.DiskStorageFactory",
       "org.springframework.jms.listener.DefaultMessageListenerContainer",
       "org.apache.activemq.broker.TransactionBroker",
-      LETTUCE_HANDSHAKE_HANDLER,
       "com.linecorp.armeria.client.HttpClientFactory",
       "com.linecorp.armeria.client.HttpChannelPool",
       "akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl",
@@ -97,9 +93,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
             .and(isDeclaredBy(named("org.jvnet.hk2.internal.ServiceLocatorImpl"))),
         advice);
     transformer.applyAdvice(
-        named("getConnection").and(isDeclaredBy(named("com.zaxxer.hikari.pool.HikariPool"))),
-        advice);
-    transformer.applyAdvice(
         named("schedule").and(isDeclaredBy(named("net.sf.ehcache.store.disk.DiskStorageFactory"))),
         advice);
     transformer.applyAdvice(
@@ -112,8 +105,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
         named("beginTransaction")
             .and(isDeclaredBy(named("org.apache.activemq.broker.TransactionBroker"))),
         advice);
-    transformer.applyAdvice(
-        named("channelRegistered").and(isDeclaredBy(named(LETTUCE_HANDSHAKE_HANDLER))), advice);
     transformer.applyAdvice(
         named("preStart").and(takesNoArguments()).and(isDeclaredBy(PEKKO_HTTP_STREAM_STAGE)),
         advice);
