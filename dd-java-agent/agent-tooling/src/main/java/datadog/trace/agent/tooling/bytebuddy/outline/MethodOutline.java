@@ -1,10 +1,12 @@
 package datadog.trace.agent.tooling.bytebuddy.outline;
 
+import static datadog.trace.agent.tooling.bytebuddy.outline.AnnotationOutline.annotationOutline;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findDescriptor;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_ANNOTATIONS;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeOutline.NO_TYPES;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.annotation.AnnotationList;
@@ -15,7 +17,13 @@ import net.bytebuddy.description.method.ParameterList;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.description.type.TypeList;
 
-/** Provides an outline of a method; its name, descriptor, and modifiers. */
+/**
+ * Provides an outline of a method; its name, descriptor, and modifiers.
+ *
+ * <p>An outline can be re-pointed at another method with {@link #point}, so one instance can serve
+ * as a flyweight while matching the methods of a type. A flyweight is only valid during the visit
+ * that passed it; matchers must not retain it (or anything derived from it, like its parameters).
+ */
 final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase {
   private static final int ALLOWED_METHOD_MODIFIERS = 0x0000ffff;
 
@@ -24,10 +32,24 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   private final TypeDescription declaringType;
 
-  private final String descriptor;
-  private final int modifiers;
-  private final String name;
+  private String descriptor;
+  private int modifiers;
+  private String name;
 
+  /** Names of annotations of interest, adapted on request; null when declared one by one. */
+  /** Annotation names from a library outline, adapted on first request; null otherwise. */
+  private String[] annotationNames;
+
+  /**
+   * Annotations adapted from {@link #annotationNames}, published once. Adapted outlines are shared
+   * between threads, so the list is built locally and published whole: {@code AnnotationList
+   * .Explicit} holds it in a final field, so a thread that sees the reference sees the complete
+   * list without a volatile, and racing threads at worst build equal lists. A flyweight resets it
+   * on every {@link #point}, which stays a plain write.
+   */
+  private AnnotationList adaptedAnnotations;
+
+  /** Annotations declared one at a time by the visitor parser. */
   private List<AnnotationDescription> declaredAnnotations;
 
   MethodOutline(TypeDescription declaringType, int access, String name, String descriptor) {
@@ -35,6 +57,21 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
     this.modifiers = access & ALLOWED_METHOD_MODIFIERS;
     this.name = name;
     this.descriptor = descriptor;
+  }
+
+  MethodOutline(TypeDescription declaringType, datadog.instrument.classmatch.MethodOutline method) {
+    this.declaringType = declaringType;
+    point(method);
+  }
+
+  /** Points this outline at the given method of the same declaring type. */
+  MethodOutline point(datadog.instrument.classmatch.MethodOutline method) {
+    this.modifiers = method.access & ALLOWED_METHOD_MODIFIERS;
+    this.name = method.methodName;
+    this.descriptor = method.descriptor;
+    this.annotationNames = method.annotations;
+    this.adaptedAnnotations = null;
+    return this;
   }
 
   @Override
@@ -96,9 +133,36 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   @Override
   public AnnotationList getDeclaredAnnotations() {
+    AnnotationList adapted = adaptedAnnotations;
+    if (adapted != null) {
+      return adapted;
+    }
+    if (annotationNames != null) {
+      adapted = adaptAnnotations(annotationNames);
+      adaptedAnnotations = adapted;
+      return adapted;
+    }
     return null == declaredAnnotations
         ? NO_ANNOTATIONS
         : new AnnotationList.Explicit(declaredAnnotations);
+  }
+
+  /** Outlines of the annotations of interest among the given names, as one immutable list. */
+  private static AnnotationList adaptAnnotations(String[] names) {
+    AnnotationDescription[] annotations = new AnnotationDescription[names.length];
+    int count = 0;
+    for (String name : names) {
+      AnnotationDescription annotation = annotationOutline(name);
+      if (annotation != null) {
+        annotations[count++] = annotation;
+      }
+    }
+    if (count == 0) {
+      return NO_ANNOTATIONS;
+    }
+    return new AnnotationList.Explicit(
+        Arrays.asList(
+            count == annotations.length ? annotations : Arrays.copyOf(annotations, count)));
   }
 
   @Override

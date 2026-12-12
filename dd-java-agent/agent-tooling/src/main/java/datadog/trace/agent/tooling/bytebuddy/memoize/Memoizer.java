@@ -6,6 +6,7 @@ import datadog.instrument.utils.ClassNameFilter;
 import datadog.trace.agent.tooling.InstrumenterMetrics;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache;
 import datadog.trace.agent.tooling.bytebuddy.TypeInfoCache.SharedTypeInfo;
+import datadog.trace.agent.tooling.bytebuddy.outline.OutlineMembers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
 import datadog.trace.agent.tooling.bytebuddy.outline.WithLocation;
 import datadog.trace.api.InstrumenterConfig;
@@ -18,8 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.bytebuddy.description.annotation.AnnotationDescription;
-import net.bytebuddy.description.field.FieldDescription;
-import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 import net.bytebuddy.matcher.ElementMatchers;
@@ -41,6 +40,8 @@ public final class Memoizer {
   }
 
   private static final BitSet NO_MATCH = new BitSet(0);
+
+  private static final OutlineMembers.Visitor RECORD = Memoizer::record;
 
   private static final int SIZE_HINT = 320; // estimated number of matchers
 
@@ -205,12 +206,10 @@ public final class Memoizer {
       for (AnnotationDescription ann : type.getDeclaredAnnotations()) {
         record(annotationMatcherIds, ann.getAnnotationType(), memo);
       }
-      for (FieldDescription field : type.getDeclaredFields()) {
-        record(fieldMatcherIds, field, memo);
-      }
-      for (MethodDescription method : type.getDeclaredMethods()) {
-        record(methodMatcherIds, method, memo);
-      }
+      // members are visited with flyweight outlines where possible; nearly all of them match
+      // nothing
+      OutlineMembers.visitFields(type, fieldMatcherIds, memo, RECORD);
+      OutlineMembers.visitMethods(type, methodMatcherIds, memo, RECORD);
       record(type.isInterface() ? interfaceMatcherIds : classMatcherIds, type, memo);
     } catch (Throwable e) {
       // we're missing some type information so record the result as partial
