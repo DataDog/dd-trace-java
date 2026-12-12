@@ -2823,7 +2823,9 @@ public class Config {
     iastDeduplicationEnabled = iastDetectionMode.isIastDeduplicationEnabled(configProvider);
     iastWeakHashAlgorithms =
         tryMakeImmutableSet(
-            configProvider.getSet(IAST_WEAK_HASH_ALGORITHMS, DEFAULT_IAST_WEAK_HASH_ALGORITHMS));
+            uppercaseAll(
+                configProvider.getSet(
+                    IAST_WEAK_HASH_ALGORITHMS, DEFAULT_IAST_WEAK_HASH_ALGORITHMS)));
     iastWeakCipherAlgorithms =
         getPattern(
             DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS,
@@ -6980,15 +6982,30 @@ public class Config {
     return value;
   }
 
+  /**
+   * Compiles the user pattern if valid, falling back to the default otherwise. The user pattern is
+   * compiled with {@link Pattern#CASE_INSENSITIVE} because callers match it against an uppercased
+   * input, so a lowercase user regex must still match. The regex text itself is never uppercased,
+   * as that would change the meaning of escapes such as {@code \d} or {@code \w}.
+   */
   private static Pattern getPattern(String defaultValue, String userValue) {
     try {
       if (userValue != null) {
-        return Pattern.compile(userValue);
+        return Pattern.compile(userValue, Pattern.CASE_INSENSITIVE);
       }
     } catch (Exception e) {
       log.debug("Cannot create pattern from user value {}", userValue);
     }
     return Pattern.compile(defaultValue);
+  }
+
+  /** Returns a new set with every value uppercased using {@link Locale#ROOT}. */
+  private static Set<String> uppercaseAll(Set<String> values) {
+    Set<String> result = new HashSet<>(values.size() * 2);
+    for (String value : values) {
+      result.add(value.toUpperCase(Locale.ROOT));
+    }
+    return result;
   }
 
   private static String getProp(String name) {

@@ -2127,9 +2127,9 @@
     ],
     "DD_IAST_WEAK_HASH_ALGORITHMS": [
       {
-        "version": "B",
-        "type": "string",
-        "default": "[\"SHA1\", \"SHA-1\", \"MD2\", \"RIPEMD128\", \"MD4\", \"MD5\"]",
+        "version": "G",
+        "type": "array",
+        "default": "[\"SHA1\", \"SHA-1\", \"SHA\", \"MD2\", \"MD5\", \"RIPEMD128\", \"MD4\", \"1.3.14.3.2.26\", \"OID.1.3.14.3.2.26\", \"1.2.840.113549.2.5\", \"OID.1.2.840.113549.2.5\", \"1.2.840.113549.2.2\", \"OID.1.2.840.113549.2.2\"]",
         "aliases": []
       }
     ],
