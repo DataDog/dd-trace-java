@@ -4,7 +4,6 @@ import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactory;
 import datadog.trace.util.MethodHandles;
 import io.cucumber.core.gherkin.Pickle;
 import java.lang.invoke.MethodHandle;
-import java.util.function.UnaryOperator;
 import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.engine.ConfigurationParameters;
 import org.junit.platform.engine.TestDescriptor;
@@ -63,7 +62,7 @@ public final class CucumberRetryDescriptorFactory implements RetryDescriptorFact
   private volatile MethodHandle pickleGetter;
 
   @Override
-  public TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform) {
+  public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
     if (!"PickleDescriptor".equals(original.getClass().getSimpleName())) {
       return null; // only the leaf scenario descriptor is retried; containers are filtered earlier
     }
@@ -71,7 +70,6 @@ public final class CucumberRetryDescriptorFactory implements RetryDescriptorFact
     if (pickle == null) {
       return null;
     }
-    UniqueId newId = idTransform.apply(original.getUniqueId());
     String name = original.getDisplayName();
     TestSource source = original.getSource().orElse(null);
 
@@ -92,7 +90,8 @@ public final class CucumberRetryDescriptorFactory implements RetryDescriptorFact
     if (CONSTRUCTOR_5_4 != null) {
       return METHOD_HANDLES.invoke(CONSTRUCTOR_5_4, newId, name, source, pickle);
     }
-    return null; // unknown cucumber version -> fall back to the generic clone
+    // No known constructor matches this Cucumber version.
+    return null;
   }
 
   private Object readPickle(TestDescriptor descriptor) {

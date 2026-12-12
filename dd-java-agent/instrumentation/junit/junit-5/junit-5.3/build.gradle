@@ -25,6 +25,22 @@ muzzle {
   }
 }
 
+// Keep the released engines off the test runner's own JUnit Platform classpath.
+['1.3.0', '1.4.0', '1.12.2'].each { version ->
+  def name = "legacyJupiter" + version.replace('.', '')
+  def libraries = configurations.dependencyScope("${name}Dependencies")
+  dependencies.add(libraries.name, "org.junit.platform:junit-platform-console-standalone:$version@jar")
+  def engine = configurations.resolvable(name) {
+    extendsFrom(libraries.get())
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+  }
+  def engineFiles = files(engine)
+  tasks.withType(Test).matching { !it.name.toLowerCase(Locale.ROOT).contains('forked') }.configureEach {
+    inputs.files(engineFiles).withPropertyName(name).withNormalizer(ClasspathNormalizer)
+    jvmArgumentProviders.add({ ["-Dlegacy.junit.platform.$version=" + engineFiles.singleFile] } as CommandLineArgumentProvider)
+  }
+}
+
 addTestSuiteForDir('v513Test', 'test')
 addTestSuiteForDir('latest5Test', 'test')
 addTestSuiteForDir('latestDepTest', 'test')

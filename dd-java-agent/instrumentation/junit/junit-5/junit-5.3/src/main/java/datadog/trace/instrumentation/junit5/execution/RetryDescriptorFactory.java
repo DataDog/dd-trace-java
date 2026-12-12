@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.junit5.execution;
 
-import java.util.function.UnaryOperator;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
 
@@ -11,8 +10,8 @@ import org.junit.platform.engine.UniqueId;
 public interface RetryDescriptorFactory {
 
   /**
-   * @return a reconstructed, re-executable copy with the transformed id, or {@code null} to fall
-   *     back to the generic (Unsafe/reflection) clone.
+   * @return a reconstructed, re-executable copy with the transformed id, or {@code null} if the
+   *     descriptor cannot be reconstructed.
    */
-  TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform);
+  TestDescriptor copy(TestDescriptor original, UniqueId newId);
 }

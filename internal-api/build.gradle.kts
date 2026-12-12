@@ -201,7 +201,6 @@ extra["excludedClassesCoverage"] = listOf(
   "datadog.trace.util.PidHelper.Fallback",
   "datadog.trace.util.ProcessUtils",
   "datadog.trace.util.PropagationUtils",
-  "datadog.trace.util.UnsafeUtils",
   // can't reliably force same identity hash for different instance to cover branch
   "datadog.trace.api.cache.FixedSizeCache.IdentityHash",
   "datadog.trace.api.cache.FixedSizeWeakKeyCache",
