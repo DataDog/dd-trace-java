@@ -6,6 +6,7 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -20,6 +21,7 @@ import datadog.trace.agent.test.utils.TraceUtils;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDSpanTypes;
+import datadog.trace.api.DDTags;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.experimental.DataStreamsContextCarrier;
@@ -35,10 +37,13 @@ import datadog.trace.test.util.PollingConditions;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.jms.Connection;
@@ -225,6 +230,140 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
   }
 
   @Test
+  void traceDetailsPropagatedViaEventBridgeEnvelopeBody() throws Exception {
+    writer.clear();
+    List<Message> messages =
+        new TracingList(
+            Collections.singletonList(
+                Message.builder()
+                    .body(
+                        "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
+                            + "{\"x-datadog-trace-id\":\"4948377316357291421\","
+                            + "\"x-datadog-parent-id\":\"6746998015037429512\","
+                            + "\"x-datadog-sampling-priority\":\"1\"}}}")
+                    .build()),
+            expectedQueueUrl("somequeue"),
+            requestId());
+
+    messages.forEach(ignored -> {});
+
+    assertEmbeddedReceiveSpan("somequeue");
+  }
+
+  @Test
+  @WithConfig(key = TracerConfig.TRACE_PROPAGATION_STYLE, value = "datadog,xray")
+  void sqsSystemTraceHeadersArePreservedForEventBridgeMessages() throws Exception {
+    writer.clear();
+    Message message =
+        Message.builder()
+            .body(
+                "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
+                    + "{\"x-datadog-resource-name\":\"test-bus\"}}}")
+            .attributesWithStrings(
+                Collections.singletonMap(
+                    "AWSTraceHeader",
+                    "Root=1-5c0e0ee0-0000000044ac2af39c13bd9d;Parent=5da226f292925708;Sampled=1"))
+            .build();
+    List<Message> messages =
+        new TracingList(
+            Collections.singletonList(message), expectedQueueUrl("somequeue"), requestId());
+
+    messages.forEach(ignored -> {});
+
+    assertEmbeddedReceiveSpan("somequeue");
+  }
+
+  @Test
+  void eventBridgeMessagesUseTheirOwnPathwaysWithinABatch() throws Exception {
+    writer.clear();
+    List<Message> messages =
+        new TracingList(
+            Arrays.asList(
+                eventBridgeEnvelope(4948377316357291421L, 6746998015037429512L, "ERERERERERECAg=="),
+                eventBridgeEnvelope(1111222233334444L, 5555666677778888L, "IiIiIiIiIiICAg==")),
+            expectedQueueUrl("somequeue"),
+            requestId());
+
+    messages.forEach(ignored -> {});
+
+    writer.waitForTraces(2);
+    Map<Long, DDSpan> spansByTraceId = new HashMap<>();
+    for (List<DDSpan> trace : writer) {
+      assertEquals(1, trace.size(), () -> "Unexpected trace: " + trace);
+      spansByTraceId.put(trace.get(0).getTraceId().toLong(), trace.get(0));
+    }
+    assertEquals(2, spansByTraceId.size());
+
+    DDSpan first = spansByTraceId.get(4948377316357291421L);
+    DDSpan second = spansByTraceId.get(1111222233334444L);
+    assertNotNull(first);
+    assertNotNull(second);
+    assertEquals(6746998015037429512L, first.getParentId());
+    assertEquals(5555666677778888L, second.getParentId());
+    if (!isDataStreamsEnabled()) {
+      return;
+    }
+    Object firstPathwayHash = first.getTag(DDTags.PATHWAY_HASH);
+    Object secondPathwayHash = second.getTag(DDTags.PATHWAY_HASH);
+    assertNotNull(firstPathwayHash);
+    assertNotNull(secondPathwayHash);
+    assertNotEquals(firstPathwayHash, secondPathwayHash);
+  }
+
+  @Test
+  void plainSqsMessageAfterEventBridgeMessageUsesItsOwnContext() throws Exception {
+    writer.clear();
+    Message plainSqsMessage =
+        Message.builder()
+            .body("plain")
+            .messageAttributes(
+                Collections.singletonMap(
+                    "_datadog",
+                    MessageAttributeValue.builder()
+                        .dataType("String")
+                        .stringValue(
+                            "{\"x-datadog-trace-id\":\"1111222233334444\","
+                                + "\"x-datadog-parent-id\":\"5555666677778888\","
+                                + "\"dd-pathway-ctx-base64\":\"IiIiIiIiIiICAg==\"}")
+                        .build()))
+            .build();
+    List<Message> messages =
+        new TracingList(
+            Arrays.asList(
+                eventBridgeEnvelope(4948377316357291421L, 6746998015037429512L, "ERERERERERECAg=="),
+                plainSqsMessage),
+            expectedQueueUrl("somequeue"),
+            requestId());
+
+    messages.forEach(ignored -> {});
+
+    writer.waitForTraces(2);
+    Map<Long, DDSpan> spansByTraceId = new HashMap<>();
+    for (List<DDSpan> trace : writer) {
+      assertEquals(1, trace.size(), () -> "Unexpected trace: " + trace);
+      spansByTraceId.put(trace.get(0).getTraceId().toLong(), trace.get(0));
+    }
+    DDSpan plain = spansByTraceId.get(1111222233334444L);
+    assertNotNull(plain, () -> "Plain SQS message inherited the EventBridge context");
+    assertEquals(5555666677778888L, plain.getParentId());
+  }
+
+  private static Message eventBridgeEnvelope(
+      long traceId, long parentId, String pathwayContextBase64) {
+    return Message.builder()
+        .body(
+            "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
+                + "{\"x-datadog-trace-id\":\""
+                + traceId
+                + "\",\"x-datadog-parent-id\":\""
+                + parentId
+                + "\",\"dd-pathway-ctx-base64\":\""
+                + pathwayContextBase64
+                + "\"}}}")
+        .build();
+  }
+
+  @Test
   void traceDetailsPropagatedFromSqsToJms() throws Exception {
     assumeFalse(isDataStreamsEnabled());
 
@@ -385,6 +524,28 @@ abstract class SqsClientTestBase extends AbstractInstrumentationTest {
       assertEquals(hashes(produced), parentHashes(consumed), () -> "Consume groups: " + consumed);
       assertEquals(1, hashes(consumed).size(), () -> "Consume groups: " + consumed);
       assertEquals(1, hashes(forwarded).size(), () -> "Forward groups: " + forwarded);
+    }
+  }
+
+  @Test
+  @WithConfig(key = "sqs.propagation.enabled", value = "false")
+  @WithConfig(key = "sqs.inject.datadog.attribute.enabled", value = "false")
+  void eventBridgeMessageKeepsSqsCheckpointWhenPropagationIsDisabled() {
+    assumeTrue(isDataStreamsEnabled());
+    try (SqsClient client = newClient()) {
+      String queueUrl = createQueue(client);
+      sendDirectly(
+          client,
+          queueUrl,
+          "{\"detail-type\":\"order.created\",\"detail\":{\"_datadog\":"
+              + "{\"x-datadog-resource-name\":\"test-bus\"}}}");
+
+      List<Message> messages = receiveBatch(client, queueUrl);
+      messages.forEach(message -> {});
+
+      assertEquals(1, messages.size());
+      List<StatsGroup> consumed = waitForGroups("direction:in", topicTag(queueUrl), 1);
+      assertEquals("type:sqs", consumed.get(0).getTags().getType());
     }
   }
 
