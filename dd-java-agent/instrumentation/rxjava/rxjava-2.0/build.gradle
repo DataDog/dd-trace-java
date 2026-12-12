@@ -8,9 +8,18 @@ muzzle {
     module = "rxjava"
     versions = "[2.0.0,)"
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "io.reactivex.rxjava2"
+    module = "rxjava"
+    versions = "2.2.21"
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+
+sourceSets.latestDepTest.java.srcDir('src/latestDepTest/java')
 
 dependencies {
   compileOnly group: 'org.reactivestreams', name: 'reactive-streams', version: '1.0.0'

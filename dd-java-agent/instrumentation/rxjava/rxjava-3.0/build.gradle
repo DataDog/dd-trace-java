@@ -8,6 +8,13 @@ muzzle {
     module = "rxjava"
     versions = "[3.0.0,)"
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "io.reactivex.rxjava3"
+    module = "rxjava"
+    versions = "3.0.0"
+  }
   // Assert the rxjava3 advice never resolves against rxjava2 — the two namespaces
   // must not overlap. rxjava3 references io.reactivex.rxjava3.core.*, absent from the
   // rxjava2 artifact, so muzzle must fail to match it.
