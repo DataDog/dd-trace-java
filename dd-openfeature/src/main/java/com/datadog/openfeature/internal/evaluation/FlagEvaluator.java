@@ -582,10 +582,7 @@ public final class FlagEvaluator {
     if (!isEmpty(allocation.rules)) {
       return Reason.TARGETING_MATCH.name();
     }
-    if ((allocation.startAt != null || allocation.endAt != null)
-        && allocation.splits != null
-        && allocation.splits.size() == 1
-        && isEmpty(split.shards)) {
+    if ((allocation.startAt != null || allocation.endAt != null) && isEmpty(split.shards)) {
       return Reason.DEFAULT.name();
     }
     return !isEmpty(split.shards) ? Reason.SPLIT.name() : Reason.STATIC.name();

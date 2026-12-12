@@ -178,7 +178,7 @@ class ExperimentationOptOutTest {
           () -> ExperimentationOptOut.cutoff(ExperimentationOptOutMode.IMMEDIATE, context));
     }
     final String json =
-        "{\"flags\":{\"flag\":{\"allocations\":[{\"randomizationActivatedAt\":\""
+        "{\"flags\":{\"flag\":{\"allocations\":[{\"doLog\":false,\"randomizationActivatedAt\":\""
             + timestamp
             + "\"}]}}}";
     final Allocation allocation =

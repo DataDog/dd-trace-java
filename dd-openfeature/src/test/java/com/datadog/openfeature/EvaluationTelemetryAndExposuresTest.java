@@ -3,6 +3,7 @@ package com.datadog.openfeature;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.DO_LOG;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.EXPOSURE_CACHE_HIT;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.SPLIT_SERIAL_ID;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
@@ -11,6 +12,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,9 +38,11 @@ import com.datadog.openfeature.internal.ufc.Allocation;
 import com.datadog.openfeature.internal.ufc.Flag;
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.internal.ufc.Split;
+import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import com.datadog.openfeature.internal.ufc.ValueType;
 import com.datadog.openfeature.internal.ufc.Variant;
 import dev.openfeature.sdk.Client;
+import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.Hook;
@@ -124,6 +128,31 @@ class EvaluationTelemetryAndExposuresTest {
     assertTelemetryCounts(1);
     assertEquals(1, this.exposures.size());
     assertTrue(this.customerEvaluations.get(0).shouldSend());
+  }
+
+  @Test
+  void flagRejectedForDoLogKeepsErrorTelemetryAndSendsNoExposure() throws Exception {
+    // The first allocation would match, but the second has no doLog, so the whole flag is rejected.
+    final String json =
+        "{\"flags\":{\"flag\":{\"key\":\"flag\",\"enabled\":true,\"variationType\":\"INTEGER\","
+            + "\"variations\":{\"on\":{\"key\":\"on\",\"value\":1}},\"allocations\":["
+            + "{\"key\":\"match\",\"doLog\":true,\"splits\":[{\"variationKey\":\"on\",\"shards\":[]}]},"
+            + "{\"key\":\"invalid\",\"splits\":[{\"variationKey\":\"on\",\"shards\":[]}]}]}}}";
+    final Client client =
+        start(
+            "rejected",
+            new Provider.Options(),
+            UniversalFlagConfigParser.parse(json.getBytes(UTF_8)));
+
+    final FlagEvaluationDetails<Integer> details = evaluate(client, "user-1");
+
+    assertEquals(0, details.getValue());
+    assertEquals(ErrorCode.PARSE_ERROR, details.getErrorCode());
+    assertEquals("ERROR", details.getReason());
+    assertTelemetryCounts(1);
+    assertNull(this.events.get(0).variant);
+    assertEquals("PARSE_ERROR", this.events.get(0).errorMessage);
+    assertTrue(this.exposures.isEmpty());
   }
 
   @Test
@@ -295,10 +324,16 @@ class EvaluationTelemetryAndExposuresTest {
    * the provider captured, as the provider passes them to the evaluator it builds itself.
    */
   private Client start(final String domain, final Provider.Options options) throws Exception {
+    return start(domain, options, configuration());
+  }
+
+  private Client start(
+      final String domain, final Provider.Options options, final ServerConfiguration configuration)
+      throws Exception {
     final Provider resolved = new Provider(options, null, Boolean.TRUE);
     final CapturingEvaluator evaluator =
         new CapturingEvaluator(
-            resolved.isEvaluationTelemetryEnabled(), resolved.isExposuresEnabled());
+            resolved.isEvaluationTelemetryEnabled(), resolved.isExposuresEnabled(), configuration);
     final Provider provider = new Provider(options, evaluator, Boolean.TRUE);
     if (provider.spanEnrichmentHook() != null) {
       // No seam injects a span enricher: the provider takes it from the detected agent bridge.
@@ -355,7 +390,10 @@ class EvaluationTelemetryAndExposuresTest {
    * events, and the test exposure cache and capture for exposures.
    */
   private final class CapturingEvaluator extends DDEvaluator {
-    CapturingEvaluator(final boolean spanEnrichmentEnabled, final boolean exposuresEnabled) {
+    CapturingEvaluator(
+        final boolean spanEnrichmentEnabled,
+        final boolean exposuresEnabled,
+        final ServerConfiguration configuration) {
       super(
           () -> {},
           AgentBridge.NONE,
@@ -364,7 +402,7 @@ class EvaluationTelemetryAndExposuresTest {
           FlagSelectionRequest.NONE,
           spanEnrichmentEnabled,
           exposuresEnabled);
-      accept(configuration());
+      accept(configuration);
     }
 
     @Override
