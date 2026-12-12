@@ -6,7 +6,6 @@ import datadog.trace.bootstrap.DatadogClassLoader;
 import datadog.trace.util.Strings;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -49,12 +48,6 @@ class MavenProjectConfigurator {
   private static final String JACOCO_PROPERTY_NAME_PARAMETER = "jacoco.propertyName";
   private static final String INJECTED_JACOCO_PROPERTY_NAME_CONTEXT_KEY =
       "dd.injected.jacoco.propertyName";
-  private static final String SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY =
-      "dd.shared.jacoco.cli.propertyName";
-  private static final String SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY =
-      "dd.shared.jacoco.cli.propertyValue";
-  private static final String SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY =
-      "dd.shared.jacoco.cli.lookupContexts";
   static final String JACOCO_ARG_LINE_PROPERTY = "dd.jacoco.argLine";
 
   public void configureTracer(
@@ -92,15 +85,13 @@ class MavenProjectConfigurator {
       addedArgLine.append(additionalArgs).append(' ');
     }
 
-    File workingDir = MavenUtils.getWorkingDirectory(session, project, mojoExecution);
-    Integer maxActiveFork = MavenUtils.getMaxActiveForkNumber(session, mojoExecution);
-    if (MavenUtils.parseJacocoAgent(existingArgLine, workingDir, maxActiveFork) == null) {
+    File baseDir = project.getBasedir();
+    if (MavenUtils.parseJacocoAgent(existingArgLine, baseDir) == null) {
       Properties projectProperties = project.getProperties();
       String jacocoArgLineProperty = getInjectedJacocoArgLineProperty(project);
       String jacocoArgLine =
           projectProperties != null ? projectProperties.getProperty(jacocoArgLineProperty) : null;
-      String jacocoAgentArg =
-          MavenUtils.extractJacocoAgentArg(jacocoArgLine, workingDir, maxActiveFork);
+      String jacocoAgentArg = MavenUtils.extractJacocoAgentArg(jacocoArgLine, baseDir);
       if (jacocoAgentArg != null) {
         addedArgLine.append(jacocoAgentArg).append(' ');
       }
@@ -344,46 +335,6 @@ class MavenProjectConfigurator {
     return JACOCO_ARG_LINE_PROPERTY;
   }
 
-  @Nullable
-  static String getSharedJacocoCliPropertyName(MavenProject project) {
-    Object propertyName = project.getContextValue(SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY);
-    return propertyName instanceof String ? (String) propertyName : null;
-  }
-
-  @Nullable
-  static String getSharedJacocoCliPropertyValue(MavenProject project) {
-    Object propertyValue = project.getContextValue(SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY);
-    return propertyValue instanceof String ? (String) propertyValue : null;
-  }
-
-  @SuppressWarnings("unchecked")
-  static void recordSharedJacocoCliLookupContext(
-      MavenProject project, @Nullable File workingDir, @Nullable Integer maxActiveFork) {
-    MavenUtils.AgentLookupContext context =
-        new MavenUtils.AgentLookupContext(workingDir, maxActiveFork);
-    Object existing = project.getContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY);
-    List<MavenUtils.AgentLookupContext> contexts;
-    if (existing instanceof List) {
-      contexts = (List<MavenUtils.AgentLookupContext>) existing;
-    } else {
-      contexts = new ArrayList<>();
-      project.setContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY, contexts);
-    }
-    if (!contexts.contains(context)) {
-      contexts.add(context);
-    }
-  }
-
-  @SuppressWarnings("unchecked")
-  static List<MavenUtils.AgentLookupContext> getSharedJacocoCliLookupContexts(
-      MavenProject project) {
-    Object existing = project.getContextValue(SHARED_JACOCO_CLI_LOOKUP_CONTEXTS_CONTEXT_KEY);
-    if (existing instanceof List) {
-      return (List<MavenUtils.AgentLookupContext>) existing;
-    }
-    return Collections.emptyList();
-  }
-
   private static void configureJacocoPlugin(
       MavenSession session,
       MavenProject project,
@@ -404,23 +355,13 @@ class MavenProjectConfigurator {
             jacocoPlugin, explicitProperty, session, project)) {
       effectivePropertyName = explicitProperty;
     } else {
-      if (explicitProperty != null) {
+      if (explicitProperty != null && !hasMavenProperty(session, project, explicitProperty)) {
         // prepare-agent-integration will populate explicitProperty during pre-integration-test,
-        // after Surefire runs. Surefire expands @{prop} strictly from project model properties,
-        // so initialize it to "" in the model when absent so a literal placeholder never reaches
-        // the forked JVM, without seeding any CLI-supplied JaCoCo agent into
-        // prepare-agent-integration's output property. Any CLI/session value is kept in project
-        // context and applied when resolving @{explicitProperty} (preserving ordinary CLI flags
-        // even after prepare-agent-integration populates the property, while excluding any
-        // duplicate CLI JaCoCo agent).
-        Properties modelProperties = getModelProperties(project);
-        if (modelProperties != null && modelProperties.getProperty(explicitProperty) == null) {
-          modelProperties.setProperty(explicitProperty, "");
-          String sessionValue = getSessionProperty(session, explicitProperty);
-          if (Strings.isNotBlank(sessionValue)) {
-            project.setContextValue(SHARED_JACOCO_CLI_PROPERTY_NAME_CONTEXT_KEY, explicitProperty);
-            project.setContextValue(SHARED_JACOCO_CLI_PROPERTY_VALUE_CONTEXT_KEY, sessionValue);
-          }
+        // after Surefire runs. Define it as empty so @{prop}/${prop} in Surefire's <argLine>
+        // resolves cleanly instead of passing a literal placeholder to the forked JVM.
+        Properties projectProperties = project.getProperties();
+        if (projectProperties != null) {
+          projectProperties.setProperty(explicitProperty, "");
         }
       }
       effectivePropertyName = JACOCO_ARG_LINE_PROPERTY;
@@ -497,34 +438,19 @@ class MavenProjectConfigurator {
     return trimmed;
   }
 
-  @Nullable
-  private static Properties getModelProperties(MavenProject project) {
-    if (project.getModel() != null) {
-      Properties modelProperties = project.getModel().getProperties();
-      if (modelProperties != null) {
-        return modelProperties;
+  private static boolean hasMavenProperty(MavenSession session, MavenProject project, String key) {
+    if (session != null) {
+      Properties userProperties = session.getUserProperties();
+      if (userProperties != null && userProperties.getProperty(key) != null) {
+        return true;
+      }
+      Properties systemProperties = session.getSystemProperties();
+      if (systemProperties != null && systemProperties.getProperty(key) != null) {
+        return true;
       }
     }
-    return project.getProperties();
-  }
-
-  @Nullable
-  private static String getSessionProperty(@Nullable MavenSession session, String key) {
-    if (session == null) {
-      return null;
-    }
-    Properties userProperties = session.getUserProperties();
-    if (userProperties != null) {
-      String value = userProperties.getProperty(key);
-      if (value != null) {
-        return value;
-      }
-    }
-    Properties systemProperties = session.getSystemProperties();
-    if (systemProperties != null) {
-      return systemProperties.getProperty(key);
-    }
-    return null;
+    Properties projectProperties = project.getProperties();
+    return projectProperties != null && projectProperties.getProperty(key) != null;
   }
 
   @Nullable
