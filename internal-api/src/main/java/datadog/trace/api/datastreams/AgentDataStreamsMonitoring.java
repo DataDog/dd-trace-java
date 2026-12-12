@@ -61,13 +61,20 @@ public interface AgentDataStreamsMonitoring
 
   /**
    * setServiceNameOverride is used override service name for all DataStreams payloads produced
-   * within Thread.currentThread()
+   * within Thread.currentThread(). A name in the current context ({@link DataStreamsServiceName})
+   * takes precedence. Threads this thread creates inherit the name, except JDK {@code
+   * ThreadPoolExecutor} and {@code ForkJoinPool} worker threads.
    *
    * @param serviceName new service name to use for DSM checkpoints.
    */
   void setThreadServiceName(String serviceName);
 
-  /** Returns the service name override for the current thread, or null if none is set. */
+  /**
+   * Returns the service name override in effect: the current context's ({@link
+   * DataStreamsServiceName}), else the current thread's, or null if neither is set. To switch names
+   * for a section, attach one to the context rather than setting the thread's: setting it would not
+   * hide a name in the context.
+   */
   String getThreadServiceName();
 
   /** clearThreadServiceName clears up service name override for Thread.currentThread() */

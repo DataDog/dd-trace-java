@@ -1,6 +1,10 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
+
+import datadog.context.ContextScope;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
+import datadog.trace.api.datastreams.DataStreamsServiceName;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.HashMap;
@@ -28,19 +32,13 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
 
   @Override
   public void onSuccess(Void result) {
+    // A heartbeat thread can complete a request submitted by a Kafka Connect task. Report under the
+    // submitter's name, or under none if it had none, through the context, which wins over the
+    // completion thread's own name and leaves it untouched.
     try {
-      String completionServiceName = monitoring.getThreadServiceName();
-      boolean switchService = !Objects.equals(serviceName, completionServiceName);
-      // A heartbeat thread can complete a request submitted by a Kafka Connect task.
-      try {
-        if (switchService) {
-          monitoring.setThreadServiceName(serviceName);
-        }
+      boolean switchService = !Objects.equals(serviceName, monitoring.getThreadServiceName());
+      try (ContextScope scope = switchService ? DataStreamsServiceName.attach(serviceName) : null) {
         trackBacklogs();
-      } finally {
-        if (switchService) {
-          monitoring.setThreadServiceName(completionServiceName);
-        }
       }
     } catch (Throwable ignored) {
       // Kafka propagates listener failures into request completion.
@@ -51,7 +49,7 @@ public final class OffsetCommitBacklogListener implements RequestFutureListener<
     for (Map.Entry<TopicPartition, OffsetAndMetadata> entry : offsets.entrySet()) {
       TopicPartition partition = entry.getKey();
       OffsetAndMetadata offset = entry.getValue();
-      if (partition == null || offset == null) {
+      if (partition == null || offset == null || isInternal(partition.topic())) {
         continue;
       }
       DataStreamsTags tags =

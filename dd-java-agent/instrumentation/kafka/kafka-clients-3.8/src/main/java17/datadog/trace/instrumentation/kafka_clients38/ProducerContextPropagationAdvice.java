@@ -11,6 +11,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.cu
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 
 import datadog.context.Context;
@@ -50,7 +51,7 @@ public class ProducerContextPropagationAdvice {
     }
     // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
     DataStreamsTags tags = null;
-    if (span != null && traceConfig().isDataStreamsEnabled()) {
+    if (span != null && traceConfig().isDataStreamsEnabled() && !isInternal(record.topic())) {
       MetadataState metadataState =
           InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
       String clusterId = metadataState != null ? metadataState.clusterId : null;

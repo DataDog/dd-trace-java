@@ -22,7 +22,7 @@ public class NoopPathwayContext implements PathwayContext {
   public void saveStats(StatsPoint point) {}
 
   @Override
-  public StatsPoint getSavedStats() {
+  public StatsPoint takeSavedStats() {
     return null;
   }
 

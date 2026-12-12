@@ -20,6 +20,7 @@ import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.JAVA_KA
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.KAFKA_PRODUCE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_clients.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
+import static datadog.trace.instrumentation.kafka_common.ConnectInternalTopics.isInternal;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
 import static datadog.trace.instrumentation.kafka_common.Utils.DSM_TRANSACTION_SOURCE_READER;
 import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
@@ -102,6 +103,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       "datadog.trace.instrumentation.kafka_common.PendingConfig",
       "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
       "datadog.trace.instrumentation.kafka_common.MetadataState",
+      "datadog.trace.instrumentation.kafka_common.ConnectInternalTopics",
     };
   }
 
@@ -253,7 +255,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       }
       // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
       DataStreamsTags tags = null;
-      if (span != null && traceConfig().isDataStreamsEnabled()) {
+      if (span != null && traceConfig().isDataStreamsEnabled() && !isInternal(record.topic())) {
         MetadataState metadataState =
             InstrumentationContext.get(Metadata.class, MetadataState.class).get(metadata);
         String clusterId = metadataState != null ? metadataState.clusterId : null;
@@ -328,7 +330,10 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
      */
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-      StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
+      // Take the saved point, so a later send on the same pathway that saves no point of its own,
+      // such as one to a Kafka Connect internal topic from this send's callback, can't send it
+      // again
+      StatsPoint saved = activeSpan().spanContext().getPathwayContext().takeSavedStats();
       if (saved != null) {
         // create new stats including the payload size
         StatsPoint updated =
