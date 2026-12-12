@@ -43,16 +43,12 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   public String[] knownMatchingTypes() {
     return new String[] {
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "org.elasticsearch.transport.netty4.Netty4TcpChannel",
       "org.springframework.cglib.core.internal.LoadingCache",
-      "com.datastax.oss.driver.internal.core.channel.DefaultWriteCoalescer$Flusher",
-      "com.datastax.oss.driver.api.core.session.SessionBuilder",
       "org.jvnet.hk2.internal.ServiceLocatorImpl",
       "com.zaxxer.hikari.pool.HikariPool",
       "net.sf.ehcache.store.disk.DiskStorageFactory",
       "org.springframework.jms.listener.DefaultMessageListenerContainer",
       "org.apache.activemq.broker.TransactionBroker",
-      "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager",
       LETTUCE_HANDSHAKE_HANDLER,
       "com.linecorp.armeria.client.HttpClientFactory",
       "com.linecorp.armeria.client.HttpChannelPool",
@@ -93,23 +89,8 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
         advice);
     transformer.applyAdvice(
-        named("sendMessage")
-            .and(isDeclaredBy(named("org.elasticsearch.transport.netty4.Netty4TcpChannel"))),
-        advice);
-    transformer.applyAdvice(
         named("createEntry")
             .and(isDeclaredBy(named("org.springframework.cglib.core.internal.LoadingCache"))),
-        advice);
-    transformer.applyAdvice(
-        named("runOnEventLoop")
-            .and(
-                isDeclaredBy(
-                    named(
-                        "com.datastax.oss.driver.internal.core.channel.DefaultWriteCoalescer$Flusher"))),
-        advice);
-    transformer.applyAdvice(
-        named("buildAsync")
-            .and(isDeclaredBy(named("com.datastax.oss.driver.api.core.session.SessionBuilder"))),
         advice);
     transformer.applyAdvice(
         namedOneOf("getInjecteeDescriptor", "getService")
@@ -130,13 +111,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("beginTransaction")
             .and(isDeclaredBy(named("org.apache.activemq.broker.TransactionBroker"))),
-        advice);
-    transformer.applyAdvice(
-        named("initUnlessClosed")
-            .and(
-                isDeclaredBy(
-                    named(
-                        "com.mongodb.internal.connection.DefaultConnectionPool$AsyncWorkManager"))),
         advice);
     transformer.applyAdvice(
         named("channelRegistered").and(isDeclaredBy(named(LETTUCE_HANDSHAKE_HANDLER))), advice);
