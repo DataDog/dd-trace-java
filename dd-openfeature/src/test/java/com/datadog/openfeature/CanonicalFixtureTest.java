@@ -47,6 +47,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * parsed with the production UFC parser.
  */
 class CanonicalFixtureTest {
+  /** 2^53: every integer up to this magnitude has an exact double. */
+  private static final long MAX_EXACT_DOUBLE_INTEGER = 1L << 53;
+
   private static final String CANONICAL_FIXTURE_PATH =
       "dd-openfeature/src/test/fixtures/ffe-system-test-data";
 
@@ -288,10 +291,16 @@ class CanonicalFixtureTest {
     }
   }
 
-  /** Normalizes the integral numbers read as Long to Double, as the UFC parser does. */
+  /**
+   * Normalizes the integral numbers read as Long to Double, as the UFC parser does. Like the
+   * parser, it keeps an integer beyond ±2^53 as a Long, so a precision loss fails the comparison.
+   */
   private static Object normalize(final Object value) {
     if (value instanceof Long) {
-      return ((Long) value).doubleValue();
+      final long integer = (Long) value;
+      return integer > MAX_EXACT_DOUBLE_INTEGER || integer < -MAX_EXACT_DOUBLE_INTEGER
+          ? value
+          : (Object) (double) integer;
     }
     if (value instanceof Map) {
       final Map<String, Object> map = new java.util.LinkedHashMap<>();

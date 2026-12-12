@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
@@ -97,6 +98,31 @@ class UniversalFlagConfigParserTest {
                 + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":3}}}}}");
 
     assertEquals(3.0, config.flags.get("f").variations.get("v").value);
+  }
+
+  @TableTest({
+    "scenario         | wireValue            | expected             ",
+    "max exact double | 9007199254740992     | 9007199254740992.0   ",
+    "above max exact  | 9007199254740993     | 9007199254740993L    ",
+    "below min exact  | -9007199254740993    | -9007199254740993L   ",
+    "int64 max        | 9223372036854775807  | 9223372036854775807L ",
+    "int64 min        | -9223372036854775808 | -9223372036854775808L"
+  })
+  void readsIntegersBeyondExactDoublesAsLongs(final String wireValue, final String expected)
+      throws Exception {
+    final ServerConfiguration config =
+        deserialize(
+            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"JSON\","
+                + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":{\"id\":"
+                + wireValue
+                + "}}}}}}");
+
+    final Object id = ((Map<?, ?>) config.flags.get("f").variations.get("v").value).get("id");
+    assertEquals(
+        expected.endsWith("L")
+            ? (Object) Long.valueOf(expected.substring(0, expected.length() - 1))
+            : Double.valueOf(expected),
+        id);
   }
 
   @Test
