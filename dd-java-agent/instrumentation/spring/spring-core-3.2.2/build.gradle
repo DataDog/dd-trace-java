@@ -9,6 +9,13 @@ muzzle {
     versions = '[3.2.2.RELEASE,]'
     assertInverse = true
   }
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'org.springframework'
+    module = 'spring-core'
+    versions = '4.3.25.RELEASE'
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')

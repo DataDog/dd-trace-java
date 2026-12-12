@@ -13,6 +13,16 @@ muzzle {
     excludeDependency 'org.jboss.remoting:*'
     excludeDependency 'org.jboss.xnio:*' // not related and causes issues with missing jar in maven repo
   }
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'org.wildfly'
+    module = 'wildfly-ee'
+    versions = '9.0.0.Final'
+    excludeDependency 'io.undertow:*'
+    excludeDependency 'org.jboss.remoting:*'
+    excludeDependency 'org.jboss.xnio:*'
+  }
 }
 
 repositories {
