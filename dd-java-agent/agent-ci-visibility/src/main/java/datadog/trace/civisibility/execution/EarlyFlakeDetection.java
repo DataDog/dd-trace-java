@@ -73,11 +73,8 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
 
   @Override
   public TestExecutionPolicy withoutRetries() {
-    if (executions == 0) {
-      return suppressFailures ? new Quarantine() : null;
-    }
     maxExecutions = executions + 1;
-    return this;
+    return Quarantine.fallback(this, executions, suppressFailures);
   }
 
   @Override

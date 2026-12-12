@@ -237,10 +237,6 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "Jupiter retries preserve the original template display name"() {
     given:
-    TestTemplateRetryCases.methodExecutions = 0
-    TestTemplateRetryCases.templateExecutions = 0
-    TestTemplateRetryCases.dynamicExecutions = 0
-    TestTemplateRetryCases.displayNameCalls = 0
     givenFlakyRetryEnabled(true)
     givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(TestTemplateRetryCases.name, it) })
 
@@ -253,6 +249,12 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     listener.dynamicTests.findAll { it.test && it.uniqueId.contains("test-template-invocation") }*.displayName == ["label-1"] * 3
     def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
     spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * 3
+
+    cleanup:
+    TestTemplateRetryCases.methodExecutions = 0
+    TestTemplateRetryCases.templateExecutions = 0
+    TestTemplateRetryCases.dynamicExecutions = 0
+    TestTemplateRetryCases.displayNameCalls = 0
   }
 
   def "an unsupported engine executes once with #policy and quarantine #quarantined"() {

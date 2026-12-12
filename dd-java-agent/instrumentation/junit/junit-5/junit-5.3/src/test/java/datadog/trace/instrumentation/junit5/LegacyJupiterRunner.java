@@ -32,7 +32,7 @@ public class LegacyJupiterRunner {
     // The agent instruments these classes as the legacy engine loads, just as in an application.
     try (URLClassLoader loader =
         new URLClassLoader(urls, null) {
-          // Muzzle also consults parent loaders. Keep Gradle's newer JUnit off that path.
+          /** Keeps Gradle's newer JUnit out of Muzzle's resource lookup. */
           @Override
           public URL getResource(String name) {
             URL local = super.getResource(name);
@@ -125,7 +125,7 @@ public class LegacyJupiterRunner {
       }
     }
 
-    // These listener methods are abstract on Platform 1.4.
+    /** Records retry IDs separately from the dynamic tests registered by Jupiter. */
     @Override
     public void dynamicTestRegistered(TestDescriptor descriptor) {
       UniqueId id = descriptor.getUniqueId();
