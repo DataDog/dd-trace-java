@@ -9,6 +9,13 @@ import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.NOT_FO
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.UNKNOWN
 
 class TomcatAppSecInactiveHttpServerForkedTest extends AppSecInactiveHttpServerTest {
+  @Override
+  protected void configurePreAgent() {
+    super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig("trace.okhttp.enabled", "false")
+  }
+
   HttpServer server() {
     new TomcatServer('tomcat-context', false, { Context ctx ->
       HttpServerTest.ServerEndpoint.values().findAll {

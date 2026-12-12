@@ -42,11 +42,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "com.amazonaws.http.timers.request.HttpRequestTimer",
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "okhttp3.ConnectionPool",
-      "okhttp3.internal.connection.RealConnectionPool",
-      "com.squareup.okhttp.ConnectionPool",
       "org.elasticsearch.transport.netty4.Netty4TcpChannel",
       "org.springframework.cglib.core.internal.LoadingCache",
       "com.datastax.oss.driver.internal.core.channel.DefaultWriteCoalescer$Flusher",
@@ -93,21 +89,8 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
                     named("akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl"))),
         advice);
     transformer.applyAdvice(
-        named("startTimer")
-            .and(isDeclaredBy(named("com.amazonaws.http.timers.request.HttpRequestTimer"))),
-        advice);
-    transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
-        advice);
-    transformer.applyAdvice(
-        namedOneOf("addConnection", "put")
-            .and(isDeclaredBy(named("com.squareup.okhttp.ConnectionPool"))),
-        advice);
-    transformer.applyAdvice(
-        named("put").and(isDeclaredBy(named("okhttp3.ConnectionPool"))), advice);
-    transformer.applyAdvice(
-        named("put").and(isDeclaredBy(named("okhttp3.internal.connection.RealConnectionPool"))),
         advice);
     transformer.applyAdvice(
         named("sendMessage")
