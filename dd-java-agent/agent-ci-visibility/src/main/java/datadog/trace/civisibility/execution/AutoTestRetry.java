@@ -81,7 +81,11 @@ public class AutoTestRetry implements TestExecutionPolicy {
 
   @Override
   public TestExecutionPolicy withoutRetries() {
-    return suppressFailures ? new Quarantine() : null;
+    if (executions == 0) {
+      return suppressFailures ? new Quarantine() : null;
+    }
+    maxExecutions = executions + 1;
+    return this;
   }
 
   @Override

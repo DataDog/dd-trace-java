@@ -28,9 +28,10 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
   }
 
   /**
-   * Returns the policy for a single execution when {@link #allowsRetries()} is {@code true} but the
-   * framework cannot construct a retry, or {@code null} to execute normally. Policies that do not
-   * allow retries execute once with themselves and do not need to override this.
+   * Returns the policy for the upcoming execution when the framework cannot construct the next
+   * retry, or {@code null} to execute normally. If retries are already in progress, the returned
+   * policy must retain their history and record the upcoming execution as final. This method is
+   * called only for policies that allow retries, before running the upcoming execution.
    */
   @Nullable
   default TestExecutionPolicy withoutRetries() {

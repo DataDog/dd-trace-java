@@ -26,6 +26,7 @@ import org.example.TestFailedSuiteSetup
 import org.example.TestFailedSuiteTearDown
 import org.example.TestFailedTemplate
 import org.example.TestFailedCustomEngine
+import org.example.TestFailedTemplateWithDisplayNameError
 import org.example.TestFailedThenSucceed
 import org.example.TestInheritance
 import org.example.TestParameterized
@@ -269,6 +270,36 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "auto retry"            | false       | TestExecutionResult.Status.FAILED
     "early flake detection" | true        | TestExecutionResult.Status.ABORTED
     "attempt to fix"        | true        | TestExecutionResult.Status.FAILED
+  }
+
+  def "auto retry ends when a later retry cannot be built with quarantine #quarantined"() {
+    given:
+    def id = new TestFQN(TestFailedTemplateWithDisplayNameError.name, "test_template")
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([id])
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+
+    when:
+    def listener = runTests([TestFailedTemplateWithDisplayNameError], quarantined)
+
+    then:
+    def retryIds = listener.dynamicTests*.uniqueId.findAll { it.contains("[retry-attempt:") }
+    retryIds.size() == 1
+    listener.testsByStatus[TestExecutionResult.Status.ABORTED].count { it.test } == (quarantined ? 2 : 1)
+    listener.testsByStatus[status].any { it.uniqueId == retryIds[0] }
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test_template" }
+    spans.size() == 2
+    def retrySpan = spans.find { it.getTag("test.is_retry") == true }
+    retrySpan.getTag("test.status") == TestStatus.fail
+    retrySpan.getTag("test.final_status") == (quarantined ? TestStatus.pass : TestStatus.fail)
+    retrySpan.getTag("test.failure_suppressed") == (quarantined ? true : null)
+
+    where:
+    quarantined | status
+    false       | TestExecutionResult.Status.FAILED
+    true        | TestExecutionResult.Status.ABORTED
   }
 
   def "test quarantined #testcaseName"() {

@@ -147,8 +147,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       boolean allowsRetries = executionPolicy.allowsRetries();
       int retryAttemptIdx = 0;
       while (true) {
-        // Build the next retry before executing, so a retry that cannot be built falls back to a
-        // one-shot policy instead of suppressing a failure that would never be retried.
+        // If the next retry cannot be built, this attempt must be the last.
         TestDescriptor retryDescriptor = null;
         HierarchicalTestExecutorService.TestTask retryTask = null;
         if (allowsRetries) {
@@ -162,12 +161,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
             retryTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
           }
         }
-        // Only the first retry can fail to build: later attempts copy a retry copy with the same
-        // factory. Retries already in progress keep the original policy.
         TestExecutionPolicy currentPolicy =
-            retryTask == null && retryAttemptIdx == 1
-                ? executionPolicy.withoutRetries()
-                : executionPolicy;
+            allowsRetries && retryTask == null ? executionPolicy.withoutRetries() : executionPolicy;
         if (currentPolicy != null) {
           TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, currentPolicy);
         }

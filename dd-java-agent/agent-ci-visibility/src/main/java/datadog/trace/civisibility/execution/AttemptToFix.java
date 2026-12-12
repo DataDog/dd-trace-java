@@ -15,7 +15,7 @@ import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
  */
 public class AttemptToFix implements TestExecutionPolicy {
 
-  private final int maxExecutions;
+  private int maxExecutions;
   private int executions;
   private ExecutionAggregation results;
   private TestStatus lastStatus;
@@ -60,6 +60,15 @@ public class AttemptToFix implements TestExecutionPolicy {
   @Override
   public boolean suppressFailures() {
     return false;
+  }
+
+  @Override
+  public TestExecutionPolicy withoutRetries() {
+    if (executions == 0) {
+      return null;
+    }
+    maxExecutions = executions + 1;
+    return this;
   }
 
   @Override
