@@ -968,6 +968,26 @@ capture. Where the task has no request-context consumer, suppress propagation on
 creation boundary, including the exact type initializer when appropriate. Do not suppress propagation
 for all static initializers or for legitimate request work.
 
+### Declaring async capture suppression
+
+Declare suppression in the integration that owns the library. Register a separate
+`AsyncPropagationSuppressingInstrumentation` with `@AutoService(InstrumenterModule.class)`.
+It follows `dd.trace.java_concurrent.enabled` as a context-tracking instrumentation, independently of
+tracing and of the library integration's tracing switch.
+
+Match the library types by binary name and implement `suppressedMethods()` with the precise method
+matcher. When one declaration matches multiple types, keep each method paired with its intended
+type. Use `isTypeInitializer()` for a static initializer.
+
+Give the module a positive muzzle pass named `async-propagation-suppression` with `assertInverse`
+disabled. Set `skipFromReport = true` on dedicated library suppression passes to keep their ranges
+out of the `java_concurrent` compatibility report. Keep the library instrumentation's existing
+compatibility passes.
+
+A named pass also checks instrumentations that do not declare a `muzzleDirective()`. Include the
+dependencies needed by all selected instrumentations. Muzzle checks advice references and the
+classloader matcher; exercise the target methods in tests to verify that the suppression advice binds.
+
 ## Naming
 
 ### Gradle Module Names
