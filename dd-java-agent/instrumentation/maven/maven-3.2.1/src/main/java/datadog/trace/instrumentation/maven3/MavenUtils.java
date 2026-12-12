@@ -731,22 +731,20 @@ public abstract class MavenUtils {
       PlexusConfiguration pomConfiguration = MavenUtils.getConfiguration(mojoExecution);
       ExpressionEvaluator expressionEvaluator =
           new PluginParameterExpressionEvaluator(session, mojoExecution);
-      PlexusConfiguration forkCountProp = pomConfiguration.getChild("forkCount");
-      String explicitForkCount = evaluateOptionalString(expressionEvaluator, forkCountProp, false);
-      if (explicitForkCount != null) {
-        return parseForkCount(explicitForkCount);
-      }
+      // Surefire 2.x converts deprecated forkMode before reading forkCount (e.g. forkMode=perthread
+      // overrides forkCount=1 with threadCount/perCoreThreadCount), so check forkMode first.
       PlexusConfiguration forkModeProp = pomConfiguration.getChild("forkMode");
       String forkMode = evaluateOptionalString(expressionEvaluator, forkModeProp, true);
-      if (forkMode != null) {
-        String normalizedMode = forkMode.trim().toLowerCase(Locale.ROOT);
-        if ("perthread".equals(normalizedMode) || "never".equals(normalizedMode)) {
-          return null;
-        }
+      if (forkMode == null) {
+        forkMode = evaluateExpressionString(expressionEvaluator, "${forkMode}");
       }
-      String defaultForkCount = evaluateOptionalString(expressionEvaluator, forkCountProp, true);
-      if (defaultForkCount != null) {
-        return parseForkCount(defaultForkCount);
+      if (isLegacyUnboundedForkMode(forkMode)) {
+        return null;
+      }
+      PlexusConfiguration forkCountProp = pomConfiguration.getChild("forkCount");
+      String forkCount = evaluateOptionalString(expressionEvaluator, forkCountProp, true);
+      if (forkCount != null) {
+        return parseForkCount(forkCount);
       }
       return 1;
     } catch (Exception e) {
@@ -754,6 +752,29 @@ public abstract class MavenUtils {
           "Error while trying to resolve forkCount config property for mojo {}", mojoExecution, e);
       return null;
     }
+  }
+
+  private static boolean isLegacyUnboundedForkMode(@Nullable String forkMode) {
+    if (Strings.isBlank(forkMode)) {
+      return false;
+    }
+    String normalizedMode = forkMode.trim().toLowerCase(Locale.ROOT);
+    return "perthread".equals(normalizedMode) || "never".equals(normalizedMode);
+  }
+
+  @Nullable
+  private static String evaluateExpressionString(
+      ExpressionEvaluator expressionEvaluator, String expression)
+      throws ExpressionEvaluationException {
+    Object evaluated = expressionEvaluator.evaluate(expression);
+    if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
+      String value = String.valueOf(evaluated).trim();
+      if (expression.startsWith("${") && expression.endsWith("}") && expression.equals(value)) {
+        return null;
+      }
+      return value;
+    }
+    return null;
   }
 
   @Nullable
@@ -905,7 +926,7 @@ public abstract class MavenUtils {
           if (argFileArgs != null) {
             for (String arg : argFileArgs) {
               if (isJacocoJavaAgentArg(arg, lookupContexts)) {
-                return formatArgLineToken(arg, false);
+                return formatArgLineToken(arg);
               }
             }
           }
@@ -946,8 +967,13 @@ public abstract class MavenUtils {
         List<String> filteredFromArgFile =
             filterJvmArgFileIfContainsJacoco(unquoted.substring(1), lookupContexts);
         if (filteredFromArgFile != null) {
-          for (String keptArg : filteredFromArgFile) {
-            appendArgToken(result, formatArgLineToken(keptArg, true));
+          if (!filteredFromArgFile.isEmpty()) {
+            Path filteredFile = writeFilteredJvmArgFile(filteredFromArgFile);
+            if (filteredFile != null) {
+              appendArgToken(result, formatArgLineToken("@" + filteredFile.toAbsolutePath()));
+            } else {
+              appendArgToken(result, rawToken);
+            }
           }
           continue;
         }
@@ -995,6 +1021,73 @@ public abstract class MavenUtils {
     return null;
   }
 
+  @Nullable
+  private static Path writeFilteredJvmArgFile(List<String> retainedArgs) {
+    try {
+      // Keep retained @argfile options (which may contain credentials) in an owner-only temp file
+      // instead of inlining them onto the forked command line / Surefire debug logs.
+      Path tempFile = Files.createTempFile("dd-jacoco-filtered-", ".args");
+      tempFile.toFile().deleteOnExit();
+      StringBuilder content = new StringBuilder();
+      for (String arg : retainedArgs) {
+        content.append(formatJvmArgFileToken(arg)).append('\n');
+      }
+      Files.write(tempFile, content.toString().getBytes(StandardCharsets.UTF_8));
+      return tempFile;
+    } catch (IOException e) {
+      LOGGER.warn("Could not write filtered JVM argument file", e);
+      return null;
+    }
+  }
+
+  private static String formatJvmArgFileToken(String arg) {
+    if (arg.isEmpty()) {
+      return "\"\"";
+    }
+    boolean needsQuoting = false;
+    for (int i = 0; i < arg.length(); i++) {
+      char c = arg.charAt(i);
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '#' || c == '"'
+          || c == '\'' || c == '\\') {
+        needsQuoting = true;
+        break;
+      }
+    }
+    if (!needsQuoting) {
+      return arg;
+    }
+    StringBuilder out = new StringBuilder(arg.length() + 4);
+    out.append('"');
+    for (int i = 0; i < arg.length(); i++) {
+      char c = arg.charAt(i);
+      switch (c) {
+        case '\\':
+          out.append("\\\\");
+          break;
+        case '"':
+          out.append("\\\"");
+          break;
+        case '\n':
+          out.append("\\n");
+          break;
+        case '\r':
+          out.append("\\r");
+          break;
+        case '\t':
+          out.append("\\t");
+          break;
+        case '\f':
+          out.append("\\f");
+          break;
+        default:
+          out.append(c);
+          break;
+      }
+    }
+    out.append('"');
+    return out.toString();
+  }
+
   private static List<File> resolveArgFiles(
       String argFilePath, List<AgentLookupContext> lookupContexts) {
     for (AgentLookupContext context : lookupContexts) {
@@ -1007,7 +1100,7 @@ public abstract class MavenUtils {
   }
 
   @Nullable
-  private static List<String> parseJvmArgFile(File file) {
+  static List<String> parseJvmArgFile(File file) {
     try {
       Path path = file.toPath();
       if (!Files.isRegularFile(path) || Files.size(path) > MAX_JVM_ARG_FILE_BYTES) {
@@ -1070,8 +1163,8 @@ public abstract class MavenUtils {
           current.append(c);
         }
       } else if (c == '#') {
+        // OpenJDK args.c discards an unfinished unquoted token when an inline '#' starts a comment.
         if (inToken) {
-          args.add(current.toString());
           current.setLength(0);
           inToken = false;
         }
@@ -1098,8 +1191,7 @@ public abstract class MavenUtils {
     return args;
   }
 
-  private static String formatArgLineToken(String arg, boolean escapeLeadingAt) {
-    String value = escapeLeadingAt && arg.startsWith("@") ? "@" + arg : arg;
+  private static String formatArgLineToken(String value) {
     if (value.isEmpty()) {
       return "\"\"";
     }
@@ -1575,7 +1667,8 @@ public abstract class MavenUtils {
         }
       }
       if (!hasBaseDir) {
-        contexts.add(new AgentLookupContext(baseDir, getDefaultSerialMaxActiveFork(session)));
+        contexts.add(
+            new AgentLookupContext(baseDir, getDefaultSerialMaxActiveFork(session, project)));
       }
     }
     return contexts;
@@ -1652,7 +1745,7 @@ public abstract class MavenUtils {
   }
 
   @Nullable
-  private static Integer resolveConfiguredMaxActiveFork(
+  static Integer resolveConfiguredMaxActiveFork(
       MavenSession session,
       MojoExecution mojoExecution,
       @Nullable String rawForkCount,
@@ -1664,24 +1757,25 @@ public abstract class MavenUtils {
     try {
       ExpressionEvaluator expressionEvaluator =
           new PluginParameterExpressionEvaluator(session, mojoExecution);
+      String forkMode =
+          Strings.isNotBlank(rawForkMode)
+              ? evaluateExpressionString(expressionEvaluator, rawForkMode)
+              : null;
+      if (forkMode == null) {
+        forkMode = evaluateExpressionString(expressionEvaluator, "${forkMode}");
+      }
+      if (isLegacyUnboundedForkMode(forkMode)) {
+        return null;
+      }
       if (Strings.isNotBlank(rawForkCount)) {
-        Object evaluated = expressionEvaluator.evaluate(rawForkCount);
-        if (evaluated != null && Strings.isNotBlank(String.valueOf(evaluated))) {
-          return parseForkCount(String.valueOf(evaluated));
+        String evaluated = evaluateExpressionString(expressionEvaluator, rawForkCount);
+        if (evaluated != null) {
+          return parseForkCount(evaluated);
         }
       }
-      Object cliForkCount = expressionEvaluator.evaluate("${forkCount}");
-      if (cliForkCount != null && Strings.isNotBlank(String.valueOf(cliForkCount))) {
-        return parseForkCount(String.valueOf(cliForkCount));
-      }
-      if (Strings.isNotBlank(rawForkMode)) {
-        Object evaluatedMode = expressionEvaluator.evaluate(rawForkMode);
-        if (evaluatedMode != null) {
-          String normalizedMode = String.valueOf(evaluatedMode).trim().toLowerCase(Locale.ROOT);
-          if ("perthread".equals(normalizedMode) || "never".equals(normalizedMode)) {
-            return null;
-          }
-        }
+      String cliForkCount = evaluateExpressionString(expressionEvaluator, "${forkCount}");
+      if (cliForkCount != null) {
+        return parseForkCount(cliForkCount);
       }
       return 1;
     } catch (Exception e) {
@@ -1691,23 +1785,38 @@ public abstract class MavenUtils {
   }
 
   @Nullable
-  private static Integer getDefaultSerialMaxActiveFork(@Nullable MavenSession session) {
+  private static Integer getDefaultSerialMaxActiveFork(
+      @Nullable MavenSession session, @Nullable MavenProject project) {
     if (session == null || session.getRequest() == null) {
       return null;
     }
     if (session.getRequest().getDegreeOfConcurrency() > 1) {
       return null;
     }
-    Properties userProps = session.getUserProperties();
-    String forkCount = userProps != null ? userProps.getProperty("forkCount") : null;
-    if (Strings.isBlank(forkCount)) {
-      Properties sysProps = session.getSystemProperties();
-      forkCount = sysProps != null ? sysProps.getProperty("forkCount") : null;
+    String forkMode = getSessionOrProjectProperty(session, project, "forkMode");
+    if (isLegacyUnboundedForkMode(forkMode)) {
+      return null;
     }
-    if (Strings.isNotBlank(forkCount)) {
+    String forkCount = getSessionOrProjectProperty(session, project, "forkCount");
+    if (forkCount != null) {
       return parseForkCount(forkCount);
     }
     return 1;
+  }
+
+  @Nullable
+  private static String getSessionOrProjectProperty(
+      MavenSession session, @Nullable MavenProject project, String key) {
+    Properties userProps = session.getUserProperties();
+    String value = userProps != null ? userProps.getProperty(key) : null;
+    if (Strings.isBlank(value)) {
+      Properties sysProps = session.getSystemProperties();
+      value = sysProps != null ? sysProps.getProperty(key) : null;
+    }
+    if (Strings.isBlank(value) && project != null && project.getProperties() != null) {
+      value = project.getProperties().getProperty(key);
+    }
+    return Strings.isNotBlank(value) ? value.trim() : null;
   }
 
   @Nullable

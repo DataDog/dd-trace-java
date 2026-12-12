@@ -2102,7 +2102,8 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
         projectDir.resolve("jvm.args"),
         ("# CLI JVM argfile\n"
                 + "-javaagent:tools/coverage-agent.jar=destfile=cli.exec\n"
-                + "-DfromArgFile=true\n")
+                + "-DfromArgFile=true\n"
+                + "-Ddb.password=s3cr3t-credential\n")
             .getBytes(StandardCharsets.UTF_8));
 
     File pomFile =
@@ -2152,6 +2153,19 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
                 + "      </plugin>\n",
             "TestSucceed",
             "ITSucceed");
+    Files.write(
+        projectDir.resolve("src/test/java/com/example/ITSucceed.java"),
+        ("package com.example;\n"
+                + "import static org.junit.Assert.assertEquals;\n"
+                + "import org.junit.Test;\n"
+                + "public class ITSucceed {\n"
+                + "  @Test\n"
+                + "  public void test_succeed() {\n"
+                + "    assertEquals(\"true\", System.getProperty(\"fromArgFile\"));\n"
+                + "    assertEquals(\"s3cr3t-credential\", System.getProperty(\"db.password\"));\n"
+                + "  }\n"
+                + "}\n")
+            .getBytes(StandardCharsets.UTF_8));
 
     Map<String, JavaAgent> detectedAgentsByArtifact = new HashMap<>();
     String previousCoverageArgs = System.getProperty("coverageArgs");
@@ -2185,13 +2199,21 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
       String failsafeFork = forkingLines.get(1);
       assertFalse(
           failsafeFork.contains("@jvm.args"),
-          "Failsafe must expand and filter @jvm.args containing JaCoCo: " + failsafeFork);
+          "Failsafe must replace @jvm.args containing JaCoCo with a filtered @argfile: "
+              + failsafeFork);
       assertFalse(
           failsafeFork.contains("coverage-agent.jar"),
           "JaCoCo from @jvm.args must not leak into Failsafe: " + failsafeFork);
-      assertTrue(
+      assertFalse(
+          buildOutput.contains("s3cr3t-credential"),
+          "Credentials from @jvm.args must never be inlined into Maven debug/fork logs");
+      assertFalse(
           failsafeFork.contains("-DfromArgFile=true"),
-          "Non-JaCoCo options from @jvm.args must be preserved in Failsafe: " + failsafeFork);
+          "Retained options from @jvm.args must stay inside the filtered @argfile: "
+              + failsafeFork);
+      assertTrue(
+          failsafeFork.contains("dd-jacoco-filtered-"),
+          "Failsafe must receive retained options via a filtered @argfile: " + failsafeFork);
       assertTrue(failsafeFork.contains("-DcliProp=true"), "Failsafe: " + failsafeFork);
       assertEquals(2, countOccurrences(failsafeFork, "-javaagent:"), "Failsafe: " + failsafeFork);
       assertTrue(Files.exists(projectDir.resolve("target/jacoco-it.exec")));

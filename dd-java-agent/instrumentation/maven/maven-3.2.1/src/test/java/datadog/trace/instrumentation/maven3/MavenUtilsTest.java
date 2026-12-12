@@ -424,6 +424,34 @@ public class MavenUtilsTest extends AbstractMavenTest {
           assertEquals("coverage-agent.jar", detectedInForkDir.getPath());
           assertEquals("destfile=fork.exec", detectedInForkDir.getArguments());
 
+          // Legacy Surefire forkMode=perthread overrides forkCount=1 (uses threadCount) in both
+          // fork-bound lookup paths, so fork-2 must still be scanned.
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "1", mojoExecution.getConfiguration(), "forkCount"));
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "perthread", mojoExecution.getConfiguration(), "forkMode"));
+          assertNull(
+              MavenUtils.getMaxActiveForkNumber(session, mojoExecution),
+              "Legacy forkMode=perthread must leave fork scanning unbounded even with forkCount=1");
+          assertNull(
+              MavenUtils.resolveConfiguredMaxActiveFork(session, mojoExecution, "1", "perthread"),
+              "Configured forkMode=perthread must take precedence over forkCount=1");
+          JavaAgent detectedInPerThreadFork =
+              MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(
+              detectedInPerThreadFork,
+              "Legacy forkMode=perthread must scan fork-2 even when forkCount=1");
+          assertEquals("coverage-agent.jar", detectedInPerThreadFork.getPath());
+          assertEquals("destfile=fork.exec", detectedInPerThreadFork.getArguments());
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "once", mojoExecution.getConfiguration(), "forkMode"));
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "2", mojoExecution.getConfiguration(), "forkCount"));
+
           mojoExecution.setConfiguration(
               MavenUtils.setXmlConfigurationValue(
                   "-javaagent:jacoco-fake.jar -Dfoo=bar",
@@ -583,7 +611,8 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertNotNull(MavenUtils.parseJacocoAgent(splitQuoted, tempDir.toFile()));
     assertEquals("-Dkeep=2", MavenUtils.removeJacocoAgentArgs(splitQuoted, tempDir.toFile()));
 
-    // JVM argument file containing a JaCoCo agent alongside ordinary JVM options and comments
+    // JVM argument file containing a JaCoCo agent alongside ordinary JVM options, credentials,
+    // and comments: filtering must keep retained options in a filtered @argfile (never inline them)
     Path argFileWithJacoco = tempDir.resolve("jvm.args");
     Files.write(
         argFileWithJacoco,
@@ -593,16 +622,73 @@ public class MavenUtilsTest extends AbstractMavenTest {
                 + renamedJacocoInSpacedDir.toAbsolutePath()
                 + "=destfile=argfile.exec\"\n"
                 + "-Dmsg=\"hello world\"\n"
-                + "-Dquoted=\"say \\\"hi\\\"\"\n")
+                + "-Dquoted=\"say \\\"hi\\\"\"\n"
+                + "-Ddb.password=s3cr3t-credential\n")
             .getBytes(StandardCharsets.UTF_8));
     JavaAgent parsedFromArgFile =
         MavenUtils.parseJacocoAgent("@jvm.args -Dextra=1", tempDir.toFile());
     assertNotNull(parsedFromArgFile, "JaCoCo agent inside @jvm.args must be detected");
     assertEquals(renamedJacocoInSpacedDir.toAbsolutePath().toString(), parsedFromArgFile.getPath());
     assertEquals("destfile=argfile.exec", parsedFromArgFile.getArguments());
+    String filteredArgLine =
+        MavenUtils.removeJacocoAgentArgs("@jvm.args -Dextra=1", tempDir.toFile());
+    assertFalse(
+        filteredArgLine.contains("s3cr3t-credential"),
+        "Filtered argLine must keep credentials out of the command line: " + filteredArgLine);
+    assertFalse(
+        filteredArgLine.contains("coverage-agent.jar"),
+        "Filtered argLine must omit the JaCoCo agent: " + filteredArgLine);
+    assertTrue(
+        filteredArgLine.startsWith("@") && filteredArgLine.endsWith(" -Dextra=1"),
+        "Filtered argLine must reference a filtered @argfile plus trailing flags: "
+            + filteredArgLine);
+    Path filteredFilePath =
+        extractArgFilePath(
+            filteredArgLine.substring(0, filteredArgLine.length() - " -Dextra=1".length()));
+    assertTrue(Files.isRegularFile(filteredFilePath), "Filtered @argfile must exist on disk");
     assertEquals(
-        "--add-opens java.base/java.lang=ALL-UNNAMED \"-Dmsg=hello world\" '-Dquoted=say \"hi\"' -Dextra=1",
-        MavenUtils.removeJacocoAgentArgs("@jvm.args -Dextra=1", tempDir.toFile()));
+        Arrays.asList(
+            "--add-opens",
+            "java.base/java.lang=ALL-UNNAMED",
+            "-Dmsg=hello world",
+            "-Dquoted=say \"hi\"",
+            "-Ddb.password=s3cr3t-credential"),
+        MavenUtils.parseJvmArgFile(filteredFilePath.toFile()));
+
+    // JVM argument file containing only JaCoCo is dropped without leaving a filtered @argfile
+    Path jacocoOnlyArgFile = tempDir.resolve("jacoco-only.args");
+    Files.write(
+        jacocoOnlyArgFile,
+        ("-javaagent:\"" + renamedJacocoInSpacedDir.toAbsolutePath() + "\"\n")
+            .getBytes(StandardCharsets.UTF_8));
+    assertEquals(
+        "-Dextra=2",
+        MavenUtils.removeJacocoAgentArgs("@jacoco-only.args -Dextra=2", tempDir.toFile()));
+
+    // OpenJDK launcher comment rule: inline '#' discards the unfinished unquoted token before it
+    Path inlineCommentArgFile = spacedDir.resolve("inline-comment.args");
+    Files.write(
+        inlineCommentArgFile,
+        ("-javaagent:coverage-agent.jar#disabled\n-DkeptAfterComment=1\n")
+            .getBytes(StandardCharsets.UTF_8));
+    assertEquals(
+        Collections.singletonList("-DkeptAfterComment=1"),
+        MavenUtils.parseJvmArgFile(inlineCommentArgFile.toFile()));
+    assertNull(
+        MavenUtils.parseJacocoAgent("@inline-comment.args", spacedDir.toFile()),
+        "Unfinished -javaagent token before inline '#' must be discarded per OpenJDK args.c");
+    assertEquals(
+        "@inline-comment.args",
+        MavenUtils.removeJacocoAgentArgs("@inline-comment.args", spacedDir.toFile()));
+
+    // Space before '#' terminates the option token
+    Path spacedCommentArgFile = spacedDir.resolve("spaced-comment.args");
+    Files.write(
+        spacedCommentArgFile,
+        ("-javaagent:coverage-agent.jar # trailing comment\n").getBytes(StandardCharsets.UTF_8));
+    assertNotNull(
+        MavenUtils.parseJacocoAgent("@spaced-comment.args", spacedDir.toFile()),
+        "Whitespace before '#' terminates the option token");
 
     // JVM argument file without JaCoCo stays intact, and @@escaped is not treated as an argfile
     Path plainArgFile = tempDir.resolve("plain.args");
@@ -632,9 +718,30 @@ public class MavenUtilsTest extends AbstractMavenTest {
         "-DcliFlag=true",
         MavenUtils.removeJacocoAgentArgs(
             "-javaagent:tools/coverage-agent.jar=destfile=cli.exec -DcliFlag=true", multiContexts));
+    String filteredMultiArgLine =
+        MavenUtils.removeJacocoAgentArgs("@sf.args -DcliFlag=true", multiContexts);
+    assertTrue(
+        filteredMultiArgLine.startsWith("@") && filteredMultiArgLine.endsWith(" -DcliFlag=true"),
+        "Filtered multi-context argLine must reference a filtered @argfile: "
+            + filteredMultiArgLine);
+    Path filteredMultiFile =
+        extractArgFilePath(
+            filteredMultiArgLine.substring(
+                0, filteredMultiArgLine.length() - " -DcliFlag=true".length()));
     assertEquals(
-        "-DfromSfFile=true -DcliFlag=true",
-        MavenUtils.removeJacocoAgentArgs("@sf.args -DcliFlag=true", multiContexts));
+        Collections.singletonList("-DfromSfFile=true"),
+        MavenUtils.parseJvmArgFile(filteredMultiFile.toFile()));
+  }
+
+  private static Path extractArgFilePath(String argFileToken) {
+    String unquoted =
+        argFileToken.length() >= 2
+                && ((argFileToken.startsWith("\"") && argFileToken.endsWith("\""))
+                    || (argFileToken.startsWith("'") && argFileToken.endsWith("'")))
+            ? argFileToken.substring(1, argFileToken.length() - 1)
+            : argFileToken;
+    assertTrue(unquoted.startsWith("@"), "Expected @argfile token: " + argFileToken);
+    return new File(unquoted.substring(1)).toPath();
   }
 
   private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {
