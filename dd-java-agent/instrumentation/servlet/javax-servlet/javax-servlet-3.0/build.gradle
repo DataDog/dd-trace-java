@@ -28,6 +28,10 @@ muzzle {
 
 addTestSuiteForDir('latestDepTest', 'test')
 
+tasks.named('latestDepTest', Test) {
+  maxParallelForks = 3
+}
+
 dependencies {
   testRuntimeOnly project(':dd-java-agent:instrumentation:datadog:asm:iast-instrumenter')
 
