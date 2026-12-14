@@ -1,19 +1,14 @@
 package datadog.trace.instrumentation.java.concurrent;
 
-import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.instrumentation.java.concurrent.ConcurrentInstrumentationNames.EXECUTOR_INSTRUMENTATION_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.async.SuppressAsyncPropagationAdvice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.matcher.ElementMatcher;
 
 /**
  * Sometimes classes do lazy initialization for scheduling of tasks. If this is done during a trace
@@ -22,19 +17,10 @@ import net.bytebuddy.matcher.ElementMatcher;
  */
 @AutoService(InstrumenterModule.class)
 public final class AsyncPropagatingDisableInstrumentation extends InstrumenterModule.ContextTracking
-    implements Instrumenter.CanShortcutTypeMatching, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
 
   public AsyncPropagatingDisableInstrumentation() {
     super(EXECUTOR_INSTRUMENTATION_NAME);
-  }
-
-  private static final ElementMatcher<TypeDescription> PEKKO_HTTP_STREAM_STAGE =
-      nameStartsWith("org.apache.pekko.http.impl.util.StreamUtils$")
-          .and(extendsClass(named("org.apache.pekko.stream.stage.GraphStageLogic")));
-
-  @Override
-  public boolean onlyMatchKnownTypes() {
-    return false; // known type list is not complete, so always expand search to consider hierarchy
   }
 
   @Override
@@ -48,19 +34,8 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
       "org.apache.activemq.broker.TransactionBroker",
       "com.linecorp.armeria.client.HttpClientFactory",
       "com.linecorp.armeria.client.HttpChannelPool",
-      "akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl",
       "org.jboss.as.ejb3.timerservice.TimerServiceImpl"
     };
-  }
-
-  @Override
-  public String hierarchyMarkerType() {
-    return null; // no particular marker type
-  }
-
-  @Override
-  public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return PEKKO_HTTP_STREAM_STAGE;
   }
 
   @Override
@@ -71,14 +46,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("scheduleTimeout")
             .and(isDeclaredBy(named("org.jboss.as.ejb3.timerservice.TimerServiceImpl"))),
-        advice);
-    // Timeout cancellation is housekeeping; its request-entity future may never complete.
-    transformer.applyAdvice(
-        named("clear")
-            .and(takesNoArguments())
-            .and(
-                isDeclaredBy(
-                    named("akka.http.impl.engine.server.HttpServerBluePrint$TimeoutAccessImpl"))),
         advice);
     transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
@@ -104,9 +71,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("beginTransaction")
             .and(isDeclaredBy(named("org.apache.activemq.broker.TransactionBroker"))),
-        advice);
-    transformer.applyAdvice(
-        named("preStart").and(takesNoArguments()).and(isDeclaredBy(PEKKO_HTTP_STREAM_STAGE)),
         advice);
     // armeria runs its own codec/pipeline, so the active request span captured during connection
     // pool creation and channel connect will have no consumers.
