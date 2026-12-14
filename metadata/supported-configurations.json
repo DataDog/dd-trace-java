@@ -12394,9 +12394,9 @@
     ],
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": [
       {
-        "version": "B",
+        "version": "A",
         "type": "string",
-        "default": null,
+        "default": "delta",
         "aliases": []
       }
     ],
