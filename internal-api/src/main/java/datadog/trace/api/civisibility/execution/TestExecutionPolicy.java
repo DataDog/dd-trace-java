@@ -22,10 +22,16 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
    */
   boolean applicable();
 
-  /** Whether this policy may request another execution when {@link #applicable()} is true. */
-  default boolean allowsRetries() {
-    return true;
-  }
+  /**
+   * Reports whether this policy may request another execution after the upcoming one.
+   *
+   * <p>Call this before each execution for which {@link #applicable()} returns {@code true}.
+   *
+   * @return {@code true} if a retry is possible, including when it depends on the upcoming
+   *     execution's result or duration. Returns {@code false} if the upcoming execution is already
+   *     known to be final.
+   */
+  boolean allowsRetries();
 
   /**
    * Returns the policy for the upcoming execution when the framework cannot construct the next
@@ -34,9 +40,7 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
    * called only for policies that allow retries, before running the upcoming execution.
    */
   @Nullable
-  default TestExecutionPolicy withoutRetries() {
-    return null;
-  }
+  TestExecutionPolicy withoutRetries();
 
   /**
    * Must be called before the execution is registered by {@link

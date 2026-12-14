@@ -3,6 +3,7 @@ package datadog.trace.civisibility.execution;
 import datadog.trace.api.civisibility.execution.ExecutionAggregation;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestStatus;
+import java.util.function.IntConsumer;
 import javax.annotation.Nullable;
 
 /**
@@ -16,8 +17,9 @@ public class Quarantine implements TestExecutionPolicy {
   /** Retain retry history once started. For a single execution only quarantine still applies. */
   @Nullable
   static TestExecutionPolicy fallback(
-      TestExecutionPolicy policy, int executions, boolean quarantined) {
+      TestExecutionPolicy policy, int executions, boolean quarantined, IntConsumer setLimit) {
     if (executions > 0) {
+      setLimit.accept(executions + 1);
       return policy;
     }
     return quarantined ? new Quarantine() : null;
@@ -42,6 +44,11 @@ public class Quarantine implements TestExecutionPolicy {
   @Override
   public boolean allowsRetries() {
     return false;
+  }
+
+  @Override
+  public TestExecutionPolicy withoutRetries() {
+    return this;
   }
 
   @Override

@@ -81,7 +81,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   public static class BeforeTaskConstructor {
-    @Advice.OnMethodEnter
+    @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void replaceThrowableCollectorFactory(
         @Advice.Argument(value = 3, readOnly = false)
             ThrowableCollector.Factory throwableCollectorFactory) {
@@ -92,6 +92,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   public static class ExecutionAdvice {
+    // This advice runs the original task. Suppressing exceptions here could execute it twice.
     @SuppressFBWarnings("NP_BOOLEAN_RETURN_NULL")
     @Advice.OnMethodEnter(skipOn = Boolean.class)
     public static Boolean execute(@Advice.This HierarchicalTestExecutorService.TestTask testTask) {
@@ -137,20 +138,24 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return null;
       }
 
+      ThrowableCollector.Factory collectorFactory = taskHandle.getThrowableCollectorFactory();
+      if (!(collectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        return null;
+      }
       ThrowableCollectorFactoryWrapper factory =
-          (ThrowableCollectorFactoryWrapper) taskHandle.getThrowableCollectorFactory();
+          (ThrowableCollectorFactoryWrapper) collectorFactory;
       EngineExecutionContext parentContext = taskHandle.getParentContext();
 
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
       TestDescriptor currentDescriptor = testDescriptor;
       UniqueId originalId = testDescriptor.getUniqueId();
-      boolean allowsRetries = executionPolicy.allowsRetries();
       int retryAttemptIdx = 0;
       while (true) {
-        // If the next retry cannot be built, this attempt must be the last.
+        boolean allowsRetries = executionPolicy.allowsRetries();
         TestDescriptor retryDescriptor = null;
         HierarchicalTestExecutorService.TestTask retryTask = null;
         if (allowsRetries) {
+          // Copy before execution clears invocation state and before applying failure suppression.
           // Gradle requires a distinct ID for each execution. Always append to the original ID.
           UniqueId retryId =
               originalId.append(
@@ -161,6 +166,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
             retryTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
           }
         }
+        // If the next retry cannot be built, this attempt must be the last.
         TestExecutionPolicy currentPolicy =
             allowsRetries && retryTask == null ? executionPolicy.withoutRetries() : executionPolicy;
         if (currentPolicy != null) {

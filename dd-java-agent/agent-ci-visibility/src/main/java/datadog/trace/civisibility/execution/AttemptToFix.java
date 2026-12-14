@@ -35,10 +35,7 @@ public class AttemptToFix implements TestExecutionPolicy {
 
     boolean lastExecution = !retriesLeft();
     boolean retry = executions > 1;
-    TestStatus finalStatus = null;
-    if (lastExecution) {
-      finalStatus = results == ExecutionAggregation.ONLY_PASSED ? TestStatus.pass : TestStatus.fail;
-    }
+    TestStatus finalStatus = lastExecution ? status : null;
 
     return new ExecutionOutcomeImpl(
         false, lastExecution, results, retry ? RetryReason.attemptToFix : null, finalStatus);
@@ -65,10 +62,12 @@ public class AttemptToFix implements TestExecutionPolicy {
   }
 
   @Override
+  public boolean allowsRetries() {
+    return !retriesDisabled && executions + 1 < maxExecutions;
+  }
+
+  @Override
   public TestExecutionPolicy withoutRetries() {
-    if (executions == 0) {
-      return null;
-    }
     retriesDisabled = true;
     return this;
   }

@@ -17,13 +17,16 @@ import org.junit.jupiter.api.Test;
 class AttemptToFixTest {
 
   @Test
-  void unavailableRetryAfterTheRequiredExecutionsDoesNotInvalidateSuccess() {
-    AttemptToFix policy = new AttemptToFix(2);
+  void unavailableRetryMakesAnIncompletePassingRunInconclusive() {
+    AttemptToFix policy = new AttemptToFix(3);
     policy.registerExecution(pass, 0);
+    assertTrue(policy.allowsRetries());
     policy.withoutRetries();
 
-    assertTrue(policy.registerExecution(pass, 0).lastExecution());
-    assertTrue(policy.hasConclusiveResult());
+    ExecutionOutcome outcome = policy.registerExecution(pass, 0);
+    assertTrue(outcome.lastExecution());
+    assertEquals(pass, outcome.finalStatus());
+    assertFalse(policy.hasConclusiveResult());
   }
 
   @Test
@@ -31,7 +34,9 @@ class AttemptToFixTest {
     AttemptToFix policy = new AttemptToFix(2);
     policy.registerExecution(pass, 0);
 
-    assertTrue(policy.registerExecution(skip, 0).lastExecution());
+    ExecutionOutcome outcome = policy.registerExecution(skip, 0);
+    assertTrue(outcome.lastExecution());
+    assertEquals(skip, outcome.finalStatus());
     assertFalse(policy.hasConclusiveResult());
   }
 
@@ -55,6 +60,7 @@ class AttemptToFixTest {
   void attemptToFixSucceededAllExecutions() {
     // setup
     AttemptToFix executionPolicy = new AttemptToFix(3);
+    assertTrue(executionPolicy.allowsRetries());
 
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(pass, 0);
@@ -75,6 +81,7 @@ class AttemptToFixTest {
     assertFalse(outcome2.failureSuppressed());
     assertEquals(ONLY_PASSED, outcome2.aggregation());
     assertNull(outcome2.finalStatus());
+    assertFalse(executionPolicy.allowsRetries());
 
     // when
     ExecutionOutcome outcome3 = executionPolicy.registerExecution(pass, 0);
@@ -85,5 +92,6 @@ class AttemptToFixTest {
     assertFalse(outcome3.failureSuppressed());
     assertEquals(ONLY_PASSED, outcome3.aggregation());
     assertEquals(pass, outcome3.finalStatus());
+    assertTrue(executionPolicy.hasConclusiveResult());
   }
 }

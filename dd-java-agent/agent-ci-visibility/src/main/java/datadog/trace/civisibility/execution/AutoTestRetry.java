@@ -73,16 +73,18 @@ public class AutoTestRetry implements TestExecutionPolicy {
   }
 
   @Override
+  public boolean allowsRetries() {
+    return executions + 1 < maxExecutions;
+  }
+
+  @Override
   public boolean suppressFailures() {
-    // do not suppress failures for last execution (unless flag to suppress all failures is set);
-    // the +1 is because this method is called _before_ subsequent execution is registered
-    return executions + 1 < maxExecutions || suppressFailures;
+    return allowsRetries() || suppressFailures;
   }
 
   @Override
   public TestExecutionPolicy withoutRetries() {
-    maxExecutions = executions + 1;
-    return Quarantine.fallback(this, executions, suppressFailures);
+    return Quarantine.fallback(this, executions, suppressFailures, limit -> maxExecutions = limit);
   }
 
   @Override

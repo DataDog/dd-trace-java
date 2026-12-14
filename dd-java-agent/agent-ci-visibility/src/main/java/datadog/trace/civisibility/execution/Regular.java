@@ -23,6 +23,16 @@ public class Regular implements TestExecutionPolicy {
   }
 
   @Override
+  public boolean allowsRetries() {
+    return false;
+  }
+
+  @Override
+  public TestExecutionPolicy withoutRetries() {
+    return this;
+  }
+
+  @Override
   public boolean suppressFailures() {
     return false;
   }
