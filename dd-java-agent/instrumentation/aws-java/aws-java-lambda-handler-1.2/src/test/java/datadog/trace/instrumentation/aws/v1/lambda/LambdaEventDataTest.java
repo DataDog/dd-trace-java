@@ -5,24 +5,27 @@ import static datadog.trace.instrumentation.aws.v1.lambda.LambdaEventData.micros
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import datadog.trace.test.junit.utils.tabletest.TableTestTypeConverters;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
+import org.tabletest.junit.TypeConverterSources;
 
+@TypeConverterSources(TableTestTypeConverters.class)
 class LambdaEventDataTest {
   @TableTest({
-    "Scenario        | Value                 | Factor | Expected           ",
-    "milliseconds    | 1.25                  | 1000   | 1250               ",
-    "sub microsecond | 0.0001                | 1000   | 0                  ",
-    "truncate        | 1.9999                | 1000   | 1999               ",
-    "negative        | -1                    | 1000   | 0                  ",
-    "long max        | 9223372036854775807   | 1      | 9223372036854775807",
-    "fraction at max | 9223372036854775807.9 | 1      | 9223372036854775807",
-    "overflow        | 9223372036854775808   | 1      | 0                  ",
-    "scaled max      | 9223372036854775.807  | 1000   | 9223372036854775807",
-    "scaled overflow | 9223372036854775.808  | 1000   | 0                  "
+    "Scenario        | Value                 | Factor | Expected      ",
+    "milliseconds    | 1.25                  | 1000   | 1250          ",
+    "sub microsecond | 0.0001                | 1000   | 0             ",
+    "truncate        | 1.9999                | 1000   | 1999          ",
+    "negative        | -1                    | 1000   | 0             ",
+    "long max        | 9223372036854775807   | 1      | Long.MAX_VALUE",
+    "fraction at max | 9223372036854775807.9 | 1      | Long.MAX_VALUE",
+    "overflow        | 9223372036854775808   | 1      | 0             ",
+    "scaled max      | 9223372036854775.807  | 1000   | Long.MAX_VALUE",
+    "scaled overflow | 9223372036854775.808  | 1000   | 0             "
   })
   void timestampConversionChecksRangeBeforeTruncating(String value, long factor, long expected) {
     assertEquals(expected, micros(value, factor));
