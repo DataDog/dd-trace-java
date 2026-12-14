@@ -27,6 +27,7 @@ public class TestTaskHandle {
       "org.junit.platform.engine.support.hierarchical.NodeTestTask";
   private static final String TEST_TASK_CONTEXT_CLASS =
       "org.junit.platform.engine.support.hierarchical.NodeTestTaskContext";
+  private static final String EXECUTOR_SERVICE_FIELD = "executorService";
 
   private static final MethodHandle TEST_DESCRIPTOR_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "testDescriptor");
@@ -59,7 +60,7 @@ public class TestTaskHandle {
 
   private static final MethodHandle EXECUTOR_SERVICE_GETTER =
       TEST_TASK_CONTEXT_CLASS_REF == null
-          ? METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "executorService")
+          ? METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, EXECUTOR_SERVICE_FIELD)
           : null;
 
   private static final MethodHandle THROWABLE_COLLECTOR_FACTORY_GETTER =
@@ -106,7 +107,7 @@ public class TestTaskHandle {
                 .withField(
                     new String[0],
                     0,
-                    "executorService",
+                    EXECUTOR_SERVICE_FIELD,
                     "Lorg/junit/platform/engine/support/hierarchical/HierarchicalTestExecutorService;")
                 .build());
       }

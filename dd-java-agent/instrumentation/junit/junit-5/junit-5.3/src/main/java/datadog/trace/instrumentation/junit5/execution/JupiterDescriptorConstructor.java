@@ -9,21 +9,30 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.UnaryOperator;
 import javax.annotation.Nullable;
 import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Rebuilds template invocations on all Jupiter versions and other leaves before Jupiter 5.13. */
+/** Copies Jupiter leaf descriptors for retry while preserving the original invocation state. */
 final class JupiterDescriptorConstructor {
+  private static final Logger LOGGER = LoggerFactory.getLogger(JupiterDescriptorConstructor.class);
   private static final String PACKAGE = "org.junit.jupiter.engine.descriptor.";
+  private static final String JUPITER_TEST_DESCRIPTOR = PACKAGE + "JupiterTestDescriptor";
   private static final String METHOD = PACKAGE + "TestMethodTestDescriptor";
-  static final String TEMPLATE = PACKAGE + "TestTemplateInvocationTestDescriptor";
+  private static final String TEMPLATE = PACKAGE + "TestTemplateInvocationTestDescriptor";
   private static final String DYNAMIC = PACKAGE + "DynamicTestTestDescriptor";
 
   private static final MethodHandles HANDLES =
       new MethodHandles(ClassLoaderUtils.getDefaultClassLoader());
+
+  /** {@code JupiterTestDescriptor#withUniqueId(UnaryOperator<UniqueId>)} (5.13+) */
+  private static final MethodHandle WITH_UNIQUE_ID =
+      HANDLES.method(JUPITER_TEST_DESCRIPTOR, "withUniqueId", UnaryOperator.class);
 
   private static final MethodHandle TEST_CLASS =
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestClass");
@@ -32,7 +41,7 @@ final class JupiterDescriptorConstructor {
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestMethod");
 
   private static final MethodHandle CONFIGURATION =
-      HANDLES.privateFieldGetter(PACKAGE + "JupiterTestDescriptor", "configuration");
+      HANDLES.privateFieldGetter(JUPITER_TEST_DESCRIPTOR, "configuration");
 
   private static final MethodHandle INTERCEPTOR =
       HANDLES.privateFieldGetter(METHOD, "interceptorCall");
@@ -92,20 +101,32 @@ final class JupiterDescriptorConstructor {
 
   @Nullable
   static TestDescriptor copy(TestDescriptor original, UniqueId id) {
-    switch (original.getClass().getName()) {
-      case METHOD:
-        return METHOD_COPY.newDescriptor(original, id);
-      case TEMPLATE:
-        return TEMPLATE_COPY.newDescriptor(original, id);
-      case DYNAMIC:
-        return DYNAMIC_COPY.newDescriptor(original, id);
-      default:
-        return null;
+    String type = original.getClass().getName();
+    try {
+      // withUniqueId calls the template's display name provider again, which can change the
+      // parameters reported for the same invocation. Reuse the name computed at discovery.
+      if (WITH_UNIQUE_ID != null && !TEMPLATE.equals(type)) {
+        UnaryOperator<UniqueId> replaceId = ignored -> id;
+        return (TestDescriptor) WITH_UNIQUE_ID.invokeWithArguments(original, replaceId);
+      }
+      switch (type) {
+        case METHOD:
+          return METHOD_COPY.newDescriptor(original, id);
+        case TEMPLATE:
+          return TEMPLATE_COPY.newDescriptor(original, id);
+        case DYNAMIC:
+          return DYNAMIC_COPY.newDescriptor(original, id);
+        default:
+          return null;
+      }
+    } catch (Throwable failure) {
+      LOGGER.debug("Could not copy Jupiter retry descriptor ({})", failure.getClass().getName());
+      return null;
     }
   }
 
   @Nullable
-  private TestDescriptor newDescriptor(TestDescriptor original, UniqueId id) {
+  private TestDescriptor newDescriptor(TestDescriptor original, UniqueId id) throws Throwable {
     if (constructor == null) {
       return null;
     }
@@ -114,20 +135,16 @@ final class JupiterDescriptorConstructor {
     arguments[0] = id;
     for (int i = 0; i < getters.size(); i++) {
       MethodHandle getter = getters.get(i);
-      Object value = HANDLES.invoke(getter, original);
+      Object value = getter.invoke(original);
       if (getter == INVOCATION_CONTEXT) {
         if (value == null) {
           return null;
         }
-        try {
-          value = RetryInvocationContext.wrap(value, original.getDisplayName());
-        } catch (SecurityException denied) {
-          return null;
-        }
+        value = RetryInvocationContext.wrap(value, original.getDisplayName());
       }
       arguments[i + 1] = value;
     }
-    return HANDLES.invoke(constructor, arguments);
+    return (TestDescriptor) constructor.invokeWithArguments(arguments);
   }
 
   /** Keep the name computed at discovery while letting the engine use the original extensions. */
