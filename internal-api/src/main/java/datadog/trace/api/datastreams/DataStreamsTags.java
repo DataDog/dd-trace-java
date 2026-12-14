@@ -53,7 +53,6 @@ public class DataStreamsTags {
   public static final String KAFKA_CLUSTER_ID_TAG = "kafka_cluster_id";
 
   private static volatile ThreadLocal<String> serviceNameOverride;
-  private static volatile boolean serviceNameOverrideUsed;
 
   public static byte[] longToBytes(long val) {
     return new byte[] {
@@ -261,19 +260,7 @@ public class DataStreamsTags {
     DataStreamsTags.serviceNameOverride = serviceNameOverride;
   }
 
-  /**
-   * Records that a thread service name override has been set, so {@link CachedDataStreamsTags}
-   * starts checking for one. Until then it skips the thread-local read.
-   */
-  public static void markServiceNameOverrideUsed() {
-    serviceNameOverrideUsed = true;
-  }
-
-  /** Returns the current thread's service name override, or null if none is set. */
-  static String currentServiceNameOverride() {
-    if (!serviceNameOverrideUsed) {
-      return null;
-    }
+  private static String threadServiceNameOverride() {
     ThreadLocal<String> override = serviceNameOverride;
     return override != null ? override.get() : null;
   }
@@ -321,7 +308,7 @@ public class DataStreamsTags {
       String partition) {
     this(
         BaseHash.getBaseHash(),
-        true,
+        threadServiceNameOverride(),
         bus,
         direction,
         exchange,
@@ -339,18 +326,33 @@ public class DataStreamsTags {
   }
 
   /**
-   * Creates tags hashed from the given base hash, ignoring the thread's service name override. Used
-   * by {@link CachedDataStreamsTags} for the tags it shares across threads that have no override.
+   * Creates tags hashed from the given base hash and service name override (null for none),
+   * ignoring the thread's override. Used by {@link CachedDataStreamsTags}.
    */
-  static DataStreamsTags createWithBaseHash(String type, Direction direction, long baseHash) {
+  static DataStreamsTags createWithBaseHash(
+      String type, Direction direction, long baseHash, String serviceNameOverride) {
     return new DataStreamsTags(
-        baseHash, false, null, direction, null, null, type, null, null, null, null, null, null,
-        null, null, null);
+        baseHash,
+        serviceNameOverride,
+        null,
+        direction,
+        null,
+        null,
+        type,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
   }
 
   private DataStreamsTags(
       long baseHash,
-      boolean applyServiceNameOverride,
+      String serviceNameOverride,
       String bus,
       Direction direction,
       String exchange,
@@ -391,11 +393,8 @@ public class DataStreamsTags {
 
     this.hash = baseHash;
 
-    if (applyServiceNameOverride && DataStreamsTags.serviceNameOverride != null) {
-      String val = DataStreamsTags.serviceNameOverride.get();
-      if (val != null) {
-        this.hash = FNV64Hash.continueHash(this.hash, val, FNV64Hash.Version.v1);
-      }
+    if (serviceNameOverride != null) {
+      this.hash = FNV64Hash.continueHash(this.hash, serviceNameOverride, FNV64Hash.Version.v1);
     }
 
     // hashable tags are 0-6: bus, direction, exchange, topic, type, subscription, kafkaClusterId

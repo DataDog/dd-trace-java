@@ -3,34 +3,38 @@ package datadog.trace.api.datastreams;
 import datadog.trace.api.BaseHash;
 
 /**
- * Shared {@link DataStreamsTags} for edges whose tags never change, such as HTTP client and server
+ * {@link DataStreamsTags} for edges whose tags never change, such as HTTP client and server
  * checkpoints. The tags are rebuilt whenever the base hash changes (container tags hash from the
  * agent, process tags added at runtime), so their hash always starts from the current base hash.
  *
- * <p>Checkpoints are reported under the thread's service name override (Kafka Connect tasks), so a
- * thread with an override gets tags built with it on each call. The cached tags, shared by all
- * other threads, never include an override.
+ * <p>Tags without a service name override are cached and shared. Tags for a checkpoint reported
+ * under an override (Kafka Connect tasks) are built for each call.
  */
-public final class CachedDataStreamsTags {
+final class CachedDataStreamsTags {
   private final String type;
   private final DataStreamsTags.Direction direction;
   private volatile Entry entry;
 
-  public CachedDataStreamsTags(String type, DataStreamsTags.Direction direction) {
+  CachedDataStreamsTags(String type, DataStreamsTags.Direction direction) {
     this.type = type;
     this.direction = direction;
   }
 
-  /** Returns tags built from the current base hash and the thread's service name override. */
-  public DataStreamsTags get() {
-    if (DataStreamsTags.currentServiceNameOverride() != null) {
-      return DataStreamsTags.create(type, direction);
-    }
+  /**
+   * Returns tags built from the current base hash and the given service name override.
+   *
+   * @param serviceNameOverride the service the checkpoint is reported under, or null for none.
+   */
+  DataStreamsTags get(String serviceNameOverride) {
     long baseHash = BaseHash.getBaseHash();
+    if (serviceNameOverride != null) {
+      return DataStreamsTags.createWithBaseHash(type, direction, baseHash, serviceNameOverride);
+    }
     Entry current = entry;
     if (current == null || current.baseHash != baseHash) {
-      // racing threads may each build an entry; they are equivalent, so the last write wins
-      current = new Entry(baseHash, DataStreamsTags.createWithBaseHash(type, direction, baseHash));
+      // Each lookup checks the entry against its own base-hash snapshot.
+      current =
+          new Entry(baseHash, DataStreamsTags.createWithBaseHash(type, direction, baseHash, null));
       entry = current;
     }
     return current.tags;

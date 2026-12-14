@@ -179,7 +179,6 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       return;
     }
 
-    DataStreamsTags.markServiceNameOverrideUsed();
     serviceNameOverride.set(serviceName);
   }
 

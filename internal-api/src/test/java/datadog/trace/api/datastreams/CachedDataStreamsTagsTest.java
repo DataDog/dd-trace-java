@@ -2,11 +2,13 @@ package datadog.trace.api.datastreams;
 
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
+import static datadog.trace.util.FNV64Hash.Version.v1;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import datadog.trace.api.BaseHash;
+import datadog.trace.util.FNV64Hash;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,27 +19,32 @@ class CachedDataStreamsTagsTest {
   @BeforeEach
   void saveBaseHash() {
     savedBaseHash = BaseHash.getBaseHash();
-    // expected tags are built with DataStreamsTags.create, which applies the override
-    DataStreamsTags.setServiceNameOverride(null);
   }
 
   @AfterEach
   void restoreBaseHash() {
     BaseHash.updateBaseHash(savedBaseHash);
-    DataStreamsTags.setServiceNameOverride(null);
+  }
+
+  /** Node hash of an edge: base hash, then the override if any, then direction and type. */
+  private static long edgeHash(long baseHash, String serviceName, String direction, String type) {
+    long hash = baseHash;
+    if (serviceName != null) {
+      hash = FNV64Hash.continueHash(hash, serviceName, v1);
+    }
+    hash = FNV64Hash.continueHash(hash, "direction:" + direction, v1);
+    return FNV64Hash.continueHash(hash, "type:" + type, v1);
   }
 
   @Test
-  void matchesTagsBuiltDirectly() {
+  void hashesFromTheCurrentBaseHash() {
     BaseHash.updateBaseHash(42);
     CachedDataStreamsTags cached = new CachedDataStreamsTags("http", OUTBOUND);
 
-    DataStreamsTags expected = DataStreamsTags.create("http", OUTBOUND);
-    DataStreamsTags tags = cached.get();
+    DataStreamsTags tags = cached.get(null);
 
-    assertEquals(expected, tags);
-    assertEquals(expected.getHash(), tags.getHash());
-    assertEquals(expected.getAggregationHash(), tags.getAggregationHash());
+    assertEquals(edgeHash(42, null, "out", "http"), tags.getHash());
+    assertEquals(OUTBOUND, tags.getDirectionValue());
   }
 
   @Test
@@ -45,62 +52,34 @@ class CachedDataStreamsTagsTest {
     BaseHash.updateBaseHash(42);
     CachedDataStreamsTags cached = new CachedDataStreamsTags("http", INBOUND);
 
-    assertSame(cached.get(), cached.get());
+    assertSame(cached.get(null), cached.get(null));
   }
 
   @Test
   void rebuildsTagsWhenBaseHashChanges() {
     BaseHash.updateBaseHash(42);
     CachedDataStreamsTags cached = new CachedDataStreamsTags("grpc", INBOUND);
-    DataStreamsTags before = cached.get();
+    DataStreamsTags before = cached.get(null);
 
     BaseHash.updateBaseHash(43);
-    DataStreamsTags after = cached.get();
+    DataStreamsTags after = cached.get(null);
 
     assertNotEquals(before.getHash(), after.getHash());
-    assertEquals(DataStreamsTags.create("grpc", INBOUND).getHash(), after.getHash());
-    assertSame(after, cached.get());
+    assertEquals(edgeHash(43, null, "in", "grpc"), after.getHash());
+    assertSame(after, cached.get(null));
   }
 
   @Test
   void appliesServiceNameOverride() {
     BaseHash.updateBaseHash(42);
     CachedDataStreamsTags cached = new CachedDataStreamsTags("http", INBOUND);
-    long noOverrideHash = cached.get().getHash();
+    DataStreamsTags shared = cached.get(null);
 
-    ThreadLocal<String> serviceName = new ThreadLocal<>();
-    DataStreamsTags.setServiceNameOverride(serviceName);
-    DataStreamsTags.markServiceNameOverrideUsed();
-    serviceName.set("connector");
-    DataStreamsTags withOverride = cached.get();
+    DataStreamsTags connector = cached.get("connector");
 
-    assertNotEquals(noOverrideHash, withOverride.getHash());
-    assertEquals(DataStreamsTags.create("http", INBOUND).getHash(), withOverride.getHash());
-
-    // the shared cached tags are untouched by a thread's override
-    serviceName.remove();
-    assertEquals(noOverrideHash, cached.get().getHash());
-  }
-
-  @Test
-  void overrideOnOneThreadDoesNotAffectAnother() throws Exception {
-    BaseHash.updateBaseHash(42);
-    CachedDataStreamsTags cached = new CachedDataStreamsTags("http", OUTBOUND);
-    long noOverrideHash = cached.get().getHash();
-
-    ThreadLocal<String> serviceName = new ThreadLocal<>();
-    DataStreamsTags.setServiceNameOverride(serviceName);
-    DataStreamsTags.markServiceNameOverrideUsed();
-    long[] overrideThreadHash = new long[1];
-    Thread connectorThread =
-        new Thread(() -> {
-          serviceName.set("connector");
-          overrideThreadHash[0] = cached.get().getHash();
-        });
-    connectorThread.start();
-    connectorThread.join();
-
-    assertNotEquals(noOverrideHash, overrideThreadHash[0]);
-    assertEquals(noOverrideHash, cached.get().getHash());
+    assertEquals(edgeHash(42, "connector", "in", "http"), connector.getHash());
+    assertNotEquals(shared.getHash(), connector.getHash());
+    // tags built for an override never replace the shared tags
+    assertSame(shared, cached.get(null));
   }
 }
