@@ -33,8 +33,8 @@ import java.util.Set;
  * a needle that is absent rules the method out exactly; a needle that is present only means it may
  * be declared, since the same entry is used by references to methods of that name.
  *
- * <p>A needle ending in {@link #PREFIX} is a prefix, present if any Utf8 entry starts with the rest
- * of it.
+ * <p>A needle ending in {@link #PREFIX_MARKER} is a prefix, present if any Utf8 entry starts with
+ * the rest of it.
  *
  * <p>Scanning walks the constant pool once without allocating: entries other than Utf8 are skipped
  * by their tag, and a Utf8 entry is compared only against exact needles with the same byte length
@@ -43,7 +43,7 @@ import java.util.Set;
  */
 public final class ConstantPoolSieve {
   /** Marks a needle as a prefix. */
-  public static final char PREFIX = '*';
+  public static final char PREFIX_MARKER = '*';
 
   /** The needles looked for, with each one's id in {@link #idBySlot}. */
   private final StringIndex index;
@@ -67,7 +67,7 @@ public final class ConstantPoolSieve {
       if (name.isEmpty() || !isAscii(name)) {
         continue; // can't look for it, so callers treat it as present
       }
-      if (name.charAt(name.length() - 1) == PREFIX) {
+      if (name.charAt(name.length() - 1) == PREFIX_MARKER) {
         if (name.length() > 1) {
           prefixed.add(name); // an empty prefix matches anything, so leave it out
         }
@@ -153,12 +153,13 @@ public final class ConstantPoolSieve {
    */
   public boolean scan(byte[] bytecode, BitSet present) {
     try {
+      // magic (u4), minor and major versions (u2 each), then the constant pool count (u2)
       if (bytecode.length < 10
           || (bytecode[0] & 0xFF) != 0xCA
           || (bytecode[1] & 0xFF) != 0xFE
           || (bytecode[2] & 0xFF) != 0xBA
           || (bytecode[3] & 0xFF) != 0xBE) {
-        return false;
+        return false; // not a class file
       }
       int count = ((bytecode[8] & 0xFF) << 8) | (bytecode[9] & 0xFF);
       int offset = 10;
@@ -167,7 +168,7 @@ public final class ConstantPoolSieve {
         switch (tag) {
           case CONSTANT_UTF8_TAG:
             int length = ((bytecode[offset + 1] & 0xFF) << 8) | (bytecode[offset + 2] & 0xFF);
-            int start = offset + 3;
+            int start = offset + 3; // tag + u2 length, then the bytes
             if (length > 0) {
               if (length <= maxLength) {
                 int[][] byFirst = byLengthAndFirst[length];
@@ -202,11 +203,11 @@ public final class ConstantPoolSieve {
           case CONSTANT_NAME_AND_TYPE_TAG:
           case CONSTANT_DYNAMIC_TAG:
           case CONSTANT_INVOKE_DYNAMIC_TAG:
-            offset += 5;
+            offset += 5; // tag + u4 (a 4-byte value, or two u2 indexes)
             break;
           case CONSTANT_LONG_TAG:
           case CONSTANT_DOUBLE_TAG:
-            offset += 9;
+            offset += 9; // tag + u8
             cpIndex++; // a long or double takes two constant pool slots
             break;
           case CONSTANT_CLASS_TAG:
@@ -214,10 +215,10 @@ public final class ConstantPoolSieve {
           case CONSTANT_METHOD_TYPE_TAG:
           case CONSTANT_MODULE_TAG:
           case CONSTANT_PACKAGE_TAG:
-            offset += 3;
+            offset += 3; // tag + u2 index
             break;
           case CONSTANT_METHOD_HANDLE_TAG:
-            offset += 4;
+            offset += 4; // tag + u1 reference kind + u2 index
             break;
           default:
             return false; // unknown tag: can't walk any further

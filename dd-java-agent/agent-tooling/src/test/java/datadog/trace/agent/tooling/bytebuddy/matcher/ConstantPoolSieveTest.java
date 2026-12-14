@@ -115,7 +115,7 @@ class ConstantPoolSieveTest {
   }
 
   @Test
-  void rejectsTruncatedClassFiles() throws IOException {
+  void rejectsTruncatedConstantPool() throws IOException {
     ConstantPoolSieve sieve = new ConstantPoolSieve(asList("alpha"));
     byte[] bytecode = bytecodeOf(Fixture.class);
 
