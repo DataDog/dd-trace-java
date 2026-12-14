@@ -28,8 +28,7 @@ final class LambdaHttpEvents {
     Map<String, Object> rc = object(event.get("requestContext"));
     if (get(rc, "elb", "targetGroupArn") instanceof String) {
       LambdaTrigger trigger =
-          new LambdaTrigger(
-              "application-load-balancer", string(rc, "elb", "targetGroupArn"), false);
+          new LambdaTrigger("application-load-balancer", string(rc, "elb", "targetGroupArn"), true);
       trigger.carrier = headers(event.get("headers"));
       if (trigger.carrier.isEmpty()) {
         trigger.carrier = multiHeaders(event.get("multiValueHeaders"));

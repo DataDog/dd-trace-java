@@ -1,12 +1,12 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.json.JsonMapper.toJson;
 import static datadog.trace.instrumentation.aws.v1.lambda.LambdaEventData.json;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
@@ -31,11 +31,11 @@ class LambdaMessagingCarriersTest {
   void sqsStringAndBinaryAttributesHaveTheSameCarrier(String type, boolean binary) {
     String attribute =
         "{\"dataType\":"
-            + JsonMapper.toJson(type)
+            + toJson(type)
             + ",\""
             + (binary ? "binaryValue" : "stringValue")
             + "\":"
-            + JsonMapper.toJson(binary ? encode(CARRIER) : CARRIER)
+            + toJson(binary ? encode(CARRIER) : CARRIER)
             + "}";
     LambdaTrigger trigger = extract(sqs(attribute, ""));
     assertEquals("42", trigger.carrier.get("x-datadog-trace-id"));
@@ -50,9 +50,9 @@ class LambdaMessagingCarriersTest {
   void snsStringAndBinaryAttributesHaveTheSameCarrier(String type, boolean binary) {
     String attribute =
         "{\"Type\":"
-            + JsonMapper.toJson(type)
+            + toJson(type)
             + ",\"Value\":"
-            + JsonMapper.toJson(binary ? encode(CARRIER) : CARRIER)
+            + toJson(binary ? encode(CARRIER) : CARRIER)
             + "}";
     LambdaTrigger trigger =
         extract(
@@ -68,9 +68,7 @@ class LambdaMessagingCarriersTest {
     String bridge =
         "{\"detail-type\":\"event\",\"source\":\"custom\",\"detail\":{\"_datadog\":{\"traceparent\":\"inner\"}}}";
     String sns =
-        "{\"TopicArn\":\"arn:aws:sns:us-east-1:123:topic\",\"Message\":"
-            + JsonMapper.toJson(bridge)
-            + "}";
+        "{\"TopicArn\":\"arn:aws:sns:us-east-1:123:topic\",\"Message\":" + toJson(bridge) + "}";
     LambdaTrigger trigger = extract(sqs("{}", sns));
     assertEquals("inner", trigger.carrier.get("traceparent"));
     assertEquals("aws.sns", trigger.wrapped.name);
@@ -86,23 +84,30 @@ class LambdaMessagingCarriersTest {
   }
 
   @TableTest({
-    "Scenario | Type   | Value",
-    "bad JSON | String | '{'  ",
-    "bad b64  | Binary | '%'  ",
-    "bad UTF8 | Binary | /w== "
+    "Scenario         | Type   | Value | WrappedSns | Expected",
+    "bad JSON         | String | '{'   | false      |         ",
+    "bad base64       | Binary | '%'   | false      | inner   ",
+    "bad UTF8         | Binary | /w==  | false      |         ",
+    "decoded bad JSON | Binary | ew==  | false      |         ",
+    "bad base64 SNS   | Binary | '%'   | true       | inner   ",
+    "bad JSON SNS     | Binary | ew==  | true       |         "
   })
-  void invalidPresentSqsAttributeDoesNotUseWrappedCarrier(String type, String value) {
+  void sqsAttributeDecodeFailureUsesWrappedCarrier(
+      String type, String value, boolean wrappedSns, String expected) {
     String attribute =
         "{\"dataType\":"
-            + JsonMapper.toJson(type)
+            + toJson(type)
             + ",\""
             + ("Binary".equals(type) ? "binaryValue" : "stringValue")
             + "\":"
-            + JsonMapper.toJson(value)
+            + toJson(value)
             + "}";
-    String bridge =
+    String body =
         "{\"detail-type\":\"event\",\"source\":\"custom\",\"detail\":{\"_datadog\":{\"traceparent\":\"inner\"}}}";
-    assertTrue(extract(sqs(attribute, bridge)).carrier.isEmpty());
+    if (wrappedSns) {
+      body = "{\"TopicArn\":\"arn:aws:sns:us-east-1:123:topic\",\"Message\":" + toJson(body) + "}";
+    }
+    assertEquals(expected, extract(sqs(attribute, body)).carrier.get("traceparent"));
   }
 
   @Test
@@ -163,7 +168,7 @@ class LambdaMessagingCarriersTest {
     LambdaTrigger trigger =
         extract(
             "{\"Records\":[{\"eventSourceARN\":\"arn:aws:kinesis:us-east-1:123:stream/test\",\"eventID\":\"shard:sequence\",\"kinesis\":{\"approximateArrivalTimestamp\":1.25,\"data\":"
-                + JsonMapper.toJson(encode("{\"_datadog\":" + CARRIER + "}"))
+                + toJson(encode("{\"_datadog\":" + CARRIER + "}"))
                 + "}}]}");
     assertEquals("42", trigger.carrier.get("x-datadog-trace-id"));
     assertEquals("test", trigger.resource);
@@ -190,7 +195,7 @@ class LambdaMessagingCarriersTest {
 
   private static String sqs(String attribute, String body) {
     return "{\"Records\":[{\"eventSource\":\"aws:sqs\",\"eventSourceARN\":\"arn:aws:sqs:us-east-1:123:queue\",\"body\":"
-        + (body.isEmpty() ? "\"\"" : JsonMapper.toJson(body))
+        + (body.isEmpty() ? "\"\"" : toJson(body))
         + ",\"messageAttributes\":{\"_datadog\":"
         + attribute
         + "}}]}";

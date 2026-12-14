@@ -54,18 +54,20 @@ final class LambdaMessagingEvents {
     Map<String, Object> body = json(string(record, "body"));
     trigger.wrapped =
         body.containsKey("TopicArn") ? sns(body, "", mapping) : eventBridge(body, mapping);
+    if (trigger.wrapped != null) {
+      trigger.carrier = trigger.wrapped.carrier;
+    }
     Map<String, Object> attribute = object(get(record, "messageAttributes", "_datadog"));
     if (!attribute.isEmpty()) {
       String type = string(attribute, "dataType");
       if (type.startsWith("String") && attribute.get("stringValue") instanceof String) {
         trigger.carrier = headers(json(string(attribute, "stringValue")));
       } else if (type.startsWith("Binary") && attribute.get("binaryValue") instanceof String) {
-        trigger.carrier = headers(json(decode(string(attribute, "binaryValue"))));
-      } else if (trigger.wrapped != null) {
-        trigger.carrier = trigger.wrapped.carrier;
+        String decoded = decode(string(attribute, "binaryValue"));
+        if (decoded != null) {
+          trigger.carrier = headers(json(decoded));
+        }
       }
-    } else if (trigger.wrapped != null) {
-      trigger.carrier = trigger.wrapped.carrier;
     }
     trigger.generatedContext = LambdaGeneratedContext.xray(string(attributes, "AWSTraceHeader"));
     return trigger;

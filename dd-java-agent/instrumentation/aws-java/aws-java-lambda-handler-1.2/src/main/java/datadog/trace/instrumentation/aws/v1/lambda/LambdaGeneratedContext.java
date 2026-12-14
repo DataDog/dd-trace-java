@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.trace.api.internal.util.LongStringUtils.toHexStringPadded;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_DROP;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_KEEP;
 import static datadog.trace.api.sampling.PrioritySampling.UNSET;
@@ -78,8 +79,9 @@ final class LambdaGeneratedContext {
       String root = string(event, "RootExecutionId");
       byte[] traceHash = hash(root.isEmpty() ? execution : root);
       long low = positive(traceHash, 8);
-      String tags = "_dd.p.tid=" + toHex(positive(traceHash, 0));
-      if (event.containsKey("x-datadog-trace-id") && event.containsKey("x-datadog-tags")) {
+      String tags = "_dd.p.tid=" + toHexStringPadded(positive(traceHash, 0), 16);
+      if (event.get("x-datadog-trace-id") instanceof String
+          && event.get("x-datadog-tags") instanceof String) {
         try {
           low = Long.parseUnsignedLong(string(event, "x-datadog-trace-id"));
         } catch (NumberFormatException ignored) {
@@ -112,11 +114,6 @@ final class LambdaGeneratedContext {
       carrier.put("x-datadog-sampling-priority", Integer.toString(priority));
     }
     return carrier;
-  }
-
-  private static String toHex(long value) {
-    String hex = Long.toHexString(value);
-    return "0000000000000000".substring(hex.length()) + hex;
   }
 
   private static String counter(Object value) {

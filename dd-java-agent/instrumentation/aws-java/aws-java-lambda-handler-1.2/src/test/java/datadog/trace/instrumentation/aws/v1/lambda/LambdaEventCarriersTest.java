@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
+import static datadog.json.JsonMapper.toJson;
 import static datadog.trace.instrumentation.aws.v1.lambda.LambdaEventData.json;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -9,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.json.JsonMapper;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -35,6 +35,7 @@ class LambdaEventCarriersTest {
         new LambdaTriggerExtractor("us-east-1", "fn", emptyMap()).extract(event);
     assertEquals("single", trigger.carrier.get("traceparent"));
     assertNull(trigger.name);
+    assertTrue(trigger.async);
     event.remove("headers");
     assertEquals(
         "first",
@@ -177,11 +178,11 @@ class LambdaEventCarriersTest {
     Map<String, Object> event =
         json(
             "{\"Records\":[{\"eventSource\":\"aws:sqs\",\"eventSourceARN\":\"arn:aws:sqs:us-east-1:123:queue\"}],\"Execution\":{\"Id\":\"execution\"},\"State\":{\"Name\":\"step\",\"EnteredTime\":\"now\"}}");
-    String before = JsonMapper.toJson(event);
+    String before = toJson(event);
     LambdaTrigger trigger =
         new LambdaTriggerExtractor("us-east-1", "fn", emptyMap()).extract(event);
     assertEquals("aws.sqs", trigger.name);
-    assertEquals(before, JsonMapper.toJson(event));
+    assertEquals(before, toJson(event));
     assertNotNull(trigger.tags.get("function_trigger.event_source_arn"));
   }
 }

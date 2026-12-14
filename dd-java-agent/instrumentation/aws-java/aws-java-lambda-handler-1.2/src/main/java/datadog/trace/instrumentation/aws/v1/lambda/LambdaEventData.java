@@ -7,7 +7,6 @@ import datadog.json.JsonReader;
 import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +22,7 @@ import java.util.Map;
 /** Defensive accessors for the JSON event formats shared with Bottlecap. */
 final class LambdaEventData {
   private static final int MAX_EVENT_DEPTH = 127;
+  private static final BigDecimal MAX_MICROS_EXCLUSIVE = new BigDecimal("9223372036854775808");
 
   private LambdaEventData() {}
 
@@ -68,9 +68,9 @@ final class LambdaEventData {
 
   static String decode(String encoded) {
     try {
-      return utf8(Base64.getDecoder().decode(encoded));
+      return new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
     } catch (IllegalArgumentException ignored) {
-      return "";
+      return null;
     }
   }
 
@@ -120,13 +120,16 @@ final class LambdaEventData {
   }
 
   static long micros(Object value, long factor) {
+    if (!(value instanceof Number || value instanceof String)) {
+      return 0;
+    }
     try {
-      long result =
-          new BigDecimal(scalar(value))
-              .multiply(BigDecimal.valueOf(factor))
-              .setScale(0, RoundingMode.DOWN)
-              .longValueExact();
-      return result > 0 ? result : 0;
+      BigDecimal result = new BigDecimal(value.toString()).multiply(BigDecimal.valueOf(factor));
+      // Check magnitude before truncating: compact exponents must not expand into huge integers.
+      if (result.compareTo(BigDecimal.ONE) < 0 || result.compareTo(MAX_MICROS_EXCLUSIVE) >= 0) {
+        return 0;
+      }
+      return result.longValue();
     } catch (NumberFormatException | ArithmeticException ignored) {
       return 0;
     }

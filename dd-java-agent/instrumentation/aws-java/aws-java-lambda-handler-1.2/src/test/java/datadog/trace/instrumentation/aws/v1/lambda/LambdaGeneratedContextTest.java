@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.aws.v1.lambda;
 
 import static datadog.trace.instrumentation.aws.v1.lambda.LambdaEventData.json;
+import static datadog.trace.instrumentation.aws.v1.lambda.LambdaEventData.object;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -94,15 +95,30 @@ class LambdaGeneratedContextTest {
     Map<String, String> nested = LambdaGeneratedContext.stepFunctions(event).generatedContext;
     assertNotEquals(original.get("x-datadog-trace-id"), nested.get("x-datadog-trace-id"));
     assertEquals(original.get("x-datadog-parent-id"), nested.get("x-datadog-parent-id"));
-    LambdaEventData.object(event.get("State")).put("RetryCount", 1);
+    object(event.get("State")).put("RetryCount", 1);
     assertNotEquals(
         nested.get("x-datadog-parent-id"),
         LambdaGeneratedContext.stepFunctions(event).generatedContext.get("x-datadog-parent-id"));
-    LambdaEventData.object(event.get("State")).put("RetryCount", 0);
-    LambdaEventData.object(event.get("Execution")).put("RedriveCount", 1);
+    object(event.get("State")).put("RetryCount", 0);
+    object(event.get("Execution")).put("RedriveCount", 1);
     assertNotEquals(
         nested.get("x-datadog-parent-id"),
         LambdaGeneratedContext.stepFunctions(event).generatedContext.get("x-datadog-parent-id"));
+  }
+
+  @TableTest({
+    "Scenario   | TraceId | Tags                      ",
+    "both null  |         |                           ",
+    "trace null |         | _dd.p.tid=abcdef1234567890",
+    "tags null  | 42      |                           "
+  })
+  void nullOptionalFieldsUseTheRootExecution(String traceId, String tags) {
+    Map<String, Object> event = json(STEP);
+    event.put("RootExecutionId", "root");
+    Map<String, String> expected = LambdaGeneratedContext.stepFunctions(event).generatedContext;
+    event.put("x-datadog-trace-id", traceId);
+    event.put("x-datadog-tags", tags);
+    assertEquals(expected, LambdaGeneratedContext.stepFunctions(event).generatedContext);
   }
 
   @Test
