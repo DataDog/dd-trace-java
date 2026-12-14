@@ -1,6 +1,7 @@
 package org.example;
 
 import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactories;
+import java.util.UUID;
 import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.ExecutionRequest;
 import org.junit.platform.engine.TestDescriptor;
@@ -14,8 +15,8 @@ import org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine;
 import org.junit.platform.engine.support.hierarchical.Node;
 
 /** A hierarchical engine that can supply either no retry descriptor or exactly one. */
-public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionContext> {
-  private static final String SINGLE_RETRY = "custom-single-retry";
+public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionContext>
+    implements AutoCloseable {
   private final String engineId;
   private final int failFrom;
   public int executions;
@@ -31,9 +32,14 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   /** A zero failure threshold lets every execution pass. */
   public static TestRetryEngine withOneRetry(int failFrom) {
-    RetryDescriptorFactories.register(
-        SINGLE_RETRY, (original, id) -> ((Leaf) original).copyOnce(id));
-    return new TestRetryEngine(SINGLE_RETRY, failFrom);
+    String engineId = "custom-single-retry-" + UUID.randomUUID();
+    RetryDescriptorFactories.register(engineId, (original, id) -> ((Leaf) original).copyOnce(id));
+    return new TestRetryEngine(engineId, failFrom);
+  }
+
+  @Override
+  public void close() {
+    RetryDescriptorFactories.unregister(engineId);
   }
 
   @Override

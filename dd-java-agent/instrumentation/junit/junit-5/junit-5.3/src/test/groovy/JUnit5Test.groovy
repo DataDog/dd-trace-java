@@ -1,10 +1,14 @@
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static org.example.TestTemplateRetryCases.ATTEMPTS_TO_PASS
+import static org.junit.platform.engine.TestExecutionResult.Status.ABORTED
+import static org.junit.platform.engine.TestExecutionResult.Status.FAILED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
-import datadog.trace.api.civisibility.execution.TestStatus
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.junit5.LegacyJupiterRunner
@@ -219,42 +223,44 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "legacy Jupiter retries method, template and dynamic leaves on platform #platform"() {
     given:
-    def suite = "org.example.TestTemplateRetryCases"
-    givenFlakyRetryEnabled(true)
-    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(suite, it) })
+    givenFlakyJupiterRetryCases()
 
     when:
     LegacyJupiterRunner.execute(platform)
 
     then:
     def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
-    spans.size() == 3
-    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * 3
+    spans.size() == ATTEMPTS_TO_PASS
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * ATTEMPTS_TO_PASS
 
     where:
-    platform << ["1.3.0", "1.4.0", "1.12.2"]
+    platform << System.getProperty("legacy.junit.platform.versions").split(",")
   }
 
   def "Jupiter retries preserve the original template display name"() {
     given:
-    givenFlakyRetryEnabled(true)
-    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(TestTemplateRetryCases.name, it) })
+    givenFlakyJupiterRetryCases()
 
     when:
     def listener = runTests([TestTemplateRetryCases])
 
     then:
-    TestTemplateRetryCases.templateExecutions == 3
+    TestTemplateRetryCases.templateExecutions == ATTEMPTS_TO_PASS
     TestTemplateRetryCases.displayNameCalls == 1
-    listener.dynamicTests.findAll { it.test && it.uniqueId.contains("test-template-invocation") }*.displayName == ["label-1"] * 3
+    listener.dynamicTests.findAll { it.test && it.uniqueId.contains("test-template-invocation") }*.displayName == ["label-1"] * ATTEMPTS_TO_PASS
     def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
-    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * 3
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * ATTEMPTS_TO_PASS
 
     cleanup:
     TestTemplateRetryCases.methodExecutions = 0
     TestTemplateRetryCases.templateExecutions = 0
     TestTemplateRetryCases.dynamicExecutions = 0
     TestTemplateRetryCases.displayNameCalls = 0
+  }
+
+  private void givenFlakyJupiterRetryCases() {
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(TestTemplateRetryCases.name, it) })
   }
 
   def "an unsupported engine executes once with #policy and quarantine #quarantined"() {
@@ -275,27 +281,30 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     }
 
     when:
-    def listener = runTests([TestRetryEngine], status == TestExecutionResult.Status.ABORTED, engine)
+    def listener = runTests([TestRetryEngine], status == ABORTED, engine)
 
     then:
     engine.executions == 1
     listener.dynamicTests.isEmpty()
     listener.testsByStatus[status].count { it.test } == 1
     def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
-    span.getTag("test.status") == TestStatus.fail
-    span.getTag("test.failure_suppressed") == (status == TestExecutionResult.Status.ABORTED ? true : null)
+    span.getTag("test.status") == fail
+    span.getTag("test.final_status") == (status == ABORTED ? pass : fail)
+    span.getTag("test.failure_suppressed") == (status == ABORTED ? true : null)
+    span.getTag("test.test_management.attempt_to_fix_passed") == (policy == "attempt to fix" ? false : null)
 
     where:
     policy                  | quarantined | status
-    "quarantine only"       | true        | TestExecutionResult.Status.ABORTED
-    "auto retry"            | true        | TestExecutionResult.Status.ABORTED
-    "auto retry"            | false       | TestExecutionResult.Status.FAILED
-    "early flake detection" | true        | TestExecutionResult.Status.ABORTED
-    "attempt to fix"        | true        | TestExecutionResult.Status.FAILED
+    "quarantine only"       | true        | ABORTED
+    "auto retry"            | true        | ABORTED
+    "auto retry"            | false       | FAILED
+    "early flake detection" | true        | ABORTED
+    "attempt to fix"        | true        | FAILED
   }
 
   def "auto retry ends when a later retry cannot be built with quarantine #quarantined"() {
     given:
+    def engine = TestRetryEngine.withOneRetry(1)
     def id = new TestFQN(TestRetryEngine.name, "test")
     givenFlakyRetryEnabled(true)
     givenFlakyTests([id])
@@ -304,24 +313,27 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     }
 
     when:
-    def listener = runTests([TestRetryEngine], quarantined, TestRetryEngine.withOneRetry(1))
+    def listener = runTests([TestRetryEngine], quarantined, engine)
 
     then:
     def retryIds = listener.dynamicTests*.uniqueId.findAll { it.contains("[retry-attempt:") }
     retryIds.size() == 1
-    listener.testsByStatus[TestExecutionResult.Status.ABORTED].count { it.test } == (quarantined ? 2 : 1)
+    listener.testsByStatus[ABORTED].count { it.test } == (quarantined ? 2 : 1)
     listener.testsByStatus[status].any { it.uniqueId == retryIds[0] }
     def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
     spans.size() == 2
     def retrySpan = spans.find { it.getTag("test.is_retry") == true }
-    retrySpan.getTag("test.status") == TestStatus.fail
-    retrySpan.getTag("test.final_status") == (quarantined ? TestStatus.pass : TestStatus.fail)
+    retrySpan.getTag("test.status") == fail
+    retrySpan.getTag("test.final_status") == (quarantined ? pass : fail)
     retrySpan.getTag("test.failure_suppressed") == (quarantined ? true : null)
+
+    cleanup:
+    engine?.close()
 
     where:
     quarantined | status
-    false       | TestExecutionResult.Status.FAILED
-    true        | TestExecutionResult.Status.ABORTED
+    false       | FAILED
+    true        | ABORTED
   }
 
   def "attempt to fix reports only conclusive results when the next retry cannot be built"() {
@@ -330,7 +342,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     givenAttemptToFixTests([new TestFQN(TestRetryEngine.name, "test")])
 
     when:
-    runTests([TestRetryEngine], status == TestStatus.pass, engine)
+    runTests([TestRetryEngine], status == pass, engine)
 
     then:
     engine.executions == 2
@@ -338,10 +350,13 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     retry.getTag("test.final_status") == status
     retry.getTag("test.test_management.attempt_to_fix_passed") == result
 
+    cleanup:
+    engine?.close()
+
     where:
-    failFrom | status          | result
-    0        | TestStatus.pass | null
-    2        | TestStatus.fail | false
+    failFrom | status | result
+    0        | pass   | null
+    2        | fail   | false
   }
 
   def "test quarantined #testcaseName"() {
@@ -462,7 +477,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     try {
       launcher.execute(launcherReq)
 
-      def failedTests = listener.testsByStatus[TestExecutionResult.Status.FAILED]
+      def failedTests = listener.testsByStatus[FAILED]
       if (expectSuccess) {
         if (failedTests != null && !failedTests.isEmpty()) {
           throw new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)

@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.junit5;
 
+import static datadog.trace.instrumentation.junit5.JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX;
+import static org.example.TestTemplateRetryCases.ATTEMPTS_TO_PASS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,7 +26,9 @@ import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.engine.reporting.ReportEntry;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 
-public class LegacyJupiterRunner {
+public final class LegacyJupiterRunner {
+  private LegacyJupiterRunner() {}
+
   public static void execute(String platform) throws Exception {
     URL engine = new File(System.getProperty("legacy.junit.platform." + platform)).toURI().toURL();
     URL[] urls = {engine, location(LegacyJupiterRunner.class)};
@@ -70,6 +74,8 @@ public class LegacyJupiterRunner {
   }
 
   public static final class Replay implements Runnable, EngineExecutionListener {
+    private static final int LEAF_COUNT = 3;
+
     private final Map<UniqueId, TestDescriptor> expectedRetries = new HashMap<>();
     private final Set<UniqueId> registeredRetries = new HashSet<>();
     private int passed;
@@ -86,14 +92,15 @@ public class LegacyJupiterRunner {
       TestDescriptor root = engine.discover(request, UniqueId.forEngine(engine.getId()));
       try {
         engine.execute(new ExecutionRequest(root, this, request.getConfigurationParameters()));
-        assertEquals(9, executions.size());
-        assertEquals(6, registeredRetries.size());
-        assertEquals(3, passed);
-        assertEquals(6, aborted);
+        int retryCount = LEAF_COUNT * (ATTEMPTS_TO_PASS - 1);
+        assertEquals(LEAF_COUNT * ATTEMPTS_TO_PASS, executions.size());
+        assertEquals(retryCount, registeredRetries.size());
+        assertEquals(LEAF_COUNT, passed);
+        assertEquals(retryCount, aborted);
         assertEquals(0, expectedRetries.size());
-        assertEquals(3, TestTemplateRetryCases.methodExecutions);
-        assertEquals(3, TestTemplateRetryCases.templateExecutions);
-        assertEquals(3, TestTemplateRetryCases.dynamicExecutions);
+        assertEquals(ATTEMPTS_TO_PASS, TestTemplateRetryCases.methodExecutions);
+        assertEquals(ATTEMPTS_TO_PASS, TestTemplateRetryCases.templateExecutions);
+        assertEquals(ATTEMPTS_TO_PASS, TestTemplateRetryCases.dynamicExecutions);
         assertEquals(1, TestTemplateRetryCases.displayNameCalls);
       } finally {
         TestEventsHandlerHolder.stop();
@@ -106,8 +113,11 @@ public class LegacyJupiterRunner {
         assertTrue(executions.add(descriptor.getUniqueId()));
         TestDescriptor original = expectedRetries.remove(descriptor.getUniqueId());
         if (original == null) {
-          expectedRetries.put(descriptor.getUniqueId().append("retry-attempt", "1"), descriptor);
-          expectedRetries.put(descriptor.getUniqueId().append("retry-attempt", "2"), descriptor);
+          for (int retry = 1; retry < ATTEMPTS_TO_PASS; retry++) {
+            expectedRetries.put(
+                descriptor.getUniqueId().append(RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(retry)),
+                descriptor);
+          }
         } else {
           assertSame(original.getParent().get(), descriptor.getParent().get());
         }
@@ -130,7 +140,7 @@ public class LegacyJupiterRunner {
     public void dynamicTestRegistered(TestDescriptor descriptor) {
       UniqueId id = descriptor.getUniqueId();
       List<UniqueId.Segment> segments = id.getSegments();
-      if ("retry-attempt".equals(segments.get(segments.size() - 1).getType())) {
+      if (RETRY_DESCRIPTOR_ID_SUFFIX.equals(segments.get(segments.size() - 1).getType())) {
         assertTrue(expectedRetries.containsKey(id));
         assertTrue(registeredRetries.add(id));
       }
