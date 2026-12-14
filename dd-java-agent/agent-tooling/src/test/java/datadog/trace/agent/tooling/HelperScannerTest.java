@@ -12,7 +12,7 @@ class HelperScannerTest {
   private static final InstrumenterModule DEFAULT_MODULE =
       new InstrumenterModule("helper-scanner-test") {};
 
-  /** Mirrors a real module claiming third-party code shaded into its own package. */
+  /** Mirrors a module claiming third-party code shaded outside the instrumentation package. */
   private static final InstrumenterModule CLAIMING_MODULE =
       new InstrumenterModule("helper-scanner-test-claiming") {
         @Override
@@ -35,6 +35,18 @@ class HelperScannerTest {
   @Test
   void treatsSharedHelperPackagesAsHelpers() {
     assertTrue(isHelperClass("datadog.trace.agent.tooling.iast.Sink", false, DEFAULT_MODULE));
+  }
+
+  @Test
+  void treatsInstrumentationClassesFromOtherOutputsAsHelpers() {
+    assertTrue(
+        isHelperClass("datadog.trace.instrumentation.common.Decorator", false, DEFAULT_MODULE));
+  }
+
+  @Test
+  void neverTreatsBootstrapInstrumentationApiClassesAsHelpers() {
+    assertFalse(
+        isHelperClass("datadog.trace.instrumentation.api.Decorator", false, CLAIMING_MODULE));
   }
 
   @Test
