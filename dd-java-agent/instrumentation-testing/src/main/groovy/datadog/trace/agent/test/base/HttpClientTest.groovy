@@ -121,7 +121,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @AutoCleanup
   @Shared
-  def proxy = new HttpProxy()
+  def proxy = new HttpProxy(server.secureAddress)
 
   @Shared
   ProxySelector proxySelector
@@ -151,7 +151,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   }
 
   def setupSpec() {
-    List<Proxy> proxyList = Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxy.port)))
+    List<Proxy> proxyList = Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("localhost", proxy.port)))
     proxySelector = new ProxySelector() {
       @Override
       List<Proxy> select(URI uri) {
