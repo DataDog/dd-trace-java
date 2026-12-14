@@ -41,7 +41,10 @@ final class LambdaTriggerExtractor {
       return http;
     }
     if (event.containsKey("records")) {
-      return LambdaMessagingEvents.msk(event, serviceMapping);
+      LambdaTrigger msk = LambdaMessagingEvents.msk(event, serviceMapping);
+      if (msk != null) {
+        return msk;
+      }
     }
     Map<String, Object> record = first(event.get("Records"));
     if ("aws:sqs".equals(record.get("eventSource"))) {

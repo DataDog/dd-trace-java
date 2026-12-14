@@ -162,6 +162,17 @@ class LambdaEventCarriersTest {
   }
 
   @Test
+  void unrelatedRecordsFieldDoesNotHideJsonataStepFunctionsContext() {
+    LambdaTrigger trigger =
+        extract(
+            "{\"records\":[],\"_datadog\":{\"Execution\":{\"Id\":\"execution\",\"RedriveCount\":0},"
+                + "\"State\":{\"Name\":\"step\",\"EnteredTime\":\"now\",\"RetryCount\":0}}}");
+    assertNotNull(trigger.generatedContext);
+    assertEquals("states", trigger.tags.get("function_trigger.event_source"));
+    assertNull(trigger.name);
+  }
+
+  @Test
   void sqsWinsOverStepFunctionsAndDoesNotMutateTheEvent() {
     Map<String, Object> event =
         json(
