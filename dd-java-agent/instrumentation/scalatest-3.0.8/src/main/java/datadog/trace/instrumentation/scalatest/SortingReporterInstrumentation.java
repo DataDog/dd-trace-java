@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.scalatest;
 
-import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isBridge;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
@@ -50,7 +49,9 @@ public final class SortingReporterInstrumentation
         nonSyntheticApply.or(
             named("doApply")
                 .and(eventArgument)
-                .and(isDeclaredBy(not(declaresMethod(nonSyntheticApply))))),
+                .and(
+                    isDeclaredBy(
+                        type -> type.getDeclaredMethods().filter(nonSyntheticApply).isEmpty()))),
         "datadog.trace.instrumentation.scalatest.DispatchEventAdvice");
     transformer.applyAdvice(
         named("fireReadyEvents"),

@@ -12,24 +12,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import datadog.trace.agent.tooling.Instrumenter;
-import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
-import datadog.trace.agent.tooling.bytebuddy.memoize.Memoizer;
 import java.util.ArrayList;
 import java.util.List;
+import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.description.modifier.MethodManifestation;
+import net.bytebuddy.description.modifier.SynchronizationState;
+import net.bytebuddy.description.modifier.SyntheticState;
+import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.description.type.TypeDefinition;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.scaffold.MethodGraph;
+import net.bytebuddy.implementation.StubMethod;
 import net.bytebuddy.matcher.ElementMatcher;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.scalatest.events.Event;
 
 class ScalatestReporterModuleTest {
-
-  @BeforeAll
-  static void registerHierarchyMatchers() {
-    HierarchyMatchers.registerIfAbsent(HierarchyMatchers.simpleChecks());
-  }
 
   @Test
   void advisedMethodsArePresentInDeclaredMethodGraphAndNotIgnored() throws ClassNotFoundException {
@@ -47,7 +46,6 @@ class ScalatestReporterModuleTest {
       ((Instrumenter.HasMethodAdvice) instrumentation)
           .methodAdvice(
               (matcher, adviceName, additionalAdviceNames) -> adviceMatchers.add(matcher));
-      Memoizer.resetState();
       assertFalse(adviceMatchers.isEmpty());
 
       for (String typeName : targetTypeNames) {
@@ -80,7 +78,6 @@ class ScalatestReporterModuleTest {
         dispatchMatchers.add(matcher);
       }
     });
-    Memoizer.resetState();
     assertEquals(1, dispatchMatchers.size());
 
     ElementMatcher<MethodDescription> nonSyntheticApply =
@@ -116,6 +113,69 @@ class ScalatestReporterModuleTest {
               + "(Event) must not be ACC_SYNCHRONIZED so enter advice runs outside the reporter"
               + " monitor");
     }
+  }
+
+  @Test
+  void sortingReporterMatcherEvaluatesEachTypeIndependentlyWhenSameNameLoadedAcrossVersions() {
+    ScalatestReporterModule module = new ScalatestReporterModule();
+    ElementMatcher<? super MethodDescription> ignoreMatcher = module.methodIgnoreMatcher();
+
+    SortingReporterInstrumentation instrumentation = new SortingReporterInstrumentation();
+    List<ElementMatcher<? super MethodDescription>> dispatchMatchers = new ArrayList<>();
+    instrumentation.methodAdvice((matcher, adviceName, additionalAdviceNames) -> {
+      if (adviceName.endsWith("DispatchEventAdvice")) {
+        dispatchMatchers.add(matcher);
+      }
+    });
+    assertEquals(1, dispatchMatchers.size());
+    ElementMatcher<? super MethodDescription> dispatchMatcher = dispatchMatchers.get(0);
+
+    String reporterName = "org.scalatest.tools.TestSortingReporter";
+    TypeDescription scala2Like =
+        new ByteBuddy()
+            .subclass(Object.class)
+            .name(reporterName)
+            .defineMethod("apply", void.class, Visibility.PUBLIC)
+            .withParameters(Event.class)
+            .intercept(StubMethod.INSTANCE)
+            .defineMethod(
+                "doApply", void.class, Visibility.PUBLIC, SynchronizationState.SYNCHRONIZED)
+            .withParameters(Event.class)
+            .intercept(StubMethod.INSTANCE)
+            .make()
+            .getTypeDescription();
+    TypeDescription scala3Like =
+        new ByteBuddy()
+            .subclass(Object.class)
+            .name(reporterName)
+            .defineMethod(
+                "apply",
+                void.class,
+                Visibility.PUBLIC,
+                SyntheticState.SYNTHETIC,
+                MethodManifestation.BRIDGE)
+            .withParameters(Event.class)
+            .intercept(StubMethod.INSTANCE)
+            .defineMethod("doApply", void.class, Visibility.PUBLIC)
+            .withParameters(Event.class)
+            .intercept(StubMethod.INSTANCE)
+            .make()
+            .getTypeDescription();
+
+    List<MethodDescription> scala2Matches =
+        findAdvisableMatches(scala2Like, ignoreMatcher, dispatchMatcher);
+    assertEquals(1, scala2Matches.size(), "Scala 2 matched: " + scala2Matches);
+    assertEquals("apply", scala2Matches.get(0).getName());
+
+    List<MethodDescription> scala3Matches =
+        findAdvisableMatches(scala3Like, ignoreMatcher, dispatchMatcher);
+    assertEquals(1, scala3Matches.size(), "Scala 3 matched: " + scala3Matches);
+    assertEquals("doApply", scala3Matches.get(0).getName());
+
+    List<MethodDescription> scala2MatchesAgain =
+        findAdvisableMatches(scala2Like, ignoreMatcher, dispatchMatcher);
+    assertEquals(1, scala2MatchesAgain.size(), "Scala 2 matched again: " + scala2MatchesAgain);
+    assertEquals("apply", scala2MatchesAgain.get(0).getName());
   }
 
   private static List<MethodDescription> findAdvisableMatches(
