@@ -389,11 +389,11 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   }
 
   static String credentialsAccountId(final AwsCredentials credentials) {
-    MethodHandle getter = ACCOUNT_ID_GETTERS.get(credentials.getClass());
-    if (getter == NO_ACCOUNT_ID_GETTER) {
-      return null;
-    }
     try {
+      MethodHandle getter = ACCOUNT_ID_GETTERS.get(credentials.getClass());
+      if (getter == NO_ACCOUNT_ID_GETTER) {
+        return null;
+      }
       Optional<?> value = (Optional<?>) getter.invokeExact((Object) credentials);
       Object account = value == null ? null : value.orElse(null);
       if (account instanceof String && AwsAccountIdentity.isAccountId((String) account)) {
