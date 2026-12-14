@@ -29,6 +29,7 @@ import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -128,10 +129,18 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
-  // Application tags depend only on the SparkConf copy, the tracer config and applicationStart, but
-  // a Databricks driver applies them to every task run, so they are computed once per start event
-  private Map<String, String> applicationTags;
+
+  /**
+   * The application-level tag writes, kept in order with repeats: the span builder replays its
+   * writes in order, and tag interceptors such as split-by-tags act on each one. They depend only
+   * on the SparkConf copy, the tracer config and {@link #applicationStart}, so a Databricks driver
+   * computes them once per start event instead of for every task run.
+   */
+  private List<Map.Entry<String, String>> applicationTags;
+
+  /** The {@link #applicationStart} that {@link #applicationTags} was computed for. */
   private SparkListenerApplicationStart applicationTagsStart;
+
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
   // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
   // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
@@ -365,42 +374,47 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       applicationTags = computeApplicationTags();
       applicationTagsStart = applicationStart;
     }
-    for (Map.Entry<String, String> tag : applicationTags.entrySet()) {
+    for (Map.Entry<String, String> tag : applicationTags) {
       builder.withTag(tag.getKey(), tag.getValue());
     }
   }
 
-  private Map<String, String> computeApplicationTags() {
-    Map<String, String> tags = new LinkedHashMap<>();
+  private List<Map.Entry<String, String>> computeApplicationTags() {
+    List<Map.Entry<String, String>> tags = new ArrayList<>();
     if (applicationStart != null) {
-      tags.put("application_name", applicationStart.appName());
-      tags.put(
-          "djm.tags",
-          Config.get().getGlobalTags().entrySet().stream()
-              .sorted(Map.Entry.comparingByKey())
-              .map(e -> e.getKey() + ":" + e.getValue())
-              .collect(Collectors.joining(",")));
-      tags.put("spark_user", applicationStart.sparkUser());
+      tags.add(tag("application_name", applicationStart.appName()));
+      tags.add(
+          tag(
+              "djm.tags",
+              Config.get().getGlobalTags().entrySet().stream()
+                  .sorted(Map.Entry.comparingByKey())
+                  .map(e -> e.getKey() + ":" + e.getValue())
+                  .collect(Collectors.joining(","))));
+      tags.add(tag("spark_user", applicationStart.sparkUser()));
       if (applicationStart.appAttemptId().isDefined()) {
-        tags.put("app_attempt_id", applicationStart.appAttemptId().get());
+        tags.add(tag("app_attempt_id", applicationStart.appAttemptId().get()));
       }
     }
 
     for (Map.Entry<String, String> entry : SparkConfAllowList.getRedactedSparkConf(sparkConf)) {
-      tags.put("config." + entry.getKey().replace(".", "_"), entry.getValue());
+      tags.add(tag("config." + entry.getKey().replace(".", "_"), entry.getValue()));
     }
-    tags.put("config.spark_version", sparkVersion);
-    tags.put("config.spark_serializer", serializer);
+    tags.add(tag("config.spark_version", sparkVersion));
+    tags.add(tag("config.spark_serializer", serializer));
 
     String stepId = EmrUtils.getEmrStepId();
     if (stepId != null) {
-      tags.put("emr_step_id", stepId);
+      tags.add(tag("emr_step_id", stepId));
     }
     String olAppName = sparkConf.get("spark.openlineage.appName", null);
     if (olAppName != null) {
-      tags.put("spark.openlineage.appName", olAppName);
+      tags.add(tag("spark.openlineage.appName", olAppName));
     }
     return tags;
+  }
+
+  private static Map.Entry<String, String> tag(String key, String value) {
+    return new AbstractMap.SimpleImmutableEntry<>(key, value);
   }
 
   private void captureOpenlineageContextIfPresent(
