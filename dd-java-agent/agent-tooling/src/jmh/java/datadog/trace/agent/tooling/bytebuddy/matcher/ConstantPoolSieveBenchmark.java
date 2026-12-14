@@ -65,19 +65,21 @@ public class ConstantPoolSieveBenchmark {
 
   private static final List<String> SMALL =
       Arrays.asList(
-          "java/util/stream/Stream",
+          // owner types
+          "java/util/stream/DoubleStream",
           "java/util/stream/IntStream",
           "java/util/stream/LongStream",
-          "java/util/stream/DoubleStream",
-          "collect",
-          "anyMatch",
+          "java/util/stream/Stream",
+          // method names
           "allMatch",
-          "noneMatch",
-          "findFirst",
+          "anyMatch",
+          "collect",
+          "count",
           "findAny",
+          "findFirst",
           "forEach",
-          "sum",
-          "count");
+          "noneMatch",
+          "sum");
 
   private static final byte[] STREAM_PACKAGE = "java/util/stream/".getBytes(US_ASCII);
 
