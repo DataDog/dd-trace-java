@@ -1,5 +1,5 @@
 
-class HierarchyMatcherGrpcTest extends GrpcTest {
+class HierarchyMatcherGrpcTest extends NativeGrpcTest {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()

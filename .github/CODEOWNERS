@@ -233,6 +233,7 @@
 # /dd-java-agent/instrumentation/**/*appsec* patterns above to win last-match-wins)
 
 # vertx-web (3.4 / 4.0 / 5.0)
+/dd-java-agent/instrumentation/vertx/vertx-grpcio/vertx-grpcio-server-5.0/**/VertxGrpcAppSecDeadlineForkedTest.java        @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/RoutingContext*Advice.java              @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/FileUploadHelper.java                   @DataDog/apm-java @DataDog/asm-java
 /dd-java-agent/instrumentation/vertx/vertx-web/*/src/main/java/**/PathParameterPublishingHelper.java      @DataDog/apm-java @DataDog/asm-java
@@ -391,4 +392,8 @@
 **/build.gradle.kts                                @DataDog/apm-java @DataDog/apm-lang-platform-java
 **/gradle.lockfile                                 @DataDog/apm-java @DataDog/apm-lang-platform-java
 /dd-java-agent/instrumentation/**/gradle.lockfile  @DataDog/apm-java @DataDog/apm-idm-java
+
+# Instrumentation manifests
+**/*.manifest.yaml                                 @DataDog/apm-idm-java
+
 /dd-smoke-tests/**/gradle.lockfile                 @DataDog/apm-java @DataDog/apm-idm-java

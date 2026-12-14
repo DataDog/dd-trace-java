@@ -384,19 +384,26 @@ texts in the commit message:
 
 ### Rerunning Tests on CI
 
-On master, CI runs every selected test task even when its inputs match a previous run.
-Pull requests reuse up-to-date and cached test results instead. To give a pull request
-the master behavior, include the case-sensitive `[ci: RERUN_TESTS]` option in the commit
+On master, CI runs every eligible test task in each shard, even when its inputs match a
+previous run. By default, pull requests select test tasks affected by the diff and reuse
+up-to-date and cached test results. To use master's test selection and execution within
+each scheduled shard, include the case-sensitive `[ci: RERUN_TESTS]` option in the commit
 message, or set the GitLab CI variable `RERUN_TESTS=true` when starting a pipeline.
 Combine it with other CI options as needed, for example `[ci: ARM64, RERUN_TESTS]`.
 
-Only test tasks run again. Compilation and other tasks still reuse the build cache, and
-successful test results are still stored in it. Use this to compare test durations or
-collect flaky-test signals. To also rebuild everything else, use
+The option skips affected-project filtering for test preparation, test execution, and
+Gradle check jobs such as `check_base` and `check_inst`. Those check jobs still use
+`-PskipTests`.
+
+The job matrix, shard assignments, and per-task skip rules still apply. Test tasks run
+without result reuse, while compilation and other tasks can use the build cache.
+Successful test results are still stored in it. Use this to compare test durations or
+collect flaky-test signals. To also bypass cache reuse for compilation and other tasks, use
 [`SKIP_BUILD_CACHE`](how_to_work_with_gradle.md#forcing-fresh-ci-task-execution).
 
-The option sets the Gradle property `rerun.tests`. Locally, pass `-Prerun.tests` for all
-projects, or `-Prerun.tests.<project-name>` for one project.
+Locally, omit `-PgitBaseRef` for full-shard selection and pass `-Prerun.tests` to run the
+selected tests fresh. Use `-Prerun.tests.<project-name>` to force fresh test execution for
+one project.
 
 ### Running System Tests
 

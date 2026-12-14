@@ -1,15 +1,17 @@
 package com.datadog.debugger.agent;
 
-import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeLogProbe;
+import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeLogProbeDefinition;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeMetricProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeSpanDecorationProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeSpanProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeTriggerProbe;
 
+import com.datadog.debugger.probe.LogProbe;
 import com.datadog.debugger.probe.ProbeDefinition;
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.JsonReader;
 import com.squareup.moshi.JsonWriter;
+import datadog.trace.bootstrap.debugger.ProbeId;
 import datadog.trace.util.SizeCheckedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -19,6 +21,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import okio.Okio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +29,14 @@ import org.slf4j.LoggerFactory;
 public class ConfigurationFileLoader {
   private static final Logger LOGGER = LoggerFactory.getLogger(ConfigurationFileLoader.class);
 
-  public static Configuration from(Path probeFilePath, long maxPayloadSize) {
+  /**
+   * Loads probe definitions from a file.
+   *
+   * @param probeErrorHandler receives each probe rejected because its definition is invalid; the
+   *     other probes of the file are still loaded
+   */
+  public static Configuration from(
+      Path probeFilePath, long maxPayloadSize, BiConsumer<ProbeId, Exception> probeErrorHandler) {
     LOGGER.debug("try to load from file...");
     try (InputStream inputStream =
         new SizeCheckedInputStream(new FileInputStream(probeFilePath.toFile()), maxPayloadSize)) {
@@ -40,7 +50,7 @@ public class ConfigurationFileLoader {
         }
       } while (bytesRead > -1);
       byte[] configContent = outputStream.toByteArray();
-      JsonAdapter<List<ProbeDefinition>> adapter = new ProbeFileAdapter();
+      JsonAdapter<List<ProbeDefinition>> adapter = new ProbeFileAdapter(probeErrorHandler);
       List<ProbeDefinition> probeDefinitions =
           adapter.fromJson(
               JsonReader.of(Okio.buffer(Okio.source(new ByteArrayInputStream(configContent)))));
@@ -52,6 +62,11 @@ public class ConfigurationFileLoader {
   }
 
   private static class ProbeFileAdapter extends JsonAdapter<List<ProbeDefinition>> {
+    private final BiConsumer<ProbeId, Exception> probeErrorHandler;
+
+    ProbeFileAdapter(BiConsumer<ProbeId, Exception> probeErrorHandler) {
+      this.probeErrorHandler = probeErrorHandler;
+    }
 
     @Override
     public List<ProbeDefinition> fromJson(JsonReader reader) throws IOException {
@@ -69,7 +84,7 @@ public class ConfigurationFileLoader {
             String type = jsonPeekReader.nextString();
             switch (type) {
               case "LOG_PROBE":
-                probeDefinitions.add(deserializeLogProbe(reader));
+                addLogProbe(probeDefinitions, deserializeLogProbeDefinition(reader));
                 break;
               case "METRIC_PROBE":
                 probeDefinitions.add(deserializeMetricProbe(reader));
@@ -94,6 +109,18 @@ public class ConfigurationFileLoader {
         }
       }
       return probeDefinitions;
+    }
+
+    /** Rejects only this probe when its definition is invalid (e.g. a wrong budget). */
+    private void addLogProbe(List<ProbeDefinition> probeDefinitions, LogProbe logProbe) {
+      try {
+        logProbe.initSamplers();
+      } catch (IllegalArgumentException ex) {
+        LOGGER.warn("Invalid probe definition {}: {}", logProbe.getProbeId(), ex.getMessage());
+        probeErrorHandler.accept(logProbe.getProbeId(), ex);
+        return;
+      }
+      probeDefinitions.add(logProbe);
     }
 
     @Override

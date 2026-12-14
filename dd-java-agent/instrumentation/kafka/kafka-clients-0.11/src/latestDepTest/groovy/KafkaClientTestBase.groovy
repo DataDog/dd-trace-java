@@ -351,8 +351,8 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
         if (tombstone) {
           "$InstrumentationTags.TOMBSTONE" true
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         peerServiceFrom(InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS)
         if (isV0) {
@@ -425,8 +425,8 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
         if (tombstone) {
           "$InstrumentationTags.TOMBSTONE" true
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (isV0) {
           // in v0 the service name is always set to DD_SERVICE while it should just be unset as v1

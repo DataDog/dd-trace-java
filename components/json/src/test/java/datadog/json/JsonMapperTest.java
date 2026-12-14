@@ -1,5 +1,6 @@
 package datadog.json;
 
+import static datadog.json.SafeJsonStructure.MAX_DEPTH;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -130,10 +131,10 @@ class JsonMapperTest {
   @Test
   void testMappingToMapFromDeeplyNestedJson() throws IOException {
     String deep = "{\"ignored\":" + nestedArrays(20_000) + "}";
-    assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(deep));
+    assertThrows(IllegalStateException.class, () -> JsonMapper.fromJsonToMap(deep));
 
     // the object itself is one level
-    String deepest = "{\"a\":" + nestedArrays(JsonMapper.MAX_MAP_DEPTH - 1) + "}";
+    String deepest = "{\"a\":" + nestedArrays(MAX_DEPTH - 1) + "}";
     assertEquals(1, JsonMapper.fromJsonToMap(deepest).size());
   }
 

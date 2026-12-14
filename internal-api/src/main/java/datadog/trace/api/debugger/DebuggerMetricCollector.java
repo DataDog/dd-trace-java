@@ -37,6 +37,7 @@ public class DebuggerMetricCollector
   public enum SkippedReason implements Reason {
     RATE_LIMIT("reason:rateLimitProbe"),
     EVALUATION_TIME_OUT("reason:evaluationTimeout"),
+    BUDGET_EXCEEDED("reason:budgetExceeded"),
     ;
 
     private final String tag;

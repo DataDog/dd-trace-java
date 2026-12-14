@@ -1,6 +1,7 @@
 package datadog.trace.core.monitor;
 
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
@@ -24,6 +25,12 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void start() {}
 
   public void onStart(final int queueCapacity) {}
+
+  /**
+   * A writer's span budget, registered when the writer is created; each writer that uses one has
+   * its own. Unlimited budgets may be passed and are ignored.
+   */
+  public void onSpanBudget(final SpanBudget spanBudget) {}
 
   public void onShutdown(final boolean flushSuccess) {}
 
@@ -121,6 +128,32 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onMetricCollection(
       final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
+
+  /**
+   * Reports that a writer's span processor started: its primary queue holds up to {@code
+   * queueCapacity} trace chunks.
+   */
+  public void onProcessorQueueStart(final int queueCapacity) {}
+
+  /** Reports that the writer's span processor has closed. */
+  public void onProcessorQueueStop() {}
+
+  /**
+   * Reports that the span processor finished with {@code spanCount} spans: taken off its queue for
+   * the dispatcher when {@code dropReason} is null (counted even if serializing them then fails),
+   * otherwise dropped for that reason. Sampling drops are not reported here; {@link
+   * #onFailedPublish} still reports every drop.
+   */
+  public void onProcessorSpans(
+      final int spanCount, @Nullable final ProcessorDropReason dropReason) {}
+
+  /** Why the span processor dropped spans that it would otherwise have handed on. */
+  public enum ProcessorDropReason {
+    /** The primary queue was full. */
+    QUEUE_FULL,
+    /** The writer was already closed. */
+    ALREADY_SHUTDOWN
+  }
 
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {}
 
