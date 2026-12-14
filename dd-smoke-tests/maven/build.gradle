@@ -37,7 +37,10 @@ tasks.withType(Test).configureEach {
   timeout = Duration.of(25, ChronoUnit.MINUTES)
 
   // Match CI tier_l RUNTIME_AVAILABLE_PROCESSORS_OVERRIDE=4; tests opt in via @Execution(CONCURRENT).
-  systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
+  // Keep shared fixture regeneration serial so rows targeting the same project do not race on
+  // events.ftl/coverages.ftl.
+  def generatingFixtures = providers.environmentVariable('GENERATE_TEST_FIXTURES').isPresent()
+  systemProperty 'junit.jupiter.execution.parallel.enabled', generatingFixtures ? 'false' : 'true'
   systemProperty 'junit.jupiter.execution.parallel.mode.default', 'same_thread'
   systemProperty 'junit.jupiter.execution.parallel.mode.classes.default', 'same_thread'
   systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'

@@ -21,30 +21,47 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.BitSet;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import org.apache.maven.wrapper.DefaultDownloader;
+import java.util.stream.Stream;
+import org.apache.maven.wrapper.Downloader;
 import org.apache.maven.wrapper.HashAlgorithmVerifier;
 import org.apache.maven.wrapper.Installer;
 import org.apache.maven.wrapper.MavenWrapperMain;
@@ -85,6 +102,10 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   private static final String TEST_SERVICE_NAME = "test-maven-service";
 
   private static final int PROCESS_TIMEOUT_SECS = 120;
+  private static final int PROCESS_TERMINATION_TIMEOUT_SECS = 10;
+  private static final int WRAPPER_CONNECT_TIMEOUT_MILLIS = 30_000;
+  private static final int WRAPPER_READ_TIMEOUT_MILLIS = 30_000;
+  private static final int WRAPPER_DOWNLOAD_TIMEOUT_SECS = 60;
   private static final int DEPENDENCIES_DOWNLOAD_RETRIES = 5;
   private static final long RETRY_BACKOFF_MILLIS = 1_000L;
 
@@ -510,16 +531,26 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
           WrapperExecutor.forProjectDirectory(projectHome).getConfiguration();
       Installer installer =
           new Installer(
-              new DefaultDownloader("mvnw", "3.2.0"),
+              new TimedDownloader(
+                  WRAPPER_CONNECT_TIMEOUT_MILLIS,
+                  WRAPPER_READ_TIMEOUT_MILLIS,
+                  WRAPPER_DOWNLOAD_TIMEOUT_SECS),
               new HashAlgorithmVerifier(),
               new PathAssembler(mavenUserHome));
       Exception lastError = null;
       for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
         try {
+          if (attempt > 1) {
+            configuration.setAlwaysDownload(true);
+          }
           installer.createDist(configuration);
           INSTALLED_WRAPPERS.add(mavenVersion);
           return;
         } catch (Exception e) {
+          if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+            throw e;
+          }
           lastError = e;
           LOGGER.warn(
               "Failed to install Maven wrapper {} (attempt {}/{})",
@@ -539,6 +570,73 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
               + DEPENDENCIES_DOWNLOAD_RETRIES
               + " attempts",
           lastError);
+    }
+  }
+
+  private static final class TimedDownloader implements Downloader {
+    private static final int BUFFER_SIZE = 8192;
+
+    private final int connectTimeoutMillis;
+    private final int readTimeoutMillis;
+    private final int downloadTimeoutSecs;
+
+    TimedDownloader(int connectTimeoutMillis, int readTimeoutMillis, int downloadTimeoutSecs) {
+      this.connectTimeoutMillis = connectTimeoutMillis;
+      this.readTimeoutMillis = readTimeoutMillis;
+      this.downloadTimeoutSecs = downloadTimeoutSecs;
+    }
+
+    @Override
+    public void download(URI address, Path destination) throws Exception {
+      if (Files.exists(destination)) {
+        return;
+      }
+      Files.createDirectories(destination.getParent());
+      URLConnection connection = address.toURL().openConnection();
+      connection.setConnectTimeout(connectTimeoutMillis);
+      connection.setReadTimeout(readTimeoutMillis);
+      connection.setRequestProperty("User-Agent", "mvnw/3.2.0");
+      String userInfo = calculateUserInfo(address);
+      if (userInfo != null) {
+        String encoded =
+            Base64.getEncoder().encodeToString(userInfo.getBytes(StandardCharsets.UTF_8));
+        connection.setRequestProperty("Authorization", "Basic " + encoded);
+      }
+      long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(downloadTimeoutSecs);
+      try (InputStream in = connection.getInputStream();
+          OutputStream out = Files.newOutputStream(destination)) {
+        checkDownloadDeadline(address, deadlineNanos);
+        byte[] buffer = new byte[BUFFER_SIZE];
+        int bytesRead;
+        while ((bytesRead = in.read(buffer)) != -1) {
+          out.write(buffer, 0, bytesRead);
+          checkDownloadDeadline(address, deadlineNanos);
+        }
+      } catch (IOException e) {
+        Files.deleteIfExists(destination);
+        throw e;
+      } finally {
+        if (connection instanceof HttpURLConnection) {
+          ((HttpURLConnection) connection).disconnect();
+        }
+      }
+    }
+
+    private void checkDownloadDeadline(URI address, long deadlineNanos)
+        throws SocketTimeoutException {
+      if (System.nanoTime() - deadlineNanos > 0L) {
+        throw new SocketTimeoutException(
+            "Timed out downloading " + address + " after " + downloadTimeoutSecs + " seconds");
+      }
+    }
+
+    private static String calculateUserInfo(URI uri) {
+      String username = System.getenv("MVNW_USERNAME");
+      String password = System.getenv("MVNW_PASSWORD");
+      if (username != null && password != null) {
+        return username + ":" + password;
+      }
+      return uri.getUserInfo();
     }
   }
 
@@ -577,7 +675,11 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     processBuilder.environment().put("DD_API_KEY", "01234567890abcdef123456789ABCDEF");
 
-    Lock repoLock = useFileLock ? MAVEN_REPO_LOCK.readLock() : MAVEN_REPO_LOCK.writeLock();
+    boolean fixedDebugPort =
+        System.getProperty("datadog.civisibility.smoketest.debug.parent") != null
+            || System.getProperty("datadog.civisibility.smoketest.debug.child") != null;
+    Lock repoLock =
+        useFileLock && !fixedDebugPort ? MAVEN_REPO_LOCK.readLock() : MAVEN_REPO_LOCK.writeLock();
     for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
       ProcessResult result = null;
       TimeoutException timeoutException = null;
@@ -663,11 +765,31 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     outputGobbler.start();
     errorGobbler.start();
 
-    if (!p.waitFor(timeoutSecs, TimeUnit.SECONDS)) {
-      p.destroyForcibly();
-      p.waitFor(5, TimeUnit.SECONDS);
+    boolean exited;
+    try {
+      exited = p.waitFor(timeoutSecs, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      try {
+        terminateProcessTree(p);
+      } catch (InterruptedException ignored) {
+        // preserving interrupt status below
+      }
+      Thread.currentThread().interrupt();
+      throw e;
+    }
+
+    if (!exited) {
+      boolean terminated = terminateProcessTree(p);
       outputGobbler.join(5_000);
       errorGobbler.join(5_000);
+      if (!terminated) {
+        throw new IllegalStateException(
+            "Instrumented process or its descendant forks failed to terminate within "
+                + PROCESS_TERMINATION_TIMEOUT_SECS
+                + " seconds after timing out at "
+                + timeoutSecs
+                + " seconds");
+      }
       throw new TimeoutException(
           "Instrumented process failed to exit within " + timeoutSecs + " seconds");
     }
@@ -675,6 +797,258 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     outputGobbler.join(5_000);
     errorGobbler.join(5_000);
     return new ProcessResult(p.exitValue(), transientDownloadError.get());
+  }
+
+  /**
+   * Forcibly stops {@code p} and any descendant processes (such as Surefire forks) and waits for
+   * all of them to exit before returning, so a retry cannot race with a surviving fork on {@code
+   * mockBackend} or {@code projectHome/target}.
+   */
+  private static boolean terminateProcessTree(Process p) throws InterruptedException {
+    try {
+      Method toHandleMethod = Process.class.getMethod("toHandle");
+      return terminateProcessTreeJava9(p, toHandleMethod);
+    } catch (NoSuchMethodException e) {
+      return terminateProcessTreeJava8(p);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw e;
+    } catch (Exception e) {
+      LOGGER.warn("Failed to terminate process tree via ProcessHandle; falling back", e);
+      return terminateProcessTreeJava8(p);
+    }
+  }
+
+  private static boolean terminateProcessTreeJava9(Process p, Method toHandleMethod)
+      throws Exception {
+    Object rootHandle = toHandleMethod.invoke(p);
+    Class<?> processHandleClass = Class.forName("java.lang.ProcessHandle");
+    Method descendantsMethod = processHandleClass.getMethod("descendants");
+    Method destroyForciblyMethod = processHandleClass.getMethod("destroyForcibly");
+    Method onExitMethod = processHandleClass.getMethod("onExit");
+    Method isAliveMethod = processHandleClass.getMethod("isAlive");
+
+    Set<Object> descendants = new LinkedHashSet<>();
+    collectProcessHandleDescendants(rootHandle, descendantsMethod, descendants);
+
+    p.destroyForcibly();
+
+    collectProcessHandleDescendants(rootHandle, descendantsMethod, descendants);
+    for (Object handle : new ArrayList<>(descendants)) {
+      collectProcessHandleDescendants(handle, descendantsMethod, descendants);
+    }
+    for (Object handle : descendants) {
+      destroyForciblyMethod.invoke(handle);
+    }
+
+    long deadlineNanos =
+        System.nanoTime() + TimeUnit.SECONDS.toNanos(PROCESS_TERMINATION_TIMEOUT_SECS);
+    boolean allExited = p.waitFor(PROCESS_TERMINATION_TIMEOUT_SECS, TimeUnit.SECONDS);
+    for (Object handle : descendants) {
+      if (Boolean.TRUE.equals(isAliveMethod.invoke(handle))) {
+        long remainingMillis =
+            Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
+        CompletableFuture<?> onExit = (CompletableFuture<?>) onExitMethod.invoke(handle);
+        try {
+          onExit.get(remainingMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+          allExited = false;
+        } catch (ExecutionException e) {
+          LOGGER.warn("Error awaiting descendant process exit", e);
+        }
+      }
+      if (Boolean.TRUE.equals(isAliveMethod.invoke(handle))) {
+        allExited = false;
+      }
+    }
+    return allExited && !p.isAlive();
+  }
+
+  private static void collectProcessHandleDescendants(
+      Object handle, Method descendantsMethod, Set<Object> sink) throws Exception {
+    try (Stream<?> stream = (Stream<?>) descendantsMethod.invoke(handle)) {
+      stream.forEach(sink::add);
+    }
+  }
+
+  private static boolean terminateProcessTreeJava8(Process p) throws InterruptedException {
+    String osName = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    long pid = tryExtractPosixPid(p);
+    if (pid <= 0L || osName.contains("win")) {
+      p.destroyForcibly();
+      p.waitFor(PROCESS_TERMINATION_TIMEOUT_SECS, TimeUnit.SECONDS);
+      return false;
+    }
+
+    Set<Long> descendantPids = new LinkedHashSet<>();
+    boolean enumerated = collectDescendantPidsPosix(Collections.singleton(pid), descendantPids);
+
+    p.destroyForcibly();
+
+    List<Long> rootsAfterKill = new ArrayList<>(descendantPids.size() + 1);
+    rootsAfterKill.add(pid);
+    rootsAfterKill.addAll(descendantPids);
+    enumerated &= collectDescendantPidsPosix(rootsAfterKill, descendantPids);
+
+    if (!descendantPids.isEmpty()) {
+      killPidsPosix(descendantPids);
+    }
+
+    long deadlineNanos =
+        System.nanoTime() + TimeUnit.SECONDS.toNanos(PROCESS_TERMINATION_TIMEOUT_SECS);
+    boolean rootExited = p.waitFor(PROCESS_TERMINATION_TIMEOUT_SECS, TimeUnit.SECONDS);
+    List<Long> remaining = new ArrayList<>(descendantPids);
+    while (!remaining.isEmpty()) {
+      List<Long> stillAlive = new ArrayList<>();
+      for (Long descPid : remaining) {
+        if (isPidAlivePosix(descPid)) {
+          stillAlive.add(descPid);
+        }
+      }
+      remaining = stillAlive;
+      if (remaining.isEmpty() || System.nanoTime() - deadlineNanos >= 0L) {
+        break;
+      }
+      Thread.sleep(50L);
+    }
+    return enumerated && rootExited && !p.isAlive() && remaining.isEmpty();
+  }
+
+  private static long tryExtractPosixPid(Process p) {
+    Class<?> clazz = p.getClass();
+    while (clazz != null) {
+      try {
+        Field pidField = clazz.getDeclaredField("pid");
+        pidField.setAccessible(true);
+        return ((Number) pidField.get(p)).longValue();
+      } catch (NoSuchFieldException e) {
+        clazz = clazz.getSuperclass();
+      } catch (Exception e) {
+        return -1L;
+      }
+    }
+    return -1L;
+  }
+
+  private static boolean collectDescendantPidsPosix(Collection<Long> rootPids, Set<Long> sink)
+      throws InterruptedException {
+    Map<Long, List<Long>> childrenByParent = new HashMap<>();
+    Process ps = null;
+    try {
+      ps = new ProcessBuilder("ps", "-eo", "pid=,ppid=").start();
+      try (BufferedReader reader =
+          new BufferedReader(new InputStreamReader(ps.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = reader.readLine()) != null) {
+          String trimmed = line.trim();
+          if (trimmed.isEmpty()) {
+            continue;
+          }
+          String[] parts = trimmed.split("\\s+");
+          if (parts.length == 2) {
+            long childPid = Long.parseLong(parts[0]);
+            long parentPid = Long.parseLong(parts[1]);
+            childrenByParent.computeIfAbsent(parentPid, k -> new ArrayList<>()).add(childPid);
+          }
+        }
+      }
+      if (!ps.waitFor(5, TimeUnit.SECONDS) || ps.exitValue() != 0) {
+        ps.destroyForcibly();
+        return false;
+      }
+    } catch (InterruptedException e) {
+      if (ps != null) {
+        ps.destroyForcibly();
+      }
+      Thread.currentThread().interrupt();
+      throw e;
+    } catch (Exception e) {
+      if (ps != null) {
+        ps.destroyForcibly();
+      }
+      LOGGER.warn("Failed to enumerate descendant processes for PIDs {}", rootPids, e);
+      return false;
+    }
+
+    Deque<Long> queue = new ArrayDeque<>(rootPids);
+    while (!queue.isEmpty()) {
+      long current = queue.removeFirst();
+      List<Long> children = childrenByParent.get(current);
+      if (children != null) {
+        for (Long child : children) {
+          if (sink.add(child)) {
+            queue.addLast(child);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private static void killPidsPosix(Set<Long> pids) throws InterruptedException {
+    List<String> command = new ArrayList<>(pids.size() + 2);
+    command.add("kill");
+    command.add("-9");
+    for (Long pid : pids) {
+      command.add(Long.toString(pid));
+    }
+    Process kill = null;
+    try {
+      kill = new ProcessBuilder(command).start();
+      if (!kill.waitFor(5, TimeUnit.SECONDS)) {
+        kill.destroyForcibly();
+      }
+    } catch (InterruptedException e) {
+      if (kill != null) {
+        kill.destroyForcibly();
+      }
+      Thread.currentThread().interrupt();
+      throw e;
+    } catch (Exception e) {
+      if (kill != null) {
+        kill.destroyForcibly();
+      }
+      LOGGER.warn("Failed to forcibly kill descendant PIDs {}", pids, e);
+    }
+  }
+
+  private static boolean isPidAlivePosix(long pid) throws InterruptedException {
+    Process check = null;
+    try {
+      check = new ProcessBuilder("ps", "-o", "stat=", "-p", Long.toString(pid)).start();
+      String stat = null;
+      try (BufferedReader reader =
+          new BufferedReader(
+              new InputStreamReader(check.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = reader.readLine()) != null) {
+          String trimmed = line.trim();
+          if (!trimmed.isEmpty()) {
+            stat = trimmed;
+          }
+        }
+      }
+      if (!check.waitFor(2, TimeUnit.SECONDS)) {
+        check.destroyForcibly();
+        return true;
+      }
+      if (check.exitValue() != 0 || stat == null || stat.isEmpty()) {
+        return false;
+      }
+      // A zombie ('Z') process has already exited and cannot hold files or send events.
+      return !stat.startsWith("Z");
+    } catch (InterruptedException e) {
+      if (check != null) {
+        check.destroyForcibly();
+      }
+      Thread.currentThread().interrupt();
+      throw e;
+    } catch (Exception e) {
+      if (check != null) {
+        check.destroyForcibly();
+      }
+      return true;
+    }
   }
 
   private static final class ProcessResult {
