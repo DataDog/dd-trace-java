@@ -4,8 +4,10 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -87,13 +89,14 @@ public class ConstantPoolSieveBenchmark {
   @Setup
   public void setup() throws Exception {
     List<byte[]> parsed = new ArrayList<>();
-    String jar =
+    URI jar =
         Class.forName("org.springframework.web.servlet.DispatcherServlet")
             .getProtectionDomain()
             .getCodeSource()
             .getLocation()
-            .getPath();
-    try (JarFile jarFile = new JarFile(jar)) {
+            .toURI();
+    // a File from the URI, not URL.getPath(), which would leave a space in the path as %20
+    try (JarFile jarFile = new JarFile(new File(jar))) {
       for (Enumeration<JarEntry> e = jarFile.entries(); e.hasMoreElements(); ) {
         String name = e.nextElement().getName();
         if (name.startsWith(CORPUS_PREFIX) && name.endsWith(".class")) {
@@ -109,22 +112,22 @@ public class ConstantPoolSieveBenchmark {
     small = new ConstantPoolSieve(SMALL);
     List<String> names = new ArrayList<>(SMALL);
     for (String verb :
-        new String[] {"get", "set", "is", "add", "remove", "create", "handle", "process"}) {
+        new String[] {"add", "create", "get", "handle", "is", "process", "remove", "set"}) {
       for (String noun :
           new String[] {
-            "Value",
+            "Attribute",
+            "Bean",
+            "Context",
+            "Handler",
+            "Header",
+            "Listener",
+            "Message",
             "Name",
             "Request",
             "Response",
-            "Context",
-            "Handler",
-            "Bean",
+            "Session",
             "Type",
-            "Message",
-            "Header",
-            "Attribute",
-            "Listener",
-            "Session"
+            "Value"
           }) {
         names.add(verb + noun);
       }
@@ -136,36 +139,53 @@ public class ConstantPoolSieveBenchmark {
 
     for (String pkg :
         new String[] {
+          "com/amazonaws/",
+          "com/datastax/",
+          "com/mongodb/",
+          "com/zaxxer/hikari/",
+          "io/grpc/",
+          "io/lettuce/",
+          "io/netty/",
+          "jakarta/servlet/",
+          "javax/servlet/",
+          "javax/ws/rs/",
+          "okhttp3/",
+          "org/apache/catalina/",
           "org/apache/http/",
           "org/apache/kafka/",
-          "org/apache/catalina/",
           "org/eclipse/jetty/",
-          "io/netty/",
-          "io/grpc/",
-          "com/mongodb/",
-          "com/amazonaws/",
-          "software/amazon/awssdk/",
-          "okhttp3/",
-          "javax/servlet/",
-          "jakarta/servlet/",
-          "javax/ws/rs/",
           "org/hibernate/",
-          "org/springframework/web/",
           "org/springframework/jdbc/",
-          "com/zaxxer/hikari/",
+          "org/springframework/web/",
           "redis/clients/",
-          "io/lettuce/",
-          "com/datastax/"
+          "software/amazon/awssdk/"
         }) {
-      names.add(pkg + ConstantPoolSieve.PREFIX);
+      names.add(pkg + ConstantPoolSieve.PREFIX_MARKER);
     }
     for (String method :
         new String[] {
-          "execute", "handle", "process", "invoke", "dispatch", "send", "receive", "poll",
-          "query", "update", "service", "doFilter", "doGet", "doPost", "onMessage", "call",
-          "submit", "run", "write", "read"
+          "call",
+          "dispatch",
+          "doFilter",
+          "doGet",
+          "doPost",
+          "execute",
+          "handle",
+          "invoke",
+          "onMessage",
+          "poll",
+          "process",
+          "query",
+          "read",
+          "receive",
+          "run",
+          "send",
+          "service",
+          "submit",
+          "update",
+          "write"
         }) {
-      names.add(method + ConstantPoolSieve.PREFIX);
+      names.add(method + ConstantPoolSieve.PREFIX_MARKER);
     }
     prefixed = new ConstantPoolSieve(names);
   }
