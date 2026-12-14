@@ -1,5 +1,12 @@
 package datadog.smoketest;
 
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
+import static java.util.Collections.emptyMap;
+import static java.util.Collections.singleton;
+import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
+import static java.util.Collections.unmodifiableSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,11 +44,9 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -95,7 +100,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   private static final String LATEST_MAVEN_SUREFIRE_VERSION = getLatestMavenSurefireVersion();
 
   private static final Set<String> PINNED_CLASS_ORDERING_SUREFIRE_VERSIONS =
-      Collections.unmodifiableSet(new HashSet<>(Arrays.asList("3.0.0", "3.6.1")));
+      unmodifiableSet(new HashSet<>(asList("3.0.0", "3.6.1")));
 
   private static final ComparableVersion MAVEN_3_9_0 = new ComparableVersion("3.9.0");
 
@@ -198,7 +203,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestSucceed",
         "test_to_skip_with_itr",
-        Collections.singletonMap("src/main/java/datadog/smoke/Calculator.java", bits(9)));
+        singletonMap("src/main/java/datadog/smoke/Calculator.java", bits(9)));
 
     mockBackend.givenImpactedTestsDetection(true);
 
@@ -214,12 +219,11 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     Map<String, String> agentArgs =
         jacocoCoverage
-            ? Collections.singletonMap(
+            ? singletonMap(
                 CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION)
-            : Collections.emptyMap();
+            : emptyMap();
     int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion, agentArgs, commandLineParams, Collections.emptyMap(), true);
+        whenRunningMavenBuild(mavenVersion, agentArgs, commandLineParams, emptyMap(), true);
 
     if (expectSuccess) {
       assertEquals(0, exitCode);
@@ -243,7 +247,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
           mockBackend.waitForCoverageReports(1);
       String realProjectHome = projectHome.toRealPath().toString();
       verifyCoverageReports(
-          projectName, reports, Collections.singletonMap("ci_workspace_path", realProjectHome));
+          projectName, reports, singletonMap("ci_workspace_path", realProjectHome));
     }
   }
 
@@ -267,15 +271,15 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "Module B maven-surefire-plugin default-test",
         "datadog.smoke.TestB",
         "test_extra",
-        Collections.singletonMap("module-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10)));
+        singletonMap("module-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10)));
 
     int exitCode =
         whenRunningMavenBuild(
             mavenVersion,
-            Collections.singletonMap(
+            singletonMap(
                 CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION),
-            Collections.emptyList(),
-            Collections.emptyMap(),
+            emptyList(),
+            emptyMap(),
             true);
     assertEquals(0, exitCode);
 
@@ -286,7 +290,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     verifyCoverageReports(
         projectName + "/" + expectedReport,
         reports,
-        Collections.singletonMap("ci_workspace_path", realProjectHome));
+        singletonMap("ci_workspace_path", realProjectHome));
   }
 
   @TableTest({
@@ -315,13 +319,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "datadog.smoke.TestSucceeded",
         "test_another_succeeded");
 
-    int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion,
-            Collections.emptyMap(),
-            Collections.emptyList(),
-            Collections.emptyMap(),
-            true);
+    int exitCode = whenRunningMavenBuild(mavenVersion, emptyMap(), emptyList(), emptyMap(), true);
     assertEquals(0, exitCode);
 
     verifyEventsAndCoverages(
@@ -382,9 +380,9 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     int exitCode =
         whenRunningMavenBuild(
             mavenVersion,
-            Collections.singletonMap(
+            singletonMap(
                 CiVisibilityConfig.CIVISIBILITY_TEST_ORDER, CIConstants.FAIL_FAST_TEST_ORDER),
-            Collections.emptyList(),
+            emptyList(),
             additionalEnvVars,
             true);
     assertEquals(0, exitCode);
@@ -400,16 +398,10 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
 
-    int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion,
-            Collections.emptyMap(),
-            Collections.emptyList(),
-            Collections.emptyMap(),
-            false);
+    int exitCode = whenRunningMavenBuild(mavenVersion, emptyMap(), emptyList(), emptyMap(), false);
     assertEquals(0, exitCode);
 
-    List<String> additionalDynamicPaths = Collections.singletonList("content.service");
+    List<String> additionalDynamicPaths = singletonList("content.service");
     verifyEventsAndCoverages(
         projectName,
         "maven",
@@ -441,13 +433,11 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     agentArgs.put(GeneralConfig.AGENTLESS_LOG_SUBMISSION_URL, mockBackend.getIntakeUrl());
     agentArgs.put(DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL, "999999");
 
-    int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion, agentArgs, Collections.emptyList(), Collections.emptyMap(), true);
+    int exitCode = whenRunningMavenBuild(mavenVersion, agentArgs, emptyList(), emptyMap(), true);
     assertEquals(1, exitCode);
 
     List<String> additionalDynamicTags =
-        Arrays.asList(
+        asList(
             "content.meta.['_dd.debug.error.3.snapshot_id']",
             "content.meta.['_dd.debug.error.exception_id']");
     verifyEventsAndCoverages(
@@ -881,7 +871,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     }
 
     Set<Long> descendantPids = new LinkedHashSet<>();
-    boolean enumerated = collectDescendantPidsPosix(Collections.singleton(pid), descendantPids);
+    boolean enumerated = collectDescendantPidsPosix(singleton(pid), descendantPids);
 
     p.destroyForcibly();
 
@@ -1091,11 +1081,11 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     List<String> command = new ArrayList<>();
     command.add(javaPath());
     command.addAll(jvmArguments(runWithAgent, setServiceName, useFileLock, additionalAgentArgs));
-    command.addAll(Arrays.asList("-jar", mavenRunnerShadowJar));
+    command.addAll(asList("-jar", mavenRunnerShadowJar));
     command.addAll(programArguments());
 
     if (System.getenv().get("MAVEN_REPOSITORY_PROXY") != null) {
-      command.addAll(Arrays.asList("-s", projectHome.toAbsolutePath() + "/settings.mirror.xml"));
+      command.addAll(asList("-s", projectHome.toAbsolutePath() + "/settings.mirror.xml"));
     }
     command.addAll(mvnCommand);
 
@@ -1143,7 +1133,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   List<String> programArguments() {
-    return Collections.singletonList(projectHome.toAbsolutePath().toString());
+    return singletonList(projectHome.toAbsolutePath().toString());
   }
 
   private static class StreamConsumer extends Thread {
