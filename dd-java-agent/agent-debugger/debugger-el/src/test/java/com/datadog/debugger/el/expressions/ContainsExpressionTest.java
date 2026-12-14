@@ -21,10 +21,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ContainsExpressionTest {
-  private final EvalContext evalContext = createEvalContext(this);
+  private EvalContext evalContext;
 
   private List<String> list = Arrays.asList("foo", "bar", "baz");
   private List<String> listWithNull = Arrays.asList("foo", null, "baz");
@@ -76,6 +77,11 @@ class ContainsExpressionTest {
   {
     setStrWithNull.add("foo");
     setStrWithNull.add(null);
+  }
+
+  @BeforeEach
+  void setUp() {
+    evalContext = createEvalContext(this);
   }
 
   @Test

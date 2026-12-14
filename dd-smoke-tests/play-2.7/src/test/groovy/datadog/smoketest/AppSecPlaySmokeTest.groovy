@@ -22,9 +22,8 @@ abstract class AppSecPlaySmokeTest extends AbstractAppSecServerSmokeTest {
 
   @Override
   ProcessBuilder createProcessBuilder() {
-    // If the server is not shut down correctly, this file can be left there and will block
-    // the start of a new test
-    def runningPid = new File(playDirectory.getPath(), "RUNNING_PID")
+    // Servers share the staged app, so give each server its own PID file.
+    def runningPid = new File("${buildDirectory}/tmp/play-${httpPort}.pid")
     if (runningPid.exists()) {
       runningPid.delete()
     }
@@ -33,6 +32,7 @@ abstract class AppSecPlaySmokeTest extends AbstractAppSecServerSmokeTest {
       new ProcessBuilder("${playDirectory}/bin/${command}")
     processBuilder.environment().put("JAVA_OPTS",
       (defaultAppSecProperties + defaultJavaProperties).collect({ it.replace(' ', '\\ ')}).join(" ")
+      + " -Dpidfile.path=${runningPid.absolutePath.replace(' ', '\\ ')}"
       + " -Dconfig.file=${playDirectory}/conf/application.conf"
       + " -Dhttp.port=${httpPort}"
       + " -Dhttp.address=127.0.0.1"
@@ -124,7 +124,7 @@ abstract class AppSecPlaySmokeTest extends AbstractAppSecServerSmokeTest {
   }
 
   def runningServerPid() {
-    def runningPid = new File(playDirectory.getPath(), 'RUNNING_PID')
+    def runningPid = new File("${buildDirectory}/tmp/play-${httpPort}.pid")
     if (runningPid.exists()) {
       return Files.lines(runningPid.toPath()).findAny().orElse(null)
     }

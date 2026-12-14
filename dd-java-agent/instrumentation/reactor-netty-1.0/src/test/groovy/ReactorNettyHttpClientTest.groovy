@@ -3,6 +3,7 @@ import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingNettyHttpNamingConventions
 import datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator
 import io.netty.handler.codec.http.HttpMethod
+import io.netty.handler.ssl.SslContextBuilder
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.netty.ByteBufFlux
@@ -31,7 +32,11 @@ class ReactorNettyHttpClientTest extends HttpClientTest implements TestingNettyH
 
   @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
-    httpClient
+    executeRequest(httpClient, method, uri, headers, body, callback)
+  }
+
+  private static int executeRequest(HttpClient client, String method, URI uri, Map<String, String> headers, String body, Closure callback) {
+    client
       .headers({ hdrs ->
         headers.each {
           hdrs.set(it.key, it.value)
@@ -75,21 +80,26 @@ class ReactorNettyHttpClientTest extends HttpClientTest implements TestingNettyH
     return false
   }
 
-  def "basic external GET request with parent"() {
+  def "secure GET request with parent"() {
     setup:
-    def uri = URI.create("https://app.circleci.com/")
+    def uri = server.secureAddress.resolve("/success")
+    def client = httpClient.secure {
+      it.sslContext(SslContextBuilder.forClient().trustManager(server.trustManager).build())
+    }
+
     when:
     def status = runUnderTrace("parent") {
-      doRequest("GET", uri)
+      executeRequest(client, "GET", uri, [:], "", null)
     }
 
     then:
     status == 200
-    assertTraces(1) {
+    assertTraces(2) {
       trace(size(2)) {
         basicSpan(it, "parent")
-        clientSpan(it, span(0), "GET", false, false, uri, 200, false, null, true)
+        clientSpan(it, span(0), "GET", false, false, uri)
       }
+      server.distributedRequestTrace(it, trace(0).last())
     }
   }
 }

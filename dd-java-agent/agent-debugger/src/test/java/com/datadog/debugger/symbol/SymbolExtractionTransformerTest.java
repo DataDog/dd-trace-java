@@ -2,7 +2,6 @@ package com.datadog.debugger.symbol;
 
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
-import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -27,11 +26,8 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import org.joor.Reflect;
 import org.junit.jupiter.api.AfterEach;
@@ -46,20 +42,6 @@ class SymbolExtractionTransformerTest {
   private static final String SYMBOL_PACKAGE = "com.datadog.debugger.symboltest.";
   private static final String EXCLUDED_PACKAGE = "akka.actor.";
   private static final String SYMBOL_PACKAGE_DIR = SYMBOL_PACKAGE.replace('.', '/');
-  private static final Set<String> TRANSFORMER_EXCLUDES =
-      Stream.of(
-              "java.",
-              "jdk.",
-              "sun.",
-              "com.sun.",
-              "utils.",
-              "javax.",
-              "javaslang.",
-              "org.omg.",
-              "org.joor.",
-              "com.datadog.debugger.")
-          .collect(toSet());
-
   private Instrumentation instr = ByteBuddyAgent.install();
   private ClassFileTransformer currentTransformer;
   private Config config;
@@ -598,7 +580,7 @@ class SymbolExtractionTransformerTest {
     final String CLASS_NAME = SYMBOL_PACKAGE + "SymbolExtraction10";
     final String SOURCE_FILE = SYMBOL_PACKAGE_DIR + "SymbolExtraction10.java";
     SymbolSinkMock symbolSinkMock = new SymbolSinkMock(config);
-    currentTransformer = createTransformer(symbolSinkMock, 2, TRANSFORMER_EXCLUDES);
+    currentTransformer = createTransformer(symbolSinkMock, 2);
     instr.addTransformer(currentTransformer);
     Class<?> testClass = compileAndLoadClass(CLASS_NAME);
     Reflect.on(testClass).call("main", "1").get();
@@ -978,17 +960,7 @@ class SymbolExtractionTransformerTest {
     final String CLASS_NAME = SYMBOL_PACKAGE + "SymbolExtraction16";
     final String SOURCE_FILE = SYMBOL_PACKAGE_DIR + "SymbolExtraction16.kt";
     SymbolSinkMock symbolSinkMock = new SymbolSinkMock(config);
-    Set<String> additionalExcludedPackages =
-        Stream.of(
-                "org.jetbrains.",
-                "kotlin.",
-                "kotlinx.",
-                "org.junit.",
-                "io.vavr.",
-                "com.intellij.",
-                "gnu.trove.")
-            .collect(toSet());
-    currentTransformer = createTransformer(symbolSinkMock, additionalExcludedPackages);
+    currentTransformer = createTransformer(symbolSinkMock);
     instr.addTransformer(currentTransformer);
     URL resource = CapturedSnapshotTest.class.getResource("/" + SOURCE_FILE);
     assertNotNull(resource);
@@ -1191,27 +1163,19 @@ class SymbolExtractionTransformerTest {
   }
 
   private SymbolExtractionTransformer createTransformer(SymbolSink symbolSink) {
-    return createTransformer(symbolSink, 1, TRANSFORMER_EXCLUDES);
+    return createTransformer(symbolSink, 1);
   }
 
   private SymbolExtractionTransformer createTransformer(
-      SymbolSinkMock symbolSinkMock, Set<String> additionalExcludedPackages) {
-    Set<String> excludedPackages = new HashSet<>(TRANSFORMER_EXCLUDES);
-    excludedPackages.addAll(additionalExcludedPackages);
-    return createTransformer(symbolSinkMock, 1, excludedPackages);
-  }
-
-  private SymbolExtractionTransformer createTransformer(
-      SymbolSink symbolSink, int symbolFlushThreshold, Set<String> excludedPackages) {
-    return createTransformer(
-        symbolSink,
-        symbolFlushThreshold,
-        new ClassNameFiltering(
-            excludedPackages, Collections.singleton(SYMBOL_PACKAGE), Collections.emptySet()));
-  }
-
-  private SymbolExtractionTransformer createTransformer(
-      SymbolSink symbolSink, int symbolFlushThreshold, ClassNameFiltering classNameFiltering) {
+      SymbolSink symbolSink, int symbolFlushThreshold) {
+    // Test transformers are JVM-wide, so Gradle and the test agent can load unrelated classes.
+    ClassNameFiltering classNameFiltering =
+        new ClassNameFiltering(Collections.emptySet()) {
+          @Override
+          public boolean isExcluded(String className) {
+            return !className.startsWith(SYMBOL_PACKAGE) || super.isExcluded(className);
+          }
+        };
     return new SymbolExtractionTransformer(
         new SymbolAggregator(classNameFiltering, emptyList(), symbolSink, symbolFlushThreshold),
         classNameFiltering);

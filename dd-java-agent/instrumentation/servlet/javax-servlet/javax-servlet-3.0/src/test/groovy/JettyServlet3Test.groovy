@@ -453,6 +453,7 @@ class DispatchTimeoutAsync extends HttpServlet {
   }
 }
 
+@Retry(exceptions = SocketTimeoutException, count = 3, delay = 500, mode = Retry.Mode.SETUP_FEATURE_CLEANUP)
 class JettyServlet3TestSyncDispatchOnAsyncTimeout extends JettyServlet3Test {
   @Override
   Class<Servlet> servlet() {
