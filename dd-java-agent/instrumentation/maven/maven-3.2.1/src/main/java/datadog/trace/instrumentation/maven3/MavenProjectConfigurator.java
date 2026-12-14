@@ -46,6 +46,8 @@ class MavenProjectConfigurator {
 
   private static final String JACOCO_EXCL_CLASS_LOADERS_PROPERTY = "jacoco.exclClassLoaders";
   private static final String JACOCO_PROPERTY_NAME_PARAMETER = "jacoco.propertyName";
+  private static final String TYCHO_PACKAGING = "eclipse-test-plugin";
+  private static final String TYCHO_ARG_LINE_PROPERTY = "tycho.testArgLine";
   private static final String INJECTED_JACOCO_PROPERTY_NAME_CONTEXT_KEY =
       "dd.injected.jacoco.propertyName";
   static final String JACOCO_ARG_LINE_PROPERTY = "dd.jacoco.argLine";
@@ -86,7 +88,8 @@ class MavenProjectConfigurator {
     }
 
     File baseDir = project.getBasedir();
-    if (MavenUtils.parseJacocoAgent(existingArgLine, baseDir) == null) {
+    if (MavenUtils.parseJacocoAgent(existingArgLine, baseDir) == null
+        && MavenUtils.parseJacocoAgent(additionalArgs, baseDir) == null) {
       Properties projectProperties = project.getProperties();
       String jacocoArgLineProperty = getInjectedJacocoArgLineProperty(project);
       String jacocoArgLine =
@@ -349,19 +352,23 @@ class MavenProjectConfigurator {
     }
 
     String explicitProperty = resolveExplicitJacocoPropertyName(session, project, jacocoPlugin);
+    String targetProperty =
+        explicitProperty != null
+            ? explicitProperty
+            : (TYCHO_PACKAGING.equals(project.getPackaging()) ? TYCHO_ARG_LINE_PROPERTY : null);
     String effectivePropertyName;
-    if (explicitProperty != null
+    if (targetProperty != null
         && !isPropertyUsedByPrepareAgentIntegration(
-            jacocoPlugin, explicitProperty, session, project)) {
-      effectivePropertyName = explicitProperty;
+            jacocoPlugin, targetProperty, session, project)) {
+      effectivePropertyName = targetProperty;
     } else {
-      if (explicitProperty != null && !hasMavenProperty(session, project, explicitProperty)) {
-        // prepare-agent-integration will populate explicitProperty during pre-integration-test,
+      if (targetProperty != null && !hasMavenProperty(session, project, targetProperty)) {
+        // prepare-agent-integration will populate targetProperty during pre-integration-test,
         // after Surefire runs. Define it as empty so @{prop}/${prop} in Surefire's <argLine>
         // resolves cleanly instead of passing a literal placeholder to the forked JVM.
         Properties projectProperties = project.getProperties();
         if (projectProperties != null) {
-          projectProperties.setProperty(explicitProperty, "");
+          projectProperties.setProperty(targetProperty, "");
         }
       }
       effectivePropertyName = JACOCO_ARG_LINE_PROPERTY;

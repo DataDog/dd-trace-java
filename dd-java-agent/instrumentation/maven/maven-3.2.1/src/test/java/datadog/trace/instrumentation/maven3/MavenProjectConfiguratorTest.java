@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,14 +31,21 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.apache.maven.AbstractMavenLifecycleParticipant;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.execution.ExecutionEvent;
 import org.apache.maven.execution.MavenSession;
+import org.apache.maven.lifecycle.MavenExecutionPlan;
+import org.apache.maven.lifecycle.internal.LifecycleExecutionPlanCalculator;
+import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
+import org.codehaus.plexus.PlexusContainer;
+import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1171,6 +1180,163 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
     assertTrue(
         Files.exists(projectDir.resolve("target/jacoco.exec")),
         "jacoco.exec should be produced by forked test JVM");
+  }
+
+  @Test
+  public void testAdditionalChildProcessJvmArgsJacocoPreventsDuplicateInjection() throws Exception {
+    MavenSession session = mock(MavenSession.class);
+    when(session.getUserProperties()).thenReturn(new Properties());
+    when(session.getSystemProperties()).thenReturn(new Properties());
+
+    MavenProject project = new MavenProject();
+    project
+        .getProperties()
+        .setProperty(
+            MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+            "-javaagent:/repo/org.jacoco.agent-0.8.12-runtime.jar=destfile=injected.exec");
+
+    Config config = mock(Config.class);
+    when(config.isCiVisibilityAutoConfigurationEnabled()).thenReturn(true);
+    when(config.getCiVisibilityDebugPort()).thenReturn(null);
+    when(config.getCiVisibilityAgentJarFile())
+        .thenReturn(new File(MavenUtilsTest.class.getResource("simple-agent.jar").toURI()));
+
+    // When DD_CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS already supplies JaCoCo, skip
+    // appending the tracer-injected JaCoCo agent.
+    when(config.getCiVisibilityAdditionalChildProcessJvmArgs())
+        .thenReturn("-javaagent:/custom/org.jacoco.agent-0.8.12-runtime.jar=destfile=custom.exec");
+    MojoExecution mojoWithCustomJacoco = new MojoExecution(new Plugin(), "test", "default-test");
+    Xpp3Dom configWithCustomJacoco = new Xpp3Dom("configuration");
+    Xpp3Dom explicitArgLine = new Xpp3Dom("argLine");
+    explicitArgLine.setValue("-Xmx512m");
+    configWithCustomJacoco.addChild(explicitArgLine);
+    mojoWithCustomJacoco.setConfiguration(configWithCustomJacoco);
+
+    MavenProjectConfigurator.INSTANCE.configureTracer(
+        session, project, mojoWithCustomJacoco, Collections.emptyMap(), config);
+
+    String updatedWithCustomJacoco =
+        MavenUtils.getXmlConfigurationValue(mojoWithCustomJacoco.getConfiguration(), "argLine");
+    assertNotNull(updatedWithCustomJacoco);
+    assertTrue(
+        updatedWithCustomJacoco.contains("destfile=custom.exec"),
+        "User-supplied JaCoCo agent in additional child JVM args should be preserved: "
+            + updatedWithCustomJacoco);
+    assertFalse(
+        updatedWithCustomJacoco.contains("destfile=injected.exec"),
+        "Tracer-injected JaCoCo agent must not be appended when additional child JVM args already"
+            + " include JaCoCo: "
+            + updatedWithCustomJacoco);
+    assertEquals(2, countOccurrences(updatedWithCustomJacoco, "-javaagent:"));
+
+    // When additional child JVM args contain only ordinary JVM flags, still append injected JaCoCo.
+    when(config.getCiVisibilityAdditionalChildProcessJvmArgs()).thenReturn("-Xmx256m");
+    MojoExecution mojoWithPlainArgs = new MojoExecution(new Plugin(), "test", "default-test");
+    Xpp3Dom configWithPlainArgs = new Xpp3Dom("configuration");
+    Xpp3Dom plainExplicitArgLine = new Xpp3Dom("argLine");
+    plainExplicitArgLine.setValue("-Xmx512m");
+    configWithPlainArgs.addChild(plainExplicitArgLine);
+    mojoWithPlainArgs.setConfiguration(configWithPlainArgs);
+
+    MavenProjectConfigurator.INSTANCE.configureTracer(
+        session, project, mojoWithPlainArgs, Collections.emptyMap(), config);
+
+    String updatedWithPlainArgs =
+        MavenUtils.getXmlConfigurationValue(mojoWithPlainArgs.getConfiguration(), "argLine");
+    assertNotNull(updatedWithPlainArgs);
+    assertTrue(
+        updatedWithPlainArgs.contains("destfile=injected.exec"),
+        "Tracer-injected JaCoCo agent should still be appended when additional child JVM args do"
+            + " not include JaCoCo: "
+            + updatedWithPlainArgs);
+    assertEquals(2, countOccurrences(updatedWithPlainArgs, "-javaagent:"));
+  }
+
+  @Test
+  public void testTychoEclipseTestPluginPreservesDefaultJacocoPropertyName() throws Exception {
+    MavenSession session = mock(MavenSession.class);
+    when(session.getGoals()).thenReturn(Collections.singletonList("test"));
+    when(session.getUserProperties()).thenReturn(new Properties());
+    when(session.getSystemProperties()).thenReturn(new Properties());
+
+    PlexusContainer container = mock(PlexusContainer.class);
+    LifecycleExecutionPlanCalculator planCalculator = mock(LifecycleExecutionPlanCalculator.class);
+    when(session.getContainer()).thenReturn(container);
+    when(container.lookup(LifecycleExecutionPlanCalculator.class)).thenReturn(planCalculator);
+    when(planCalculator.calculateExecutionPlan(eq(session), any(MavenProject.class), any()))
+        .thenReturn(new MavenExecutionPlan(Collections.emptyList(), null));
+
+    Config config = mock(Config.class);
+    when(config.isCiVisibilityJacocoPluginVersionProvided()).thenReturn(false);
+    when(config.getCiVisibilityJacocoPluginVersion())
+        .thenReturn(Config.get().getCiVisibilityJacocoPluginVersion());
+
+    BuildSessionSettings sessionSettings =
+        new BuildSessionSettings(true, Collections.emptyList(), Collections.emptyList());
+
+    // 1. eclipse-test-plugin with no explicit jacoco.propertyName preserves tycho.testArgLine.
+    MavenProject tychoProject = new MavenProject();
+    tychoProject.setPackaging("eclipse-test-plugin");
+    MavenProjectConfigurator.INSTANCE.configureJacoco(
+        session, tychoProject, sessionSettings, config);
+
+    assertEquals(
+        "tycho.testArgLine",
+        MavenProjectConfigurator.getInjectedJacocoArgLineProperty(tychoProject));
+    tychoProject.getBuild().flushPluginMap();
+    Plugin tychoJacocoPlugin = tychoProject.getPlugin("org.jacoco:jacoco-maven-plugin");
+    assertNotNull(tychoJacocoPlugin);
+    assertEquals(1, tychoJacocoPlugin.getExecutions().size());
+    assertEquals(
+        "tycho.testArgLine",
+        MavenUtils.getXmlConfigurationValue(
+            (Xpp3Dom) tychoJacocoPlugin.getExecutions().get(0).getConfiguration(), "propertyName"));
+
+    // 2. Explicit jacoco.propertyName still overrides the eclipse-test-plugin default.
+    MavenProject explicitTychoProject = new MavenProject();
+    explicitTychoProject.setPackaging("eclipse-test-plugin");
+    explicitTychoProject.getProperties().setProperty("jacoco.propertyName", "customTychoArgs");
+    MavenProjectConfigurator.INSTANCE.configureJacoco(
+        session, explicitTychoProject, sessionSettings, config);
+
+    assertEquals(
+        "customTychoArgs",
+        MavenProjectConfigurator.getInjectedJacocoArgLineProperty(explicitTychoProject));
+    explicitTychoProject.getBuild().flushPluginMap();
+    Plugin explicitTychoJacocoPlugin =
+        explicitTychoProject.getPlugin("org.jacoco:jacoco-maven-plugin");
+    assertNotNull(explicitTychoJacocoPlugin);
+    assertEquals(
+        "customTychoArgs",
+        MavenUtils.getXmlConfigurationValue(
+            (Xpp3Dom) explicitTychoJacocoPlugin.getExecutions().get(0).getConfiguration(),
+            "propertyName"));
+
+    // 3. When prepare-agent-integration shares the default tycho.testArgLine, initialize
+    // tycho.testArgLine to "" and isolate injected prepare-agent on dd.jacoco.argLine.
+    MavenProject tychoWithIntegration = new MavenProject();
+    tychoWithIntegration.setPackaging("eclipse-test-plugin");
+    Plugin existingJacoco = new Plugin();
+    existingJacoco.setGroupId("org.jacoco");
+    existingJacoco.setArtifactId("jacoco-maven-plugin");
+    PluginExecution integrationExec = new PluginExecution();
+    integrationExec.setId("it-agent");
+    integrationExec.addGoal("prepare-agent-integration");
+    existingJacoco.addExecution(integrationExec);
+    tychoWithIntegration.getBuild().addPlugin(existingJacoco);
+
+    MavenProjectConfigurator.INSTANCE.configureJacoco(
+        session, tychoWithIntegration, sessionSettings, config);
+
+    assertEquals(
+        MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+        MavenProjectConfigurator.getInjectedJacocoArgLineProperty(tychoWithIntegration));
+    assertEquals("", tychoWithIntegration.getProperties().getProperty("tycho.testArgLine"));
+    assertEquals(2, existingJacoco.getExecutions().size());
+    assertEquals(
+        MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+        MavenUtils.getXmlConfigurationValue(
+            (Xpp3Dom) existingJacoco.getExecutions().get(1).getConfiguration(), "propertyName"));
   }
 
   private static void assumeMavenVersion(ComparableVersion minRequiredMavenVersion) {
