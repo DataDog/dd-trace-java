@@ -14,6 +14,7 @@ import datadog.trace.api.config.DebuggerConfig;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.civisibility.CiVisibilitySmokeTest;
 import datadog.trace.civisibility.CiVisibilityTableTestConverters;
+import datadog.trace.util.ComparableVersion;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -29,23 +30,35 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import org.apache.maven.wrapper.DefaultDownloader;
+import org.apache.maven.wrapper.HashAlgorithmVerifier;
+import org.apache.maven.wrapper.Installer;
 import org.apache.maven.wrapper.MavenWrapperMain;
-import org.junit.jupiter.api.AfterAll;
+import org.apache.maven.wrapper.PathAssembler;
+import org.apache.maven.wrapper.WrapperConfiguration;
+import org.apache.maven.wrapper.WrapperExecutor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
@@ -54,18 +67,35 @@ import org.tabletest.junit.TypeConverterSources;
 @DisabledIf(
     value = "disabledOnIbm8",
     disabledReason = "IBM8 has flaky AES-GCM TLS failures when downloading Maven artifacts")
+@Execution(ExecutionMode.CONCURRENT)
 @TypeConverterSources(CiVisibilityTableTestConverters.class)
 class MavenSmokeTest extends CiVisibilitySmokeTest {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(MavenSmokeTest.class);
 
+  private static final Properties LATEST_TOOL_VERSIONS = loadLatestToolVersions();
   private static final String LATEST_MAVEN_VERSION = getLatestMavenVersion();
+  private static final String LATEST_MAVEN_SUREFIRE_VERSION = getLatestMavenSurefireVersion();
+
+  private static final Set<String> PINNED_CLASS_ORDERING_SUREFIRE_VERSIONS =
+      Collections.unmodifiableSet(new HashSet<>(Arrays.asList("3.0.0", "3.6.1")));
+
+  private static final ComparableVersion MAVEN_3_9_0 = new ComparableVersion("3.9.0");
 
   private static final String TEST_SERVICE_NAME = "test-maven-service";
 
-  private static final int DEPENDENCIES_DOWNLOAD_TIMEOUT_SECS = 120;
-  private static final int PROCESS_TIMEOUT_SECS = 60;
+  private static final int PROCESS_TIMEOUT_SECS = 120;
   private static final int DEPENDENCIES_DOWNLOAD_RETRIES = 5;
+  private static final long RETRY_BACKOFF_MILLIS = 1_000L;
+
+  private static final ConcurrentHashMap<String, Object> WRAPPER_INSTALL_LOCKS =
+      new ConcurrentHashMap<>();
+  private static final Set<String> INSTALLED_WRAPPERS = ConcurrentHashMap.newKeySet();
+
+  // Maven 3.9+ supports cross-process local repository locking via file-lock (shared read lock).
+  // Older Maven versions (3.5.4-3.8.8) lack local repository locking and run exclusively under the
+  // write lock so cold-cache runs cannot corrupt shared artifacts in ~/.m2/repository.
+  private static final ReadWriteLock MAVEN_REPO_LOCK = new ReentrantReadWriteLock(true);
 
   public static boolean disabledOnIbm8() {
     return JavaVirtualMachine.isIbm8();
@@ -73,23 +103,24 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
   @TempDir Path projectHome;
 
-  static final MockBackend mockBackend = new MockBackend();
+  private MockBackend mockBackend;
 
   @BeforeEach
-  void resetMockBackend() {
+  void setUpMockBackend() {
     assumeFalse(JavaVirtualMachine.isJavaVersion(27), "JDK 27 TODO: address failing test");
     assumeFalse(JavaVirtualMachine.isJavaVersion(28), "TODO(JDK-28-EA): address failing test");
-    mockBackend.reset();
+    mockBackend = new MockBackend();
   }
 
   @AfterEach
-  void reportForkedJvmCrashes() {
-    reportJvmCrashLogs(projectHome);
-  }
-
-  @AfterAll
-  static void closeMockBackend() throws Exception {
-    mockBackend.close();
+  void tearDown() throws Exception {
+    try {
+      reportJvmCrashLogs(projectHome);
+    } finally {
+      if (mockBackend != null) {
+        mockBackend.close();
+      }
+    }
   }
 
   @TableTest({
@@ -130,7 +161,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
 
     mockBackend.givenFlakyRetries(flakyRetries);
     mockBackend.givenFlakyTest(
@@ -167,7 +197,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
                 CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION)
             : Collections.emptyMap();
     int exitCode =
-        whenRunningMavenBuild(agentArgs, commandLineParams, Collections.emptyMap(), true);
+        whenRunningMavenBuild(
+            mavenVersion, agentArgs, commandLineParams, Collections.emptyMap(), true);
 
     if (expectSuccess) {
       assertEquals(0, exitCode);
@@ -207,7 +238,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     String mavenVersion = "3.9.9";
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
 
     mockBackend.givenCodeCoverageReportUpload(true);
     mockBackend.givenTestsSkipping(testsSkipping);
@@ -220,6 +250,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     int exitCode =
         whenRunningMavenBuild(
+            mavenVersion,
             Collections.singletonMap(
                 CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION),
             Collections.emptyList(),
@@ -244,7 +275,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   void testTestManagement(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
 
     mockBackend.givenTestManagement(true);
     mockBackend.givenAttemptToFixRetries(5);
@@ -266,7 +296,11 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     int exitCode =
         whenRunningMavenBuild(
-            Collections.emptyMap(), Collections.emptyList(), Collections.emptyMap(), true);
+            mavenVersion,
+            Collections.emptyMap(),
+            Collections.emptyList(),
+            Collections.emptyMap(),
+            true);
     assertEquals(0, exitCode);
 
     verifyEventsAndCoverages(
@@ -295,16 +329,19 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       List<TestFQN> expectedOrder,
       int eventsNumber)
       throws Exception {
-    surefireVersion =
-        "latest-maven-surefire".equals(surefireVersion)
-            ? getLatestMavenSurefireVersion()
-            : surefireVersion;
+    if ("latest-maven-surefire".equals(surefireVersion)) {
+      surefireVersion = LATEST_MAVEN_SUREFIRE_VERSION;
+      assumeFalse(
+          PINNED_CLASS_ORDERING_SUREFIRE_VERSIONS.contains(surefireVersion),
+          "Latest Maven Surefire version "
+              + surefireVersion
+              + " is already covered by a pinned test case");
+    }
     Map<String, String> additionalEnvVars = new HashMap<>();
     additionalEnvVars.put("SMOKE_TEST_SUREFIRE_VERSION", surefireVersion);
 
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion, additionalEnvVars);
 
     for (TestFQN flakyTest : flakyTests) {
       mockBackend.givenFlakyTest(
@@ -323,6 +360,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     int exitCode =
         whenRunningMavenBuild(
+            mavenVersion,
             Collections.singletonMap(
                 CiVisibilityConfig.CIVISIBILITY_TEST_ORDER, CIConstants.FAIL_FAST_TEST_ORDER),
             Collections.emptyList(),
@@ -340,11 +378,14 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   void testServiceNamePropagation(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
 
     int exitCode =
         whenRunningMavenBuild(
-            Collections.emptyMap(), Collections.emptyList(), Collections.emptyMap(), false);
+            mavenVersion,
+            Collections.emptyMap(),
+            Collections.emptyList(),
+            Collections.emptyMap(),
+            false);
     assertEquals(0, exitCode);
 
     List<String> additionalDynamicPaths = Collections.singletonList("content.service");
@@ -366,7 +407,6 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   void testFailedTestReplay(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion);
 
     mockBackend.givenFlakyRetries(true);
     mockBackend.givenFlakyTest(
@@ -381,7 +421,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     agentArgs.put(DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL, "999999");
 
     int exitCode =
-        whenRunningMavenBuild(agentArgs, Collections.emptyList(), Collections.emptyMap(), true);
+        whenRunningMavenBuild(
+            mavenVersion, agentArgs, Collections.emptyList(), Collections.emptyMap(), true);
     assertEquals(1, exitCode);
 
     List<String> additionalDynamicTags =
@@ -450,105 +491,224 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   /**
-   * Sometimes Maven has problems downloading project dependencies because of intermittent network
-   * issues. Here, in order to reduce flakiness, we ensure that all of the dependencies are loaded
-   * (retrying if necessary), before proceeding with running the build.
+   * Installs the Maven wrapper distribution once per version under a per-version lock. {@code
+   * org.apache.maven.wrapper.Installer} unzips without cross-process locking, so concurrent tests
+   * sharing {@code ~/.m2/wrapper/dists} must serialize the initial installation per version.
    */
-  private void givenMavenDependenciesAreLoaded(String projectName, String mavenVersion)
-      throws Exception {
-    givenMavenDependenciesAreLoaded(projectName, mavenVersion, Collections.emptyMap());
-  }
-
-  private void givenMavenDependenciesAreLoaded(
-      String projectName, String mavenVersion, Map<String, String> additionalEnvVars)
-      throws Exception {
-    if (LOADED_DEPENDENCIES.add(projectName + ":" + mavenVersion)) {
-      retryUntilSuccessfulOrNoAttemptsLeft(
-          Collections.singletonList(
-              "org.apache.maven.plugins:maven-dependency-plugin:3.6.1:go-offline"),
-          additionalEnvVars);
+  private void ensureMavenWrapperInstalled(String mavenVersion) throws Exception {
+    if (INSTALLED_WRAPPERS.contains(mavenVersion)) {
+      return;
     }
-    // Dependencies below are downloaded separately because they are not declared in the project,
-    // but are added at runtime by the tracer.
-    if (LOADED_DEPENDENCIES.add("com.datadoghq:dd-javac-plugin:" + JAVAC_PLUGIN_VERSION)) {
-      retryUntilSuccessfulOrNoAttemptsLeft(
-          Arrays.asList(
-              "org.apache.maven.plugins:maven-dependency-plugin:3.6.1:get",
-              "-Dartifact=com.datadoghq:dd-javac-plugin:" + JAVAC_PLUGIN_VERSION),
-          additionalEnvVars);
-    }
-    if (LOADED_DEPENDENCIES.add("org.jacoco:jacoco-maven-plugin:" + JACOCO_PLUGIN_VERSION)) {
-      retryUntilSuccessfulOrNoAttemptsLeft(
-          Arrays.asList(
-              "org.apache.maven.plugins:maven-dependency-plugin:3.6.1:get",
-              "-Dartifact=org.jacoco:jacoco-maven-plugin:" + JACOCO_PLUGIN_VERSION),
-          additionalEnvVars);
-    }
-  }
-
-  private static final Collection<String> LOADED_DEPENDENCIES = new HashSet<>();
-
-  private void retryUntilSuccessfulOrNoAttemptsLeft(
-      List<String> mvnCommand, Map<String, String> additionalEnvVars) throws Exception {
-    ProcessBuilder processBuilder =
-        createProcessBuilder(mvnCommand, false, false, Collections.emptyMap(), additionalEnvVars);
-    for (int attempt = 0; attempt < DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
-      try {
-        int exitCode = runProcess(processBuilder.start(), DEPENDENCIES_DOWNLOAD_TIMEOUT_SECS);
-        if (exitCode == 0) {
-          return;
-        }
-      } catch (TimeoutException e) {
-        LOGGER.warn("Failed dependency resolution with exception: ", e);
+    Path mavenUserHome = mavenUserHome();
+    Files.createDirectories(mavenUserHome.resolve("wrapper").resolve("dists"));
+    Object lock = WRAPPER_INSTALL_LOCKS.computeIfAbsent(mavenVersion, k -> new Object());
+    synchronized (lock) {
+      if (INSTALLED_WRAPPERS.contains(mavenVersion)) {
+        return;
       }
+      WrapperConfiguration configuration =
+          WrapperExecutor.forProjectDirectory(projectHome).getConfiguration();
+      Installer installer =
+          new Installer(
+              new DefaultDownloader("mvnw", "3.2.0"),
+              new HashAlgorithmVerifier(),
+              new PathAssembler(mavenUserHome));
+      Exception lastError = null;
+      for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
+        try {
+          installer.createDist(configuration);
+          INSTALLED_WRAPPERS.add(mavenVersion);
+          return;
+        } catch (Exception e) {
+          lastError = e;
+          LOGGER.warn(
+              "Failed to install Maven wrapper {} (attempt {}/{})",
+              mavenVersion,
+              attempt,
+              DEPENDENCIES_DOWNLOAD_RETRIES,
+              e);
+          if (attempt < DEPENDENCIES_DOWNLOAD_RETRIES) {
+            Thread.sleep(RETRY_BACKOFF_MILLIS * attempt);
+          }
+        }
+      }
+      throw new AssertionError(
+          "Failed to install Maven wrapper "
+              + mavenVersion
+              + " after "
+              + DEPENDENCIES_DOWNLOAD_RETRIES
+              + " attempts",
+          lastError);
     }
-    throw new AssertionError(
-        "Tried "
-            + DEPENDENCIES_DOWNLOAD_RETRIES
-            + " times to execute "
-            + mvnCommand
-            + " and failed");
+  }
+
+  private static Path mavenUserHome() {
+    String mavenUserHome = System.getProperty("maven.user.home");
+    if (mavenUserHome == null) {
+      mavenUserHome = System.getenv("MAVEN_USER_HOME");
+    }
+    return mavenUserHome == null
+        ? Paths.get(System.getProperty("user.home")).resolve(".m2")
+        : Paths.get(mavenUserHome);
+  }
+
+  private static boolean supportsFileLock(String mavenVersion) {
+    return new ComparableVersion(mavenVersion).compareTo(MAVEN_3_9_0) >= 0;
   }
 
   private int whenRunningMavenBuild(
+      String mavenVersion,
       Map<String, String> additionalAgentArgs,
       List<String> additionalCommandLineParams,
       Map<String, String> additionalEnvVars,
       boolean setServiceName)
       throws Exception {
+    ensureMavenWrapperInstalled(mavenVersion);
+
     List<String> mvnCommand = new ArrayList<>();
     mvnCommand.add("-B");
     mvnCommand.add("test");
     mvnCommand.addAll(additionalCommandLineParams);
 
+    boolean useFileLock = supportsFileLock(mavenVersion);
     ProcessBuilder processBuilder =
         createProcessBuilder(
-            mvnCommand, true, setServiceName, additionalAgentArgs, additionalEnvVars);
+            mvnCommand, true, setServiceName, useFileLock, additionalAgentArgs, additionalEnvVars);
 
     processBuilder.environment().put("DD_API_KEY", "01234567890abcdef123456789ABCDEF");
 
-    return runProcess(processBuilder.start(), PROCESS_TIMEOUT_SECS);
+    Lock repoLock = useFileLock ? MAVEN_REPO_LOCK.readLock() : MAVEN_REPO_LOCK.writeLock();
+    for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
+      ProcessResult result = null;
+      TimeoutException timeoutException = null;
+      repoLock.lock();
+      try {
+        result = runProcess(processBuilder.start(), PROCESS_TIMEOUT_SECS);
+      } catch (TimeoutException e) {
+        timeoutException = e;
+      } finally {
+        repoLock.unlock();
+      }
+
+      if (timeoutException == null && (result.exitCode == 0 || !result.transientDownloadError)) {
+        return result.exitCode;
+      }
+
+      if (attempt == DEPENDENCIES_DOWNLOAD_RETRIES) {
+        if (timeoutException != null) {
+          throw timeoutException;
+        }
+        return result.exitCode;
+      }
+
+      LOGGER.warn(
+          "Maven build ({}) attempt {}/{} failed due to transient error ({}); retrying",
+          mavenVersion,
+          attempt,
+          DEPENDENCIES_DOWNLOAD_RETRIES,
+          timeoutException != null ? timeoutException.getMessage() : "dependency resolution error");
+      mockBackend.clearReceived();
+      cleanBuildTargets(projectHome);
+      Thread.sleep(RETRY_BACKOFF_MILLIS * attempt);
+    }
+
+    throw new IllegalStateException("Unreachable retry loop termination");
   }
 
-  private static int runProcess(Process p, int timeoutSecs) throws Exception {
-    StreamConsumer errorGobbler = new StreamConsumer(p.getErrorStream(), "ERROR");
-    StreamConsumer outputGobbler = new StreamConsumer(p.getInputStream(), "OUTPUT");
+  private static void cleanBuildTargets(Path root) throws IOException {
+    List<Path> targetDirs = new ArrayList<>();
+    Files.walkFileTree(
+        root,
+        new SimpleFileVisitor<Path>() {
+          @Override
+          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+            Path fileName = dir.getFileName();
+            if (fileName != null && "target".equals(fileName.toString())) {
+              targetDirs.add(dir);
+              return FileVisitResult.SKIP_SUBTREE;
+            }
+            return FileVisitResult.CONTINUE;
+          }
+        });
+    for (Path targetDir : targetDirs) {
+      Files.walkFileTree(
+          targetDir,
+          new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                throws IOException {
+              Files.deleteIfExists(file);
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException exc)
+                throws IOException {
+              if (exc != null) {
+                throw exc;
+              }
+              Files.deleteIfExists(dir);
+              return FileVisitResult.CONTINUE;
+            }
+          });
+    }
+  }
+
+  private static ProcessResult runProcess(Process p, int timeoutSecs) throws Exception {
+    AtomicBoolean transientDownloadError = new AtomicBoolean();
+    StreamConsumer errorGobbler =
+        new StreamConsumer(p.getErrorStream(), "ERROR", transientDownloadError);
+    StreamConsumer outputGobbler =
+        new StreamConsumer(p.getInputStream(), "OUTPUT", transientDownloadError);
     outputGobbler.start();
     errorGobbler.start();
 
     if (!p.waitFor(timeoutSecs, TimeUnit.SECONDS)) {
       p.destroyForcibly();
+      p.waitFor(5, TimeUnit.SECONDS);
+      outputGobbler.join(5_000);
+      errorGobbler.join(5_000);
       throw new TimeoutException(
           "Instrumented process failed to exit within " + timeoutSecs + " seconds");
     }
 
-    return p.exitValue();
+    outputGobbler.join(5_000);
+    errorGobbler.join(5_000);
+    return new ProcessResult(p.exitValue(), transientDownloadError.get());
+  }
+
+  private static final class ProcessResult {
+    final int exitCode;
+    final boolean transientDownloadError;
+
+    ProcessResult(int exitCode, boolean transientDownloadError) {
+      this.exitCode = exitCode;
+      this.transientDownloadError = transientDownloadError;
+    }
+  }
+
+  private static boolean isTransientDownloadErrorLine(String line) {
+    return line.contains("Could not transfer artifact")
+        || line.contains("Could not transfer metadata")
+        || line.contains("PluginResolutionException")
+        || line.contains("DependencyResolutionException")
+        || line.contains("UnresolvableModelException")
+        || line.contains("Failed to retrieve plugin descriptor")
+        || line.contains("Could not resolve dependencies for project")
+        || line.contains("Could not acquire read lock")
+        || line.contains("Could not acquire write lock")
+        || line.contains("Connection reset")
+        || line.contains("Connect timed out")
+        || line.contains("Read timed out")
+        || line.contains("SocketTimeoutException")
+        || line.contains("Premature end of Content-Length");
   }
 
   ProcessBuilder createProcessBuilder(
       List<String> mvnCommand,
       boolean runWithAgent,
       boolean setServiceName,
+      boolean useFileLock,
       Map<String, String> additionalAgentArgs,
       Map<String, String> additionalEnvVars) {
     String mavenRunnerShadowJar = System.getProperty("datadog.smoketest.maven.jar.path");
@@ -556,7 +716,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
     List<String> command = new ArrayList<>();
     command.add(javaPath());
-    command.addAll(jvmArguments(runWithAgent, setServiceName, additionalAgentArgs));
+    command.addAll(jvmArguments(runWithAgent, setServiceName, useFileLock, additionalAgentArgs));
     command.addAll(Arrays.asList("-jar", mavenRunnerShadowJar));
     command.addAll(programArguments());
 
@@ -583,13 +743,21 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   List<String> jvmArguments(
-      boolean runWithAgent, boolean setServiceName, Map<String, String> additionalAgentArgs) {
+      boolean runWithAgent,
+      boolean setServiceName,
+      boolean useFileLock,
+      Map<String, String> additionalAgentArgs) {
     List<String> arguments = new ArrayList<>();
     arguments.add("-D" + MavenWrapperMain.MVNW_VERBOSE + "=true");
     arguments.add("-Duser.dir=" + projectHome.toAbsolutePath());
     arguments.add("-Dmaven.mainClass=org.apache.maven.cli.MavenCli");
     arguments.add("-Dmaven.multiModuleProjectDirectory=" + projectHome.toAbsolutePath());
     arguments.add("-Dmaven.artifact.threads=10");
+    if (useFileLock) {
+      arguments.add("-Daether.syncContext.named.factory=file-lock");
+      arguments.add("-Daether.syncContext.named.nameMapper=file-gav");
+      arguments.add("-Daether.syncContext.named.time=" + PROCESS_TIMEOUT_SECS);
+    }
     if (runWithAgent) {
       arguments.addAll(
           buildJvmArguments(
@@ -607,10 +775,12 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   private static class StreamConsumer extends Thread {
     final InputStream is;
     final String messagePrefix;
+    final AtomicBoolean transientDownloadError;
 
-    StreamConsumer(InputStream is, String messagePrefix) {
+    StreamConsumer(InputStream is, String messagePrefix, AtomicBoolean transientDownloadError) {
       this.is = is;
       this.messagePrefix = messagePrefix;
+      this.transientDownloadError = transientDownloadError;
     }
 
     @Override
@@ -619,6 +789,9 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         BufferedReader br = new BufferedReader(new InputStreamReader(is));
         String line;
         while ((line = br.readLine()) != null) {
+          if (isTransientDownloadErrorLine(line)) {
+            transientDownloadError.set(true);
+          }
           // DEBUG: logback.xml keeps this logger at INFO, so subprocess output — which may contain
           // secrets (env vars, agent args) — never reaches JUnit XML reports.
           LOGGER.debug("{}: {}", messagePrefix, line);
@@ -647,13 +820,13 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   private static String getLatestMavenVersion() {
-    String version = loadLatestToolVersions().getProperty("maven.latest");
+    String version = LATEST_TOOL_VERSIONS.getProperty("maven.latest");
     LOGGER.info("Will run the 'latest' tests with Maven version {}", version);
     return version;
   }
 
   private static String getLatestMavenSurefireVersion() {
-    String version = loadLatestToolVersions().getProperty("maven-surefire.latest");
+    String version = LATEST_TOOL_VERSIONS.getProperty("maven-surefire.latest");
     LOGGER.info("Will run the 'latest' tests with Maven Surefire version {}", version);
     return version;
   }
