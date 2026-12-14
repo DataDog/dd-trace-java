@@ -6,8 +6,10 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CLIENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.SpanKind;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.common.writer.ListWriter;
@@ -137,8 +139,13 @@ public class SpanPrototypeConstructionTest extends DDCoreJavaSpecification {
   @Test
   void aReusedSingleSpanBuilderDropsThePrototype() {
     // the thread's reusable builder carried a prototype for the first span; reset must clear it
-    tracer.singleSpanBuilder(prototype, null).start().finish();
-    DDSpan plain = (DDSpan) tracer.singleSpanBuilder("other-instr", "plain.op").start();
+    CoreTracer.CoreSpanBuilder prototypeBuilder = tracer.singleSpanBuilder(prototype, null);
+    prototypeBuilder.start().finish();
+    CoreTracer.CoreSpanBuilder plainBuilder = tracer.singleSpanBuilder("other-instr", "plain.op");
+    if (Config.get().isSpanBuilderReuseEnabled()) {
+      assertSame(prototypeBuilder, plainBuilder, "the prototype overload should reuse the builder");
+    }
+    DDSpan plain = (DDSpan) plainBuilder.start();
     try {
       assertNull(plain.getTags().get(COMPONENT));
       assertNull(plain.getSpanType());
