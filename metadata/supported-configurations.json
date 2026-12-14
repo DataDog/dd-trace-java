@@ -1597,6 +1597,14 @@
         "aliases": []
       }
     ],
+    "DD_EXPERIMENTAL_MEMO_DISPATCH": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_FEATURE_FLAGS_ENABLED": [
       {
         "version": "A",
