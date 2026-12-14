@@ -369,8 +369,9 @@ application's libraries or the agent's bootstrap classloader do not need helper 
 When `InstrumenterModule.helperClassNames()` returns an empty list (the default), the build-time advice scanner
 discovers helpers and generates this method. It follows dependencies from the module's advice through method
 instructions, field and method declarations, catch types, and class hierarchies.
-Module-owned classes are identified by their compiled output, not their package name. A small set of shared agent
-helper packages is also eligible.
+Eligible classes are those from the module's compiled output, whatever their package, and classes in the
+`datadog.trace.instrumentation` package from any instrumentation project, such as a shared `-common` project or a
+Java-version-specific source set. A small set of shared agent helper packages is also eligible.
 
 Referenced nested, local, and anonymous classes are included. Not all classes nested inside a helper are injectable:
 classes found only by nested-class enumeration, and their otherwise-unreachable dependencies, are excluded.
