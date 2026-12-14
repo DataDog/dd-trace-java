@@ -55,6 +55,8 @@ def latestRuntimeShadowJar = tasks.register("latestRuntimeShadowJar", ShadowJar)
 
 dependencies {
   zipped group: 'io.openliberty', name: 'openliberty-runtime', version: '22.0.0.1', ext: 'zip'
+  // '+' follows Liberty releases inside the EE 11 web profile only. Moving to a newer EE profile is a
+  // manual change of this artifact and of the servlet feature of the latestRuntime tasks.
   latestRuntimeZipped group: 'io.openliberty', name: 'openliberty-webProfile11', version: '+', ext: 'zip'
   testLogging libs.bundles.test.logging
 
