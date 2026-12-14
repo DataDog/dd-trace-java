@@ -133,6 +133,9 @@ val toolboxJar = tasks.register<ShadowJar>("toolboxJar") {
   configurations.set(listOf(toolbox))
   toolboxPackages.forEach { relocate(it, "$toolboxRelocationPrefix.$it") }
   minimize()
+  // Minimizing reads the class directories of every source set by default, which would compile
+  // the test and JMH sources whenever the SDK jar is packaged (CI packages with -PskipTests).
+  sourceSetsClassesDirs.setFrom(sourceSets.main.map { it.output.classesDirs.filter { dir -> dir.isDirectory } })
   manifest {
     // The plain jar's manifest: the Implementation-* attributes and the module name.
     from(tasks.jar.get().manifest)
