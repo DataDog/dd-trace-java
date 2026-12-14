@@ -189,9 +189,11 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<Request, Response
       // the signing credentials to request handlers, so a bare name yields no account here.
       if (isTableArn(tableName)) {
         span.setTag(InstrumentationTags.AWS_TABLE_ARN, tableName);
-        String account = AwsAccountIdentity.arnAccount(tableName);
-        if (account != null) {
-          span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
+        if (awsSimplifiedServiceName != null && awsSimplifiedServiceName.startsWith("dynamodb")) {
+          String account = AwsAccountIdentity.arnAccount(tableName);
+          if (account != null) {
+            span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
+          }
         }
       }
       span.setTag(InstrumentationTags.AWS_TABLE_NAME, tableName);

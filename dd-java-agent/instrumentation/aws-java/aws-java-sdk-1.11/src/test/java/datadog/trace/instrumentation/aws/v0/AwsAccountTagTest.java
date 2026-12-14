@@ -20,6 +20,7 @@ import datadog.trace.api.TraceConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.io.IOException;
 import java.net.URI;
+import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 /** The aws_account tag on SDK v1 spans: DynamoDB table ARNs and S3 expected bucket owners. */
@@ -57,6 +58,22 @@ class AwsAccountTagTest {
     } else {
       verify(span, never()).setTag(eq("aws_account"), anyString());
     }
+  }
+
+  @Test
+  void doesNotInferAnAccountForOtherServices() {
+    String tableName = "arn:aws:dynamodb:us-east-1:123456789012:table/orders";
+    AgentSpan span = mock(AgentSpan.class, RETURNS_SELF);
+    when(span.traceConfig()).thenReturn(mock(TraceConfig.class));
+    DefaultRequest<GetItemRequest> request =
+        new DefaultRequest<>(new GetItemRequest().withTableName(tableName), "AmazonTimestream");
+    request.setEndpoint(URI.create("http://localhost"));
+    request.setHttpMethod(HttpMethodName.POST);
+
+    AwsSdkClientDecorator.DECORATE.onRequest(span, request);
+
+    verify(span).setTag("aws.table.name", tableName);
+    verify(span, never()).setTag(eq("aws_account"), anyString());
   }
 
   @TableTest({
