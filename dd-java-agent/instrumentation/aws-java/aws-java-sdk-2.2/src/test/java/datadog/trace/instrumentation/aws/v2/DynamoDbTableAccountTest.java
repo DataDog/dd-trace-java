@@ -86,6 +86,7 @@ public class DynamoDbTableAccountTest {
 
     AwsSdkClientDecorator.DECORATE.onSdkRequest(
         context, request, mock(SdkHttpRequest.class), attributes);
+    AwsSdkClientDecorator.DECORATE.onSignedRequest(span, attributes);
     return span;
   }
 
