@@ -50,10 +50,10 @@ public class RequestFinishInstrumentation extends InstrumenterModule.Tracing
         SRTServletResponse httpResp = (SRTServletResponse) resp;
         Object contextObj = null;
         try {
-          contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
-          if (contextObj != req.getAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE)) {
-            // the context was started by another instrumentation, which finishes it
-            contextObj = null;
+          Object sharedContext = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
+          // only finish the context started by Liberty: another instrumentation finishes its own
+          if (sharedContext == req.getAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE)) {
+            contextObj = sharedContext;
           }
         } catch (NullPointerException e) {
           // OpenLiberty will throw NPE on getAttribute if the response has already been closed.
