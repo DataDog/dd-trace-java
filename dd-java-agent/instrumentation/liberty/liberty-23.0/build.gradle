@@ -24,8 +24,9 @@ configurations {
   register("zipped")
   register("latestRuntimeZipped")
   register("testLogging")
-  // Liberty runtime files per suite. File dependencies are never conflict-resolved, so they must not
-  // sit in test* configurations, which the latestRuntimeTest* configurations extend.
+  // Liberty runtime files per suite. File dependencies are never conflict-resolved, so runtime-specific
+  // files must not sit in test* configurations, which the latestRuntimeTest* configurations extend.
+  // Files that are the same for both runtimes (the filtered logback classes) can stay in test*.
   register("libertyTestCompile") { canBeResolved = false; canBeConsumed = false }
   register("libertyTestRuntime") { canBeResolved = false; canBeConsumed = false }
   register("libertyLatestRuntimeTestCompile") { canBeResolved = false; canBeConsumed = false }
@@ -284,6 +285,8 @@ abstract class LibertyServerArgumentProvider implements CommandLineArgumentProvi
       filterLogbackClassic,
       latestRuntimeShadowJar
       )
+    // The instrumentation convention sets this flag only on tasks named latestDep*Test
+    jvmArgs('-Dtest.dd.latestDepTest=true')
     jvmArgumentProviders.add(objects.newInstance(LibertyServerArgumentProvider).tap {
       serverXml.fileProvider(unpackLatestRuntimeOpenLiberty.flatMap { it.serverXmlFile })
       servletFeature = 'servlet-6.1'
