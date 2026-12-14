@@ -54,6 +54,8 @@ dependencies {
   testImplementation 'io.grpc:grpc-netty-shaded'
   testImplementation "com.google.protobuf:protobuf-java:${protobufVersion}"
   testImplementation testFixtures(project(':dd-java-agent:instrumentation:grpc-1.5'))
+  testRuntimeOnly project(':dd-java-agent:instrumentation:netty:netty-4.1')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:vertx:vertx-web:vertx-web-5.0')
 }
 
 addTestSuiteForDir('latestDepTest', 'test')

@@ -22,6 +22,9 @@ muzzle {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+sourceSets.named('latestDepTest') {
+  java.srcDir 'src/latestDepTest/java'
+}
 
 configurations {
   testArtifacts
