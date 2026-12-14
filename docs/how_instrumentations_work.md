@@ -79,8 +79,13 @@ the shared build logic continues to evolve behind the plugin.
 
 ## Muzzle
 
-Muzzle directives are applied at build time from the `build.gradle` file.
-OpenTelemetry provides some [Muzzle documentation](https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/docs/contributing/muzzle.md).
+### Muzzle checks
+
+`muzzle` validates instrumentation compatibility against library versions.
+
+The compatibility is checked against _Muzzle directives_ that are applied
+at build time from the `build.gradle` file. OpenTelemetry provides some
+[Muzzle documentation](https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/docs/contributing/muzzle.md).
 Muzzle directives check for a range of framework versions that are safe to load the instrumentation.
 
 See this excerpt as an example from [rediscala](../dd-java-agent/instrumentation/rediscala-1.8/build.gradle):
@@ -122,6 +127,25 @@ To run muzzle on your instrumentation, run:
 By default, all the muzzle directives are checked against all the instrumentations included in a module.
 However, there can be situations in which it's only needed to check one specific directive on an instrumentation.
 At this point the instrumentation should override the method `muzzleDirective()` by returning the name of the directive to execute.
+
+### Muzzle Dependency Range Reports
+
+The _Muzzle directives_ are also used to produce a report summarizing
+dependency version ranges; to aggregate all instrumentation reports run
+`./gradlew :dd-java-agent:instrumentation:aggregateMuzzleReports`.
+
+The report will be written to `dd-java-agent/instrumentation/build/muzzle-deps-results/dd-java-agent_instrumentation.csv`.
+
+**Example content:**
+
+```csv
+instrumentation,jarGroupId,jarArtifactId,lowestVersion,highestVersion
+aerospike,com.aerospike,aerospike-client,4.0.0,7.2.3
+akka-http,com.typesafe.akka,akka-http_2.12,10.0.0,10.5.3
+amqp,com.rabbitmq,amqp-client,2.7.0,5.37.0
+apache-httpclient,org.apache.httpcomponents.client5,httpclient5,5.0,5.7-alpha1
+```
+
 
 ### Identifying Breaking Changes with JApiCmp
 
@@ -1123,35 +1147,15 @@ Dependency tests can be run like:
 ### Additional Test Suites
 
 The file [dd-trace-java/gradle/test-suites.gradle](../gradle/test-suites.gradle)
-contains these macros for adding different test suites to individual instrumentation builds.
-Notice how `addTestSuite` and `addTestSuiteForDir` pass values to [`addTestSuiteExtendingForDir`](https://github.com/DataDog/dd-trace-java/blob/c3ea017590f10941232bbb0f694525bf124d4b49/gradle/test-suites.gradle#L3)
-which configures the tests.
-
-```groovy
-ext.addTestSuite = (String testSuiteName) -> {
-  ext.addTestSuiteForDir(testSuiteName, testSuiteName)
-}
-
-ext.addTestSuiteForDir = (String testSuiteName, String dirName) -> {
-  ext.addTestSuiteExtendingForDir(testSuiteName, 'test', dirName)
-}
-
-ext.addTestSuiteExtendingForDir = (String testSuiteName, String parentSuiteName, String dirName) -> { /* */ }
-```
-
-For example:
+contains the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
+test suites to individual instrumentation builds. For example:
 
 ```groovy
 addTestSuite('latestDepTest')
 ```
 
-Also, the forked test for latestDep is not run by default without declaring something like:
-
-```groovy
-addTestSuiteExtendingForDir('latestDepForkedTest', 'latestDepTest', 'test')
-```
-
-(also example [`vertx-web-3.5/build.gradle`](https://github.com/DataDog/dd-trace-java/blob/c3ea017590f10941232bbb0f694525bf124d4b49/dd-java-agent/instrumentation/vertx-web-3.5/build.gradle#L18)`)`
+Each suite also gets a forked task running its `*ForkedTest` classes, like `latestDepForkedTest` here.
+See [Test Suite Configurations](how_to_work_with_gradle.md#test-suite-configurations) for details.
 
 ### Smoke Tests
 

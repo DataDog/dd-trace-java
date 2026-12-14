@@ -11,17 +11,17 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.GenAiApmTags;
-import datadog.trace.api.llmobs.LLMObsContext;
+import datadog.trace.api.llmobs.LLMObsParent;
 import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.ClientDecorator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.annotation.Nonnull;
 
@@ -64,7 +64,7 @@ public class OpenAiDecorator extends ClientDecorator {
 
   private String detectProvider(String baseUrl) {
     if (baseUrl != null) {
-      String lower = baseUrl.toLowerCase();
+      String lower = baseUrl.toLowerCase(Locale.ROOT);
       if (lower.contains("azure")) return "azure_openai";
       if (lower.contains("deepseek")) return "deepseek";
     }
@@ -115,64 +115,43 @@ public class OpenAiDecorator extends ClientDecorator {
       span.setTag(CommonTags.SOURCE, "integration");
       span.setTag(CommonTags.INTEGRATION, INTEGRATION);
 
-      // Resolve the LLMObs parent context, gated on trace-id consistency: a stale context
-      // from a different trace (e.g. async boundary leakage) must not contribute parent_id,
-      // session_id, agent_version, agent attribution, or a sampling verdict to this span.
-      // Matches DDLLMObsSpan's manual-span gate. One flag drives every inherited value, so a
-      // new propagated tag cannot accidentally ship with a weaker gate of its own.
-      AgentSpanContext parent = LLMObsContext.current();
-      boolean inheritable = parent != null && parent.getTraceId().equals(span.getTraceId());
-
-      String parentSpanId = LLMObsContext.ROOT_SPAN_ID;
-      String samplingDecision = null;
-      String sampleRate = null;
-      if (inheritable) {
-        parentSpanId = String.valueOf(parent.getSpanId());
-
-        // Inherit session_id from the active LLMObs parent (e.g. a manual workflow span).
-        // Matches dd-trace-py / dd-trace-js, where auto-instrumented LLM spans inherit
-        // session_id from the workflow root via context propagation. Without this, the
-        // auto-instrumented openai.request span would not appear under its session in
-        // the LLM Trace Explorer's Sessions view.
-        String sessionId = LLMObsContext.currentSessionId();
-        if (sessionId != null && !sessionId.isEmpty()) {
-          span.setTag(CommonTags.SESSION_ID, sessionId);
-        }
-
-        // Inherit agent_version from the active LLMObs parent.
-        String agentVersion = LLMObsContext.currentAgentVersion();
-        if (agentVersion != null && !agentVersion.isEmpty()) {
-          span.setTag(CommonTags.AGENT_VERSION, agentVersion);
-        }
-
-        // Inherit agent attribution: the nearest agent-kind ancestor of this span. The name is
-        // only meaningful alongside an ID, so it is read inside the ID's branch.
-        String parentAgentSpanId = LLMObsContext.currentParentAgentSpanId();
-        if (parentAgentSpanId != null) {
-          span.setTag(CommonTags.PAGENT_SPAN_ID, parentAgentSpanId);
-          String parentAgentName = LLMObsContext.currentParentAgentName();
-          if (parentAgentName != null) {
-            span.setTag(CommonTags.PAGENT_NAME, parentAgentName);
-          }
-        }
-
-        samplingDecision = LLMObsContext.currentSamplingDecision();
-        sampleRate = LLMObsContext.currentSampleRate();
+      // Resolve the LLMObs parent the same way DDLLMObsSpan does: the in-process context when it
+      // is on this trace, else what arrived from another service (an HTTP handler or queue
+      // consumer calling OpenAI without an LLMObs span of its own), else none.
+      LLMObsParent parent = LLMObsParent.resolve(span);
+      span.setTag(CommonTags.PARENT_ID, parent.parentId);
+      // With no trace id to inherit the tag is left unset, and the mapper seeds it from the APM
+      // trace id the same way DDLLMObsSpan does.
+      if (parent.traceId != null) {
+        span.setTag(CommonTags.TRACE_ID, parent.traceId);
       }
-      span.setTag(CommonTags.PARENT_ID, parentSpanId);
+      if (parent.mlApp != null) {
+        span.setTag(CommonTags.ML_APP, parent.mlApp);
+      }
+      if (parent.sessionId != null) {
+        span.setTag(CommonTags.SESSION_ID, parent.sessionId);
+      }
+      if (parent.agentVersion != null) {
+        span.setTag(CommonTags.AGENT_VERSION, parent.agentVersion);
+      }
+      // The name is only meaningful alongside an id.
+      if (parent.parentAgentSpanId != null) {
+        span.setTag(CommonTags.PAGENT_SPAN_ID, parent.parentAgentSpanId);
+        if (parent.parentAgentName != null) {
+          span.setTag(CommonTags.PAGENT_NAME, parent.parentAgentName);
+        }
+      }
 
-      // Compute the sampling decision if none was inherited (no LLMObs parent), which makes this
-      // span the root of its own LLMObs trace. Unlike the tags above, this cannot be skipped when
-      // there is nothing to inherit: an unstamped span is retained at any configured rate.
-      if (samplingDecision == null || sampleRate == null) {
+      String sampleRate = parent.sampleRate;
+      String samplingDecision = parent.samplingDecision;
+      if (parent.isRoot()) {
         sampleRate = sampler.formattedRate();
-        samplingDecision =
-            sampler.sample(span.getTraceId().toLong())
-                ? LLMObsContext.SAMPLING_DECISION_SAMPLED
-                : LLMObsContext.SAMPLING_DECISION_DROPPED;
+        samplingDecision = sampler.decide(span.getTraceId());
       }
-      span.setTag(CommonTags.SAMPLING_DECISION, samplingDecision);
-      span.setTag(CommonTags.SAMPLE_RATE, sampleRate);
+      if (samplingDecision != null && sampleRate != null) {
+        span.setTag(CommonTags.SAMPLING_DECISION, samplingDecision);
+        span.setTag(CommonTags.SAMPLE_RATE, sampleRate);
+      }
     }
     super.doAfterStart(span);
   }

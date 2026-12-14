@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.aws.v2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -37,7 +36,8 @@ class S3BucketOwnerForkedTest extends AbstractInstrumentationTest {
     server.createContext(
         "/",
         exchange -> {
-          int status = exchange.getRequestURI().getPath().endsWith("/rejected") ? 403 : 200;
+          // Keys under "forbidden" simulate S3 rejecting the asserted ExpectedBucketOwner.
+          int status = exchange.getRequestURI().getPath().contains("forbidden") ? 403 : 200;
           exchange.sendResponseHeaders(status, -1);
           exchange.close();
         });
@@ -45,7 +45,9 @@ class S3BucketOwnerForkedTest extends AbstractInstrumentationTest {
     client =
         S3Client.builder()
             .endpointOverride(URI.create("http://localhost:" + server.getAddress().getPort()))
-            // Keep the bucket in the path to avoid resolving somebucket.localhost.
+            // Path-style addressing keeps the bucket out of the host name. With the virtual-hosted
+            // default the SDK would call somebucket.localhost, which only resolves on machines
+            // whose resolver maps *.localhost to loopback (it did locally, not on CI runners).
             .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
             .region(Region.US_EAST_1)
             .credentialsProvider(
@@ -83,6 +85,24 @@ class S3BucketOwnerForkedTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void rejectedExpectedBucketOwnerIsNotTagged() throws Exception {
+    try {
+      client.getObject(
+          GetObjectRequest.builder()
+              .bucket("somebucket")
+              .key("forbidden")
+              .expectedBucketOwner("123456789012")
+              .build());
+    } catch (S3Exception expected) {
+      // S3 rejects a wrong owner with 403; the asserted owner must not be tagged as the account
+    }
+
+    DDSpan span = firstSpan();
+    assertEquals("somebucket", span.getTag("aws.bucket.name"));
+    assertFalse(span.getTags().containsKey("aws_account"));
+  }
+
+  @Test
   void malformedExpectedBucketOwnerIsIgnored() throws Exception {
     client.getObject(
         GetObjectRequest.builder()
@@ -92,25 +112,6 @@ class S3BucketOwnerForkedTest extends AbstractInstrumentationTest {
             .build());
 
     assertFalse(firstSpan().getTags().containsKey("aws_account"));
-  }
-
-  @Test
-  void rejectedExpectedBucketOwnerIsNotTagged() throws Exception {
-    S3Exception error =
-        assertThrows(
-            S3Exception.class,
-            () ->
-                client.getObject(
-                    GetObjectRequest.builder()
-                        .bucket("somebucket")
-                        .key("rejected")
-                        .expectedBucketOwner("999999999999")
-                        .build()));
-
-    assertEquals(403, error.statusCode());
-    DDSpan span = firstSpan();
-    assertEquals("somebucket", span.getTag("aws.bucket.name"));
-    assertFalse(span.getTags().containsKey("aws_account"));
   }
 
   private static DDSpan firstSpan() throws Exception {

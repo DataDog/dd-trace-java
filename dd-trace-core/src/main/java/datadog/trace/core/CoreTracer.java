@@ -98,10 +98,12 @@ import datadog.trace.core.datastreams.DataStreamsMonitoring;
 import datadog.trace.core.datastreams.DataStreamsTransactionExtractors;
 import datadog.trace.core.datastreams.DefaultDataStreamsMonitoring;
 import datadog.trace.core.datastreams.DisabledDataStreamsMonitoring;
+import datadog.trace.core.monitor.CompositeHealthMetrics;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.TracerHealthMetrics;
 import datadog.trace.core.otlp.logs.OtlpLogsService;
 import datadog.trace.core.otlp.metrics.OtlpMetricsService;
+import datadog.trace.core.otlp.sdk.OtelSdkSelfMonitoring;
 import datadog.trace.core.propagation.ExtractedContext;
 import datadog.trace.core.propagation.HttpCodec;
 import datadog.trace.core.propagation.InferredProxyPropagator;
@@ -199,10 +201,21 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   /** Maintains dynamic configuration associated with the tracer */
   private final DynamicConfig<ConfigSnapshot> dynamicConfig;
 
-  /** A set of tags that are added only to the application's root span */
-  private final TagMap localRootSpanTags;
+  /**
+   * Tags added only to the application's root span, paired with whether they need interception;
+   * replaced as one immutable holder so a concurrent root span creation never sees a torn read.
+   */
+  private static final class LocalRootSpanTags {
+    final TagMap tags;
+    final boolean needsIntercept;
 
-  private final boolean localRootSpanTagsNeedIntercept;
+    LocalRootSpanTags(final TagMap tags, final boolean needsIntercept) {
+      this.tags = tags;
+      this.needsIntercept = needsIntercept;
+    }
+  }
+
+  private volatile LocalRootSpanTags localRootSpanTags;
 
   /**
    * When {@code false}, every exported span is stamped with the {@code _dd.apm.enabled:0} billing
@@ -210,17 +223,19 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
    */
   private final boolean apmTracingEnabled;
 
-  /** A set of tags that are added to every span */
+  /**
+   * Span defaults added to every span: {@code DD_TRACE_SPAN_TAGS}, or the tags given to the
+   * builder. A remote config {@code tracing_tags} override replaces these along with the global
+   * tags while it's active.
+   */
   private final TagMap defaultSpanTags;
-
-  private final boolean defaultSpanTagsNeedsIntercept;
 
   /** number of spans in a pending trace before they get flushed */
   private final int partialFlushMinSpans;
 
   private final Monitoring performanceMonitoring;
 
-  private final HealthMetrics healthMetrics;
+  @VisibleForTesting final HealthMetrics healthMetrics;
   private final Recording traceWriteTimer;
   private final IdGenerationStrategy idGenerationStrategy;
   private final TraceCollector.Factory traceCollectorFactory;
@@ -532,7 +547,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               invertMap(config.getBaggageMapping())));
       // Explicitly skip setting scope manager because it depends on statsDClient
       localRootSpanTags(config.getLocalRootSpanTags());
-      defaultSpanTags(withTracerTags(config.getMergedSpanTags(), config, null));
+      defaultSpanTags(config.getSpanTags());
       serviceNameMappings(config.getServiceMapping());
       taggedHeaders(config.getRequestHeaderTags());
       baggageMapping(config.getBaggageMapping());
@@ -726,7 +741,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         null == tagInterceptor ? new TagInterceptor(new RuleFlags(config)) : tagInterceptor;
 
     this.defaultSpanTags = defaultSpanTags;
-    this.defaultSpanTagsNeedsIntercept = this.tagInterceptor.needsIntercept(this.defaultSpanTags);
 
     this.dynamicConfig =
         DynamicConfig.create(ConfigSnapshot::new)
@@ -740,7 +754,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             .setTraceSampleRate(config.getTraceSampleRate())
             .setSpanSamplingRules(spanSamplingRules.getRules())
             .setTraceSamplingRules(traceSamplingRules.getRules(), traceSamplingRulesJson)
-            .setTracingTags(config.getMergedSpanTags())
+            .setTracingTags(config.getGlobalTags())
             .setDataStreamsTransactionExtractors(dataStreamsTransactionExtractors.getExtractors())
             .apply();
 
@@ -751,12 +765,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             ? Config.get().getIdGenerationStrategy()
             : idGenerationStrategy;
 
-    this.healthMetrics =
-        healthMetrics != null
-            ? healthMetrics
-            : (config.isHealthMetricsEnabled()
-                ? new TracerHealthMetrics(AgentMeter.statsDClient())
-                : HealthMetrics.NO_OP);
+    this.healthMetrics = healthMetrics != null ? healthMetrics : createHealthMetrics(config);
     this.healthMetrics.start();
 
     performanceMonitoring =
@@ -829,14 +838,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     final SharedCommunicationObjects sco = sharedCommunicationObjects;
     // asynchronously create these aggregator/export components to avoid triggering
     // expensive classloading during the tracer initialisation.
-    sharedCommunicationObjects.whenReady(
-        () ->
-            AgentTaskScheduler.get()
-                .execute(
-                    () -> {
-                      startMetricsAggregation(config, sco);
-                      maybeStartLogsExport(config);
-                    }));
+    sharedCommunicationObjects.whenReady(() ->
+        AgentTaskScheduler.get()
+            .execute(() -> {
+              startMetricsAggregation(config, sco);
+              maybeStartLogsExport(config);
+            }));
 
     if (dataStreamsMonitoring == null) {
       // Avoid DSM in bazel hermetic mode
@@ -923,23 +930,21 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     registerClassLoader(ClassLoader.getSystemClassLoader());
 
-    StatusLogger.logStatus(config);
+    StatusLogger.logStatus(config, initialSampler);
 
     this.profilingContextIntegration = profilingContextIntegration;
     this.injectBaggageAsTags = injectBaggageAsTags;
     this.injectLinksAsTags = injectLinksAsTags;
     this.flushOnClose = flushOnClose;
     this.allowInferredServices = SpanNaming.instance().namingSchema().allowInferredServices();
+    final TagMap frozenLocalRootSpanTags = TagMap.fromMapImmutable(localRootSpanTags);
+    this.localRootSpanTags =
+        new LocalRootSpanTags(
+            frozenLocalRootSpanTags, this.tagInterceptor.needsIntercept(frozenLocalRootSpanTags));
     if (profilingContextIntegration != ProfilingContextIntegration.NoOp.INSTANCE) {
-      TagMap tmp = TagMap.fromMap(localRootSpanTags);
-      tmp.set(PROFILING_CONTEXT_ENGINE, profilingContextIntegration.name());
-      this.localRootSpanTags = tmp.freeze();
-    } else {
-      this.localRootSpanTags = TagMap.fromMapImmutable(localRootSpanTags);
+      // Deferred integrations run this later (or never, if construction fails).
+      profilingContextIntegration.whenAvailable(this::stampProfilingContextEngine);
     }
-
-    this.localRootSpanTagsNeedIntercept =
-        this.tagInterceptor.needsIntercept(this.localRootSpanTags);
     if (serviceDiscoveryFactory != null) {
       AgentTaskScheduler.get()
           .schedule(
@@ -955,6 +960,18 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               1,
               SECONDS);
     }
+  }
+
+  /**
+   * Adds the profiling context engine tag to {@link #localRootSpanTags}; runs at most once per
+   * tracer.
+   */
+  private void stampProfilingContextEngine() {
+    TagMap tags = TagMap.fromMap(this.localRootSpanTags.tags);
+    tags.set(PROFILING_CONTEXT_ENGINE, this.profilingContextIntegration.name());
+    TagMap frozenTags = tags.freeze();
+    this.localRootSpanTags =
+        new LocalRootSpanTags(frozenTags, this.tagInterceptor.needsIntercept(frozenTags));
   }
 
   private void startMetricsAggregation(Config config, SharedCommunicationObjects sco) {
@@ -1659,6 +1676,23 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     return Collections.unmodifiableMap(inverted);
   }
 
+  /** Combines the enabled health metrics sinks: DD health metrics and OTel SDK self-monitoring. */
+  private static HealthMetrics createHealthMetrics(Config config) {
+    HealthMetrics dd =
+        config.isHealthMetricsEnabled() ? new TracerHealthMetrics(AgentMeter.statsDClient()) : null;
+    HealthMetrics otel = OtelSdkSelfMonitoring.healthMetrics(config);
+    if (dd != null && otel != null) {
+      return new CompositeHealthMetrics(dd, otel);
+    }
+    if (dd != null) {
+      return dd;
+    }
+    if (otel != null) {
+      return otel;
+    }
+    return HealthMetrics.NO_OP;
+  }
+
   /** Spans are built using this builder */
   public abstract static class CoreSpanBuilder implements AgentTracer.SpanBuilder {
     protected static final boolean USE_SCOPE = false;
@@ -2211,8 +2245,9 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
           ciVisibilityContextData = null;
         }
 
-        rootSpanTags = tracer.localRootSpanTags;
-        rootSpanTagsNeedsIntercept = tracer.localRootSpanTagsNeedIntercept;
+        LocalRootSpanTags localRootSpanTags = tracer.localRootSpanTags;
+        rootSpanTags = localRootSpanTags.tags;
+        rootSpanTagsNeedsIntercept = localRootSpanTags.needsIntercept;
 
         parentTraceCollector = tracer.createTraceCollector(traceId, traceConfig);
 
@@ -2251,7 +2286,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       if (serviceName == null) {
         final Pair<String, CharSequence> serviceNameAndSource =
             traceConfig.getPreferredServiceNameAndSource();
-        ;
         if (serviceNameAndSource != null && serviceNameAndSource.hasLeft()) {
           serviceName = serviceNameAndSource.getLeft();
           serviceNameSource = serviceNameAndSource.getRight();
@@ -2289,13 +2323,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       final TagMap mergedTracerTags = traceConfig.mergedTracerTags;
       boolean mergedTracerTagsNeedsIntercept = traceConfig.mergedTracerTagsNeedsIntercept;
 
-      final int tagsSize =
-          mergedTracerTags.size()
-              + (null == tagLedger ? 0 : tagLedger.estimateSize())
-              + (null == coreTags ? 0 : coreTags.size())
-              + (null == rootSpanTags ? 0 : rootSpanTags.size())
-              + (null == contextualTags ? 0 : contextualTags.size());
-
       if (builderRequestContextDataAppSec != null) {
         requestContextDataAppSec = builderRequestContextDataAppSec;
       }
@@ -2304,6 +2331,16 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       }
       if (builderRequestContextDataIast != null) {
         requestContextDataIast = builderRequestContextDataIast;
+      }
+
+      // a parent span ID implies a resolved parent; extracted contexts report themselves as remote
+      final byte parentOrigin;
+      if (parentSpanId == DDSpanId.ZERO) {
+        parentOrigin = DDSpanContext.PARENT_ORIGIN_NONE;
+      } else if (resolvedParentSpanContext.isRemote()) {
+        parentOrigin = DDSpanContext.PARENT_ORIGIN_REMOTE;
+      } else {
+        parentOrigin = DDSpanContext.PARENT_ORIGIN_LOCAL;
       }
 
       // some attributes are inherited from the parent
@@ -2323,7 +2360,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               w3cBaggage,
               errorFlag,
               spanType,
-              tagsSize,
               parentTraceCollector,
               requestContextDataAppSec,
               requestContextDataIast,
@@ -2334,7 +2370,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               tracer.profilingContextIntegration,
               tracer.injectBaggageAsTags,
               tracer.injectLinksAsTags,
-              mergedTracerTagsNeedsIntercept ? null : mergedTracerTags);
+              mergedTracerTagsNeedsIntercept ? null : mergedTracerTags,
+              parentOrigin);
 
       // By setting the tags on the context we apply decorators to any tags that have been set via
       // the builder. The `mergedTracerTags` are always applied first (the precedence floor:
@@ -2438,7 +2475,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
      * Resets the {@link ReusableSingleSpanBuilder}, so it may be used to build another single span
      *
      * @returns <code>true</code> if the reset was successful, otherwise <code>false</code> if this
-     *     <code>ReusableSingleSpanBuilder</code> is still "in-use".
+     *     <code>
+     *     ReusableSingleSpanBuilder</code> is still "in-use".
      */
     final boolean reset(String instrumentationName, CharSequence operationName) {
       if (this.inUse) return false;
@@ -2568,7 +2606,27 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   protected class ConfigSnapshot extends DynamicConfig.Snapshot {
     final Sampler sampler;
 
+    /**
+     * The global tags ({@code DD_TAGS}, or their remote-config override, which keeps the configured
+     * {@code env} and {@code version}). These are what an OTLP export carries as resource
+     * attributes.
+     */
+    final TagMap globalTags;
+
+    /**
+     * The span defaults with the tracer-defined tags ({@code env}, {@code _dd.dsm.enabled}, ...),
+     * but without the global tags. Only the tracer-defined tags while a remote config {@code
+     * tracing_tags} override is active.
+     */
+    final TagMap spanDefaultTags;
+
+    /**
+     * The tags every span starts with: the global tags merged with the span defaults (span defaults
+     * win), then given the tracer-defined tags. {@code version} is dropped here even when it's a
+     * global tag, unless it's a split-by tag.
+     */
     final TagMap mergedTracerTags;
+
     final boolean mergedTracerTagsNeedsIntercept;
 
     protected ConfigSnapshot(
@@ -2585,18 +2643,53 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         sampler = Sampler.Builder.forConfig(CoreTracer.this.initialConfig, this, agentSampler);
       }
 
-      if (null == oldSnapshot) {
-        mergedTracerTags = CoreTracer.this.defaultSpanTags.immutableCopy();
-        this.mergedTracerTagsNeedsIntercept = CoreTracer.this.defaultSpanTagsNeedsIntercept;
-      } else if (getTracingTags().equals(oldSnapshot.getTracingTags())) {
+      if (null != oldSnapshot
+          && isTracingTagsOverridden() == oldSnapshot.isTracingTagsOverridden()
+          && getTracingTags().equals(oldSnapshot.getTracingTags())
+          // withTracerTags also depends on whether Data Streams Monitoring is enabled
+          && isDataStreamsEnabled() == oldSnapshot.isDataStreamsEnabled()) {
+        globalTags = oldSnapshot.globalTags;
+        spanDefaultTags = oldSnapshot.spanDefaultTags;
         mergedTracerTags = oldSnapshot.mergedTracerTags;
         mergedTracerTagsNeedsIntercept = oldSnapshot.mergedTracerTagsNeedsIntercept;
       } else {
-        mergedTracerTags = withTracerTags(getTracingTags(), CoreTracer.this.initialConfig, this);
+        Config config = CoreTracer.this.initialConfig;
+        Map<String, String> tracingTags = getTracingTags();
+        boolean overridden = isTracingTagsOverridden();
+        // A remote config tracing_tags override stands in for all the user's tags, span defaults
+        // included, until it's removed. It doesn't change the service's env or version.
+        TagMap defaultSpanTags = overridden ? TagMap.EMPTY : CoreTracer.this.defaultSpanTags;
+        globalTags =
+            overridden
+                ? withIdentityTags(tracingTags, config.getGlobalTags())
+                : TagMap.fromMapImmutable(tracingTags);
+        spanDefaultTags = withTracerTags(defaultSpanTags, config, this);
+
+        // span defaults take precedence over global tags
+        TagMap userSpanTags = TagMap.create(globalTags.size() + defaultSpanTags.size());
+        userSpanTags.putAll(globalTags);
+        userSpanTags.putAll(defaultSpanTags);
+        mergedTracerTags = withTracerTags(userSpanTags, config, this);
         mergedTracerTagsNeedsIntercept =
             CoreTracer.this.tagInterceptor.needsIntercept(mergedTracerTags);
       }
     }
+  }
+
+  /** {@code overrideTags} with the {@code env} and {@code version} from {@code configTags}. */
+  private static TagMap withIdentityTags(
+      Map<String, String> overrideTags, Map<String, String> configTags) {
+    TagMap result = TagMap.create(overrideTags.size() + 2);
+    result.putAll(overrideTags);
+    String env = configTags.get(Tags.ENV);
+    if (env != null) {
+      result.set(Tags.ENV, env);
+    }
+    String version = configTags.get(Tags.VERSION);
+    if (version != null) {
+      result.set(Tags.VERSION, version);
+    }
+    return result.freeze();
   }
 
   /**
