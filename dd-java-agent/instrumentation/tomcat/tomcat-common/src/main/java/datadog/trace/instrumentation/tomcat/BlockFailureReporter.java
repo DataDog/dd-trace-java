@@ -13,10 +13,10 @@ import datadog.trace.api.gateway.RequestContextSlot;
  *
  * <p>Kept separate from {@link TomcatBlockingHelper} (which also carries the Servlet/Catalina
  * fallback commit path) so that instrumentations whose target library version range does not
- * guarantee {@code org.apache.catalina.connector.Request}/{@code Response} presence can list this
- * class in {@code helperClassNames()} without pulling in {@link TomcatBlockingHelper}'s
- * catalina-typed methods and static initializer, which muzzle would otherwise validate against
- * every version in that range.
+ * guarantee {@code org.apache.catalina.connector.Request}/{@code Response} presence can reference
+ * this class from advice, and get it injected as a helper, without pulling in {@link
+ * TomcatBlockingHelper}'s catalina-typed methods and static initializer, which muzzle would
+ * otherwise validate against every version in that range.
  */
 public class BlockFailureReporter {
 

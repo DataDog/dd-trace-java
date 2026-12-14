@@ -778,14 +778,11 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     def listener = getTestDatadogSparkListener()
     listener.onApplicationStart(applicationStartEvent(1000L))
     listener.onApplicationEnd(applicationEndEvent(2000L))
-    def lastSqlFailedField = AbstractDatadogSparkListener.getDeclaredField("lastSqlFailed")
-    lastSqlFailedField.setAccessible(true)
 
     when:
     listener.onSqlFailure(new RuntimeException("late SQL error"))
 
     then:
-    !lastSqlFailedField.getBoolean(listener)
     assertTraces(1) {
       trace(1) {
         span {

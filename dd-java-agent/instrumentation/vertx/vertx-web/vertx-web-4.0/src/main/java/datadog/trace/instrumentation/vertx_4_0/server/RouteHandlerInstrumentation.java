@@ -26,15 +26,6 @@ public class RouteHandlerInstrumentation extends InstrumenterModule.Tracing
     return new Reference[] {VertxVersionMatcher.HTTP_1X_SERVER_RESPONSE};
   }
 
-  /**
-   * Claims the normalized route classes of vertx-web-common as helpers: they are outside this
-   * module's compiled output, so the build-time helper discovery would skip them otherwise.
-   */
-  @Override
-  public boolean isHelperClass(String className) {
-    return className.startsWith("datadog.trace.instrumentation.vertx_web.");
-  }
-
   @Override
   public String instrumentedType() {
     return "io.vertx.ext.web.impl.RouteImpl";

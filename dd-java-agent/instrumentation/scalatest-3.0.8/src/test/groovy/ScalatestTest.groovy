@@ -3,6 +3,7 @@ import datadog.trace.api.civisibility.config.TestIdentifier
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.scalatest.ScalatestUtils
+import java.util.concurrent.TimeUnit
 import org.example.TestFailed
 import org.example.TestAutomationExcluded
 import org.example.TestAutomationNoRetry
@@ -15,6 +16,8 @@ import org.example.TestIgnored
 import org.example.TestIgnoredAsync
 import org.example.TestIgnoredCanceled
 import org.example.TestIgnoredPending
+import org.example.TestParallelFailedThenSucceed
+import org.example.TestParallelSucceed
 import org.example.TestSucceed
 import org.example.TestSucceedFlatSpec
 import org.example.TestSucceedMoreCases
@@ -220,14 +223,92 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
 
   def "test flaky retries with sbt framework #testcaseName"() {
     givenFlakyRetryEnabled(true)
+    givenFlakyTests(retriedTests)
 
     runTestsWithSbtFramework(tests, success)
 
     assertSpansData(testcaseName)
 
     where:
-    testcaseName                          | success | tests
-    "test-sbt-async-ignored-then-succeed" | true    | [TestIgnoredAsync, TestSucceed]
+    testcaseName                          | success | tests                           | retriedTests
+    "test-sbt-async-ignored-then-succeed" | true    | [TestIgnoredAsync, TestSucceed] | []
+    "test-failed-then-succeed"            | true    | [TestFailedThenSucceed]         | [new TestFQN("org.example.TestFailedThenSucceed", "Example.add adds two numbers")]
+  }
+
+  def "test reporting with sbt framework #testcaseName"() {
+    runTestsWithSbtFramework(tests, success)
+
+    assertSpansData(testcaseName)
+
+    where:
+    testcaseName   | success | tests
+    "test-succeed" | true    | [TestSucceed]
+    "test-failed"  | false   | [TestFailed]
+    "test-ignored" | true    | [TestIgnored]
+  }
+
+  def "test ITR skipping with sbt framework"() {
+    givenSkippableTests([new TestIdentifier("org.example.TestSucceed", "Example.add adds two numbers", null)])
+    runTestsWithSbtFramework([TestSucceed], true)
+
+    assertSpansData("test-itr-skipping")
+  }
+
+  def "test early flakiness detection with sbt framework"() {
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    runTestsWithSbtFramework([TestSucceed], true)
+
+    assertSpansData("test-efd-new-test")
+  }
+
+  def "test management with sbt framework #testcaseName"() {
+    givenQuarantinedTests(quarantined)
+    givenDisabledTests(disabled)
+
+    runTestsWithSbtFramework([TestFailed], true)
+
+    assertSpansData(testcaseName)
+
+    where:
+    testcaseName              | quarantined                                                            | disabled
+    "test-quarantined-failed" | [new TestFQN("org.example.TestFailed", "Example.add adds two numbers")] | []
+    "test-disabled-failed"    | []                                                                     | [new TestFQN("org.example.TestFailed", "Example.add adds two numbers")]
+  }
+
+  def "test parallel test execution reporting via TestSortingReporter"() {
+    when:
+    runTestsParallel([TestParallelSucceed], true)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 2
+    testSpans.collect { it.getTag("test.name") }.toSet() == ["Example.add adds two numbers", "Example.multiply multiplies two numbers"].toSet()
+    testSpans.every { it.getTag("test.status").toString() == "pass" }
+    def suiteSpans = allSpans.findAll { it.getTag("span.kind") == "test_suite_end" }
+    suiteSpans.size() == 1
+    suiteSpans.first().getTag("test.suite") == "org.example.TestParallelSucceed"
+  }
+
+  def "test flaky retries with ParallelTestExecution via TestSortingReporter"() {
+    given:
+    TestParallelFailedThenSucceed.executions().set(0)
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([new TestFQN("org.example.TestParallelFailedThenSucceed", "Example.add adds two numbers")])
+
+    when:
+    runTestsParallel([TestParallelFailedThenSucceed], true)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    TestParallelFailedThenSucceed.executions().get() == 2
+    def testSpans = TEST_WRITER.toList().flatten().findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 2
+    testSpans.count { it.getTag("test.status").toString() == "fail" } == 1
+    testSpans.count { it.getTag("test.status").toString() == "pass" && it.getTag("test.is_retry") == true } == 1
   }
 
   def "test early flakiness detection #testcaseName"() {
@@ -356,8 +437,8 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     return ScalatestUtils.scalatestVersion
   }
 
-  void runTests(List<Class<?>> tests, boolean expectSuccess = true) {
-    def runnerArguments = ["-o"] // standard out reporting
+  void runTests(List<Class<?>> tests, boolean expectSuccess = true, List<String> extraArgs = []) {
+    def runnerArguments = ["-o"] + extraArgs // standard out reporting
     for (Class<?> test : tests) {
       runnerArguments += ["-s", test.name]
     }
@@ -366,6 +447,11 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     if (result != expectSuccess) {
       throw new AssertionError("Expected $expectSuccess execution status, got $result")
     }
+  }
+
+  void runTestsParallel(List<Class<?>> tests, boolean expectSuccess = true) {
+    // parallel execution activates TestSortingReporter
+    runTests(tests, expectSuccess, ["-P"])
   }
 
   void runTestsWithSbtFramework(List<Class<?>> tests, boolean expectSuccess = true) {
