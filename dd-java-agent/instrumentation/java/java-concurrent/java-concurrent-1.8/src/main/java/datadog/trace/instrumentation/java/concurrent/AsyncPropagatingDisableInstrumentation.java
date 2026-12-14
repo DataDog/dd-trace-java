@@ -5,8 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEnd
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.isContextCaptureEnabled;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.setContextCaptureEnabled;
 import static datadog.trace.instrumentation.java.concurrent.ConcurrentInstrumentationNames.EXECUTOR_INSTRUMENTATION_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isTypeInitializer;
@@ -17,7 +15,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import net.bytebuddy.asm.Advice;
+import datadog.trace.agent.tooling.async.SuppressAsyncPropagationAdvice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 
@@ -142,7 +140,7 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
-    String advice = getClass().getName() + "$DisableAsyncAdvice";
+    String advice = SuppressAsyncPropagationAdvice.class.getName();
     // EJB calendar timers recur through one-shot Timer.schedule calls. Each timeout must run
     // independently instead of passing the request context to every subsequent timeout.
     transformer.applyAdvice(
@@ -270,24 +268,5 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         named("connect").and(isDeclaredBy(named("com.linecorp.armeria.client.HttpChannelPool"))),
         advice);
-  }
-
-  public static class DisableAsyncAdvice {
-
-    @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static boolean before() {
-      if (isContextCaptureEnabled()) {
-        setContextCaptureEnabled(false);
-        return true;
-      }
-      return false;
-    }
-
-    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void after(@Advice.Enter boolean wasDisabled) {
-      if (wasDisabled) {
-        setContextCaptureEnabled(true);
-      }
-    }
   }
 }
