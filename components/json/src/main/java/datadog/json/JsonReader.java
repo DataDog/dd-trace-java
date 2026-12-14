@@ -139,14 +139,14 @@ public class JsonReader implements AutoCloseable {
   }
 
   /**
-   * Checks whether the next value starts with a JSON number, without consuming the value.
+   * Checks for a possible numeric prefix (an ASCII digit or '-'), without consuming the value.
    *
    * <p>Only the leading character is checked; this does not validate number syntax or range.
    *
    * @return true if the next value starts with an ASCII digit or a minus sign.
    * @throws IOException If an I/O error occurs.
    */
-  public boolean isNumber() throws IOException {
+  public boolean startsWithDigit() throws IOException {
     char c = advanceUpToNextValueChar();
     return c == '-' || (c >= '0' && c <= '9');
   }

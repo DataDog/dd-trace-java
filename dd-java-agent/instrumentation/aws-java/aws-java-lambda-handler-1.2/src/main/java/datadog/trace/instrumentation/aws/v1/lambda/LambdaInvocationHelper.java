@@ -200,7 +200,7 @@ public final class LambdaInvocationHelper {
           if ("statusCode".equals(name)) {
             // The last duplicate wins, including unsupported values that clear an earlier one.
             responseStatus = null;
-            if (reader.isNumber()) {
+            if (reader.startsWithDigit()) {
               Object value = reader.nextValue();
               responseStatus = value instanceof Integer ? (Integer) value : null;
             } else {
