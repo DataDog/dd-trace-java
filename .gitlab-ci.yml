@@ -256,7 +256,7 @@ default:
     - export ORG_GRADLE_PROJECT_akkaRepositoryToken=$(aws ssm get-parameter --region us-east-1 --name ci.dd-trace-java.akka_repo_token --with-decryption --query "Parameter.Value" --out text)
     - export ORG_GRADLE_PROJECT_mavenRepositoryProxy=$MAVEN_REPOSITORY_PROXY
     - export ORG_GRADLE_PROJECT_gradlePluginProxy=$GRADLE_PLUGIN_PROXY
-    - |
+    - &gradle_java_homes |
       JAVA_HOMES=$(env | grep -E '^JAVA_[A-Z0-9_]+_HOME=' | sed 's/=.*//' | paste -sd,)
       cat >> gradle.properties <<EOF
       org.gradle.java.installations.auto-detect=false
@@ -270,7 +270,7 @@ default:
     # https://maven.apache.org/tools/wrapper/#Using_a_Maven_Repository_Manager
     - export MVNW_REPOURL=${MAVEN_REPOSITORY_PROXY%/}
     # Route Gradle distribution download through MASS pull-through cache
-    - |
+    - &gradle_mass_wrapper |
       mass_read_host="${MASS_READ_URL#https://}"
       mass_read_host="${mass_read_host%/}"
       sed -i "/^distributionUrl=/ s|services.gradle.org|${mass_read_host}/internal/artifact/services.gradle.org|" gradle/wrapper/gradle-wrapper.properties
@@ -283,7 +283,7 @@ default:
         rm -rf "$HOME/.m2/repository/dev/equo"
         ln -s "$(pwd)/.mvn/caches/equo" "$HOME/.m2/repository/dev/equo"
       fi
-    - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp'"
+    - &gradle_build_jvm_opts export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp'"
     - export GRADLE_ARGS=" --build-cache --stacktrace --no-daemon --parallel --max-workers=$GRADLE_WORKERS"
     # Force fresh Gradle task execution for SKIP_BUILD_CACHE=true or [ci: SKIP_BUILD_CACHE].
     # Ignore the commit-message option in publication stages; the explicit variable still applies.
@@ -420,6 +420,30 @@ build_tests:
     - *gitlab_base_ref_params
     - ./gradlew --version
     - run_gradle clean $GRADLE_TARGET $GRADLE_PARAMS -PskipTests $GRADLE_ARGS
+
+depot_connection_diagnostic:
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: build
+  needs: []
+  cache: []
+  timeout: 40m
+  variables:
+    <<: *tier_xl_variables
+    GIT_SUBMODULE_STRATEGY: normal
+    GIT_SUBMODULE_DEPTH: 1
+    RUNTIME_AVAILABLE_PROCESSORS_OVERRIDE: 4
+  rules:
+    - if: '$DEPOT_DIAGNOSTIC_STAGING_URL && $DEPOT_DIAGNOSTIC_ALLOWED_HOSTS'
+      when: manual
+      allow_failure: true
+  before_script:
+    - *gradle_java_homes
+    - mkdir -p .gradle
+    - export GRADLE_USER_HOME="$(pwd)/.gradle"
+    - *gradle_mass_wrapper
+    - *gradle_build_jvm_opts
+  script:
+    - python3 -u .gitlab/depot-connection-diagnostic.py
 
 populate_plugin_cache:
   extends: .gradle_build
