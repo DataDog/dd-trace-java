@@ -389,8 +389,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   }
 
   static String credentialsAccountId(final AwsCredentials credentials) {
+    return credentialsAccountId(credentials, ACCOUNT_ID_GETTERS);
+  }
+
+  static String credentialsAccountId(
+      final AwsCredentials credentials, final ClassValue<MethodHandle> getters) {
     try {
-      MethodHandle getter = ACCOUNT_ID_GETTERS.get(credentials.getClass());
+      MethodHandle getter = getters.get(credentials.getClass());
       if (getter == NO_ACCOUNT_ID_GETTER) {
         return null;
       }

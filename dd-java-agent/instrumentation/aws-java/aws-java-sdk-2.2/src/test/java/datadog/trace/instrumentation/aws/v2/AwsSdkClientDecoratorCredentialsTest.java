@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import java.lang.invoke.MethodHandle;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -51,6 +52,31 @@ public class AwsSdkClientDecoratorCredentialsTest extends AbstractInstrumentatio
             OutOfMemoryError.class,
             () -> AwsSdkClientDecorator.credentialsAccountId(new ExhaustedCredentials()));
     assertSame(ExhaustedCredentials.ERROR, error);
+  }
+
+  @Test
+  void handlesErrorsWhileResolvingTheGetter() {
+    AwsCredentials credentials = AwsBasicCredentials.create("key", "secret");
+    LinkageError linkageError = new LinkageError("simulated lookup failure");
+    ClassValue<MethodHandle> failingLookup = failingLookup(linkageError);
+    assertNull(AwsSdkClientDecorator.credentialsAccountId(credentials, failingLookup));
+
+    OutOfMemoryError fatalError = new OutOfMemoryError("simulated lookup failure");
+    ClassValue<MethodHandle> fatalLookup = failingLookup(fatalError);
+    assertSame(
+        fatalError,
+        assertThrows(
+            OutOfMemoryError.class,
+            () -> AwsSdkClientDecorator.credentialsAccountId(credentials, fatalLookup)));
+  }
+
+  private static ClassValue<MethodHandle> failingLookup(Error error) {
+    return new ClassValue<MethodHandle>() {
+      @Override
+      protected MethodHandle computeValue(Class<?> type) {
+        throw error;
+      }
+    };
   }
 
   public static final class AccountCredentials implements AwsCredentials {
