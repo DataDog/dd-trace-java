@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.opentest4j.AssertionFailedError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +42,6 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     "latest-from-gradle-props | latest        |                                   ",
     "latest-from-cmd-line     | latest        | -Duser.country=VALUE_FROM_CMD_LINE"
   })
-  @ParameterizedTest
   void testGradleLauncherInjectsTracerIntoGradleDaemon(
       String gradleVersion, String gradleDaemonCmdLineParams) throws Exception {
     String resolvedGradleVersion =

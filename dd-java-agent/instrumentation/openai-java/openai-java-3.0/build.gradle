@@ -5,10 +5,11 @@ plugins {
 def minVer = '3.0.1'
 
 muzzle {
+  // OpenAI 5 changes required model getters to return Optional, breaking decorator linkage.
   pass {
     group = "com.openai"
     module = "openai-java"
-    versions = "[$minVer,)"
+    versions = "[$minVer,5.0.0)"
   }
 }
 
@@ -16,11 +17,12 @@ muzzle {
 addTestSuiteForDir('latestDepTest', 'test', false)
 
 dependencies {
+  testImplementation libs.bundles.mockito
   compileOnly group: 'com.openai', name: 'openai-java', version: minVer
   implementation project(':internal-api')
 
   testImplementation group: 'com.openai', name: 'openai-java', version: minVer
-  latestDepTestImplementation group: 'com.openai', name: 'openai-java', version: '+'
+  latestDepTestImplementation 'com.openai:openai-java:4.+'
 
   testImplementation project(':dd-java-agent:instrumentation:okhttp:okhttp-3.0')
 

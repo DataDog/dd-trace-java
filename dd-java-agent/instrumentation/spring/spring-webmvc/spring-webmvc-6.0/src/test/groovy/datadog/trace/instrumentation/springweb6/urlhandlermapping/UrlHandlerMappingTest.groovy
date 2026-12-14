@@ -23,7 +23,6 @@ import datadog.trace.instrumentation.springweb6.boot.SecurityConfig
 import okhttp3.Request
 import okhttp3.Response
 import org.springframework.boot.SpringApplication
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 
 /**
@@ -43,7 +42,7 @@ class UrlHandlerMappingTest extends HttpServerTest<ConfigurableApplicationContex
     void start() {
       app.setDefaultProperties(singletonMap("server.port", 0))
       context = app.run()
-      port = (context as ServletWebServerApplicationContext).webServer.port
+      port = context.webServer.port // ServletWebServerApplicationContext moved package in Boot 4
       assert port > 0
     }
 
@@ -154,6 +153,11 @@ class UrlHandlerMappingTest extends HttpServerTest<ConfigurableApplicationContex
       default:
         return null
     }
+  }
+
+  @Override
+  Serializable expectedNormalizedRoute(ServerEndpoint endpoint) {
+    endpoint == PATH_PARAM ? '/path/{id}/param' : null
   }
 
   @Override

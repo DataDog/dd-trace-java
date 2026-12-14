@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.test.util.GCUtils;
+import datadog.trace.test.util.PollingConditions;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -68,6 +69,33 @@ class AgentTaskSchedulerTest {
     GCUtils.awaitGC(weakLatch);
     Thread.sleep(100);
     assertEquals(0, scheduler.taskCount());
+  }
+
+  @Test
+  void shutdownReleasesTheScheduler() throws InterruptedException {
+    // the JVM keeps the shutdown hook forever, so unless shutdown removes it, it keeps the
+    // scheduler alive: a scheduler per profiler restart would be leaked
+    AgentTaskScheduler shortLived = new AgentTaskScheduler(TASK_SCHEDULER);
+    CountDownLatch ran = new CountDownLatch(1);
+    shortLived.scheduleAtFixedRate(
+        new AgentTaskScheduler.Task<CountDownLatch>() {
+          @Override
+          public void run(CountDownLatch target) {
+            target.countDown();
+          }
+        },
+        ran,
+        0,
+        1000,
+        MILLISECONDS);
+    assertTrue(ran.await(5, SECONDS), "the scheduler started, and so registered its hook");
+    WeakReference<AgentTaskScheduler> weakScheduler = new WeakReference<>(shortLived);
+
+    shortLived.shutdown(5, SECONDS);
+    shortLived = null;
+
+    GCUtils.awaitGC(weakScheduler);
+    assertEquals(null, weakScheduler.get());
   }
 
   @Test
@@ -220,7 +248,52 @@ class AgentTaskSchedulerTest {
 
     scheduler.shutdown(1, SECONDS);
     assertTrue(scheduler.isShutdown());
+    assertTrue(scheduler.isTerminated());
     assertEquals(0, scheduler.taskCount());
+  }
+
+  @Test
+  void isTerminatedOnlyOnceTheWorkerEnds() throws InterruptedException {
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    AgentTaskScheduler.Task<CountDownLatch> task =
+        new AgentTaskScheduler.Task<CountDownLatch>() {
+          @Override
+          public void run(CountDownLatch target) {
+            running.countDown();
+            // ignores the interruption of shutdown, like a task blocked in uninterruptible I/O
+            while (true) {
+              try {
+                target.await();
+                return;
+              } catch (InterruptedException e) {
+                // keep waiting
+              }
+            }
+          }
+        };
+    assertFalse(scheduler.isTerminated(), "not shut down");
+    try {
+      scheduler.scheduleAtFixedRate(task, release, 0, 1, SECONDS);
+      assertTrue(running.await(5, SECONDS));
+
+      scheduler.shutdown(10, MILLISECONDS);
+
+      assertTrue(scheduler.isShutdown());
+      assertFalse(scheduler.isTerminated(), "the worker is still running the task");
+    } finally {
+      // the task ignores the interruption of shutdown: released even if an assertion failed, so
+      // that the worker doesn't keep running after the test
+      release.countDown();
+    }
+    new PollingConditions(5).eventually(() -> assertTrue(scheduler.isTerminated()));
+  }
+
+  @Test
+  void isTerminatedWhenShutDownWithoutEverStartingTheWorker() {
+    scheduler.shutdown(0, SECONDS);
+
+    assertTrue(scheduler.isTerminated());
   }
 
   @Test

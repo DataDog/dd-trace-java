@@ -5,10 +5,13 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import java.util.Collections;
+import java.util.Map;
 
 @AutoService(InstrumenterModule.class)
 public class RouteHandlerInstrumentation extends InstrumenterModule.Tracing
@@ -17,9 +20,24 @@ public class RouteHandlerInstrumentation extends InstrumenterModule.Tracing
     super("vertx", "vertx-3.4");
   }
 
+  /**
+   * Claims the normalized route classes of vertx-web-common as helpers: they are outside this
+   * module's compiled output, so the build-time helper discovery would skip them otherwise.
+   */
+  @Override
+  public boolean isHelperClass(String className) {
+    return className.startsWith("datadog.trace.instrumentation.vertx_web.");
+  }
+
   @Override
   public String instrumentedType() {
     return "io.vertx.ext.web.impl.RouteImpl";
+  }
+
+  /** Declared path of each route, as the app wrote it (with its trailing {@code *}). */
+  @Override
+  public Map<String, String> contextStore() {
+    return Collections.singletonMap("io.vertx.ext.web.Route", String.class.getName());
   }
 
   @Override
@@ -30,5 +48,11 @@ public class RouteHandlerInstrumentation extends InstrumenterModule.Tracing
             .and(isPublic())
             .and(takesArgument(0, named("io.vertx.core.Handler"))),
         packageName + ".RouteHandlerWrapperAdvice");
+    transformer.applyAdvice(
+        isMethod().and(named("setPath")).and(takesArguments(String.class)),
+        packageName + ".RouteSetPathAdvice");
+    transformer.applyAdvice(
+        isMethod().and(named("setRegex")).and(takesArguments(String.class)),
+        packageName + ".RouteSetRegexAdvice");
   }
 }
