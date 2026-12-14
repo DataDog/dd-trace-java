@@ -20,6 +20,7 @@ import datadog.trace.agent.tooling.muzzle.MuzzleGenerationProcessor;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.agent.tooling.muzzle.ReferenceMatcher;
 import datadog.trace.instrumentation.testing.AdviceHierarchy;
+import datadog.trace.instrumentation.testing.ExternalHelper;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -62,7 +63,8 @@ class AdviceProcessorPipelineTest {
           AdviceScanningHelper.class.getName(),
           Dependency.class.getName(),
           AdviceScanningHelper.anonymousClass().getName(),
-          AdviceScanningHelper.localClass().getName()
+          AdviceScanningHelper.localClass().getName(),
+          ExternalHelper.class.getName()
         },
         additional.helpers);
     Class<?> generatedModule =
@@ -99,6 +101,14 @@ class AdviceProcessorPipelineTest {
     assertTrue(
         Stream.of(muzzle)
             .noneMatch(reference -> asList(additional.helpers).contains(reference.className)));
+    assertTrue(
+        Stream.of(muzzle)
+            .filter(reference -> reference.className.equals("net.bytebuddy.jar.asm.Type"))
+            .flatMap(reference -> Stream.of(reference.methods))
+            .anyMatch(method ->
+                method.name.equals("getType")
+                    && method.methodType.equals("(Ljava/lang/Class;)Lnet/bytebuddy/jar/asm/Type;")),
+        "Muzzle should retain ExternalHelper's call to Type.getType(Class)");
   }
 
   @Test

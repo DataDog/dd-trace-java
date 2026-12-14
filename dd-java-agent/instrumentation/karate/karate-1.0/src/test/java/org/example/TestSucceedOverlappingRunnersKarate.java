@@ -1,6 +1,7 @@
 package org.example;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.intuit.karate.Results;
 import com.intuit.karate.Runner;
@@ -23,6 +24,7 @@ public class TestSucceedOverlappingRunnersKarate {
       assertEquals(0, second.get(30, TimeUnit.SECONDS).getFailCount());
     } finally {
       executor.shutdownNow();
+      assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
     }
   }
 
@@ -30,7 +32,7 @@ public class TestSucceedOverlappingRunnersKarate {
   private static Callable<Results> run(String name) {
     return () ->
         Runner.path("classpath:org/example/test_overlapping_runners.feature")
-            .reportDir("build/karate-reports/overlapping-" + name)
+            .reportDir(KarateReports.OUTPUT_DIRECTORY + "/overlapping-" + name)
             .backupReportDir(false)
             .outputHtmlReport(false)
             .parallel(1);

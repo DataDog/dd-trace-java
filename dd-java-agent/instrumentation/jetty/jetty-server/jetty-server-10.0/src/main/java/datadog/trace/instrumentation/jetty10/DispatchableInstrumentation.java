@@ -43,13 +43,6 @@ public class DispatchableInstrumentation extends InstrumenterModule.AppSec
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-    };
-  }
-
-  @Override
   public String[] knownMatchingTypes() {
     return new String[] {
       "org.eclipse.jetty.server.HttpChannel$RequestDispatchable",

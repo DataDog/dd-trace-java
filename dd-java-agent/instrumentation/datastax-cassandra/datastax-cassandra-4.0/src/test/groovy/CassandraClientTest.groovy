@@ -217,6 +217,11 @@ abstract class CassandraClientTest extends VersionedNamingTestBase {
   def sessionBuilder() {
     DriverConfigLoader configLoader = DriverConfigLoader.programmaticBuilder()
       .withDuration(DefaultDriverOption.REQUEST_TIMEOUT, Duration.ofSeconds(TIMEOUT))
+      // The default 2s Netty quiet period makes every session.close() wait at least 2s.
+      // Zero is safe: the driver closes its connections before stopping the event loops,
+      // and queued tasks still run; each test asserts its spans before closing the session.
+      .withInt(DefaultDriverOption.NETTY_IO_SHUTDOWN_QUIET_PERIOD, 0)
+      .withInt(DefaultDriverOption.NETTY_ADMIN_SHUTDOWN_QUIET_PERIOD, 0)
       .build()
 
     return CqlSession.builder()

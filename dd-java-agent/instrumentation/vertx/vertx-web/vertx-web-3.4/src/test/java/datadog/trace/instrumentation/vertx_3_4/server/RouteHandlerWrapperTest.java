@@ -82,7 +82,7 @@ class RouteHandlerWrapperTest {
     when(context.get(HANDLER_SPAN_CONTEXT_KEY)).thenReturn(spanReference);
     Handler<RoutingContext> handler = mock(Handler.class);
 
-    new RouteHandlerWrapper(handler).handle(context);
+    new RouteHandlerWrapper(handler, null).handle(context);
 
     verify(handler).handle(context);
     assertSame(span, spanReference.get());
