@@ -34,7 +34,11 @@ public final class HttpProxy implements Closeable {
   @SuppressForbidden
   HttpProxy(URI target) throws IOException {
     this.target = target;
-    serverSocket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress());
+    InetAddress proxyAddress = InetAddress.getByName("localhost");
+    if (!proxyAddress.isLoopbackAddress()) {
+      throw new IOException("localhost must resolve to a loopback address");
+    }
+    serverSocket = new ServerSocket(0, 0, proxyAddress);
     serverSocket.setSoTimeout(0);
     port = serverSocket.getLocalPort();
     executorService =
