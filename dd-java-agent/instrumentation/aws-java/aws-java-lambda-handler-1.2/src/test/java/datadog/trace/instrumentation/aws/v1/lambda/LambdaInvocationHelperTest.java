@@ -243,7 +243,7 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
         Integer.MAX_VALUE,
         Long.MAX_VALUE
       })
-  void genericStatusPreservesResponseBytesAndFunctionResource(long status) {
+  void genericStatusUsesCoreRangeAndPreservesResponseBytesAndFunctionResource(long status) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     try {
       LambdaInvocationHelper invocation = invocation(tracer, "{\"custom\":true}");
@@ -256,7 +256,12 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       } finally {
         invocation.finish();
       }
-      assertEquals(Long.toString(status), invocation.span().getTag(HTTP_STATUS).toString());
+      if (status != 0 && status >= Short.MIN_VALUE && status <= Short.MAX_VALUE) {
+        assertEquals(Long.toString(status), invocation.span().getTag(HTTP_STATUS).toString());
+      } else {
+        assertNull(invocation.span().getTag(HTTP_STATUS));
+        assertFalse(invocation.span().getTags().containsKey(HTTP_STATUS));
+      }
       assertEquals(status >= 500 && status <= 599, invocation.span().isError());
       assertEquals("function", invocation.span().getResourceName().toString());
       assertArrayEquals(original, response.toByteArray());
@@ -318,6 +323,9 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
     "object clears earlier      | '{\"statusCode\":503,\"statusCode\":{\"statusCode\":503}}' |       ",
     "valid after string         | '{\"statusCode\":\"bad\",\"statusCode\":503}'              | 503   ",
     "valid after object         | '{\"statusCode\":{},\"statusCode\":503}'                   | 503   ",
+    "zero clears earlier        | '{\"statusCode\":503,\"statusCode\":0}'                    |       ",
+    "wide clears earlier        | '{\"statusCode\":503,\"statusCode\":32768}'                |       ",
+    "valid after wide           | '{\"statusCode\":32768,\"statusCode\":503}'                | 503   ",
     "escaped status key         | '{\"\\u0073tatusCode\":503}'                               | 503   ",
     "escaped duplicate wins     | '{\"statusCode\":503,\"\\u0073tatusCode\":200}'            | 200   ",
     "invalid body after status  | '{\"statusCode\":503,\"body\":[1,]}'                       |       ",

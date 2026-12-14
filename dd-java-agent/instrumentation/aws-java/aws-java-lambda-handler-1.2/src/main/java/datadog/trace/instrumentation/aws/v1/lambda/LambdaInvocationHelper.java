@@ -185,7 +185,7 @@ public final class LambdaInvocationHelper {
     if (!(result instanceof ByteArrayOutputStream)) {
       return;
     }
-    final long status;
+    final int status;
     try {
       String response = ((ByteArrayOutputStream) result).toString(StandardCharsets.UTF_8.name());
       if (!StripInjectedContext.isJsonObject(response, MAX_RESPONSE_DEPTH)) {
@@ -193,7 +193,7 @@ public final class LambdaInvocationHelper {
       }
       // Strict validation above enforces our depth budget; the reader's safe mode caps it at 64.
       try (JsonReader reader = new JsonReader(new StringReader(response), false)) {
-        Number responseStatus = null;
+        Integer responseStatus = null;
         reader.beginObject();
         String name;
         while ((name = reader.nextName()) != null) {
@@ -202,8 +202,7 @@ public final class LambdaInvocationHelper {
             responseStatus = null;
             if (reader.isNumber()) {
               Object value = reader.nextValue();
-              responseStatus =
-                  value instanceof Integer || value instanceof Long ? (Number) value : null;
+              responseStatus = value instanceof Integer ? (Integer) value : null;
             } else {
               reader.skipValue();
             }
@@ -212,17 +211,21 @@ public final class LambdaInvocationHelper {
           }
         }
         reader.endObject();
-        // Bottlecap accepts signed integer JSON values, not strings or floating-point numbers.
+        // Accept JSON integers; the existing core storage range is checked below.
         if (responseStatus == null) {
           return;
         }
-        status = responseStatus.longValue();
+        status = responseStatus;
       }
     } catch (IOException | RuntimeException ignored) {
       // A response we cannot inspect must not affect the application or invocation cleanup.
       return;
     }
-    invocation.setTag(HTTP_STATUS, Long.toString(status));
+    // Keep the existing core status range; zero is reserved for an unset status.
+    if (status == 0 || status < Short.MIN_VALUE || status > Short.MAX_VALUE) {
+      return;
+    }
+    invocation.setTag(HTTP_STATUS, Integer.toString(status));
     if (status >= 500 && status <= 599) {
       invocation.setError(true);
     }
