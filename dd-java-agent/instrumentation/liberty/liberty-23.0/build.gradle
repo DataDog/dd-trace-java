@@ -7,6 +7,8 @@ plugins {
 }
 
 def openlibertyHomeDir = project.layout.buildDirectory.dir("openliberty")
+// Kept apart from openlibertyHomeDir: unpack tasks must not share or nest output directories
+def openlibertyLatestHomeDir = project.layout.buildDirectory.dir("openliberty-latest")
 String testWebAppDir = 'wlp/usr/servers/defaultServer/dropins/war/testapp'
 
 sourceSets {
@@ -20,8 +22,21 @@ sourceSets {
 
 configurations {
   register("zipped")
+  register("latestRuntimeZipped")
   register("testLogging")
+  // Liberty runtime files per suite. File dependencies are never conflict-resolved, so they must not
+  // sit in test* configurations, which the latestRuntimeTest* configurations extend.
+  register("libertyTestCompile") { canBeResolved = false; canBeConsumed = false }
+  register("libertyTestRuntime") { canBeResolved = false; canBeConsumed = false }
+  register("libertyLatestRuntimeTestCompile") { canBeResolved = false; canBeConsumed = false }
+  register("libertyLatestRuntimeTestRuntime") { canBeResolved = false; canBeConsumed = false }
 }
+
+// Not named latestDepTest: the java_no_deps.gradle guard compares only resolved module artifacts,
+// and this suite differs from test only by file dependencies (the Liberty runtime), so it would
+// trip the guard. The name keeps "latest" so allLatestDepTests and CI still select it.
+// Also registers latestRuntimeForkedTest, which inherits the latestRuntimeTest JVM constraints
+addTestSuiteForDir('latestRuntimeTest', 'test')
 
 evaluationDependsOn ':dd-java-agent:instrumentation:servlet:jakarta-servlet-5.0'
 
@@ -29,11 +44,17 @@ evaluationDependsOn ':dd-java-agent:instrumentation:servlet:jakarta-servlet-5.0'
 def unpackOpenLiberty = tasks.register('unpackOpenLiberty', UnpackOpenLiberty) {
   extractDir.set(openlibertyHomeDir)
 }
+def unpackLatestRuntimeOpenLiberty = tasks.register('unpackLatestRuntimeOpenLiberty', UnpackOpenLiberty) {
+  configurationName.set('latestRuntimeZipped')
+  extractDir.set(openlibertyLatestHomeDir)
+}
 def filterLogbackClassic = tasks.register('filterLogbackClassic', Sync)
 def shadowJar = tasks.named("shadowJar", ShadowJar)
+def latestRuntimeShadowJar = tasks.register("latestRuntimeShadowJar", ShadowJar)
 
 dependencies {
   zipped group: 'io.openliberty', name: 'openliberty-runtime', version: '22.0.0.1', ext: 'zip'
+  latestRuntimeZipped group: 'io.openliberty', name: 'openliberty-webProfile11', version: '+', ext: 'zip'
   testLogging libs.bundles.test.logging
 
   compileOnly group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '5.0.0'
@@ -41,14 +62,17 @@ dependencies {
   implementation project(':dd-java-agent:instrumentation:servlet:jakarta-servlet-5.0')
   implementation project(':dd-java-agent:instrumentation:liberty:liberty-appsec-common')
 
-  testImplementation files(unpackOpenLiberty.map {it.extractedJars.get() })
-  testImplementation files(unpackOpenLiberty.map {it.wsServerJar.get() })
+  libertyTestCompile files(unpackOpenLiberty.map {it.extractedJars.get() })
+  libertyTestCompile files(unpackOpenLiberty.map {it.wsServerJar.get() })
+  libertyTestRuntime files(shadowJar.map { it.archiveFile })
+  libertyLatestRuntimeTestCompile files(unpackLatestRuntimeOpenLiberty.map {it.extractedJars.get() })
+  libertyLatestRuntimeTestCompile files(unpackLatestRuntimeOpenLiberty.map {it.wsServerJar.get() })
+  libertyLatestRuntimeTestRuntime files(latestRuntimeShadowJar.map { it.archiveFile })
   testImplementation project(':dd-java-agent:appsec:appsec-test-fixtures')
   testRuntimeOnly project(':dd-java-agent:instrumentation:osgi-4.3')
   testRuntimeOnly files(filterLogbackClassic.map { it.destinationDir })
   testRuntimeOnly project(':dd-java-agent:instrumentation:liberty:liberty-20.0')
   testRuntimeOnly project(':dd-java-agent:instrumentation:servlet:jakarta-servlet-5.0')
-  testRuntimeOnly files(shadowJar.map { it.archiveFile })
 
   testImplementation(libs.groovy.xml)
 
@@ -62,6 +86,16 @@ dependencies {
   }
 
   webappCompileOnly(libs.bundles.spock)
+}
+
+["test", "latestRuntimeTest"].each { suite ->
+  String prefix = suite == "test" ? "libertyTest" : "libertyLatestRuntimeTest"
+  configurations.named("${suite}CompileClasspath") {
+    extendsFrom(configurations.named("${prefix}Compile").get())
+  }
+  configurations.named("${suite}RuntimeClasspath") {
+    extendsFrom(configurations.named("${prefix}Compile").get(), configurations.named("${prefix}Runtime").get())
+  }
 }
 
 configurations.named("testRuntimeOnly") {
@@ -116,14 +150,34 @@ abstract class UnpackOpenLiberty extends Copy {
   }
 }
 
-def webappCopyJars = tasks.register('webappCopyJars', Sync) {
-  from configurations.named("webappRuntimeClasspath").map { Configuration config ->
-    config.filter { file ->
-      file.name.endsWith('.jar')
-    }
+// Jars of the test app, shared by the baseline and latest runtime test apps
+def webappJars = configurations.named("webappRuntimeClasspath").map { Configuration config ->
+  config.filter { file ->
+    file.name.endsWith('.jar')
   }
+}
+
+def webappCopyJars = tasks.register('webappCopyJars', Sync) {
+  from webappJars
 
   into openlibertyHomeDir.map { it.dir("$testWebAppDir/WEB-INF/lib") }
+}
+
+// Test app for the latest runtime, assembled outside build/openliberty*: those directories belong to
+// the unpack tasks. Not built from webapp.output: its classesDirs sit inside its resourcesDir.
+def latestRuntimeTestapp = tasks.register('latestRuntimeTestapp', Sync) {
+  def webapp = sourceSets.named('webapp')
+  into project.layout.buildDirectory.dir('openliberty-latest-testapp/testapp')
+  from(webapp.map { it.resources })
+  into('WEB-INF/classes') {
+    from(webapp.map { it.output.classesDirs })
+  }
+  into('WEB-INF/lib') {
+    from webappJars
+  }
+  // The webapp classes compile into build/openliberty, inside the outputs of unpackOpenLiberty and
+  // processWebappResources. Order only: the latest runtime suite needs neither of them.
+  mustRunAfter(unpackOpenLiberty, tasks.named('processWebappResources'))
 }
 
 tasks.named('filterLogbackClassic', Sync) {
@@ -137,33 +191,72 @@ tasks.named('filterLogbackClassic', Sync) {
   into project.layout.buildDirectory.dir('tmp/filteredLogback')
 }
 
-tasks.named("shadowJar", ShadowJar) {
+// Shared by both shadow jars so they cannot drift
+def configureLibertyShadowJar = { ShadowJar task, Provider<Directory> libertyHomeDir, String fileName ->
   // The default shadowJar task has a runtimeClasspath convention. Replace it
   // instead of adding to it; this jar is intentionally built from the shadow configuration only.
-  configurations.empty()
-  configurations.add(project.configurations.named('shadow'))
-  zip64 = true
+  task.configurations.empty()
+  task.configurations.add(project.configurations.named('shadow'))
+  task.zip64 = true
 
-  archiveFileName = 'openliberty-shadow.jar'
+  task.archiveFileName = fileName
 
   // Exclude DataDog and other associated packages
-  exclude 'jnr/**'
-  exclude 'datadog/**'
-  exclude 'com/datadoghq/sketch/**'
-  exclude 'com/squareup/moshi/**'
-  exclude 'com/datadog/**'
-  exclude 'net/bytebuddy/**'
-  exclude 'okhttp3/**'
-  exclude 'org/slf4j/impl/**'
-  exclude 'io/micrometer/core/**'
+  task.exclude 'jnr/**'
+  task.exclude 'datadog/**'
+  task.exclude 'com/datadoghq/sketch/**'
+  task.exclude 'com/squareup/moshi/**'
+  task.exclude 'com/datadog/**'
+  task.exclude 'net/bytebuddy/**'
+  task.exclude 'okhttp3/**'
+  task.exclude 'org/slf4j/impl/**'
+  task.exclude 'io/micrometer/core/**'
   // Exclude META-INF and WEB-INF directories
-  exclude 'META-INF/**'
-  exclude 'WEB-INF/**'
+  task.exclude 'META-INF/**'
+  task.exclude 'WEB-INF/**'
 
   // Include JAR files from the 'wlp/lib' directory
-  from(openlibertyHomeDir) {
+  task.from(libertyHomeDir) {
     include "wlp/lib/*.jar"
     include "wlp/dev/*.jar"
+  }
+}
+
+tasks.named("shadowJar", ShadowJar) {
+  configureLibertyShadowJar(it, openlibertyHomeDir, 'openliberty-shadow.jar')
+}
+
+latestRuntimeShadowJar.configure {
+  configureLibertyShadowJar(it, openlibertyLatestHomeDir, 'openliberty-latest-shadow.jar')
+  dependsOn(unpackLatestRuntimeOpenLiberty)
+}
+
+// Tells Liberty23Server which runtime template, servlet feature and test app to use.
+// The runtime directory is hundreds of MB, so it is not an input (hashing it on every run is slow):
+// its path is @Internal, and the runtime content already reaches the task through the shadow jar on
+// the test classpath plus the dependsOn below. The test app directory is small and is a real input.
+abstract class LibertyServerArgumentProvider implements CommandLineArgumentProvider {
+  @Internal
+  abstract RegularFileProperty getServerXml()
+
+  @Input
+  abstract Property<String> getServletFeature()
+
+  @Optional
+  @InputDirectory
+  @PathSensitive(PathSensitivity.RELATIVE)
+  abstract DirectoryProperty getTestappDir()
+
+  @Override
+  Iterable<String> asArguments() {
+    def args = [
+      "-Dserver.xml=${serverXml.get().asFile.absolutePath}",
+      "-Dliberty.servlet.feature=${servletFeature.get()}"
+    ]
+    if (testappDir.isPresent()) {
+      args << "-Dliberty.testapp.dir=${testappDir.get().asFile.absolutePath}"
+    }
+    return args.collect { it.toString() }
   }
 }
 
@@ -176,12 +269,32 @@ tasks.named("shadowJar", ShadowJar) {
       filterLogbackClassic,
       shadowJar
       )
-    jvmArgumentProviders.add(new CommandLineArgumentProvider() {
-        @Override
-        Iterable<String> asArguments() {
-          return unpackOpenLiberty.map {["-Dserver.xml=${it.serverXmlFile.get().absolutePath}"] }.get()
-        }
-      })
+    jvmArgumentProviders.add(objects.newInstance(LibertyServerArgumentProvider).tap {
+      serverXml.fileProvider(unpackOpenLiberty.flatMap { it.serverXmlFile })
+      servletFeature = 'servlet-5.0'
+    })
+  }
+}
+
+["latestRuntimeTest", "latestRuntimeForkedTest"].each {
+  tasks.named(it, Test) {
+    dependsOn(
+      unpackLatestRuntimeOpenLiberty,
+      latestRuntimeTestapp,
+      filterLogbackClassic,
+      latestRuntimeShadowJar
+      )
+    jvmArgumentProviders.add(objects.newInstance(LibertyServerArgumentProvider).tap {
+      serverXml.fileProvider(unpackLatestRuntimeOpenLiberty.flatMap { it.serverXmlFile })
+      servletFeature = 'servlet-6.1'
+      testappDir.fileProvider(latestRuntimeTestapp.map { it.destinationDir })
+    })
+  }
+}
+
+tasks.named("latestRuntimeTest", Test) {
+  testJvmConstraints {
+    minJavaVersion = JavaVersion.VERSION_17
   }
 }
 
