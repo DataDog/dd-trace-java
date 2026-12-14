@@ -4,6 +4,7 @@ import static datadog.smoketest.appsec.AppSecRules.DEFAULT_APPSEC_PROPERTIES;
 import static datadog.smoketest.appsec.AppSecRules.writeMergedRules;
 import static datadog.smoketest.backend.AgentBackend.testAgent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,7 +64,7 @@ class SpringBootWebfluxSmokeTest {
           .build()
           .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
 
-  private final OkHttpClient client = new OkHttpClient();
+  private static final OkHttpClient CLIENT = new OkHttpClient();
 
   @Test
   void requestWithNoAttackIsNotBlocked() {
@@ -73,7 +74,19 @@ class SpringBootWebfluxSmokeTest {
     assertEquals("OK", response.body);
     DecodedSpan rootSpan = rootSpanFor("/hello");
     assertNull(rootSpan.getMeta().get("appsec.blocked"));
+    assertNull(rootSpan.getMeta().get("_dd.appsec.json"));
     assertEquals("200", rootSpan.getMeta().get("http.status_code"));
+  }
+
+  @Test
+  void responseWithNonMatchingStatusIsNotBlocked() {
+    HttpResult response = execute(get("/status?code=201"));
+
+    assertEquals(201, response.code);
+    assertEquals("status 201", response.body);
+    DecodedSpan rootSpan = rootSpanFor("/status?code=201");
+    assertNull(rootSpan.getMeta().get("appsec.blocked"));
+    assertEquals("201", rootSpan.getMeta().get("http.status_code"));
   }
 
   @Test
@@ -137,7 +150,11 @@ class SpringBootWebfluxSmokeTest {
     HttpResult response = execute(get("/status?code=418"));
 
     assertJsonBlockingPage(response);
-    assertBlockedSpan("/status?code=418", "__test_status_418_block");
+    // The block replaces the controller response: its body never reaches the client
+    assertFalse(response.body.contains("status 418"), response.body);
+    DecodedSpan rootSpan = assertBlockedSpan("/status?code=418", "__test_status_418_block");
+    // The response is blocked after Spring ran, so the route is set
+    assertEquals("/status", rootSpan.getMeta().get("http.route"));
   }
 
   private static Request.Builder request(String pathAndQuery) {
@@ -149,7 +166,7 @@ class SpringBootWebfluxSmokeTest {
   }
 
   private HttpResult execute(Request request) {
-    try (Response response = this.client.newCall(request).execute()) {
+    try (Response response = CLIENT.newCall(request).execute()) {
       ResponseBody body = response.body();
       return new HttpResult(
           response.code(), response.header("Content-Type"), body == null ? "" : body.string());
