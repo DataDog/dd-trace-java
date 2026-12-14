@@ -2,9 +2,11 @@ import datadog.gradle.plugin.testing.GeneratedGroovyClosureSpec
 import datadog.gradle.plugin.testing.configureFlakyTestSelection
 import datadog.gradle.plugin.testing.configureTestAgentPostChecks
 import datadog.gradle.plugin.testing.configureTestFailurePolicy
+import datadog.gradle.plugin.testing.configureTestSuiteHelpers
 import org.gradle.api.plugins.jvm.JvmTestSuite
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.develocity
 import org.gradle.kotlin.dsl.findByType
@@ -17,6 +19,13 @@ import java.util.concurrent.Callable
 plugins {
   id("dd-trace-java.modifiable-config")
 }
+
+pluginManager.apply("dd-trace-java.test-jvm-constraints")
+
+private val testSuiteHelpers = configureTestSuiteHelpers()
+
+// Every project gets a forked test task for its default 'test' source set.
+testSuiteHelpers.addForkedTestTask(SourceSet.TEST_SOURCE_SET_NAME)
 
 // Need concrete implementation of BuildService in Kotlin
 abstract class ForkedTestLimit : BuildService<BuildServiceParameters.None>
@@ -60,19 +69,22 @@ tasks.withType<Test>().configureEach {
   useJUnitPlatform()
 
   // Disable all tests if skipTests property was specified
-  onlyIf("skipTests are undefined or false") { !skipTestsProvider.isPresent }
+  val skipTests = skipTestsProvider.isPresent
+  onlyIf("skipTests are undefined or false") { !skipTests }
 
   // Keep running tests on master even with the S3 build cache to keep
   // steady flaky-tests signals. Successful results still populate the cache.
-  outputs.upToDateWhen { task ->
-    val reason = when {
-      isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
-      rerunAllTestsProvider.isPresent -> "rerun.tests is set"
-      rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
-      else -> return@upToDateWhen true
+  val rerunReason = when {
+    isMasterBranch.get() -> "CI_COMMIT_BRANCH=master"
+    rerunAllTestsProvider.isPresent -> "rerun.tests is set"
+    rerunTestsProvider.isPresent -> "$rerunTestsProperty is set"
+    else -> null
+  }
+  if (rerunReason != null) {
+    outputs.upToDateWhen { task ->
+      task.logger.info("Disabling output reuse for {}: {}", task.path, rerunReason)
+      false
     }
-    task.logger.info("Disabling output reuse for {}: {}", task.path, reason)
-    false
   }
 
   // Trick to avoid on CI: "Couldn't flush user prefs: java.util.prefs.BackingStoreException: Couldn't get file lock."
@@ -94,7 +106,8 @@ tasks.withType<Test>().configureEach {
     }
     // Limit the number of concurrent forked tests
     usesService(forkedTestLimit)
-    onlyIf("skipForkedTests are undefined or false") { !skipForkedTestsProvider.isPresent }
+    val skipForkedTests = skipForkedTestsProvider.isPresent
+    onlyIf("skipForkedTests are undefined or false") { !skipForkedTests }
   } else {
     exclude("**/*ForkedTest*")
     // Gradle fails a test task that discovers no tests, which catches misconfigured tasks.

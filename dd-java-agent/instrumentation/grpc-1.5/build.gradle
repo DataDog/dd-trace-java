@@ -3,6 +3,7 @@ plugins {
   id 'dd-trace-java.module.instrumentation'
   id 'dd-trace-java.instrumentation.netty-concurrent-tests'
   id 'idea'
+  id 'java-test-fixtures'
 }
 
 muzzle {
@@ -15,6 +16,11 @@ muzzle {
 
 // First version with Mac M1 support
 def grpcVersion = '1.42.2'
+
+sourceSets {
+  grpcTestMessages
+}
+
 protobuf {
   protoc {
     // Download compiler rather than using locally installed version:
@@ -26,7 +32,7 @@ protobuf {
     grpc { artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}" }
   }
   generateProtoTasks {
-    ofSourceSet("test").configureEach {
+    ofSourceSet('grpcTestMessages').configureEach {
       plugins { grpc {} }
     }
   }
@@ -34,16 +40,27 @@ protobuf {
 
 addTestSuiteForDir('latestDepTest', 'test')
 
+configurations {
+  testFixturesCompileOnly.extendsFrom(grpcTestMessagesImplementation)
+  testImplementation.extendsFrom(grpcTestMessagesImplementation)
+}
+
 dependencies {
   compileOnly group: 'io.grpc', name: 'grpc-core', version: grpcVersion
 
+  grpcTestMessagesImplementation "io.grpc:grpc-protobuf:${grpcVersion}"
+  grpcTestMessagesImplementation "io.grpc:grpc-stub:${grpcVersion}"
+  grpcTestMessagesCompileOnly 'javax.annotation:javax.annotation-api:1.3.2'
+
+  testImplementation sourceSets.grpcTestMessages.output
   testImplementation group: 'io.grpc', name: 'grpc-netty', version: grpcVersion
-  testImplementation group: 'io.grpc', name: 'grpc-protobuf', version: grpcVersion
-  testImplementation group: 'io.grpc', name: 'grpc-stub', version: grpcVersion
-  testImplementation group: 'javax.annotation', name: 'javax.annotation-api', version: '1.3.2'
+  testFixturesCompileOnly sourceSets.grpcTestMessages.output
+  testFixturesCompileOnly libs.bundles.groovy
+  testFixturesCompileOnly libs.bundles.spock
+  testFixturesApi project(':dd-java-agent:instrumentation-testing')
   testImplementation project(':dd-java-agent:agent-debugger:debugger-bootstrap')
 
-  latestDepTestImplementation sourceSets.test.output // include the protobuf generated classes
+  latestDepTestImplementation testFixtures(project(path))
   latestDepTestCompileOnly group: 'io.grpc', name: 'grpc-core', version: '1.+'
 
   latestDepTestImplementation group: 'io.grpc', name: 'grpc-inprocess', version: '1.+'

@@ -1,5 +1,6 @@
 package datadog.trace.core.scopemanager;
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.core.scopemanager.ScopeManagerForkedTest.EVENT.ACTIVATE;
 import static datadog.trace.core.scopemanager.ScopeManagerForkedTest.EVENT.CLOSE;
@@ -45,6 +46,8 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.ScopeManagerTestBridge;
+import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.ThreadUtils;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -58,13 +61,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "true")
 class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
   enum EVENT {
@@ -85,12 +90,6 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   EventCountingExtendedListener eventCountingExtendedListener;
   ProfilingContextIntegration profilingContext;
   Stateful state;
-
-  @BeforeAll
-  static void installLegacyContextManager() {
-    // this test requires use of legacy context manager
-    AgentTracer.installLegacyContextManager();
-  }
 
   @BeforeEach
   void setup() {

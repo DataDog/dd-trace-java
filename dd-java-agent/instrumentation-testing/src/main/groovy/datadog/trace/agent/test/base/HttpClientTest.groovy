@@ -56,7 +56,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @AutoCleanup
   @Shared
-  def server = httpServer {
+  def server = httpServer(testServerIdleTimeoutMillis()) {
     handlers {
       prefix("success") {
         handleDistributedRequest()
@@ -115,6 +115,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     }
   }
 
+  protected Long testServerIdleTimeoutMillis() {
+    return null
+  }
+
   @AutoCleanup
   @Shared
   def proxy = new HttpProxy()
@@ -126,6 +130,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @Override
   boolean isDataStreamsEnabled() {
+    true
+  }
+
+  protected boolean expectsPathwayHash() {
     true
   }
 
@@ -1049,12 +1057,8 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
             it == null || it == uri.fragment
           } // Optional
         }
-        if ({
-          isDataStreamsEnabled()
-        }) {
-          "$DDTags.PATHWAY_HASH" {
-            String
-          }
+        if (this.isDataStreamsEnabled() && this.expectsPathwayHash()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (exception) {
           this.assertErrorTags(it, exception)

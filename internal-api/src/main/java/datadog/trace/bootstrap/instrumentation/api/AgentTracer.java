@@ -85,27 +85,6 @@ public class AgentTracer {
     return get().activeSpan();
   }
 
-  /**
-   * Activate a span which will be closed by {@link #closeActive()} instead of a scope.
-   *
-   * @deprecated This should only be used when the instrumented code doesn't align with a scope.
-   */
-  @Deprecated
-  public static void activateSpanWithoutScope(final AgentSpan span) {
-    get().activateSpanWithoutScope(span);
-  }
-
-  /**
-   * Closes the scope for the currently active span.
-   *
-   * @deprecated This should only be used when the span was previously activated with {@link
-   *     #activateSpanWithoutScope} because the instrumented code didn't align with a scope.
-   */
-  @Deprecated
-  public static void closeActive() {
-    get().closeActive();
-  }
-
   public static TraceConfig traceConfig(final AgentSpan span) {
     return null != span ? span.traceConfig() : traceConfig();
   }
@@ -278,9 +257,9 @@ public class AgentTracer {
 
     CallbackProvider getUniversalCallbackProvider();
 
-    /** Whether the native Lambda lifecycle is enabled in this build. */
-    default boolean isNativeLambdaTracingEnabled() {
-      return false;
+    /** Prepares Lambda AppSec context and the invocation clock without notifying the extension. */
+    default AgentSpanContext notifyLambdaRequestStart(Object event) {
+      return null;
     }
 
     AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId);
@@ -321,11 +300,6 @@ public class AgentTracer {
 
     AgentSpan activeSpan();
 
-    /** Activate a span which will be closed by {@link #closeActive()} instead of a scope. */
-    void activateSpanWithoutScope(AgentSpan span);
-
-    void closeActive();
-
     // deprecated public Tracer API methods which we can't remove yet for compatibility reasons
 
     @Override
@@ -348,7 +322,13 @@ public class AgentTracer {
       return new TraceScopeContinuationWrapper(capture(current));
     }
 
-    // deprecated temporary methods only used for legacy context manager migration
+    // deprecated scope management methods only supported in legacy context manager mode
+
+    @Deprecated
+    void activateSpanWithoutScope(AgentSpan span);
+
+    @Deprecated
+    void closeActive();
 
     @Deprecated
     void checkpointActiveForRollback();
@@ -360,7 +340,9 @@ public class AgentTracer {
     void closePrevious(boolean finishSpan);
 
     @Deprecated
-    ContextScope activateNext(AgentSpan span);
+    ContextScope activateNext(Context context);
+
+    // deprecated context migration methods only supported in legacy context manager mode
 
     @Deprecated
     Context currentContext();
@@ -481,7 +463,7 @@ public class AgentTracer {
     public void closePrevious(final boolean finishSpan) {}
 
     @Override
-    public ContextScope activateNext(final AgentSpan span) {
+    public ContextScope activateNext(final Context context) {
       return NoopScope.INSTANCE;
     }
 
