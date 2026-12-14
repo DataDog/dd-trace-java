@@ -117,6 +117,14 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
               "DatadogExpectedBucketOwner",
               () -> new ExecutionAttribute<>("DatadogExpectedBucketOwner"));
 
+  // Marks a DynamoDB request whose TableName is a bare name, so its owner is read from the signing
+  // credentials once they are resolved.
+  public static final ExecutionAttribute<Boolean> DYNAMODB_BARE_TABLE_NAME_ATTRIBUTE =
+      InstanceStore.of(ExecutionAttribute.class)
+          .getOrCreate(
+              "DatadogDynamoDbBareTableName",
+              () -> new ExecutionAttribute<>("DatadogDynamoDbBareTableName"));
+
   // not static because this object would be ClassLoader specific if multiple SDK instances were
   // loaded by different loaders
   private SdkField<Instant> kinesisApproximateArrivalTimestampField = null;
@@ -345,16 +353,25 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   private static void onDynamoDbTable(
       final AgentSpan span, final String tableName, final ExecutionAttributes attributes) {
     setTableName(span, tableName);
-    String account;
     if (isTableArn(tableName)) {
-      account = AwsAccountIdentity.arnAccount(tableName);
+      String account = AwsAccountIdentity.arnAccount(tableName);
+      if (account != null) {
+        span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
+      }
     } else if (tableName.indexOf(':') < 0) {
-      account = dynamoDbOwnerAccountFromCredentials(attributes);
-    } else {
-      account = null;
+      // The signing identity is not resolved yet on SDK 2.47+ (auth scheme resolution runs as a
+      // pipeline stage after afterMarshalling), so the account is tagged in onSignedRequest.
+      attributes.putAttribute(DYNAMODB_BARE_TABLE_NAME_ATTRIBUTE, Boolean.TRUE);
     }
-    if (account != null) {
-      span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
+  }
+
+  /** Called from beforeTransmission, once the request is signed and its identity is resolved. */
+  public void onSignedRequest(final AgentSpan span, final ExecutionAttributes attributes) {
+    if (Boolean.TRUE.equals(attributes.getAttribute(DYNAMODB_BARE_TABLE_NAME_ATTRIBUTE))) {
+      String account = dynamoDbOwnerAccountFromCredentials(attributes);
+      if (account != null) {
+        span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
+      }
     }
   }
 
