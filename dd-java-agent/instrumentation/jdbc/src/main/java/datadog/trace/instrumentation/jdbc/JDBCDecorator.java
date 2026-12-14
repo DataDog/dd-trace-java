@@ -3,13 +3,15 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_DYNAMIC_SERVICE;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_FULL;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_STATIC;
+import static datadog.trace.api.KnownTags.COMPONENT;
+import static datadog.trace.api.KnownTags.DB_OPERATION;
+import static datadog.trace.api.KnownTags.DB_POOL_NAME;
+import static datadog.trace.api.KnownTags.DB_SCHEMA;
+import static datadog.trace.api.KnownTags.DB_WAREHOUSE;
+import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
+import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
+import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DBM_TRACE_INJECTED;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.INSTRUMENTATION_TIME_MS;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_OPERATION;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_POOL_NAME;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_SCHEMA;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_WAREHOUSE;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
@@ -22,13 +24,14 @@ import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.decorator.DatabaseClientDecorator;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBQueryInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionUrlParser;
+import datadog.trace.util.ClassLatch;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.sql.ClientInfoStatus;
@@ -47,6 +50,15 @@ import org.slf4j.LoggerFactory;
 public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
   private static final Logger log = LoggerFactory.getLogger(JDBCDecorator.class);
+
+  /** Old drivers and pool proxies may not implement getClientInfo at all. */
+  private static final ClassLatch<Connection, Properties, SQLException> CLIENT_INFO_LATCH =
+      new ClassLatch<Connection, Properties, SQLException>() {
+        @Override
+        protected Properties apply(Connection connection) throws SQLException {
+          return handleAbstractMethod(connection, "getClientInfo", Connection::getClientInfo);
+        }
+      };
 
   public static final JDBCDecorator DECORATE = new JDBCDecorator();
   public static final CharSequence JAVA_JDBC = UTF8BytesString.create("java-jdbc");
@@ -159,9 +171,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     return info.getHost();
   }
 
-  private void setTagIfPresent(final AgentSpan span, final String key, final String value) {
+  private void setTagIfPresent(final AgentSpan span, final long tagId, final String value) {
     if (value != null && !value.isEmpty()) {
-      span.setTag(key, value);
+      span.setTag(tagId, value);
     }
   }
 
@@ -173,6 +185,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       setTagIfPresent(span, DB_WAREHOUSE, dbInfo.getWarehouse());
       setTagIfPresent(span, DB_SCHEMA, dbInfo.getSchema());
       setTagIfPresent(span, DB_POOL_NAME, connectionContext.getPoolName());
+      span.setTagsFrom(dbInfo.getRdsEndpoint());
     }
     super.onConnection(span, dbInfo);
   }
@@ -246,9 +259,10 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       if (metaData != null && (url = metaData.getURL()) != null) {
         Properties clientInfo = null;
         try {
-          clientInfo = connection.getClientInfo();
+          clientInfo = CLIENT_INFO_LATCH.tryApply(connection);
         } catch (final Throwable ex) {
-          // getClientInfo is likely not allowed, we can still extract info from the url alone
+          // getClientInfo can fail in many ways (old drivers, pool proxies, test doubles), and we
+          // can still extract info from the url alone
           log.debug(LogCollector.EXCLUDE_TELEMETRY, "Could not get client info from DB", ex);
         }
         dbInfo = JDBCConnectionUrlParser.extractDBInfo(url, clientInfo);
@@ -281,7 +295,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       final String baseHash =
           usesOracleServiceHashAction(dbInfo) ? oracleServiceHash : BaseHash.getBaseHashStr();
       if (baseHash != null) {
-        span.setTag(Tags.BASE_HASH, baseHash);
+        span.setTag(DD_PROPAGATED_HASH, baseHash);
       }
     }
   }
@@ -294,7 +308,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       span.setResourceName(DB_QUERY);
     }
     span.spanContext().setIntegrationName(component);
-    span.setTag(Tags.COMPONENT, component);
+    span.setTag(COMPONENT, component);
   }
 
   public boolean isOracle(final DBInfo dbInfo) {
@@ -391,7 +405,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
       connection.setClientInfo("OCSID.ACTION", traceContext);
 
-      span.setTag("_dd.dbm_trace_injected", true);
+      span.setTag(DD_DBM_TRACE_INJECTED, true);
     } catch (Throwable e) {
       logInjectionErrorOnce("action", e);
       DECORATE.onError(span, e);
@@ -481,9 +495,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       logInjectionErrorOnce("application_name", e);
       DECORATE.onError(span, e);
     } finally {
-      span.setTag(DBM_TRACE_INJECTED, true);
+      span.setTag(DD_DBM_TRACE_INJECTED, true);
       final long elapsed = System.currentTimeMillis() - startTime;
-      span.setTag(INSTRUMENTATION_TIME_MS, elapsed);
+      span.setTag(DD_INSTRUMENTATION_TIME_MS, elapsed);
     }
   }
 

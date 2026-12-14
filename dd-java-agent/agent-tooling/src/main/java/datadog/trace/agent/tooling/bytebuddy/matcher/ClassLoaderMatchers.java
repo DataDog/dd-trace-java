@@ -50,10 +50,13 @@ public final class ClassLoaderMatchers {
       case "org.openjdk.nashorn.internal.runtime.ScriptLoader":
       case "jdk.nashorn.internal.runtime.ScriptLoader":
       case "org.codehaus.janino.ByteArrayClassLoader":
+      case "org.codehaus.commons.compiler.util.reflect.ByteArrayClassLoader":
       case "org.eclipse.persistence.internal.jaxb.JaxbClassLoader":
       case "com.alibaba.fastjson.util.ASMClassLoader":
       case "datadog.trace.bootstrap.DatadogClassLoader":
       case "datadog.trace.bootstrap.InstrumentationClassLoader":
+      // gosu (Guidewire) single-serving loader, one per evaluated program
+      case "gw.internal.gosu.compiler.SingleServingGosuClassLoader":
       // drools
       case "org.drools.core.rule.PackageClassLoader":
       case "org.drools.wiring.dynamic.PackageClassLoader":

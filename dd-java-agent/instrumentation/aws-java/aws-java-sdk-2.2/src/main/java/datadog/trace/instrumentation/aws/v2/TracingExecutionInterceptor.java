@@ -135,7 +135,6 @@ public class TracingExecutionInterceptor implements ExecutionInterceptor {
     final AgentSpan span = fromContext(ddContext);
     if (span != null) {
       executionAttributes.putAttribute(CONTEXT_ATTRIBUTE, null);
-      DECORATE.onSdkRequestSuccess(span, context.request(), executionAttributes);
       // Call onResponse on both types of responses:
       DECORATE.onSdkResponse(span, context.response(), context.httpResponse(), executionAttributes);
       DECORATE.onResponse(span, context.httpResponse());
@@ -161,6 +160,8 @@ public class TracingExecutionInterceptor implements ExecutionInterceptor {
           DECORATE.onError(span, context.exception());
         }
       } else {
+        // service errors (non-2xx) have no SdkResponse, the status code is on the exception
+        DECORATE.onServiceError(span, context.exception());
         DECORATE.onError(span, context.exception());
       }
       DECORATE.beforeFinish(span);

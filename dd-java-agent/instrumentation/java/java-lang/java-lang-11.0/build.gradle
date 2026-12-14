@@ -1,5 +1,4 @@
 plugins {
-  id 'idea'
   id 'dd-trace-java.module.instrumentation'
   id 'dd-trace-java.call-site-instrumentation'
 }
@@ -11,12 +10,6 @@ testJvmConstraints {
 muzzle {
   pass {
     coreJdk()
-  }
-}
-
-idea {
-  module {
-    jdkName = '11'
   }
 }
 
@@ -33,7 +26,6 @@ dependencies {
 project.tasks.withType(AbstractCompile).configureEach {
   switch (it.name) {
     case 'compileCsiJava':
-      configureCompiler(it, JavaVersion.VERSION_1_8)
       break
     default:
       configureCompiler(it, JavaVersion.VERSION_11)

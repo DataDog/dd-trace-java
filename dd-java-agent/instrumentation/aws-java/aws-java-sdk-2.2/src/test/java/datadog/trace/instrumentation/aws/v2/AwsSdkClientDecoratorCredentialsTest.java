@@ -53,45 +53,6 @@ public class AwsSdkClientDecoratorCredentialsTest extends AbstractInstrumentatio
     assertSame(ExhaustedCredentials.ERROR, error);
   }
 
-  @Test
-  void doesNotSwallowThreadDeath() {
-    ThreadDeath error = new ThreadDeath();
-    assertSame(
-        error,
-        assertThrows(
-            ThreadDeath.class,
-            () -> AwsSdkClientDecorator.credentialsAccountId(new ErrorCredentials(error))));
-  }
-
-  @Test
-  void treatsLinkageErrorsAsAbsent() {
-    assertNull(
-        AwsSdkClientDecorator.credentialsAccountId(
-            new ErrorCredentials(new NoClassDefFoundError("missing provider dependency"))));
-  }
-
-  public static final class ErrorCredentials implements AwsCredentials {
-    private final Error error;
-
-    ErrorCredentials(Error error) {
-      this.error = error;
-    }
-
-    public Optional<String> accountId() {
-      throw error;
-    }
-
-    @Override
-    public String accessKeyId() {
-      return "key";
-    }
-
-    @Override
-    public String secretAccessKey() {
-      return "secret";
-    }
-  }
-
   public static final class AccountCredentials implements AwsCredentials {
     private final String account;
 

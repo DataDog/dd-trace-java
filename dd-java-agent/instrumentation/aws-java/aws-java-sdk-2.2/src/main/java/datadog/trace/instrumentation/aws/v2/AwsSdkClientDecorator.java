@@ -30,7 +30,6 @@ import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpClientDecorator;
 import datadog.trace.instrumentation.aws.AwsAccountIdentity;
-import datadog.trace.instrumentation.aws.AwsArn;
 import datadog.trace.payloadtags.PayloadTagsData;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -45,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
@@ -55,6 +55,7 @@ import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkResponse;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
@@ -84,6 +85,9 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   private static final String GENERIC_SERVICE_NAME =
       SpanNaming.instance().namingSchema().cloud().serviceForRequest("aws", null);
 
+  private static final Pattern TABLE_ARN_PATTERN =
+      Pattern.compile("^arn:[^:]+:dynamodb:[^:]+:[0-9]{12}:table/[^/]+$");
+
   private static final Set<String> KINESIS_PUT_RECORD_OPERATION_NAMES;
 
   static {
@@ -103,6 +107,14 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   public static final ExecutionAttribute<String> KINESIS_STREAM_ARN_ATTRIBUTE =
       InstanceStore.of(ExecutionAttribute.class)
           .getOrCreate("KinesisStreamArn", () -> new ExecutionAttribute<>("KinesisStreamArn"));
+
+  // ExpectedBucketOwner is carried from the request to the response so the account is only tagged
+  // once S3 has accepted it (a mismatch is rejected with 403).
+  public static final ExecutionAttribute<String> EXPECTED_BUCKET_OWNER_ATTRIBUTE =
+      InstanceStore.of(ExecutionAttribute.class)
+          .getOrCreate(
+              "DatadogExpectedBucketOwner",
+              () -> new ExecutionAttribute<>("DatadogExpectedBucketOwner"));
 
   // not static because this object would be ClassLoader specific if multiple SDK instances were
   // loaded by different loaders
@@ -143,6 +155,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     // S3
     request.getValueForField("Bucket", String.class).ifPresent(name -> setBucketName(span, name));
     if ("s3".equalsIgnoreCase(awsServiceName)) {
+      // S3 enforces ExpectedBucketOwner (403 on mismatch), so it names the owner only once the
+      // request has succeeded. Remember it here and tag it from the successful response.
+      String expectedBucketOwner =
+          request.getValueForField("ExpectedBucketOwner", String.class).orElse(null);
+      if (AwsAccountIdentity.isAccountId(expectedBucketOwner)) {
+        attributes.putAttribute(EXPECTED_BUCKET_OWNER_ATTRIBUTE, expectedBucketOwner);
+      }
       // gate "Key" extraction to S3 — DynamoDB's Key is Map<String, AttributeValue>, would CCE
       request.getValueForField("Key", String.class).ifPresent(key -> setObjectKey(span, key));
       if (traceConfig().isDataStreamsEnabled()) {
@@ -158,23 +177,23 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     // SQS
     request
         .getValueForField("QueueUrl", String.class)
-        .ifPresent(
-            url -> {
-              span.setTag(InstrumentationTags.AWS_QUEUE_URL, url);
-              setPeerService(span, InstrumentationTags.AWS_QUEUE_URL, url);
-              String queueName = urlFileName(url);
-              if (!queueName.isEmpty()) {
-                setQueueName(span, queueName);
-              }
-            });
+        .ifPresent(url -> {
+          span.setTag(InstrumentationTags.AWS_QUEUE_URL, url);
+          setPeerService(span, InstrumentationTags.AWS_QUEUE_URL, url);
+          String queueName = urlFileName(url);
+          if (!queueName.isEmpty()) {
+            setQueueName(span, queueName);
+          }
+        });
     request.getValueForField("QueueName", String.class).ifPresent(name -> setQueueName(span, name));
 
-    // SNS
+    // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN.
     Optional<String> snsTopicArn = request.getValueForField("TopicArn", String.class);
-    if (!snsTopicArn.isPresent()) {
-      snsTopicArn = request.getValueForField("TargetArn", String.class);
-    }
-    Optional<String> snsTopicName = snsTopicArn.map(arn -> arn.substring(arn.lastIndexOf(':') + 1));
+    snsTopicArn.ifPresent(arn -> span.setTag(InstrumentationTags.AWS_TOPIC_ARN, arn));
+    Optional<String> snsTargetArn =
+        snsTopicArn.isPresent() ? snsTopicArn : request.getValueForField("TargetArn", String.class);
+    Optional<String> snsTopicName =
+        snsTargetArn.map(arn -> arn.substring(arn.lastIndexOf(':') + 1));
     snsTopicName.ifPresent(topic -> setTopicName(span, topic));
 
     // Kinesis
@@ -182,28 +201,49 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         .getValueForField("StreamName", String.class)
         .ifPresent(name -> setStreamName(span, name));
     Optional<String> kinesisStreamArn = request.getValueForField("StreamARN", String.class);
-    kinesisStreamArn.ifPresent(
-        streamArn -> {
-          if (traceConfig().isDataStreamsEnabled()) {
-            attributes.putAttribute(KINESIS_STREAM_ARN_ATTRIBUTE, streamArn);
-          }
-          int streamNameStart = streamArn.indexOf(":stream/");
-          if (streamNameStart >= 0) {
-            setStreamName(span, streamArn.substring(streamNameStart + 8));
-          }
-        });
+    kinesisStreamArn.ifPresent(streamArn -> {
+      span.setTag(InstrumentationTags.AWS_STREAM_ARN, streamArn);
+      if (traceConfig().isDataStreamsEnabled()) {
+        attributes.putAttribute(KINESIS_STREAM_ARN_ATTRIBUTE, streamArn);
+      }
+      int streamNameStart = streamArn.indexOf(":stream/");
+      if (streamNameStart >= 0) {
+        setStreamName(span, streamArn.substring(streamNameStart + 8));
+      }
+    });
 
-    // DynamoDB
+    // DynamoDB. Other services (Timestream, Keyspaces, Athena, ...) also have TableName members;
+    // only DynamoDB resolves a bare name in the caller's account, so only it gets the ownership
+    // enrichment. Everything else keeps the plain table name tags.
+    String tableName = request.getValueForField("TableName", String.class).orElse(null);
+    if (tableName != null) {
+      if ("dynamodb".equalsIgnoreCase(awsServiceName)) {
+        onDynamoDbTable(span, tableName, attributes);
+      } else {
+        setTableName(span, tableName);
+      }
+    }
+
+    // Step Functions. getValueForField matches the API model's member name verbatim, and the
+    // Step Functions model declares its members in lowerCamelCase (unlike SNS "TopicArn" or
+    // DynamoDB "TableName"), so "StateMachineArn" would never match here.
     request
-        .getValueForField("TableName", String.class)
-        .ifPresent(
-            name -> {
-              if ("dynamodb".equalsIgnoreCase(awsServiceName)) {
-                onDynamoDbTable(span, name, attributes);
-              } else {
-                setTableName(span, name);
-              }
-            });
+        .getValueForField("stateMachineArn", String.class)
+        .ifPresent(arn -> span.setTag(InstrumentationTags.AWS_STATE_MACHINE_ARN, arn));
+    request
+        .getValueForField("executionArn", String.class)
+        .ifPresent(arn -> span.setTag(InstrumentationTags.AWS_EXECUTION_ARN, arn));
+
+    // Lambda. FunctionName accepts a bare name, name:qualifier, partial ARN
+    // (account:function:name) or full ARN, and cross-account/cross-Region invokes require a full
+    // ARN, so pass-through would fragment aws.function.name across forms. Normalize the name and
+    // only emit aws.function.arn when the request carries a full ARN. A separate Qualifier field
+    // never changes the resource name.
+    if ("lambda".equalsIgnoreCase(awsServiceName)) {
+      request
+          .getValueForField("FunctionName", String.class)
+          .ifPresent(name -> setFunctionIdentity(span, name));
+    }
 
     // DSM
     if (traceConfig().isDataStreamsEnabled()) {
@@ -292,24 +332,22 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   }
 
   /**
-   * Tags the owning account of the table. A TableName given as an ARN carries it (and is tagged as
-   * aws.table.arn). A bare name is, by DynamoDB's documented contract, resolved in the requestor's
-   * own account, so the account owning the signing credentials is the table owner. The existing
-   * aws.table.name, tablename and peer.service tags keep the TableName value as given, ARN or not,
-   * so nothing changes for spans that already carry an ARN there.
+   * Tags the owning account of the table. A table ARN carries it. A bare name (no colon) is, by
+   * DynamoDB's documented contract, resolved in the requestor's own account, so the account owning
+   * the signing credentials is the table owner. A value that is neither a valid table ARN nor a
+   * bare name, such as a malformed {@code arn:} string, gets no account. The aws.table.name,
+   * tablename and peer.service tags keep the TableName value as given.
    */
   private static void onDynamoDbTable(
       final AgentSpan span, final String tableName, final ExecutionAttributes attributes) {
     setTableName(span, tableName);
-    AwsArn arn = AwsArn.parse(tableName);
     String account;
-    if (arn != null) {
-      account = arn.account();
-      if (arn.isDynamoDbTable()) {
-        span.setTag(InstrumentationTags.AWS_TABLE_ARN, arn.raw());
-      }
+    if (isTableArn(tableName)) {
+      account = AwsAccountIdentity.arnAccount(tableName);
+    } else if (tableName.indexOf(':') < 0) {
+      account = dynamoDbOwnerAccountFromCredentials(attributes);
     } else {
-      account = callerAccount(attributes);
+      account = null;
     }
     if (account != null) {
       span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
@@ -317,18 +355,24 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   }
 
   /**
-   * Account owning the credentials that sign this request, when the SDK exposes it
-   * (AwsCredentialsIdentity.accountId(), SDK 2.26+, populated by the STS, SSO, profile, process and
-   * container providers). Absent on older SDKs and for providers that do not resolve it.
+   * Owner of a bare-name DynamoDB table, obtained from the signing credentials only because
+   * DynamoDB guarantees that a bare name addresses a table in the requestor's own account. This is
+   * not a general caller-account source and must not be reused for services that support
+   * cross-account resource addressing. The account is absent on older SDKs and for providers that
+   * do not expose {@code AwsCredentialsIdentity.accountId()}.
    */
-  private static String callerAccount(final ExecutionAttributes attributes) {
+  private static String dynamoDbOwnerAccountFromCredentials(final ExecutionAttributes attributes) {
     AwsCredentials credentials =
         attributes.getAttribute(AwsSignerExecutionAttribute.AWS_CREDENTIALS);
     return credentials == null ? null : credentialsAccountId(credentials);
   }
 
-  // accountId() is absent at the 2.2.0 floor, so look it up per credentials class. ClassValue
-  // lets application classes unload even though each cached MethodHandle references its class.
+  // Optional<String> accountId() was introduced on AwsCredentialsIdentity after 2.2.0, an interface
+  // that does not exist at the 2.2.0 floor, so it is looked up by name per credentials class. The
+  // handle is kept on the class itself (ClassValue) rather than in a static map: a credentials
+  // class from an application class loader must not be pinned by instrumentation state. The handle
+  // is adapted once to (Object)Optional so every call is an invokeExact. A missing method is
+  // recorded as this sentinel.
   private static final MethodHandle NO_ACCOUNT_ID_GETTER =
       MethodHandles.constant(Optional.class, Optional.empty());
   private static final ClassValue<MethodHandle> ACCOUNT_ID_GETTERS =
@@ -337,42 +381,38 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   private static MethodHandle accountIdGetter(final Class<?> type) {
     try {
       return MethodHandles.publicLookup()
-          .findVirtual(type, "accountId", MethodType.methodType(Optional.class));
+          .findVirtual(type, "accountId", MethodType.methodType(Optional.class))
+          .asType(MethodType.methodType(Optional.class, Object.class));
     } catch (NoSuchMethodException | IllegalAccessException e) {
       return NO_ACCOUNT_ID_GETTER;
     }
   }
 
   static String credentialsAccountId(final AwsCredentials credentials) {
+    MethodHandle getter = ACCOUNT_ID_GETTERS.get(credentials.getClass());
+    if (getter == NO_ACCOUNT_ID_GETTER) {
+      return null;
+    }
     try {
-      MethodHandle getter = ACCOUNT_ID_GETTERS.get(credentials.getClass());
-      if (getter == NO_ACCOUNT_ID_GETTER) {
-        return null;
-      }
-      Object value = getter.invoke(credentials);
-      if (value instanceof Optional) {
-        Object account = ((Optional<?>) value).orElse(null);
-        if (account instanceof String && AwsAccountIdentity.isAccountId((String) account)) {
-          return (String) account;
-        }
+      Optional<?> value = (Optional<?>) getter.invokeExact((Object) credentials);
+      Object account = value == null ? null : value.orElse(null);
+      if (account instanceof String && AwsAccountIdentity.isAccountId((String) account)) {
+        return (String) account;
       }
     } catch (VirtualMachineError | ThreadDeath fatal) {
+      // OutOfMemoryError, StackOverflowError, ...: never hide these from the application.
       throw fatal;
     } catch (Throwable ignored) {
-      // Lookup or provider failures, including LinkageError, mean the account is unavailable.
+      // Anything else (a provider failing to resolve, a linkage problem in the lookup) means the
+      // account is not available for this request; it must not fail the application's call.
     }
     return null;
   }
 
-  /** Tags the expected bucket owner only after S3 has accepted the request. */
-  public void onSdkRequestSuccess(
-      final AgentSpan span, final SdkRequest request, final ExecutionAttributes attributes) {
-    if ("s3".equalsIgnoreCase(attributes.getAttribute(SdkExecutionAttribute.SERVICE_NAME))) {
-      request
-          .getValueForField("ExpectedBucketOwner", String.class)
-          .filter(AwsAccountIdentity::isAccountId)
-          .ifPresent(owner -> span.setTag(InstrumentationTags.AWS_ACCOUNT, owner));
-    }
+  private static void setBucketOwner(AgentSpan span, String owner) {
+    // aws_account only: the Agent's credit card obfuscator redacts 12-digit values under keys it
+    // does not know, and aws_account is on its allow list.
+    span.setTag(InstrumentationTags.AWS_ACCOUNT, owner);
   }
 
   private static void setBucketName(AgentSpan span, String name) {
@@ -404,9 +444,76 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   }
 
   private static void setTableName(AgentSpan span, String name) {
+    if (isTableArn(name)) {
+      span.setTag(InstrumentationTags.AWS_TABLE_ARN, name);
+    }
     span.setTag(InstrumentationTags.AWS_TABLE_NAME, name);
     span.setTag(InstrumentationTags.TABLE_NAME, name);
     setPeerService(span, InstrumentationTags.AWS_TABLE_NAME, name);
+  }
+
+  /**
+   * Whether a DynamoDB {@code TableName} is a full table ARN, {@code
+   * arn:<partition>:dynamodb:<region>:<account>:table/<name>}. Cross-account access requires one,
+   * so it names the callee's account and Region.
+   */
+  static boolean isTableArn(String tableName) {
+    return tableName.startsWith("arn:") && TABLE_ARN_PATTERN.matcher(tableName).matches();
+  }
+
+  /**
+   * Normalizes a Lambda {@code FunctionName} request value. {@code aws.function.name} is always the
+   * bare function name (account, {@code function:} prefix and {@code :qualifier} suffix stripped),
+   * and {@code aws.function.arn} is set only when the value is a full ARN. A partial ARN ({@code
+   * account:function:name}) yields the name but no ARN, because its Region and partition are
+   * unknown and must not be invented.
+   */
+  private static void setFunctionIdentity(AgentSpan span, String functionName) {
+    if (functionName == null || functionName.isEmpty()) {
+      return;
+    }
+    if (functionName.startsWith("arn:")) {
+      // arn:<partition>:lambda:<region>:<account>:function:<name>[:<qualifier>]
+      span.setTag(InstrumentationTags.AWS_FUNCTION_ARN, functionName);
+    }
+    span.setTag(InstrumentationTags.AWS_FUNCTION_NAME, lambdaFunctionName(functionName));
+  }
+
+  /** Extracts the bare function name from any accepted {@code FunctionName} form. */
+  static String lambdaFunctionName(String functionName) {
+    int valueEnd = functionName.length();
+    while (valueEnd > 0 && functionName.charAt(valueEnd - 1) == ':') {
+      valueEnd--;
+    }
+    // Leave empty or colon-only input unchanged for the SDK/service to validate.
+    if (valueEnd == 0) {
+      return functionName;
+    }
+    int firstColon = functionName.indexOf(':');
+    if (firstColon < 0) {
+      return functionName;
+    }
+
+    int nameStart = 0;
+    int partStart = firstColon + 1;
+    boolean fullArn = functionName.startsWith("arn:");
+    for (int part = 1; part <= 5 && partStart < valueEnd; part++) {
+      int partEnd = functionName.indexOf(':', partStart);
+      if (partEnd < 0 || partEnd >= valueEnd) {
+        break;
+      }
+      // "function" precedes the name in field 1 of a partial ARN or field 5 of a full ARN.
+      if ((part == 1 || (fullArn && part == 5))
+          && partEnd - partStart == 8
+          && functionName.startsWith("function:", partStart)) {
+        nameStart = partEnd + 1;
+      }
+      partStart = partEnd + 1;
+    }
+    int nameEnd = functionName.indexOf(':', nameStart);
+    return nameEnd < 0
+        ? functionName.substring(nameStart)
+        : functionName.substring(nameStart, nameEnd);
   }
 
   public void onSdkResponse(
@@ -418,6 +525,13 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     final AgentSpan span = fromContext(context);
     Config config = Config.get();
     String serviceName = attributes.getAttribute(SdkExecutionAttribute.SERVICE_NAME);
+
+    // Only a successful response proves the asserted ExpectedBucketOwner is the bucket owner.
+    String expectedBucketOwner = attributes.getAttribute(EXPECTED_BUCKET_OWNER_ATTRIBUTE);
+    if (expectedBucketOwner != null && httpResponse != null && httpResponse.isSuccessful()) {
+      setBucketOwner(span, expectedBucketOwner);
+    }
+
     if (config.isCloudResponsePayloadTaggingEnabled()
         && config.isCloudPayloadTaggingEnabledFor(serviceName)) {
       awsPojoToTags(span, ConfigDefaults.DEFAULT_TRACE_CLOUD_PAYLOAD_RESPONSE_TAG, response);
@@ -438,41 +552,39 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         if (null != streamArn) {
           response
               .getValueForField("Records", List.class)
-              .ifPresent(
-                  recordsRaw -> {
-                    //noinspection unchecked
-                    List<SdkPojo> records = (List<SdkPojo>) recordsRaw;
-                    if (!records.isEmpty()) {
-                      DataStreamsTags tags = create("kinesis", INBOUND, streamArn);
-                      if (null == kinesisApproximateArrivalTimestampField) {
-                        Optional<SdkField<?>> maybeField =
-                            records.get(0).sdkFields().stream()
-                                .filter(f -> f.locationName().equals("ApproximateArrivalTimestamp"))
-                                .findFirst();
-                        if (maybeField.isPresent()) {
-                          //noinspection unchecked
-                          kinesisApproximateArrivalTimestampField =
-                              (SdkField<Instant>) maybeField.get();
-                        } else {
-                          // shouldn't be possible
-                          return;
-                        }
-                      }
-                      for (SdkPojo record : records) {
-                        Instant arrivalTime =
-                            kinesisApproximateArrivalTimestampField.getValueOrDefault(record);
-                        AgentDataStreamsMonitoring dataStreamsMonitoring =
-                            AgentTracer.get().getDataStreamsMonitoring();
-                        PathwayContext pathwayContext = dataStreamsMonitoring.newPathwayContext();
-                        pathwayContext.setCheckpoint(
-                            create(tags, arrivalTime.toEpochMilli(), 0),
-                            dataStreamsMonitoring::add);
-                        if (!span.spanContext().getPathwayContext().isStarted()) {
-                          span.spanContext().mergePathwayContext(pathwayContext);
-                        }
-                      }
+              .ifPresent(recordsRaw -> {
+                //noinspection unchecked
+                List<SdkPojo> records = (List<SdkPojo>) recordsRaw;
+                if (!records.isEmpty()) {
+                  DataStreamsTags tags = create("kinesis", INBOUND, streamArn);
+                  if (null == kinesisApproximateArrivalTimestampField) {
+                    Optional<SdkField<?>> maybeField =
+                        records.get(0).sdkFields().stream()
+                            .filter(f -> f.locationName().equals("ApproximateArrivalTimestamp"))
+                            .findFirst();
+                    if (maybeField.isPresent()) {
+                      //noinspection unchecked
+                      kinesisApproximateArrivalTimestampField =
+                          (SdkField<Instant>) maybeField.get();
+                    } else {
+                      // shouldn't be possible
+                      return;
                     }
-                  });
+                  }
+                  for (SdkPojo record : records) {
+                    Instant arrivalTime =
+                        kinesisApproximateArrivalTimestampField.getValueOrDefault(record);
+                    AgentDataStreamsMonitoring dataStreamsMonitoring =
+                        AgentTracer.get().getDataStreamsMonitoring();
+                    PathwayContext pathwayContext = dataStreamsMonitoring.newPathwayContext();
+                    pathwayContext.setCheckpoint(
+                        create(tags, arrivalTime.toEpochMilli(), 0), dataStreamsMonitoring::add);
+                    if (!span.spanContext().getPathwayContext().isStarted()) {
+                      span.spanContext().mergePathwayContext(pathwayContext);
+                    }
+                  }
+                }
+              });
         }
       }
 
@@ -527,6 +639,16 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   @Override
   protected URI url(final SdkHttpRequest request) {
     return request.getUri();
+  }
+
+  /** Tags the HTTP status code of a service error, which has no response to read it from. */
+  public void onServiceError(final AgentSpan span, final Throwable error) {
+    if (error instanceof SdkServiceException) {
+      final int status = ((SdkServiceException) error).statusCode();
+      if (status > 0) {
+        span.setHttpStatusCode(status);
+      }
+    }
   }
 
   @Override
