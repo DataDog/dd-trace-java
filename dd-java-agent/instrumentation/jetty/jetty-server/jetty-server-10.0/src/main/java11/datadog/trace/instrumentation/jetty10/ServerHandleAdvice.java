@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.jetty10;
 
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_DISPATCH_SPAN_ATTRIBUTE;
-import static datadog.trace.instrumentation.jetty10.JettyDecorator.DECORATE;
+import static datadog.trace.instrumentation.jetty10.JettySharedDecorator.DECORATE;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;

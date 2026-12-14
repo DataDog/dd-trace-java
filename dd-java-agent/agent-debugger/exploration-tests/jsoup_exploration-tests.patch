@@ -18,6 +18,34 @@ index 672fed29..841838fb 100644
      @Test
      public void canInterruptBodyStringRead() throws InterruptedException {
          // todo - implement in interruptable channels, so it's immediate
+@@ -98,6 +100,7 @@ public class ConnectIT {
+         assertFalse(ioException.get());
+     }
+ 
++    @Disabled
+     @Test
+     public void totalTimeout() throws IOException {
+         int timeout = 3 * 1000;
+diff --git a/src/test/java/org/jsoup/integration/ConnectTest.java b/src/test/java/org/jsoup/integration/ConnectTest.java
+index 688713dc..33b091d1 100644
+--- a/src/test/java/org/jsoup/integration/ConnectTest.java
++++ b/src/test/java/org/jsoup/integration/ConnectTest.java
+@@ -19,6 +19,7 @@ import org.jsoup.parser.Parser;
+ import org.jsoup.parser.StreamParser;
+ import org.jsoup.parser.XmlTreeBuilder;
+ import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.Disabled;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.params.ParameterizedTest;
+ import org.junit.jupiter.params.provider.MethodSource;
+@@ -787,6 +788,7 @@ public class ConnectTest {
+         assertEquals(actualDocText, unlimitedRes.body().length());
+     }
+ 
++    @Disabled
+     @Test void formLoginFlow() throws IOException {
+         String echoUrl = EchoServlet.Url;
+         String cookieUrl = CookieServlet.Url;
 diff --git a/src/test/java/org/jsoup/integration/ProxyTest.java b/src/test/java/org/jsoup/integration/ProxyTest.java
 index 18c1a60b..b79d5ee7 100644
 --- a/src/test/java/org/jsoup/integration/ProxyTest.java

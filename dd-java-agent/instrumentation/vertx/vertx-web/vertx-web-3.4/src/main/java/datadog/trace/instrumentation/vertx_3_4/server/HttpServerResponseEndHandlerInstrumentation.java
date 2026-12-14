@@ -16,6 +16,16 @@ public class HttpServerResponseEndHandlerInstrumentation extends InstrumenterMod
     super("vertx", "vertx-3.4");
   }
 
+  /**
+   * Claims the normalized route classes of vertx-web-common as helpers: {@code EndHandlerWrapper}
+   * reaches them through {@code RouteHandlerWrapper}, and they are outside this module's compiled
+   * output, so the build-time helper discovery would skip them otherwise.
+   */
+  @Override
+  public boolean isHelperClass(String className) {
+    return className.startsWith("datadog.trace.instrumentation.vertx_web.");
+  }
+
   @Override
   public String instrumentedType() {
     return "io.vertx.core.http.impl.HttpServerResponseImpl";
