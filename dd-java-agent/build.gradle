@@ -139,8 +139,11 @@ def generalShadowJarConfig(ShadowJar shadowJarTask) {
     exclude '**/okhttp3/internal/platform/Platform.class'
     exclude '**/okhttp3/internal/Util$*.class'
     exclude '**/okhttp3/internal/Util.class'
+    exclude '**/okhttp3/internal/http2/Http2Connection$*.class'
+    exclude '**/okhttp3/internal/http2/Http2Connection.class'
     relocate('okhttp3.internal.platform.Platform', 'datadog.okhttp3.internal.platform.PatchPlatform')
     relocate('okhttp3.internal.Util', 'datadog.okhttp3.internal.PatchUtil')
+    relocate('okhttp3.internal.http2.Http2Connection', 'datadog.okhttp3.internal.http2.PatchHttp2Connection')
     // use dd-instrument-java's embedded copy of asm
     relocate('org.objectweb.asm', 'datadog.instrument.asm')
 
@@ -311,6 +314,9 @@ def sharedShadowJar = tasks.register('sharedShadowJar', ShadowJar) {
     exclude(project(':dd-trace-api'))
     exclude(project(':internal-api'))
     exclude(project(':components:context'))
+    exclude(project(':components:collections'))
+    exclude(project(':components:function'))
+    exclude(project(':components:strings'))
     exclude(project(':utils:config-utils'))
     exclude(project(':utils:logging-utils'))
     exclude(project(':utils:time-utils'))

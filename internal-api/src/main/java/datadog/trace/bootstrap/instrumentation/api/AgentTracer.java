@@ -257,9 +257,9 @@ public class AgentTracer {
 
     CallbackProvider getUniversalCallbackProvider();
 
-    /** Whether the native Lambda lifecycle is enabled in this build. */
-    default boolean isNativeLambdaTracingEnabled() {
-      return false;
+    /** Prepares Lambda AppSec context and the invocation clock without notifying the extension. */
+    default AgentSpanContext notifyLambdaRequestStart(Object event) {
+      return null;
     }
 
     AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId);
@@ -340,7 +340,7 @@ public class AgentTracer {
     void closePrevious(boolean finishSpan);
 
     @Deprecated
-    ContextScope activateNext(AgentSpan span);
+    ContextScope activateNext(Context context);
 
     // deprecated context migration methods only supported in legacy context manager mode
 
@@ -463,7 +463,7 @@ public class AgentTracer {
     public void closePrevious(final boolean finishSpan) {}
 
     @Override
-    public ContextScope activateNext(final AgentSpan span) {
+    public ContextScope activateNext(final Context context) {
       return NoopScope.INSTANCE;
     }
 

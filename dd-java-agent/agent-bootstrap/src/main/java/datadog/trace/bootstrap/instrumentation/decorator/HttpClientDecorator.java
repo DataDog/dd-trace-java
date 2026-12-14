@@ -44,7 +44,7 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
   private static final String DD_CLIENT_LIBRARY_LANGUAGE_HEADER_NAME = "DD-Client-Library-Language";
 
   private static final BitSet CLIENT_ERROR_STATUSES = Config.get().getHttpClientErrorStatuses();
-  private static final boolean OTEL_SEMANTICS = Config.get().isTraceOtelSemanticsEnabled();
+  protected static final boolean OTEL_SEMANTICS = Config.get().isTraceOtelSemanticsEnabled();
   private static final TagExtractor<URI> URL_TAGS =
       OTEL_SEMANTICS ? OtelClientUrl.INSTANCE : DatadogClientUrl.INSTANCE;
 
@@ -101,6 +101,9 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
               return null;
             }
           };
+
+  // kept in a field so that doOnResponse does not allocate a method reference per response
+  private final BiFunction<RESPONSE, String, String> responseHeaderGetter = this::getResponseHeader;
 
   public final void onRequest(final AgentSpan span, final REQUEST request) {
     try {
@@ -189,24 +192,47 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
 
   protected void doOnResponse(final AgentSpan span, final RESPONSE response) {
     if (response != null) {
-      final int status = status(response);
-      if (status > UNSET_STATUS) {
-        span.setHttpStatusCode(status);
-        if (CLIENT_ERROR_STATUSES.get(status)) {
-          span.setError(true);
-          if (OTEL_SEMANTICS) {
-            OtelHttpSemantics.setErrorType(span, status);
-          }
-        }
-      }
+      onResponseStatus(span, status(response));
+      onResponseHeaders(span, response, responseHeaderGetter);
+    }
+  }
 
-      if (CLIENT_TAG_HEADERS) {
-        for (Map.Entry<String, String> headerTag :
-            traceConfig(span).getResponseHeaderTags().entrySet()) {
-          String headerValue = getResponseHeader(response, headerTag.getKey());
-          if (null != headerValue) {
-            span.setTag(headerTag.getValue(), headerValue);
-          }
+  /**
+   * Tags the HTTP status code and flags the span as an error when the status is one of the
+   * configured client error statuses. Shared by {@link #doOnResponse} and by decorators that only
+   * learn the status from somewhere else than a {@code RESPONSE}, such as an exception.
+   *
+   * @return {@code true} if the status is a configured client error status
+   */
+  protected final boolean onResponseStatus(final AgentSpan span, final int status) {
+    if (status > UNSET_STATUS) {
+      span.setHttpStatusCode(status);
+      if (CLIENT_ERROR_STATUSES.get(status)) {
+        span.setError(true);
+        if (OTEL_SEMANTICS) {
+          OtelHttpSemantics.setErrorType(span, status);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tags the configured response headers, reading them from {@code carrier} with {@code getter}.
+   * Shared by {@link #doOnResponse} and by decorators that get the response headers from somewhere
+   * else than a {@code RESPONSE}, such as an exception.
+   */
+  protected final <CARRIER> void onResponseHeaders(
+      final AgentSpan span,
+      final CARRIER carrier,
+      final BiFunction<CARRIER, String, String> getter) {
+    if (CLIENT_TAG_HEADERS && carrier != null) {
+      for (Map.Entry<String, String> headerTag :
+          traceConfig(span).getResponseHeaderTags().entrySet()) {
+        String headerValue = getter.apply(carrier, headerTag.getKey());
+        if (null != headerValue) {
+          span.setTag(headerTag.getValue(), headerValue);
         }
       }
     }

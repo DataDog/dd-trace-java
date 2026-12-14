@@ -210,8 +210,8 @@ class SpringBootZuulTest extends HttpServerTest<ConfigurableApplicationContext> 
           "error.type" Exception.name
           "error.stack" String
         }
-        if ({ isDataStreamsEnabled() }) {
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         defaultTags()
       }
