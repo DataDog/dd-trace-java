@@ -7,6 +7,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresAnnotation;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static java.util.Arrays.asList;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 
 import datadog.trace.agent.tooling.bytebuddy.ExceptionHandlers;
@@ -18,6 +19,7 @@ import datadog.trace.api.InstrumenterConfig;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -77,6 +79,9 @@ public final class CombiningTransformerBuilder
   private ElementMatcher<? super MethodDescription> ignoredMethods;
   private ElementMatcher<ClassLoader> classLoaderMatcher;
   private Map<String, String> contextStore;
+
+  // set once context store injection is applied at installation; later requests are already covered
+  private boolean contextStoreInjectionApplied;
   private AgentBuilder.Transformer contextRequestRewriter;
   private AdviceShader adviceShader;
   private HelperTransformer helperTransformer;
@@ -86,6 +91,9 @@ public final class CombiningTransformerBuilder
 
   // temporary buffer for collecting advice; reset for each instrumenter
   private final List<AgentBuilder.Transformer> advice = new ArrayList<>();
+
+  // modules registered for lazy loading, and the matchers published to the combining matcher
+  private final LazyModules lazyModules = new LazyModules(this);
 
   public CombiningTransformerBuilder(
       AgentBuilder agentBuilder,
@@ -175,8 +183,87 @@ public final class CombiningTransformerBuilder
       transformationId = allocateRuntimeTransformationId();
     }
 
+    buildTypeInstrumentation(member, transformationId);
+  }
+
+  private void buildTypeInstrumentation(Instrumenter member, int transformationId) {
     buildTypeMatcher(member, transformationId);
     buildTypeAdvice(member, transformationId);
+  }
+
+  /**
+   * Registers a module whose loading is deferred until one of its known types is first matched. Its
+   * transformations are added to the known-types mask, so the {@link KnownTypesIndex} keeps
+   * matching them without the module being loaded.
+   */
+  public void registerLazyModule(InstrumenterIndex.LazyModule lazyModule) {
+    if (lazyModules.register(lazyModule)) {
+      for (int i = 0; i < lazyModule.transformationCount; i++) {
+        knownTypesMask.set(lazyModule.firstTransformationId + i);
+      }
+      if (null != lazyModule.contextStores) {
+        registerLazyContextStores(lazyModule.contextStores);
+      }
+    }
+  }
+
+  /**
+   * Sets up a lazy module's context stores now, as if it were loaded: a key class that loads before
+   * the module still gets its field. Skipped if the module is disabled, as a loaded module would
+   * be.
+   */
+  private void registerLazyContextStores(InstrumenterIndex.LazyContextStores stores) {
+    InstrumenterConfig config = InstrumenterConfig.get();
+    if (!config.isIntegrationEnabled(
+        asList(stores.integrationNames), config.isIntegrationsEnabled())) {
+      return;
+    }
+    ElementMatcher<ClassLoader> activation =
+        stores.activationTypes.length > 0
+            ? hasClassNamedOneOf(stores.activationTypes)
+            : ANY_CLASS_LOADER;
+    for (int i = 0; i < stores.keyClassNames.length; i++) {
+      addContextStoreActivation(
+          new AbstractMap.SimpleImmutableEntry<>(
+              stores.keyClassNames[i], stores.contextClassNames[i]),
+          activation);
+    }
+  }
+
+  /**
+   * Loads and applies a lazily registered module, assigning its members the transformation ids
+   * recorded in the index (members are indexed in declaration order). Returns {@code false} if the
+   * module couldn't be loaded, isn't applicable, or is disabled.
+   */
+  synchronized boolean applyLazyInstrumentation(InstrumenterIndex.LazyModule lazyModule) {
+    InstrumenterModule module = lazyModule.load();
+    if (null == module || !module.isApplicable(enabledSystems) || !module.isEnabled()) {
+      return false;
+    }
+    try {
+      InstrumenterState.registerInstrumentation(module, lazyModule.instrumentationId);
+      prepareInstrumentation(module, lazyModule.instrumentationId);
+      int transformationId = lazyModule.firstTransformationId;
+      for (Instrumenter member : module.typeInstrumentations()) {
+        if (transformationId >= lazyModule.firstTransformationId + lazyModule.transformationCount) {
+          log.debug("Lazy module {} has more members than indexed", lazyModule.moduleName);
+          break;
+        }
+        instrumentationClass =
+            adviceTransformationDiagnosticsEnabled ? member.getClass().getName() : null;
+        buildTypeInstrumentation(member, transformationId++);
+      }
+      publishMatchers();
+      return true;
+    } catch (Exception | LinkageError e) {
+      log.error("Failed to load lazily - instrumentation.class={}", lazyModule.moduleName, e);
+      return false;
+    }
+  }
+
+  /** Publishes the current matchers to the {@link CombiningMatcher}. */
+  private void publishMatchers() {
+    lazyModules.publishMatchers(matchers.toArray(new MatchRecorder[0]));
   }
 
   private void buildTypeMatcher(Instrumenter member, int transformationId) {
@@ -341,8 +428,9 @@ public final class CombiningTransformerBuilder
       applyContextStoreInjection();
     }
 
+    publishMatchers();
     return agentBuilder
-        .type(new CombiningMatcher(instrumentation, knownTypesMask, matchers))
+        .type(new CombiningMatcher(instrumentation, knownTypesMask, matchers, lazyModules))
         .and(NOT_DECORATOR_MATCHER)
         .transform(defaultTransformers())
         .transform(new SplittingTransformer(transformers))
@@ -375,20 +463,30 @@ public final class CombiningTransformerBuilder
     activation = requireBoth(activation, classLoaderMatcher);
 
     for (Map.Entry<String, String> storeEntry : contextStore.entrySet()) {
-      ElementMatcher<ClassLoader> oldActivation = contextStoreInjection.get(storeEntry);
-      // optimization: treat 'any' as if there wasn't an old matcher
-      if (null == oldActivation || ANY_CLASS_LOADER == activation) {
-        contextStoreInjection.put(storeEntry, activation);
-      } else if (ANY_CLASS_LOADER != oldActivation) {
-        // store can be activated by either the old OR new matcher
-        contextStoreInjection.put(
-            storeEntry, new ElementMatcher.Junction.Disjunction<>(oldActivation, activation));
-      }
+      addContextStoreActivation(storeEntry, activation);
+    }
+  }
+
+  /** Lets the store be activated by {@code activation} too, alongside any earlier matcher. */
+  private void addContextStoreActivation(
+      Map.Entry<String, String> storeEntry, ElementMatcher<ClassLoader> activation) {
+    if (contextStoreInjectionApplied) {
+      return; // a lazily loaded module: its stores were set up from the index before installation
+    }
+    ElementMatcher<ClassLoader> oldActivation = contextStoreInjection.get(storeEntry);
+    // optimization: treat 'any' as if there wasn't an old matcher
+    if (null == oldActivation || ANY_CLASS_LOADER == activation) {
+      contextStoreInjection.put(storeEntry, activation);
+    } else if (ANY_CLASS_LOADER != oldActivation) {
+      // store can be activated by either the old OR new matcher
+      contextStoreInjection.put(
+          storeEntry, new ElementMatcher.Junction.Disjunction<>(oldActivation, activation));
     }
   }
 
   /** Applies each context store injection, guarded by the associated class-loader matcher. */
   private void applyContextStoreInjection() {
+    contextStoreInjectionApplied = true;
     // expand array so we have enough space for a context injecting transformer for each store
     transformers = Arrays.copyOf(transformers, transformers.length + contextStoreCount());
 

@@ -4,12 +4,15 @@ import static datadog.trace.agent.tooling.InstrumenterModuleFilter.ALL_MODULES;
 import static datadog.trace.agent.tooling.InstrumenterModuleFilter.forTargetSystemsOrNeedToEarlyLoad;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.asList;
 import static java.util.Collections.disjoint;
+import static java.util.Collections.emptyList;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
+import datadog.trace.agent.tooling.bytebuddy.matcher.MemoizedMarkers;
 import datadog.trace.util.Strings;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -25,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Enumeration;
@@ -35,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,6 +69,24 @@ final class InstrumenterIndex {
    */
   private static final int NEEDS_EARLY_LOAD_FLAG = 0x02;
 
+  /**
+   * Bit to signal that the module can be loaded lazily: all its members match known types (so the
+   * {@link KnownTypesIndex} can match them without loading the module), it has no per-advice target
+   * system overrides, and doesn't need early loading. A module with context stores qualifies only
+   * if they can be set up without loading it, see {@link #LAZY_CONTEXT_STORES_FLAG}.
+   */
+  private static final int LAZY_LOADABLE_FLAG = 0x04;
+
+  /**
+   * Bit to signal that a lazily loadable module declares context stores. Its integration names,
+   * stores and the types that activate them follow the flags, so the stores are set up at startup
+   * as if the module were loaded: a key class that loads before the module still gets its field.
+   */
+  private static final int LAZY_CONTEXT_STORES_FLAG = 0x08;
+
+  /** Most entries a byte-counted list in the index can hold. */
+  private static final int MAX_LIST_SIZE = 0xFF;
+
   static final ClassLoader instrumenterClassLoader = Instrumenter.class.getClassLoader();
 
   private final int instrumentationCount;
@@ -77,6 +100,9 @@ final class InstrumenterIndex {
   // (each string is encoded as its length plus that number of ASCII bytes)
   private final byte[] packedNames;
   private int nameIndex;
+
+  // when non-null, lazily loadable modules are recorded here instead of being built
+  private Map<Integer, LazyModule> lazyModules;
 
   // current module details
   private int instrumentationId = -1;
@@ -143,6 +169,84 @@ final class InstrumenterIndex {
         throw new NoSuchElementException();
       }
     }
+  }
+
+  /** A module whose loading is deferred until one of its known types is first matched. */
+  static final class LazyModule {
+    final int instrumentationId;
+    final String moduleName;
+    final int firstTransformationId;
+    final int transformationCount;
+    // the module's context stores, set up at startup; null if it declares none
+    @Nullable final LazyContextStores contextStores;
+
+    LazyModule(
+        int instrumentationId,
+        String moduleName,
+        int firstTransformationId,
+        int transformationCount,
+        @Nullable LazyContextStores contextStores) {
+      this.instrumentationId = instrumentationId;
+      this.moduleName = moduleName;
+      this.firstTransformationId = firstTransformationId;
+      this.transformationCount = transformationCount;
+      this.contextStores = contextStores;
+    }
+
+    /** Loads and creates the module; {@code null} if that fails. */
+    InstrumenterModule load() {
+      return buildModule(moduleName);
+    }
+  }
+
+  /**
+   * The context stores of a lazily loadable module, as recorded in the index: what's needed to set
+   * them up at startup without loading the module.
+   */
+  static final class LazyContextStores {
+    /** The module's integration names, to check whether it's enabled. */
+    final String[] integrationNames;
+
+    final String[] keyClassNames;
+    final String[] contextClassNames;
+
+    /** Activate the stores in a class loader with one of these types; empty means any loader. */
+    final String[] activationTypes;
+
+    LazyContextStores(
+        String[] integrationNames,
+        String[] keyClassNames,
+        String[] contextClassNames,
+        String[] activationTypes) {
+      this.integrationNames = integrationNames;
+      this.keyClassNames = keyClassNames;
+      this.contextClassNames = contextClassNames;
+      this.activationTypes = activationTypes;
+    }
+  }
+
+  /**
+   * Defers loading of lazily loadable modules: from now on, iterating over the index records them
+   * (see {@link #lazyModules()}) instead of building them.
+   */
+  void deferLazyModules() {
+    if (null == lazyModules) {
+      lazyModules = new HashMap<>();
+    }
+  }
+
+  /**
+   * Drops the modules built so far. Their classes live in a class loader that the agent holds only
+   * weakly, so they can be unloaded once installation is done; keeping this index for lazy loading
+   * mustn't keep them alive. Lazy loads build their modules afresh.
+   */
+  void releaseModules() {
+    java.util.Arrays.fill(modules, null);
+  }
+
+  /** Modules recorded for lazy loading, keyed by instrumentation id. */
+  Map<Integer, LazyModule> lazyModules() {
+    return null != lazyModules ? lazyModules : java.util.Collections.emptyMap();
   }
 
   /** Maximum known count of {@link InstrumenterModule} instrumentations. */
@@ -221,9 +325,13 @@ final class InstrumenterIndex {
     // flags
     final byte flags = (byte) readNumber();
     final boolean needsEarlyLoad = decodeModuleNeedsEarlyLoad(flags);
+    final boolean lazyLoadable = decodeModuleLazyLoadable(flags);
+    final LazyContextStores contextStores =
+        decodeModuleHasLazyContextStores(flags) ? readLazyContextStores() : null;
     hasTargetSystemOverrides = decodeModuleHasTargetSystemOverrides(flags);
     memberAdviceTargetSystemOverrides = null;
     memberCount = readNumber();
+    final int memberCountBefore = memberCount;
     if (SELF_MEMBERSHIP == memberCount) {
       transformationId++;
       memberName = moduleName;
@@ -233,8 +341,18 @@ final class InstrumenterIndex {
       memberName = null;
     }
     if (filter.test(moduleName, moduleTargetSystems, needsEarlyLoad)) {
+      if (module == null && lazyLoadable && null != lazyModules) {
+        // record the module and its transformation ids instead of loading it
+        int firstTransformationId =
+            SELF_MEMBERSHIP == memberCountBefore ? transformationId : transformationId + 1;
+        int count = SELF_MEMBERSHIP == memberCountBefore ? 1 : memberCount;
+        lazyModules.computeIfAbsent(
+            instrumentationId,
+            id -> new LazyModule(id, moduleName, firstTransformationId, count, contextStores));
+        return null;
+      }
       if (module == null) {
-        module = buildModule();
+        module = buildModule(moduleName);
         modules[instrumentationId] = module;
       }
       return module;
@@ -244,7 +362,7 @@ final class InstrumenterIndex {
     return null;
   }
 
-  private InstrumenterModule buildModule() {
+  private static InstrumenterModule buildModule(String moduleName) {
     try {
       @SuppressWarnings({"rawtypes", "unchecked"})
       Class<InstrumenterModule> nextType = (Class) instrumenterClassLoader.loadClass(moduleName);
@@ -292,6 +410,30 @@ final class InstrumenterIndex {
     }
   }
 
+  /** Reads the context stores that follow a lazily loadable module's flags. */
+  private LazyContextStores readLazyContextStores() {
+    String[] integrationNames = readNames();
+    int storeCount = readNumber();
+    String[] keyClassNames = new String[storeCount];
+    String[] contextClassNames = new String[storeCount];
+    for (int i = 0; i < storeCount; i++) {
+      keyClassNames[i] = readName();
+      contextClassNames[i] = readName();
+    }
+    String[] activationTypes = readNames();
+    return new LazyContextStores(
+        integrationNames, keyClassNames, contextClassNames, activationTypes);
+  }
+
+  /** Reads a byte-counted list of single-byte-encoded strings. */
+  private String[] readNames() {
+    String[] names = new String[readNumber()];
+    for (int i = 0; i < names.length; i++) {
+      names[i] = readName();
+    }
+    return names;
+  }
+
   /** Reads a single-byte-encoded string from the packed name sequence. */
   private String readName() {
     int length = readNumber();
@@ -336,6 +478,17 @@ final class InstrumenterIndex {
   public static InstrumenterIndex buildIndex() {
     IndexGenerator indexGenerator = new IndexGenerator();
     indexGenerator.buildIndex();
+    return toIndex(indexGenerator);
+  }
+
+  /** Builds an index of the given modules, in the given order; for tests. */
+  static InstrumenterIndex buildIndex(List<InstrumenterModule> modules) {
+    IndexGenerator indexGenerator = new IndexGenerator();
+    indexGenerator.buildIndex(modules);
+    return toIndex(indexGenerator);
+  }
+
+  private static InstrumenterIndex toIndex(IndexGenerator indexGenerator) {
     // bypass writing to file, convert into structure expected at runtime
     return new InstrumenterIndex(
         indexGenerator.instrumentationCount,
@@ -383,7 +536,184 @@ final class InstrumenterIndex {
     if (module instanceof ExcludeFilterProvider || module instanceof JavaModuleOpenProvider) {
       ret |= (byte) NEEDS_EARLY_LOAD_FLAG;
     }
+    if (isLazyLoadable(module, hasCustomOverrides)) {
+      ret |= (byte) LAZY_LOADABLE_FLAG;
+      if (!module.contextStore().isEmpty()) {
+        ret |= (byte) LAZY_CONTEXT_STORES_FLAG;
+      }
+    }
     return ret;
+  }
+
+  static boolean decodeModuleHasLazyContextStores(byte flags) {
+    return (flags & LAZY_CONTEXT_STORES_FLAG) != 0;
+  }
+
+  /**
+   * Writes what's needed to set up a lazily loadable module's context stores at startup: its
+   * integration names, its stores, and the types that activate them (none if any loader does).
+   */
+  static void writeLazyContextStores(DataOutputStream out, InstrumenterModule module)
+      throws IOException {
+    List<String> integrationNames = new ArrayList<>();
+    for (String name : module.names()) {
+      integrationNames.add(name);
+    }
+    writeNames(out, integrationNames);
+    Map<String, String> contextStore = module.contextStore();
+    out.writeByte(contextStore.size());
+    for (Map.Entry<String, String> store : contextStore.entrySet()) {
+      writeName(out, store.getKey());
+      writeName(out, store.getValue());
+    }
+    Set<String> activationTypes = contextStoreActivationTypes(module);
+    writeNames(out, null != activationTypes ? activationTypes : emptyList());
+  }
+
+  private static void writeNames(DataOutputStream out, Collection<String> names)
+      throws IOException {
+    out.writeByte(names.size());
+    for (String name : names) {
+      writeName(out, name);
+    }
+  }
+
+  private static void writeName(DataOutputStream out, String name) throws IOException {
+    out.writeByte(name.length());
+    out.writeBytes(name);
+  }
+
+  /**
+   * The types whose presence in a class loader activates the module's context stores, as {@code
+   * CombiningTransformerBuilder} computes them for a loaded module; {@code null} if any loader does
+   * (a bootstrap member).
+   */
+  @Nullable
+  static Set<String> contextStoreActivationTypes(InstrumenterModule module) {
+    Set<String> types = new LinkedHashSet<>();
+    for (Instrumenter member : module.typeInstrumentations()) {
+      if (member instanceof Instrumenter.ForBootstrap) {
+        return null;
+      } else if (member instanceof Instrumenter.ForSingleType) {
+        types.add(((Instrumenter.ForSingleType) member).instrumentedType());
+      } else if (member instanceof Instrumenter.ForKnownTypes) {
+        types.addAll(asList(((Instrumenter.ForKnownTypes) member).knownMatchingTypes()));
+      }
+    }
+    return types;
+  }
+
+  /**
+   * Whether a module's context stores can be set up from the index without loading it: whether it's
+   * enabled depends only on its integration names, and it keeps the default class-loader matcher,
+   * so the index has everything that decides where its stores apply.
+   */
+  static boolean canSetUpContextStoresLazily(InstrumenterModule module) {
+    Map<String, String> contextStore = module.contextStore();
+    if (contextStore.size() > MAX_LIST_SIZE) {
+      return false;
+    }
+    for (Map.Entry<String, String> store : contextStore.entrySet()) {
+      if (store.getKey().length() > MAX_LIST_SIZE || store.getValue().length() > MAX_LIST_SIZE) {
+        return false;
+      }
+    }
+    int nameCount = 0;
+    for (String name : module.names()) {
+      if (name.length() > MAX_LIST_SIZE) {
+        return false;
+      }
+      nameCount++;
+    }
+    Set<String> activationTypes = contextStoreActivationTypes(module);
+    if (nameCount > MAX_LIST_SIZE
+        || (null != activationTypes && activationTypes.size() > MAX_LIST_SIZE)) {
+      return false;
+    }
+    return declaredByInstrumenterModule(module, "isEnabled")
+        && declaredByInstrumenterModule(module, "defaultEnabled")
+        && declaredByInstrumenterModule(module, "classLoaderMatcher");
+  }
+
+  /** Whether the module inherits {@code InstrumenterModule}'s own no-argument {@code method}. */
+  private static boolean declaredByInstrumenterModule(InstrumenterModule module, String method) {
+    for (Class<?> type = module.getClass();
+        type != InstrumenterModule.class;
+        type = type.getSuperclass()) {
+      try {
+        type.getDeclaredMethod(method);
+        return false; // overridden
+      } catch (NoSuchMethodException notHere) {
+        // keep looking up the hierarchy
+      }
+    }
+    return true;
+  }
+
+  static boolean decodeModuleLazyLoadable(byte flags) {
+    return (flags & LAZY_LOADABLE_FLAG) != 0;
+  }
+
+  /** Whether the module can be loaded lazily, see {@link #LAZY_LOADABLE_FLAG}. */
+  static boolean isLazyLoadable(InstrumenterModule module, boolean hasCustomOverrides) {
+    if (hasCustomOverrides
+        || module instanceof ExcludeFilterProvider
+        || module instanceof JavaModuleOpenProvider) {
+      return false;
+    }
+    try {
+      List<Instrumenter> members = module.typeInstrumentations();
+      if (members.isEmpty()) {
+        return false; // nothing to match lazily
+      }
+      for (Instrumenter member : members) {
+        boolean knownTypes =
+            member instanceof Instrumenter.ForSingleType
+                || member instanceof Instrumenter.ForKnownTypes;
+        if (!knownTypes
+            || member instanceof Instrumenter.WithStructuralChange
+            || member instanceof Instrumenter.ForTypeHierarchy
+            || member instanceof Instrumenter.ForConfiguredTypes
+            || member instanceof Instrumenter.ForCallSite) {
+          return false;
+        }
+      }
+      if (createsMemoizedMatchers(members)) {
+        return false;
+      }
+      return module.contextStore().isEmpty() || canSetUpContextStoresLazily(module);
+    } catch (Throwable e) {
+      return false;
+    }
+  }
+
+  /**
+   * Whether the members match with memoized matchers: a structure matcher, or a method matcher such
+   * as {@code hasSuperMethod}. Memoized matchers read per-type results that may have been computed
+   * before a lazily loaded module created them (a type is memoized as a supertype before it's
+   * loaded itself), so such modules stay eager.
+   */
+  static boolean createsMemoizedMatchers(List<Instrumenter> members) {
+    for (Instrumenter member : members) {
+      if (member instanceof Instrumenter.WithTypeStructure
+          && MemoizedMarkers.containsMemoized(
+              ((Instrumenter.WithTypeStructure) member).structureMatcher())) {
+        return true;
+      }
+      if (member instanceof Instrumenter.HasMethodAdvice) {
+        boolean[] memoized = {false};
+        ((Instrumenter.HasMethodAdvice) member)
+            .methodAdvice((matcher, adviceClass, additionalAdviceClasses) -> {
+              if (MemoizedMarkers.containsMemoized(matcher)) {
+                memoized[0] = true;
+              }
+            });
+        if (memoized[0]) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static boolean decodeModuleNeedsEarlyLoad(byte flags) {
@@ -466,9 +796,17 @@ final class InstrumenterIndex {
     int transformationCount = 0;
 
     public void buildIndex() {
+      try {
+        buildIndex(loadModules(instrumenterClassLoader));
+      } catch (IOException e) {
+        throw new UncheckedIOException("Problem generating InstrumenterIndex", e);
+      }
+    }
+
+    void buildIndex(List<InstrumenterModule> modules) {
       log.debug("Generating InstrumenterIndex");
       try (DataOutputStream out = new DataOutputStream(packedNames)) {
-        for (InstrumenterModule module : loadModules(instrumenterClassLoader)) {
+        for (InstrumenterModule module : modules) {
           String moduleName = module.getClass().getName();
           instrumentationCount++;
           // scan the advices to find overrides
@@ -490,7 +828,11 @@ final class InstrumenterIndex {
           // write the global target systems for the module
           out.writeShort(encodeTargetSystems(moduleTargetSystems));
           // write flags
-          out.writeByte(encodeModuleFlags(module, !adviceOverrides.isEmpty()));
+          byte flags = encodeModuleFlags(module, !adviceOverrides.isEmpty());
+          out.writeByte(flags);
+          if (decodeModuleHasLazyContextStores(flags)) {
+            writeLazyContextStores(out, module);
+          }
           try {
             List<Instrumenter> members = module.typeInstrumentations();
             if (members.equals(singletonList(module))) {
@@ -538,8 +880,9 @@ final class InstrumenterIndex {
 
       Path indexDir = Paths.get(args[0]).toAbsolutePath();
 
-      // satisfy some instrumenters that cache matchers in initializers
-      HierarchyMatchers.registerIfAbsent(HierarchyMatchers.simpleChecks());
+      // satisfy some instrumenters that cache matchers in initializers; the marked supplier
+      // behaves like the simple checks and lets the index find matchers memoized at runtime
+      HierarchyMatchers.registerIfAbsent(MemoizedMarkers.supplier());
       SharedTypePools.registerIfAbsent(SharedTypePools.simpleCache());
 
       IndexGenerator indexGenerator = new IndexGenerator();

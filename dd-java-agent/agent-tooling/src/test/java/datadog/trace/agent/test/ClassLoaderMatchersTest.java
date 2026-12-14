@@ -1,6 +1,7 @@
 package datadog.trace.agent.test;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.canSkipClassLoaderByName;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.incompatibleClassLoader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,6 +18,19 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ClassLoaderMatchersTest extends DDJavaSpecification {
+
+  @Test
+  void hasClassNamedSeesClassesNamedAfterTheLoaderWasFirstChecked() {
+    ClassLoader loader =
+        new URLClassLoader(new URL[0], ClassLoaderMatchersTest.class.getClassLoader());
+    // the loader's results are computed now, before the names below are known
+    assertTrue(hasClassNamed("org.junit.jupiter.api.Test").matches(loader));
+
+    // as a lazily loaded module would create them, after installation
+    assertTrue(hasClassNamed(ClassLoaderMatchersTest.class.getName()).matches(loader));
+    assertFalse(hasClassNamed("com.example.NotOnTheClassPath").matches(loader));
+    assertTrue(hasClassNamed("org.junit.jupiter.api.Test").matches(loader));
+  }
 
   @Test
   void skipNonDelegatingClassloader() {
