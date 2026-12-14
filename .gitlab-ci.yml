@@ -62,8 +62,8 @@ variables:
   S3_BUILD_CACHE_BUCKET: "dd-trace-java-gradle-build-cache"
   S3_BUILD_CACHE_REGION: "us-east-1"
   MASS_READ_URL: "https://mass-read.us1.ddbuild.io"
-  MAVEN_REPOSITORY_PROXY: "https://depot-read-api-java.us1.staging.dog/magicmirror/magicmirror/@current/"
-  GRADLE_PLUGIN_PROXY: "https://depot-read-api-java.us1.staging.dog/magicmirror/magicmirror/@current/"
+  MAVEN_REPOSITORY_PROXY: "https://depot-read-api-java.us1.ddbuild.staging.dog/magicmirror/magicmirror/@current/"
+  GRADLE_PLUGIN_PROXY: "https://depot-read-api-java.us1.ddbuild.staging.dog/magicmirror/magicmirror/@current/"
   BUILDER_IMAGE_REPO: "registry.ddbuild.io/images/mirror/dd-trace-java-docker-build" # images are pinned in images/mirror.lock.yaml in the ddoghq/images repo
   BUILDER_IMAGE_VERSION_PREFIX: "ci-" # use either an empty string (e.g. "") for latest images or a version followed by a hyphen (e.g. "ci-" or "123_merge-")
   # shortcut: tag republishing is not detected; use a content hash when CI builds the image.
