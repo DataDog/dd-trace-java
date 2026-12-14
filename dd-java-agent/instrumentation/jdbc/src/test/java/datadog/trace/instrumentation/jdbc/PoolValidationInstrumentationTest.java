@@ -15,6 +15,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Modifier;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.dynamic.loading.ClassInjector;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.MethodDelegation;
 import net.bytebuddy.implementation.bind.annotation.Argument;
@@ -228,15 +230,24 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
                       .and(takesArguments(Connection.class, String.class, Throwable[].class)))
               .intercept(MethodDelegation.to(CustomCheckDelegate.class))
               .make()
-              .load(
-                  PoolValidationInstrumentationTest.class.getClassLoader(),
-                  ClassLoadingStrategy.Default.INJECTION)
+              .load(PoolValidationInstrumentationTest.class.getClassLoader(), sameLoaderStrategy())
               .getLoaded();
     }
     return defaultSubclassTester.getName();
   }
 
   private static Class<?> defaultSubclassTester;
+
+  /**
+   * Defines a generated class in the test's own class loader, where c3p0 can find it by name: with
+   * a lookup where one is available (Java 9+), since Java 26 disables the reflective injection by
+   * default, and with that injection on Java 8.
+   */
+  private static ClassLoadingStrategy<ClassLoader> sameLoaderStrategy() {
+    return ClassInjector.UsingLookup.isAvailable()
+        ? ClassLoadingStrategy.UsingLookup.of(MethodHandles.lookup())
+        : ClassLoadingStrategy.Default.INJECTION;
+  }
 
   /** What the generated default-tester subclass runs in place of c3p0's check. */
   public static final class CustomCheckDelegate {
