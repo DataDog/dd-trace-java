@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.compiler.annotations.SourcePath;
 import java.util.Collection;
 import java.util.List;
+import org.tabletest.junit.Scenario;
 import org.tabletest.junit.TableTest;
 
 class CompilerAidedSourcePathResolverTest {
@@ -17,14 +18,17 @@ class CompilerAidedSourcePathResolverTest {
       "/outside/path/to/AClassWithSourceInfoInjected.java";
 
   @TableTest({
-    "scenario                          | clazz                                                                                                   | expectedPath                               ",
-    "AClassWithNoSourceInfoInjected    | datadog.trace.civisibility.source.CompilerAidedSourcePathResolverTest$AClassWithNoSourceInfoInjected    | []                                         ",
-    "AClassWithSourceInfoInjected      | datadog.trace.civisibility.source.CompilerAidedSourcePathResolverTest$AClassWithSourceInfoInjected      | [path/to/AClassWithSourceInfoInjected.java]",
-    "AClassWithSourceOutsideRepository | datadog.trace.civisibility.source.CompilerAidedSourcePathResolverTest$AClassWithSourceOutsideRepository | []                                         "
+    "scenario                          | expectedPath                               ",
+    "AClassWithNoSourceInfoInjected    | []                                         ",
+    "AClassWithSourceInfoInjected      | [path/to/AClassWithSourceInfoInjected.java]",
+    "AClassWithSourceOutsideRepository | []                                         "
   })
-  void testSourceInfoRetrieval(Class<?> clazz, List<String> expectedPath) {
+  void testSourceInfoRetrieval(@Scenario String className, List<String> expectedPath)
+      throws ClassNotFoundException {
     CompilerAidedSourcePathResolver sourcePathResolver =
         new CompilerAidedSourcePathResolver(REPO_ROOT);
+    Class<?> clazz =
+        Class.forName(CompilerAidedSourcePathResolverTest.class.getName() + "$" + className);
 
     // when
     Collection<String> path = sourcePathResolver.getSourcePaths(clazz);

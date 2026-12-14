@@ -5,18 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import datadog.compiler.annotations.SourceLines;
 import datadog.trace.civisibility.source.LinesResolver.Lines;
 import java.lang.reflect.Method;
+import org.tabletest.junit.Scenario;
 import org.tabletest.junit.TableTest;
 
 class CompilerAidedLinesResolverTest {
 
   @TableTest({
-    "scenario                           | methodName                         | expectedValid | expectedStart | expectedFinish",
-    "methodWithNoLinesInfoInjected      | methodWithNoLinesInfoInjected      | false         | -1            | -1            ",
-    "methodWithLinesInfoInjected        | methodWithLinesInfoInjected        | true          | 10            | 20            ",
-    "methodWithUnknownLinesInfoInjected | methodWithUnknownLinesInfoInjected | false         | -1            | -1            "
+    "scenario                           | expectedValid | expectedStart | expectedFinish",
+    "methodWithNoLinesInfoInjected      | false         | -1            | -1            ",
+    "methodWithLinesInfoInjected        | true          | 10            | 20            ",
+    "methodWithUnknownLinesInfoInjected | false         | -1            | -1            "
   })
   void testSourceInfoRetrievalForMethod(
-      String methodName, boolean expectedValid, int expectedStart, int expectedFinish)
+      @Scenario String methodName, boolean expectedValid, int expectedStart, int expectedFinish)
       throws NoSuchMethodException {
     CompilerAidedLinesResolver resolver = new CompilerAidedLinesResolver();
     Method method = TestClass.class.getDeclaredMethod(methodName);
@@ -29,20 +30,26 @@ class CompilerAidedLinesResolverTest {
   }
 
   @TableTest({
-    "scenario                          | classTested                                                                                        | expectedValid | expectedStart | expectedFinish",
-    "ClassWithNoLinesInfoInjected      | datadog.trace.civisibility.source.CompilerAidedLinesResolverTest$ClassWithNoLinesInfoInjected      | false         | -1            | -1            ",
-    "ClassWithLinesInfoInjected        | datadog.trace.civisibility.source.CompilerAidedLinesResolverTest$ClassWithLinesInfoInjected        | true          | 10            | 20            ",
-    "ClassWithUnknownLinesInfoInjected | datadog.trace.civisibility.source.CompilerAidedLinesResolverTest$ClassWithUnknownLinesInfoInjected | false         | -1            | -1            "
+    "scenario                          | expectedValid | expectedStart | expectedFinish",
+    "ClassWithNoLinesInfoInjected      | false         | -1            | -1            ",
+    "ClassWithLinesInfoInjected        | true          | 10            | 20            ",
+    "ClassWithUnknownLinesInfoInjected | false         | -1            | -1            "
   })
   void testSourceInfoRetrievalForClass(
-      Class<?> classTested, boolean expectedValid, int expectedStart, int expectedFinish) {
+      @Scenario String className, boolean expectedValid, int expectedStart, int expectedFinish)
+      throws ClassNotFoundException {
     CompilerAidedLinesResolver resolver = new CompilerAidedLinesResolver();
+    Class<?> classTested = nestedClass(className);
 
     // when
     Lines lines = resolver.getClassLines(classTested);
 
     // then
     assertLines(expectedValid, expectedStart, expectedFinish, lines);
+  }
+
+  private static Class<?> nestedClass(String simpleName) throws ClassNotFoundException {
+    return Class.forName(CompilerAidedLinesResolverTest.class.getName() + "$" + simpleName);
   }
 
   private static void assertLines(

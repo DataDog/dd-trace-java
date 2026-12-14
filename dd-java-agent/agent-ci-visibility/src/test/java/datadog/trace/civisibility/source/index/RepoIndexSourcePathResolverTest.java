@@ -1,7 +1,7 @@
 package datadog.trace.civisibility.source.index;
 
+import static datadog.trace.civisibility.source.index.SourcePathAssertions.assertSinglePath;
 import static java.util.Arrays.asList;
-import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +42,7 @@ class RepoIndexSourcePathResolverTest {
         sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -56,7 +55,7 @@ class RepoIndexSourcePathResolverTest {
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(InnerClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -70,7 +69,7 @@ class RepoIndexSourcePathResolverTest {
         sourcePathResolver.getSourcePaths(InnerClass.NestedInnerClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -89,7 +88,7 @@ class RepoIndexSourcePathResolverTest {
         sourcePathResolver.getSourcePaths(anonymousRunnable.getClass());
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -102,7 +101,7 @@ class RepoIndexSourcePathResolverTest {
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(PackagePrivateClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -116,7 +115,7 @@ class RepoIndexSourcePathResolverTest {
         sourcePathResolver.getSourcePaths(PackagePrivateClass.NestedIntoPackagePrivateClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -130,7 +129,7 @@ class RepoIndexSourcePathResolverTest {
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(KotlinClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePath), new ArrayList<>(sourcePaths));
+    assertSinglePath(expectedSourcePath, sourcePaths);
   }
 
   @Test
@@ -186,9 +185,9 @@ class RepoIndexSourcePathResolverTest {
     Collection<String> sourcePathsThree = sourcePathResolver.getSourcePaths(KotlinClass.class);
 
     // then
-    assertEquals(singletonList(expectedSourcePathOne), new ArrayList<>(sourcePathsOne));
-    assertEquals(singletonList(expectedSourcePathOne), new ArrayList<>(sourcePathsTwo));
-    assertEquals(singletonList(expectedSourcePathTwo), new ArrayList<>(sourcePathsThree));
+    assertSinglePath(expectedSourcePathOne, sourcePathsOne);
+    assertSinglePath(expectedSourcePathOne, sourcePathsTwo);
+    assertSinglePath(expectedSourcePathTwo, sourcePathsThree);
   }
 
   @Test

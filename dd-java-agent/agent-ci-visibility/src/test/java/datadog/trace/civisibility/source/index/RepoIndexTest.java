@@ -1,6 +1,7 @@
 package datadog.trace.civisibility.source.index;
 
 import static datadog.trace.api.civisibility.domain.Language.GROOVY;
+import static datadog.trace.civisibility.source.index.SourcePathAssertions.assertSinglePath;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -43,12 +44,10 @@ class RepoIndexTest {
 
     // then
     Collection<String> myClassPaths = deserialized.getSourcePaths(RepoIndexTest.class);
-    assertEquals(1, myClassPaths.size());
-    assertTrue(myClassPaths.contains(sourcePath("myClassSourceRoot", MY_CLASS_NAME)));
+    assertSinglePath(sourcePath("myClassSourceRoot", MY_CLASS_NAME), myClassPaths);
     Collection<String> myOtherClassPaths =
         deserialized.getSourcePaths(RepoIndexSourcePathResolverTest.class);
-    assertEquals(1, myOtherClassPaths.size());
-    assertTrue(myOtherClassPaths.contains(sourcePath("myOtherClassSourceRoot", myOtherClassName)));
+    assertSinglePath(sourcePath("myOtherClassSourceRoot", myOtherClassName), myOtherClassPaths);
   }
 
   @Test
@@ -118,8 +117,7 @@ class RepoIndexTest {
     Collection<String> paths = repoIndex.getSourcePaths(RepoIndexTest.class);
 
     // then
-    assertEquals(1, paths.size());
-    assertEquals(sourcePath("src/main/groovy", MY_CLASS_NAME), paths.iterator().next());
+    assertSinglePath(sourcePath("src/main/groovy", MY_CLASS_NAME), paths);
   }
 
   private static String sourcePath(String sourceRoot, String className) {
