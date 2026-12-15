@@ -2,92 +2,155 @@ package datadog.trace.bootstrap.instrumentation.jdbc;
 
 /**
  * Removes the values from SQL text, so that a hash of the result reveals nothing that SQL
- * obfuscation removes: the string, numeric, boolean and {@code NULL} literals become {@code ?}, and
- * the comments are dropped. The rest of the text, including the quoted identifiers, is kept, so
- * that statements with a different shape keep a different form.
+ * obfuscation removes: the string, numeric, boolean and {@code NULL} literals become {@link
+ * #LITERAL}, and the comments are dropped. The rest of the text, including the {@code ?} bind
+ * markers and the quoted identifiers, is kept, so that statements with a different shape or
+ * different binds keep a different form. Dropping text never reveals a value, so the form may be
+ * the same for two different statements, but it must never keep a value.
  *
- * <p>It doesn't know the SQL dialect, so it gives up, returning {@code null}, when a construct
- * could hide a literal in one of the dialects: a backslash in quoted text (an escape in MySQL and
- * in Postgres {@code E'...'} strings, but not in standard SQL), an unterminated quote or comment, a
- * nested block comment (Postgres), an Oracle {@code q'...'} string, or a quote in a {@code [...]}
- * (an identifier in SQL Server, an array subscript elsewhere) or after a {@code #} on the same line
- * (a comment in MySQL, an identifier or operator elsewhere).
+ * <p>It follows the quoting and comment rules of the database type of the connection, and gives up,
+ * returning {@code null}, when a construct could hide a value or executable SQL:
+ *
+ * <ul>
+ *   <li>in every database: a backslash in quoted text (an escape in MySQL and in Postgres {@code
+ *       E'...'} strings, but not in standard SQL), an unterminated quote or comment, or an Oracle
+ *       {@code q'...'} string;
+ *   <li>in MySQL: a comment starting with {@code /*!} or {@code /*M!}, whose content runs;
+ *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
+ *       taken for a string: also these MySQL comments, a {@code #}, a {@code --} without a space
+ *       after it, a nested comment, and a quote or comment in {@code [...]} (an identifier in SQL
+ *       Server).
+ * </ul>
  */
 public final class LiteralFreeSQL {
+
+  /** Replaces a literal, distinct from the {@code ?} of a bind marker. SQL text has no NUL. */
+  public static final char LITERAL = '\0';
+
+  enum Dialect {
+    /** MySQL and MariaDB: {@code "..."} is a string and {@code #} starts a comment. */
+    MYSQL,
+    /** {@code "..."} is an identifier, {@code $tag$...$tag$} a string, comments nest. */
+    POSTGRES,
+    /** {@code "..."} and {@code [...]} are identifiers, comments nest. */
+    SQLSERVER,
+    /** {@code "..."} is an identifier. */
+    ORACLE,
+    /** Any of the above. */
+    OTHER;
+
+    static Dialect of(String dbType) {
+      if (null == dbType) {
+        return OTHER;
+      }
+      switch (dbType) {
+        case "mysql":
+        case "mariadb":
+          return MYSQL;
+        case "postgresql":
+        case "edb":
+          return POSTGRES;
+        case "sqlserver":
+          return SQLSERVER;
+        case "oracle":
+          return ORACLE;
+        default:
+          return OTHER;
+      }
+    }
+  }
 
   private LiteralFreeSQL() {}
 
   /**
-   * @return {@code sql} without its values, or {@code null} when the literals can't be told apart
+   * @param dbType the {@link DBInfo#getType() database type} of the connection
+   * @return {@code sql} without its values, or {@code null} when the values can't be told apart
    */
-  public static String of(String sql) {
+  public static String of(String sql, String dbType) {
+    return of(sql, Dialect.of(dbType));
+  }
+
+  static String of(String sql, Dialect dialect) {
     final int length = sql.length();
     final StringBuilder out = new StringBuilder(length);
+    // in another database, inside a "[" that could open a SQL Server identifier
+    boolean inBrackets = false;
     int i = 0;
     while (i < length) {
       final char c = sql.charAt(i);
       final char next = i + 1 < length ? sql.charAt(i + 1) : 0;
+      if (inBrackets
+          && (c == '\'' || c == '"' || c == '`' || c == '$' || isBlockComment(c, next))) {
+        return null;
+      }
       int end;
-      if (c == '\'') {
+      if (c == '\'' || c == '"' || c == '`') {
         end = endOfQuoted(sql, i);
         if (end < 0) {
           return null;
         }
-        out.append('?');
-      } else if (c == '"' || c == '`') {
-        end = endOfQuoted(sql, i);
-        if (end < 0) {
-          return null;
-        }
-        if (c == '"' && lastNonWhitespace(out) == '=') {
-          // MySQL strings can be double-quoted, and obfuscation removes them after an "="
-          out.append('?');
+        if (c == '\'' || (c == '"' && (dialect == Dialect.MYSQL || dialect == Dialect.OTHER))) {
+          out.append(LITERAL);
         } else {
           out.append(sql, i, end);
         }
-      } else if (c == '-' && next == '-') {
-        end = endOfLine(sql, i);
-      } else if (c == '/' && next == '*') {
-        final int close = sql.indexOf("*/", i + 2);
-        final int nested = sql.indexOf("/*", i + 2);
-        if (close < 0 || (nested >= 0 && nested < close)) {
+      } else if (c == '[' && dialect == Dialect.SQLSERVER) {
+        end = endOfBracketed(sql, i);
+        if (end < 0) {
           return null;
         }
-        end = close + 2;
+        out.append(sql, i, end);
+      } else if (c == '-' && next == '-' && isLineComment(sql, i + 2, dialect)) {
+        end = endOfLine(sql, i);
+      } else if (c == '-' && next == '-' && dialect == Dialect.OTHER) {
+        // a comment, or two minus signs in MySQL
+        return null;
+      } else if (c == '#' && dialect == Dialect.MYSQL) {
+        end = endOfLine(sql, i);
+      } else if (c == '#' && dialect == Dialect.OTHER) {
+        // a comment in MySQL, an identifier or operator elsewhere
+        return null;
+      } else if (isBlockComment(c, next)) {
+        end = endOfBlockComment(sql, i, dialect);
+        if (end < 0) {
+          return null;
+        }
         out.append(' ');
       } else if (Character.isDigit(c)) {
-        end = endOfNumber(sql, i);
-        // a sign right before the number is part of the literal
-        if (i > 0 && (sql.charAt(i - 1) == '-' || sql.charAt(i - 1) == '+')) {
-          out.setLength(out.length() - 1);
-        }
-        out.append('?');
+        end = endOfNumber(sql, i, dialect);
+        out.append(LITERAL);
       } else if (isIdentifierStart(c)) {
         end = i + 1;
-        while (end < length && isIdentifierPart(sql.charAt(end))) {
+        while (end < length && isIdentifierPart(sql.charAt(end), dialect)) {
           end++;
         }
         if (end < length && sql.charAt(end) == '\'' && isOracleQuotePrefix(sql, i, end)) {
           return null;
         }
         if (isValueKeyword(sql, i, end)) {
-          out.append('?');
+          out.append(LITERAL);
         } else {
           out.append(sql, i, end);
         }
-      } else if (c == '$' && endOfDollarTag(sql, i) > i) {
-        // a Postgres dollar-quoted string
+      } else if (c == '$'
+          && (dialect == Dialect.POSTGRES || dialect == Dialect.OTHER)
+          && endOfDollarTag(sql, i) > i) {
         final String tag = sql.substring(i, endOfDollarTag(sql, i));
         final int close = sql.indexOf(tag, i + tag.length());
         if (close < 0) {
           return null;
         }
         end = close + tag.length();
-        out.append('?');
+        out.append(LITERAL);
       } else {
-        if ((c == '[' && hasQuoteOrComment(sql, i, sql.indexOf(']', i)))
-            || (c == '#' && hasQuoteOrComment(sql, i, endOfLine(sql, i)))) {
-          return null;
+        if (dialect == Dialect.OTHER && c == '[') {
+          inBrackets = true;
+        } else if (dialect == Dialect.OTHER && c == ']') {
+          if (inBrackets && next == ']') {
+            // an escaped "]" in a SQL Server identifier
+            return null;
+          }
+          inBrackets = false;
         }
         end = i + 1;
         out.append(c);
@@ -95,6 +158,17 @@ public final class LiteralFreeSQL {
       i = end;
     }
     return out.toString();
+  }
+
+  private static boolean isBlockComment(char c, char next) {
+    return c == '/' && next == '*';
+  }
+
+  /** MySQL needs a space or control character after {@code --}. */
+  private static boolean isLineComment(String sql, int afterDashes, Dialect dialect) {
+    return (dialect != Dialect.MYSQL && dialect != Dialect.OTHER)
+        || afterDashes >= sql.length()
+        || sql.charAt(afterDashes) <= ' ';
   }
 
   /** The index after the closing quote, with doubled quotes inside, or -1. */
@@ -116,6 +190,57 @@ public final class LiteralFreeSQL {
     return -1;
   }
 
+  /** The index after the {@code ]} of a SQL Server identifier, with {@code ]]} inside, or -1. */
+  private static int endOfBracketed(String sql, int open) {
+    for (int i = open + 1; i < sql.length(); i++) {
+      if (sql.charAt(i) == ']') {
+        if (i + 1 < sql.length() && sql.charAt(i + 1) == ']') {
+          i++;
+        } else {
+          return i + 1;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * The index after the end of the comment opening at {@code open}, or -1 when it isn't closed or
+   * can't be dropped.
+   */
+  private static int endOfBlockComment(String sql, int open, Dialect dialect) {
+    if (dialect == Dialect.MYSQL || dialect == Dialect.OTHER) {
+      // MySQL and MariaDB run the content of these comments
+      if (sql.startsWith("!", open + 2) || sql.startsWith("M!", open + 2)) {
+        return -1;
+      }
+    }
+    int depth = 1;
+    int i = open + 2;
+    while (i + 1 < sql.length()) {
+      final char c = sql.charAt(i);
+      final char next = sql.charAt(i + 1);
+      if (c == '*' && next == '/') {
+        if (--depth == 0) {
+          return i + 2;
+        }
+        i += 2;
+      } else if (isBlockComment(c, next)) {
+        if (dialect == Dialect.OTHER) {
+          // nested in Postgres and SQL Server, not in MySQL and Oracle
+          return -1;
+        }
+        if (dialect == Dialect.POSTGRES || dialect == Dialect.SQLSERVER) {
+          depth++;
+        }
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+    return -1;
+  }
+
   /**
    * The index after the {@code $tag$} (or {@code $$}) at {@code dollar}, or {@code dollar} when
    * there is none, like for {@code $1}.
@@ -131,7 +256,7 @@ public final class LiteralFreeSQL {
     return i < sql.length() && sql.charAt(i) == '$' ? i + 1 : dollar;
   }
 
-  private static int endOfNumber(String sql, int start) {
+  private static int endOfNumber(String sql, int start, Dialect dialect) {
     int i = start;
     while (i < sql.length()) {
       final char c = sql.charAt(i);
@@ -140,7 +265,7 @@ public final class LiteralFreeSQL {
           && (sql.charAt(i + 1) == '-' || sql.charAt(i + 1) == '+')
           && Character.isDigit(sql.charAt(i + 2))) {
         i += 2;
-      } else if (!isIdentifierPart(c) && c != '.') {
+      } else if (!isIdentifierPart(c, dialect) && c != '.') {
         break;
       }
       i++;
@@ -154,19 +279,6 @@ public final class LiteralFreeSQL {
       i++;
     }
     return i;
-  }
-
-  private static boolean hasQuoteOrComment(String sql, int from, int to) {
-    for (int i = from; i < to; i++) {
-      final char c = sql.charAt(i);
-      if (c == '\'' || c == '"' || c == '`' || c == '$') {
-        return true;
-      }
-      if (c == '/' && i + 1 < to && sql.charAt(i + 1) == '*') {
-        return true;
-      }
-    }
-    return false;
   }
 
   private static boolean isOracleQuotePrefix(String sql, int start, int end) {
@@ -185,20 +297,15 @@ public final class LiteralFreeSQL {
         || (length == 5 && sql.regionMatches(true, start, "false", 0, 5));
   }
 
-  private static char lastNonWhitespace(StringBuilder out) {
-    for (int i = out.length() - 1; i >= 0; i--) {
-      if (!Character.isWhitespace(out.charAt(i))) {
-        return out.charAt(i);
-      }
-    }
-    return 0;
-  }
-
   private static boolean isIdentifierStart(char c) {
     return Character.isLetter(c) || c == '_';
   }
 
-  private static boolean isIdentifierPart(char c) {
-    return Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '#' || c == '@';
+  private static boolean isIdentifierPart(char c, Dialect dialect) {
+    return Character.isLetterOrDigit(c)
+        || c == '_'
+        || c == '$'
+        || c == '@'
+        || (c == '#' && (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE));
   }
 }

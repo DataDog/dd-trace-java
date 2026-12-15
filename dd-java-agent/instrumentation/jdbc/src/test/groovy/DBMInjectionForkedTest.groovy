@@ -148,6 +148,26 @@ class DBMStatementHashInjectionForkedTest extends InjectionTest {
     assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 
+  def "prepared stmt hash follows the quoting of the database"() {
+    setup:
+    def postgres = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:postgresql://localhost:5432/testdb")
+    postgres.setMetaData(metadata)
+    // an identifier in Postgres, kept in the hash: the hash of the SQL itself
+    def quoted = 'SELECT * FROM "orders" WHERE id = ?'
+    def quotedHash = "7058845556009519934"
+
+    when:
+    def statement = postgres.prepareStatement(quoted) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql.contains("ddsth='${quotedHash}'")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().find { it.getTag(STATEMENT_HASH_TAG) != null }.getTag(STATEMENT_HASH_TAG) == quotedHash
+  }
+
   def "stmt whose comment is skipped has no statement hash, even when the same SQL got one"() {
     setup:
     def call = "{call get_order(?)}"

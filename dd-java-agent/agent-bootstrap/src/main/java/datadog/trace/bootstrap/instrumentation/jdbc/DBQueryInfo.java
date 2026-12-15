@@ -29,15 +29,17 @@ public class DBQueryInfo {
    * Returns the info of {@link #ofPreparedStatement} with the {@link #getStatementHash() statement
    * hash} of {@code sql}, for statements whose comment carries the hash, or {@code null} when
    * {@code sql} has no statement hash. It is a separate instance, created and hashed once while the
-   * info stays cached, so that statements whose comment doesn't carry the hash keep the cached
-   * info, without one.
+   * info stays cached (for the first type of database that prepares {@code sql}), so that
+   * statements whose comment doesn't carry the hash keep the cached info, without one.
+   *
+   * @param dbType the {@link DBInfo#getType() database type} of the connection
    */
-  public static DBQueryInfo ofPreparedStatementWithHash(String sql) {
+  public static DBQueryInfo ofPreparedStatementWithHash(String sql, String dbType) {
     final DBQueryInfo info = ofPreparedStatement(sql);
-    return null == info ? null : info.withStatementHash(sql);
+    return null == info ? null : info.withStatementHash(sql, LiteralFreeSQL.Dialect.of(dbType));
   }
 
-  private DBQueryInfo withStatementHash(String rawSql) {
+  private DBQueryInfo withStatementHash(String rawSql, LiteralFreeSQL.Dialect dialect) {
     // no volatile: Hashed only has final fields, so any thread that reads it sees it fully built
     Hashed hashed = this.hashed;
     if (null == hashed) {
@@ -45,10 +47,15 @@ public class DBQueryInfo {
         hashed = this.hashed;
         if (null == hashed) {
           // also cached without a hash, so that the SQL isn't scanned again
-          hashed = new Hashed(this, statementHash(rawSql));
+          hashed = new Hashed(this, dialect, statementHash(rawSql, dialect));
           this.hashed = hashed;
         }
       }
+    }
+    if (hashed.dialect != dialect) {
+      // the same SQL for another type of database, which can quote values differently: hashed
+      // again, without caching, since that is rare
+      hashed = new Hashed(this, dialect, statementHash(rawSql, dialect));
     }
     return null == hashed.statementHash ? null : hashed;
   }
@@ -62,12 +69,18 @@ public class DBQueryInfo {
    * form} of the SQL text passed to {@code Connection.prepareStatement} or {@code prepareCall},
    * before any comment is injected, written as a signed decimal like {@link Long#toString(long)}.
    * Hashing the text without its values keeps the hash from revealing an inline value that SQL
-   * obfuscation removes from the span resource.
+   * obfuscation removes from the span resource. The values are told apart with the quoting rules of
+   * the database.
    *
+   * @param dbType the {@link DBInfo#getType() database type} of the connection
    * @return the hash, or {@code null} when the values can't be told apart in {@code sql}
    */
-  public static String statementHash(String sql) {
-    final String literalFree = LiteralFreeSQL.of(sql);
+  public static String statementHash(String sql, String dbType) {
+    return statementHash(sql, LiteralFreeSQL.Dialect.of(dbType));
+  }
+
+  private static String statementHash(String sql, LiteralFreeSQL.Dialect dialect) {
+    final String literalFree = LiteralFreeSQL.of(sql, dialect);
     return null == literalFree
         ? null
         : Long.toString(FNV64Hash.generateHash(literalFree, FNV64Hash.Version.v1A));
@@ -162,10 +175,12 @@ public class DBQueryInfo {
 
   /** An info returned by {@link #ofPreparedStatementWithHash}. */
   private static final class Hashed extends DBQueryInfo {
+    private final LiteralFreeSQL.Dialect dialect;
     private final String statementHash;
 
-    Hashed(DBQueryInfo info, String statementHash) {
+    Hashed(DBQueryInfo info, LiteralFreeSQL.Dialect dialect, String statementHash) {
       super(info);
+      this.dialect = dialect;
       this.statementHash = statementHash;
     }
 

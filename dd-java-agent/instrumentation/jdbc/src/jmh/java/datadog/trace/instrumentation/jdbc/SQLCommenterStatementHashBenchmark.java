@@ -60,7 +60,7 @@ public class SQLCommenterStatementHashBenchmark {
 
   @Benchmark
   public String withStatementHash() {
-    final DBQueryInfo info = DBQueryInfo.ofPreparedStatementWithHash(SQL);
+    final DBQueryInfo info = DBQueryInfo.ofPreparedStatementWithHash(SQL, "postgresql");
     return SQLCommenter.inject(
         SQL,
         "orders-db",
@@ -74,6 +74,6 @@ public class SQLCommenterStatementHashBenchmark {
 
   @Benchmark
   public String statementHashOnCacheMiss() {
-    return DBQueryInfo.statementHash(SQL);
+    return DBQueryInfo.statementHash(SQL, "postgresql");
   }
 }

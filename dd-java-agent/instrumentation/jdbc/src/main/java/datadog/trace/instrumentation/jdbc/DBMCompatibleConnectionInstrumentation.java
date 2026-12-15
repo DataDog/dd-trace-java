@@ -135,7 +135,7 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
       String statementHash = null;
       if (CAPTURE_QUERY_PARAMETERS) {
         // kept for the exit, since the cache may drop the entry while the driver prepares
-        hashedQueryInfo = DBQueryInfo.ofPreparedStatementWithHash(inputSql);
+        hashedQueryInfo = DBQueryInfo.ofPreparedStatementWithHash(inputSql, dbInfo.getType());
         if (null != hashedQueryInfo) {
           statementHash = hashedQueryInfo.getStatementHash();
         }
