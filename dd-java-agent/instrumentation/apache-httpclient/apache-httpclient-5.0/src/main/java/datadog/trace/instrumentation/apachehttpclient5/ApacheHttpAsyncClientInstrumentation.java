@@ -116,7 +116,8 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
         @Advice.Argument(value = 0, readOnly = false) AsyncRequestProducer requestProducer,
         @Advice.Argument(1) final AsyncResponseConsumer<?> responseConsumer,
         @Advice.Argument(value = 3, readOnly = false) HttpContext context,
-        @Advice.Argument(value = 4, readOnly = false) FutureCallback<?> futureCallback) {
+        @Advice.Argument(value = 4, readOnly = false) FutureCallback<?> futureCallback,
+        @Advice.Local("tracingCallback") TraceContinuedFutureCallback<?> localCallback) {
 
       final ContextContinuation parentContinuation = currentContext().capture();
       final AgentSpan clientSpan = startSpan(APACHE_HTTP_CLIENT.toString(), HTTP_REQUEST);
@@ -137,9 +138,12 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
               parentContinuation, clientSpan, context, futureCallback);
       if (responseConsumer != null) {
         // lets the consumer record the response head it receives for this exchange
-        InstrumentationContext.get(AsyncResponseConsumer.class, TraceContinuedFutureCallback.class)
-            .put(responseConsumer, tracingCallback);
+        tracingCallback.attachTo(
+            InstrumentationContext.get(
+                AsyncResponseConsumer.class, TraceContinuedFutureCallback.class),
+            responseConsumer);
       }
+      localCallback = tracingCallback;
       futureCallback = tracingCallback;
 
       return clientScope;
@@ -149,12 +153,16 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
     public static void methodExit(
         @Advice.Enter final ContextScope scope,
         @Advice.Return final Object result,
-        @Advice.Thrown final Throwable throwable) {
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("tracingCallback") final TraceContinuedFutureCallback<?> localCallback) {
       if (scope == null) {
         return;
       }
       final AgentSpan span = spanFromScope(scope);
       if (throwable != null) {
+        if (localCallback != null) {
+          localCallback.detachFromConsumer(); // the exchange never started
+        }
         DECORATE.onError(span, throwable);
         DECORATE.beforeFinish(span);
         scope.close();

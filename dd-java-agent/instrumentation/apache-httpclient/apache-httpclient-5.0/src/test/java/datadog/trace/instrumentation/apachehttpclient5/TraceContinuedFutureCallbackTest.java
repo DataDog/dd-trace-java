@@ -4,9 +4,18 @@ import static datadog.trace.instrumentation.apachehttpclient5.TraceContinuedFutu
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import datadog.context.Context;
+import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.function.Function;
 import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.Message;
 import org.apache.hc.core5.http.message.BasicHttpResponse;
+import org.apache.hc.core5.http.nio.AsyncResponseConsumer;
+import org.apache.hc.core5.http.nio.entity.StringAsyncEntityConsumer;
+import org.apache.hc.core5.http.nio.support.BasicResponseConsumer;
 import org.apache.hc.core5.http.protocol.BasicHttpContext;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.http.protocol.HttpCoreContext;
@@ -71,6 +80,134 @@ class TraceContinuedFutureCallbackTest {
   void noResponseWhenNeitherResultNorContextCarriesOne() {
     assertNull(extractHttpResponse(null, "body", new BasicHttpContext()));
     assertNull(extractHttpResponse(null, null, null));
+  }
+
+  /** After a retry, the head from the attempt that completes the exchange is the one reported. */
+  @Test
+  void theLastResponseHeadWins() {
+    TraceContinuedFutureCallback<Object> callback = callback();
+    HttpResponse retried = new BasicHttpResponse(200);
+    callback.onResponseReceived(new BasicHttpResponse(404));
+    callback.onResponseReceived(retried);
+
+    assertSame(retried, callback.receivedResponse());
+  }
+
+  /** Heads from a consumer shared by overlapping exchanges can't be told apart, so none counts. */
+  @Test
+  void overlappingExchangesOnOneConsumerRecordNoHead() {
+    MapStore store = new MapStore();
+    AsyncResponseConsumer<?> consumer = consumer();
+    TraceContinuedFutureCallback<Object> first = callback();
+    TraceContinuedFutureCallback<Object> second = callback();
+    first.attachTo(store, consumer);
+    second.attachTo(store, consumer);
+
+    store
+        .get(consumer)
+        .onResponseReceived(new BasicHttpResponse(404)); // as the consumer advice does
+
+    assertSame(TraceContinuedFutureCallback.SHARED_CONSUMER, store.get(consumer));
+    assertNull(first.receivedResponse());
+    assertNull(second.receivedResponse());
+    assertNull(TraceContinuedFutureCallback.SHARED_CONSUMER.receivedResponse());
+  }
+
+  @Test
+  void detachingReleasesTheConsumer() {
+    MapStore store = new MapStore();
+    AsyncResponseConsumer<?> consumer = consumer();
+    TraceContinuedFutureCallback<Object> callback = callback();
+    callback.attachTo(store, consumer);
+
+    callback.detachFromConsumer();
+
+    assertNull(store.get(consumer));
+  }
+
+  @Test
+  void detachingLeavesAnotherExchangesAssociation() {
+    MapStore store = new MapStore();
+    AsyncResponseConsumer<?> consumer = consumer();
+    TraceContinuedFutureCallback<Object> finished = callback();
+    finished.attachTo(store, consumer);
+    finished.detachFromConsumer();
+    TraceContinuedFutureCallback<Object> next = callback();
+    next.attachTo(store, consumer);
+
+    finished.detachFromConsumer(); // a second end, e.g. a sync error after a callback
+
+    assertSame(next, store.get(consumer));
+  }
+
+  @Test
+  void theSharedMarkerIsClearedWhenAnExchangeEnds() {
+    MapStore store = new MapStore();
+    AsyncResponseConsumer<?> consumer = consumer();
+    TraceContinuedFutureCallback<Object> first = callback();
+    first.attachTo(store, consumer);
+    callback().attachTo(store, consumer);
+
+    first.detachFromConsumer();
+
+    assertNull(store.get(consumer));
+  }
+
+  @Test
+  void completingTheExchangeReleasesTheConsumer() {
+    MapStore store = new MapStore();
+    AsyncResponseConsumer<?> consumer = consumer();
+    TraceContinuedFutureCallback<Object> callback = callback();
+    callback.attachTo(store, consumer);
+
+    callback.completed(new BasicHttpResponse(200));
+
+    assertNull(store.get(consumer));
+  }
+
+  private static TraceContinuedFutureCallback<Object> callback() {
+    return new TraceContinuedFutureCallback<>(
+        Context.root().capture(), AgentTracer.noopSpan(), new BasicHttpContext(), null);
+  }
+
+  private static AsyncResponseConsumer<?> consumer() {
+    return new BasicResponseConsumer<>(new StringAsyncEntityConsumer());
+  }
+
+  /** An in-memory stand-in for the agent's context store, keyed by identity like the real one. */
+  @SuppressWarnings("rawtypes")
+  private static final class MapStore
+      implements ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> {
+    private final Map<AsyncResponseConsumer, TraceContinuedFutureCallback> map =
+        new IdentityHashMap<>();
+
+    @Override
+    public TraceContinuedFutureCallback get(AsyncResponseConsumer key) {
+      return map.get(key);
+    }
+
+    @Override
+    public void put(AsyncResponseConsumer key, TraceContinuedFutureCallback context) {
+      map.put(key, context);
+    }
+
+    @Override
+    public TraceContinuedFutureCallback getOrPut(
+        AsyncResponseConsumer key, TraceContinuedFutureCallback context) {
+      return map.computeIfAbsent(key, k -> context);
+    }
+
+    @Override
+    public TraceContinuedFutureCallback getOrCompute(
+        AsyncResponseConsumer key,
+        Function<? super AsyncResponseConsumer, TraceContinuedFutureCallback> factory) {
+      return map.computeIfAbsent(key, factory);
+    }
+
+    @Override
+    public TraceContinuedFutureCallback remove(AsyncResponseConsumer key) {
+      return map.remove(key);
+    }
   }
 
   private static HttpContext contextWith(HttpResponse response) {
