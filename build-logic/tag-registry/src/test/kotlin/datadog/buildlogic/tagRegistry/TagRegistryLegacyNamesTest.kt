@@ -1,8 +1,5 @@
 package datadog.buildlogic.tagRegistry
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.intellij.lang.annotations.Language
@@ -234,11 +231,5 @@ class TagRegistryLegacyNamesTest {
 
   private fun knownTags(output: File) = File(output, "java/datadog/trace/api/KnownTags.java").readText()
 
-  private fun parse(@Language("yaml") root: String, @Language("yaml") overlay: String = "") = TagConventions.parse(read(root), read(overlay))
-
-  private fun read(yaml: String): Map<String, Any?> = if (yaml.isBlank()) {
-    emptyMap()
-  } else {
-    ObjectMapper(YAMLFactory()).readValue(yaml.trimIndent(), object : TypeReference<Map<String, Any?>>() {})
-  }
+  private fun parse(@Language("yaml") root: String, @Language("yaml") overlay: String = "") = TagConventions.parse(readYaml(root), readYaml(overlay))
 }

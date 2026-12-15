@@ -140,6 +140,27 @@ object KnownTagsEmitter {
         appendLine()
       }
 
+      // Tracer-produced tags this tracer writes only in its serializer: declared, but with no id.
+      // A nested class, so nothing loads it unless something names it.
+      if (reg.serializerOnly.isNotEmpty()) {
+        appendLine("  /**")
+        appendLine("   * Tags the conventions declare that this tracer writes only in its serializer (overlay")
+        appendLine("   * {@code materialize: serializer}). They have no id, since nothing stores them on a span.")
+        appendLine("   */")
+        appendLine("  public static final class SerializerOnly {")
+        val local = HashMap<String, String>()
+        for (name in reg.serializerOnly) {
+          val constant = reg.javaNames[name] ?: sanitize(name)
+          val previous = local.putIfAbsent(constant, name)
+          require(previous == null) { clash("serializer-only tags '$previous' and '$name'", "SerializerOnly.$constant", name) }
+          appendLine("    public static final String $constant = \"${escape(name)}\";")
+        }
+        appendLine()
+        appendLine("    private SerializerOnly() {}")
+        appendLine("  }")
+        appendLine()
+      }
+
       appendLine(
         """
           /**
