@@ -57,8 +57,8 @@ public class SharedDBCommenter {
   private static volatile String staticPrefix;
 
   // Used by SQLCommenter and MongoCommentInjector to avoid duplicate comment injection. Mongo
-  // passes the already-extracted comment body; SQLCommenter uses the range overload to check it
-  // in place. Both run the same "<key>=" needle checks.
+  // passes the already-extracted comment body; SQLCommenter uses containsSqlTraceComment to check
+  // it in place. Both run the same "<key>=" needle checks, plus the statement hash one for SQL.
   public static boolean containsTraceComment(String commentContent) {
     return containsTraceComment(commentContent, 0, commentContent.length());
   }
@@ -78,8 +78,16 @@ public class SharedDBCommenter {
         || comment.contains(DD_ENV_EQ)
         || comment.contains(DD_VERSION_EQ)
         || comment.contains(TRACEPARENT_EQ)
-        || comment.contains(DD_SERVICE_HASH_EQ)
-        || comment.contains(DD_STATEMENT_HASH_EQ);
+        || comment.contains(DD_SERVICE_HASH_EQ);
+  }
+
+  /**
+   * {@link #containsTraceComment(String, int, int)} for SQL comments, which can also carry the
+   * statement hash of JDBC prepared statements.
+   */
+  public static boolean containsSqlTraceComment(String sql, int from, int to) {
+    return containsTraceComment(sql, from, to)
+        || SubSequence.of(sql, from, to).contains(DD_STATEMENT_HASH_EQ);
   }
 
   // Build database comment content without comment delimiters such as /* */

@@ -154,7 +154,7 @@ public class SQLCommenter {
     }
     if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
       // Check the comment body in place -- no substring of the comment region.
-      return SharedDBCommenter.containsTraceComment(sql, startIdx + OPEN_COMMENT_LEN, endIdx);
+      return SharedDBCommenter.containsSqlTraceComment(sql, startIdx + OPEN_COMMENT_LEN, endIdx);
     }
     return false;
   }

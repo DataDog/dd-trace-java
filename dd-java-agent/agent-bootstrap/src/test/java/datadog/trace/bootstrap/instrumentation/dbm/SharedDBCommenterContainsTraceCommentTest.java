@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.dbm;
 
+import static datadog.trace.bootstrap.instrumentation.dbm.SharedDBCommenter.containsSqlTraceComment;
 import static datadog.trace.bootstrap.instrumentation.dbm.SharedDBCommenter.containsTraceComment;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +19,14 @@ class SharedDBCommenterContainsTraceCommentTest {
     assertTrue(containsTraceComment("ddps='svc',dde='test'"));
     assertFalse(containsTraceComment("just a plain comment"));
     assertFalse(containsTraceComment(""));
+  }
+
+  @Test
+  void statementHashOnlyMarksSqlComments() {
+    // MongoDB comments never carry the statement hash of JDBC prepared statements
+    String comment = "ddsth='1'";
+    assertFalse(containsTraceComment(comment));
+    assertTrue(containsSqlTraceComment(comment, 0, comment.length()));
   }
 
   @Test
