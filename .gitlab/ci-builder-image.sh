@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Run from the repository root. build shallow-clones and pushes per-arch images
+# on a cache miss; publish assembles, signs, and tags multi-arch manifests and
+# exports image.env for downstream Gradle jobs.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -19,167 +22,75 @@ fail() {
   exit 1
 }
 
-registry_digest() {
-  local image=$1 result
-  if result=$(crane digest "$image" 2>&1); then
-    [[ $result =~ $digest_pattern ]] || fail "Invalid manifest digest for $image: $result"
-    printf '%s\n' "$result"
-  elif [[ $result != *MANIFEST_UNKNOWN* && $result != *NAME_UNKNOWN* ]]; then
-    fail "Registry lookup failed for $image: $result"
-  fi
-}
-
-pin_images() (
-  shopt -s nocasematch
-  local stage line newline prefix ref resolved digest latest offset
-  local latest_arg='${LATEST_VERSION}'
-  local stage_pattern='^FROM +.* +AS +([a-z0-9_-]+)[[:space:]]*$'
-  local ref_pattern='^(FROM +(--platform=[^[:space:]]+ +)?|COPY +--from=|# syntax=)([^[:space:]]+)'
-  local -A stages=([scratch]=1) pinned=()
-  latest=$(sed -n 's/^readonly LATEST_VERSION="\([0-9][0-9]*\)".*/\1/p' "$source_dir/build")
-  [[ $latest =~ ^[0-9]+$ ]] || fail "The builder script must declare LATEST_VERSION"
-
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line =~ $stage_pattern ]]; then
-      stage=${BASH_REMATCH[1],,}
-      stages[$stage]=1
-    fi
-  done < "$source_dir/Dockerfile"
-
-  while :; do
-    newline=$'\n'
-    if ! IFS= read -r line; then
-      [[ -n $line ]] || break
-      newline=
-    fi
-    if [[ $line =~ $ref_pattern ]]; then
-      prefix=${BASH_REMATCH[1]}
-      ref=${BASH_REMATCH[3]}
-      stage=${ref,,}
-      if [[ -z ${stages[$stage]:-} && $ref != '${ALL_JDK_STAGE}' && $ref != '${FULL_STAGE}' ]]; then
-        resolved=${ref//"$latest_arg"/$latest}
-        [[ $resolved != *'$'* ]] || fail "Unresolved Dockerfile image reference: $ref"
-        if [[ -z ${pinned[$resolved]:-} ]]; then
-          if [[ $resolved == *@* ]]; then
-            pinned[$resolved]=$resolved
-          else
-            digest=$(crane digest "$resolved")
-            [[ $digest =~ $digest_pattern ]] || fail "Invalid manifest digest for $resolved: $digest"
-            pinned[$resolved]=$resolved@$digest
-          fi
-        fi
-        offset=$((${#prefix} + ${#ref}))
-        line="$prefix${pinned[$resolved]}${line:offset}"
-      fi
-    fi
-    printf '%s%s' "$line" "$newline"
-  done < "$source_dir/Dockerfile" > "$work/Dockerfile.locked"
-
-  mv "$work/Dockerfile.locked" "$source_dir/Dockerfile"
-  printf '%s\n' "${pinned[@]}" | LC_ALL=C sort -u > "$work/upstream"
-)
-
-builder_key() {
-  local file sum
-  # Keep the byte format used by the original resolver so existing tags stay usable.
-  sum=$(
-    for file in .dockerignore Dockerfile build; do
-      printf '%s\0' "$file"
-      openssl dgst -sha256 -binary "$source_dir/$file"
-    done | sha256sum
-  )
-  printf '%s\n' "${sum%% *}"
-}
-
-check_cooldown() {
-  local ref created created_epoch now
-  now=$(date +%s)
-  while IFS= read -r ref; do
-    # The Dockerfile frontend is a BuildKit executable, outside the base-image check.
-    [[ $ref == docker/dockerfile:* ]] && continue
-    created=$(crane config --platform=linux/amd64 "$ref" | jq -er '.created')
-    created_epoch=$(date -u -d "$created" +%s)
-    (( now - created_epoch >= 48 * 60 * 60 )) \
-      || fail "Upstream image is less than 48 hours old: $ref"
-  done < "$work/upstream"
-}
-
-verify_digest() {
-  local digest=$1
-  if [[ -z ${verified[$digest]:-} ]]; then
-    ddsign verify "$repository@$digest"
-    verified[$digest]=1
-  fi
-}
-
-write_image_env() {
-  printf 'JAVA_CI_BUILDER_REPO=%s\nJAVA_CI_BUILDER_PREFIX=%s-\n' "$repository" "$1" > "$image_env"
-}
-
-resolve() {
-  local revision=${CI_BUILDER_SOURCE_SHA:-} key variant digest
-  local found=0
-  [[ $revision =~ ^[0-9a-f]{40}$ ]] || fail "CI_BUILDER_SOURCE_SHA must be a full Git commit SHA"
-  mkdir -p "$source_dir"
-  git -C "$source_dir" init --quiet
-  git -C "$source_dir" fetch --quiet --depth=1 "$source_url" "$revision"
-  git -C "$source_dir" checkout --quiet --detach "$revision"
-
-  pin_images
-  key=$(builder_key)
-  printf '%s\n' "$key" > "$work/key"
-  : > "$work/digests"
-  for variant in "${variants[@]}"; do
-    digest=$(registry_digest "$repository:$key-$variant")
-    if [[ -n $digest ]]; then
-      printf '%s %s\n' "$variant" "$digest" >> "$work/digests"
-      found=$((found + 1))
-    fi
-  done
-  printf 'Builder %s (%s): %s/%s variants in registry\n' "$key" "$revision" "$found" "${#variants[@]}"
-  if (( found == ${#variants[@]} )); then
-    while read -r variant digest; do
-      verify_digest "$digest"
-    done < "$work/digests"
-    write_image_env "$key"
-  else
-    check_cooldown
-  fi
-}
-
 amd64_only() {
   [[ $1 == 7 || $1 == ibm8 ]]
 }
 
+# Hash CI_BUILDER_SOURCE_SHA as the cache key input. Include any future local
+# Dockerfile patches or base-image overlays here so tags stay content-addressed.
+builder_key() {
+  local revision=${CI_BUILDER_SOURCE_SHA:-}
+  [[ $revision =~ ^[0-9a-f]{40}$ ]] || fail "CI_BUILDER_SOURCE_SHA must be a full Git commit SHA"
+  printf '%s\n' "$revision" | sha256sum | cut -d' ' -f1
+}
+
+# Empty output means the image is missing; any other registry error aborts.
+registry_digest() {
+  local result
+  if result=$(crane digest "$1" 2>&1); then
+    [[ $result =~ $digest_pattern ]] || fail "Invalid manifest digest for $1: $result"
+    printf '%s\n' "$result"
+  elif [[ $result != *MANIFEST_UNKNOWN* && $result != *NAME_UNKNOWN* ]]; then
+    fail "Registry lookup failed for $1: $result"
+  fi
+}
+
+require_digest() {
+  local digest
+  digest=$(registry_digest "$1")
+  [[ -n $digest ]] || fail "Missing image: $1"
+  printf '%s\n' "$digest"
+}
+
+ensure_signed() {
+  local digest=$1 sign=${2:-false}
+  [[ -z ${verified[$digest]:-} ]] || return 0
+  if [[ $sign == true ]]; then
+    ddsign sign "$repository@$digest"
+  fi
+  ddsign verify "$repository@$digest"
+  verified[$digest]=1
+}
+
+checkout_source() {
+  rm -rf "$source_dir"
+  mkdir -p "$source_dir"
+  git -C "$source_dir" init --quiet
+  git -C "$source_dir" fetch --quiet --depth=1 "$source_url" "$CI_BUILDER_SOURCE_SHA"
+  git -C "$source_dir" checkout --quiet --detach "$CI_BUILDER_SOURCE_SHA"
+}
+
 build() {
   local arch=${1:-} key variant image digest
-  local missing=()
+  local -a missing=()
   [[ $arch == amd64 || $arch == arm64 ]] || fail "Unsupported architecture: $arch"
-  if [[ -f $image_env ]]; then
-    echo "Reusing the signed builder image set"
-    return
-  fi
+  key=$(builder_key)
 
-  key=$(< "$work/key")
+  # Reuse published manifests or per-arch tags from earlier attempts.
   for variant in "${variants[@]}"; do
-    if [[ $arch == arm64 ]] && amd64_only "$variant"; then
-      continue
-    fi
+    if [[ $arch == arm64 ]] && amd64_only "$variant"; then continue; fi
     image=$repository:$key-$variant
     digest=$(registry_digest "$image")
-    if [[ -z $digest ]]; then
-      digest=$(registry_digest "$image-$arch")
-      [[ -n $digest ]] || missing+=("$variant")
-    fi
+    [[ -n $digest ]] || digest=$(registry_digest "$image-$arch")
+    [[ -n $digest ]] || missing+=("$variant")
   done
   if (( ${#missing[@]} == 0 )); then
-    echo "Reusing existing $arch images"
+    echo "Reusing existing $arch images for $key"
     return
   fi
   [[ -n ${ORACLE_JAVA8_TOKEN:-} ]] || fail "Set the protected ORACLE_JAVA8_TOKEN for cold builds"
 
-  # shortcut: the upstream script builds the full platform set on a miss, use its per-target
-  # mode when it supports one.
+  checkout_source
   (
     cd "$source_dir"
     unset GITHUB_OUTPUT
@@ -195,47 +106,40 @@ build() {
 }
 
 publish() {
-  [[ ! -f $image_env ]] || return 0
-  local key variant tag image staging digest arch source
-  local platforms sources
-  key=$(< "$work/key")
-  : > "$work/digests"
+  local key variant tag staging digest arch
+  local -a sources=()
+  key=$(builder_key)
+  mkdir -p "$work"
+
   for variant in "${variants[@]}"; do
     tag=$key-$variant
     digest=$(registry_digest "$repository:$tag")
     if [[ -z $digest ]]; then
-      platforms=(amd64)
-      if ! amd64_only "$variant"; then
-        platforms+=(arm64)
-      fi
       sources=()
-      for arch in "${platforms[@]}"; do
-        source=$(registry_digest "$repository:$tag-$arch")
-        [[ -n $source ]] || fail "Missing $arch image for $variant"
-        sources+=("$repository@$source")
+      for arch in amd64 arm64; do
+        if [[ $arch == arm64 ]] && amd64_only "$variant"; then continue; fi
+        sources+=("$repository@$(require_digest "$repository:$tag-$arch")")
       done
+      # Sign the staging manifest by digest before exposing it under the final tag.
       staging=$repository:$tag-staging
       docker buildx imagetools create --prefer-index=false --tag "$staging" "${sources[@]}"
-      digest=$(registry_digest "$staging")
-      [[ -n $digest ]] || fail "Missing staged manifest: $staging"
-      image=$repository@$digest
-      if [[ -z ${verified[$digest]:-} ]]; then
-        ddsign sign "$image"
-        verify_digest "$digest"
-      fi
-      # Publish the immutable lookup tag only after its digest has been signed.
-      crane tag "$image" "$tag"
+      digest=$(require_digest "$staging")
+      ensure_signed "$digest" true
+      crane tag "$repository@$digest" "$tag"
     else
-      verify_digest "$digest"
+      ensure_signed "$digest"
     fi
-    printf '%s %s\n' "$variant" "$digest" >> "$work/digests"
   done
-  write_image_env "$key"
+
+  cat > "$image_env" <<EOF
+JAVA_CI_BUILDER_REPO=$repository
+JAVA_CI_BUILDER_PREFIX=$key-
+ORG_GRADLE_PROJECT_ciBuilderImage=$repository:$key-
+EOF
 }
 
 case ${1:-} in
-  resolve) resolve ;;
   build) build "${2:-}" ;;
   publish) publish ;;
-  *) fail "Usage: $0 {resolve|build <amd64|arm64>|publish}" ;;
+  *) fail "Usage: $0 {build <amd64|arm64>|publish}" ;;
 esac

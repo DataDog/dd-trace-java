@@ -2,8 +2,14 @@ variables:
   BUILD_CI_BUILDER_IMAGE:
     description: "Use on-demand Java builder images on a protected ref"
     value: "false"
+  # Pin the builder repository commit used to compute the cache key and shallow-clone on a miss.
   CI_BUILDER_SOURCE_SHA: "3328a4e693500d68214a28ddc3b27b5e6eb2baa5"
+  # The publisher supplies these as dotenv variables on the on-demand path.
+  JAVA_CI_BUILDER_REPO: "${BUILDER_IMAGE_REPO}"
+  JAVA_CI_BUILDER_PREFIX: "${BUILDER_IMAGE_VERSION_PREFIX}"
 
+# Share the Docker tooling and restrict the image jobs to opted-in protected
+# refs in this project, where CI can push and sign the images.
 .ci-builder-image:
   stage: ci-images
   image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
@@ -16,18 +22,11 @@ variables:
   variables:
     GIT_SUBMODULE_STRATEGY: none
 
-resolve-ci-builder-image:
-  extends: .ci-builder-image
-  needs: []
-  script:
-    - bash .gitlab/ci-builder-image.sh resolve
-  artifacts:
-    paths:
-      - .ci-builder/
-
+# When a platform has missing images, shallow-clone the pinned source, build
+# and smoke-test its image set on a native runner, and push the platform tags.
 build-ci-builder-image:
   extends: .ci-builder-image
-  needs: [ resolve-ci-builder-image ]
+  needs: []
   tags: [ "docker-in-docker:$ARCH" ]
   parallel:
     matrix:
@@ -42,10 +41,11 @@ build-ci-builder-image:
   script:
     - bash .gitlab/ci-builder-image.sh build "$ARCH"
 
+# Assemble and sign missing manifests before publishing their final tags.
+# Export the image prefix and Gradle cache identity for downstream jobs.
 publish-ci-builder-image:
   extends: .ci-builder-image
   needs:
-    - resolve-ci-builder-image
     - job: build-ci-builder-image
       artifacts: false
   resource_group: java-ci-builder-manifests
@@ -56,7 +56,5 @@ publish-ci-builder-image:
   script:
     - bash .gitlab/ci-builder-image.sh publish
   artifacts:
-    paths:
-      - .ci-builder/digests
     reports:
       dotenv: .ci-builder/image.env
