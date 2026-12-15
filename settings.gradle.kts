@@ -463,6 +463,7 @@ include(
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-2.16",
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-2.6",
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-2.8",
+  ":dd-java-agent:instrumentation:jackson-core:jackson-core-3.0",
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-common",
   ":dd-java-agent:instrumentation:jacoco-0.8.9",
   ":dd-java-agent:instrumentation:java:java-concurrent:java-concurrent-1.8",

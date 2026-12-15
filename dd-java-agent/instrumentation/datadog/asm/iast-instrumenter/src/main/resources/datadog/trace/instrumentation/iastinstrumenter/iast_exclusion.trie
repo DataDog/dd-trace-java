@@ -362,6 +362,7 @@
 1 springfox.*
 1 System.*
 1 tech.jhipster.*
+1 tools.jackson.*
 1 uk.ltd.getahead.*
 1 weblogic.*
 1 zipkin2.*
