@@ -42,6 +42,12 @@ public final class TraceInstrumentationConfig {
   public static final String EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL =
       "experimental.defer.integrations.until";
 
+  /** Fuses simple stream pipelines in application classes at load time. */
+  public static final String EXPERIMENTAL_STREAM_FUSION_ENABLED =
+      "experimental.stream-fusion.enabled";
+
+  public static final String EXPERIMENTAL_MEMO_DISPATCH = "experimental.memo.dispatch";
+
   public static final String TRACE_THREAD_POOL_EXECUTORS_EXCLUDE =
       "trace.thread-pool-executors.exclude";
 

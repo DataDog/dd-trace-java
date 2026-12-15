@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.openai_java;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
@@ -55,7 +56,7 @@ public class ChatCompletionServiceAsyncInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("clientOptions"));
+    return declaresField(field("clientOptions"));
   }
 
   public static class CreateAdvice {

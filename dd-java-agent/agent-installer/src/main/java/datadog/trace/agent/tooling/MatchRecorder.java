@@ -6,6 +6,7 @@ import static datadog.trace.util.CollectionUtils.arrayContains;
 
 import datadog.trace.agent.tooling.context.FieldBackedContextMatcher;
 import java.util.BitSet;
+import javax.annotation.Nullable;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 
@@ -15,6 +16,15 @@ abstract class MatchRecorder {
 
   MatchRecorder(int id) {
     this.id = id;
+  }
+
+  /**
+   * The type matcher a type must pass for this to record a match, whatever else is checked; {@code
+   * null} if there isn't one.
+   */
+  @Nullable
+  ElementMatcher<TypeDescription> typeMatcher() {
+    return null;
   }
 
   public abstract void record(
@@ -62,6 +72,11 @@ abstract class MatchRecorder {
     }
 
     @Override
+    ElementMatcher<TypeDescription> typeMatcher() {
+      return typeMatcher;
+    }
+
+    @Override
     public void record(
         TypeDescription type,
         ClassLoader classLoader,
@@ -90,6 +105,11 @@ abstract class MatchRecorder {
       super(id);
       this.activation = activation;
       this.contextMatcher = contextMatcher;
+    }
+
+    @Override
+    ElementMatcher<TypeDescription> typeMatcher() {
+      return contextMatcher.typeMatcher();
     }
 
     @Override

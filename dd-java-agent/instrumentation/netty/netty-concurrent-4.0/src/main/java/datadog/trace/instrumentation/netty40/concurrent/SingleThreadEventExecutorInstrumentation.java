@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.netty40.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
@@ -61,21 +62,21 @@ public class SingleThreadEventExecutorInstrumentation extends InstrumenterModule
             .and(named("addTask"))
             .and(takesArguments(1))
             .and(takesArgument(0, Runnable.class))
-            .and(isDeclaredBy(declaresField(named("taskQueue")))),
+            .and(isDeclaredBy(declaresField(field("taskQueue")))),
         getClass().getName() + "$StartTimingTaskQueue");
     transformer.applyAdvice(
         isMethod()
             .and(named("schedule"))
             .and(takesArguments(1))
             .and(takesArgument(0, nameEndsWith("netty.util.concurrent.ScheduledFutureTask")))
-            .and(isDeclaredBy(declaresField(named("delayedTaskQueue")))),
+            .and(isDeclaredBy(declaresField(field("delayedTaskQueue")))),
         getClass().getName() + "$StartTimingDelayedTaskQueue");
     transformer.applyAdvice(
         isMethod()
             .and(named("schedule"))
             .and(takesArguments(1))
             .and(takesArgument(0, nameEndsWith("netty.util.concurrent.ScheduledFutureTask")))
-            .and(isDeclaredBy(declaresField(named("scheduledTaskQueue")))),
+            .and(isDeclaredBy(declaresField(field("scheduledTaskQueue")))),
         getClass().getName() + "$StartTimingScheduledTaskQueue");
   }
 

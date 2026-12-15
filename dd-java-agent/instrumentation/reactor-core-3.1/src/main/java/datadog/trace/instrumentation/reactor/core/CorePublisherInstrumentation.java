@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.reactor.core;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasSuperType;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static net.bytebuddy.matcher.ElementMatchers.isStatic;
@@ -43,7 +44,7 @@ public class CorePublisherInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresMethod(named("subscribe"));
+    return declaresMethod(method("subscribe"));
   }
 
   @Override

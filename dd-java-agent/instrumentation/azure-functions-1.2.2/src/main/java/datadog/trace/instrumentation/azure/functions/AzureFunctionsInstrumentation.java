@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.azure.functions;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.isAnnotatedWith;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodAnnotatedWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
@@ -46,7 +46,7 @@ public class AzureFunctionsInstrumentation extends InstrumenterModule.Tracing
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return declaresMethod(
-        isAnnotatedWith(named("com.microsoft.azure.functions.annotation.FunctionName")));
+        methodAnnotatedWith("com.microsoft.azure.functions.annotation.FunctionName"));
   }
 
   public void methodAdvice(MethodTransformer transformer) {

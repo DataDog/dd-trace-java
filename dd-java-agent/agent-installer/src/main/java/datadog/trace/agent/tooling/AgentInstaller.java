@@ -5,12 +5,14 @@ import static datadog.trace.agent.tooling.ExtensionLoader.loadExtensions;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.GlobalIgnoresMatcher.globalIgnoresMatcher;
 import static net.bytebuddy.matcher.ElementMatchers.isDefaultFinalizer;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.environment.SystemProperties;
 import datadog.instrument.fieldinject.KeyWithValue;
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.matcher.DDElementMatchers;
 import datadog.trace.agent.tooling.bytebuddy.memoize.MemoizedMatchers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
+import datadog.trace.agent.tooling.jit.stream.StreamFusionTransformer;
 import datadog.trace.agent.tooling.usm.UsmExtractorImpl;
 import datadog.trace.agent.tooling.usm.UsmMessageFactoryImpl;
 import datadog.trace.api.InstrumenterConfig;
@@ -20,7 +22,9 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.IntegrationsCollector;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.bootstrap.instrumentation.java.module.JpmsHelper;
+import datadog.trace.bootstrap.jit.StreamFusion;
 import datadog.trace.util.AgentTaskScheduler;
+import datadog.trace.util.JDK9ModuleAccess;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -35,6 +39,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.description.type.TypeDescription;
@@ -63,6 +68,43 @@ public class AgentInstaller {
       WeakMaps.registerAsSupplier();
     }
     circularityErrorWorkaround();
+  }
+
+  /**
+   * The stream fusion transformer, restricted on Java 9+ to classes in unnamed modules, or null if
+   * that restriction can't be loaded.
+   */
+  @SuppressWarnings("unchecked")
+  private static ClassFileTransformer streamFusionTransformer() {
+    ClassFileTransformer transformer = new StreamFusionTransformer();
+    if (!JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+      return transformer;
+    }
+    try {
+      return ((UnaryOperator<ClassFileTransformer>)
+              AgentInstaller.class
+                  .getClassLoader()
+                  .loadClass("datadog.trace.agent.tooling.jit.stream.UnnamedModulesOnly")
+                  .getConstructor()
+                  .newInstance())
+          .apply(transformer);
+    } catch (Throwable e) {
+      log.debug("Stream fusion disabled: can't restrict it to unnamed modules", e);
+      return null;
+    }
+  }
+
+  /**
+   * Lets stream fusion read the collection inside an unmodifiable wrapper and whether a pipeline
+   * head has been used. If this fails, wrappers and heads from other collections fall back.
+   */
+  private static void openJavaUtilForStreamFusion(Instrumentation inst) {
+    try {
+      JDK9ModuleAccess.openPackagesToModuleOf(
+          inst, "java.base", new String[] {"java.util", "java.util.stream"}, StreamFusion.class);
+    } catch (Throwable e) {
+      log.debug("Stream fusion can't read unmodifiable wrappers; they won't be fused", e);
+    }
   }
 
   @SuppressForbidden
@@ -186,6 +228,17 @@ public class AgentInstaller {
 
     for (final AgentBuilder.Listener listener : listeners) {
       agentBuilder = agentBuilder.with(listener);
+    }
+
+    if (InstrumenterConfig.get().isStreamFusionEnabled()) {
+      if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
+        openJavaUtilForStreamFusion(inst); // before any fused pipeline can run
+      }
+      ClassFileTransformer streamFusion = streamFusionTransformer();
+      if (streamFusion != null) {
+        // retransformation-incapable, so it sees application classes before ByteBuddy does
+        inst.addTransformer(streamFusion, false);
+      }
     }
 
     InstrumenterIndex instrumenterIndex = InstrumenterIndex.readIndex();
