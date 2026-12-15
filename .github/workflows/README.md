@@ -6,11 +6,12 @@ This lists and describes the repository GitHub actions, how to maintain and test
 
 ### add-milestone-to-pull-requests [🔗](add-milestone-to-pull-requests.yaml)
 
-_Trigger:_ When a PR targeting `master` or a patch release (`release/vM.N.x`) branch is closed.
+_Trigger:_ When a PR merges.
 
-_Action:_ Attach the corresponding milestone to the closed pull request (if not set).
+_Action:_ Assign the milestone for `master` or `release/vM.N.x` if missing.
+Each stacked PR uses the stack's target branch when it merges.
 
-_Recovery:_ Attach the milestone by hand to the PR.
+_Recovery:_ Assign the milestone for the release that includes the PR.
 
 ### add-release-to-cloudfoundry [🔗](add-release-to-cloudfoundry.yaml)
 
