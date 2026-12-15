@@ -229,7 +229,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
       if ("dynamodb".equalsIgnoreCase(awsServiceName)) {
         onDynamoDbTable(span, tableName, attributes);
       } else {
-        setTableName(span, tableName);
+        setTableName(span, tableName, isTableArn(tableName));
       }
     }
 
@@ -352,8 +352,9 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
    */
   private static void onDynamoDbTable(
       final AgentSpan span, final String tableName, final ExecutionAttributes attributes) {
-    setTableName(span, tableName);
-    if (isTableArn(tableName)) {
+    boolean tableArn = isTableArn(tableName);
+    setTableName(span, tableName, tableArn);
+    if (tableArn) {
       String account = AwsAccountIdentity.arnAccount(tableName);
       if (account != null) {
         span.setTag(InstrumentationTags.AWS_ACCOUNT, account);
@@ -488,8 +489,8 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     setPeerService(span, InstrumentationTags.AWS_STREAM_NAME, name);
   }
 
-  private static void setTableName(AgentSpan span, String name) {
-    if (isTableArn(name)) {
+  private static void setTableName(AgentSpan span, String name, boolean tableArn) {
+    if (tableArn) {
       span.setTag(InstrumentationTags.AWS_TABLE_ARN, name);
     }
     span.setTag(InstrumentationTags.AWS_TABLE_NAME, name);
