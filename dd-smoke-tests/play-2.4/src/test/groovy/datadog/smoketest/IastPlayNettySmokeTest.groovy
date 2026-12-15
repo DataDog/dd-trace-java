@@ -25,9 +25,8 @@ class IastPlayNettySmokeTest extends AbstractIastServerSmokeTest {
 
   @Override
   ProcessBuilder createProcessBuilder() {
-    // If the server is not shut down correctly, this file can be left there and will block
-    // the start of a new test
-    def runningPid = new File(playDirectory.getPath(), "RUNNING_PID")
+    // Servers share the staged app, so give each server its own PID file.
+    def runningPid = new File("${buildDirectory}/tmp/play-${httpPort}.pid")
     if (runningPid.exists()) {
       runningPid.delete()
     }
@@ -36,6 +35,7 @@ class IastPlayNettySmokeTest extends AbstractIastServerSmokeTest {
     processBuilder.directory(playDirectory)
     processBuilder.environment().put("JAVA_OPTS",
       (defaultIastProperties + defaultJavaProperties).collect({ it.replace(' ', '\\ ')}).join(" ")
+      + " -Dpidfile.path=${runningPid.absolutePath.replace(' ', '\\ ')}"
       + " -Dconfig.file=${playDirectory}/conf/application.conf"
       + " -Dhttp.port=${httpPort}"
       + " -Dhttp.address=127.0.0.1"
@@ -108,7 +108,7 @@ class IastPlayNettySmokeTest extends AbstractIastServerSmokeTest {
   }
 
   def runningServerPid() {
-    def runningPid = new File(playDirectory.getPath(), 'RUNNING_PID')
+    def runningPid = new File("${buildDirectory}/tmp/play-${httpPort}.pid")
     if (runningPid.exists()) {
       return Files.lines(runningPid.toPath()).findAny().orElse(null)
     }

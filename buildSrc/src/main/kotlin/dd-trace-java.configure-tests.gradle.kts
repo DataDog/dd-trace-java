@@ -51,6 +51,8 @@ val runFlakyTestsProvider = rootProject.providers.gradleProperty("runFlakyTests"
 val rerunAllTestsProvider = rootProject.providers.gradleProperty("rerun.tests")
 val rerunTestsProperty = "rerun.tests.${project.name}"
 val rerunTestsProvider = rootProject.providers.gradleProperty(rerunTestsProperty)
+val testMaxParallelForks = providers.gradleProperty("test.max.parallel.forks")
+  .map(String::toInt)
 val forkedTestMaxParallelForks = providers.gradleProperty("forked.test.max.parallel.forks")
   .map(String::toInt)
 val testcontainersMaxParallelForks = providers.gradleProperty("testcontainers.max.parallel.forks")
@@ -109,6 +111,7 @@ tasks.withType<Test>().configureEach {
     val skipForkedTests = skipForkedTestsProvider.isPresent
     onlyIf("skipForkedTests are undefined or false") { !skipForkedTests }
   } else {
+    testMaxParallelForks.orNull?.let { maxParallelForks = it }
     exclude("**/*ForkedTest*")
     // Gradle fails a test task that discovers no tests, which catches misconfigured tasks.
     // The exception is a suite whose concrete tests are all *ForkedTest classes: the exclude rule
