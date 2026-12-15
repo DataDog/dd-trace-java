@@ -1,6 +1,5 @@
 package datadog.trace.api;
 
-import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 import static datadog.trace.api.config.IastConfig.IAST_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_CACHE_CONFIG;
@@ -163,8 +162,8 @@ class InstrumenterConfigTest {
   }
 
   @Test
-  void sharedContextStorageIsDefaultFromJava17() {
-    assertEquals(!isJavaVersionAtLeast(17), InstrumenterConfig.get().isRuntimeContextMapPerStore());
+  void sharedContextStorageIsDefault() {
+    assertFalse(InstrumenterConfig.get().isRuntimeContextMapPerStore());
   }
 
   @TableTest({

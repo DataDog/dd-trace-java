@@ -27,7 +27,8 @@ public interface TimeoutChecker {
       return new CpuTimeoutChecker(timeout);
     }
     if (WALL_PAUSE_DETECTOR.equals(mode)) {
-      // null when the detector is not started (Windows, start failure, not initialized yet)
+      // null when the detector is not started (Windows, start failure, not initialized yet).
+      // A suspended detector is still attached: it compensates pauses again once resumed.
       PauseDetector pauseDetector = PauseDetector.get();
       if (pauseDetector != null) {
         return new WallTimeoutChecker(timeout, pauseDetector);

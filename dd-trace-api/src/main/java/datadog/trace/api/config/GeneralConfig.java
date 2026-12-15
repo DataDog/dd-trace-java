@@ -104,6 +104,8 @@ public final class GeneralConfig {
       "data.jobs.experimental_features.enabled";
   public static final String DATA_JOBS_SPARK_SPAN_LINKS_ENABLED =
       "data.jobs.spark_span_links.enabled";
+  public static final String DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS =
+      "data.jobs.spark.databricks.task.idle-timeout.seconds";
 
   public static final String DATA_STREAMS_ENABLED = "data.streams.enabled";
   public static final String DATA_STREAMS_BUCKET_DURATION_SECONDS =

@@ -1164,6 +1164,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS": [
+      {
+        "version": "A",
+        "type": "int",
+        "default": "60",
+        "aliases": []
+      }
+    ],
     "DD_DATA_JOBS_OPENLINEAGE_ENABLED": [
       {
         "version": "A",
@@ -10062,9 +10070,9 @@
     ],
     "DD_TRACE_RUNTIME_CONTEXT_MAP_PER_STORE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "true",
+        "default": "false",
         "aliases": []
       }
     ],
@@ -12386,9 +12394,9 @@
     ],
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": [
       {
-        "version": "B",
+        "version": "A",
         "type": "string",
-        "default": null,
+        "default": "delta",
         "aliases": []
       }
     ],

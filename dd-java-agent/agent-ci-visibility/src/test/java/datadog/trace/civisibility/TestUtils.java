@@ -62,6 +62,21 @@ public final class TestUtils {
     }
   }
 
+  /** Reads a UTF-8 classpath resource relative to {@code owner}, normalizing CRLF to LF. */
+  public static String readResource(Class<?> owner, String name) throws IOException {
+    try (InputStream in = owner.getResourceAsStream(name)) {
+      if (in == null) {
+        throw new IOException("Resource not found: " + name + " relative to " + owner.getName());
+      }
+      return readFully(in).replace("\r\n", "\n");
+    }
+  }
+
+  /** Reads all bytes from {@code in} as a UTF-8 string. */
+  public static String readFully(InputStream in) throws IOException {
+    return IOUtils.readFully(in, UTF_8);
+  }
+
   /** Resolves a classpath resource to its absolute file system path. */
   public static Path resourcePath(String resourceName) throws URISyntaxException {
     return Paths.get(TestUtils.class.getClassLoader().getResource(resourceName).toURI());

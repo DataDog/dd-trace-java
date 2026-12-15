@@ -58,7 +58,11 @@ public class WallTimeoutChecker implements TimeoutChecker {
     return timeOut;
   }
 
-  /** Returns whether detected pauses are compensated. */
+  /**
+   * Returns whether this checker is attached to a {@link PauseDetector}. This does not mean that
+   * the detector is currently active: while it is suspended (no probe using timeouts installed), no
+   * pause is detected and the elapsed time is not compensated.
+   */
   public boolean isCompensatingPauses() {
     return pauseDetector != null;
   }
