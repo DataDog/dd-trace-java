@@ -27,8 +27,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
   public String[] knownMatchingTypes() {
     return new String[] {
       "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "org.jvnet.hk2.internal.ServiceLocatorImpl",
-      "net.sf.ehcache.store.disk.DiskStorageFactory",
       "org.apache.activemq.broker.TransactionBroker"
     };
   }
@@ -39,13 +37,6 @@ public final class AsyncPropagatingDisableInstrumentation extends InstrumenterMo
     transformer.applyAdvice(
         namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
             .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
-        advice);
-    transformer.applyAdvice(
-        namedOneOf("getInjecteeDescriptor", "getService")
-            .and(isDeclaredBy(named("org.jvnet.hk2.internal.ServiceLocatorImpl"))),
-        advice);
-    transformer.applyAdvice(
-        named("schedule").and(isDeclaredBy(named("net.sf.ehcache.store.disk.DiskStorageFactory"))),
         advice);
     transformer.applyAdvice(
         named("beginTransaction")
