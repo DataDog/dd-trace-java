@@ -82,7 +82,44 @@ dependencies {
   testRuntimeOnly project(':dd-java-agent:instrumentation:kotlin-coroutines-1.3')
   testRuntimeOnly project(':dd-java-agent:instrumentation:kafka:kafka-clients-3.8')
 
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-messaging', version: '6.+', {
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-messaging', version: '7.+', {
     exclude group: 'org.slf4j', module: 'slf4j-api'
+  }
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '7.+'
+  latestDepTestImplementation group: 'io.awspring.cloud', name: 'spring-cloud-aws-sqs', version: '4.+', {
+    exclude group: 'org.slf4j', module: 'slf4j-api'
+  }
+  // recent AWS SDK versions use the SQS JSON protocol, which older elasticmq releases do not support
+  latestDepTestImplementation group: 'org.elasticmq', name: 'elasticmq-rest-sqs_2.13', version: '1.+'
+  latestDepTestImplementation group: 'org.springframework.kafka', name: 'spring-kafka', version: '4.+', {
+    exclude group: 'org.apache.kafka'
+  }
+  latestDepTestImplementation group: 'org.springframework.kafka', name: 'spring-kafka-test', version: '4.+', {
+    exclude group: 'org.apache.kafka'
+  }
+  latestDepTestImplementation 'org.apache.kafka:kafka-server-common:4.+:test'
+  latestDepTestImplementation 'org.apache.kafka:kafka-clients:4.+'
+  latestDepTestImplementation 'org.apache.kafka:kafka-clients:4.+:test'
+  latestDepTestImplementation 'org.apache.kafka:kafka-clients:4.+:test-fixtures'
+  latestDepTestImplementation 'org.apache.kafka:kafka_2.13:4.+'
+  latestDepTestImplementation 'org.apache.kafka:kafka_2.13:4.+:test'
+  // the embedded KRaft cluster used by spring-kafka-test moved to its own artifact in Kafka 4
+  latestDepTestImplementation('org.apache.kafka:kafka-test-common-runtime:4.+') {
+    // its module metadata requests a kafka-clients test-fixtures variant that kafka-clients does not declare;
+    // the test-fixtures jar is declared above by classifier instead
+    exclude group: 'org.apache.kafka', module: 'kafka-clients'
+  }
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
   }
 }
