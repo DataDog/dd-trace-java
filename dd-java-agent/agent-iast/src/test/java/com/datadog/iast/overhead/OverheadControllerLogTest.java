@@ -1,6 +1,7 @@
 package com.datadog.iast.overhead;
 
 import static com.datadog.iast.overhead.Operations.REPORT_VULNERABILITY;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -45,9 +46,9 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     when(logger.isDebugEnabled()).thenReturn(true);
 
     // when:
-    controller.acquireRequest();
+    assertDoesNotThrow(controller::acquireRequest);
 
-    // then: no exception thrown
+    // then:
     verify(logger).isDebugEnabled();
     verify(logger).debug(anyString(), any(), any(), any());
     verifyNoMoreInteractions(logger);
@@ -55,9 +56,9 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     // when:
     clearInvocations(logger);
     when(logger.isDebugEnabled()).thenReturn(false);
-    controller.acquireRequest();
+    assertDoesNotThrow(controller::acquireRequest);
 
-    // then: no exception thrown
+    // then:
     verify(logger).isDebugEnabled();
     verifyNoMoreInteractions(logger);
   }
@@ -70,9 +71,9 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     when(logger.isDebugEnabled()).thenReturn(true);
 
     // when:
-    controller.releaseRequest();
+    assertDoesNotThrow(controller::releaseRequest);
 
-    // then: no exception thrown
+    // then:
     verify(logger).isDebugEnabled();
     verify(logger).debug(anyString(), any(), any());
     verifyNoMoreInteractions(logger);
@@ -80,9 +81,9 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     // when:
     clearInvocations(logger);
     when(logger.isDebugEnabled()).thenReturn(false);
-    controller.releaseRequest();
+    assertDoesNotThrow(controller::releaseRequest);
 
-    // then: no exception thrown
+    // then:
     verify(logger).isDebugEnabled();
     verifyNoMoreInteractions(logger);
   }
@@ -92,11 +93,11 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     // given:
     OverheadController controller = OverheadController.build(Config.get(), null);
 
-    // when / then: no exception thrown
-    controller.hasQuota(REPORT_VULNERABILITY, mock(AgentSpan.class));
+    // when / then:
+    assertDoesNotThrow(() -> controller.hasQuota(REPORT_VULNERABILITY, mock(AgentSpan.class)));
 
-    // when / then: no exception thrown
-    controller.hasQuota(REPORT_VULNERABILITY, null);
+    // when / then:
+    assertDoesNotThrow(() -> controller.hasQuota(REPORT_VULNERABILITY, null));
   }
 
   @Test
@@ -104,11 +105,11 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     // given:
     OverheadController controller = OverheadController.build(Config.get(), null);
 
-    // when / then: no exception thrown
-    controller.consumeQuota(REPORT_VULNERABILITY, mock(AgentSpan.class));
+    // when / then:
+    assertDoesNotThrow(() -> controller.consumeQuota(REPORT_VULNERABILITY, mock(AgentSpan.class)));
 
-    // when / then: no exception thrown
-    controller.consumeQuota(REPORT_VULNERABILITY, null);
+    // when / then:
+    assertDoesNotThrow(() -> controller.consumeQuota(REPORT_VULNERABILITY, null));
   }
 
   @Test
@@ -116,8 +117,8 @@ class OverheadControllerLogTest extends DDJavaSpecification {
     // given:
     OverheadController controller = OverheadController.build(Config.get(), null);
 
-    // when / then: no exception thrown
-    controller.reset();
+    // when / then:
+    assertDoesNotThrow(controller::reset);
   }
 
   private static Logger mockLogger() {

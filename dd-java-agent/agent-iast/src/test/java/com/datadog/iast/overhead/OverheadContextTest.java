@@ -20,7 +20,6 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.AgentTaskScheduler;
 import java.util.concurrent.atomic.AtomicIntegerArray;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +27,6 @@ class OverheadContextTest extends DDJavaSpecification {
 
   // globalMap is static: other test classes running in the same JVM may leave entries behind
   @BeforeEach
-  @AfterEach
   void cleanup() {
     globalMap.clear();
   }
@@ -88,7 +86,7 @@ class OverheadContextTest extends DDJavaSpecification {
 
     // when:
     int notConsumed = 0;
-    for (int index = 0; index < 1_000_000; index++) {
+    for (int i = 0; i < 1_000_000; i++) {
       if (!overheadContext.consumeQuota(1)) {
         notConsumed++;
       }

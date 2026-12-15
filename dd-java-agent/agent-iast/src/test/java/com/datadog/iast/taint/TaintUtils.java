@@ -145,7 +145,8 @@ public final class TaintUtils {
   }
 
   public static Appendable addFromTaintFormat(final TaintedObjects tos, final Appendable sb) {
-    // Groovy callers passing null may resolve to this overload: behave like the String one
+    // TODO: remove once all Groovy callers are migrated: Groovy callers passing null may resolve
+    // to this overload, so behave like the String one
     if (sb == null) {
       return null;
     }

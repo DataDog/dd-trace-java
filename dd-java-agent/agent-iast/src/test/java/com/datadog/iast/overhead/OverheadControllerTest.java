@@ -40,7 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicIntegerArray;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ParameterContext;
@@ -51,9 +50,8 @@ import org.tabletest.junit.TableTest;
 
 class OverheadControllerTest extends DDJavaSpecification {
 
-  // globalMap is static: keep it clean between this class and other test classes
+  // globalMap is static: other test classes running in the same JVM may leave entries behind
   @BeforeEach
-  @AfterEach
   void cleanup() {
     globalMap.clear();
   }
@@ -85,7 +83,7 @@ class OverheadControllerTest extends DDJavaSpecification {
 
     // when:
     int sampledRequests = 0;
-    for (int index = 0; index < requests; index++) {
+    for (int i = 0; i < requests; i++) {
       if (overheadController.acquireRequest()) {
         sampledRequests += 1;
         overheadController.releaseRequest();
@@ -312,7 +310,7 @@ class OverheadControllerTest extends DDJavaSpecification {
     assertFalse(lastAcquired);
 
     // when:
-    for (int index = 0; index < releaseCount; index++) {
+    for (int i = 0; i < releaseCount; i++) {
       overheadController.releaseRequest();
     }
     acquired = acquireRequests(overheadController, releaseCount);
@@ -483,7 +481,7 @@ class OverheadControllerTest extends DDJavaSpecification {
 
   private static int acquireRequests(OverheadController overheadController, int count) {
     int acquired = 0;
-    for (int index = 0; index < count; index++) {
+    for (int i = 0; i < count; i++) {
       if (overheadController.acquireRequest()) {
         acquired++;
       }

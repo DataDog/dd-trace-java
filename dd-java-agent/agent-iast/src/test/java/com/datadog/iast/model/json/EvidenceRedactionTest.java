@@ -4,6 +4,7 @@ import static com.datadog.iast.model.ModelTestHelper.vulnerabilityType;
 import static com.datadog.iast.model.json.VulnerabilityEncoding.MOSHI;
 import static datadog.trace.api.config.IastConfig.IAST_REDACTION_ENABLED;
 import static datadog.trace.api.iast.VulnerabilityMarks.NOT_MARKED;
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
@@ -34,7 +35,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -219,7 +219,7 @@ class EvidenceRedactionTest extends DDJavaSpecification {
       List<Map.Entry<String, List<String>>> parameters) {
     List<Map<String, String>> result = new ArrayList<>();
     if (parameters.isEmpty()) {
-      result.add(Collections.emptyMap());
+      result.add(emptyMap());
       return result;
     }
     Map.Entry<String, List<String>> entry = parameters.get(0);
