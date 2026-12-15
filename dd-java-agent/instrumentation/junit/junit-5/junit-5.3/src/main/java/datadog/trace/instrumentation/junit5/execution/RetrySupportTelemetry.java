@@ -1,75 +1,65 @@
 package datadog.trace.instrumentation.junit5.execution;
 
-import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import org.junit.platform.engine.TestDescriptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Reports unsupported JUnit 5 retry environments (e.g. legacy JUnit 5 on a JVM denying final-field
- * mutation under JEP 500) once per engine per session via tracer telemetry logs.
+ * Reports unsupported JUnit 5 retry environments once per engine per session via tracer telemetry
+ * logs (JVM runtime metadata is attached automatically on the telemetry envelope).
  */
 public final class RetrySupportTelemetry {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(RetrySupportTelemetry.class);
   private static final String UNKNOWN = "unknown";
-  private static final int MAX_TAG_VALUE_LENGTH = 64;
+  private static final Pattern INVALID_TAG_CHARS = Pattern.compile("[^a-z0-9._/-]");
 
   private RetrySupportTelemetry() {}
 
   public static void reportUnsupportedRetries(
-      @Nullable String engineId, boolean descriptorRetriesSupported, boolean taskRetriesSupported) {
-    String normalizedEngineId = nonEmptyOrUnknown(engineId);
-    if (!TestEventsHandlerHolder.markUnsupportedRetriesReported(normalizedEngineId)) {
+      @Nullable String engineId, boolean descriptorSupported, boolean taskSupported) {
+    String engine = nonEmptyOrUnknown(engineId);
+    if (!TestEventsHandlerHolder.markUnsupportedRetriesReported(engine)) {
       return;
     }
 
-    String frameworkName = JUnitPlatformUtils.getFrameworkName(engineId);
+    String framework = JUnitPlatformUtils.getFrameworkName(engineId);
     String frameworkVersion = nonEmptyOrUnknown(TestEventsHandlerHolder.getEngineVersion(engineId));
-    String platformVersion = nonEmptyOrUnknown(getPlatformVersion());
-    String runtimeVersion = nonEmptyOrUnknown(JavaVirtualMachine.getRuntimeVersion());
-    String runtimeVendor = nonEmptyOrUnknown(JavaVirtualMachine.getRuntimeVendor());
-    String runtimePatches = JavaVirtualMachine.getRuntimePatches();
-    String reason = unsupportedReason(descriptorRetriesSupported, taskRetriesSupported);
+    Package pkg = TestDescriptor.class.getPackage();
+    String platformVersion = nonEmptyOrUnknown(pkg != null ? pkg.getImplementationVersion() : null);
+    String reason =
+        !descriptorSupported && !taskSupported
+            ? "descriptor_and_task_unsupported"
+            : !descriptorSupported ? "descriptor_copy_unsupported" : "task_creation_unsupported";
 
-    StringBuilder messageBuilder = new StringBuilder(192);
-    messageBuilder
-        .append("Test retries are not supported for framework ")
-        .append(frameworkName)
-        .append(" (version=")
-        .append(frameworkVersion)
-        .append(", engine=")
-        .append(normalizedEngineId)
-        .append(", junit_platform_version=")
-        .append(platformVersion)
-        .append(") on JVM ")
-        .append(runtimeVersion);
-    if (runtimePatches != null && !runtimePatches.isEmpty()) {
-      messageBuilder.append('+').append(runtimePatches);
-    }
-    messageBuilder
-        .append(" (")
-        .append(runtimeVendor)
-        .append("): ")
-        .append(reason)
-        .append(". Continuing without retries; upgrade JUnit 5 to 5.13+ to re-enable retries.");
-    String message = messageBuilder.toString();
+    String message =
+        "Test retries are not supported for "
+            + framework
+            + " (version="
+            + frameworkVersion
+            + ", engine="
+            + engine
+            + ", junit_platform="
+            + platformVersion
+            + "): "
+            + reason
+            + ". Continuing without retries; upgrade JUnit 5 to 5.13+ to re-enable retries.";
 
     String tags =
-        "ci_visibility:true"
-            + ",test_framework:"
-            + sanitizeTagValue(frameworkName)
+        "ci_visibility:true,test_framework:"
+            + sanitizeTag(framework)
             + ",test_framework_version:"
-            + sanitizeTagValue(frameworkVersion)
+            + sanitizeTag(frameworkVersion)
             + ",test_engine:"
-            + sanitizeTagValue(normalizedEngineId)
+            + sanitizeTag(engine)
             + ",junit_platform_version:"
-            + sanitizeTagValue(platformVersion)
+            + sanitizeTag(platformVersion)
             + ",retry_unsupported_reason:"
             + reason;
 
@@ -78,47 +68,15 @@ public final class RetrySupportTelemetry {
     LogCollector.get().addLogMessage("WARN", message, null, tags);
   }
 
-  private static String unsupportedReason(
-      boolean descriptorRetriesSupported, boolean taskRetriesSupported) {
-    if (!descriptorRetriesSupported && !taskRetriesSupported) {
-      return "descriptor_and_task_unsupported";
-    }
-    if (!descriptorRetriesSupported) {
-      return "descriptor_copy_unsupported";
-    }
-    return "task_creation_unsupported";
-  }
-
-  @Nullable
-  private static String getPlatformVersion() {
-    Package pkg = TestDescriptor.class.getPackage();
-    return pkg != null ? pkg.getImplementationVersion() : null;
-  }
-
   private static String nonEmptyOrUnknown(@Nullable String value) {
     return value != null && !value.isEmpty() ? value : UNKNOWN;
   }
 
-  static String sanitizeTagValue(@Nullable String value) {
-    if (value == null || value.isEmpty()) {
-      return UNKNOWN;
-    }
+  private static String sanitizeTag(String value) {
     String lower = value.toLowerCase(Locale.ROOT);
-    int len = Math.min(lower.length(), MAX_TAG_VALUE_LENGTH);
-    StringBuilder sb = new StringBuilder(len);
-    for (int i = 0; i < len; i++) {
-      char c = lower.charAt(i);
-      if ((c >= 'a' && c <= 'z')
-          || (c >= '0' && c <= '9')
-          || c == '.'
-          || c == '_'
-          || c == '-'
-          || c == '/') {
-        sb.append(c);
-      } else {
-        sb.append('_');
-      }
+    if (lower.length() > 64) {
+      lower = lower.substring(0, 64);
     }
-    return sb.length() == 0 ? UNKNOWN : sb.toString();
+    return INVALID_TAG_CHARS.matcher(lower).replaceAll("_");
   }
 }

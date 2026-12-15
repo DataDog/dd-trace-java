@@ -149,8 +149,9 @@ public class ExecutionStrategy {
     boolean quarantined =
         isQuarantined(test) && !PREVENT_FAILURE_SUPPRESSION.isDeclared(testSource, testTags);
     if (isAttemptToFix(test) && !noAutoRetry) {
-      return new AttemptToFix(
-          executionSettings.getTestManagementSettings().getAttemptToFixRetries(), retriesSupported);
+      return retriesSupported
+          ? new AttemptToFix(executionSettings.getTestManagementSettings().getAttemptToFixRetries())
+          : Regular.INSTANCE;
     }
 
     if (retriesSupported && !noAutoRetry && isEFDApplicable(test, testSource, testTags)) {

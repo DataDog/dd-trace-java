@@ -1,15 +1,20 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.DisableTestTrace;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 @DisableTestTrace(reason = "avoid self-tracing")
@@ -32,35 +37,21 @@ class UnsafeUtilsForkedTest {
     assertEquals(instance.e, clone.e);
     assertSame(instance.f, clone.f);
     assertSame(instance.g, clone.g);
+    assertTrue(UnsafeUtils.canShallowClone(MyClass.class));
   }
 
   @Test
-  void tryShallowCloneReturnsNullForNullInput() {
+  void tryShallowCloneReturnsNullOnNullOrUnallocatableClass() {
     assertNull(UnsafeUtils.tryShallowClone(null));
+    assertNull(UnsafeUtils.tryShallowClone(new int[0]));
+    assertFalse(UnsafeUtils.canShallowClone(int[].class));
   }
 
   @Test
-  void tryShallowCloneReturnsNullWhenUnsafeUnavailable() {
-    MyClass instance = new MyClass("a", true, Collections.emptyList(), "d", 1, null, null);
-
-    MyClass clone = UnsafeUtils.tryShallowClone(instance, null, (f, o, c) -> {});
-
-    assertNull(clone);
-  }
-
-  @Test
-  void tryShallowCloneReturnsNullWhenFinalFieldMutationDenied() {
-    MyClass instance = new MyClass("a", true, Collections.emptyList(), "d", 1, null, null);
-
-    MyClass clone =
-        UnsafeUtils.tryShallowClone(
-            instance,
-            clazz -> new MyClass("x", false, Collections.emptyList(), "y", 0, null, null),
-            (field, orig, target) -> {
-              throw new IllegalAccessException("Final field mutation denied (JEP 500)");
-            });
-
-    assertNull(clone);
+  void tryShallowCloneReturnsNullForNonOpenModuleClass() {
+    Assumptions.assumeTrue(JavaVirtualMachine.isJavaVersionAtLeast(17));
+    assertNull(UnsafeUtils.tryShallowClone(LocalDate.of(2026, 1, 1)));
+    assertFalse(UnsafeUtils.canShallowClone(LocalDate.class));
   }
 
   private static class MyParentClass {

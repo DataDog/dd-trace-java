@@ -14,74 +14,65 @@ import datadog.trace.api.DisableTestTrace;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
+import java.lang.reflect.Proxy;
+import java.time.LocalDate;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.engine.TestDescriptor;
-import org.junit.platform.engine.TestSource;
-import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
 
 @DisableTestTrace(reason = "avoid self-tracing")
 class TestDescriptorHandleForkedTest {
 
-  private static final String FACTORY_ENGINE = "test-factory-engine";
-
   @BeforeEach
-  void setUp() {
-    TestDescriptorHandle.resetLegacyProbeForTesting();
-    TestEventsHandlerHolder.stop();
-    LogCollector.get().drain();
-  }
-
   @AfterEach
-  void tearDown() {
-    RetryDescriptorFactories.unregister(FACTORY_ENGINE);
-    TestDescriptorHandle.resetLegacyProbeForTesting();
+  void resetTelemetryState() {
     TestEventsHandlerHolder.stop();
     LogCollector.get().drain();
   }
 
   @Test
-  void canCopyDoesNotProbeForRegisteredFactory() {
+  void lazyProbeSkipsRegisteredFactoryAndNonAbstractThenClonesPerDescriptorClass() {
+    // 1. Registered factory does not trigger the legacy probe
+    String factoryEngine = "test-factory-engine";
     RetryDescriptorFactories.register(
-        FACTORY_ENGINE,
+        factoryEngine,
         (orig, idTransform) -> new DummyAbstractDescriptor(idTransform.apply(orig.getUniqueId())));
-    TestDescriptor descriptor =
-        new DummyAbstractDescriptor(UniqueId.forEngine(FACTORY_ENGINE).append("method", "t"));
-
-    assertTrue(TestDescriptorHandle.canCopy(descriptor));
+    assertTrue(
+        TestDescriptorHandle.canCopy(
+            new DummyAbstractDescriptor(UniqueId.forEngine(factoryEngine).append("method", "t"))));
     assertFalse(TestDescriptorHandle.isLegacyProbeExecuted());
-  }
 
-  @Test
-  void canCopyDoesNotProbeForNonAbstractDescriptor() {
-    TestDescriptor descriptor =
-        new NonAbstractDescriptor(UniqueId.forEngine("custom-non-abstract").append("method", "t"));
-
-    assertFalse(TestDescriptorHandle.canCopy(descriptor));
+    // 2. Non-AbstractTestDescriptor returns false/null without triggering the legacy probe
+    TestDescriptor nonAbstract =
+        nonAbstractDescriptor(UniqueId.forEngine("custom-non-abstract").append("method", "t"));
+    assertFalse(TestDescriptorHandle.canCopy(nonAbstract));
     assertFalse(TestDescriptorHandle.isLegacyProbeExecuted());
-  }
+    assertNull(
+        new TestDescriptorHandle(nonAbstract)
+            .withIdSuffix(singletonMap(JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, "1")));
 
-  @Test
-  void canCopyProbesLazilyOnceAndClonesLegacyAbstractDescriptor() {
+    // 3. Uncloneable class failure is scoped per class and does not poison cloneable descriptors
+    assertFalse(
+        TestDescriptorHandle.isLegacyDescriptorClassSupported(AbstractTestDescriptor.class));
+    if (JavaVirtualMachine.isJavaVersionAtLeast(17)) {
+      assertFalse(TestDescriptorHandle.isLegacyDescriptorClassSupported(LocalDate.class));
+    }
+    assertTrue(TestDescriptorHandle.isLegacyProbeExecuted());
+
+    // 4. Cloneable AbstractTestDescriptor still clones cleanly with parent preserved
     UniqueId parentId = UniqueId.forEngine("legacy-engine").append("class", "Suite");
     DummyAbstractDescriptor parent = new DummyAbstractDescriptor(parentId);
     DummyAbstractDescriptor leaf = new DummyAbstractDescriptor(parentId.append("method", "t"));
     leaf.setParent(parent);
 
-    assertFalse(TestDescriptorHandle.isLegacyProbeExecuted());
     assertTrue(TestDescriptorHandle.canCopy(leaf));
-    assertTrue(TestDescriptorHandle.isLegacyProbeExecuted());
-
-    TestDescriptorHandle handle = new TestDescriptorHandle(leaf);
     TestDescriptor copy =
-        handle.withIdSuffix(singletonMap(JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, "1"));
+        new TestDescriptorHandle(leaf)
+            .withIdSuffix(singletonMap(JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, "1"));
 
     assertNotNull(copy);
     assertNotSame(leaf, copy);
@@ -92,19 +83,7 @@ class TestDescriptorHandleForkedTest {
   }
 
   @Test
-  void canCopyAndCopyReturnFalseAndNullWhenLegacyFallbackDenied() {
-    TestDescriptorHandle.setLegacyCopySupportedForTesting(false);
-    DummyAbstractDescriptor leaf =
-        new DummyAbstractDescriptor(UniqueId.forEngine("legacy-engine").append("method", "t"));
-
-    assertFalse(TestDescriptorHandle.canCopy(leaf));
-    TestDescriptorHandle handle = new TestDescriptorHandle(leaf);
-    assertNull(
-        handle.withIdSuffix(singletonMap(JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, "1")));
-  }
-
-  @Test
-  void retrySupportTelemetryReportsOncePerEngineWithDetailsAndSanitizedTags() {
+  void retrySupportTelemetryReportsOncePerEngineWithSanitizedTags() {
     TestEventsHandlerHolder.registerEngineVersion("junit-jupiter", "5.12.2");
 
     RetrySupportTelemetry.reportUnsupportedRetries("junit-jupiter", false, true);
@@ -120,8 +99,6 @@ class TestDescriptorHandleForkedTest {
     assertTrue(entry.message.contains("junit5"), entry.message);
     assertTrue(entry.message.contains("version=5.12.2"), entry.message);
     assertTrue(entry.message.contains("engine=junit-jupiter"), entry.message);
-    assertTrue(entry.message.contains(JavaVirtualMachine.getRuntimeVersion()), entry.message);
-    assertTrue(entry.message.contains(JavaVirtualMachine.getRuntimeVendor()), entry.message);
     assertTrue(entry.message.contains("descriptor_copy_unsupported"), entry.message);
 
     assertNotNull(entry.tags);
@@ -132,7 +109,6 @@ class TestDescriptorHandleForkedTest {
     assertTrue(
         entry.tags.contains("retry_unsupported_reason:descriptor_copy_unsupported"), entry.tags);
 
-    // Different engine reports independently, with tag sanitization.
     TestEventsHandlerHolder.registerEngineVersion("custom,engine:1", "2.0 beta");
     RetrySupportTelemetry.reportUnsupportedRetries("custom,engine:1", false, false);
     Collection<LogCollector.RawLogMessage> secondLogs = LogCollector.get().drain();
@@ -145,6 +121,14 @@ class TestDescriptorHandleForkedTest {
         second.tags);
   }
 
+  private static TestDescriptor nonAbstractDescriptor(UniqueId id) {
+    return (TestDescriptor)
+        Proxy.newProxyInstance(
+            TestDescriptor.class.getClassLoader(),
+            new Class<?>[] {TestDescriptor.class},
+            (proxy, method, args) -> "getUniqueId".equals(method.getName()) ? id : null);
+  }
+
   private static final class DummyAbstractDescriptor extends AbstractTestDescriptor {
     DummyAbstractDescriptor(UniqueId uniqueId) {
       super(uniqueId, "dummy");
@@ -153,66 +137,6 @@ class TestDescriptorHandleForkedTest {
     @Override
     public Type getType() {
       return Type.TEST;
-    }
-  }
-
-  private static final class NonAbstractDescriptor implements TestDescriptor {
-    private final UniqueId uniqueId;
-
-    NonAbstractDescriptor(UniqueId uniqueId) {
-      this.uniqueId = uniqueId;
-    }
-
-    @Override
-    public UniqueId getUniqueId() {
-      return uniqueId;
-    }
-
-    @Override
-    public String getDisplayName() {
-      return "non-abstract";
-    }
-
-    @Override
-    public Set<TestTag> getTags() {
-      return Collections.emptySet();
-    }
-
-    @Override
-    public Optional<TestSource> getSource() {
-      return Optional.empty();
-    }
-
-    @Override
-    public Optional<TestDescriptor> getParent() {
-      return Optional.empty();
-    }
-
-    @Override
-    public void setParent(TestDescriptor parent) {}
-
-    @Override
-    public Set<? extends TestDescriptor> getChildren() {
-      return Collections.emptySet();
-    }
-
-    @Override
-    public void addChild(TestDescriptor descriptor) {}
-
-    @Override
-    public void removeChild(TestDescriptor descriptor) {}
-
-    @Override
-    public void removeFromHierarchy() {}
-
-    @Override
-    public Type getType() {
-      return Type.TEST;
-    }
-
-    @Override
-    public Optional<? extends TestDescriptor> findByUniqueId(UniqueId uniqueId) {
-      return Optional.empty();
     }
   }
 }

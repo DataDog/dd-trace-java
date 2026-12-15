@@ -28,7 +28,6 @@ import datadog.trace.civisibility.domain.TestFrameworkModule;
 import datadog.trace.civisibility.domain.TestFrameworkSession;
 import datadog.trace.civisibility.domain.TestImpl;
 import datadog.trace.civisibility.domain.TestSuiteImpl;
-import datadog.trace.civisibility.execution.AttemptToFix;
 import datadog.trace.civisibility.execution.Regular;
 import java.util.Arrays;
 import java.util.Collection;
@@ -249,62 +248,6 @@ class TestEventsHandlerImplTest {
         Regular.INSTANCE,
         handler.executionPolicy(id, TestSourceData.UNKNOWN, Collections.emptyList(), false));
     verify(module).executionPolicy(id, TestSourceData.UNKNOWN, Collections.emptyList(), false);
-  }
-
-  @Test
-  void singleAttemptToFixTagsOnlyConclusiveFailure() {
-    TestFrameworkSession session = mock(TestFrameworkSession.class);
-    TestFrameworkModule module = mock(TestFrameworkModule.class);
-    TestSuiteImpl suite = mock(TestSuiteImpl.class);
-    TestImpl passingTest = mock(TestImpl.class);
-    TestImpl failingTest = mock(TestImpl.class);
-    TestIdentifier id = new TestIdentifier("suite", "test", null);
-    when(session.testModuleStart("module", null)).thenReturn(module);
-    when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
-        .thenReturn(suite);
-    when(suite.testStart("test", null, null, null)).thenReturn(passingTest, failingTest);
-    when(passingTest.getIdentifier()).thenReturn(id);
-    when(passingTest.getContext()).thenReturn(mock(TestContext.class));
-    when(passingTest.getStatus()).thenReturn(TestStatus.pass);
-    when(failingTest.getIdentifier()).thenReturn(id);
-    when(failingTest.getContext()).thenReturn(mock(TestContext.class));
-    when(failingTest.getStatus()).thenReturn(TestStatus.fail);
-
-    TestEventsHandlerImpl<Object, Object> handler = handler(() -> session);
-    Object suiteKey = new Object();
-    startSuite(handler, suiteKey);
-
-    Object passKey = new Object();
-    AttemptToFix passTracker = new AttemptToFix(3, false);
-    handler.onTestStart(
-        suiteKey,
-        passKey,
-        "test",
-        null,
-        null,
-        null,
-        Collections.emptyList(),
-        TestSourceData.UNKNOWN,
-        null,
-        passTracker);
-    handler.onTestFinish(passKey, null, passTracker);
-    verify(passingTest, never()).setTag(eq(Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED), any());
-
-    Object failKey = new Object();
-    AttemptToFix failTracker = new AttemptToFix(3, false);
-    handler.onTestStart(
-        suiteKey,
-        failKey,
-        "test",
-        null,
-        null,
-        null,
-        Collections.emptyList(),
-        TestSourceData.UNKNOWN,
-        null,
-        failTracker);
-    handler.onTestFinish(failKey, null, failTracker);
-    verify(failingTest).setTag(Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED, false);
   }
 
   @ParameterizedTest

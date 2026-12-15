@@ -199,7 +199,7 @@ class ExecutionStrategyTest {
   }
 
   @Test
-  void testRetriesUnsupportedSkipsEfdWithoutIncrementingUsageAndPreservesQuarantine() {
+  void testRetriesUnsupportedDegradesEfdAtrAndAttemptToFix() {
     EarlyFlakeDetectionSettings efdSettings =
         mock(EarlyFlakeDetectionSettings.class, RETURNS_MOCKS);
     when(efdSettings.isEnabled()).thenReturn(true);
@@ -207,86 +207,48 @@ class ExecutionStrategyTest {
 
     TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
     when(tmSettings.isEnabled()).thenReturn(true);
+    when(tmSettings.getAttemptToFixRetries()).thenReturn(5);
 
     ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
     when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
     when(executionSettings.getEarlyFlakeDetectionSettings()).thenReturn(efdSettings);
+    when(executionSettings.getDynamicAutoTestRetrySettings())
+        .thenReturn(DynamicAutoTestRetrySettings.DEFAULT);
     when(executionSettings.isKnownTestsDataAvailable()).thenReturn(true);
     when(executionSettings.isKnown(testFQN)).thenReturn(false);
-    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
+    when(executionSettings.isFlakyTestRetriesEnabled()).thenReturn(true);
+    when(executionSettings.isFlaky(testFQN)).thenReturn(true);
 
     Config config = mock(Config.class, RETURNS_MOCKS);
     when(config.getCiVisibilityEarlyFlakeDetectionLowerLimit()).thenReturn(0);
-
-    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
-
-    TestExecutionPolicy quarantinedPolicy =
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
-    assertEquals(Quarantine.class, quarantinedPolicy.getClass());
-    assertTrue(quarantinedPolicy.suppressFailures());
-    assertFalse(strategy.isEFDLimitReached());
-
-    when(executionSettings.isQuarantined(testFQN)).thenReturn(false);
-    TestExecutionPolicy regularPolicy =
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
-    assertEquals(Regular.INSTANCE, regularPolicy);
-    assertFalse(strategy.isEFDLimitReached());
-  }
-
-  @Test
-  void testRetriesUnsupportedSkipsAtrAndPreservesQuarantine() {
-    TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
-    when(tmSettings.isEnabled()).thenReturn(true);
-
-    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
-    when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
-    when(executionSettings.getEarlyFlakeDetectionSettings())
-        .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
-    when(executionSettings.getDynamicAutoTestRetrySettings())
-        .thenReturn(DynamicAutoTestRetrySettings.DEFAULT);
-    when(executionSettings.isFlakyTestRetriesEnabled()).thenReturn(true);
-    when(executionSettings.isFlaky(testFQN)).thenReturn(true);
-    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
-
-    Config config = mock(Config.class, RETURNS_MOCKS);
     when(config.getCiVisibilityFlakyRetryCount()).thenReturn(5);
     when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(100);
 
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
 
-    TestExecutionPolicy quarantinedPolicy =
+    // EFD & ATR skipped without incrementing EFD usage; falls back to Quarantine when quarantined
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
+    TestExecutionPolicy quarantined =
         strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
-    assertEquals(Quarantine.class, quarantinedPolicy.getClass());
+    assertEquals(Quarantine.class, quarantined.getClass());
+    assertTrue(quarantined.suppressFailures());
+    assertFalse(strategy.isEFDLimitReached());
 
+    // Falls back to Regular when not quarantined (still without incrementing EFD usage)
     when(executionSettings.isQuarantined(testFQN)).thenReturn(false);
-    TestExecutionPolicy regularPolicy =
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
-    assertEquals(Regular.INSTANCE, regularPolicy);
-  }
+    assertEquals(
+        Regular.INSTANCE,
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false));
+    assertFalse(strategy.isEFDLimitReached());
 
-  @Test
-  void testRetriesUnsupportedReturnsSingleAttemptToFixEvenWhenQuarantined() {
-    TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
-    when(tmSettings.isEnabled()).thenReturn(true);
-    when(tmSettings.getAttemptToFixRetries()).thenReturn(5);
-
-    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
-    when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
+    // Attempt to Fix degrades to Regular even when also quarantined (never suppresses failures)
     when(executionSettings.isAttemptToFix(testFQN)).thenReturn(true);
     when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
-
-    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
-
-    TestExecutionPolicy policy =
+    TestExecutionPolicy attemptToFix =
         strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
-    assertEquals(AttemptToFix.class, policy.getClass());
-    assertTrue(policy.applicable());
-    assertFalse(policy.suppressFailures());
-
-    ExecutionOutcome passOutcome = policy.registerExecution(TestStatus.pass, 0);
-    assertTrue(passOutcome.lastExecution());
-    assertFalse(policy.applicable());
-    assertFalse(((AttemptToFix) policy).hasConclusiveResult());
+    assertEquals(Regular.INSTANCE, attemptToFix);
+    assertFalse(attemptToFix.applicable());
+    assertFalse(attemptToFix.suppressFailures());
   }
 
   private static ExecutionStrategy givenAnExecutionStrategy(ExecutionSettings executionSettings) {

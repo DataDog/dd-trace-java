@@ -15,19 +15,13 @@ import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
  */
 public class AttemptToFix implements TestExecutionPolicy {
 
-  private final int requiredExecutions;
-  private final int allowedExecutions;
+  private final int maxExecutions;
   private int executions;
   private ExecutionAggregation results;
   private TestStatus lastStatus;
 
   public AttemptToFix(int maxExecutions) {
-    this(maxExecutions, true);
-  }
-
-  public AttemptToFix(int maxExecutions, boolean retriesSupported) {
-    this.requiredExecutions = maxExecutions;
-    this.allowedExecutions = retriesSupported ? maxExecutions : Math.min(maxExecutions, 1);
+    this.maxExecutions = maxExecutions;
     this.executions = 0;
     this.results = ExecutionAggregation.NONE;
   }
@@ -40,25 +34,22 @@ public class AttemptToFix implements TestExecutionPolicy {
 
     boolean lastExecution = !retriesLeft();
     boolean retry = executions > 1;
-    TestStatus finalStatus = lastExecution ? status : null;
+    TestStatus finalStatus = null;
+    if (lastExecution) {
+      finalStatus = results == ExecutionAggregation.ONLY_PASSED ? TestStatus.pass : TestStatus.fail;
+    }
 
     return new ExecutionOutcomeImpl(
         false, lastExecution, results, retry ? RetryReason.attemptToFix : null, finalStatus);
   }
 
   private boolean retriesLeft() {
-    // stop retrying if the test was skipped, allowed executions reached,
+    // stop retrying if the test was skipped, max executions reached,
     // or a failure was observed (the fix didn't work)
     return lastStatus != TestStatus.skip
-        && executions < allowedExecutions
+        && executions < maxExecutions
         && results != ExecutionAggregation.ONLY_FAILED
         && results != ExecutionAggregation.MIXED;
-  }
-
-  /** A failure is conclusive immediately. A shortened or skipped run cannot establish success. */
-  public boolean hasConclusiveResult() {
-    return lastStatus == TestStatus.fail
-        || (lastStatus == TestStatus.pass && executions >= requiredExecutions);
   }
 
   @Override

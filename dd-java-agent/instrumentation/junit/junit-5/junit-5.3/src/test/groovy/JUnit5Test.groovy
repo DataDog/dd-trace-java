@@ -311,8 +311,6 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "Jupiter 5.13+ retries do not execute the legacy final-field probe"() {
     given:
-    TestDescriptorHandle.resetLegacyProbeForTesting()
-    TestTaskHandle.resetLegacyProbeForTesting()
     givenFlakyRetryEnabled(true)
     givenFlakyTests([new TestFQN("org.example.TestFailed", "test_failed")])
 
@@ -326,7 +324,6 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "third-party engine retries work via legacy fallback when final-field mutation is permitted"() {
     given:
-    TestDescriptorHandle.resetLegacyProbeForTesting()
     def engine = new TestRetryEngine("custom-legacy", "2.1.0", 2)
     def id = new TestFQN(TestRetryEngine.name, "test")
     givenFlakyRetryEnabled(true)
@@ -345,9 +342,8 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
 
   def "an unsupported engine executes once with #policy, quarantine #quarantined, failing #failing, and emits telemetry log once"() {
     given:
-    TestDescriptorHandle.setLegacyCopySupportedForTesting(false)
     LogCollector.get().drain()
-    def engine = new TestRetryEngine("custom-denied", "1.2.3", failing ? Integer.MAX_VALUE : 0)
+    def engine = TestRetryEngine.unsupported("custom-denied", "1.2.3", failing ? Integer.MAX_VALUE : 0)
     def id = new TestFQN(TestRetryEngine.name, "test")
     if (quarantined) {
       givenQuarantinedTests([id])
@@ -373,20 +369,18 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     span.getTag("test.status") == (failing ? fail : pass)
     span.getTag("test.final_status") == (status == FAILED ? fail : pass)
     span.getTag("test.failure_suppressed") == (status == ABORTED ? true : null)
-    span.getTag("test.test_management.attempt_to_fix_passed") == (policy == "attempt to fix" && failing ? false : null)
+    span.getTag("test.test_management.attempt_to_fix_passed") == null
 
     def telemetryLogs = LogCollector.get().drain().findAll { it.tags != null && it.tags.contains("test_engine:custom-denied") }
     telemetryLogs.size() == 1
     telemetryLogs[0].logLevel == "WARN"
     telemetryLogs[0].message.contains("custom-denied")
     telemetryLogs[0].message.contains("version=1.2.3")
-    telemetryLogs[0].message.contains(JavaVirtualMachine.getRuntimeVersion())
     telemetryLogs[0].tags.contains("test_framework:custom-denied")
     telemetryLogs[0].tags.contains("test_framework_version:1.2.3")
     telemetryLogs[0].tags.contains("retry_unsupported_reason:descriptor_copy_unsupported")
 
     cleanup:
-    TestDescriptorHandle.resetLegacyProbeForTesting()
     LogCollector.get().drain()
 
     where:

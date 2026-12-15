@@ -365,8 +365,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
           test.setTag(Tags.TEST_HAS_FAILED_ALL_RETRIES, true);
         }
 
-        if (testExecutionTracker instanceof AttemptToFix
-            && ((AttemptToFix) testExecutionTracker).hasConclusiveResult()) {
+        if (testExecutionTracker instanceof AttemptToFix) {
           test.setTag(
               Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED,
               outcome.aggregation() == ExecutionAggregation.ONLY_PASSED);

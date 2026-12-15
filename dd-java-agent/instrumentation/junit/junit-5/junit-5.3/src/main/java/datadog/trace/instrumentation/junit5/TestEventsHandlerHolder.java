@@ -9,6 +9,7 @@ import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.util.ConcurrentEnumMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -25,10 +26,8 @@ public abstract class TestEventsHandlerHolder {
       HANDLERS = new ConcurrentEnumMap<>(TestFrameworkInstrumentation.class);
 
   private static final int MAX_REPORTED_UNSUPPORTED_ENGINES = 4;
-  private static final Object REPORTED_ENGINES_LOCK = new Object();
   private static final Map<String, String> ENGINE_VERSIONS = new ConcurrentHashMap<>();
-  private static final Set<String> REPORTED_UNSUPPORTED_RETRY_ENGINES =
-      ConcurrentHashMap.newKeySet();
+  private static final Set<String> REPORTED_UNSUPPORTED_RETRY_ENGINES = new HashSet<>();
 
   private static volatile ContextStore<TestDescriptor, TestExecutionTracker>
       EXECUTION_TRACKER_STORE;
@@ -70,14 +69,9 @@ public abstract class TestEventsHandlerHolder {
   }
 
   public static boolean markUnsupportedRetriesReported(String engineKey) {
-    if (REPORTED_UNSUPPORTED_RETRY_ENGINES.contains(engineKey)) {
-      return false;
-    }
-    synchronized (REPORTED_ENGINES_LOCK) {
-      if (REPORTED_UNSUPPORTED_RETRY_ENGINES.size() >= MAX_REPORTED_UNSUPPORTED_ENGINES) {
-        return false;
-      }
-      return REPORTED_UNSUPPORTED_RETRY_ENGINES.add(engineKey);
+    synchronized (REPORTED_UNSUPPORTED_RETRY_ENGINES) {
+      return REPORTED_UNSUPPORTED_RETRY_ENGINES.size() < MAX_REPORTED_UNSUPPORTED_ENGINES
+          && REPORTED_UNSUPPORTED_RETRY_ENGINES.add(engineKey);
     }
   }
 
@@ -112,7 +106,9 @@ public abstract class TestEventsHandlerHolder {
     }
     HANDLERS.clear();
     ENGINE_VERSIONS.clear();
-    REPORTED_UNSUPPORTED_RETRY_ENGINES.clear();
+    synchronized (REPORTED_UNSUPPORTED_RETRY_ENGINES) {
+      REPORTED_UNSUPPORTED_RETRY_ENGINES.clear();
+    }
   }
 
   private TestEventsHandlerHolder() {}

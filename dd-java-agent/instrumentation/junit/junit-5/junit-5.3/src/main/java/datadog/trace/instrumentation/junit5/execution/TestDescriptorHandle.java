@@ -35,12 +35,62 @@ public class TestDescriptorHandle {
       METHOD_HANDLES.method(
           JUPITER_TEST_DESCRIPTOR, "copyIncludingDescendants", UnaryOperator.class);
 
-  // Legacy fallback used when copyIncludingDescendants and per-engine factories are unavailable.
-  // Lazily probed and cached once so modern JUnit 5.13+/Spock/Cucumber incur zero JEP 500 warnings.
-  private static final Object LEGACY_PROBE_LOCK = new Object();
-  private static volatile MethodHandle uniqueIdSetter;
-  private static volatile Boolean legacyCopySupported;
-  @VisibleForTesting static volatile Boolean legacyCopySupportedOverride;
+  private static volatile boolean legacyProbeExecuted;
+
+  /**
+   * Lazily probes JVM-wide {@code Unsafe} and {@code AbstractTestDescriptor.uniqueId} final-field
+   * mutation support once, only when a descriptor reaches the legacy fallback path.
+   */
+  private static final class LegacyProbe {
+    static final MethodHandle UNIQUE_ID_SETTER = probeUniqueIdSetter();
+
+    private static MethodHandle probeUniqueIdSetter() {
+      legacyProbeExecuted = true;
+      if (!UnsafeUtils.isAvailable()) {
+        return null;
+      }
+      MethodHandle setter =
+          METHOD_HANDLES.privateFieldSetter(AbstractTestDescriptor.class, "uniqueId");
+      if (setter == null) {
+        return null;
+      }
+      try {
+        UniqueId probeId = UniqueId.forEngine("dd-probe");
+        AbstractTestDescriptor sample =
+            new AbstractTestDescriptor(probeId, "probe") {
+              @Override
+              public Type getType() {
+                return Type.TEST;
+              }
+            };
+        TestDescriptor clone = UnsafeUtils.tryShallowClone(sample);
+        if (clone == null || clone == sample) {
+          return null;
+        }
+        setter.invoke(clone, probeId);
+        return setter;
+      } catch (Throwable t) {
+        LOGGER.debug(
+            LogCollector.EXCLUDE_TELEMETRY,
+            "Final-field mutation on AbstractTestDescriptor.uniqueId is not permitted",
+            t);
+        return null;
+      }
+    }
+  }
+
+  /**
+   * Per-descriptor-class cloneability cache so an uncloneable third-party descriptor (e.g. one with
+   * private fields in a non-open named module) does not disable legacy retries for other cloneable
+   * descriptor classes.
+   */
+  private static final ClassValue<Boolean> CLONEABLE_DESCRIPTOR_CLASSES =
+      new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+          return UnsafeUtils.canShallowClone(type);
+        }
+      };
 
   public static final class MuzzleHelper {
     public static Collection<? extends Reference> compileReferences() {
@@ -68,8 +118,7 @@ public class TestDescriptorHandle {
   /**
    * Returns whether retry copies can be created for {@code testDescriptor}. Checks Jupiter 5.13+
    * {@code copyIncludingDescendants} and registered per-engine factories first without triggering
-   * the legacy {@code Unsafe}/JEP 500 probe; only descriptors that actually need the legacy
-   * fallback trigger the lazy once-cached probe.
+   * the legacy {@code Unsafe}/JEP 500 probe.
    */
   public static boolean canCopy(@Nullable TestDescriptor testDescriptor) {
     if (testDescriptor == null) {
@@ -83,8 +132,7 @@ public class TestDescriptorHandle {
     if (factory != null && factory.canCopy(testDescriptor)) {
       return true;
     }
-    return testDescriptor instanceof AbstractTestDescriptor
-        && isLegacyCopySupported(testDescriptor);
+    return isLegacyCopySupported(testDescriptor);
   }
 
   @Nullable
@@ -148,8 +196,7 @@ public class TestDescriptorHandle {
   @Nullable
   private static TestDescriptor legacyCopy(
       TestDescriptor testDescriptor, UnaryOperator<UniqueId> idTransform) {
-    if (!(testDescriptor instanceof AbstractTestDescriptor)
-        || !isLegacyCopySupported(testDescriptor)) {
+    if (!isLegacyCopySupported(testDescriptor)) {
       return null;
     }
     TestDescriptor descriptorClone = UnsafeUtils.tryShallowClone(testDescriptor);
@@ -158,12 +205,8 @@ public class TestDescriptorHandle {
     }
     UniqueId updatedId = idTransform.apply(testDescriptor.getUniqueId());
     if (!updatedId.equals(testDescriptor.getUniqueId())) {
-      MethodHandle setter = getOrResolveUniqueIdSetter();
-      if (setter == null) {
-        return null;
-      }
       try {
-        setter.invoke(descriptorClone, updatedId);
+        LegacyProbe.UNIQUE_ID_SETTER.invoke(descriptorClone, updatedId);
       } catch (Throwable t) {
         LOGGER.debug(
             LogCollector.EXCLUDE_TELEMETRY,
@@ -176,76 +219,18 @@ public class TestDescriptorHandle {
     return descriptorClone;
   }
 
-  @Nullable
-  private static MethodHandle getOrResolveUniqueIdSetter() {
-    MethodHandle setter = uniqueIdSetter;
-    if (setter == null) {
-      setter = METHOD_HANDLES.privateFieldSetter(AbstractTestDescriptor.class, "uniqueId");
-      uniqueIdSetter = setter;
-    }
-    return setter;
+  private static boolean isLegacyCopySupported(TestDescriptor descriptor) {
+    return descriptor instanceof AbstractTestDescriptor
+        && isLegacyDescriptorClassSupported(descriptor.getClass());
   }
 
-  private static boolean isLegacyCopySupported(TestDescriptor sample) {
-    Boolean override = legacyCopySupportedOverride;
-    if (override != null) {
-      return override;
-    }
-    Boolean supported = legacyCopySupported;
-    if (supported == null) {
-      synchronized (LEGACY_PROBE_LOCK) {
-        supported = legacyCopySupported;
-        if (supported == null) {
-          supported = probeLegacyCopy(sample);
-          legacyCopySupported = supported;
-        }
-      }
-    }
-    return supported;
-  }
-
-  private static boolean probeLegacyCopy(TestDescriptor sample) {
-    if (!UnsafeUtils.isAvailable()) {
-      return false;
-    }
-    MethodHandle setter =
-        METHOD_HANDLES.privateFieldSetter(AbstractTestDescriptor.class, "uniqueId");
-    if (setter == null) {
-      return false;
-    }
-    TestDescriptor clone = UnsafeUtils.tryShallowClone(sample);
-    if (clone == null || clone == sample) {
-      return false;
-    }
-    try {
-      setter.invoke(clone, sample.getUniqueId());
-    } catch (Throwable t) {
-      LOGGER.debug(
-          LogCollector.EXCLUDE_TELEMETRY,
-          "Final-field mutation on AbstractTestDescriptor.uniqueId is not permitted",
-          t);
-      return false;
-    }
-    uniqueIdSetter = setter;
-    return true;
+  static boolean isLegacyDescriptorClassSupported(Class<?> descriptorClass) {
+    return LegacyProbe.UNIQUE_ID_SETTER != null
+        && CLONEABLE_DESCRIPTOR_CLASSES.get(descriptorClass);
   }
 
   @VisibleForTesting
   public static boolean isLegacyProbeExecuted() {
-    return legacyCopySupported != null;
-  }
-
-  @VisibleForTesting
-  public static void setLegacyCopySupportedForTesting(@Nullable Boolean supported) {
-    legacyCopySupportedOverride = supported;
-  }
-
-  @VisibleForTesting
-  public static void resetLegacyProbeForTesting() {
-    synchronized (LEGACY_PROBE_LOCK) {
-      legacyCopySupported = null;
-      uniqueIdSetter = null;
-      legacyCopySupportedOverride = null;
-    }
+    return legacyProbeExecuted;
   }
 }

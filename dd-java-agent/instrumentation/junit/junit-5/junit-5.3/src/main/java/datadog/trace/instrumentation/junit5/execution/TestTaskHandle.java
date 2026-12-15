@@ -51,12 +51,19 @@ public class TestTaskHandle {
               TEST_TASK_CLASS, TEST_TASK_CONTEXT_CLASS_REF, TestDescriptor.class)
           : null;
 
-  // Legacy fallback setters, lazily probed and cached once, only used on Platform 1.3.0
-  private static final Object LEGACY_PROBE_LOCK = new Object();
-  private static volatile MethodHandle testDescriptorSetter;
-  private static volatile MethodHandle nodeSetter;
-  private static volatile Boolean legacyTaskRetrySupported;
-  @VisibleForTesting static volatile Boolean legacyTaskRetrySupportedOverride;
+  private static volatile boolean legacyProbeExecuted;
+
+  /** Legacy final-field setters, lazily resolved once and only used on Platform 1.3.0. */
+  private static final class LegacySetters {
+    static final MethodHandle TEST_DESCRIPTOR;
+    static final MethodHandle NODE;
+
+    static {
+      legacyProbeExecuted = true;
+      TEST_DESCRIPTOR = METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "testDescriptor");
+      NODE = METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "node");
+    }
+  }
 
   private static final MethodHandle THROWABLE_COLLECTOR_FACTORY_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "throwableCollectorFactory");
@@ -134,7 +141,6 @@ public class TestTaskHandle {
     this(testTask, METHOD_HANDLES.invoke(TASK_CONTEXT_GETTER, testTask));
   }
 
-  @VisibleForTesting
   TestTaskHandle(
       HierarchicalTestExecutorService.TestTask testTask, @Nullable Object testTaskContext) {
     this.testTask = testTask;
@@ -150,16 +156,14 @@ public class TestTaskHandle {
   }
 
   /**
-   * Returns whether a retry task can be created for this task. On Platform 1.3.1+ ({@code
-   * NodeTestTaskContext} present), returns {@code true} without probing final-field setters. On
-   * Platform 1.3.0, lazily probes and caches whether {@code NodeTestTask.testDescriptor} and {@code
-   * NodeTestTask.node} setters are available.
+   * Returns whether a retry task can be created. On Platform 1.3.1+ ({@code NodeTestTaskContext}
+   * present), returns {@code true} without touching final-field setters.
    */
   public boolean canCreateRetryTask() {
     if (TEST_TASK_CONSTRUCTOR != null && testTaskContext != null) {
       return true;
     }
-    return isLegacyTaskRetrySupported();
+    return LegacySetters.TEST_DESCRIPTOR != null && LegacySetters.NODE != null;
   }
 
   /**
@@ -177,17 +181,12 @@ public class TestTaskHandle {
       }
     }
     // fallback (< 1.3.1): reuse the current task by overwriting its final fields.
-    if (!isLegacyTaskRetrySupported()) {
-      return null;
-    }
-    MethodHandle descriptorSetter = testDescriptorSetter;
-    MethodHandle taskNodeSetter = nodeSetter;
-    if (descriptorSetter == null || taskNodeSetter == null) {
+    if (LegacySetters.TEST_DESCRIPTOR == null || LegacySetters.NODE == null) {
       return null;
     }
     try {
-      descriptorSetter.invoke(testTask, descriptor);
-      taskNodeSetter.invoke(testTask, descriptor);
+      LegacySetters.TEST_DESCRIPTOR.invoke(testTask, descriptor);
+      LegacySetters.NODE.invoke(testTask, descriptor);
       if (PARENT_CONTEXT_SETTER != null) {
         PARENT_CONTEXT_SETTER.invoke(testTask, parentContext);
       }
@@ -199,47 +198,9 @@ public class TestTaskHandle {
     }
   }
 
-  private static boolean isLegacyTaskRetrySupported() {
-    Boolean override = legacyTaskRetrySupportedOverride;
-    if (override != null) {
-      return override;
-    }
-    Boolean supported = legacyTaskRetrySupported;
-    if (supported == null) {
-      synchronized (LEGACY_PROBE_LOCK) {
-        supported = legacyTaskRetrySupported;
-        if (supported == null) {
-          MethodHandle descriptorSetter =
-              METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "testDescriptor");
-          MethodHandle taskNodeSetter = METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "node");
-          testDescriptorSetter = descriptorSetter;
-          nodeSetter = taskNodeSetter;
-          supported = descriptorSetter != null && taskNodeSetter != null;
-          legacyTaskRetrySupported = supported;
-        }
-      }
-    }
-    return supported;
-  }
-
   @VisibleForTesting
   public static boolean isLegacyProbeExecuted() {
-    return legacyTaskRetrySupported != null;
-  }
-
-  @VisibleForTesting
-  public static void setLegacyTaskRetrySupportedForTesting(@Nullable Boolean supported) {
-    legacyTaskRetrySupportedOverride = supported;
-  }
-
-  @VisibleForTesting
-  public static void resetLegacyProbeForTesting() {
-    synchronized (LEGACY_PROBE_LOCK) {
-      legacyTaskRetrySupported = null;
-      testDescriptorSetter = null;
-      nodeSetter = null;
-      legacyTaskRetrySupportedOverride = null;
-    }
+    return legacyProbeExecuted;
   }
 
   public EngineExecutionListener getListener() {
