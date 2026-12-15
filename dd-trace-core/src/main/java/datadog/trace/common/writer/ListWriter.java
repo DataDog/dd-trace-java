@@ -39,7 +39,8 @@ public class ListWriter extends CopyOnWriteArrayList<List<DDSpan>> implements Wr
 
   @Override
   public void write(List<DDSpan> trace) {
-    if (!filter.accept(trace)) {
+    Filter activeFilter = filter;
+    if (!activeFilter.accept(trace)) {
       return;
     }
     for (DDSpan span : trace) {
@@ -51,8 +52,9 @@ public class ListWriter extends CopyOnWriteArrayList<List<DDSpan>> implements Wr
     structureWriter.write(trace);
 
     synchronized (monitor) {
-      // Re-check under the monitor so a filter set while this trace was processed still applies.
-      if (!filter.accept(trace)) {
+      // Re-check under the monitor only if a different filter was installed during processing.
+      Filter currentFilter = filter;
+      if (currentFilter != activeFilter && !currentFilter.accept(trace)) {
         return;
       }
       // Publish and count together so clear cannot leave a count for a removed trace.

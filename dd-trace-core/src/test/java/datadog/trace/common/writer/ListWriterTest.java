@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ListWriterTest extends DDCoreJavaSpecification {
@@ -133,6 +134,67 @@ class ListWriterTest extends DDCoreJavaSpecification {
       finishProcessing.countDown();
       publisher.interrupt();
       publisher.join(10000);
+    }
+  }
+
+  @Test
+  void sameFilterIsNotInvokedTwiceForAcceptedTrace() {
+    AtomicInteger invocations = new AtomicInteger();
+    ListWriter writer = new ListWriter();
+    writer.setFilter(
+        trace -> {
+          invocations.incrementAndGet();
+          return true;
+        });
+
+    writer.write(emptyList());
+
+    assertEquals(1, invocations.get());
+    assertEquals(1, writer.size());
+    assertEquals(1, writer.getTraceCount());
+  }
+
+  @Test
+  void setFilterWaitsForInFlightPublicationToComplete() throws Exception {
+    CountDownLatch adding = new CountDownLatch(1);
+    CountDownLatch finishAdding = new CountDownLatch(1);
+    ListWriter writer =
+        new ListWriter() {
+          @Override
+          public boolean add(List<DDSpan> trace) {
+            boolean result = super.add(trace);
+            adding.countDown();
+            awaitLatch(finishAdding);
+            return result;
+          }
+        };
+    FutureTask<Void> publication = new FutureTask<>(() -> writer.write(emptyList()), null);
+    FutureTask<Void> settingFilter = new FutureTask<>(() -> writer.setFilter(trace -> false), null);
+    Thread publisher = new Thread(publication, "trace-publisher");
+    Thread filterSetter = new Thread(settingFilter, "filter-setter");
+    try {
+      publisher.start();
+      assertTrue(adding.await(10, SECONDS));
+      filterSetter.start();
+      awaitBlockedOrFinished(filterSetter, settingFilter);
+      assertFalse(settingFilter.isDone());
+
+      finishAdding.countDown();
+      publication.get(10, SECONDS);
+      settingFilter.get(10, SECONDS);
+
+      assertEquals(1, writer.size());
+      assertEquals(1, writer.getTraceCount());
+
+      writer.write(emptyList());
+      assertEquals(1, writer.size());
+      assertEquals(1, writer.getTraceCount());
+    } finally {
+      finishAdding.countDown();
+      publisher.interrupt();
+      filterSetter.interrupt();
+      publisher.join(10000);
+      filterSetter.join(10000);
     }
   }
 
