@@ -60,6 +60,39 @@ class SupportedVersionsTest {
   }
 
   @Test
+  fun `combines the Java versions of the tasks running a source set`() {
+    // Like mule-4.5, where only the forked tasks run tests, with their own constraints.
+    val runtimes = SupportedVersions.testedRuntimes(
+      listOf(
+        suite("forkedTest", maxJavaVersion = JavaVersion.VERSION_11, runtimeClasspath = "testRuntimeClasspath"),
+        suite(
+          "latestDepForkedTest",
+          minJavaVersion = JavaVersion.VERSION_17,
+          maxJavaVersion = JavaVersion.VERSION_17,
+          runtimeClasspath = "latestDepForkedTestRuntimeClasspath",
+        ),
+      )
+    )
+
+    assertThat(runtimes).isEqualTo(
+      mapOf(
+        "testRuntimeClasspath" to setOf(8, 11),
+        "latestDepForkedTestRuntimeClasspath" to setOf(17),
+      )
+    )
+  }
+
+  @Test
+  fun `recognizes concrete test sources`() {
+    assertThat(SupportedVersions.isTestSource("MuleForkedTest")).isTrue()
+    assertThat(SupportedVersions.isTestSource("KafkaClientTests")).isTrue()
+    assertThat(SupportedVersions.isTestSource("GraphQLSpec")).isTrue()
+    assertThat(SupportedVersions.isTestSource("AbstractKafkaTest")).isFalse()
+    assertThat(SupportedVersions.isTestSource("MuleTestContainer")).isFalse()
+    assertThat(SupportedVersions.isTestSource("MuleTestUtil")).isFalse()
+  }
+
+  @Test
   fun `reports ranges by directive Java version and tested versions by suite Java versions`() {
     val fragments = SupportedVersions.fragments(
       listOf(
@@ -262,5 +295,6 @@ class SupportedVersionsTest {
     minJavaVersion: JavaVersion? = null,
     maxJavaVersion: JavaVersion? = null,
     excludeJdk: List<String> = emptyList(),
-  ) = TestSuite(name, minJavaVersion, maxJavaVersion, emptyList(), excludeJdk, emptyList())
+    runtimeClasspath: String = "${name}RuntimeClasspath",
+  ) = TestSuite(name, runtimeClasspath, minJavaVersion, maxJavaVersion, emptyList(), excludeJdk, emptyList())
 }

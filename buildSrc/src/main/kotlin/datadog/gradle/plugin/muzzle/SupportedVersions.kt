@@ -50,9 +50,10 @@ internal object SupportedVersions {
   /** Default JVMs `:instrumentationLatestDepTest` runs on, see `test_inst_latest` in `.gitlab-ci.yml`. */
   internal val LATEST_DEP_TEST_JAVA_VERSIONS = listOf(8, 17, 21, 25)
 
-  /** The JVM constraints of a test task named after its source set. */
+  /** A test task, the runtime classpath configuration of the source set it runs, and its JVM constraints. */
   data class TestSuite(
     val name: String,
+    val runtimeClasspath: String,
     val minJavaVersion: JavaVersion?,
     val maxJavaVersion: JavaVersion?,
     val includeJdk: List<String>,
@@ -61,12 +62,21 @@ internal object SupportedVersions {
   )
 
   /**
-   * Maps each test suite's runtime classpath configuration to the Java major versions CI runs the suite on.
-   * Forked test tasks share the constraints and classpath of their suite, so the suites cover them.
+   * Maps each runtime classpath configuration to the Java major versions CI runs a test task using it on. A forked
+   * task and its suite share a configuration but can run on different Java versions.
    */
-  fun testedRuntimes(suites: List<TestSuite>): Map<String, Set<Int>> = suites.associate { suite ->
+  fun testedRuntimes(suites: List<TestSuite>): Map<String, Set<Int>> = suites
+    .groupBy({ it.runtimeClasspath }, { suite -> javaVersions(suite) })
+    .mapValues { (_, javaVersions) -> javaVersions.flatten().toSet() }
+
+  /** Whether a source file name is a concrete test class, like `KafkaClientTest` or `MuleForkedTest`. */
+  fun isTestSource(name: String): Boolean = !name.startsWith("Abstract") && TEST_SUFFIXES.any { name.endsWith(it) }
+
+  private val TEST_SUFFIXES = listOf("Test", "Tests", "Spec")
+
+  private fun javaVersions(suite: TestSuite): Set<Int> {
     val ciJavaVersions = if (isLatestDepTest(suite.name)) LATEST_DEP_TEST_JAVA_VERSIONS else TEST_JAVA_VERSIONS
-    "${suite.name}RuntimeClasspath" to ciJavaVersions.filter { javaVersion ->
+    return ciJavaVersions.filter { javaVersion ->
       isTestJvmAllowed(
         javaVersion.toString(),
         { JavaVersion.toVersion(javaVersion) },
