@@ -399,13 +399,32 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
   private static final ClassValue<MethodHandle> ACCOUNT_ID_GETTERS =
       GenericClassValue.of(AwsSdkClientDecorator::accountIdGetter);
 
+  // A credentials class that is not public (an application's own private implementation) cannot be
+  // looked up directly, so the public supertypes it implements, such as AwsCredentialsIdentity, are
+  // tried as well. The handle dispatches to the implementation either way.
   private static MethodHandle accountIdGetter(final Class<?> type) {
+    for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+      MethodHandle getter = accountIdGetterOn(c);
+      if (getter != null) {
+        return getter;
+      }
+    }
+    return NO_ACCOUNT_ID_GETTER;
+  }
+
+  private static MethodHandle accountIdGetterOn(final Class<?> type) {
     try {
       return MethodHandles.publicLookup()
           .findVirtual(type, "accountId", MethodType.methodType(Optional.class))
           .asType(MethodType.methodType(Optional.class, Object.class));
     } catch (NoSuchMethodException | IllegalAccessException e) {
-      return NO_ACCOUNT_ID_GETTER;
+      for (Class<?> superinterface : type.getInterfaces()) {
+        MethodHandle getter = accountIdGetterOn(superinterface);
+        if (getter != null) {
+          return getter;
+        }
+      }
+      return null;
     }
   }
 
