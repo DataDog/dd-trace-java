@@ -1,5 +1,6 @@
 package datadog.common.container;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -500,23 +501,22 @@ public class ContainerInfoTest extends DDJavaSpecification {
     assertNull(podIdentity.containerName);
   }
 
+  /** A read failure, here a directory instead of a file, gives no identity rather than throwing. */
   @Test
-  void mountinfoIsReadFromProcFile() throws IOException {
-    Path mountinfo = writeMountinfo("app");
+  void mountinfoReadFailureIsEmpty() {
+    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.fromMountinfo(tempDir);
 
-    ContainerInfo.PodIdentity podIdentity = ContainerInfo.PodIdentity.fromMountinfo(mountinfo);
-
-    assertEquals(POD_UID, podIdentity.podUid);
-    assertEquals("app", podIdentity.containerName);
+    assertNull(podIdentity.podUid);
+    assertNull(podIdentity.containerName);
   }
 
   // spotless:off
   @TableTest({
-    "Scenario                              | Entity ID env                        | External env                                            | Expected pod UID                     | Expected container name",
-    "Admission Controller, no mountinfo    | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | it-false,cn-app,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4 | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | app                    ",
-    "pod UID only, name from mountinfo     | 2b308a1a-ce47-4c71-a201-5e6f637107c4 |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
-    "nothing set, all from mountinfo       |                                      |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
-    "mountinfo of another pod: no name     | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                                                         | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                        "
+    "Scenario                             | Entity ID env                        | External env                                            | Expected pod UID                     | Expected container name",
+    "Admission Controller wins            | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | it-false,cn-app,pu-2b308a1a-ce47-4c71-a201-5e6f637107c4 | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | app                    ",
+    "pod UID only, name from mountinfo    | 2b308a1a-ce47-4c71-a201-5e6f637107c4 |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
+    "nothing set, all from mountinfo      |                                      |                                                         | 2b308a1a-ce47-4c71-a201-5e6f637107c4 | probe                  ",
+    "mountinfo of another pod: no name    | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                                                         | 3d274242-8ee0-11e9-a8a6-1e68d864ef1a |                        "
   })
   // spotless:on
   void podIdentityFallsBackToMountinfo(
@@ -554,10 +554,13 @@ public class ContainerInfoTest extends DDJavaSpecification {
     assertEquals(expected, ContainerInfo.hasContainerIdentity(containerId, cgroupInode));
   }
 
-  /** Holds on any host: outside Kubernetes the pod UID is null, inside it is well formed. */
+  /**
+   * Initializes the real lookup (environment variables read through {@code ConfigHelper}, the real
+   * mountinfo): it must not throw on any host, and what it finds must be well formed.
+   */
   @Test
-  void podUidOfThisJvmIsNullOrWellFormed() {
-    String podUid = ContainerInfo.getPodUid();
+  void podIdentityOfThisJvmResolvesWithoutError() {
+    String podUid = assertDoesNotThrow(ContainerInfo::getPodUid);
     if (podUid != null) {
       assertEquals(
           podUid,
@@ -568,15 +571,6 @@ public class ContainerInfoTest extends DDJavaSpecification {
     if (containerName != null) {
       assertFalse(containerName.isEmpty(), "empty container name");
     }
-  }
-
-  @Test
-  void podIdentityIsEmptyOutsideKubernetes() {
-    ContainerInfo.PodIdentity podIdentity =
-        ContainerInfo.PodIdentity.resolve(null, null, null, true, tempDir.resolve("mountinfo"));
-
-    assertNull(podIdentity.podUid);
-    assertNull(podIdentity.containerName);
   }
 
   @TableTest({

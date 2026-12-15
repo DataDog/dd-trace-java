@@ -55,10 +55,7 @@ class OtlpResourceAttributesTest {
   @Test
   void emptyValuesAreSkipped() {
     assertEquals(attrs(), metricsResourceAttributes(emptyMap(), "", "", "", 0));
-  }
-
-  @Test
-  void cgroupInodeWhenContainerIdIsEmpty() {
+    // an empty container ID counts as unknown: the cgroup inode is sent instead
     assertEquals(
         attrs("datadog.container.cgroup_inode", 19971L),
         metricsResourceAttributes(emptyMap(), null, null, "", 19971L));
@@ -77,6 +74,18 @@ class OtlpResourceAttributesTest {
 
     assertFalse(attributes.containsKey(userKey));
     assertEquals(2, attributes.size());
+  }
+
+  @Test
+  void userCgroupInodeIsKept() {
+    assertEquals(
+        attrs("k8s.pod.uid", POD_UID),
+        metricsResourceAttributes(
+            singletonMap("datadog.container.cgroup_inode", "user-value"),
+            POD_UID,
+            null,
+            null,
+            19971L));
   }
 
   @Test
