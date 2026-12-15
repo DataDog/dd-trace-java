@@ -4,35 +4,20 @@ import static java.util.Arrays.asList;
 import static java.util.Objects.requireNonNull;
 
 import datadog.trace.bootstrap.jit.StreamFusion;
-import de.thetaphi.forbiddenapis.SuppressForbidden;
-import java.lang.invoke.CallSite;
-import java.lang.invoke.ConstantCallSite;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.Spliterator;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.function.ToLongFunction;
 import java.util.stream.BaseStream;
-import java.util.stream.Collector;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 /**
@@ -40,18 +25,13 @@ import java.util.stream.Stream;
  * classes is rewritten to call it.
  *
  * <p>A rewritten pipeline calls {@link #source} where it used to call {@code stream()}, one hook
- * per intermediate operation at the operation's original position, and an {@code invokedynamic}
- * terminal linked by {@link #bootstrap}. Because this class is defined in the rewritten class's own
- * loader, and initialized as soon as it's injected, those calls always resolve.
+ * per intermediate operation at the operation's original position, and a static call into the class
+ * generated for its site at the terminal. This class and every site class are defined in the
+ * rewritten class's own loader, and initialized, before the rewrite is used, so those calls always
+ * resolve: a failed link would be cached for the call site, so nothing is left to fail later.
  *
- * <p>Nothing here may throw a linkage error into application code:
- *
- * <ul>
- *   <li>{@link #bootstrap} never fails because of the generated site class. If that class can't be
- *       found or defined, it links {@link #replay} instead, which runs the original pipeline.
- *   <li>Calls into {@link StreamFusion} in agent-bootstrap are guarded: if it can't be reached,
- *       sources are treated as untrusted and sites are replayed.
- * </ul>
+ * <p>Calls into {@link StreamFusion} in agent-bootstrap are guarded: if it can't be reached,
+ * sources are treated as untrusted and pipelines run as they originally would.
  *
  * <p>This class and its nested classes are injected as they are, so they use no lambdas, enums or
  * anonymous classes, which would compile to further classes.
@@ -63,8 +43,7 @@ public final class FusedStreams {
   public static final String[] CLASS_NAMES = {
     FusedStreams.class.getName(),
     FusedStreams.Fallback.class.getName(),
-    FusedStreams.Headed.class.getName(),
-    FusedStreams.Replay.class.getName()
+    FusedStreams.Headed.class.getName()
   };
 
   /**
@@ -87,27 +66,8 @@ public final class FusedStreams {
   /** {@code java.util.stream.ReferencePipeline$Head}: what {@code Collection.stream()} returns. */
   private static final Class<?> HEAD = jdkClass("java.util.stream.ReferencePipeline$Head");
 
-  /**
-   * {@code Lookup.defineClass(byte[])} on 9+: a normal class in the caller's package and loader.
-   */
-  private static final MethodHandle LOOKUP_DEFINE;
-
-  /** Java 8 fallback: {@code ClassLoader.defineClass}, looked up once. */
-  private static final Method LOADER_DEFINE;
-
-  /** {@link #replay}, adapted to each site's type when its generated class can't be used. */
-  private static final MethodHandle REPLAY;
-
-  /** Site classes defined in this loader, by site id. They share this loader's lifetime. */
-  private static final Map<Integer, Class<?>> DEFINED = new ConcurrentHashMap<>();
-
-  private static final Object DEFINE_LOCK = new Object();
-
   /** False once a call into agent-bootstrap has failed to link; then it isn't tried again. */
   private static volatile boolean bootstrapReachable = true;
-
-  /** Fault injection for tests: when set, no site class is defined, so every site is replayed. */
-  static volatile boolean failDefinesForTesting;
 
   static {
     TRUSTED.add(ArrayList.class);
@@ -150,32 +110,6 @@ public final class FusedStreams {
         WRAPPERS.add(type);
       }
     }
-
-    MethodHandle lookupDefine = null;
-    Method loaderDefine = null;
-    try {
-      lookupDefine =
-          MethodHandles.publicLookup()
-              .findVirtual(
-                  MethodHandles.Lookup.class,
-                  "defineClass",
-                  MethodType.methodType(Class.class, byte[].class));
-    } catch (NoSuchMethodException | IllegalAccessException e) {
-      loaderDefine = loaderDefineMethod();
-    }
-    LOOKUP_DEFINE = lookupDefine;
-    LOADER_DEFINE = loaderDefine;
-
-    try {
-      REPLAY =
-          MethodHandles.lookup()
-              .findStatic(
-                  FusedStreams.class,
-                  "replay",
-                  MethodType.methodType(Object.class, Replay.class, Object[].class));
-    } catch (ReflectiveOperationException e) {
-      throw new IllegalStateException(e); // fails injection, so no class is rewritten
-    }
   }
 
   /** Called right after injection, so this class is initialized before any rewritten code runs. */
@@ -185,24 +119,6 @@ public final class FusedStreams {
     try {
       return Class.forName(name, false, null); // JDK class, no initialization
     } catch (ClassNotFoundException e) {
-      return null;
-    }
-  }
-
-  @SuppressForbidden // Java 8 only: no Lookup.defineClass, so define through the class loader
-  private static Method loaderDefineMethod() {
-    try {
-      Method method =
-          ClassLoader.class.getDeclaredMethod(
-              "defineClass",
-              String.class,
-              byte[].class,
-              int.class,
-              int.class,
-              ProtectionDomain.class);
-      method.setAccessible(true);
-      return method;
-    } catch (ReflectiveOperationException | RuntimeException e) {
       return null;
     }
   }
@@ -227,33 +143,6 @@ public final class FusedStreams {
 
     Fallback(BaseStream<?, ?> stream) {
       this.stream = stream;
-    }
-  }
-
-  /**
-   * A site's pipeline, from its bootstrap argument {@code <C|S>|op,op,...|TERMINAL}: a collection
-   * or {@code String.chars()} source, the intermediate operations' names, and the terminal.
-   */
-  static final class Replay {
-    final boolean chars;
-    final String[] ops;
-    final String terminal;
-
-    Replay(String shape) {
-      int first = shape.indexOf('|');
-      int last = shape.lastIndexOf('|');
-      chars = shape.charAt(0) == 'S';
-      List<String> names = new ArrayList<>();
-      for (int start = first + 1; start < last; ) {
-        int end = shape.indexOf(',', start);
-        if (end < 0 || end > last) {
-          end = last;
-        }
-        names.add(shape.substring(start, end));
-        start = end + 1;
-      }
-      this.ops = names.toArray(new String[0]);
-      terminal = shape.substring(last + 1);
     }
   }
 
@@ -396,153 +285,6 @@ public final class FusedStreams {
       fallback.stream = ((IntStream) fallback.stream).mapToObj((IntFunction) mapper);
     } else {
       requireNonNull(mapper);
-    }
-  }
-
-  // Linking
-
-  /**
-   * Links a fused terminal. Normally that's the class generated for the site, defined once in the
-   * caller's package and loader, so the user's functions are called from per-site code with
-   * per-site type profiles. If that class can't be found or defined, the site is linked to {@link
-   * #replay} instead, which runs the original pipeline. The JVM may run a site's bootstrap on
-   * several threads at once; they all link to the same class.
-   */
-  public static CallSite bootstrap(
-      MethodHandles.Lookup caller, String name, MethodType type, int siteId, String shape) {
-    try {
-      Class<?> site = siteClass(caller, siteId);
-      if (site != null) {
-        return new ConstantCallSite(caller.findStatic(site, "fuse", type));
-      }
-    } catch (Throwable e) {
-      // fall through to the replay below
-    }
-    recordFailedLink();
-    return new ConstantCallSite(
-        MethodHandles.insertArguments(REPLAY, 0, new Replay(shape))
-            .asCollector(Object[].class, type.parameterCount())
-            .asType(type));
-  }
-
-  private static Class<?> siteClass(MethodHandles.Lookup caller, int siteId) throws Throwable {
-    synchronized (DEFINE_LOCK) {
-      Class<?> site = DEFINED.get(siteId);
-      if (site != null || failDefinesForTesting || !bootstrapReachable) {
-        return site;
-      }
-      StreamFusion.Site registered;
-      try {
-        registered = StreamFusion.take(caller.lookupClass().getClassLoader(), siteId);
-      } catch (LinkageError e) {
-        bootstrapReachable = false;
-        return null;
-      }
-      if (registered == null) {
-        return null;
-      }
-      site = define(caller, registered.binaryName, registered.bytes);
-      DEFINED.put(siteId, site);
-      return site;
-    }
-  }
-
-  private static Class<?> define(MethodHandles.Lookup caller, String binaryName, byte[] bytes)
-      throws Throwable {
-    if (LOOKUP_DEFINE != null) {
-      return (Class<?>) LOOKUP_DEFINE.invoke(caller, bytes);
-    }
-    Class<?> host = caller.lookupClass();
-    return (Class<?>)
-        LOADER_DEFINE.invoke(
-            host.getClassLoader(), binaryName, bytes, 0, bytes.length, host.getProtectionDomain());
-  }
-
-  private static void recordFailedLink() {
-    if (!bootstrapReachable) {
-      return;
-    }
-    try {
-      StreamFusion.recordFailedLink();
-    } catch (LinkageError e) {
-      bootstrapReachable = false;
-    }
-  }
-
-  /** Number of site classes defined in this loader. */
-  static int definedSites() {
-    return DEFINED.size();
-  }
-
-  /**
-   * Runs a site's original pipeline, for a site whose generated class couldn't be linked. {@code
-   * args} are the fused call's arguments: the source, each operation's function, then the
-   * terminal's arguments. The operations' null checks already ran at their original positions, and
-   * a {@link Fallback} already has its operations applied, so this repeats exactly what the
-   * original code does at the terminal.
-   */
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  static Object replay(Replay shape, Object[] args) {
-    Object source = args[0];
-    int arg = 1;
-    BaseStream stream;
-    if (source instanceof Fallback) {
-      stream = ((Fallback) source).stream;
-      arg += shape.ops.length;
-    } else {
-      stream = shape.chars ? ((String) source).chars() : stream(source);
-      for (String op : shape.ops) {
-        Object function = args[arg++];
-        switch (op) {
-          case "filter":
-            stream = ((Stream) stream).filter((Predicate) function);
-            break;
-          case "map":
-            stream = ((Stream) stream).map((Function) function);
-            break;
-          case "mapToInt":
-            stream = ((Stream) stream).mapToInt((ToIntFunction) function);
-            break;
-          case "mapToLong":
-            stream = ((Stream) stream).mapToLong((ToLongFunction) function);
-            break;
-          case "mapToObj":
-            stream = ((IntStream) stream).mapToObj((IntFunction) function);
-            break;
-          default:
-            throw new IllegalStateException("unknown operation " + op);
-        }
-      }
-    }
-    switch (shape.terminal) {
-      case "TO_LIST":
-      case "TO_SET":
-      case "JOINING":
-        return ((Stream) stream).collect((Collector) args[arg]);
-      case "GROUPING_BY":
-        return ((Stream) stream).collect(Collectors.groupingBy((Function) args[arg]));
-      case "TO_MAP":
-        return ((Stream) stream)
-            .collect(Collectors.toMap((Function) args[arg], (Function) args[arg + 1]));
-      case "ANY_MATCH":
-        return ((Stream) stream).anyMatch((Predicate) args[arg]);
-      case "ALL_MATCH":
-        return ((Stream) stream).allMatch((Predicate) args[arg]);
-      case "NONE_MATCH":
-        return ((Stream) stream).noneMatch((Predicate) args[arg]);
-      case "FIND_FIRST":
-        return ((Stream) stream).findFirst();
-      case "FIND_ANY":
-        return ((Stream) stream).findAny();
-      case "FOR_EACH":
-        ((Stream) stream).forEach((Consumer) args[arg]);
-        return null;
-      case "SUM_INT":
-        return ((IntStream) stream).sum();
-      case "SUM_LONG":
-        return ((LongStream) stream).sum();
-      default:
-        throw new IllegalStateException("unknown terminal " + shape.terminal);
     }
   }
 }

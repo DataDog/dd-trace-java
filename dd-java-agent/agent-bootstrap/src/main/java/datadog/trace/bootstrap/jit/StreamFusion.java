@@ -5,85 +5,18 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
-import java.util.Map;
-import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The parts of stream fusion that must be shared across class loaders or need JDK access.
+ * The part of stream fusion that needs JDK access: reads of private JDK fields, opened to this
+ * module by the agent on 9+.
  *
- * <p>Everything a rewritten class calls lives in a helper the agent injects into that class's own
- * loader before rewriting it ({@code FusedStreams} in agent-tooling). The helper calls this class
- * only from inside exception handlers, so if it can't be reached, fused code falls back to the
- * original pipeline instead of failing.
- *
- * <ul>
- *   <li>The site registry: class bytes generated for each call site, kept until the site's first
- *       call defines its class. It holds names and bytes only, never a {@code Class}, so it can't
- *       keep a loader alive.
- *   <li>Reads of private JDK fields, opened to this module by the agent on 9+.
- *   <li>A count of failed links, which turns fusion off for the rest of the JVM's life once it
- *       passes a limit.
- * </ul>
+ * <p>Everything a rewritten class calls lives in classes the agent defines in that class's own
+ * loader before rewriting it ({@code FusedStreams} and the generated site classes, in
+ * agent-tooling). They call this class only from inside exception handlers, so if it can't be
+ * reached, fused code falls back to the original pipeline instead of failing.
  */
 public final class StreamFusion {
   private StreamFusion() {}
-
-  /** A generated site class, kept until its first call defines it. */
-  public static final class Site {
-    public final String binaryName;
-    public final byte[] bytes;
-
-    Site(String binaryName, byte[] bytes) {
-      this.binaryName = binaryName;
-      this.bytes = bytes;
-    }
-  }
-
-  /** Keyed weakly by class loader; values hold no reference to the loader or its classes. */
-  private static final Map<ClassLoader, Map<Integer, Site>> SITES = new WeakHashMap<>();
-
-  private static final AtomicInteger FAILED_LINKS = new AtomicInteger();
-
-  /**
-   * Registers the class generated for a call site, once the rewrite of the class containing it has
-   * succeeded and before that class is defined.
-   */
-  public static void register(
-      ClassLoader loader, int siteId, String binaryName, byte[] classBytes) {
-    sitesFor(loader).put(siteId, new Site(binaryName, classBytes));
-  }
-
-  /** Removes and returns the site registered for {@code siteId}, or null. */
-  public static Site take(ClassLoader loader, int siteId) {
-    Map<Integer, Site> sites;
-    synchronized (SITES) {
-      sites = SITES.get(loader);
-    }
-    return sites == null ? null : sites.remove(siteId);
-  }
-
-  private static Map<Integer, Site> sitesFor(ClassLoader loader) {
-    synchronized (SITES) {
-      Map<Integer, Site> sites = SITES.get(loader);
-      if (sites == null) {
-        sites = new ConcurrentHashMap<>();
-        SITES.put(loader, sites);
-      }
-      return sites;
-    }
-  }
-
-  /** Records a call site that couldn't be linked to its generated class. */
-  public static void recordFailedLink() {
-    FAILED_LINKS.incrementAndGet();
-  }
-
-  /** Number of call sites that couldn't be linked to their generated class. */
-  public static int failedLinks() {
-    return FAILED_LINKS.get();
-  }
 
   /**
    * The collection inside a {@code Collections.unmodifiable*} wrapper, or null if it can't be read.

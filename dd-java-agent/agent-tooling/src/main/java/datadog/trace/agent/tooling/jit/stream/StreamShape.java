@@ -169,29 +169,14 @@ final class StreamShape {
   }
 
   /**
-   * Descriptor of the fused invokedynamic: (source, op args..., terminal arg?) -> terminal result.
+   * Descriptor of the fused terminal call: (source, op args..., terminal arg?) -> terminal result.
    */
-  String indyDesc() {
+  String fuseDesc() {
     StringBuilder sb = new StringBuilder("(Ljava/lang/Object;");
     for (Op op : ops) sb.append(op.argDesc());
     String td = terminal.desc;
     sb.append(terminal.fusedArgDescs()).append(td.substring(td.indexOf(')')));
     return sb.toString();
-  }
-
-  /**
-   * The bootstrap argument a site is replayed from when its generated class can't be linked: {@code
-   * <C|S>|op,op,...|TERMINAL}, read by {@code FusedStreams.Replay}.
-   */
-  String replayShape() {
-    StringBuilder sb = new StringBuilder(source == Source.COLLECTION ? "C|" : "S|");
-    for (int i = 0; i < ops.size(); i++) {
-      if (i > 0) {
-        sb.append(',');
-      }
-      sb.append(ops.get(i).name);
-    }
-    return sb.append('|').append(terminal.name()).toString();
   }
 
   @Override

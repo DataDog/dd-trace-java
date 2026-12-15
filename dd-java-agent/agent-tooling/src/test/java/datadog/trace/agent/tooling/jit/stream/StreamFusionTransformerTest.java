@@ -17,11 +17,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Runs the equivalence fixtures untransformed and transformed by {@link StreamFusionTransformer},
@@ -67,7 +73,7 @@ class StreamFusionTransformerTest {
     TransformingClassLoader(StreamFusionTransformer.HelperInstaller installer, String... hidden) {
       super(StreamFusionTransformerTest.class.getClassLoader());
       // test loaders never stop rewriting, so failures in one test don't affect the next
-      this.transformer = new StreamFusionTransformer(installer, Integer.MAX_VALUE);
+      this.transformer = new StreamFusionTransformer(installer);
       this.hidden = hidden;
     }
 
@@ -208,18 +214,6 @@ class StreamFusionTransformerTest {
   }
 
   @Test
-  void rewritingStopsOnceTooManySitesFailedToLink() throws Exception {
-    StreamFusionTransformer transformer =
-        new StreamFusionTransformer(
-            new StreamFusionTransformer.InjectingInstaller(), StreamFusion.failedLinks());
-    TransformingClassLoader loader = new TransformingClassLoader();
-    byte[] bytes = loader.read(FIXTURES + "Cases");
-
-    assertEquals(
-        null, transformer.transform(loader, "streamfusion/fixtures/Cases", null, null, bytes));
-  }
-
-  @Test
   void fusedPipelinesStayIdenticalOnceCompiled() throws Exception {
     TransformingClassLoader loader = new TransformingClassLoader();
     Method run = loader.loadClass(FIXTURES + "Cases").getMethod("run");
@@ -252,17 +246,17 @@ class StreamFusionTransformerTest {
     assertTrue(rewritten != null, "fixture was rewritten");
 
     int[] indy = {0};
-    java.util.List<String> siteCalls = new ArrayList<>();
-    new org.objectweb.asm.ClassReader(rewritten)
+    List<String> siteCalls = new ArrayList<>();
+    new ClassReader(rewritten)
         .accept(
-            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+            new ClassVisitor(Opcodes.ASM9) {
               @Override
-              public org.objectweb.asm.MethodVisitor visitMethod(
+              public MethodVisitor visitMethod(
                   int access, String name, String desc, String signature, String[] exceptions) {
-                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                return new MethodVisitor(Opcodes.ASM9) {
                   @Override
                   public void visitInvokeDynamicInsn(
-                      String n, String d, org.objectweb.asm.Handle bsm, Object... args) {
+                      String n, String d, Handle bsm, Object... args) {
                     if (bsm.getOwner().contains("FusedStreams")) {
                       indy[0]++;
                     }
@@ -323,16 +317,16 @@ class StreamFusionTransformerTest {
   /** Collector factory calls in the {@code chars*} fixture methods, or in all the others. */
   private static int factoryCalls(byte[] bytes, boolean inCharsMethods) {
     int[] count = {0};
-    new org.objectweb.asm.ClassReader(bytes)
+    new ClassReader(bytes)
         .accept(
-            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+            new ClassVisitor(Opcodes.ASM9) {
               @Override
-              public org.objectweb.asm.MethodVisitor visitMethod(
+              public MethodVisitor visitMethod(
                   int access, String n, String d, String sig, String[] exceptions) {
                 if (n.startsWith("chars") != inCharsMethods) {
                   return null;
                 }
-                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                return new MethodVisitor(Opcodes.ASM9) {
                   @Override
                   public void visitMethodInsn(
                       int opcode, String owner, String mn, String md, boolean itf) {

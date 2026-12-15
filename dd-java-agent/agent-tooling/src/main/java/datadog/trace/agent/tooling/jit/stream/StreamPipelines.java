@@ -365,6 +365,6 @@ final class StreamPipelines {
     pending.add(new PendingSite(id, siteName.replace('/', '.'), site));
     insns.set(
         m.terminal,
-        new MethodInsnNode(Opcodes.INVOKESTATIC, siteName, "fuse", m.shape.indyDesc(), false));
+        new MethodInsnNode(Opcodes.INVOKESTATIC, siteName, "fuse", m.shape.fuseDesc(), false));
   }
 }

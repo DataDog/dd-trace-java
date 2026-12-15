@@ -7,7 +7,6 @@ import datadog.instrument.classinject.ClassInjector;
 import datadog.trace.agent.tooling.bytebuddy.matcher.ConstantPoolSieve;
 import datadog.trace.agent.tooling.jit.stream.StreamShape.Terminal;
 import datadog.trace.agent.tooling.jit.stream.runtime.FusedStreams;
-import datadog.trace.bootstrap.jit.StreamFusion;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,10 +38,12 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A pipeline such as {@code list.stream().filter(p).map(f).collect(toList())} is rewritten in
  * place, without moving any code: {@code stream()} becomes a source check, each intermediate
- * operation becomes a hook that keeps its argument on the stack, and the terminal becomes an {@code
- * invokedynamic} linked to a class generated for that call site. The code they call, {@link
- * FusedStreams}, is injected into the class's own loader first; a class is only rewritten if that
- * succeeded, so rewritten code never refers to a class its loader can't find.
+ * operation becomes a hook that keeps its argument on the stack, and the terminal becomes a static
+ * call into a class generated for that call site. The code they call, {@link FusedStreams} and the
+ * site classes, is defined and initialized in the class's own loader first; a class is only
+ * rewritten if that succeeded. A failed link is cached for its call site (and on JDK 9+ so is an
+ * exception from a bootstrap method), so rewritten code never refers to anything that could still
+ * fail to link.
  *
  * <p>Only methods that call a stream terminal are parsed and analyzed; all other methods are copied
  * byte for byte. Frames are recomputed only for rewritten methods, and a method is left unchanged
@@ -53,27 +54,22 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
 
   private static final AtomicInteger SITE_IDS = new AtomicInteger();
 
-  /** Once this many sites have failed to link, no further classes are rewritten. */
-  static final int MAX_FAILED_LINKS = 16;
-
   /** Puts the runtime support into a class loader. Returns false if it couldn't. */
   interface HelperInstaller {
     boolean install(ClassLoader loader);
   }
 
   private final HelperInstaller installer;
-  private final int maxFailedLinks;
 
   /** Whether each class loader has the runtime support, so a failure isn't retried. */
   private final Map<ClassLoader, Boolean> installed = new WeakHashMap<>();
 
   public StreamFusionTransformer() {
-    this(new InjectingInstaller(), MAX_FAILED_LINKS);
+    this(new InjectingInstaller());
   }
 
-  StreamFusionTransformer(HelperInstaller installer, int maxFailedLinks) {
+  StreamFusionTransformer(HelperInstaller installer) {
     this.installer = installer;
-    this.maxFailedLinks = maxFailedLinks;
   }
 
   static final AtomicLong FUSED_PIPELINES = new AtomicLong();
@@ -142,9 +138,6 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     if (!mayCallTerminal(bytes)) {
       return null; // cheap pre-check before parsing the class
     }
-    if (StreamFusion.failedLinks() >= maxFailedLinks) {
-      return null; // linking keeps failing in this JVM: stop rewriting
-    }
     try {
       return rewrite(loader, protectionDomain, name, bytes);
     } catch (Throwable e) {
@@ -160,7 +153,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   byte[] rewrite(ClassLoader loader, ProtectionDomain protectionDomain, String name, byte[] bytes) {
     ClassReader reader = new ClassReader(bytes);
     if (reader.readUnsignedShort(6) < 51) {
-      return null; // invokedynamic needs class file version 51 or later
+      return null; // rewritten methods get stack map frames, which need version 51 or later
     }
     if (!referencesTerminal(reader)) {
       return null;
