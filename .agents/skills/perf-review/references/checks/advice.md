@@ -45,8 +45,8 @@ unconditional and needed is decided the same way as everywhere else (`../posture
 ## Java Streams in advice
 
 - **Flag:** `stream()` or `IntStream` on an advised call.
-- **Not when:** the stream is in a cache-miss body, a length-guarded error path, or cold or
-  startup code.
+- **Not when:** the stream is in cold or startup code. A cache-miss body or a length-guarded error
+  path counts only when it's shown to be cold, as in #2 in `repeat-work.md`.
 - **Confidence / level:** flag-with-confidence. Level as for #2 in `repeat-work.md`, which also
   has the benchmark numbers.
 - **Fix:** a plain `for` loop. A C-style `for`, an enhanced `for`, `forEach` and an `iterator` are

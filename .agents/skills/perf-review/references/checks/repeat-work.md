@@ -30,9 +30,9 @@ repeated work that allocates, not on pure CPU work like an extra `.equals()`.
     most calls is a hot path.
 - **Confidence / level:** flag-with-confidence. P3, raised for the per-span core.
 - **Fix:** memoize (with a bound; see #3 in `memory.md`) or compute once: `static final Pattern`,
-  resolve the setting once (at startup, in a `static final` field or the constructor), use direct
-  concatenation
-  instead of `String.format`, and a plain `for` loop instead of a stream.
+  resolve the setting once (at startup, in a `static final` field or the constructor) if it can't
+  change for the holder's lifetime, keeping the live lookup for settings that can, use direct
+  concatenation instead of `String.format`, and a plain `for` loop instead of a stream.
 - **Why:** on JDK 17 (M1, 8 threads), plain loops allocate about 0 B/op, `stream()` allocates
   56–88 B/op, and `parallelStream()` 128–5,200 B/op depending on list size.
 - **Example:** a per-trace path with a regex compiled on every call and a `String.format`. The
