@@ -260,6 +260,11 @@ public class DataStreamsTags {
     DataStreamsTags.serviceNameOverride = serviceNameOverride;
   }
 
+  private static String threadServiceNameOverride() {
+    ThreadLocal<String> override = serviceNameOverride;
+    return override != null ? override.get() : null;
+  }
+
   public static DataStreamsTags createWithClusterId(
       String type, Direction direction, String topic, String clusterId) {
     return new DataStreamsTags(
@@ -301,6 +306,67 @@ public class DataStreamsTags {
       Boolean hasRoutingKey,
       String kafkaClusterId,
       String partition) {
+    this(
+        BaseHash.getBaseHash(),
+        threadServiceNameOverride(),
+        bus,
+        direction,
+        exchange,
+        topic,
+        type,
+        subscription,
+        datasetName,
+        datasetNamespace,
+        isManual,
+        group,
+        consumerGroup,
+        hasRoutingKey,
+        kafkaClusterId,
+        partition);
+  }
+
+  /**
+   * Creates tags hashed from the given base hash and service name override (null for none),
+   * ignoring the thread's override. Used by {@link CachedDataStreamsTags}.
+   */
+  static DataStreamsTags createWithBaseHash(
+      String type, Direction direction, long baseHash, String serviceNameOverride) {
+    return new DataStreamsTags(
+        baseHash,
+        serviceNameOverride,
+        null,
+        direction,
+        null,
+        null,
+        type,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private DataStreamsTags(
+      long baseHash,
+      String serviceNameOverride,
+      String bus,
+      Direction direction,
+      String exchange,
+      String topic,
+      String type,
+      String subscription,
+      String datasetName,
+      String datasetNamespace,
+      Boolean isManual,
+      String group,
+      String consumerGroup,
+      Boolean hasRoutingKey,
+      String kafkaClusterId,
+      String partition) {
     this.bus = bus != null ? BUS_TAG + ":" + bus : null;
     this.directionValue = direction;
     if (direction == Direction.INBOUND) {
@@ -325,13 +391,10 @@ public class DataStreamsTags {
         kafkaClusterId != null ? KAFKA_CLUSTER_ID_TAG + ":" + kafkaClusterId : null;
     this.partition = partition != null ? PARTITION_TAG + ":" + partition : null;
 
-    this.hash = BaseHash.getBaseHash();
+    this.hash = baseHash;
 
-    if (DataStreamsTags.serviceNameOverride != null) {
-      String val = DataStreamsTags.serviceNameOverride.get();
-      if (val != null) {
-        this.hash = FNV64Hash.continueHash(this.hash, val, FNV64Hash.Version.v1);
-      }
+    if (serviceNameOverride != null) {
+      this.hash = FNV64Hash.continueHash(this.hash, serviceNameOverride, FNV64Hash.Version.v1);
     }
 
     // hashable tags are 0-6: bus, direction, exchange, topic, type, subscription, kafkaClusterId

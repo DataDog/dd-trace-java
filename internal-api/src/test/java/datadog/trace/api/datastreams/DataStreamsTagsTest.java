@@ -111,15 +111,24 @@ class DataStreamsTagsTest {
 
   @Test
   void testServiceNameOverrideAndGlobalHash() {
-    DataStreamsTags one = getTags(0);
+    long savedBaseHash = BaseHash.getBaseHash();
+    DataStreamsTags one;
+    DataStreamsTags two;
+    DataStreamsTags three;
+    try {
+      one = getTags(0);
 
-    ThreadLocal<String> serviceName = new ThreadLocal<>();
-    serviceName.set("test");
-    DataStreamsTags.setServiceNameOverride(serviceName);
-    DataStreamsTags two = getTags(0);
+      ThreadLocal<String> serviceName = new ThreadLocal<>();
+      serviceName.set("test");
+      DataStreamsTags.setServiceNameOverride(serviceName);
+      two = getTags(0);
 
-    BaseHash.updateBaseHash(12);
-    DataStreamsTags three = getTags(0);
+      BaseHash.updateBaseHash(12);
+      three = getTags(0);
+    } finally {
+      DataStreamsTags.setServiceNameOverride(null);
+      BaseHash.updateBaseHash(savedBaseHash);
+    }
 
     assertNotEquals(one.getHash(), two.getHash());
     assertNotEquals(one.getAggregationHash(), two.getAggregationHash());
