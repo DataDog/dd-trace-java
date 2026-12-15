@@ -1,141 +1,165 @@
 #!/usr/bin/env bash
-# Run from the repository root. build shallow-clones and pushes per-arch images
-# on a cache miss; publish assembles, signs, and tags multi-arch manifests and
-# exports image.env for downstream Gradle jobs.
+# Build the Java CI builder images from DataDog/dd-trace-java-docker-build into
+# registry.ddbuild.io when the tags for the current key are missing.
+# Run from the repository root:
+#   build <amd64|arm64>  on a miss, build, test and push this architecture's
+#                        images by digest (no tag)
+#   publish              create the tags from those digests, sign and verify
+#                        them, and write image.env for downstream jobs
 set -euo pipefail
 shopt -s inherit_errexit
 
 readonly source_url=https://github.com/DataDog/dd-trace-java-docker-build.git
-readonly local_image=ghcr.io/datadog/dd-trace-java-docker-build
 readonly repository=registry.ddbuild.io/ci/dd-trace-java
-readonly variants=(base latest 7 8 11 17 21 25 28 tip ibm8 oracle8 zulu8 zulu11
-  semeru8 semeru11 semeru17 graalvm17 graalvm21 graalvm25)
 readonly work=.ci-builder
 readonly source_dir=$work/source
+# The build jobs pass these files to the publish job as artifacts.
+readonly digests_dir=$PWD/$work/digests
 readonly image_env=$work/image.env
-readonly digest_pattern='^sha256:[0-9a-f]{64}$'
-
-declare -A verified=()
+# Set by build and publish from builder_key; names the tags <key>-<variant>.
+key=
+# Set by load_variants from the upstream build script.
+variants=()
 
 fail() {
   printf '%s\n' "$*" >&2
   exit 1
 }
 
-amd64_only() {
-  [[ $1 == 7 || $1 == ibm8 ]]
-}
-
-# Hash CI_BUILDER_SOURCE_SHA as the cache key input. Include any future local
-# Dockerfile patches or base-image overlays here so tags stay content-addressed.
-builder_key() {
-  local revision=${CI_BUILDER_SOURCE_SHA:-}
-  [[ $revision =~ ^[0-9a-f]{40}$ ]] || fail "CI_BUILDER_SOURCE_SHA must be a full Git commit SHA"
-  printf '%s\n' "$revision" | sha256sum | cut -d' ' -f1
-}
-
-# Empty output means the image is missing; any other registry error aborts.
-registry_digest() {
-  local result
-  if result=$(crane digest "$1" 2>&1); then
-    [[ $result =~ $digest_pattern ]] || fail "Invalid manifest digest for $1: $result"
-    printf '%s\n' "$result"
-  elif [[ $result != *MANIFEST_UNKNOWN* && $result != *NAME_UNKNOWN* ]]; then
-    fail "Registry lookup failed for $1: $result"
+# CI_BUILDER_SOURCE_REF is a branch or a full commit SHA.
+resolve_source_sha() {
+  local ref=${CI_BUILDER_SOURCE_REF:?Set CI_BUILDER_SOURCE_REF} sha
+  if [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$ref"
+    return
   fi
-}
-
-require_digest() {
-  local digest
-  digest=$(registry_digest "$1")
-  [[ -n $digest ]] || fail "Missing image: $1"
-  printf '%s\n' "$digest"
-}
-
-ensure_signed() {
-  local digest=$1 sign=${2:-false}
-  [[ -z ${verified[$digest]:-} ]] || return 0
-  if [[ $sign == true ]]; then
-    ddsign sign "$repository@$digest"
-  fi
-  ddsign verify "$repository@$digest"
-  verified[$digest]=1
+  sha=$(git ls-remote "$source_url" "refs/heads/$ref" | cut -f1)
+  [[ -n $sha ]] || fail "Unknown branch $ref in $source_url"
+  echo "$sha"
 }
 
 checkout_source() {
   rm -rf "$source_dir"
   mkdir -p "$source_dir"
   git -C "$source_dir" init --quiet
-  git -C "$source_dir" fetch --quiet --depth=1 "$source_url" "$CI_BUILDER_SOURCE_SHA"
-  git -C "$source_dir" checkout --quiet --detach "$CI_BUILDER_SOURCE_SHA"
+  git -C "$source_dir" fetch --quiet --depth=1 "$source_url" "$1"
+  git -C "$source_dir" checkout --quiet --detach "$1"
+}
+
+# Hash the source commit and this script, so a change to either builds new
+# images. Add future local Dockerfile patches or overlays here.
+builder_key() {
+  { echo "$1"; cat "${BASH_SOURCE[0]}"; } | sha256sum | cut -d' ' -f1
+}
+
+
+# Run the upstream build script with this repository's image names.
+upstream_build() {
+  (
+    cd "$source_dir"
+    DIGESTS_DIR=$digests_dir ./build --image-name "$repository" --tag-prefix "$key-" "$@"
+  )
+}
+
+# Fill the variants array. An upstream build script without --list-variants
+# prints nothing, which must not pass as "no images to check".
+load_variants() {
+  local listed
+  listed=$(upstream_build --list-variants)
+  [[ -n $listed ]] || fail "The upstream build script at $CI_BUILDER_SOURCE_REF lists no variants"
+  mapfile -t variants <<< "$listed"
+}
+
+# Print the manifest digest, or nothing when the image is missing; any other
+# registry error aborts. Callers in a condition must add "|| exit", because
+# bash ignores set -e there.
+registry_digest() {
+  local out
+  # The digest is the hash of the raw manifest; --raw skips fetching the
+  # per-platform manifests and configs.
+  if out=$(docker buildx imagetools inspect --raw "$1" 2> "$work/inspect.err" | sha256sum); then
+    echo "sha256:${out%% *}"
+  elif [[ $(< "$work/inspect.err") != "ERROR: $1: not found" ]]; then
+    fail "Registry lookup failed for $1: $(< "$work/inspect.err")"
+  fi
+}
+
+all_tags_exist() {
+  local variant digest
+  for variant in "${variants[@]}"; do
+    digest=$(registry_digest "$repository:$key-$variant") || exit
+    [[ -n $digest ]] || return 1
+  done
 }
 
 build() {
-  local arch=${1:-} key variant image digest
-  local -a missing=()
+  local arch=${1:-} sha
   [[ $arch == amd64 || $arch == arm64 ]] || fail "Unsupported architecture: $arch"
-  key=$(builder_key)
+  sha=$(resolve_source_sha)
+  mkdir -p "$work"
+  # Both architectures must build the same commit; publish checks it.
+  echo "$sha" > "$work/source-sha-$arch"
+  checkout_source "$sha"
+  key=$(builder_key "$sha")
+  load_variants
 
-  # Reuse published manifests or per-arch tags from earlier attempts.
-  for variant in "${variants[@]}"; do
-    if [[ $arch == arm64 ]] && amd64_only "$variant"; then continue; fi
-    image=$repository:$key-$variant
-    digest=$(registry_digest "$image")
-    [[ -n $digest ]] || digest=$(registry_digest "$image-$arch")
-    [[ -n $digest ]] || missing+=("$variant")
-  done
-  if (( ${#missing[@]} == 0 )); then
-    echo "Reusing existing $arch images for $key"
+  if all_tags_exist; then
+    echo "Reusing images for $key"
     return
   fi
-  [[ -n ${ORACLE_JAVA8_TOKEN:-} ]] || fail "Set the protected ORACLE_JAVA8_TOKEN for cold builds"
 
-  checkout_source
-  (
-    cd "$source_dir"
-    unset GITHUB_OUTPUT
-    export GITHUB_REF_NAME=master PLATFORM=linux/$arch
-    ./build
-    ./build --test
-  )
-  for variant in "${missing[@]}"; do
-    image=$repository:$key-$variant-$arch
-    docker tag "$local_image:$variant" "$image"
-    docker push "$image"
-  done
+  # The job image has no AWS CLI; install it only for this rare cold path.
+  if ! command -v aws > /dev/null; then
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends awscli > /dev/null
+  fi
+  ORACLE_JAVA8_TOKEN=$(aws ssm get-parameter --region us-east-1 \
+    --name ci.dd-trace-java.oracle_java8_token --with-decryption \
+    --query "Parameter.Value" --output text)
+  export ORACLE_JAVA8_TOKEN PLATFORM=linux/$arch
+  # The default docker driver cannot push by digest.
+  docker buildx create --driver docker-container --use --bootstrap > /dev/null
+  upstream_build
+  upstream_build --test
+  upstream_build --push
 }
 
+# Runs under a resource group, so the tag check below sees the result of any
+# concurrent publisher for the same key and keeps its tags.
 publish() {
-  local key variant tag staging digest arch
-  local -a sources=()
-  key=$(builder_key)
-  mkdir -p "$work"
+  local sha variant digest
+  local -A checked=()
+  sha=$(< "$work/source-sha-amd64")
+  [[ $(< "$work/source-sha-arm64") == "$sha" ]] ||
+    fail "The amd64 and arm64 jobs resolved different commits of $CI_BUILDER_SOURCE_REF; start a new pipeline to rerun both build jobs"
+  checkout_source "$sha"
+  key=$(builder_key "$sha")
+  load_variants
 
+  if ! all_tags_exist; then
+    compgen -G "$digests_dir/*.json" > /dev/null ||
+      fail "Some $key tags are missing and this pipeline built no images; start a new pipeline to rerun both build jobs"
+    upstream_build --merge
+  fi
+
+  # Sign the images merged above, and any left unsigned by a publish job that
+  # failed after its merge. The aliases of base (8, 11, ...) share its digest.
   for variant in "${variants[@]}"; do
-    tag=$key-$variant
-    digest=$(registry_digest "$repository:$tag")
-    if [[ -z $digest ]]; then
-      sources=()
-      for arch in amd64 arm64; do
-        if [[ $arch == arm64 ]] && amd64_only "$variant"; then continue; fi
-        sources+=("$repository@$(require_digest "$repository:$tag-$arch")")
-      done
-      # Sign the staging manifest by digest before exposing it under the final tag.
-      staging=$repository:$tag-staging
-      docker buildx imagetools create --prefer-index=false --tag "$staging" "${sources[@]}"
-      digest=$(require_digest "$staging")
-      ensure_signed "$digest" true
-      crane tag "$repository@$digest" "$tag"
-    else
-      ensure_signed "$digest"
+    digest=$(registry_digest "$repository:$key-$variant")
+    [[ -n $digest ]] || fail "Missing image: $repository:$key-$variant"
+    [[ -z ${checked[$digest]:-} ]] || continue
+    checked[$digest]=1
+    if ! ddsign verify --roles=ci "$repository@$digest"; then
+      ddsign sign "$repository@$digest"
+      ddsign verify --roles=ci "$repository@$digest"
     fi
   done
 
-  cat > "$image_env" <<EOF
+  cat > "$image_env" <<EOT
 JAVA_CI_BUILDER_REPO=$repository
 JAVA_CI_BUILDER_PREFIX=$key-
 ORG_GRADLE_PROJECT_ciBuilderImage=$repository:$key-
-EOF
+EOT
 }
 
 case ${1:-} in

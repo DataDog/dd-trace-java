@@ -1,29 +1,16 @@
 variables:
-  BUILD_CI_BUILDER_IMAGE:
-    description: "Use on-demand Java builder images on a protected ref"
-    value: "false"
-  # Pin the builder repository commit used to compute the cache key and shallow-clone on a miss.
-  CI_BUILDER_SOURCE_SHA: "3328a4e693500d68214a28ddc3b27b5e6eb2baa5"
-  # The publisher supplies these as dotenv variables on the on-demand path.
-  JAVA_CI_BUILDER_REPO: "${BUILDER_IMAGE_REPO}"
-  JAVA_CI_BUILDER_PREFIX: "${BUILDER_IMAGE_VERSION_PREFIX}"
+  # Branch or full commit SHA of DataDog/dd-trace-java-docker-build to build.
+  # Release branches can pin a commit SHA.
+  # TODO: switch to master once DataDog/dd-trace-java-docker-build supports IMAGE_NAME and TAG_PREFIX.
+  CI_BUILDER_SOURCE_REF: "bdu/overridable-image-name"
 
-# Share the Docker tooling and restrict the image jobs to opted-in protected
-# refs in this project, where CI can push and sign the images.
+# Every pipeline resolves the builder images; the jobs only build on a miss.
+# Do not cancel them while they push or sign images.
 .ci-builder-image:
   stage: ci-images
   image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
-  tags: [ "docker-in-docker:amd64" ]
-  rules:
-    - if: >-
-        $BUILD_CI_BUILDER_IMAGE == "true" &&
-        $CI_COMMIT_REF_PROTECTED == "true" &&
-        $CI_PROJECT_PATH == "DataDog/apm-reliability/dd-trace-java"
-  variables:
-    GIT_SUBMODULE_STRATEGY: none
+  interruptible: false
 
-# When a platform has missing images, shallow-clone the pinned source, build
-# and smoke-test its image set on a native runner, and push the platform tags.
 build-ci-builder-image:
   extends: .ci-builder-image
   needs: []
@@ -31,25 +18,22 @@ build-ci-builder-image:
   parallel:
     matrix:
       - ARCH: [ amd64, arm64 ]
-  resource_group: java-ci-builder-$ARCH
-  interruptible: false
-  environment:
-    name: ci-builder-image
-    action: access
   variables:
     DOCKER_LOOPBACK_SIZE: "80G"
   script:
     - bash .gitlab/ci-builder-image.sh build "$ARCH"
+  artifacts:
+    paths:
+      - .ci-builder/source-sha-*
+      - .ci-builder/digests/
 
-# Assemble and sign missing manifests before publishing their final tags.
-# Export the image prefix and Gradle cache identity for downstream jobs.
 publish-ci-builder-image:
   extends: .ci-builder-image
-  needs:
-    - job: build-ci-builder-image
-      artifacts: false
-  resource_group: java-ci-builder-manifests
-  interruptible: false
+  needs: [ build-ci-builder-image ]
+  tags: [ "docker-in-docker:amd64" ]
+  # One publisher at a time, so concurrent pipelines for the same key keep the
+  # first complete tag set instead of overwriting it.
+  resource_group: java-ci-builder-publish
   id_tokens:
     DDSIGN_ID_TOKEN:
       aud: image-integrity
