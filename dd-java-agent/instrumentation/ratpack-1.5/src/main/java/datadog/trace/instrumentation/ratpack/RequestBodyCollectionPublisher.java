@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.ratpack;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
@@ -73,7 +71,7 @@ public class RequestBodyCollectionPublisher implements TransformablePublisher<By
           }
 
           private void block(Flow.Action.RequestBlockingAction rba, Throwable t) {
-            AgentSpan agentSpan = activeSpan();
+            AgentSpan agentSpan = AgentSpan.current();
             if (agentSpan == null) {
               return;
             }

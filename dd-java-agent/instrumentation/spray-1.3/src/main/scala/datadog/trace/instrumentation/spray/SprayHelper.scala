@@ -1,8 +1,9 @@
 package datadog.trace.instrumentation.spray
 
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
+
 import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import datadog.trace.instrumentation.spray.SprayHttpServerDecorator.DECORATE
 import spray.http.HttpResponse
@@ -58,11 +59,11 @@ object SprayHelper {
 
   def wrapRoute(route: Route): Route = { ctx =>
     {
-      DECORATE.onRequest(activeSpan(), ctx, ctx.request, rootContext())
+      DECORATE.onRequest(currentSpan(), ctx, ctx.request, rootContext())
       try route(ctx)
       catch {
         case NonFatal(e) =>
-          val span = activeSpan()
+          val span = currentSpan()
           if (span != null) {
             DECORATE.onError(span, e)
           }

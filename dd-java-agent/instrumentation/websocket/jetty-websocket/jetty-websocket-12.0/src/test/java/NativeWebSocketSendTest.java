@@ -5,7 +5,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_FRAMES;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_LENGTH;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_TYPE;
@@ -70,7 +69,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
 
     assertNotNull(connection.spans.get(0));
     assertSame(connection.spans.get(0), callback.span);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(trace(handshakeSpan()), trace(sendSpan(connection, binary, 5, 1).root()));
   }
 
@@ -88,15 +87,15 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     runUnderTrace(
         "application",
         () -> {
-          AgentSpan application = activeSpan();
+          AgentSpan application = AgentSpan.current();
           connection.send(binary, partial, "hello", true, callback);
-          assertSame(application, activeSpan());
+          assertSame(application, AgentSpan.current());
           return null;
         });
     connection.callbacks.get(0).succeeded();
     callback.get(5, SECONDS);
 
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     AgentSpan sent = connection.spans.get(0);
     assertNotNull(sent);
     assertSame(sent, callback.span);
@@ -121,14 +120,14 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
           connection.send(binary, true, "hello ", false, null);
           return null;
         });
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     connection.send(binary, true, "world", true, null);
     connection.callbacks.get(1).succeeded();
     connection.callbacks.get(0).succeeded();
 
     assertNotNull(connection.spans.get(0));
     assertSame(connection.spans.get(0), connection.spans.get(1));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(
@@ -146,16 +145,16 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     Connection connection = new Connection(true, Behavior.CLIENT);
     RecordingCallback callback = new RecordingCallback();
 
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     connection.send(binary, true, "hello ", false, null);
     connection.callbacks.get(0).succeeded();
 
     runUnderTrace(
         "application",
         () -> {
-          AgentSpan parent = activeSpan();
+          AgentSpan parent = AgentSpan.current();
           connection.send(binary, true, "world", true, callback);
-          assertSame(parent, activeSpan());
+          assertSame(parent, AgentSpan.current());
           return null;
         });
     connection.callbacks.get(1).succeeded();
@@ -164,7 +163,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     assertNotNull(connection.spans.get(0));
     assertSame(connection.spans.get(0), connection.spans.get(1));
     assertSame(connection.spans.get(0), callback.span);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
 
     runUnderTrace(
         "next",
@@ -197,9 +196,9 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     Connection connection = new Connection(true);
     connection.synchronous = synchronous;
     RecordingCallback callback = new RecordingCallback();
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     connection.send(binary, partial, "hello", true, callback);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     AgentSpan sent = connection.spans.get(0);
     assertEquals("websocket.send", sent.getOperationName().toString());
     if (!synchronous) {
@@ -210,7 +209,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     }
     callback.get(5, SECONDS);
     assertSame(sent, callback.span);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(trace(handshakeSpan()), trace(sendSpan(connection, binary, 5, 1).root()));
   }
 
@@ -231,7 +230,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     assertEquals(1, writer.size());
     connection.callbacks.get(0).succeeded();
     connection.callbacks.get(2).succeeded();
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(sendSpan(connection, binary, 11, 2).root()),
@@ -245,18 +244,18 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     runUnderTrace(
         "application",
         () -> {
-          AgentSpan parent = activeSpan();
+          AgentSpan parent = AgentSpan.current();
           connection.send(false, false, "hello", true, callback);
-          assertSame(parent, activeSpan());
+          assertSame(parent, AgentSpan.current());
           assertEquals(parent.getSpanId(), ((DDSpan) connection.spans.get(0)).getParentId());
           return null;
         });
     runUnderTrace(
         "completion",
         () -> {
-          AgentSpan parent = activeSpan();
+          AgentSpan parent = AgentSpan.current();
           connection.callbacks.get(0).succeeded();
-          assertSame(parent, activeSpan());
+          assertSame(parent, AgentSpan.current());
           return null;
         });
     assertSame(connection.spans.get(0), callback.span);
@@ -291,7 +290,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
               IllegalStateException.class,
               () -> connection.send(false, partial, "hello", !partial, callback)));
     }
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(
@@ -320,7 +319,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     connection.send(false, partial, "again", true, null);
     connection.callbacks.get(1).succeeded();
     assertNotSame(connection.spans.get(0), connection.spans.get(1));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(
@@ -351,7 +350,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     assertSame(
         connection.failure,
         assertThrows(IllegalStateException.class, () -> connection.callbacks.get(0).succeeded()));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(
@@ -379,7 +378,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
         trace(sendSpan(connection, false, 5, 1).root()));
     connection.callbacks.forEach(Callback::succeeded);
     assertEquals(3, writer.size());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -414,7 +413,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
         trace(handshakeSpan()),
         trace(sendSpan(connection, binary, 5, 1).root()),
         trace(failedSend));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -442,7 +441,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
       callback.get(5, SECONDS);
     }
     assertSame(connection.spans.get(0), callback.span);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     SpanMatcher expected =
         failed
             ? span()
@@ -460,7 +459,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     Connection connection = new Connection(true);
     assertThrows(
         NullPointerException.class, () -> connection.session.sendPartialText("hello", true, null));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(handshakeSpan()),
         trace(
@@ -528,13 +527,13 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
 
     @Override
     public void succeed() {
-      span = activeSpan();
+      span = AgentSpan.current();
       super.succeed();
     }
 
     @Override
     public void fail(Throwable failure) {
-      span = activeSpan();
+      span = AgentSpan.current();
       this.failure = failure;
       super.fail(failure);
     }
@@ -568,7 +567,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
         runUnderTrace(
             "handshake",
             () -> {
-              handshake = (DDSpan) activeSpan();
+              handshake = (DDSpan) AgentSpan.current();
               handshake.setResourceName("/send");
               handshake.setTag(HTTP_URL, "ws://inmemory/send");
               handler.onOpen(this, opened);
@@ -589,7 +588,7 @@ class NativeWebSocketSendTest extends AbstractInstrumentationTest {
     @Override
     public void sendFrame(Frame frame, Callback callback, boolean batch) {
       callbacks.add(callback);
-      spans.add(activeSpan());
+      spans.add(AgentSpan.current());
       if ("fail".equals(failureMode)) {
         callback.failed(failure);
       } else if ("throw".equals(failureMode)) {

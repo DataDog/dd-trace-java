@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.aerospike6;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.JAVA_AEROSPIKE;
@@ -65,7 +64,7 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
         clientSpan = startSpan(JAVA_AEROSPIKE.toString(), OPERATION_NAME);
         DECORATE.afterStart(clientSpan);
         DECORATE.withMethod(clientSpan, methodName);
-        scope = activateSpan(clientSpan);
+        scope = clientSpan.attachWithContext();
         continuation = clientSpan.captureWithContext();
         batch = new BatchTracingListener(clientSpan, continuation, originalListener);
         listener = batch;

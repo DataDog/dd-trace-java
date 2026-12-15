@@ -3,7 +3,6 @@ import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_LENGTH;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_TYPE;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -87,7 +86,7 @@ class NativeWebSocketHandshakeTest extends AbstractInstrumentationTest {
       assertNotNull(clientEndpoint.messageSpan, "The client reply handler needs a receive span");
       assertEquals("websocket.receive", clientEndpoint.messageSpan.getOperationName().toString());
       assertEquals("consumer", clientEndpoint.messageSpan.getTag("span.kind"));
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
 
       assertTraces(
           trace(
@@ -153,7 +152,7 @@ class NativeWebSocketHandshakeTest extends AbstractInstrumentationTest {
 
     @Override
     public void onWebSocketText(String message) {
-      messageSpan = activeSpan();
+      messageSpan = AgentSpan.current();
       runUnderTrace(
           "client.handler",
           () -> {

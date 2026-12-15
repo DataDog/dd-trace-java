@@ -6,7 +6,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.error;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.r2dbc.R2dbcInstrumentationTest.H2_QUERY;
 import static datadog.trace.instrumentation.r2dbc.R2dbcInstrumentationTest.eqs;
@@ -91,7 +90,7 @@ class R2dbcDbmForkedTest extends AbstractR2dbcDbmForkedTest {
   @Test
   void dbmPopulatesConnectionMetadataTagsOnSelectQuery() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flux.from(connection.createStatement("SELECT * FROM test_table").execute())
           .flatMap(result -> result.map((row, metadata) -> row.get(0)))
           .collectList()
@@ -123,7 +122,7 @@ class R2dbcDbmForkedTest extends AbstractR2dbcDbmForkedTest {
   @Test
   void dbmPopulatesTagsOnInsertQuery() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Mono.from(
               connection
                   .createStatement("INSERT INTO test_table (id, name) VALUES (1, 'test')")
@@ -157,7 +156,7 @@ class R2dbcDbmForkedTest extends AbstractR2dbcDbmForkedTest {
   @Test
   void dbmPreservesErrorTagsOnFailedQuery() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       try {
         Flux.from(connection.createStatement("SELECT * FROM nonexistent_table").execute())
             .flatMap(result -> result.map((row, metadata) -> row.get(0)))
@@ -197,7 +196,7 @@ class R2dbcDbmForkedTest extends AbstractR2dbcDbmForkedTest {
   @Test
   void dbmWorksAcrossMultipleQueries() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       // First query: INSERT
       Mono.from(
               connection
@@ -273,7 +272,7 @@ class R2dbcDbmBaseHashForkedTest extends AbstractR2dbcDbmForkedTest {
     BaseHash.updateBaseHash(123456789L);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flux.from(connection.createStatement("SELECT * FROM test_table").execute())
           .flatMap(result -> result.map((row, metadata) -> row.get(0)))
           .collectList()

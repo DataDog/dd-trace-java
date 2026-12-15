@@ -22,7 +22,7 @@ import datadog.trace.api.civisibility.InstrumentationBridge;
 import datadog.trace.api.civisibility.events.TestDescriptor;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.bootstrap.ContextStore;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.civisibility.events.NoOpTestEventsHandler;
 import datadog.trace.core.DDSpan;
 import java.util.ArrayList;
@@ -89,7 +89,7 @@ class StepVetoForkedTest extends StepContextRestorationTest {
 
           @Override
           public boolean beforeStep(Step step, ScenarioRuntime runtime) {
-            DDSpan span = (DDSpan) AgentTracer.activeSpan();
+            DDSpan span = (DDSpan) AgentSpan.current();
             assertEquals(KarateTracingHook.KARATE_STEP_SPAN_NAME, span.getSpanName().toString());
             assertEquals(parent.getSpanId(), span.getParentId());
             if (stepSpans.size() == 2) {

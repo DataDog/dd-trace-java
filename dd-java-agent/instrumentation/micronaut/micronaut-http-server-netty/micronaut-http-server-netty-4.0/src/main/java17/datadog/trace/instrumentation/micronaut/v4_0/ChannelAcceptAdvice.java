@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.micronaut.v4_0;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.micronaut.v4_0.MicronautDecorator.DECORATE;
 import static datadog.trace.instrumentation.micronaut.v4_0.MicronautDecorator.PARENT_SPAN_ATTRIBUTE;
 import static datadog.trace.instrumentation.micronaut.v4_0.MicronautDecorator.SPAN_ATTRIBUTE;
@@ -16,7 +15,7 @@ public class ChannelAcceptAdvice {
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope beginRequest(
       @Advice.FieldValue("nettyRequest") final NettyHttpRequest request) {
-    final AgentSpan nettySpan = activeSpan();
+    final AgentSpan nettySpan = currentSpan();
 
     if (request == null || nettySpan == null) {
       return null;
@@ -26,7 +25,7 @@ public class ChannelAcceptAdvice {
     request.setAttribute(SPAN_ATTRIBUTE, span);
     request.setAttribute(PARENT_SPAN_ATTRIBUTE, nettySpan);
 
-    return activateSpan(span);
+    return span.attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

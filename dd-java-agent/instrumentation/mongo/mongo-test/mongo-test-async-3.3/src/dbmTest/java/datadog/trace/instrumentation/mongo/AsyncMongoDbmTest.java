@@ -25,7 +25,6 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.core.DDSpan;
 import java.util.List;
 import java.util.UUID;
@@ -94,12 +93,12 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
             }
             commandComment.set(comment);
             try {
-              AgentSpan caller = AgentTracer.activeSpan();
+              AgentSpan caller = AgentSpan.current();
               listenerCaller.set(caller);
               AgentSpan work = tracer.startSpan("test", "command-listener");
               listenerWork.set(work);
-              try (ContextScope ignored = tracer.activateSpan(work)) {
-                assertSame(work, AgentTracer.activeSpan());
+              try (ContextScope ignored = work.attachWithContext()) {
+                assertSame(work, AgentSpan.current());
               } finally {
                 work.finish();
               }
@@ -134,13 +133,13 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
       }
       AgentSpan parent = tracer.startSpan("test", "caller");
       parent.setTag("peer.service", "unrelated-backend");
-      try (ContextScope ignored = tracer.activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         CompletableFuture<Document> completed = new CompletableFuture<>();
         database.runCommand(
             new BsonDocument("ping", new BsonInt32(1)).append("comment", new BsonString(marker)),
             callback(completed));
         assertNotNull(completed.get(20, TimeUnit.SECONDS));
-        assertSame(parent, AgentTracer.activeSpan());
+        assertSame(parent, AgentSpan.current());
       } finally {
         parent.finish();
       }
@@ -183,14 +182,14 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
       writer.start();
 
       AgentSpan parent = tracer.startSpan("test", "caller");
-      try (ContextScope ignored = tracer.activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         CompletableFuture<Document> completed = new CompletableFuture<>();
         database.runCommand(
             new Document("ping", 1).append("invalid\u0000key", 1), callback(completed));
         ExecutionException failure =
             assertThrows(ExecutionException.class, () -> completed.get(20, TimeUnit.SECONDS));
         assertTrue(failure.getCause().getMessage().contains("null character"));
-        assertSame(parent, AgentTracer.activeSpan());
+        assertSame(parent, AgentSpan.current());
       } finally {
         parent.finish();
       }
@@ -215,10 +214,10 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
         new DocumentCodec() {
           @Override
           public void encode(BsonWriter bsonWriter, Document document, EncoderContext context) {
-            encodingCaller.set(AgentTracer.activeSpan());
+            encodingCaller.set(AgentSpan.current());
             AgentSpan work = tracer.startSpan("test", "command-encoding");
             encodingWork.set(work);
-            try (ContextScope ignored = tracer.activateSpan(work)) {
+            try (ContextScope ignored = work.attachWithContext()) {
               super.encode(bsonWriter, document, context);
             } finally {
               work.finish();
@@ -234,12 +233,12 @@ abstract class AsyncMongoDbmTest extends AbstractInstrumentationTest {
       writer.start();
 
       AgentSpan parent = tracer.startSpan("test", "caller");
-      try (ContextScope ignored = tracer.activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         CompletableFuture<Document> completed = new CompletableFuture<>();
         database.runCommand(
             new BsonDocumentWrapper<>(new Document("ping", 1), codec), callback(completed));
         assertNotNull(completed.get(20, TimeUnit.SECONDS));
-        assertSame(parent, AgentTracer.activeSpan());
+        assertSame(parent, AgentSpan.current());
       } finally {
         parent.finish();
       }

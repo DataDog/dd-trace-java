@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.opentelemetry.annotations;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.opentelemetry.annotations.WithSpanDecorator.DECORATE;
 
@@ -15,7 +14,7 @@ public class WithSpanAttributeAdvice {
       @Advice.Origin final Method method, @Advice.AllArguments final Object[] args) {
     AgentSpan span = DECORATE.startMethodSpan(method);
     DECORATE.addTagsFromMethodArgs(span, method, args);
-    return activateSpan(span);
+    return span.attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

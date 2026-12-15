@@ -2,7 +2,6 @@ package com.datadog.featureflag;
 
 import datadog.trace.api.GlobalTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +52,7 @@ public final class SpanEnrichmentWriter implements AutoCloseable {
   }
 
   private static final RootSpanResolver DEFAULT_RESOLVER =
-      () -> resolveLocalRoot(AgentTracer.activeSpan());
+      () -> resolveLocalRoot(AgentSpan.current());
 
   // Visible for tests: the local-root resolution, decoupled from the static AgentTracer so it can
   // be exercised without a live tracer.

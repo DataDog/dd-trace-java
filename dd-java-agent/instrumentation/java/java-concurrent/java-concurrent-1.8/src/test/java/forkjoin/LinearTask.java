@@ -1,6 +1,5 @@
 package forkjoin;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -34,7 +33,7 @@ public class LinearTask extends RecursiveTask<Integer> {
     } else {
       int next = parent + 1;
       AgentSpan span = startSpan("test", Integer.toString(next));
-      try (ContextScope scope = activateSpan(span)) {
+      try (ContextScope scope = span.attachWithContext()) {
         LinearTask child = new LinearTask(next, depth);
         return child.fork().join();
       } finally {

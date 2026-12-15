@@ -131,7 +131,7 @@ abstract class AbstractLogbackLogsIntakeForkedTest extends AbstractInstrumentati
     AgentSpan span = AgentTracer.startSpan("test", "logback-producer");
     String traceId;
     String spanId;
-    try (ContextScope scope = AgentTracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       traceId = CorrelationIdentifier.getTraceId();
       spanId = CorrelationIdentifier.getSpanId();
       app.put("custom", "before-clear");
@@ -202,7 +202,7 @@ class LogbackLogsIntakeForkedTest extends AbstractLogbackLogsIntakeForkedTest {
     AgentSpan span = AgentTracer.startSpan("test", "async-producer");
     String traceId;
     String spanId;
-    try (ContextScope scope = AgentTracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       traceId = CorrelationIdentifier.getTraceId();
       spanId = CorrelationIdentifier.getSpanId();
       app.log("WARN", "async");

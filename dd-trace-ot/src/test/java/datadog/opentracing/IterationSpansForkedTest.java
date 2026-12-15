@@ -9,10 +9,12 @@ import static org.mockito.Mockito.mock;
 import datadog.context.ContextScope;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import io.opentracing.ScopeManager;
 import java.util.Comparator;
@@ -20,7 +22,9 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 @WithConfig(key = "trace.scope.iteration.keep.alive", value = "1")
 class IterationSpansForkedTest extends DDJavaSpecification {
 
@@ -29,19 +33,23 @@ class IterationSpansForkedTest extends DDJavaSpecification {
   ScopeManager scopeManager;
   StatsDClient statsDClient;
   CoreTracer coreTracer;
+  AgentTracer.TracerAPI previousTracer;
 
   @BeforeEach
   void setup() {
+    previousTracer = AgentTracer.get();
     writer = new ListWriter();
     statsDClient = mock(StatsDClient.class);
     tracer = DDTracer.builder().writer(writer).statsDClient(statsDClient).build();
     scopeManager = tracer.scopeManager();
     coreTracer = (CoreTracer) tracer.getInternalTracer();
+    AgentTracer.forceRegister(coreTracer);
   }
 
   @AfterEach
   void cleanup() throws Exception {
     coreTracer.close();
+    AgentTracer.forceRegister(previousTracer);
   }
 
   @Test
@@ -87,7 +95,7 @@ class IterationSpansForkedTest extends DDJavaSpecification {
   @Test
   void nonRootIterationScopeLifecycle() throws Exception {
     AgentSpan span0 = coreTracer.buildSpan("datadog", "parent").start();
-    ContextScope scope0 = coreTracer.activateSpan(span0);
+    ContextScope scope0 = span0.attachWithContext();
 
     coreTracer.closePrevious(true);
     AgentSpan span1 = coreTracer.buildSpan("datadog", "next1").start();
@@ -146,7 +154,7 @@ class IterationSpansForkedTest extends DDJavaSpecification {
     assertFalse(spanFinished(span1));
 
     AgentSpan span1A = coreTracer.buildSpan("datadog", "methodA").start();
-    ContextScope scope1A = coreTracer.activateSpan(span1A);
+    ContextScope scope1A = span1A.attachWithContext();
 
     coreTracer.closePrevious(true);
     AgentSpan span1A1 = coreTracer.buildSpan("datadog", "next1A1").start();

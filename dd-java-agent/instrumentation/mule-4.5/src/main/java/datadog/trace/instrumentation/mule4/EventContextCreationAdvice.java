@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.mule4;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.ContextStore;
@@ -34,7 +34,7 @@ public class EventContextCreationAdvice {
     // This is a roundabout way to know if we are in the constructor for DefaultEventContext or
     // ChildContext. Since ChildContext is is a private inner class, we can't access it from here.
     if (zis instanceof DefaultEventContext) {
-      spanState = new SpanState(activeSpan(), null);
+      spanState = new SpanState(currentSpan(), null);
     } else if (arg instanceof EventContext) {
       // This means that we are in the constructor for ChildContext and we should copy the span
       // from the parent EventContext which is the first argument.

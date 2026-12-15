@@ -4,7 +4,6 @@ import datadog.trace.api.civisibility.config.TestSourceData;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -142,7 +141,7 @@ public class TracingListener implements EngineExecutionListener {
             TestEventsHandlerHolder.getExecutionTracker(testDescriptor));
 
     if (JUnitPlatformUtils.isDynamicTest(testDescriptor)) {
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       if (span != null) {
         span.setTag(Tags.TEST_JUNIT_IS_DYNAMIC, true);
       }
@@ -256,7 +255,7 @@ public class TracingListener implements EngineExecutionListener {
             TestEventsHandlerHolder.getExecutionTracker(testDescriptor));
 
     if (JUnitPlatformUtils.isDynamicTest(testDescriptor)) {
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       if (span != null) {
         span.setTag(Tags.TEST_JUNIT_IS_DYNAMIC, true);
       }

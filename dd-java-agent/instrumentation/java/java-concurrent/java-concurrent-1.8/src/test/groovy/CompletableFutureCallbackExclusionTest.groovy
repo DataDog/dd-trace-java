@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import completablefuture.CallbackExclusionTestInstrumentation.ExcludedBinary
 import completablefuture.CallbackExclusionTestInstrumentation.UnlistedBinarySubclass
 import completablefuture.CallbackExclusionTestInstrumentation.UnlistedBinarySibling
@@ -14,8 +15,6 @@ import java.util.function.BiConsumer
 
 import static completablefuture.CallbackExclusionTestInstrumentation.register
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 class CompletableFutureCallbackExclusionTest extends InstrumentationSpecification {
   def "pending #operation captures exactly #expected for #kind"() {
     setup:
@@ -122,17 +121,17 @@ class CompletableFutureCallbackExclusionTest extends InstrumentationSpecificatio
 
     when:
     runUnderTrace("registration") {
-      registrationSpan = activeSpan()
+      registrationSpan = AgentSpan.current()
       dependent = async ? source.whenCompleteAsync(callback, executor) : source.whenComplete(callback)
     }
     runUnderTrace("application") {
-      applicationSpan = activeSpan()
+      applicationSpan = AgentSpan.current()
       downstream = dependent.whenComplete({ value, error ->
-        runUnderTrace("downstream") { downstreamSpan = activeSpan() }
+        runUnderTrace("downstream") { downstreamSpan = AgentSpan.current() }
       } as BiConsumer)
     }
     runUnderTrace("worker") {
-      workerSpan = activeSpan()
+      workerSpan = AgentSpan.current()
       if (outcome == "failure") {
         source.completeExceptionally(new IllegalArgumentException("source failure"))
       } else if (outcome == "cancel") {
@@ -143,7 +142,7 @@ class CompletableFutureCallbackExclusionTest extends InstrumentationSpecificatio
       while (!queued.isEmpty()) {
         queued.remove().run()
       }
-      assert activeSpan() == workerSpan
+      assert AgentSpan.current() == workerSpan
     }
 
     then:
@@ -152,7 +151,7 @@ class CompletableFutureCallbackExclusionTest extends InstrumentationSpecificatio
     callback.calls == 1
     callback.active == (outcome.startsWith("completed") && !async || kind != Excluded ? registrationSpan : workerSpan)
     downstreamSpan.parentId == applicationSpan.spanId
-    activeSpan() == null
+    AgentSpan.current() == null
     TEST_WRITER.waitForTraces(3)
     TEST_WRITER.collectMany { it }.size() == 4
 

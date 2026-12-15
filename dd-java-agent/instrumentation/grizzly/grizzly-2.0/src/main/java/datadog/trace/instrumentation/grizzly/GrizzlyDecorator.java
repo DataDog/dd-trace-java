@@ -5,7 +5,6 @@ import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.URIDataAdapter;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
@@ -91,7 +90,7 @@ public class GrizzlyDecorator extends HttpServerDecorator<Request, Request, Resp
         BlockingContentType templateType,
         Map<String, String> extraHeaders,
         String securityResponseId) {
-      AgentSpan agentSpan = AgentTracer.get().activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan == null) {
         log.warn("Can't block: no active span");
         return false;

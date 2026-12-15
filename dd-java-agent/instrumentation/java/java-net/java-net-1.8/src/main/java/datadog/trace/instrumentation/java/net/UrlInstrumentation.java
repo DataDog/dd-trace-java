@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.java.net;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.UrlConnectionDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
@@ -55,7 +54,7 @@ public class UrlInstrumentation extends InstrumenterModule.Tracing
 
         final AgentSpan span = startSpan("UrlConnection", DECORATE.operationName(protocol));
 
-        try (final ContextScope scope = activateSpan(span)) {
+        try (final ContextScope scope = span.attachWithContext()) {
           DECORATE.afterStart(span);
           DECORATE.onURL(span, url);
           HTTP_RESOURCE_DECORATOR.withClientPath(span, null, url.getPath());

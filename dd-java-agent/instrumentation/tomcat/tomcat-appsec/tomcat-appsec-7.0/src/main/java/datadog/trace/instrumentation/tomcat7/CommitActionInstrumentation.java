@@ -81,7 +81,7 @@ public class CommitActionInstrumentation extends InstrumenterModule.AppSec
       }
       request.setAttribute(HttpServerDecorator.DD_IGNORE_COMMIT_ATTRIBUTE, Boolean.TRUE);
 
-      // on async requests AgentTracer.activeSpan() may return null
+      // on async requests currentSpan() may return null
       Object contextObj = request.getAttribute(HttpServerDecorator.DD_CONTEXT_ATTRIBUTE);
       if (!(contextObj instanceof Context)) {
         return false;

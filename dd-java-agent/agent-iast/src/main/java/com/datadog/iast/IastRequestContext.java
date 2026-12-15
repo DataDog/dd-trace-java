@@ -14,7 +14,6 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.telemetry.IastMetricCollector;
 import datadog.trace.api.iast.telemetry.IastMetricCollector.HasMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.io.IOException;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -177,7 +176,7 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
     @Nullable
     @Override
     public IastContext resolve() {
-      final AgentSpan span = AgentTracer.activeSpan();
+      final AgentSpan span = AgentSpan.current();
       if (span == null) {
         return null;
       }

@@ -51,6 +51,7 @@ import datadog.trace.bootstrap.debugger.ProbeImplementation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -79,6 +80,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import utils.SourceCompiler;
 
 @ExtendWith(MockitoExtension.class)
+@ExtendWith(LegacyContextTestingExtension.class)
 public class ConfigurationUpdaterTest {
   private static final String LANGUAGE = "java";
   private static final ProbeId PROBE_ID = new ProbeId("beae1807-f3b0-4ea8-a74f-826790c5e6f8", 42);
@@ -876,7 +878,8 @@ public class ConfigurationUpdaterTest {
   private static void assertEvaluateTriggerProbe(TriggerProbe triggerProbe) {
     AgentTracer.TracerAPI tracerAPIMock = mock(AgentTracer.TracerAPI.class);
     AgentSpan spanMock = mock(AgentSpan.class);
-    when(tracerAPIMock.activeSpan()).thenReturn(spanMock);
+    when(spanMock.get(any())).thenCallRealMethod();
+    when(tracerAPIMock.currentContext()).thenReturn(spanMock);
     when(spanMock.getLocalRootSpan()).thenReturn(spanMock);
     AgentTracer.forceRegister(tracerAPIMock);
     triggerProbe.evaluate(

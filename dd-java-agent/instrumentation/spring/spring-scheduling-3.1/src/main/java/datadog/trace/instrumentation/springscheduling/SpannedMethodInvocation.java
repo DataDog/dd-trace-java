@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.springscheduling;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.springscheduling.SpringSchedulingDecorator.DECORATE;
 
@@ -52,7 +51,7 @@ public class SpannedMethodInvocation implements MethodInvocation {
     AgentSpan span = startSpan("spring-scheduling", spanName);
     DECORATE.afterStart(span);
     DECORATE.measureIfEnabled(span);
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       try {
         return delegate.proceed();
       } catch (Throwable throwable) {

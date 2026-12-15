@@ -32,7 +32,7 @@ public class CheckpointerTest extends DDCoreJavaSpecification {
     CustomContextCarrier carrier = new CustomContextCarrier();
     // Start and activate a span
     AgentSpan span = tracer.buildSpan("test", "dsm-checkpoint").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
 
     // Trigger produce checkpoint
     checkpointer.setProduceCheckpoint("kafka", "testTopic", carrier);

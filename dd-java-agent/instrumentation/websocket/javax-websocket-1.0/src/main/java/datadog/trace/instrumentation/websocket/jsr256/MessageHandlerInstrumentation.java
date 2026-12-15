@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.websocket.jsr256;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -68,7 +67,7 @@ public class MessageHandlerInstrumentation
 
       final AgentSpan wsSpan =
           DECORATE.startInboundFrameSpan(handlerContext, data, last != null && last);
-      return activateSpan(wsSpan);
+      return wsSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

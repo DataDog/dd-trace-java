@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.tomcat7;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
@@ -65,7 +66,7 @@ public class GlassFishMultipartInstrumentation extends InstrumenterModule.AppSec
         return;
       }
 
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = currentSpan();
       if (agentSpan == null) {
         return;
       }

@@ -1,9 +1,8 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_FULL
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 import com.mongodb.MongoClient
 import com.mongodb.MongoClientOptions
 import com.mongodb.ServerAddress
@@ -105,7 +104,7 @@ abstract class DefaultServerConnection36InstrumentationEnabledTest extends Defau
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       return db.getCollection(collectionName)
@@ -135,7 +134,7 @@ abstract class DefaultServerConnection36InstrumentationEnabledTest extends Defau
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       def coll = db.getCollection(collectionName)
@@ -170,7 +169,7 @@ abstract class DefaultServerConnection36InstrumentationEnabledTest extends Defau
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       def coll = db.getCollection(collectionName)
@@ -228,7 +227,7 @@ abstract class DefaultServerConnection36InstrumentationDisabledTest extends Defa
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       return db.getCollection(collectionName)
@@ -258,7 +257,7 @@ abstract class DefaultServerConnection36InstrumentationDisabledTest extends Defa
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       def coll = db.getCollection(collectionName)
@@ -293,7 +292,7 @@ abstract class DefaultServerConnection36InstrumentationDisabledTest extends Defa
     String collectionName = randomCollectionName()
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       db.createCollection(collectionName)
       def coll = db.getCollection(collectionName)

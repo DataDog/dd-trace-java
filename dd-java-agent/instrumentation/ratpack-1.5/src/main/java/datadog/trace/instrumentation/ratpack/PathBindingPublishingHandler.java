@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.ratpack;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -44,7 +43,7 @@ public class PathBindingPublishingHandler implements Handler {
       return true;
     }
 
-    AgentSpan agentSpan = activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       return true;
     }

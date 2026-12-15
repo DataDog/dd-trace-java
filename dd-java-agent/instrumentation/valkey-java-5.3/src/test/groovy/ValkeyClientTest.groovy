@@ -1,7 +1,6 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_CLIENT_HOST_SPLIT_BY_INSTANCE
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.agent.test.utils.PortUtils
 import datadog.trace.api.Config
@@ -46,7 +45,7 @@ abstract class ValkeyClientTest extends VersionedNamingTestBase {
   def setup() {
     def cleanupSpan = runUnderTrace("cleanup") {
       jedis.flushAll()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan)
     TEST_WRITER.start()

@@ -7,12 +7,14 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.NoopPathwayContext;
 import datadog.trace.api.sampling.PrioritySampling;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.common.metrics.ClientStatsAggregator;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer.CoreTracerBuilder;
 import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.tagprocessor.TagsPostProcessorFactory;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.AgentTaskScheduler;
 import java.util.ArrayList;
@@ -24,8 +26,12 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
+
+  private final AgentTracer.TracerAPI previousTracer = AgentTracer.get();
 
   protected static List<CoreTracer> unclosedTracers = new ArrayList<>();
 
@@ -66,6 +72,7 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
       }
     }
     unclosedTracers.clear();
+    AgentTracer.forceRegister(previousTracer);
     AgentTaskScheduler.shutdownAndReset(10, TimeUnit.SECONDS);
   }
 

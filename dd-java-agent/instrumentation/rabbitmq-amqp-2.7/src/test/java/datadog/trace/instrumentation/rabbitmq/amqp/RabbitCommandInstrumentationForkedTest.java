@@ -1,8 +1,6 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
 import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_COMMAND;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
@@ -33,7 +31,7 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
     AgentSpan span = startSpan("rabbitmq-amqp", operation);
     CLIENT_DECORATE.afterStart(span);
     span.setResourceName("Channel.open");
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       new AMQCommand(new AMQImpl.Channel.Open(""));
       assertEquals("channel.open", span.getResourceName().toString());
       assertEquals("channel.open", span.getTag(AMQP_COMMAND));
@@ -48,7 +46,7 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
     PRODUCER_DECORATE.afterStart(span);
     PRODUCER_DECORATE.onPublish(span, "exchange", "route");
     String resource = span.getResourceName().toString();
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       new AMQCommand(new AMQImpl.Basic.Publish(0, "exchange", "route", false, false));
       assertEquals(resource, span.getResourceName().toString());
       assertEquals("basic.publish", span.getTag(AMQP_COMMAND));
@@ -69,7 +67,7 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
                   Envelope envelope,
                   AMQP.BasicProperties properties,
                   byte[] body) {
-                AgentSpan span = activeSpan();
+                AgentSpan span = AgentSpan.current();
                 new AMQCommand(new AMQImpl.Channel.Open(""));
                 assertEquals("basic.deliver orders", span.getResourceName().toString());
                 assertEquals("basic.deliver", span.getTag(AMQP_COMMAND));
@@ -103,7 +101,7 @@ abstract class RabbitCommandInstrumentationTest extends AbstractInstrumentationT
     span.setTag(Tags.COMPONENT, UTF8BytesString.create(component));
     span.setResourceName(resource);
     span.setTag(AMQP_COMMAND, command);
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       new AMQCommand(new AMQImpl.Channel.Open(""));
       assertEquals(resource, span.getResourceName().toString());
       assertEquals(command, span.getTag(AMQP_COMMAND));

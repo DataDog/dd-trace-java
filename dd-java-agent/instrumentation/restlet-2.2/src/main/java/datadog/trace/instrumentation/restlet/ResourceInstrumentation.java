@@ -2,9 +2,8 @@ package datadog.trace.instrumentation.restlet;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.restlet.ResourceDecorator.DECORATE;
 import static datadog.trace.instrumentation.restlet.ResourceDecorator.RESTLET_CONTROLLER;
@@ -55,14 +54,14 @@ public final class ResourceInstrumentation extends InstrumenterModule.Tracing
     public static ContextScope beginRequest(
         @Advice.This final ServerResource serverResource,
         @Advice.Argument(0) final AnnotationInfo annotationInfo) {
-      final AgentSpan parent = activeSpan();
+      final AgentSpan parent = currentSpan();
 
       final AgentSpan span = startSpan(RESTLET_CONTROLLER.toString(), RESTLET_HTTP_OPERATION_NAME);
       span.setMeasured(true);
       DECORATE.onRestletSpan(span, parent, serverResource, annotationInfo.getJavaMethod());
       DECORATE.afterStart(span);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -55,12 +53,12 @@ class CassandraCallbackExclusionTest extends AbstractInstrumentationTest {
     when(delegate.getKeyspace()).thenReturn(Optional.empty());
     when(delegate.execute(statement, Statement.ASYNC))
         .thenAnswer(invocation -> {
-          querySpan.set(activeSpan());
+          querySpan.set(AgentSpan.current());
           return source;
         });
     TracingSession session = new TracingSession(delegate, "localhost:9042");
     AgentSpan parent = startSpan("test", "parent");
-    ContextScope scope = activateSpan(parent);
+    ContextScope scope = parent.attachWithContext();
     ApplicationCallback application = new ApplicationCallback();
 
     try {
@@ -122,7 +120,7 @@ class CassandraCallbackExclusionTest extends AbstractInstrumentationTest {
     @Override
     public void accept(AsyncResultSet result, Throwable failure) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
     }
   }
 }

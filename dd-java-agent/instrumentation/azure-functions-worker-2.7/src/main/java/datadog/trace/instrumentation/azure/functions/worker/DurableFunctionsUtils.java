@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.azure.functions.worker;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.azure.functions.worker.DurableFunctionsDecorator.AZURE_FUNCTIONS_REQUEST;
 import static datadog.trace.instrumentation.azure.functions.worker.DurableFunctionsDecorator.DECORATE;
@@ -45,7 +44,7 @@ public final class DurableFunctionsUtils {
   public static ContextScope startSpanScope(MiddlewareContext context, String trigger) {
     final AgentSpanContext parent =
         COSMOS_DB_TRIGGER.equals(trigger) ? null : extractParent(context.getTraceContext());
-    return activateSpan(startInvocationSpan(context.getFunctionName(), trigger, parent, 0));
+    return startInvocationSpan(context.getFunctionName(), trigger, parent, 0).attachWithContext();
   }
 
   public static long nowMicros() {

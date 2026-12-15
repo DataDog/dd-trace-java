@@ -3,7 +3,7 @@ package datadog.trace.instrumentation.akkahttp.appsec;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import akka.stream.stage.GraphStageLogic;
@@ -91,7 +91,7 @@ public class Bug4304Instrumentation extends InstrumenterModule.AppSec
     @Advice.OnMethodExit(suppress = Throwable.class)
     static void after(@Advice.This GraphStageLogic thiz)
         throws NoSuchFieldException, IllegalAccessException {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       RequestContext reqCtx;
       if (span == null
           || (reqCtx = span.getRequestContext()) == null

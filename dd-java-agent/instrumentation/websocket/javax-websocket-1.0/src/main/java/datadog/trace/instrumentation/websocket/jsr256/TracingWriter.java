@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.websocket.jsr256;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
 
@@ -26,7 +25,7 @@ public class TracingWriter extends Writer {
     if (doTrace) {
       DECORATE.startOutboundFrameSpan(handlerContext, MESSAGE_TYPE_TEXT, len);
     }
-    try (final ContextScope ignored = activateSpan(handlerContext.getWebsocketSpan())) {
+    try (final ContextScope ignored = handlerContext.getWebsocketSpan().attachWithContext()) {
       delegate.write(cbuf, off, len);
     } finally {
       if (doTrace) {
@@ -45,7 +44,7 @@ public class TracingWriter extends Writer {
     final boolean doTrace = CallDepthThreadLocalMap.incrementCallDepth(HandlerContext.class) == 0;
     try (final ContextScope ignored =
         handlerContext.getWebsocketSpan() != null
-            ? activateSpan(handlerContext.getWebsocketSpan())
+            ? handlerContext.getWebsocketSpan().attachWithContext()
             : null) {
       delegate.close();
     } finally {

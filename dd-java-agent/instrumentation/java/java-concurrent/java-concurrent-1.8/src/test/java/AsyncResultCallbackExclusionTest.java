@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AsyncResultExtensions.finishSpan;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AsyncResultExtensions.wrapAsyncResult;
@@ -55,7 +53,7 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
     when(stage.whenComplete(any()))
         .thenAnswer(invocation -> source.whenComplete(invocation.getArgument(0)));
     AgentSpan parent = startSpan("test", "parent");
-    ContextScope scope = activateSpan(parent);
+    ContextScope scope = parent.attachWithContext();
     AgentSpan span = startSpan("test", "async");
     ApplicationCallback application = new ApplicationCallback();
     int before = captures();
@@ -100,7 +98,7 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
                     : IllegalArgumentException.class.getName(),
             span.getTag("error.type"));
       }
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -118,7 +116,7 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
     CompletableFuture<String> source = new CompletableFuture<>();
     complete(source, outcome, new IllegalArgumentException("source failed"));
     AgentSpan span = startSpan("test", "async");
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       int before = captures();
       assertNull(wrapAsyncResult(source, CompletableFuture.class, span));
       assertEquals(before, captures());
@@ -151,7 +149,7 @@ class AsyncResultCallbackExclusionTest extends AbstractInstrumentationTest {
     @Override
     public void accept(String value, Throwable failure) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
     }
   }
 }

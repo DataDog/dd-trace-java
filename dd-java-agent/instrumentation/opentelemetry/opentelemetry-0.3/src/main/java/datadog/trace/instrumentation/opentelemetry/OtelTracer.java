@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.opentelemetry;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -28,7 +29,7 @@ public class OtelTracer implements Tracer {
 
   @Override
   public Span getCurrentSpan() {
-    return converter.toSpan(tracer.activeSpan());
+    return converter.toSpan(AgentSpan.current());
   }
 
   @Override
@@ -38,7 +39,7 @@ public class OtelTracer implements Tracer {
     }
 
     final AgentSpan agentSpan = converter.toAgentSpan(span);
-    final ContextScope agentScope = tracer.activateManualSpan(agentSpan);
+    final ContextScope agentScope = Context.current().with(agentSpan).manualAttach();
     return converter.toScope(agentScope);
   }
 

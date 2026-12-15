@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.httpclient;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.httpclient.JavaNetClientDecorator.DECORATE;
@@ -35,7 +34,7 @@ public class SendAdvice {
       }
       DECORATE.allowContextInjection();
       final AgentSpan span = startSpan(INSTRUMENTATION_NAME, OPERATION_NAME);
-      scope = activateSpan(span);
+      scope = span.attachWithContext();
 
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, httpRequest);

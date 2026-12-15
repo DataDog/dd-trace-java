@@ -9,13 +9,14 @@ import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Covers agent_version propagation to a versioned agent's subtree, mirroring the session_id
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
  * explicit version always wins for its own subtree (so a nested agent's own version overrides an
  * ancestor's).
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDLLMObsSpanAgentVersionTest {
   private static final String AGENT_VERSION_TAG = "_ml_obs_tag." + LLMObsTags.AGENT_VERSION;
 
@@ -67,7 +69,7 @@ class DDLLMObsSpanAgentVersionTest {
   @Test
   void childSpanInheritsAgentVersionFromParentContext() {
     DDLLMObsSpan agent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", "v3");
-    try (ContextScope ignored = AgentTracer.activateSpan(spanOf(agent))) {
+    try (ContextScope ignored = spanOf(agent).attachWithContext()) {
       DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", null);
       try {
         assertEquals("v3", spanOf(child).getTag(AGENT_VERSION_TAG));
@@ -82,9 +84,9 @@ class DDLLMObsSpanAgentVersionTest {
   @Test
   void grandchildTransitivelyInheritsAgentVersionThroughIntermediateSpan() {
     DDLLMObsSpan agent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", "v3");
-    try (ContextScope agentScope = AgentTracer.activateSpan(spanOf(agent))) {
+    try (ContextScope agentScope = spanOf(agent).attachWithContext()) {
       DDLLMObsSpan workflow = llmObsSpan(Tags.LLMOBS_WORKFLOW_SPAN_KIND, "workflow1", null);
-      try (ContextScope workflowScope = AgentTracer.activateSpan(spanOf(workflow))) {
+      try (ContextScope workflowScope = spanOf(workflow).attachWithContext()) {
         DDLLMObsSpan grandchild = llmObsSpan(Tags.LLMOBS_LLM_SPAN_KIND, "llm1", null);
         try {
           assertEquals("v3", spanOf(grandchild).getTag(AGENT_VERSION_TAG));
@@ -102,9 +104,9 @@ class DDLLMObsSpanAgentVersionTest {
   @Test
   void nestedAgentWithOwnVersionOverridesForItsOwnSubtree() {
     DDLLMObsSpan outerAgent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "outer-agent", "v1");
-    try (ContextScope outerScope = AgentTracer.activateSpan(spanOf(outerAgent))) {
+    try (ContextScope outerScope = spanOf(outerAgent).attachWithContext()) {
       DDLLMObsSpan innerAgent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "inner-agent", "v2");
-      try (ContextScope innerScope = AgentTracer.activateSpan(spanOf(innerAgent))) {
+      try (ContextScope innerScope = spanOf(innerAgent).attachWithContext()) {
         assertEquals("v2", spanOf(innerAgent).getTag(AGENT_VERSION_TAG));
 
         DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "inner-tool", null);
@@ -127,7 +129,7 @@ class DDLLMObsSpanAgentVersionTest {
   @Test
   void noVersionSetAnywhereMeansNoTagOnAnySpanInTheSubtree() {
     DDLLMObsSpan agent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", null);
-    try (ContextScope agentScope = AgentTracer.activateSpan(spanOf(agent))) {
+    try (ContextScope agentScope = spanOf(agent).attachWithContext()) {
       DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", null);
       try {
         assertNull(spanOf(agent).getTag(AGENT_VERSION_TAG));
@@ -143,7 +145,7 @@ class DDLLMObsSpanAgentVersionTest {
   @Test
   void emptyExplicitVersionCountsAsUnsetAndInheritsFromParent() {
     DDLLMObsSpan agent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", "v3");
-    try (ContextScope ignored = AgentTracer.activateSpan(spanOf(agent))) {
+    try (ContextScope ignored = spanOf(agent).attachWithContext()) {
       DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", "");
       try {
         assertEquals("v3", spanOf(child).getTag(AGENT_VERSION_TAG));
@@ -171,7 +173,7 @@ class DDLLMObsSpanAgentVersionTest {
     }
     try {
       DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", null);
-      try (ContextScope childScope = AgentTracer.activateSpan(spanOf(child))) {
+      try (ContextScope childScope = spanOf(child).attachWithContext()) {
         assertNotEquals(
             spanOf(agent).getTraceId(),
             spanOf(child).getTraceId(),

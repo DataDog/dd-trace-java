@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.undertow;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.undertow.UndertowBlockingHandler.REQUEST_BLOCKING_DATA;
@@ -24,7 +25,6 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.api.gateway.Flow.Action.RequestBlockingAction;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 import net.bytebuddy.asm.Advice;
@@ -82,7 +82,7 @@ public final class HandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(value = 0, readOnly = false) HttpHandler handler,
         @Advice.Argument(1) final HttpServerExchange exchange,
         @Advice.Local("contextScope") ContextScope scope) {
-      AgentSpan activeSpan = AgentTracer.activeSpan();
+      AgentSpan activeSpan = currentSpan();
       if (activeSpan != null) {
         AgentSpan localRootSpan = activeSpan.getLocalRootSpan();
         if (DECORATE.spanName().equals(localRootSpan.getSpanName())) {

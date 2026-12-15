@@ -38,7 +38,6 @@ import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.util.stacktrace.StackTraceEvent;
 import datadog.trace.util.stacktrace.StackTraceFrame;
@@ -446,7 +445,7 @@ public class WAFModule implements AppSecModule {
           boolean isThrottled = reqCtx.isThrottled(rateLimiter);
           if (!isThrottled) {
             reqCtx.setManuallyKept(true);
-            AgentSpan activeSpan = AgentTracer.get().activeSpan();
+            AgentSpan activeSpan = AgentSpan.current();
             if (activeSpan != null) {
               log.debug("Setting force-keep tag and manual keep tag on the current span");
               // Keep event related span, because it could be ignored in case of
@@ -675,7 +674,7 @@ public class WAFModule implements AppSecModule {
     }
 
     Long spanId = null;
-    AgentSpan agentSpan = AgentTracer.get().activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan != null) {
       spanId = agentSpan.getSpanId();
     }

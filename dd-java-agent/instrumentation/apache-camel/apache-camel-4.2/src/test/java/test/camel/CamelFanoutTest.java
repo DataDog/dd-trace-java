@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +50,7 @@ class CamelFanoutTest extends AbstractCamelTest {
               RouteDefinition outer =
                   from("direct:fanout")
                       .routeId("fanout")
-                      .process(exchange -> outerBefore.set(activeSpan().getSpanId()));
+                      .process(exchange -> outerBefore.set(AgentSpan.current().getSpanId()));
               if (split) {
                 outer
                     .split(body().tokenize(","))
@@ -66,12 +64,12 @@ class CamelFanoutTest extends AbstractCamelTest {
                     .to("direct:left", "direct:right")
                     .end();
               }
-              outer.process(exchange -> outerAfter.set(activeSpan().getSpanId()));
+              outer.process(exchange -> outerAfter.set(AgentSpan.current().getSpanId()));
               for (String name : new String[] {"left", "right"}) {
                 from("direct:" + name)
                     .routeId(name)
                     .process(exchange -> {
-                      long routeId = activeSpan().getSpanId();
+                      long routeId = AgentSpan.current().getSpanId();
                       assertNull(observed.put(name, routeId), "each branch executes once");
                       threads.put(name, Thread.currentThread().getId());
                       branches.countDown();
@@ -81,7 +79,7 @@ class CamelFanoutTest extends AbstractCamelTest {
                       }
                       assertEquals(
                           routeId,
-                          activeSpan().getSpanId(),
+                          AgentSpan.current().getSpanId(),
                           "a sibling must not replace this branch context");
                     });
               }
@@ -89,14 +87,14 @@ class CamelFanoutTest extends AbstractCamelTest {
           });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         Context caller = Context.current();
         Exchange result =
             producer.request("direct:fanout", exchange -> exchange.getIn().setBody("left,right"));
         assertNull(result.getException());
         assertEquals(
             0, branches.getCount(), "both branches must finish before the request returns");
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
         assertSame(caller, Context.current());
       }
     } finally {

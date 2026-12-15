@@ -326,8 +326,8 @@ public static class GoogleHttpClientAdvice {
                 return scope;
             }
         }
-        return activateSpan(DECORATE.prepareSpan(startSpan(HTTP_REQUEST),
-                request));
+        return DECORATE.prepareSpan(startSpan(HTTP_REQUEST),
+                request).attachWithContext();
     }
 
 

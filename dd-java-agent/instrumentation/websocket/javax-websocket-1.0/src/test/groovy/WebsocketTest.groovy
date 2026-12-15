@@ -29,8 +29,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSES_
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_MESSAGES_INHERIT_SAMPLING
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_MESSAGES_SEPARATE_TRACES
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_TAG_SESSION_ID
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
-
 class WebsocketTest extends InstrumentationSpecification {
 
   @Override
@@ -66,7 +64,7 @@ class WebsocketTest extends InstrumentationSpecification {
     .build()
     cec.getUserProperties().put(InMemoryClientContainer.SERVER_CONFIG, serverConfig)
 
-    try (def ignored = handshakeClientSpan != null ? activateSpan(handshakeClientSpan as AgentSpan) : null) {
+    try (def ignored = handshakeClientSpan != null ? (handshakeClientSpan as AgentSpan).attachWithContext() : null) {
       def session = webSocketContainer.connectToServer(new Endpoints.ClientTestEndpoint(), cec, URI.create(url))
       session
     }

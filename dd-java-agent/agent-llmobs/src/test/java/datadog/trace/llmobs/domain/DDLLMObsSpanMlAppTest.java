@@ -8,13 +8,14 @@ import datadog.trace.api.Config;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Covers ml_app resolution, which mirrors session_id and agent_version inheritance: an explicit
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
  * make "the caller passed nothing" indistinguishable from "the caller named the service", which is
  * what would discard an ml_app propagated from another service.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDLLMObsSpanMlAppTest {
   private static final String ML_APP_TAG = "_ml_obs_tag." + LLMObsTags.ML_APP;
 
@@ -64,7 +66,7 @@ class DDLLMObsSpanMlAppTest {
   @Test
   void childSpanInheritsMlAppFromParentContext() {
     DDLLMObsSpan agent = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", "research-bot");
-    try (ContextScope ignored = AgentTracer.activateSpan(spanOf(agent))) {
+    try (ContextScope ignored = spanOf(agent).attachWithContext()) {
       DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", null);
       try {
         assertEquals("research-bot", spanOf(child).getTag(ML_APP_TAG));
@@ -87,9 +89,9 @@ class DDLLMObsSpanMlAppTest {
   @Test
   void explicitMlAppOverridesAnInheritedOneForItsOwnSubtree() {
     DDLLMObsSpan outer = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent1", "research-bot");
-    try (ContextScope ignored = AgentTracer.activateSpan(spanOf(outer))) {
+    try (ContextScope ignored = spanOf(outer).attachWithContext()) {
       DDLLMObsSpan inner = llmObsSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "agent2", "summarizer");
-      try (ContextScope innerScope = AgentTracer.activateSpan(spanOf(inner))) {
+      try (ContextScope innerScope = spanOf(inner).attachWithContext()) {
         DDLLMObsSpan child = llmObsSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "tool1", null);
         try {
           assertEquals("summarizer", spanOf(inner).getTag(ML_APP_TAG));

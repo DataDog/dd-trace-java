@@ -2,10 +2,9 @@ package datadog.trace.instrumentation.googlehttpclient;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.googlehttpclient.GoogleHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.googlehttpclient.GoogleHttpClientDecorator.HTTP_REQUEST;
@@ -63,7 +62,7 @@ public class GoogleHttpClientInstrumentation extends InstrumenterModule.Tracing
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope methodEnter(
         @Advice.This HttpRequest request, @Advice.Local("inherited") AgentSpan inheritedSpan) {
-      AgentSpan activeSpan = activeSpan();
+      AgentSpan activeSpan = currentSpan();
       // detect if span was propagated here by java-concurrent handling
       // of async requests
       if (null != activeSpan) {
@@ -76,7 +75,7 @@ public class GoogleHttpClientInstrumentation extends InstrumenterModule.Tracing
       }
       AgentSpan span = startSpan("google-http-client", HTTP_REQUEST);
       DECORATE.prepareSpan(span, request);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -102,7 +101,7 @@ public class GoogleHttpClientInstrumentation extends InstrumenterModule.Tracing
     public static ContextScope methodEnter(@Advice.This HttpRequest request) {
       AgentSpan span = startSpan("google-http-client", HTTP_REQUEST);
       DECORATE.prepareSpan(span, request);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

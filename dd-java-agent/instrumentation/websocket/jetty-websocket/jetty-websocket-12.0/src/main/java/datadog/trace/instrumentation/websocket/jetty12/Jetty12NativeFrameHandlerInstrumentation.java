@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.websocket.jetty12;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static org.eclipse.jetty.websocket.core.util.InvokerUtils.bindTo;
@@ -42,7 +42,7 @@ public class Jetty12NativeFrameHandlerInstrumentation
     public static void onEnter(
         @Advice.Argument(0) CoreSession session,
         @Advice.FieldValue(value = "closeHandle", readOnly = false) MethodHandle closeHandle) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span != null && session.getBehavior() == Behavior.SERVER && closeHandle != null) {
         closeHandle = NativeMethodHandleWrappers.wrapClose(closeHandle, span, session);
       }
@@ -65,7 +65,7 @@ public class Jetty12NativeFrameHandlerInstrumentation
     public static void onEnter(
         @Advice.Argument(1) WebSocketSession session,
         @Advice.Argument(value = 2, readOnly = false) MethodHandle handle) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span != null && handle != null) {
         handle =
             NativeMethodHandleWrappers.wrapMessage(

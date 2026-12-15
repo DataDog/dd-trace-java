@@ -1,7 +1,6 @@
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestStreamHandler;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,7 +15,7 @@ public class HandlerStreamingSimulatesHttpFrameworkResource implements RequestSt
   @Override
   public void handleRequest(InputStream inputStream, OutputStream outputStream, Context context)
       throws IOException {
-    AgentSpan span = AgentTracer.activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span != null) {
       span.setResourceName("POST /api/simulated", ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE);
     }

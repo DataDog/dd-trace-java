@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jetty_client12;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.jetty_client12.JettyClientDecorator.DECORATE;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -60,7 +59,7 @@ public class JettyWebSocketUpgradeInstrumentation extends InstrumenterModule.Tra
     public static ContextScope beforeUpgrade(@Advice.Argument(0) Response response) {
       AgentSpan span =
           InstrumentationContext.get(Request.class, AgentSpan.class).get(response.getRequest());
-      return span == null ? null : activateSpan(span);
+      return span == null ? null : span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

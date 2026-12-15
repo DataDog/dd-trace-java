@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.ratpack;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -47,7 +47,7 @@ public final class DefaultExecutionInstrumentation extends InstrumenterModule.Tr
        * Here we pass along the span instead of a continuation because we aren't sure the callback
        * will actually be called.
        */
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
       onError = ActionWrapper.wrapIfNeeded(onError, span);
       segment = ActionWrapper.wrapIfNeeded(segment, span);
     }

@@ -2,8 +2,7 @@ package datadog.trace.instrumentation.websocket.jetty12;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -43,7 +42,7 @@ public class Jetty12NativeSessionInstrumentation
   public static class ConstructAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void after(@Advice.This WebSocketSession session) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span != null) {
         InstrumentationContext.get(WebSocketSession.class, NativeSendContext.class)
             .put(session, new NativeSendContext(span, session.getCoreSession()));
@@ -69,7 +68,7 @@ public class Jetty12NativeSessionInstrumentation
         return null;
       }
       callback = send;
-      return activateSpan(send.span());
+      return send.span().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -106,7 +105,7 @@ public class Jetty12NativeSessionInstrumentation
       if (callback != null || binary) {
         callback = send;
       }
-      return activateSpan(send.span());
+      return send.span().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

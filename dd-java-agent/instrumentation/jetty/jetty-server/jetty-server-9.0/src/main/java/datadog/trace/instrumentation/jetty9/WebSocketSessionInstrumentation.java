@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jetty9;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
@@ -76,7 +75,7 @@ public class WebSocketSessionInstrumentation extends InstrumenterModule.Tracing
       if (handlerContext == null) {
         return null;
       }
-      return activateSpan(DECORATE.startOutboundCloseSpan(handlerContext, null, 1000));
+      return DECORATE.startOutboundCloseSpan(handlerContext, null, 1000).attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

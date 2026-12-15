@@ -1,5 +1,6 @@
 // This file includes software developed at SignalFx
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.bootstrap.instrumentation.api.Tags
@@ -10,8 +11,6 @@ import spring.jpa.JpaCustomerRepository
 import spring.jpa.JpaPersistenceConfig
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 @Flaky("https://github.com/DataDog/dd-trace-java/issues/4004")
 class SpringJpaTest extends InstrumentationSpecification {
   def "test object method"() {
@@ -47,7 +46,7 @@ class SpringJpaTest extends InstrumentationSpecification {
     def setupSpan = runUnderTrace("setup") {
       def context = new AnnotationConfigApplicationContext(JpaPersistenceConfig)
       repo = context.getBean(JpaCustomerRepository)
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(setupSpan)
     // when Spring JPA sets up, it issues metadata queries -- clear those traces

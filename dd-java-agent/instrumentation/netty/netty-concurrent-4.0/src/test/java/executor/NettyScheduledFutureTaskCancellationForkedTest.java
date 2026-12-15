@@ -2,7 +2,6 @@ package executor;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -68,7 +67,7 @@ class NettyScheduledFutureTaskCancellationForkedTest extends AbstractInstrumenta
       AtomicBoolean called = new AtomicBoolean();
       AgentSpan parent = startSpan("test", "parent");
       Future<?> future;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         Callable<Object> callable =
             () -> {
               called.set(true);

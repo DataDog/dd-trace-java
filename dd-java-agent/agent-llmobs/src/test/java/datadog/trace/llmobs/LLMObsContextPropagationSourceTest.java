@@ -19,17 +19,20 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.llmobs.domain.DDLLMObsSpan;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Covers automatic LLM Observability context propagation. Injecting the active span the way
  * auto-instrumentation does must carry the LLMObs context.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class LLMObsContextPropagationSourceTest {
 
   private static final String TRACE_ID_TAG = "_dd.p.llmobs_trace_id";
@@ -65,7 +68,7 @@ class LLMObsContextPropagationSourceTest {
 
   private static ContextScope startRootApmScope() {
     AgentSpan root = AgentTracer.get().buildSpan("apm", "sqs.produce").start();
-    return AgentTracer.activateSpan(root);
+    return root.attachWithContext();
   }
 
   /** What an auto-instrumented client does: inject the active span into an outbound carrier. */
@@ -80,7 +83,7 @@ class LLMObsContextPropagationSourceTest {
     try (ContextScope apmScope = startRootApmScope()) {
       DDLLMObsSpan producer = newSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "dispatcher", mlApp, sessionId);
       try {
-        return autoInject(AgentTracer.activeSpan());
+        return autoInject(AgentSpan.current());
       } finally {
         producer.finish();
       }
@@ -114,7 +117,7 @@ class LLMObsContextPropagationSourceTest {
   private static ContextScope startLocalChildScope(AgentSpan parent) {
     AgentSpan local =
         AgentTracer.get().buildSpan("apm", "sqs.consume").asChildOf(parent.spanContext()).start();
-    return AgentTracer.activateSpan(local);
+    return local.attachWithContext();
   }
 
   @Test
@@ -125,7 +128,7 @@ class LLMObsContextPropagationSourceTest {
       DDLLMObsSpan agent = newSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "planner", "my-ml-app", "sess-1");
       agentSpanId = String.valueOf(agent.getSpanId());
       try {
-        carrier = autoInject(AgentTracer.activeSpan());
+        carrier = autoInject(AgentSpan.current());
       } finally {
         agent.finish();
       }
@@ -168,7 +171,7 @@ class LLMObsContextPropagationSourceTest {
     try (ContextScope apmScope = startRootApmScope()) {
       DDLLMObsSpan agent = newSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "planner", "my-ml-app", "sess-1");
       try {
-        duringScope = autoInject(AgentTracer.activeSpan());
+        duringScope = autoInject(AgentSpan.current());
       } finally {
         agent.finish();
       }
@@ -203,7 +206,7 @@ class LLMObsContextPropagationSourceTest {
       producerTraceId = producer.getTraceId().toLong();
       producerAgentSpanId = String.valueOf(producer.getSpanId());
       try {
-        messageAttributes = autoInject(AgentTracer.activeSpan());
+        messageAttributes = autoInject(AgentSpan.current());
       } finally {
         producer.finish();
       }
@@ -215,7 +218,7 @@ class LLMObsContextPropagationSourceTest {
 
     // Worker side: a fresh context, as a message handler would have.
     AgentSpan consumeSpan = extractSpan(messageAttributes);
-    try (ContextScope consumeScope = AgentTracer.get().activateSpan(consumeSpan)) {
+    try (ContextScope consumeScope = consumeSpan.attachWithContext()) {
       // The worker names no ml_app, so its own service default would otherwise apply.
       DDLLMObsSpan workerTool = newSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "handler", null, null);
       try {
@@ -254,7 +257,7 @@ class LLMObsContextPropagationSourceTest {
       llmObsTraceId = producer.getLLMObsTraceId();
       apmTraceId = producer.getTraceId().toHexString();
       try {
-        carrier = autoInject(AgentTracer.activeSpan());
+        carrier = autoInject(AgentSpan.current());
       } finally {
         producer.finish();
       }
@@ -541,7 +544,7 @@ class LLMObsContextPropagationSourceTest {
       DDLLMObsSpan dispatcher =
           newSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "dispatcher", "checkout", "sess-42");
       try {
-        autoInject(AgentTracer.activeSpan());
+        autoInject(AgentSpan.current());
       } finally {
         dispatcher.finish();
       }
@@ -568,7 +571,7 @@ class LLMObsContextPropagationSourceTest {
     }
 
     AgentSpan consumeSpan = extractSpan(messageAttributes);
-    try (ContextScope consumeScope = AgentTracer.get().activateSpan(consumeSpan)) {
+    try (ContextScope consumeScope = consumeSpan.attachWithContext()) {
       DDLLMObsSpan workerTool = newSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "handler", "my-ml-app", null);
       try {
         assertNull(LLMObsContext.currentSessionId());

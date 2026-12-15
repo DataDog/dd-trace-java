@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public abstract class PendingTraceTestBase extends DDCoreJavaSpecification {
   void setup() throws Exception {
     writer = new ListWriter();
     tracer = tracerBuilder().writer(writer).build();
+    AgentTracer.forceRegister(tracer);
     rootSpan = (DDSpan) tracer.buildSpan("datadog", "fakeOperation").start();
     traceCollector = (PendingTrace) rootSpan.spanContext().getTraceCollector();
 

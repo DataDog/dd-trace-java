@@ -1,5 +1,7 @@
 package com.datadog.iast
 
+import datadog.context.ContextKey
+import datadog.context.Context
 import com.datadog.iast.model.Range
 import com.datadog.iast.overhead.OverheadContext
 import com.datadog.iast.taint.TaintedMap
@@ -14,6 +16,10 @@ import spock.lang.Shared
 
 class IastRequestContextTest extends DDSpecification {
 
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
+
   @Shared
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get()
 
@@ -25,7 +31,8 @@ class IastRequestContextTest extends DDSpecification {
   }
 
   protected AgentTracer.TracerAPI tracer = Mock(AgentTracer.TracerAPI) {
-    activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    currentContext() >> span
   }
 
   private IastRequestContext.Provider provider
@@ -48,14 +55,15 @@ class IastRequestContextTest extends DDSpecification {
     def resolved = provider.resolve()
 
     then:
-    1 * tracer.activeSpan() >> null
+    1 * tracer.currentContext() >> Context.root()
     resolved == null
 
     when:
     resolved = provider.resolve()
 
     then:
-    1 * tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    1 * tracer.currentContext() >> span
     1 * span.getRequestContext() >> null
     resolved == null
 
@@ -63,7 +71,8 @@ class IastRequestContextTest extends DDSpecification {
     resolved = provider.resolve()
 
     then:
-    1 * tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    1 * tracer.currentContext() >> span
     1 * span.getRequestContext() >> reqCtx
     resolved === initialCtx
   }

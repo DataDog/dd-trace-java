@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.valkey;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static io.valkey.ValkeyClientDecorator.DECORATE;
@@ -63,7 +62,7 @@ public final class ValkeyInstrumentation extends InstrumenterModule.Tracing
         // Raw command bytes declare no charset; use Valkey's default UTF-8 for their display text.
         DECORATE.onStatement(span, new String(command.getRaw(), StandardCharsets.UTF_8));
       }
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

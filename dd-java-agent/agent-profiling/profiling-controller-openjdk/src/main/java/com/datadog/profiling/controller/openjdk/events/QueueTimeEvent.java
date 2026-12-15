@@ -2,7 +2,6 @@ package com.datadog.profiling.controller.openjdk.events;
 
 import datadog.trace.api.profiling.QueueTiming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper;
 import jdk.jfr.Category;
 import jdk.jfr.Description;
@@ -41,7 +40,7 @@ public class QueueTimeEvent extends Event implements QueueTiming {
 
   public QueueTimeEvent() {
     this.origin = Thread.currentThread();
-    AgentSpan activeSpan = AgentTracer.activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
     if (activeSpan != null) {
       long spanId = activeSpan.getSpanId();
       AgentSpan rootSpan = activeSpan.getLocalRootSpan();

@@ -7,7 +7,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 
 import java.util.concurrent.atomic.AtomicReference
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 /**
@@ -42,7 +41,7 @@ abstract class LogContextInjectionTestBase extends InstrumentationSpecification 
     when:
     put("foo", "bar")
     AgentSpan rootSpan = startSpan("test", "root")
-    ContextScope rootScope = activateSpan(rootSpan)
+    ContextScope rootScope = rootSpan.attachWithContext()
 
     then:
     get(CorrelationIdentifier.getTraceIdKey()) == CorrelationIdentifier.getTraceId()
@@ -51,7 +50,7 @@ abstract class LogContextInjectionTestBase extends InstrumentationSpecification 
 
     when:
     AgentSpan childSpan = startSpan("test", "child")
-    ContextScope childScope = activateSpan(childSpan)
+    ContextScope childScope = childSpan.attachWithContext()
 
     then:
     get(CorrelationIdentifier.getTraceIdKey()) == CorrelationIdentifier.getTraceId()
@@ -94,7 +93,7 @@ abstract class LogContextInjectionTestBase extends InstrumentationSpecification 
         void run() {
           // other trace in scope
           final AgentSpan thread2Span = startSpan("test", "root2")
-          final ContextScope thread2Scope = activateSpan(thread2Span)
+          final ContextScope thread2Scope = thread2Span.attachWithContext()
           try {
             thread2TraceId.set(get(CorrelationIdentifier.getTraceIdKey()))
           } finally {
@@ -105,7 +104,7 @@ abstract class LogContextInjectionTestBase extends InstrumentationSpecification 
       }
 
     final AgentSpan mainSpan = startSpan("test", "root")
-    final ContextScope mainScope = activateSpan(mainSpan)
+    final ContextScope mainScope = mainSpan.attachWithContext()
     thread1.start()
     thread2.start()
     final String mainThreadTraceId = get(CorrelationIdentifier.getTraceIdKey())

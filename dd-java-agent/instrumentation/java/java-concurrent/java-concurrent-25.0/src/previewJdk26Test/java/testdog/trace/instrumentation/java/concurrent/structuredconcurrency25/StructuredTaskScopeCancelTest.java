@@ -22,7 +22,7 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
   @Test
   void testForkIntoCancelledScopeDoesNotLeakContinuation() throws Exception {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open(new CancelOnForkJoiner<>())) {
         scope.fork(this::task);
         scope.join();
@@ -40,7 +40,7 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
   @Test
   void testFailedForkDoesNotLeakContinuation() {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open(new FailOnForkJoiner<>())) {
         assertThrows(IllegalStateException.class, () -> scope.fork(this::task));
       }
@@ -59,7 +59,7 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
   @Test
   void testStartedSubtaskKeepsContextWhenSiblingCancelsScope() throws Exception {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open(new CancelOnSecondForkJoiner<>())) {
         var firstStarted = new CountDownLatch(1);
         // The first subtask starts and produces its span before the scope is canceled.
@@ -102,7 +102,7 @@ public class StructuredTaskScopeCancelTest extends AbstractInstrumentationTest {
               subtask.run();
             });
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope =
           StructuredTaskScope.open(
               StructuredTaskScope.Joiner.awaitAll(), cf -> cf.withThreadFactory(gatedFactory))) {

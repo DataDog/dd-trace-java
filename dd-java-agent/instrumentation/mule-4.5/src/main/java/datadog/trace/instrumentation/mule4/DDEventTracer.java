@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.mule4;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.instrumentation.mule4.MuleDecorator.DECORATE;
 
 import datadog.trace.bootstrap.ContextStore;
@@ -57,7 +56,7 @@ public class DDEventTracer implements EventTracer<CoreEvent> {
     if (spanState != null) {
       return spanState.getEventContextSpan();
     }
-    return activeSpan();
+    return AgentSpan.current();
   }
 
   private Component findComponent(final InitialSpanInfo initialSpanInfo) {

@@ -3,6 +3,7 @@ package datadog.trace.core.propagation;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.NoopPathwayContext;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
@@ -27,6 +28,7 @@ abstract class AbstractHttpInjectorTest extends DDCoreJavaSpecification {
   @BeforeEach
   void setupInjectorTest() {
     this.tracer = tracerBuilder().writer(new ListWriter()).build();
+    AgentTracer.forceRegister(tracer);
     this.injector = newInjector();
   }
 

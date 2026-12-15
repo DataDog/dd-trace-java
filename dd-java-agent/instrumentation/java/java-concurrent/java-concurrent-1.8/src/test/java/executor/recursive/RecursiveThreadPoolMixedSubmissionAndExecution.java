@@ -1,6 +1,5 @@
 package executor.recursive;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -27,7 +26,7 @@ public class RecursiveThreadPoolMixedSubmissionAndExecution implements Runnable 
       return;
     }
     AgentSpan span = startSpan("test", String.valueOf(depth));
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       if (depth % 2 == 0) {
         executor.submit(
             new RecursiveThreadPoolMixedSubmissionAndExecution(executor, maxDepth, depth + 1));

@@ -4,7 +4,6 @@
  */
 package datadog.trace.instrumentation.log4j27;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.trace.api.Config;
@@ -31,7 +30,7 @@ public final class SpanDecoratingContextDataInjector implements ContextDataInjec
   public StringMap injectContextData(List<Property> list, StringMap reusable) {
     StringMap contextData = delegate.injectContextData(list, reusable);
 
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
 
     if (!traceConfig(span).isLogsInjectionEnabled()) {
       return contextData;

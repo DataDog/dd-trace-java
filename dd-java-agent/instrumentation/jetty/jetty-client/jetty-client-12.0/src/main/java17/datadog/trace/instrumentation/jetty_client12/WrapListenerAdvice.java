@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.jetty_client12;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -17,7 +17,7 @@ public class WrapListenerAdvice {
     if (!(listener instanceof CallbackWrapper)) {
       listener =
           new CallbackWrapper(
-              activeSpan(),
+              currentSpan(),
               InstrumentationContext.get(Request.class, AgentSpan.class).get(request),
               listener);
     }

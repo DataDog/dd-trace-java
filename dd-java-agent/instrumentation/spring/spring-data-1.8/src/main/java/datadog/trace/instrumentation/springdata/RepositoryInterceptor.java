@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.springdata;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.springdata.SpringDataDecorator.DECORATOR;
 import static datadog.trace.instrumentation.springdata.SpringDataDecorator.REPOSITORY_OPERATION;
@@ -35,7 +34,7 @@ final class RepositoryInterceptor implements MethodInterceptor {
     DECORATOR.afterStart(span);
     DECORATOR.onOperation(span, invokedMethod, repositoryInterface);
 
-    final ContextScope scope = activateSpan(span);
+    final ContextScope scope = span.attachWithContext();
 
     Object result = null;
     try {

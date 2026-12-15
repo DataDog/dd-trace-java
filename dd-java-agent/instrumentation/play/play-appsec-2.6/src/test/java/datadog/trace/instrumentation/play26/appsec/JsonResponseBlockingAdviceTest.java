@@ -27,12 +27,14 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.play26.appsec.ResultsStatusInstrumentation.ResultsStatusApplyAdvice;
 import datadog.trace.instrumentation.play26.appsec.StatusHeaderInstrumentation.StatusHeaderSendJsonAdvice;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.Collections;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import play.api.libs.json.JsValue;
 import play.api.libs.json.Json$;
 import play.mvc.StatusHeader;
@@ -46,6 +48,7 @@ import play.mvc.StatusHeader;
  * about to be sent to the client, so a failed commit must still abort the request rather than let
  * the flagged body through.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class JsonResponseBlockingAdviceTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -81,7 +84,8 @@ class JsonResponseBlockingAdviceTest {
     when(cbp.getCallback(EVENTS.responseBody())).thenReturn(callback);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 

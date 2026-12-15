@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.internal.util.LongStringUtils;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.test.junit.utils.converter.PrioritySamplingConverter;
@@ -66,7 +67,7 @@ class OT33ApiTest extends DDJavaSpecification {
     Scope scope = tracer.scopeManager().activate(span);
 
     assertEquals(span, tracer.activeSpan());
-    assertEquals(((OTSpan) span).getDelegate(), coreTracer.activeSpan());
+    assertEquals(((OTSpan) span).getDelegate(), AgentSpan.current());
 
     scope.close();
     span.finish();

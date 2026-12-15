@@ -9,7 +9,6 @@ import static com.lambdaworks.redis.protocol.CommandType.DEBUG;
 import static com.lambdaworks.redis.protocol.CommandType.SCRIPT;
 import static com.lambdaworks.redis.protocol.CommandType.SHUTDOWN;
 import static datadog.trace.api.KnownTags.DB_COMMAND_CANCELLED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.lettuce4.LettuceClientDecorator.DECORATE;
@@ -42,7 +41,7 @@ public final class InstrumentationPoints {
     DECORATE.afterStart(span);
     DECORATE.onConnection(span, redisURI);
     DECORATE.onCommand(span, command);
-    return activateSpan(span);
+    return span.attachWithContext();
   }
 
   public static void afterCommand(
@@ -85,7 +84,7 @@ public final class InstrumentationPoints {
     DECORATE.afterStart(span);
     DECORATE.onConnection(span, redisURI);
     span.setResourceName(DECORATE.resourceNameForConnection(redisURI));
-    return activateSpan(span);
+    return span.attachWithContext();
   }
 
   public static void afterConnect(final ContextScope scope, final Throwable throwable) {

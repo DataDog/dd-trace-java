@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.mongodb.client.result.DeleteResult
 import com.mongodb.client.result.UpdateResult
 import com.mongodb.internal.build.MongoDriverVersion
@@ -19,8 +20,6 @@ import java.util.concurrent.CountDownLatch
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class MongoReactiveClientTest extends MongoBaseTest {
 
   @Shared
@@ -48,7 +47,7 @@ abstract class MongoReactiveClientTest extends MongoBaseTest {
   MongoCollection<Document> setupCollection(String collectionName) {
     DDSpan setupSpan = null
     MongoCollection<Document> collection = runUnderTrace("setup") {
-      setupSpan = activeSpan() as DDSpan
+      setupSpan = AgentSpan.current() as DDSpan
       MongoDatabase db = client.getDatabase(databaseName)
       def latch = new CountDownLatch(1)
       db.createCollection(collectionName).subscribe(toSubscriber { latch.countDown() })
@@ -71,7 +70,7 @@ abstract class MongoReactiveClientTest extends MongoBaseTest {
           latch.countDown()
         })
         latch.await()
-        return activeSpan() as DDSpan
+        return AgentSpan.current() as DDSpan
       }
       TEST_WRITER.waitUntilReported(setupSpan)
       TEST_WRITER.clear()

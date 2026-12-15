@@ -2,8 +2,6 @@ package testdog.trace.instrumentation.java.lang.jdk21;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,13 +22,13 @@ class HttpClientSelectorContextForkedTest extends AbstractInstrumentationTest {
     assumeTrue(Runtime.version().feature() >= 26);
     AgentSpan parent = startSpan("test", "client-owner");
     try (HttpClient client = newHttpClient(parent)) {
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         Object impl = field(client.getClass(), "impl").get(client);
         Thread selector = (Thread) field(impl.getClass(), "selmgrThread").get(impl);
         assertTrue(selector.isVirtual());
         assertTrue(selector.isAlive());
         assertNull(virtualThreadState(selector), "live selector must not retain request context");
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       } finally {
         parent.finish();
       }
@@ -41,7 +39,7 @@ class HttpClientSelectorContextForkedTest extends AbstractInstrumentationTest {
 
   private static HttpClient newHttpClient(Object parentSpan) {
     AgentSpan parent = (AgentSpan) parentSpan;
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       return HttpClient.newHttpClient();
     } catch (Throwable error) {
       parent.finish();

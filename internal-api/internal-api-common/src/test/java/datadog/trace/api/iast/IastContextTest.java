@@ -2,21 +2,25 @@ package datadog.trace.api.iast;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.context.Context;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class IastContextTest {
 
   private static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -46,16 +50,15 @@ class IastContextTest {
 
   @Test
   void testGetContext() {
-    when(tracer.activeSpan()).thenReturn(span, (AgentSpan) null);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span, Context.root());
 
     IastContext context = IastContext.Provider.get();
 
-    verify(tracer).activeSpan();
     assertSame(iastCtx, context);
 
     IastContext nullContext = IastContext.Provider.get();
 
-    verify(tracer, times(2)).activeSpan();
     assertNull(nullContext);
   }
 

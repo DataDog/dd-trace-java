@@ -4,6 +4,7 @@ import static datadog.trace.api.gateway.Events.EVENTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,12 +20,14 @@ import datadog.trace.api.iast.sink.SsrfModule;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -34,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * whether or not a {@link BlockResponseFunction} is present and regardless of whether it managed to
  * commit the blocking response.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class URLSinkCallSiteBlockingTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -68,7 +72,8 @@ class URLSinkCallSiteBlockingTest {
         .thenReturn((ctx, request) -> blockingFlow);
 
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(callbackProvider);
     AgentTracer.forceRegister(tracer);
   }

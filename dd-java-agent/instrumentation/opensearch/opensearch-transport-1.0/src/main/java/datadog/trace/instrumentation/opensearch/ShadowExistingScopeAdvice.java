@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.opensearch;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 
 import datadog.context.ContextScope;
@@ -14,7 +13,7 @@ public class ShadowExistingScopeAdvice {
 
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope enter() {
-    return activateSpan(noopSpan());
+    return noopSpan().attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -146,13 +146,13 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
     String traceId;
     String spanId;
     String childSpanId;
-    try (ContextScope scope = AgentTracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       traceId = CorrelationIdentifier.getTraceId();
       spanId = CorrelationIdentifier.getSpanId();
       MDC.put("custom", "value");
       logger.log(Level.WARN, "active");
       AgentSpan child = AgentTracer.startSpan("test", "jboss-child");
-      try (ContextScope childScope = AgentTracer.activateSpan(child)) {
+      try (ContextScope childScope = child.attachWithContext()) {
         childSpanId = CorrelationIdentifier.getSpanId();
         logger.log(Level.WARN, "child");
       } finally {
@@ -225,7 +225,7 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
       AgentSpan span = AgentTracer.startSpan("test", "jboss-async");
       String traceId;
       String spanId;
-      try (ContextScope scope = AgentTracer.activateSpan(span)) {
+      try (ContextScope scope = span.attachWithContext()) {
         traceId = CorrelationIdentifier.getTraceId();
         spanId = CorrelationIdentifier.getSpanId();
         logger.log(Level.WARN, "async");

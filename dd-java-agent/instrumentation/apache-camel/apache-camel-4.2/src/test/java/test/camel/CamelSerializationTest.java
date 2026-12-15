@@ -1,10 +1,10 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
@@ -30,7 +30,7 @@ class CamelSerializationTest extends AbstractCamelTest {
               from("direct:serialize")
                   .routeId("serialize")
                   .process(exchange -> {
-                    assertNotNull(activeSpan());
+                    assertNotNull(AgentSpan.current());
                     assertNotNull(
                         routeContext(exchange),
                         "serialization must run while instrumentation state is present");

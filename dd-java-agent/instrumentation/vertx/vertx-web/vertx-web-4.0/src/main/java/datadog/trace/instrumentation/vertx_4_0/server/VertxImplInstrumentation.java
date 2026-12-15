@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.vertx_4_0.server;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -10,7 +11,6 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import io.vertx.core.Handler;
 import net.bytebuddy.asm.Advice;
 
@@ -44,7 +44,7 @@ public class VertxImplInstrumentation extends InstrumenterModule.AppSec
   static class ExceptionHandlerAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     static void after(@Advice.Return(readOnly = false) Handler<Throwable> ret) {
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = currentSpan();
       if (agentSpan != null) {
         ret = new BlockingExceptionHandler(agentSpan, ret);
       }

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.spymemcached;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.spymemcached.MemcacheClientDecorator.DECORATE;
 
 import datadog.context.ContextScope;
@@ -19,14 +18,14 @@ public abstract class CompletionListener<T> {
 
   public CompletionListener(final AgentSpan span, final String methodName) {
     this.span = span;
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.afterStart(span);
       DECORATE.onOperation(span, methodName);
     }
   }
 
   protected void closeAsyncSpan(final T future) {
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       try {
         processResult(span, future);
       } catch (final CancellationException e) {
@@ -54,7 +53,7 @@ public abstract class CompletionListener<T> {
   }
 
   protected void closeSyncSpan(final Throwable thrown) {
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.onError(span, thrown);
       DECORATE.beforeFinish(span);
       span.finish();

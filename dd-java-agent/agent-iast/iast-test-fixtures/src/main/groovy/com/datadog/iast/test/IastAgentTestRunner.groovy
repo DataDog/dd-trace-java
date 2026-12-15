@@ -47,7 +47,7 @@ class IastAgentTestRunner extends InstrumentationSpecification implements IastRe
     def ddctx = new TagContext().withRequestContextDataIast(iastCtx)
     AgentSpan span = TEST_TRACER.startSpan("test", "test-iast-span", ddctx)
     try {
-      AgentTracer.activateSpan(span).withCloseable cl
+      span.attachWithContext().withCloseable cl
     } finally {
       reqEndCb.apply(span.requestContext, span)
       span.finish()

@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.singletonList;
@@ -56,18 +54,18 @@ class CamelTransportTest extends AbstractCamelTest {
               from("direct:outer")
                   .routeId("http-outer")
                   .to("direct:inner")
-                  .process(exchange -> restoredOuter.set(activeSpan()));
+                  .process(exchange -> restoredOuter.set(AgentSpan.current()));
               from("direct:inner").routeId("http-inner").to(uri).convertBodyTo(String.class);
             }
           });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         assertEquals(
             "response",
             producer.requestBodyAndHeader(
                 "direct:outer", "payload", "application-header", "retained", String.class));
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
     } finally {
       parent.finish();

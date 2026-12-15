@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jedis40;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -65,7 +64,7 @@ public final class JedisInstrumentation extends InstrumenterModule.Tracing
         // Display raw command names with Jedis's default UTF-8 text encoding.
         DECORATE.onStatement(span, new String(command.getRaw(), StandardCharsets.UTF_8));
       }
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

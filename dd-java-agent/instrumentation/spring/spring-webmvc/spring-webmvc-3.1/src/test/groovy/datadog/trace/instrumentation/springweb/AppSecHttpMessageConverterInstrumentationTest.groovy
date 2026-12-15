@@ -34,7 +34,7 @@ class AppSecHttpMessageConverterInstrumentationTest extends InstrumentationSpeci
     publishedBodies.clear()
     TagContext ctx = new TagContext().withRequestContextDataAppSec(new Object())
     def span = AgentTracer.startSpan('test', 'test-span', ctx)
-    scope = AgentTracer.activateSpan(span)
+    scope = span.attachWithContext()
 
     ss.registerCallback(EVENTS.requestBodyProcessed(), { RequestContext reqCtx, Object body ->
       publishedBodies << body
@@ -139,7 +139,7 @@ class AppSecHttpMessageConverterInstrumentationTest extends InstrumentationSpeci
     def appSecContext = new RecordingAppSecContext()
     TagContext ctx = new TagContext().withRequestContextDataAppSec(appSecContext)
     def blockedSpan = AgentTracer.startSpan('test', 'test-blocked-span', ctx)
-    def blockedScope = AgentTracer.activateSpan(blockedSpan)
+    def blockedScope = blockedSpan.attachWithContext()
     def blockedReqCtx = blockedSpan.spanContext() as RequestContext
     blockedReqCtx.setBlockResponseFunction(new FixedOutcomeBlockResponseFunction(commitSucceeds))
     ss.reset()

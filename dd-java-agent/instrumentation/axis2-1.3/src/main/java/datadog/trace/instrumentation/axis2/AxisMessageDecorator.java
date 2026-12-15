@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.axis2;
 
 import static datadog.trace.api.Functions.UTF8_ENCODE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes.SOAP;
 import static datadog.trace.bootstrap.instrumentation.api.ServiceNameSources.HTTP_CLIENT_SPLIT_BY_DOMAIN;
 
@@ -52,7 +51,7 @@ public class AxisMessageDecorator extends BaseDecorator {
     if (message.isServerSide() && null == message.getOperationContext()) {
       return false; // ignore server messages without an associated operation
     }
-    return null != activeSpan() && null != soapAction(message);
+    return null != AgentSpan.current() && null != soapAction(message);
   }
 
   public boolean sameTrace(final AgentSpan span, final MessageContext message) {

@@ -82,7 +82,7 @@ public abstract class CoveragePerTestBridge {
 
   private static CoverageProbes getCurrentCoverageProbes() {
     /*
-     * While it is possible to use activeSpan() to get current coverage store, it adds a lot of overhead.
+     * While it is possible to use AgentSpan.current() to get current coverage store, it adds a lot of overhead.
      * The thread local is used as a shortcut for hot code paths.
      */
     CoverageProbes probes = COVERAGE_PROBES.get();

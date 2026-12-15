@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.context.Context
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.test.asserts.TraceAssert
@@ -47,8 +48,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT
 import static datadog.trace.agent.test.asserts.TagsAssert.codeOriginTags
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan
 
 abstract class KafkaClientTestBase extends VersionedNamingTestBase {
@@ -700,7 +699,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
     def last = null
     records.forEach {
       last = it
-      assert activeSpan() != null
+      assert AgentSpan.current() != null
     }
 
     then:
@@ -1075,7 +1074,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
       def listenerExecutor = new SimpleAsyncTaskExecutor("kafka-test-listener-")
       listenerExecutor.setTaskDecorator { task ->
         return {
-          activateSpan(noopSpan()).withCloseable {
+          noopSpan().attachWithContext().withCloseable {
             task.run()
           }
         } as Runnable

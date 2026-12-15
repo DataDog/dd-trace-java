@@ -3,7 +3,6 @@ package testdog.trace.instrumentation.java.lang.jdk21;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,7 +32,7 @@ public class VirtualThreadApiInstrumentationTest extends AbstractInstrumentation
   void captureStartsEnabledAndRetainsLocalSuppressionAcrossRemounts(boolean parentCaptureEnabled)
       throws InterruptedException {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       Context context = Context.current();
       Context.setCaptureEnabled(parentCaptureEnabled);
       CompletableFuture<Void> result = new CompletableFuture<>();

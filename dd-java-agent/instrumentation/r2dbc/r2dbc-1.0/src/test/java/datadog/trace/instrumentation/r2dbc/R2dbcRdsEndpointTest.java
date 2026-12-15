@@ -5,7 +5,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.defaultTags;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.r2dbc.R2dbcInstrumentationTest.H2_QUERY;
 import static datadog.trace.instrumentation.r2dbc.R2dbcInstrumentationTest.eqs;
@@ -98,7 +97,7 @@ class R2dbcRdsEndpointTest extends AbstractInstrumentationTest {
             .block();
     try {
       AgentSpan parent = startSpan("test", "parent");
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         Flux.from(connection.createStatement("SELECT 1").execute())
             .flatMap(result -> result.map((row, metadata) -> row.get(0)))
             .collectList()

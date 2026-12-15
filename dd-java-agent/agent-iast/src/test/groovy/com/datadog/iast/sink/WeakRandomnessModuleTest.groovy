@@ -1,5 +1,8 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
+import datadog.context.Context
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.VulnerabilityType
@@ -29,7 +32,8 @@ class WeakRandomnessModuleTest extends IastModuleImplTestBase {
     if (secure) {
       0 * _
     } else {
-      tracer.activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      tracer.currentContext() >> span
       1 * reporter.report(span, _)
     }
 
@@ -40,7 +44,7 @@ class WeakRandomnessModuleTest extends IastModuleImplTestBase {
     if (secure) {
       0 * _
     } else {
-      tracer.activeSpan() >> null
+      tracer.currentContext() >> Context.root()
       1 * reporter.report(_, _)
     }
 

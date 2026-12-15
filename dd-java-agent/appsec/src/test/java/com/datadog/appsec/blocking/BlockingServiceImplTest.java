@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import com.datadog.appsec.event.data.DataBundle;
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.datadog.appsec.gateway.GatewayContext;
 import datadog.appsec.api.blocking.BlockingDetails;
+import datadog.context.Context;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
@@ -31,11 +33,14 @@ import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class BlockingServiceImplTest extends DDJavaSpecification {
 
   private final EventDispatcher eps = new EventDispatcher();
@@ -84,14 +89,13 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     // setup
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
-    when(tracerApi.activeSpan()).thenReturn(null);
+    when(tracerApi.currentContext()).thenReturn(Context.root());
 
     // when
     BlockingDetails result = bs.shouldBlockUser("foo.bar");
 
     // then
     assertNull(result);
-    verify(tracerApi).activeSpan();
   }
 
   @Test
@@ -134,14 +138,13 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     // setup
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
-    when(tracerApi.activeSpan()).thenReturn(null);
+    when(tracerApi.currentContext()).thenReturn(Context.root());
 
     // when
     boolean res = assertDoesNotThrow(() -> bs.tryCommitBlockingResponse(405, HTML, emptyMap()));
 
     // then
     assertFalse(res);
-    verify(tracerApi).activeSpan();
   }
 
   /** Registers a tracer whose active span exposes the given request context. */
@@ -149,7 +152,8 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     AgentSpan span = mock(AgentSpan.class);
     when(span.getRequestContext()).thenReturn(requestContext);
     TracerAPI tracer = mock(TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 

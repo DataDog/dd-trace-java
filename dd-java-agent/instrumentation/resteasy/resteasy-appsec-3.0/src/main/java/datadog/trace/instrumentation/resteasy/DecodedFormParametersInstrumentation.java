@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.resteasy;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
@@ -116,7 +116,7 @@ public class DecodedFormParametersInstrumentation extends InstrumenterModule.App
         return;
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = currentSpan();
       if (agentSpan == null) {
         return;
       }

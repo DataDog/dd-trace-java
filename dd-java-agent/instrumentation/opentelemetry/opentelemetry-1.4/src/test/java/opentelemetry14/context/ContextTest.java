@@ -85,7 +85,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
 
     // After activating DD span: Datadog span must be current span
     AgentSpan ddSpan = tracer.startSpan("dd-api", "other-name");
-    ContextScope ddScope = tracer.activateSpan(ddSpan);
+    ContextScope ddScope = ddSpan.attachWithContext();
     currentSpan = Span.current();
 
     assertSpanEquals(ddSpan, currentSpan);
@@ -127,7 +127,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
   @Test
   void testContextMakeCurrentWithAnotherActiveSpan() {
     AgentSpan ddSpan = tracer.startSpan("dd-api", "some-name");
-    ContextScope ddScope = tracer.activateSpan(ddSpan);
+    ContextScope ddScope = ddSpan.attachWithContext();
     Span otelSpan = this.otelTracer.spanBuilder("other-name").startSpan();
 
     // DD span is active: current OTel span reflects DD span
@@ -157,7 +157,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
   @Test
   void testContextMakeCurrentAlreadyActiveSpan() {
     AgentSpan ddSpan = tracer.startSpan("dd-api", "some-name");
-    ContextScope ddScope = tracer.activateSpan(ddSpan);
+    ContextScope ddScope = ddSpan.attachWithContext();
     Span currentSpan = Span.current();
 
     assertNotNull(currentSpan);
@@ -202,7 +202,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
 
     // Activate OTel parent span and verify DD active span
     Scope otelParentScope = otelParentSpan.makeCurrent();
-    AgentSpan activeSpan = tracer.activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
 
     assertEquals("internal", activeSpan.getOperationName().toString());
     assertEquals("some-name", activeSpan.getResourceName().toString());
@@ -212,7 +212,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
 
     // Activate DD child span and verify OTel current span
     AgentSpan ddChildSpan = tracer.startSpan("dd-api", "other-name");
-    ContextScope ddChildScope = tracer.activateSpan(ddChildSpan);
+    ContextScope ddChildScope = ddChildSpan.attachWithContext();
     Span current = Span.current();
 
     assertEquals(
@@ -221,7 +221,7 @@ public class ContextTest extends AbstractOpenTelemetry14Test {
     // Activate OTel grandchild span and verify DD active span
     Span otelGrandChildSpan = this.otelTracer.spanBuilder("another-name").startSpan();
     Scope otelGrandChildScope = otelGrandChildSpan.makeCurrent();
-    activeSpan = tracer.activeSpan();
+    activeSpan = AgentSpan.current();
 
     assertEquals("internal", activeSpan.getOperationName().toString());
     assertEquals("another-name", activeSpan.getResourceName().toString());

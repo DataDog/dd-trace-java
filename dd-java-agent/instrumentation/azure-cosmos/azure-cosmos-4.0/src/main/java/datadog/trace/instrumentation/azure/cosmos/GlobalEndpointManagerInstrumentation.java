@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.azure.cosmos;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -40,7 +39,7 @@ public final class GlobalEndpointManagerInstrumentation
   public static final class RefreshTimerAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter() {
-      return activateSpan(noopSpan());
+      return noopSpan().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

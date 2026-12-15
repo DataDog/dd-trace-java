@@ -8,7 +8,6 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.iast.telemetry.IastMetric.Tag;
 import datadog.trace.api.telemetry.MetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedList;
@@ -194,7 +193,7 @@ public class IastMetricCollector implements MetricCollector<IastMetricCollector.
   }
 
   private static RequestContext activeRequestContext() {
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     return span == null ? null : span.getRequestContext();
   }
 

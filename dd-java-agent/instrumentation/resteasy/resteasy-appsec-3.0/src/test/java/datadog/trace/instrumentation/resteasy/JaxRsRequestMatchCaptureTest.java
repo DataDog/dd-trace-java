@@ -26,6 +26,7 @@ import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.ArrayList;
@@ -35,8 +36,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class JaxRsRequestMatchCaptureTest {
 
   private static final ContextStore<Object, Object> REQUEST_MATCHES =
@@ -190,7 +193,7 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void aFailingActiveSpanLookupDoesNotThrow() {
     TracerAPI tracer = mock(TracerAPI.class);
-    when(tracer.activeSpan()).thenThrow(new IllegalStateException("boom"));
+    when(tracer.currentContext()).thenThrow(new IllegalStateException("boom"));
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {

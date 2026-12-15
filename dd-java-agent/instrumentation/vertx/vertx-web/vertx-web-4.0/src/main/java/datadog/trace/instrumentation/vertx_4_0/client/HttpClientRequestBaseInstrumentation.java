@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.vertx_4_0.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.httpurlconnection.HttpUrlConnectionDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -58,7 +57,7 @@ public class HttpClientRequestBaseInstrumentation extends InstrumenterModule.Tra
             stream.connection().channel().attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).get();
         AgentSpan nettySpan = spanFromContext(storedContext);
         if (nettySpan != null) {
-          try (final ContextScope scope = activateSpan(nettySpan)) {
+          try (final ContextScope scope = nettySpan.attachWithContext()) {
             DECORATE.onError(scope, cause);
           }
         }

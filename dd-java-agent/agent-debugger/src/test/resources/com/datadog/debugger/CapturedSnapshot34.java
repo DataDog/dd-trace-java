@@ -14,7 +14,7 @@ public class CapturedSnapshot34 {
   public static int main(String arg) {
     AgentTracer.TracerAPI tracerAPI = AgentTracer.get();
     AgentSpan span = tracerAPI.buildSpan("dynamic-instrumentation", "request").start();
-    try (ContextScope scope = tracerAPI.activateManualSpan(span)) {
+    try (ContextScope scope = datadog.context.Context.current().with(span).manualAttach()) {
       CapturedSnapshot34 instance = new CapturedSnapshot34();
       switch (arg) {
         case "A":

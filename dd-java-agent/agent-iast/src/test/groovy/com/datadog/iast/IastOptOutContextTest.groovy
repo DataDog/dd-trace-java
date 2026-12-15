@@ -1,5 +1,6 @@
 package com.datadog.iast
 
+import datadog.context.ContextKey
 import com.datadog.iast.model.Range
 import com.datadog.iast.taint.TaintedObjects
 import datadog.trace.api.gateway.RequestContext
@@ -10,6 +11,10 @@ import datadog.trace.test.util.DDSpecification
 import spock.lang.Shared
 
 class IastOptOutContextTest extends DDSpecification {
+
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
 
   @Shared
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get()
@@ -22,7 +27,8 @@ class IastOptOutContextTest extends DDSpecification {
   }
 
   protected AgentTracer.TracerAPI tracer = Stub(AgentTracer.TracerAPI) {
-    activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    currentContext() >> span
   }
 
   private IastOptOutContext.Provider provider

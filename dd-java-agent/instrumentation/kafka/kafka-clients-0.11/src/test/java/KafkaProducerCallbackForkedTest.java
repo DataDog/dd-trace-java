@@ -1,5 +1,4 @@
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -121,7 +120,7 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
         new KafkaProducerCallback(
             (metadata, error) -> {
               assertSame(Context.root(), Context.current());
-              assertNull(activeSpan());
+              assertNull(AgentSpan.current());
               assertNull(Baggage.fromContext(Context.current()));
               invoked.set(true);
               if (throwFromCallback) {
@@ -143,7 +142,7 @@ class KafkaProducerCallbackForkedTest extends AbstractInstrumentationTest {
       }
       assertTrue(invoked.get());
       assertSame(callbackThreadContext, Context.current());
-      assertSame(callbackThreadSpan, activeSpan());
+      assertSame(callbackThreadSpan, AgentSpan.current());
       assertSame(callbackThreadBaggage, Baggage.fromContext(Context.current()));
     } finally {
       callbackThreadSpan.finish();

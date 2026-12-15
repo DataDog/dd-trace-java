@@ -3,8 +3,7 @@ package datadog.trace.instrumentation.netty40;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.netty40.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty40.NettyChannelPipelineInstrumentation.ADDITIONAL_INSTRUMENTATION_NAMES;
@@ -56,11 +55,11 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
     public static ContextScope scopeSpan(@Advice.This final ChannelHandlerContext ctx) {
       final Context storedContext = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get();
       final AgentSpan channelSpan = spanFromContext(storedContext);
-      if (channelSpan == null || channelSpan == activeSpan()) {
+      if (channelSpan == null || channelSpan == currentSpan()) {
         // don't modify the scope
         return null;
       }
-      return activateSpan(channelSpan);
+      return channelSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -156,7 +156,7 @@ public final class FFMNativeMethodDecorator extends BaseDecorator {
     if (methodMeasured) {
       span.setMeasured(true);
     }
-    return AgentTracer.activateSpan(span);
+    return span.attachWithContext();
   }
 
   @SuppressWarnings("unused")

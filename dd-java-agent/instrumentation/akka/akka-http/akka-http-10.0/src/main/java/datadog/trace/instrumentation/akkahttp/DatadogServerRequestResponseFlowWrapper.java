@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.akkahttp;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import akka.http.scaladsl.model.HttpRequest;
 import akka.http.scaladsl.model.HttpResponse;
@@ -141,7 +140,7 @@ public class DatadogServerRequestResponseFlowWrapper
                   }
                   DatadogWrapperHelper.finishSpan(scope.context(), response);
                   // Legacy mode may still own the scope when the response arrives.
-                  AgentSpan activeSpan = activeSpan();
+                  AgentSpan activeSpan = AgentSpan.current();
                   if (activeSpan == span) {
                     scope.close();
                   }

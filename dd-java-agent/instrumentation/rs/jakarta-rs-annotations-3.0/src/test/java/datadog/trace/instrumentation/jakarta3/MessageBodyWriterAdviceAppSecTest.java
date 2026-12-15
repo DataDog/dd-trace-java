@@ -20,12 +20,14 @@ import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.jakarta3.MessageBodyWriterInstrumentation.MessageBodyWriterAdvice;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import jakarta.ws.rs.core.MediaType;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -36,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * BlockingException} regardless of the commit result. Non-JSON media types never reach the
  * callback.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class MessageBodyWriterAdviceAppSecTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -69,7 +72,8 @@ class MessageBodyWriterAdviceAppSecTest {
     when(cbp.getCallback(EVENTS.responseBody())).thenReturn(callback);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 

@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.context.Context
 import datadog.trace.agent.test.base.AbstractPromiseTest
 import scala.concurrent.ExecutionContext
@@ -7,8 +8,6 @@ import spock.lang.Shared
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class ScalaPromiseTestBase extends AbstractPromiseTest<Promise<Boolean>, Future<String>> {
 
   @Shared
@@ -200,7 +199,7 @@ abstract class ScalaPromiseCompletionPriorityTestBase extends ScalaPromiseTestBa
     when:
     def otherSpan = runUnderTrace("other") {
       complete(promise, value)
-      activeSpan()
+      AgentSpan.current()
     }
     def mapped = map(promise) {
       runUnderTrace("mapped") {}

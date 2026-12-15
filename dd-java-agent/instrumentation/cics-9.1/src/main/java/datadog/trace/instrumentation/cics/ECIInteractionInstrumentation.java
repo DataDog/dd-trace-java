@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.cics;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.cics.CicsDecorator.CICS_CLIENT;
@@ -42,7 +41,7 @@ public final class ECIInteractionInstrumentation
       DECORATE.afterStart(span);
       DECORATE.onECIInteraction(span, (ECIInteractionSpec) spec);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

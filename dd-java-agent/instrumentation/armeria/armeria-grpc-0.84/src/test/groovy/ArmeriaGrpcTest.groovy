@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_SERVER_ERROR_STATUSES
 
 import com.google.common.util.concurrent.ListenableFuture
@@ -133,7 +134,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
                 final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
                 final Helloworld.Response reply = Helloworld.Response.newBuilder().setMessage("Hello $req.name").build()
                 responseExecutor.execute {
-                  if (TEST_TRACER.activeSpan() == null) {
+                  if (AgentSpan.current() == null) {
                     responseObserver.onError(new IllegalStateException("no active span"))
                   } else {
                     responseObserver.onNext(reply)

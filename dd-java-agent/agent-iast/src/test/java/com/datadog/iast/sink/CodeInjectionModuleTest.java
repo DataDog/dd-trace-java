@@ -22,6 +22,7 @@ import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.overhead.OverheadController;
 import com.datadog.iast.taint.Ranges;
+import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -30,6 +31,7 @@ import datadog.trace.api.iast.sink.CodeInjectionModule;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.util.stacktrace.StackWalkerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.CharArrayReader;
@@ -42,11 +44,13 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class CodeInjectionModuleTest {
 
   private static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -78,7 +82,8 @@ class CodeInjectionModuleTest {
     when(span.getRequestContext()).thenReturn(reqCtx);
 
     tracer = mock(AgentTracer.TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getTraceSegment()).thenReturn(traceSegment);
 
     reporter = mock(Reporter.class);
@@ -128,12 +133,13 @@ class CodeInjectionModuleTest {
 
     // report is not called if no active span, even when the script is tainted
     taint(script);
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
     module.onEval(script);
     verify(reporter, never()).report(any(), any());
 
     // report is called when the script is tainted and there is an active span
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     module.onEval(script);
     verify(reporter).report(eq(span), argThat(vul -> vul.getType() == CODE_INJECTION));
   }

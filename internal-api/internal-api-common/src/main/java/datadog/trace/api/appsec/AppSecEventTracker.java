@@ -365,7 +365,7 @@ public class AppSecEventTracker extends EventTracker implements UserService {
     if (cbp == null) {
       return false;
     }
-    final AgentSpan span = tracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     if (span == null) {
       return false;
     }

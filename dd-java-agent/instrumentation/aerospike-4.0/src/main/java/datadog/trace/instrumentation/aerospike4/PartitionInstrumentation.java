@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.aerospike4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
@@ -40,7 +40,7 @@ public final class PartitionInstrumentation
         @Advice.Return final Node node,
         @Advice.Argument(0) final Cluster cluster,
         @Advice.This final Partition partition) {
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
       // capture the connection details in the active Aerospike span
       if (span != null && DDSpanTypes.AEROSPIKE.equals(span.getSpanType())) {
         DECORATE.onConnection(span, node, cluster, partition);

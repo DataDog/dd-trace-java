@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.aiguard.AIGuard.AIGuardAbortError;
 import datadog.trace.api.aiguard.AIGuard.AIGuardClientError;
@@ -32,6 +33,7 @@ import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -51,6 +53,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Covers how {@link AIGuardInternal} wires the backend redaction decision into an evaluation. */
 @ExtendWith(WithConfigExtension.class)
+@ExtendWith(LegacyContextTestingExtension.class)
 class AIGuardInternalRedactionTest {
 
   private static final HttpUrl URL =
@@ -86,7 +89,8 @@ class AIGuardInternalRedactionTest {
     lenient().when(builder.start()).thenReturn(span);
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     lenient().when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    lenient().when(tracer.activateSpan(any())).thenReturn(mock(ContextScope.class));
+    lenient().when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
+    lenient().when(tracer.currentContext()).thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
   }
 

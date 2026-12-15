@@ -1,5 +1,7 @@
 package com.datadog.iast.sink
 
+import datadog.context.Context
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Source
@@ -31,7 +33,7 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplTestBase {
     module.onSessionValue('test', 'a value')
 
     then:
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter._
   }
 

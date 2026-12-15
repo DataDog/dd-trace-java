@@ -129,7 +129,7 @@ class ReactorNettyBaggagePropagationTest extends AbstractInstrumentationTest {
                         public void userEventTriggered(ChannelHandlerContext ctx, Object event)
                             throws Exception {
                           if (event == idleEvent) {
-                            eventSpan.set(AgentTracer.activeSpan());
+                            eventSpan.set(AgentSpan.current());
                             eventBaggage.set(Baggage.fromContext(Context.current()));
                           }
                           super.userEventTriggered(ctx, event);
@@ -149,7 +149,7 @@ class ReactorNettyBaggagePropagationTest extends AbstractInstrumentationTest {
         }
         try (ContextScope scope = requestContext.attach()) {
           client
-              .doOnResponse((response, connection) -> responseSpan.set(AgentTracer.activeSpan()))
+              .doOnResponse((response, connection) -> responseSpan.set(AgentSpan.current()))
               .doOnDisconnected(connection -> released.countDown())
               .get()
               .uri(baseUrl + "/capture")
@@ -176,7 +176,7 @@ class ReactorNettyBaggagePropagationTest extends AbstractInstrumentationTest {
         currentChannel
             .eventLoop()
             .submit(() -> {
-              assertNull(AgentTracer.activeSpan());
+              assertNull(AgentSpan.current());
               assertNull(currentChannel.attr(CONTEXT_ATTRIBUTE_KEY).get());
               assertNull(currentChannel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
               currentChannel.pipeline().fireUserEventTriggered(idleEvent);
@@ -228,7 +228,7 @@ class ReactorNettyBaggagePropagationTest extends AbstractInstrumentationTest {
     AgentSpan parent = AgentTracer.startSpan("test", "failed-body-parent");
     IllegalStateException failure = new IllegalStateException("request body failed");
     try {
-      try (ContextScope scope = AgentTracer.activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         assertSame(
             failure,
             assertThrows(
@@ -279,7 +279,7 @@ class ReactorNettyBaggagePropagationTest extends AbstractInstrumentationTest {
     Baggage baggage = Baggage.create(Collections.singletonMap("user.id", "abc123"));
 
     AgentSpan span = AgentTracer.startSpan("test", "parent");
-    try (ContextScope spanScope = AgentTracer.activateSpan(span)) {
+    try (ContextScope spanScope = span.attachWithContext()) {
       // Active context now carries both the span and the baggage — the exact shape the connect-span
       // path must carry across the subscription -> I/O thread hand-off.
       try (ContextScope baggageScope = Context.current().with(baggage).attach()) {

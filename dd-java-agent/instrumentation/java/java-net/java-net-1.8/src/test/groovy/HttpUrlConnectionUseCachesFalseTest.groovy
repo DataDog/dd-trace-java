@@ -1,5 +1,4 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import spock.lang.Timeout
 
@@ -16,7 +15,7 @@ class HttpUrlConnectionUseCachesFalseTest extends HttpUrlConnectionTest implemen
       connection.useCaches = false
       connection.connectTimeout = CONNECT_TIMEOUT_MS
       connection.readTimeout = READ_TIMEOUT_MS
-      def parentSpan = activeSpan()
+      def parentSpan = AgentSpan.current()
       def stream
       try {
         stream = connection.inputStream
@@ -24,7 +23,7 @@ class HttpUrlConnectionUseCachesFalseTest extends HttpUrlConnectionTest implemen
         stream = connection.errorStream
         ex.printStackTrace()
       }
-      assert activeSpan() == parentSpan
+      assert AgentSpan.current() == parentSpan
       stream?.readLines()
       stream?.close()
       callback?.call()

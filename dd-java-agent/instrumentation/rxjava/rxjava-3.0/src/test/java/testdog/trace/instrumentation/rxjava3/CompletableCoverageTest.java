@@ -3,8 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Arrays.asList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -160,7 +158,7 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
                 cleanup.incrementAndGet();
                 // Disposing is a caller action, outside the captured callback context.
                 disposalContext[0] = Context.current();
-                disposalSpan[0] = activeSpan();
+                disposalSpan[0] = AgentSpan.current();
               });
       p.closeScope();
       p.assertRestored();
@@ -205,9 +203,9 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
 
   private final class Probe implements AutoCloseable {
     final Context original = Context.current();
-    final AgentSpan originalSpan = activeSpan();
+    final AgentSpan originalSpan = AgentSpan.current();
     final AgentSpan parent = startSpan("test", "parent");
-    final ContextScope scope = activateSpan(parent);
+    final ContextScope scope = parent.attachWithContext();
     final Context expected = Context.current();
     final List<String> labels = new ArrayList<>();
     final List<Context> contexts = new ArrayList<>();
@@ -219,7 +217,7 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
     void record(String label) {
       labels.add(label);
       contexts.add(Context.current());
-      spans.add(activeSpan());
+      spans.add(AgentSpan.current());
       if (labels.size() == 1) {
         startSpan("test", "callback").finish();
       }
@@ -252,7 +250,7 @@ class CompletableCoverageTest extends AbstractInstrumentationTest {
 
     void assertRestored() {
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
     }
 
     @Override

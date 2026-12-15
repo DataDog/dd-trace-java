@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.jakarta3;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.JAKARTA_RS_CONTROLLER;
@@ -33,7 +32,7 @@ public class DefaultRequestContextInstrumentation extends AbstractRequestContext
         @Advice.This final ContainerRequestContext context) {
 
       if (context.getProperty(JakartaRsAnnotationsDecorator.ABORT_HANDLED) == null) {
-        final AgentSpan parent = activeSpan();
+        final AgentSpan parent = currentSpan();
         final AgentSpan span =
             startSpan(JAKARTA_RS_CONTROLLER.toString(), JAKARTA_RS_REQUEST_ABORT);
 
@@ -51,7 +50,7 @@ public class DefaultRequestContextInstrumentation extends AbstractRequestContext
           // can only be aborted inside the filter method
         }
 
-        final ContextScope scope = activateSpan(span);
+        final ContextScope scope = span.attachWithContext();
 
         DECORATE.afterStart(span);
         DECORATE.onJakartaRsSpan(span, parent, filterClass, method);

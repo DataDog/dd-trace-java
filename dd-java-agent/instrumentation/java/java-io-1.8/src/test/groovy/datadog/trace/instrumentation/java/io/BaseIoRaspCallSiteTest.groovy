@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.java.io
 
+import datadog.context.ContextKey
 import datadog.trace.api.config.AppSecConfig
 import datadog.trace.api.config.IastConfig
 import datadog.trace.api.gateway.RequestContext
@@ -9,6 +10,10 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import spock.lang.Shared
 
 abstract class BaseIoRaspCallSiteTest extends BaseIoCallSiteTest {
+
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
 
   @Shared
   protected static final ORIGINAL_TRACER = AgentTracer.get()
@@ -27,7 +32,8 @@ abstract class BaseIoRaspCallSiteTest extends BaseIoCallSiteTest {
       getRequestContext() >> reqCtx
     }
     tracer = Stub(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
     }
     AgentTracer.forceRegister(tracer)
   }

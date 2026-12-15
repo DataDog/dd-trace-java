@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.datastax.cassandra4;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.datastax.cassandra4.CassandraClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.datastax.cassandra4.CassandraClientDecorator.JAVA_CASSANDRA;
@@ -64,7 +63,7 @@ public class TracingSession extends SessionWrapper implements CqlSession {
     DECORATE.onStatement(span, getQuery(request));
     span.setTag(InstrumentationTags.CASSANDRA_CONTACT_POINTS, contactPoints);
 
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       ResultSet resultSet = getDelegate().execute(request, Statement.SYNC);
       DECORATE.onResponse(span, resultSet);
       DECORATE.beforeFinish(span);
@@ -88,7 +87,7 @@ public class TracingSession extends SessionWrapper implements CqlSession {
     DECORATE.onStatement(span, getQuery(request));
     span.setTag(InstrumentationTags.CASSANDRA_CONTACT_POINTS, contactPoints);
 
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       CompletionStage<AsyncResultSet> completionStage =
           getDelegate().execute(request, Statement.ASYNC);
 

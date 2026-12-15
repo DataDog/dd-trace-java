@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty40.server.websocket;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
 import static datadog.trace.instrumentation.netty40.AttributeKeys.CHANNEL_ID;
@@ -49,7 +48,7 @@ public class WebSocketServerRequestTracingHandler extends ChannelInboundHandlerA
           final AgentSpan span =
               DECORATE.startInboundFrameSpan(
                   receiverContext, textFrame.text(), textFrame.isFinalFragment());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.fireChannelRead(textFrame);
             // WebSocket Read Text Start
           } finally {
@@ -69,7 +68,7 @@ public class WebSocketServerRequestTracingHandler extends ChannelInboundHandlerA
                   receiverContext,
                   binaryFrame.content().nioBuffer(),
                   binaryFrame.isFinalFragment());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.fireChannelRead(binaryFrame);
           } finally {
             // WebSocket Read Binary End
@@ -92,7 +91,7 @@ public class WebSocketServerRequestTracingHandler extends ChannelInboundHandlerA
                       ? continuationWebSocketFrame.text()
                       : continuationWebSocketFrame.content().nioBuffer(),
                   continuationWebSocketFrame.isFinalFragment());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.fireChannelRead(continuationWebSocketFrame);
           } finally {
             if (continuationWebSocketFrame.isFinalFragment()) {
@@ -112,7 +111,7 @@ public class WebSocketServerRequestTracingHandler extends ChannelInboundHandlerA
           channel.attr(WEBSOCKET_RECEIVER_HANDLER_CONTEXT).remove();
           final AgentSpan span =
               DECORATE.startInboundCloseSpan(receiverContext, reasonText, statusCode);
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.fireChannelRead(closeFrame);
             if (closeFrame.isFinalFragment()) {
               DECORATE.onFrameEnd(receiverContext);

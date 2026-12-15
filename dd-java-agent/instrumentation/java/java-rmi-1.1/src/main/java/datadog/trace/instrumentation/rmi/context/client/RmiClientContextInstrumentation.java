@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.rmi.context.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.rmi.ContextPropagator.PROPAGATOR;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -95,7 +95,7 @@ public class RmiClientContextInstrumentation extends InstrumenterModule.Tracing
       if (PROPAGATOR.isRMIInternalObject(id)) {
         return;
       }
-      final AgentSpan activeSpan = activeSpan();
+      final AgentSpan activeSpan = currentSpan();
       if (activeSpan == null) {
         return;
       }

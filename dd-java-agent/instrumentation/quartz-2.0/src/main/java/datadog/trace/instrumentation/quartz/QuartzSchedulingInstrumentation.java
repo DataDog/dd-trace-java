@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.quartz;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.quartz.QuartzDecorator.DECORATE;
@@ -56,7 +55,7 @@ public final class QuartzSchedulingInstrumentation extends InstrumenterModule.Tr
       final AgentSpan span = startSpan("quartz", SCHEDULED_CALL, null);
       DECORATE.afterStart(span);
       DECORATE.onExecute(span, context);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

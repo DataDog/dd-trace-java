@@ -78,6 +78,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -91,11 +92,13 @@ import javax.annotation.Nonnull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 public class LogProbeTest {
   private static final long HOUR_MS = 3_600_000L;
 
@@ -496,7 +499,7 @@ public class LogProbeTest {
       TracerAPI tracer, String sessionId, LogProbe logProbe, int runs) {
     AgentSpan span = tracer.startSpan("budget testing", "test span");
     span.setTag(Tags.PROPAGATED_DEBUG, sessionId + ":1");
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       CapturedContext entryContext = capturedContext(span, logProbe, MethodLocation.ENTRY);
       CapturedContext exitContext = capturedContext(span, logProbe, MethodLocation.EXIT);
       logProbe.evaluate(entryContext, new LogStatus(logProbe), MethodLocation.ENTRY, false);
@@ -535,7 +538,7 @@ public class LogProbeTest {
     if (sessionId != null) {
       span.setTag(Tags.PROPAGATED_DEBUG, sessionId + ":1");
     }
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       Builder builder =
           createLog("Budget testing").probeId(ProbeId.newId()).captureSnapshot(captureSnapshot);
       if (sessionId != null) {
@@ -577,7 +580,7 @@ public class LogProbeTest {
     AgentTracer.registerIfAbsent(tracer);
     tracers.add(tracer);
     AgentSpan span = tracer.startSpan("log probe debug session testing", "test span");
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       if (status == DebugSessionStatus.ACTIVE) {
         span.setTag(Tags.PROPAGATED_DEBUG, DEBUG_SESSION_ID + ":1");
       } else if (status == DebugSessionStatus.DISABLED) {
@@ -747,7 +750,7 @@ public class LogProbeTest {
     AgentTracer.registerIfAbsent(tracer);
     tracers.add(tracer);
     AgentSpan span = tracer.startSpan("log probe capture expression testing", "test span");
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       span.setTag(Tags.PROPAGATED_DEBUG, DEBUG_SESSION_ID + ":1");
       // the probe sampler always rejects: the active session decision must still win
       ProbeRateLimiter.setSamplerSupplier(rate -> new ConstantSampler(false));
@@ -791,7 +794,7 @@ public class LogProbeTest {
     AgentTracer.registerIfAbsent(tracer);
     tracers.add(tracer);
     AgentSpan span = tracer.startSpan("coordinated sampling debug session testing", "test span");
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       // every real sampling decision drops, so the first full-snapshot probe caches a DROP
       // decision for the whole trace before any debug session is active.
       ProbeRateLimiter.setSamplerSupplier(rate -> new ConstantSampler(false));
@@ -951,7 +954,7 @@ public class LogProbeTest {
     Assertions.assertFalse(logProbe.probeBudget.tryAcquire());
     AgentSpan span = tracer.startSpan("budget testing", "test span");
     span.setTag(Tags.PROPAGATED_DEBUG, "12345:1");
-    try (ContextScope scope = tracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       // multi-probe evaluation: entry is skipped because the budget is exhausted
       CapturedContext entryContext = capturedContext(span, logProbe, MethodLocation.ENTRY);
       LogStatus entryStatus =

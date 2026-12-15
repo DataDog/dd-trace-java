@@ -858,7 +858,7 @@ The basic span lifecycle in an Advice class looks like:
 6. Close the scope
 7. Finish the span
 
-Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentTracer.activeSpan()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
+Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentSpan.current()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
 
 Agent-owned `CompletableFuture` callbacks that do not need the registration context can opt out of
 continuation capture; see [CompletableFuture callback exclusions](instrumentation_design_guidelines.md#4-completablefuture-callback-exclusions).
@@ -868,7 +868,7 @@ continuation capture; see [CompletableFuture callback exclusions](instrumentatio
 public static ContextScope begin() {
     final AgentSpan span = startSpan(/* */);
     DECORATE.afterStart(span);
-    return activateSpan(span);
+    return span.attachWithContext();
 }
 
 @Advice.OnMethodExit(suppress = Throwable.class)

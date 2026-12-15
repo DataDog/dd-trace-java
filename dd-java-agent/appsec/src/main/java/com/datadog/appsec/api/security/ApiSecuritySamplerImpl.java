@@ -7,7 +7,6 @@ import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentHashMap;
@@ -222,7 +221,7 @@ public class ApiSecuritySamplerImpl implements ApiSecuritySampler {
     if (!log.isDebugEnabled()) {
       return;
     }
-    AgentSpan activeSpan = AgentTracer.get().activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
 
     if (activeSpan != null) {
       log.debug(

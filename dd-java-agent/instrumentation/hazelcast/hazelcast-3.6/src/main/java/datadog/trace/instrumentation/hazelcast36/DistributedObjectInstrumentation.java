@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.hazelcast36;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.hazelcast36.DistributedObjectDecorator.DECORATE;
@@ -203,7 +202,7 @@ public final class DistributedObjectInstrumentation
       DECORATE.afterStart(span);
       DECORATE.onServiceExecution(span, that, methodName);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     /** Method exit instrumentation. */
@@ -259,7 +258,7 @@ public final class DistributedObjectInstrumentation
       DECORATE.afterStart(span);
       DECORATE.onServiceExecution(span, that, methodName);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     /** Method exit instrumentation. */

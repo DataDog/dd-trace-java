@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.opentracing.Scope;
 import org.junit.jupiter.api.Test;
@@ -17,13 +18,13 @@ class LegacyScopeManagerCloseTest extends ScopeManagerCloseTest {
     Scope scope = manager.activate(converter.toSpan(child), true);
     try {
       manager.active().close();
-      assertSame(parent, tracer.activeSpan());
+      assertSame(parent, AgentSpan.current());
       assertFalse(Context.isCaptureEnabled());
       assertFalse(child.isFinished());
     } finally {
       scope.close();
     }
-    assertSame(parent, tracer.activeSpan());
+    assertSame(parent, AgentSpan.current());
     assertTrue(child.isFinished());
   }
 }

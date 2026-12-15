@@ -299,7 +299,7 @@ class RetryTest extends InstrumentationSpecification {
 
   void serviceCallErr(IllegalStateException e) {
     def span = AgentTracer.startSpan("test", "serviceCall")
-    def scope = AgentTracer.activateSpan(span)
+    def scope = span.attachWithContext()
     try {
       throw e
     } finally {

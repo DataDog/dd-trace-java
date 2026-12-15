@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.okhttp2;
 
 import static datadog.context.Context.current;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.okhttp2.OkHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.okhttp2.OkHttpClientDecorator.OKHTTP_REQUEST;
@@ -19,7 +18,7 @@ public class TracingInterceptor implements Interceptor {
   public Response intercept(final Chain chain) throws IOException {
     final AgentSpan span = startSpan("okhttp", OKHTTP_REQUEST);
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, chain.request());
 

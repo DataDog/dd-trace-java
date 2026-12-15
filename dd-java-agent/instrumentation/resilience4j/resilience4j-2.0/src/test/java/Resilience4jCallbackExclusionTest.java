@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,7 +38,7 @@ class Resilience4jCallbackExclusionTest extends AbstractInstrumentationTest {
     DDSpan[] delegateChild = new DDSpan[1];
     Supplier<CompletableFuture<String>> delegate =
         () -> {
-          resilience[0] = activeSpan();
+          resilience[0] = AgentSpan.current();
           delegateChild[0] = (DDSpan) startSpan("test", "delegate.child");
           delegateChild[0].finish();
           return source;
@@ -53,17 +51,17 @@ class Resilience4jCallbackExclusionTest extends AbstractInstrumentationTest {
                 delegate::get, Resilience4jSpanDecorator.DECORATE, null);
     AgentSpan application = startSpan("test", "application");
     AgentSpan existing = nested ? Resilience4jSpan.start() : null;
-    ContextScope scope = existing == null ? null : activateSpan(existing);
+    ContextScope scope = existing == null ? null : existing.attachWithContext();
     ApplicationCallback callback = new ApplicationCallback();
     int before = captures();
     try {
       CompletableFuture<String> returned = (CompletableFuture<String>) wrapper.get();
       int finisherCaptures = captures() - before;
-      assertSame(existing, activeSpan());
+      assertSame(existing, AgentSpan.current());
       if (scope != null) {
         scope.close();
       }
-      scope = activateSpan(application);
+      scope = application.attachWithContext();
       before = captures();
       CompletableFuture<String> downstream = returned.whenComplete(callback);
       int applicationCaptures = captures() - before;
@@ -93,7 +91,7 @@ class Resilience4jCallbackExclusionTest extends AbstractInstrumentationTest {
       }
       writer.waitForTraces(1);
       assertEquals(2, writer.get(0).size());
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -128,7 +126,7 @@ class Resilience4jCallbackExclusionTest extends AbstractInstrumentationTest {
     @Override
     public void accept(String value, Throwable failure) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
       child = (DDSpan) startSpan("test", "application.callback");
       child.finish();
     }

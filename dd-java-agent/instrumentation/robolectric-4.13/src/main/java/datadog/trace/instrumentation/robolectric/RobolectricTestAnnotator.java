@@ -4,7 +4,6 @@ import android.os.Build;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.io.File;
 import java.net.URL;
@@ -28,7 +27,7 @@ public final class RobolectricTestAnnotator {
       return;
     }
 
-    AgentSpan span = AgentTracer.activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       return;
     }

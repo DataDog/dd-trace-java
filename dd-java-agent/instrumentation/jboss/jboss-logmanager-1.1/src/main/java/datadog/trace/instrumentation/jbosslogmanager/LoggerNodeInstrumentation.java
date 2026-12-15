@@ -1,8 +1,8 @@
 package datadog.trace.instrumentation.jbosslogmanager;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -62,7 +62,7 @@ public class LoggerNodeInstrumentation extends InstrumenterModule.Tracing
         return false;
       }
 
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
 
       if (span != null && traceConfig(span).isLogsInjectionEnabled()) {
         InstrumentationContext.get(ExtLogRecord.class, AgentSpanContext.class)

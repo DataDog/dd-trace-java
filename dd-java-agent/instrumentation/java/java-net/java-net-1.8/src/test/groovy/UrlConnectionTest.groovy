@@ -1,8 +1,7 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_CLIENT_HOST_SPLIT_BY_DOMAIN
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.DatadogClassLoader
@@ -17,7 +16,7 @@ abstract class UrlConnectionTest extends VersionedNamingTestBase {
       URLConnection connection = url.openConnection()
       connection.setConnectTimeout(10000)
       connection.setReadTimeout(10000)
-      assert activeSpan() != null
+      assert AgentSpan.current() != null
       connection.inputStream
     }
 

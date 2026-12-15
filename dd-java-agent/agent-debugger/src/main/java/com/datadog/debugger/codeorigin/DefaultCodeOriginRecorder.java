@@ -18,7 +18,6 @@ import datadog.trace.bootstrap.debugger.DebuggerContext;
 import datadog.trace.bootstrap.debugger.DebuggerContext.CodeOriginRecorder;
 import datadog.trace.bootstrap.debugger.ProbeId;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.util.AgentTaskScheduler;
 import datadog.trace.util.stacktrace.StackWalkerFactory;
 import java.util.Collection;
@@ -125,7 +124,7 @@ public class DefaultCodeOriginRecorder implements CodeOriginRecorder {
     }
     // committing here manually so that first run probe encounters decorate the span until the
     // instrumentation gets installed
-    AgentSpan span = AgentTracer.activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span != null) {
       probe.commit(
           CapturedContext.EMPTY_CONTEXT, CapturedContext.EMPTY_CONTEXT, Collections.emptyList());
@@ -164,7 +163,7 @@ public class DefaultCodeOriginRecorder implements CodeOriginRecorder {
 
     @Override
     public void accept(Snapshot snapshot) {
-      AgentSpan span = AgentTracer.get().activeSpan();
+      AgentSpan span = AgentSpan.current();
       span.setTag(DD_CODE_ORIGIN_FRAME_SNAPSHOT_ID, snapshot.getId());
       if (entrySpanProbe) {
         span.getLocalRootSpan().setTag(DD_CODE_ORIGIN_FRAME_SNAPSHOT_ID, snapshot.getId());

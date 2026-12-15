@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.appsec.api.blocking.BlockingException
 import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
@@ -75,7 +76,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
     def captured = noopSpan()
     try {
       TraceUtils.runUnderTrace("parent", {
-        doRequest(method, url, ["Datadog-Meta-Lang": "java"], "", { captured = AgentTracer.activeSpan() })
+        doRequest(method, url, ["Datadog-Meta-Lang": "java"], "", { captured = AgentSpan.current() })
       })
     } catch (Exception e) {
       assert error == true
@@ -120,9 +121,9 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
     when:
     def (ctx, completed) = runUnderAppSecTrace {
-      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      final appSec = AgentSpan.current().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
-      parentSpanId = AgentTracer.activeSpan().spanId
+      parentSpanId = AgentSpan.current().spanId
       client.newCall(request).enqueue(new Callback() {
           void onResponse(Call call, Response response) {
             callbackCount.incrementAndGet()
@@ -133,7 +134,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
           void onFailure(Call call, IOException e) {
             callbackCount.incrementAndGet()
-            callbackSpanId.set(AgentTracer.activeSpan()?.spanId)
+            callbackSpanId.set(AgentSpan.current()?.spanId)
             failureRef.set(e)
             latch.countDown()
           }
@@ -179,9 +180,9 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
     when:
     def completed = runUnderAppSecTrace {
-      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      final appSec = AgentSpan.current().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
-      parentSpanId = AgentTracer.activeSpan().spanId
+      parentSpanId = AgentSpan.current().spanId
       client.newCall(request).enqueue(new Callback() {
           void onResponse(Call call, Response response) {
             response.close()
@@ -189,7 +190,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
           }
 
           void onFailure(Call call, IOException e) {
-            callbackSpanId.set(AgentTracer.activeSpan()?.spanId)
+            callbackSpanId.set(AgentSpan.current()?.spanId)
             failureRef.set(e)
             latch.countDown()
           }
@@ -251,7 +252,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
     when:
     def thrown = runUnderAppSecTrace {
-      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      final appSec = AgentSpan.current().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
       try {
         client.newCall(request).enqueue(new Callback() {
@@ -326,7 +327,7 @@ abstract class OkHttp3AsyncTest extends OkHttp3Test {
 
     when:
     def queued = runUnderAppSecTrace {
-      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
+      final appSec = AgentSpan.current().requestContext.getData(RequestContextSlot.APPSEC) as HttpClientTest.IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
       client.newCall(request).enqueue(new Callback() {
           void onResponse(Call call, Response response) {

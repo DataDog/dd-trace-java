@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.instrumentation.grpc.testing.GrpcTestServer
 import example.GreeterGrpc
@@ -41,7 +39,7 @@ class VertxGrpcDeadlineTest extends VertxGrpcTest {
         void sayHello(Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
           ((ServerCallStreamObserver<Helloworld.Response>) observer).setOnCancelHandler(serviceCancelled.&countDown)
           heldResponse.set(observer)
-          handlerSpan.set(activeSpan())
+          handlerSpan.set(AgentSpan.current())
           serviceStarted.countDown()
         }
       }

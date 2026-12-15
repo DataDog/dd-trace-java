@@ -546,7 +546,7 @@ public class NettyHttp11PipeliningTest extends NettyHttpServerTestSupport {
         paths.add(request.uri());
       }
       if (request.uri().equals(blockResponseFunctionPath)) {
-        AgentSpan span = AgentTracer.activeSpan();
+        AgentSpan span = AgentSpan.current();
         RequestContext requestContext = span == null ? null : span.getRequestContext();
         BlockResponseFunction blockResponseFunction =
             requestContext == null ? null : requestContext.getBlockResponseFunction();

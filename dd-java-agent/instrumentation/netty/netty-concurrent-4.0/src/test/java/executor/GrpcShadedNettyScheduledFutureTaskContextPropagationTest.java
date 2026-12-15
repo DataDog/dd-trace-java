@@ -3,8 +3,6 @@ package executor;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -45,7 +43,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
       TraceableTask task = new TraceableTask();
       AgentSpan parent = startSpan("test", "parent");
 
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         executor.schedule(task, 50, MILLISECONDS);
       } finally {
         parent.finish();
@@ -92,14 +90,14 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
       executor.submit(() -> {}).sync();
       AgentSpan parent = startSpan("test", "parent");
       ScheduledFuture<?> outer;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         outer =
             executor.schedule(
                 () -> {
-                  AgentSpan outerSpan = activeSpan();
+                  AgentSpan outerSpan = AgentSpan.current();
                   AgentSpan child = startSpan("test", "nested");
                   ScheduledFuture<?> inner;
-                  try (ContextScope innerScope = activateSpan(child)) {
+                  try (ContextScope innerScope = child.attachWithContext()) {
                     inner = executor.schedule(() -> {}, 0, MILLISECONDS);
                   } finally {
                     child.finish();
@@ -115,7 +113,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
                   }
                   ((Runnable) inner).run();
                   assertTrue(inner.isSuccess());
-                  assertSame(outerSpan, activeSpan());
+                  assertSame(outerSpan, AgentSpan.current());
                   // The legacy context manager reuses the outer scope for this continuation.
                   ScheduledFuture<?> sameContext = executor.schedule(() -> {}, 0, MILLISECONDS);
                   try {
@@ -128,7 +126,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
                   }
                   ((Runnable) sameContext).run();
                   assertTrue(sameContext.isSuccess());
-                  assertSame(outerSpan, activeSpan());
+                  assertSame(outerSpan, AgentSpan.current());
                 },
                 50,
                 MILLISECONDS);
@@ -136,7 +134,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
         parent.finish();
       }
       outer.get(5, SECONDS);
-      assertNull(executor.submit(() -> (Object) activeSpan()).get(5, SECONDS));
+      assertNull(executor.submit(() -> (Object) AgentSpan.current()).get(5, SECONDS));
       assertTraces(
           trace(
               SORT_BY_START_TIME,
@@ -155,7 +153,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
       AtomicReference<AgentSpan> listenerSpan = new AtomicReference<>();
       AgentSpan parent = startSpan("test", "parent");
       ScheduledFuture<?> future;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         future =
             executor.schedule(
                 () -> {
@@ -178,14 +176,14 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
       }
       // Register without a span so listener instrumentation cannot mask early scope closure.
       future.addListener(done -> {
-        listenerSpan.set(activeSpan());
+        listenerSpan.set(AgentSpan.current());
         completed.countDown();
       });
       proceed.countDown();
       assertTrue(completed.await(5, SECONDS));
       assertSame(parent, listenerSpan.get());
       assertTrue(fail != future.isSuccess());
-      assertNull(executor.submit(() -> (Object) activeSpan()).get(5, SECONDS));
+      assertNull(executor.submit(() -> (Object) AgentSpan.current()).get(5, SECONDS));
       assertTraces(trace(span().root().operationName("parent")));
     }
   }
@@ -212,7 +210,7 @@ class GrpcShadedNettyScheduledFutureTaskContextPropagationTest extends AbstractI
 
     @Override
     public void run() {
-      sawActiveSpan.set(activeSpan() != null);
+      sawActiveSpan.set(AgentSpan.current() != null);
       try {
         asyncChild();
       } finally {

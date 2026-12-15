@@ -1,5 +1,8 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
+import datadog.context.Context
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Range
@@ -37,14 +40,15 @@ class SsrfModuleTest extends IastModuleImplTestBase {
     module.onURLConnection(url)
 
     then: 'report is not called if no active span'
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter.report(_, _)
 
     when:
     module.onURLConnection(url)
 
     then: 'report is not called if url is not tainted'
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     0 * reporter.report(_, _)
 
     when:
@@ -52,7 +56,8 @@ class SsrfModuleTest extends IastModuleImplTestBase {
     module.onURLConnection(url)
 
     then: 'report is called when the url is tainted'
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     1 * reporter.report(span, { Vulnerability vul -> vul.type == VulnerabilityType.SSRF })
 
     where:

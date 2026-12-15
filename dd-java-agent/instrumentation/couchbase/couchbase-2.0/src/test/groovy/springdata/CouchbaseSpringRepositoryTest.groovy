@@ -1,5 +1,6 @@
 package springdata
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.couchbase.client.java.Cluster
 import com.couchbase.client.java.CouchbaseCluster
 import com.couchbase.client.java.env.CouchbaseEnvironment
@@ -15,8 +16,6 @@ import util.AbstractCouchbaseTest
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 @IgnoreIf({
   // TODO Java 17: This version of spring-data doesn't support Java 17
   JavaVirtualMachine.isJavaVersionAtLeast(17)
@@ -67,7 +66,7 @@ abstract class CouchbaseSpringRepositoryTest extends AbstractCouchbaseTest {
       // Close all buckets and disconnect
       couchbaseCluster.disconnect()
 
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(setupSpan)
 
@@ -82,7 +81,7 @@ abstract class CouchbaseSpringRepositoryTest extends AbstractCouchbaseTest {
   def cleanup() {
     def cleanupSpan = runUnderTrace("cleanup") {
       repo.deleteAll()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan)
   }

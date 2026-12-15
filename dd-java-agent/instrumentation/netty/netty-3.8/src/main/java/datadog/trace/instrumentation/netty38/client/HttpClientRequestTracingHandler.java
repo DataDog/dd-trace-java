@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.netty38.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty38.client.NettyHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.netty38.client.NettyHttpClientDecorator.DECORATE_SECURE;
@@ -52,12 +50,12 @@ public class HttpClientRequestTracingHandler extends SimpleChannelDownstreamHand
 
     final HttpRequest request = (HttpRequest) msg.getMessage();
 
-    channelTraceContext.setClientParentSpan(activeSpan());
+    channelTraceContext.setClientParentSpan(AgentSpan.current());
     boolean isSecure = ctx.getPipeline().get("sslHandler") != null;
     NettyHttpClientDecorator decorate = isSecure ? DECORATE_SECURE : DECORATE;
 
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       decorate.afterStart(span);
       decorate.onRequest(span, request);
 

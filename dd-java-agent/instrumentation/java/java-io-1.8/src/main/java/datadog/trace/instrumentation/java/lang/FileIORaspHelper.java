@@ -127,7 +127,7 @@ public class FileIORaspHelper {
         return;
       }
 
-      final AgentSpan span = AgentTracer.get().activeSpan();
+      final AgentSpan span = AgentSpan.current();
       if (span == null) {
         return;
       }

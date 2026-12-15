@@ -8,7 +8,6 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createManual;
 import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.MAX_NUM_EXTRACTORS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.DATA_STREAMS_MONITORING;
 import static datadog.trace.util.AgentThreadFactory.THREAD_JOIN_TIMOUT_MS;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
@@ -342,7 +341,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       return;
     }
 
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       log.warn("SetConsumeCheckpoint is called with no active span");
       return;
@@ -366,7 +365,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       return;
     }
 
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       log.warn("SetProduceCheckpoint is called with no active span");
       return;

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty38.server.websocket;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_BINARY;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
@@ -46,7 +45,7 @@ public class WebSocketServerResponseTracingHandler extends SimpleChannelDownstre
             final AgentSpan span =
                 DECORATE.startOutboundFrameSpan(
                     handlerContext, MESSAGE_TYPE_TEXT, textFrame.getText().length());
-            try (final ContextScope scope = activateSpan(span)) {
+            try (final ContextScope scope = span.attachWithContext()) {
               ctx.sendDownstream(event);
             } finally {
               // WebSocket Write Text End
@@ -65,7 +64,7 @@ public class WebSocketServerResponseTracingHandler extends SimpleChannelDownstre
                     handlerContext,
                     MESSAGE_TYPE_BINARY,
                     binaryFrame.getBinaryData().readableBytes());
-            try (final ContextScope scope = activateSpan(span)) {
+            try (final ContextScope scope = span.attachWithContext()) {
               ctx.sendDownstream(event);
             } finally {
               // WebSocket Write Binary End
@@ -86,7 +85,7 @@ public class WebSocketServerResponseTracingHandler extends SimpleChannelDownstre
                     MESSAGE_TYPE_TEXT.equals(handlerContext.getMessageType())
                         ? continuationWebSocketFrame.getText().length()
                         : continuationWebSocketFrame.getBinaryData().readableBytes());
-            try (final ContextScope scope = activateSpan(span)) {
+            try (final ContextScope scope = span.attachWithContext()) {
               ctx.sendDownstream(event);
             } finally {
               // WebSocket Write Binary End
@@ -105,7 +104,7 @@ public class WebSocketServerResponseTracingHandler extends SimpleChannelDownstre
             traceContext.setSenderHandlerContext(null);
             final AgentSpan span =
                 DECORATE.startOutboundCloseSpan(handlerContext, reasonText, statusCode);
-            try (final ContextScope scope = activateSpan(span)) {
+            try (final ContextScope scope = span.attachWithContext()) {
               ctx.sendDownstream(event);
             } finally {
               if (closeFrame.isFinalFragment()) {

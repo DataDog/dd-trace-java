@@ -1,8 +1,8 @@
 package datadog.trace.instrumentation.ognl;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -36,7 +36,7 @@ public class OgnlInstrumentation extends InstrumenterModule.AppSec
   static class OgnlParseExpressionAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     static void before(@Advice.Argument(0) String expression) {
-      AgentSpan parentSpan = activeSpan();
+      AgentSpan parentSpan = currentSpan();
       if (parentSpan == null) {
         return;
       }

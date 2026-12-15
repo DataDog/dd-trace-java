@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.lettuce5;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.emptyList;
 
@@ -101,7 +99,7 @@ public class LettuceCallbackBenchmark {
     require(span != AgentTracer.noopSpan(), "Tracer returned a noop span");
     OrdinaryCallback callback = new OrdinaryCallback();
     CompletableFuture<String> dependent;
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       dependent = source.whenComplete(callback);
     }
     try {
@@ -133,7 +131,7 @@ public class LettuceCallbackBenchmark {
     }
     AgentSpan span = startSpan("benchmark", "lettuce.callback");
     CompletableFuture<String> dependent;
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       dependent = source.whenComplete(new LettuceAsyncBiConsumer<>(span));
     }
     if (!completed) {
@@ -166,7 +164,7 @@ public class LettuceCallbackBenchmark {
 
     @Override
     public void accept(String value, Throwable failure) {
-      span = activeSpan();
+      span = AgentSpan.current();
       calls++;
     }
   }

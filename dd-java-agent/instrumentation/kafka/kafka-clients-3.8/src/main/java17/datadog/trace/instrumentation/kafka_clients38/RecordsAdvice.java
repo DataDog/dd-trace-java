@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.api.KnownTags.KAFKA_RECORDS_COUNT;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
@@ -42,7 +41,7 @@ public class RecordsAdvice {
 
     if (dataStreamsEnabled) {
       final AgentSpan span = startSpan(JAVA_KAFKA.toString(), KAFKA_POLL);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
     return null;
   }

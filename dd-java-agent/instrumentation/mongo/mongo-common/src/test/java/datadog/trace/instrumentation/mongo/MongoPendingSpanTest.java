@@ -12,6 +12,7 @@ import com.mongodb.event.CommandStartedEvent;
 import com.mongodb.event.CommandSucceededEvent;
 import datadog.context.Context;
 import datadog.context.ContextHandle;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
@@ -153,7 +154,7 @@ abstract class MongoPendingSpanTest extends DDJavaSpecification {
     }
     MongoCommandListener listener = listener();
     listener.commandStarted(startedEvent());
-    assertSame(parent, AgentTracer.activeSpan());
+    assertSame(parent, AgentSpan.current());
     assertFalse(Context.isCaptureEnabled());
     listener.commandSucceeded(succeededEvent());
     assertFalse(parent.isFinished());

@@ -4,6 +4,7 @@ import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromSpanContext;
 
+import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -32,7 +33,7 @@ public class OTTracer implements Tracer {
 
   public OTTracer(final AgentTracer.TracerAPI tracer) {
     this.tracer = tracer;
-    scopeManager = new OTScopeManager(tracer, converter);
+    scopeManager = new OTScopeManager(converter);
   }
 
   @Override
@@ -42,7 +43,7 @@ public class OTTracer implements Tracer {
 
   @Override
   public Span activeSpan() {
-    return converter.toSpan(AgentTracer.activeSpan());
+    return converter.toSpan(AgentSpan.current());
   }
 
   @Override
@@ -51,7 +52,8 @@ public class OTTracer implements Tracer {
       return null;
     }
 
-    return converter.toScope(tracer.activateManualSpan(converter.toAgentSpan(span)), false);
+    return converter.toScope(
+        Context.current().with(converter.toAgentSpan(span)).manualAttach(), false);
   }
 
   @Override
@@ -181,7 +183,7 @@ public class OTTracer implements Tracer {
     public Scope startActive(final boolean finishSpanOnClose) {
       final AgentSpan agentSpan = delegate.start();
       agentSpan.spanContext().setIntegrationName("opentracing");
-      return converter.toScope(tracer.activateManualSpan(agentSpan), finishSpanOnClose);
+      return converter.toScope(Context.current().with(agentSpan).manualAttach(), finishSpanOnClose);
     }
   }
 }

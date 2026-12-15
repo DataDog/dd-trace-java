@@ -43,6 +43,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
@@ -50,8 +51,10 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class HttpClientDecoratorTest extends ClientDecoratorTest {
 
   private static final URI TEST_URL = URI.create("http://myhost:123/somepath");
@@ -71,7 +74,8 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     span2 = mock(AgentSpan.class, RETURNS_MOCKS);
     when(span2.getRequestContext()).thenReturn(reqCtx);
     tracer = mock(TracerAPI.class, RETURNS_MOCKS);
-    when(tracer.activeSpan()).thenReturn(span2);
+    when(span2.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span2);
     AgentTracer.forceRegister(tracer);
   }
 

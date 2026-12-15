@@ -1,7 +1,6 @@
 package listener
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 import datadog.trace.core.DDSpan
@@ -20,12 +19,12 @@ class TestListener extends AsyncObservationSupport {
   @SqsListener(queueNames = "SpringListenerSQSAsync")
   CompletableFuture<Void> observeAsync(String message) {
     return CompletableFuture.runAsync {
-      recordActiveParentFinished(((DDSpan) activeSpan()).isFinished())
+      recordActiveParentFinished(((DDSpan) AgentSpan.current()).isFinished())
       markAsyncStarted()
       awaitAsyncRelease()
       // Asserting spring.consume root span is active during async execution
       def childSpan = startSpan("test", "async.child")
-      def childScope = activateSpan(childSpan)
+      def childScope = childSpan.attachWithContext()
       childScope.close()
       childSpan.finish()
       println "Async received $message"

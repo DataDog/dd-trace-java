@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.graphqljava;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.graphqljava.GraphQLDecorator.DECORATE;
 import static datadog.trace.instrumentation.graphqljava.GraphQLDecorator.GRAPHQL_JAVA;
@@ -33,7 +32,7 @@ public class InstrumentedDataFetcher implements DataFetcher<Object> {
   @Override
   public Object get(DataFetchingEnvironment environment) throws Exception {
     if (parameters.isTrivialDataFetcher()) {
-      try (ContextScope scope = activateSpan(this.requestSpan)) {
+      try (ContextScope scope = this.requestSpan.attachWithContext()) {
         return dataFetcher.get(environment);
       }
     } else {
@@ -48,7 +47,7 @@ public class InstrumentedDataFetcher implements DataFetcher<Object> {
       GraphQLOutputType fieldType = environment.getFieldType();
       fieldSpan.setTag("graphql.type", GraphQLTypeUtil.simplePrint(fieldType));
       Object dataValue;
-      try (ContextScope scope = activateSpan(fieldSpan)) {
+      try (ContextScope scope = fieldSpan.attachWithContext()) {
         dataValue = dataFetcher.get(environment);
       } catch (Exception e) {
         DECORATE.onError(fieldSpan, e);

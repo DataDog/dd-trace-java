@@ -1143,7 +1143,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     final ddctx = new TagContext().withRequestContextDataAppSec(ctx)
     final span = TEST_TRACER.startSpan("test", "test-appsec-span", ddctx)
     try {
-      return Tuple.tuple(ctx, AgentTracer.activateSpan(span).withCloseable(cl))
+      return Tuple.tuple(ctx, span.attachWithContext().withCloseable(cl))
     } finally {
       span.finish()
     }

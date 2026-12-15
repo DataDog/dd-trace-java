@@ -5,7 +5,7 @@ import datadog.trace.advice.RequiresRequestContext;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import java.util.ArrayList;
 import java.util.List;
 import net.bytebuddy.asm.Advice;
@@ -253,8 +253,8 @@ class AdviceMethodVisitor extends MethodVisitor {
     if (shouldFetchReqContext()) {
       super.visitMethodInsn(
           Opcodes.INVOKESTATIC,
-          Type.getInternalName(AgentTracer.class),
-          "activeSpan",
+          Type.getInternalName(Java8BytecodeBridge.class),
+          "currentSpan",
           "()" + Type.getDescriptor(AgentSpan.class),
           false);
       super.visitInsn(Opcodes.DUP);

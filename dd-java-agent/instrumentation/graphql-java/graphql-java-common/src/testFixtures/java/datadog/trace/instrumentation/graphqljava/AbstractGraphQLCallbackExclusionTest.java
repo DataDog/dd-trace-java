@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.graphqljava;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static graphql.Scalars.GraphQLString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,7 +59,7 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
     AtomicReference<AgentSpan> field = new AtomicReference<>();
     DataFetcher<CompletableFuture<String>> delegate =
         ignored -> {
-          field.set(activeSpan());
+          field.set(AgentSpan.current());
           return source;
         };
 
@@ -69,17 +67,17 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
     AgentSpan application = startSpan("test", "application");
     InstrumentedDataFetcher fetcher = new InstrumentedDataFetcher(delegate, parameters, request);
     ApplicationCallback callback = new ApplicationCallback();
-    ContextScope scope = activateSpan(request);
+    ContextScope scope = request.attachWithContext();
     int before = captures();
     try {
       @SuppressWarnings("unchecked")
       CompletableFuture<String> dependent = (CompletableFuture<String>) fetcher.get(environment);
       int finisherCaptures = captures() - before;
-      assertSame(request, activeSpan());
+      assertSame(request, AgentSpan.current());
       DDSpan fieldSpan = assertInstanceOf(DDSpan.class, field.get());
 
       scope.close();
-      scope = activateSpan(application);
+      scope = application.attachWithContext();
       before = captures();
       CompletableFuture<String> downstream = dependent.whenComplete(callback);
       int applicationCaptures = captures() - before;
@@ -116,7 +114,7 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
                 : IllegalArgumentException.class.getName(),
             fieldSpan.getTag("error.type"));
       }
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -152,7 +150,7 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
     @Override
     public void accept(String value, Throwable failure) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
     }
   }
 }

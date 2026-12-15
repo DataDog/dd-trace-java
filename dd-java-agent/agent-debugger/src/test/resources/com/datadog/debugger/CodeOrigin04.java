@@ -23,7 +23,7 @@ public class CodeOrigin04 {
       AgentSpan span;
       ContextScope scope;
       span = newSpan("exit");
-      scope = tracerAPI.activateSpan(span);
+      scope = span.attachWithContext();
       exit();
       span.finish();
       scope.close();

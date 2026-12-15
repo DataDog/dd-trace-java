@@ -1,10 +1,11 @@
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
 import java.util.concurrent.Semaphore
 import akka.actor.{Actor, ActorLogging, ActorRef, ActorSystem, Props}
 import akka.pattern.ask
 import akka.routing.RoundRobinPool
 import akka.util.Timeout
 import datadog.trace.api.Trace
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.{activateSpan, activeSpan, startSpan}
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer.{startSpan}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -53,7 +54,7 @@ class AkkaActors extends AutoCloseable {
   @Trace
   def send(name: String, who: String): Unit = {
     val actor = actors(name)
-    activeSpan().setSpanName(name)
+    currentSpan().setSpanName(name)
     actor ! WhoToGreet(who)
     if (name == "ask") {
       actor ? Greet
@@ -64,7 +65,7 @@ class AkkaActors extends AutoCloseable {
 
   @Trace
   def leak(who: String, leak: String): Unit = {
-    activeSpan().setSpanName("leak all the things")
+    currentSpan().setSpanName("leak all the things")
     tellGreeter ! WhoToGreet(who)
     tellGreeter ! Leak(leak)
   }
@@ -123,7 +124,7 @@ class Greeter(message: String, receiverActor: ActorRef) extends Actor {
     case Leak(leak) =>
       val span = startSpan("test", greeting)
       span.setResourceName(leak)
-      activateSpan(span)
+      span.attachWithContext()
       span.finish()
   }
 }
@@ -146,7 +147,7 @@ class Receiver extends Actor with ActorLogging {
 
   @Trace
   def tracedChild(opName: String): Unit = {
-    activeSpan().setSpanName(opName)
+    currentSpan().setSpanName(opName)
   }
 }
 

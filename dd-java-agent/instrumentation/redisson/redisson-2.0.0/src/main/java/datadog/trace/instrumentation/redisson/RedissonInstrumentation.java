@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.redisson;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.redisson.RedissonClientDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -63,7 +62,7 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
       DECORATE.onPeerConnection(span, thiz.getRedisClient().getAddr());
       DECORATE.onStatement(span, command.getCommand().getName());
       command.getPromise().addListener(new SpanFinishListener(span.captureWithContext()));
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -93,7 +92,7 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
       }
       DECORATE.onStatement(span, String.join(";", commandResourceNames));
       command.getPromise().addListener(new SpanFinishListener(span.captureWithContext()));
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

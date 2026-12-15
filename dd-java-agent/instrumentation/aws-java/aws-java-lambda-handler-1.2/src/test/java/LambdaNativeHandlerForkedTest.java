@@ -19,6 +19,7 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.InstrumentationErrors;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.aws.v1.lambda.LambdaInvocationHelper;
 import datadog.trace.lambda.LambdaHandler;
@@ -84,7 +85,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)),
             new ByteArrayOutputStream(),
             context());
-    assertNull(AgentTracer.activeSpan());
+    assertNull(AgentSpan.current());
     assertTrue(InstrumentationErrors.noErrors());
     assertTraces(
         trace(
@@ -103,7 +104,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
             new HandlerStreamingWithError()
                 .handleRequest(
                     new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context()));
-    assertNull(AgentTracer.activeSpan());
+    assertNull(AgentSpan.current());
     new HandlerStreamingNested()
         .handleRequest(
             new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), context());
@@ -136,7 +137,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
     ObjectMapper mapper = new ObjectMapper();
     assertEquals(
         mapper.readTree("{\"detail\":{\"orderId\":42}}"), mapper.readTree(handler.capturedBody));
-    assertNull(AgentTracer.activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(
             span()
@@ -154,7 +155,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
     handler.handleRequest(input, new ByteArrayOutputStream(), context());
     assertSame(input, handler.capturedStream);
     assertEquals(event, handler.capturedBody);
-    assertNull(AgentTracer.activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces(
         trace(
             span()
@@ -208,7 +209,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
       assertEquals(handlerFails ? 0 : 1, callbacks.responseStarts.get());
       assertEquals(1, callbacks.requestEnds.get());
       assertEquals(0, lifecycleRequests.get());
-      assertNull(AgentTracer.activeSpan());
+      assertNull(AgentSpan.current());
       assertTrue(InstrumentationErrors.noErrors());
       assertTraces(
           trace(
@@ -247,7 +248,7 @@ class LambdaNativeHandlerForkedTest extends AbstractInstrumentationTest {
       subscriptions.registerCallback(
           EVENTS.requestEnded(),
           (request, spanInfo) -> {
-            assertSame(spanInfo, AgentTracer.activeSpan());
+            assertSame(spanInfo, AgentSpan.current());
             requestEnds.incrementAndGet();
             return Flow.ResultFlow.empty();
           });

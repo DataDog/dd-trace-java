@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.jersey2;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
@@ -55,7 +55,7 @@ public class ServerRuntimeResponderInstrumentation extends InstrumenterModule.Ap
         t = t.getCause();
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = currentSpan();
       if (agentSpan == null) {
         return true;
       }

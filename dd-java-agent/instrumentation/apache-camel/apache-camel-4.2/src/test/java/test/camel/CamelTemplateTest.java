@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,7 +40,8 @@ class CamelTemplateTest extends AbstractCamelTest {
               from("direct:template")
                   .routeId("template")
                   .process(exchange -> {
-                    assertTrue(activeSpan() != null, "each template entry must activate its route");
+                    assertTrue(
+                        AgentSpan.current() != null, "each template entry must activate its route");
                     if ("future".equals(exchange.getMessage().getBody())) {
                       entered.countDown();
                       assertTrue(release.await(TIMEOUT_SECONDS, SECONDS));
@@ -55,7 +54,7 @@ class CamelTemplateTest extends AbstractCamelTest {
           });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         Context caller = Context.current();
         Endpoint endpoint = context.getEndpoint("direct:template");
         Future<String> future =
@@ -82,7 +81,7 @@ class CamelTemplateTest extends AbstractCamelTest {
         }
         assertEquals("reply:future", future.get(TIMEOUT_SECONDS, SECONDS));
         assertTrue(future.isDone());
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
         assertSame(caller, Context.current());
       }
     } finally {

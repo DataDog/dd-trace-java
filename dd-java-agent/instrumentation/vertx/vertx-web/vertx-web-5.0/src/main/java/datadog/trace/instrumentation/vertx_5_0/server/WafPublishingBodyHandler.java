@@ -44,7 +44,7 @@ public class WafPublishingBodyHandler implements Handler<Buffer> {
         return;
       }
 
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       if (span == null) {
         return;
       }

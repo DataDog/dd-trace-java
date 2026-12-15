@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_COUNT
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES
 
@@ -43,7 +44,7 @@ class JUnit4Test extends CiVisibilityInstrumentationTest {
 
   def "test multiple runners without suite lifecycle events #mode"() {
     given:
-    def initialSpan = AgentTracer.activeSpan()
+    def initialSpan = AgentSpan.current()
 
     when:
     def result = runTestClasses(computer, tests)
@@ -57,7 +58,7 @@ class JUnit4Test extends CiVisibilityInstrumentationTest {
     result.failures*.exception*.class == [AssertionError, AssertionError]
     suites*.content*.meta*.get("test.suite").sort() == [TestSucceedCustomRunner.name, TestSucceedCustomRunner.AnotherSuite.name].sort()
     suites.every { suite -> testStatuses(events, suite) == ["adds": "pass", "existing failure": "fail", "ignored": "skip"] }
-    AgentTracer.activeSpan() == initialSpan
+    AgentSpan.current() == initialSpan
 
     where:
     mode                  | computer                          | tests
@@ -70,18 +71,18 @@ class JUnit4Test extends CiVisibilityInstrumentationTest {
     given:
     def executor = Executors.newSingleThreadExecutor()
     TestSucceedExecutorRunner.executor = executor
-    def initialSpan = AgentTracer.activeSpan()
-    def initialWorkerSpan = CompletableFuture.supplyAsync({ AgentTracer.activeSpan() }, executor).join()
+    def initialSpan = AgentSpan.current()
+    def initialWorkerSpan = CompletableFuture.supplyAsync({ AgentSpan.current() }, executor).join()
 
     when:
     def result = runTestClasses(new Computer(), [TestSucceedExecutorRunner])
-    def workerSpan = CompletableFuture.supplyAsync({ AgentTracer.activeSpan() }, executor).join()
+    def workerSpan = CompletableFuture.supplyAsync({ AgentSpan.current() }, executor).join()
     def events = getEventsAsJson(TEST_WRITER.toList())
     def suites = events.findAll { it.type == "test_suite_end" }
 
     then:
     workerSpan == initialWorkerSpan
-    AgentTracer.activeSpan() == initialSpan
+    AgentSpan.current() == initialSpan
     result.runCount == 2
     result.ignoreCount == 1
     result.failures*.description*.methodName == ["existing failure"]

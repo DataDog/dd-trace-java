@@ -1,5 +1,6 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Evidence
@@ -9,6 +10,10 @@ import datadog.trace.api.iast.sink.StacktraceLeakModule
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 
 class StacktraceLeakModuleTest extends IastModuleImplTestBase {
+
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
   private StacktraceLeakModule module
 
   def setup() {
@@ -18,7 +23,8 @@ class StacktraceLeakModuleTest extends IastModuleImplTestBase {
   @Override
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -39,7 +45,8 @@ class StacktraceLeakModuleTest extends IastModuleImplTestBase {
     module.onStacktraceLeak(throwable, moduleName, className, methodName)
 
     then:
-    1 * tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    1 * tracer.currentContext() >> span
     1 * reporter.report(_, _) >> { args ->
       Vulnerability vuln = args[1] as Vulnerability
       assert vuln != null

@@ -35,10 +35,10 @@ import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
 import datadog.trace.api.telemetry.LLMObsMetricCollector.LLMObsMetric;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -51,11 +51,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDLLMObsSpanTest extends DDJavaSpecification {
   // Prefix for tags
   private static final String LLMOBS_TAG_PREFIX = "_ml_obs_tag.";
@@ -104,8 +106,8 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   @BeforeEach
   void setup() {
     assertNull(
-        tracer.activeSpan(),
-        () -> "Span is active before test has started: " + tracer.activeSpan());
+        AgentSpan.current(),
+        () -> "Span is active before test has started: " + AgentSpan.current());
     tracer.flush();
     LLMObsMetricCollector.get().resetForTesting();
   }
@@ -706,7 +708,7 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
     // Activate the parent's ContextScope so the child span is created in the same trace.
     // Without this, the child gets a fresh trace_id and the trace-consistency gate in
     // DDLLMObsSpan would (correctly) skip session_id inheritance.
-    ContextScope parentScope = AgentTracer.activateSpan(agentSpan(parent));
+    ContextScope parentScope = agentSpan(parent).attachWithContext();
     LLMObsSpan child = null;
     try {
       // when:
@@ -751,9 +753,9 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
         llmObsSpan(LLMOBS_WORKFLOW_SPAN_KIND, "grandparent-workflow", expectedSessionId);
     // Activate each ancestor's ContextScope so descendants stay in the same trace —
     // session_id inheritance is gated on trace-id consistency in DDLLMObsSpan.
-    ContextScope grandparentScope = AgentTracer.activateSpan(agentSpan(grandparent));
+    ContextScope grandparentScope = agentSpan(grandparent).attachWithContext();
     LLMObsSpan parent = llmObsSpan(LLMOBS_WORKFLOW_SPAN_KIND, "parent-workflow", null);
-    ContextScope parentScope = AgentTracer.activateSpan(agentSpan(parent));
+    ContextScope parentScope = agentSpan(parent).attachWithContext();
     LLMObsSpan grandchild = null;
     try {
       // when:

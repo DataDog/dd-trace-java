@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.servicetalk0_42_56;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import io.servicetalk.concurrent.api.CapturedContext;
 import io.servicetalk.concurrent.api.CapturedContextProvider;
 import io.servicetalk.concurrent.api.Scope;
@@ -16,7 +15,7 @@ public final class DatadogCapturedContextProvider implements CapturedContextProv
 
   @Override
   public CapturedContext captureContextCopy(CapturedContext underlying) {
-    AgentSpan activeSpan = AgentTracer.activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
     if (activeSpan == null) {
       return underlying;
     }
@@ -40,7 +39,7 @@ public final class DatadogCapturedContextProvider implements CapturedContextProv
     @Override
     public Scope attachContext() {
       Scope stScope = underlying.attachContext();
-      ContextScope ddScope = AgentTracer.activateSpan(agentSpan);
+      ContextScope ddScope = agentSpan.attachWithContext();
       return () -> {
         ddScope.close();
         stScope.close();

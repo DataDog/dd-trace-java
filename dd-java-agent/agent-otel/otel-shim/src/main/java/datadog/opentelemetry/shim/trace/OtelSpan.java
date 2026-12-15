@@ -6,7 +6,6 @@ import static datadog.opentelemetry.shim.trace.OtelConventions.applyReservedAttr
 import static datadog.opentelemetry.shim.trace.OtelConventions.applySpanEventExceptionAttributes;
 import static datadog.opentelemetry.shim.trace.OtelConventions.attributeTag;
 import static datadog.opentelemetry.shim.trace.OtelConventions.convertEventAttributes;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static io.opentelemetry.api.trace.StatusCode.ERROR;
 import static io.opentelemetry.api.trace.StatusCode.OK;
 import static io.opentelemetry.api.trace.StatusCode.UNSET;
@@ -158,7 +157,7 @@ public class OtelSpan implements Span, WithAgentSpan, SpanWrapper {
   }
 
   public ContextScope activate() {
-    return activateSpan(this.delegate);
+    return this.delegate.attachWithContext();
   }
 
   public AgentSpanContext getAgentSpanContext() {

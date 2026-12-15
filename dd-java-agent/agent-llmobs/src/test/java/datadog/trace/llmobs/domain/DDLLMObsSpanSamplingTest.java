@@ -7,18 +7,20 @@ import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Covers where the head-based sampling decision is made and where it is inherited: the decision is
  * computed once, at the root of an LLMObs trace, and every descendant reports it verbatim.
  */
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDLLMObsSpanSamplingTest {
   private static final String SAMPLE_RATE_TAG = "_ml_obs_tag.sample_rate";
   private static final String SAMPLING_DECISION_TAG = "_ml_obs_tag.sampling_decision";
@@ -82,7 +84,7 @@ class DDLLMObsSpanSamplingTest {
       AgentSpan rootSpan = spanOf(root);
       // Inheritance is gated on the two spans sharing an APM trace, so the root's APM span has to
       // be active for the child to be started under it.
-      try (ContextScope ignored = AgentTracer.activateSpan(rootSpan)) {
+      try (ContextScope ignored = rootSpan.attachWithContext()) {
         DDLLMObsSpan child = newSpan(new LLMObsSampler(0.0));
         try {
           AgentSpan childSpan = spanOf(child);
@@ -106,7 +108,7 @@ class DDLLMObsSpanSamplingTest {
     // is an unambiguous signal, so a child never mistakes an inherited drop for being a root.
     DDLLMObsSpan root = newSpan(new LLMObsSampler(0.0));
     try {
-      try (ContextScope ignored = AgentTracer.activateSpan(spanOf(root))) {
+      try (ContextScope ignored = spanOf(root).attachWithContext()) {
         DDLLMObsSpan child = newSpan(new LLMObsSampler(1.0));
         try {
           AgentSpan childSpan = spanOf(child);

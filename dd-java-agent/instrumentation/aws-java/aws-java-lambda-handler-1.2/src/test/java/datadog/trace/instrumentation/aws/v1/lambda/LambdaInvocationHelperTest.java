@@ -102,7 +102,7 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       }
       assertTrue(invocation.span().isError());
       assertEquals("function", invocation.span().getResourceName().toString());
-      assertNull(tracer.activeSpan());
+      assertNull(AgentSpan.current());
       assertEquals(1, writer.size());
     } finally {
       tracer.close();

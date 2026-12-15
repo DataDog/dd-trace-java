@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.squareup.okhttp.*
 import com.squareup.okhttp.internal.http.HttpMethod
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
@@ -51,7 +52,7 @@ abstract class OkHttp2AsyncTest extends OkHttp2Test {
     def captured = noopSpan()
     try {
       TraceUtils.runUnderTrace("parent", {
-        doRequest(method, url, ["Datadog-Meta-Lang": "java"], "", { captured = AgentTracer.activeSpan() })
+        doRequest(method, url, ["Datadog-Meta-Lang": "java"], "", { captured = AgentSpan.current() })
       })
     } catch (Exception e) {
       assert error == true

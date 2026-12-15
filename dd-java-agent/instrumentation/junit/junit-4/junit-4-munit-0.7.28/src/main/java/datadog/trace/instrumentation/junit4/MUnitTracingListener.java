@@ -6,7 +6,6 @@ import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.util.Strings;
@@ -222,7 +221,7 @@ public class MUnitTracingListener extends TracingListener {
   }
 
   private static boolean isSpanInProgress(UTF8BytesString type) {
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     if (span == null) {
       return false;
     }

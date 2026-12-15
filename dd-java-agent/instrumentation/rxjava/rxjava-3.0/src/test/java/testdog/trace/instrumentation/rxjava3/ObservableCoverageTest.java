@@ -3,8 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Arrays.asList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -156,11 +154,11 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
         assertEquals(0, result.completions);
         assertTrue(result.errors.isEmpty());
         assertSame(h.original, Context.current());
-        assertSame(h.originalSpan, activeSpan());
+        assertSame(h.originalSpan, AgentSpan.current());
         scheduler.advanceTimeBy(1, MILLISECONDS);
         result.success(asList(1, 2));
         assertSame(h.original, Context.current());
-        assertSame(h.originalSpan, activeSpan());
+        assertSame(h.originalSpan, AgentSpan.current());
       } finally {
         if (result.subscription != null) result.subscription.dispose();
       }
@@ -169,20 +167,20 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
 
   private final class Observation implements AutoCloseable {
     final Context original = Context.current();
-    final AgentSpan originalSpan = activeSpan();
+    final AgentSpan originalSpan = AgentSpan.current();
     final AgentSpan parent = startSpan("test", "observable-parent");
     final List<Object[]> observations = new ArrayList<>();
     Context expected;
     boolean childCreated;
 
     ContextScope activate() {
-      ContextScope scope = activateSpan(parent);
+      ContextScope scope = parent.attachWithContext();
       expected = Context.current();
       return scope;
     }
 
     void record(String label) {
-      observations.add(new Object[] {label, Context.current(), activeSpan()});
+      observations.add(new Object[] {label, Context.current(), AgentSpan.current()});
       if (!childCreated
           && (label.equals("next") || label.equals("error") || label.equals("success"))) {
         childCreated = true;
@@ -195,7 +193,7 @@ class ObservableCoverageTest extends AbstractInstrumentationTest {
     public void close() {
       parent.finish();
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
       assertFalse(observations.isEmpty());
       for (Object[] observation : observations) {
         assertSame(expected, observation[1], (String) observation[0]);

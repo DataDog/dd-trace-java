@@ -14,7 +14,7 @@ public class PendingTraceStrictWriteTest extends PendingTraceTestBase {
 
   @Test
   void traceNotReportedUntilContinuationClosed() throws InterruptedException {
-    ContextScope scope = tracer.activateSpan(rootSpan);
+    ContextScope scope = rootSpan.attachWithContext();
     ContextContinuation continuation = tracer.capture(rootSpan);
     scope.close();
     rootSpan.finish();
@@ -40,7 +40,7 @@ public class PendingTraceStrictWriteTest extends PendingTraceTestBase {
 
   @Test
   void negativeReferenceCountThrowsException() {
-    ContextScope scope = tracer.activateSpan(rootSpan);
+    ContextScope scope = rootSpan.attachWithContext();
     ContextContinuation continuation = tracer.capture(rootSpan);
     scope.close();
     rootSpan.finish();

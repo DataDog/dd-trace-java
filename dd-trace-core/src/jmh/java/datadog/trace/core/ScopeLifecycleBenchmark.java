@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.MICROSECONDS;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -28,6 +29,11 @@ import org.openjdk.jmh.annotations.Warmup;
 public class ScopeLifecycleBenchmark {
   static final CoreTracer TRACER = CoreTracer.builder().build();
 
+  static {
+    AgentTracer.installLegacyContextManager();
+    AgentTracer.forceRegister(TRACER);
+  }
+
   @State(Scope.Thread)
   public static class ThreadState {
     AgentSpan span;
@@ -38,7 +44,7 @@ public class ScopeLifecycleBenchmark {
     public void setup() {
       span = TRACER.startSpan("benchmark", "parent");
       childSpan = TRACER.startSpan("benchmark", "child");
-      activeScope = TRACER.activateSpan(span);
+      activeScope = span.attachWithContext();
     }
 
     @TearDown(Level.Iteration)
@@ -51,28 +57,28 @@ public class ScopeLifecycleBenchmark {
 
   @Benchmark
   public void activateAndClose(ThreadState state) {
-    ContextScope scope = TRACER.activateSpan(state.span);
+    ContextScope scope = state.span.attachWithContext();
     scope.close();
   }
 
   @Benchmark
   public void activateSameSpan(ThreadState state) {
-    ContextScope outer = TRACER.activateSpan(state.span);
-    ContextScope inner = TRACER.activateSpan(state.span);
+    ContextScope outer = state.span.attachWithContext();
+    ContextScope inner = state.span.attachWithContext();
     inner.close();
     outer.close();
   }
 
   @Benchmark
   public void nestedActivateAndClose(ThreadState state) {
-    ContextScope parentScope = TRACER.activateSpan(state.span);
-    ContextScope childScope = TRACER.activateSpan(state.childSpan);
+    ContextScope parentScope = state.span.attachWithContext();
+    ContextScope childScope = state.childSpan.attachWithContext();
     childScope.close();
     parentScope.close();
   }
 
   @Benchmark
   public AgentSpan activeSpanLookup() {
-    return TRACER.activeSpan();
+    return AgentSpan.current();
   }
 }

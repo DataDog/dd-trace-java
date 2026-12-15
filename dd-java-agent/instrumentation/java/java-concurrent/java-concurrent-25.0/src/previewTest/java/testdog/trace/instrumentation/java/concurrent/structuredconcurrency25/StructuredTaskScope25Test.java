@@ -24,7 +24,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   @Test
   void testSingleTaskTracking() throws Exception {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         scope.fork(() -> task("child"));
         scope.join();
@@ -52,7 +52,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   @Test
   void testMultipleTasksTracking() throws Exception {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         scope.fork(() -> task("child1"));
         scope.fork(() -> task("child2"));
@@ -86,7 +86,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   @Test
   void testNestedTasksTracking() throws Exception {
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         scope.fork(() -> nestedChildren("child1"));
         scope.fork(() -> task("child2"));
@@ -107,7 +107,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
 
   Void nestedChildren(String name) throws Exception {
     var span = tracer.startSpan("test", name);
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         scope.fork(() -> task("grandchild1"));
         scope.fork(() -> task("grandchild2"));
@@ -122,7 +122,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   void testTasksInheritContext() throws Exception {
     var span = tracer.startSpan("test", "parent");
     var expectedSpanId = DDSpanId.toString(span.getSpanId());
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         for (int i = 0; i < 5; i++) {
           scope.fork(() -> assertEquals(expectedSpanId, tracer.getSpanId()));
@@ -139,7 +139,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
   void testFailingTaskDoesNotLeakContinuation() {
     var span = tracer.startSpan("test", "parent");
     var parentSpanId = DDSpanId.toString(span.getSpanId());
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       try (var scope = StructuredTaskScope.open()) {
         scope.fork(this::failingTask);
         assertThrows(Exception.class, scope::join);
@@ -161,7 +161,7 @@ public class StructuredTaskScope25Test extends AbstractInstrumentationTest {
     // Start threads that never run their subtask
     ThreadFactory idleFactory = subtask -> new Thread(() -> {});
     var span = tracer.startSpan("test", "parent");
-    try (var ignored = tracer.activateSpan(span)) {
+    try (var ignored = span.attachWithContext()) {
       var scope =
           StructuredTaskScope.open(
               StructuredTaskScope.Joiner.awaitAllSuccessfulOrThrow(),

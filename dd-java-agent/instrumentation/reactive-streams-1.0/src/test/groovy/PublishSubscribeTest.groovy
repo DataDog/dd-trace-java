@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static annotatedsample.ReactiveStreamsTracedMethods.TestPublisher.ofComplete
 import static annotatedsample.ReactiveStreamsTracedMethods.TestPublisher.ofFailing
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
@@ -22,13 +23,13 @@ class PublishSubscribeTest extends InstrumentationSpecification {
       publisher.subscribe(new Subscriber<String>() {
           @Override
           void onSubscribe(Subscription subscription) {
-            assert TEST_TRACER.activeSpan() != null
+            assert AgentSpan.current() != null
             subscription.request(1)
           }
 
           @Override
           void onNext(String s) {
-            assert TEST_TRACER.activeSpan() != null
+            assert AgentSpan.current() != null
           }
 
           @Override

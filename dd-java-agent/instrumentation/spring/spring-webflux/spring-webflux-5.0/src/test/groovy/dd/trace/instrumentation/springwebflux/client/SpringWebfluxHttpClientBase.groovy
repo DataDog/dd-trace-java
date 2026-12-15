@@ -1,5 +1,6 @@
 package dd.trace.instrumentation.springwebflux.client
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
@@ -21,8 +22,6 @@ import org.springframework.web.reactive.function.client.ExchangeFunction
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements TestingGenericHttpNamingConventions.ClientV0 {
 
   abstract WebClient createClient(CharSequence component)
@@ -39,7 +38,7 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
 
   @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
-    def hasParent = activeSpan() != null
+    def hasParent = AgentSpan.current() != null
     def client = createClient(component())
     ClientResponse response = client.method(HttpMethod.resolve(method))
       .uri(uri)
@@ -188,7 +187,7 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
 
     @Override
     Mono<ClientResponse> filter(ClientRequest request, ExchangeFunction next) {
-      def span = activeSpan()
+      def span = AgentSpan.current()
       collected += span == null ? "null:" : String.valueOf(span.getTag(Tags.COMPONENT)) + ":"
       count += 1
       return next.exchange(request)

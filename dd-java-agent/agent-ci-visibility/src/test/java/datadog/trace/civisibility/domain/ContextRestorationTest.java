@@ -112,7 +112,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestSuiteImpl suite = suite(parallelized);
     Context suiteContext = Context.current();
     TestImpl test = suite.testStart("test", null, null);
-    DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan testSpan = (DDSpan) AgentSpan.current();
     DDSpan first = (DDSpan) tracer.startSpan("test", "first");
     first.swap();
     DDSpan second = (DDSpan) tracer.startSpan("test", "second");
@@ -145,7 +145,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestImpl outer = suite.testStart("outer", null, null);
     Context enclosingContext = Context.current();
     TestImpl test = suite.testStart("listener-failure", null, null);
-    DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan testSpan = (DDSpan) AgentSpan.current();
     CoverageProbes probes = mock(CoverageProbes.class);
     CoveragePerTestBridge.setThreadLocalCoverageProbes(probes);
     RuntimeException failure = new RuntimeException("browser command failed");
@@ -192,7 +192,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestSuiteImpl suite = suite(parallelized, SpanTagsPropagator.NOOP_PROPAGATOR, factory);
     Context suiteContext = Context.current();
     TestImpl test = suite.testStart("coverage-failure", null, null);
-    DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan testSpan = (DDSpan) AgentSpan.current();
 
     assertSame(failure, assertThrows(RuntimeException.class, () -> test.end(null)));
 
@@ -220,7 +220,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestSuiteImpl suite = suite(parallelized);
     Context suiteContext = Context.current();
     TestImpl outer = suite.testStart("outer", null, null);
-    DDSpan outerSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan outerSpan = (DDSpan) AgentSpan.current();
     TestImpl inner = suite.testStart("inner", null, null);
     AgentSpan applicationSpan = null;
     if (applicationSpanActive) {
@@ -286,7 +286,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     try {
       for (int i = 0; i < tests.length; i++) {
         tests[i] = suite.testStart("test-" + i, null, null);
-        spans[i] = (DDSpan) AgentTracer.activeSpan();
+        spans[i] = (DDSpan) AgentSpan.current();
         Context.setCaptureEnabled(i % 2 == 0);
       }
 
@@ -373,7 +373,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestSuiteImpl suite = suite(false);
     Context suiteContext = Context.current();
     TestImpl outer = suite.testStart("outer", null, null);
-    DDSpan outerSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan outerSpan = (DDSpan) AgentSpan.current();
     AtomicReference<TestImpl> inner = new AtomicReference<>();
     AtomicReference<Context> innerContext = new AtomicReference<>();
     CoverageProbes probes = mock(CoverageProbes.class);
@@ -415,7 +415,7 @@ class ContextRestorationTest extends DDJavaSpecification {
   void repeatedTestEndDoesNotRepeatCallbacksOrChangeTheCallerContext() throws Exception {
     TestSuiteImpl suite = suite(false);
     TestImpl test = suite.testStart("test", null, null);
-    DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan testSpan = (DDSpan) AgentSpan.current();
     AtomicInteger callbacks = new AtomicInteger();
     try (AutoCloseable ignored = onTestEnd(test, callbacks::incrementAndGet)) {
       test.end(null);
@@ -436,14 +436,14 @@ class ContextRestorationTest extends DDJavaSpecification {
     TestSuiteImpl suite = suite(false);
     Context suiteContext = Context.current();
     TestImpl test = suite.testStart("test", null, null);
-    DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan testSpan = (DDSpan) AgentSpan.current();
     try (AutoCloseable ignored =
         onTestEnd(
             test,
             () -> {
               test.end(null);
               assertFalse(testSpan.isFinished());
-              assertSame(testSpan, AgentTracer.activeSpan());
+              assertSame(testSpan, AgentSpan.current());
             })) {
       test.end(null);
       assertTrue(testSpan.isFinished());
@@ -462,7 +462,7 @@ class ContextRestorationTest extends DDJavaSpecification {
     Context.setCaptureEnabled(false);
     AtomicInteger callbacks = new AtomicInteger();
     TestSuiteImpl suite = suite(false, span -> callbacks.incrementAndGet());
-    DDSpan suiteSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan suiteSpan = (DDSpan) AgentSpan.current();
     TestImpl test = suite.testStart("test", null, null);
     Context testContext = Context.current();
     ContextStore<Object, DDTestSuite> suites =

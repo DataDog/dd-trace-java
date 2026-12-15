@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.hibernate;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.hibernate.HibernateDecorator.DECORATOR;
@@ -46,9 +45,9 @@ public class SessionMethodUtils {
           startSpan("java-hibernate", operationName, sessionState.getSessionSpan().spanContext());
       DECORATOR.afterStart(span);
       DECORATOR.onOperation(span, entity);
-      scope = activateSpan(span);
+      scope = span.attachWithContext();
     } else {
-      scope = activateSpan(sessionState.getSessionSpan());
+      scope = sessionState.getSessionSpan().attachWithContext();
       sessionState.setHasChildSpan(false);
     }
 

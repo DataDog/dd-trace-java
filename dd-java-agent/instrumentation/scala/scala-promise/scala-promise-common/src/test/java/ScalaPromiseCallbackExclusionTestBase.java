@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -42,7 +40,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
     OrdinaryCallback callback = callback(kind);
     AgentSpan registration = startSpan("test", "registration");
     AgentSpan completion = startSpan("test", "completion");
-    ContextScope scope = registerActive ? activateSpan(registration) : null;
+    ContextScope scope = registerActive ? registration.attachWithContext() : null;
     int before = captures();
 
     try {
@@ -51,7 +49,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
       if (scope != null) {
         scope.close();
       }
-      scope = completeActive ? activateSpan(completion) : null;
+      scope = completeActive ? completion.attachWithContext() : null;
       before = captures();
       if (failure) {
         promise.failure(new IllegalStateException("source failure"));
@@ -84,7 +82,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
           callback.parent);
       assertEquals(
           callback.parent == null ? 0 : callback.parent.getSpanId(), callback.child.getParentId());
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -108,7 +106,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
     OrdinaryCallback callback = callback(kind);
     AgentSpan registration = startSpan("test", "registration");
     AgentSpan completion = startSpan("test", "completion");
-    ContextScope scope = activateSpan(completion);
+    ContextScope scope = completion.attachWithContext();
 
     try {
       if (failure) {
@@ -117,7 +115,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
         promise.success("value");
       }
       scope.close();
-      scope = activateSpan(registration);
+      scope = registration.attachWithContext();
       int before = captures();
       promise.future().onComplete(callback, executor);
       int registrationCaptures = captures() - before;
@@ -134,7 +132,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
           callback.parent);
       assertEquals(
           callback.parent == null ? 0 : callback.parent.getSpanId(), callback.child.getParentId());
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -173,7 +171,7 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
     public Object apply(Try<String> result) {
       calls++;
       failed = result.isFailure();
-      parent = activeSpan();
+      parent = AgentSpan.current();
       child = (DDSpan) startSpan("test", "application");
       child.finish();
       return null;

@@ -1,11 +1,11 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,7 +38,7 @@ class CamelHeaderMapTest extends AbstractCamelTest {
                   .process(exchange -> {
                     exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
                     before.set(exchange.getIn().getHeaders());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+                    routeParent.set(Long.toUnsignedString(AgentSpan.current().getSpanId()));
                   })
                   .to("mock:headers");
             }
@@ -77,7 +77,7 @@ class CamelHeaderMapTest extends AbstractCamelTest {
                     exchange.getIn().setHeader("X-Datadog-Parent-Id", "123");
                     exchange.getIn().setHeader("application-header", "retained");
                     copy.set(exchange.copy());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+                    routeParent.set(Long.toUnsignedString(AgentSpan.current().getSpanId()));
                   })
                   .to("mock:headers");
             }
@@ -120,7 +120,7 @@ class CamelHeaderMapTest extends AbstractCamelTest {
                       exchange.getIn().setHeaders(headers);
                     }
                     original.set(exchange.getIn().getHeaders());
-                    routeParent.set(Long.toUnsignedString(activeSpan().getSpanId()));
+                    routeParent.set(Long.toUnsignedString(AgentSpan.current().getSpanId()));
                   })
                   .to("mock:headers");
             }

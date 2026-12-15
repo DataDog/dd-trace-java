@@ -1,5 +1,6 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.IastRequestContext
 import com.datadog.iast.Reporter
@@ -32,7 +33,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
   @Override
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -54,7 +56,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
     module.onCookie(cookie)
 
     then:
-    1 * tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    1 * tracer.currentContext() >> span
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
@@ -86,9 +89,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
 
     then:
     overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, _ as VulnerabilityType) >> false // do not report in this test
-    activeSpanCount * tracer.activeSpan() >>  {
-      return span
-    }
+    span.get(_ as ContextKey) >> span
+    activeSpanCount * tracer.currentContext() >> span
     0 * _
 
     where:

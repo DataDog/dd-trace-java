@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.amazonaws.AmazonClientException
 import com.amazonaws.ClientConfiguration
 import com.amazonaws.Request
@@ -27,8 +28,6 @@ import java.util.concurrent.atomic.AtomicReference
 
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 class LegacyAWS0ClientForkedTest extends InstrumentationSpecification {
 
   @Override
@@ -245,7 +244,7 @@ class LegacyAWS0ClientForkedTest extends InstrumentationSpecification {
     client.getObject("someBucket", "someKey")
 
     then:
-    activeSpan() == null
+    AgentSpan.current() == null
     thrown RuntimeException
 
     assertTraces(1) {
@@ -297,7 +296,7 @@ class LegacyAWS0ClientForkedTest extends InstrumentationSpecification {
     client.getObject("someBucket", "someKey")
 
     then:
-    activeSpan() == null
+    AgentSpan.current() == null
     thrown AmazonClientException
 
     assertTraces(1) {

@@ -3,8 +3,6 @@ package executor;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -36,7 +34,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       EventExecutor executor = group.next();
       executor.submit(() -> {}).sync();
       AgentSpan parent = startSpan("test", "parent");
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         // Exercise the deadline/cancellation overlap from NettyExecutorInstrumentationTest.
         // A running callable blocks until cancellation has been attempted for the entire batch.
         for (int batch = 0; batch < 100; batch++) {
@@ -86,7 +84,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       BlockingTraceableTask task = new BlockingTraceableTask();
       AgentSpan parent = startSpan("test", "parent");
       ScheduledFuture<?> future;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         future =
             fixedRate
                 ? executor.scheduleAtFixedRate(task, 0, 1, SECONDS)
@@ -101,7 +99,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
         task.proceed.countDown();
       }
       assertTrue(task.finished.await(5, SECONDS));
-      assertNull(executor.submit(() -> (Object) activeSpan()).get(5, SECONDS));
+      assertNull(executor.submit(() -> (Object) AgentSpan.current()).get(5, SECONDS));
       assertTraces(
           trace(
               SORT_BY_START_TIME,
@@ -120,13 +118,13 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       AtomicReference<AgentSpan> taskSpan = new AtomicReference<>();
       AgentSpan parent = startSpan("test", "parent");
       ScheduledFuture<?> future;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         future =
             executor.schedule(
                 () -> {
                   started.countDown();
                   assertTrue(proceed.await(5, SECONDS));
-                  taskSpan.set(activeSpan());
+                  taskSpan.set(AgentSpan.current());
                   return null;
                 },
                 0,
@@ -142,7 +140,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       }
       future.get(5, SECONDS);
       assertSame(parent, taskSpan.get());
-      assertNull(executor.submit(() -> (Object) activeSpan()).get(5, SECONDS));
+      assertNull(executor.submit(() -> (Object) AgentSpan.current()).get(5, SECONDS));
       assertTraces(trace(span().root().operationName("parent")));
     }
   }
@@ -157,7 +155,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
 
       // Netty 4.1.44+ calls ScheduledFutureTask.run() once while enqueueing a delayed task and
       // again when the delay expires. Context must only activate when runTask() executes.
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         executor.schedule(task, 50, MILLISECONDS);
       } finally {
         parent.finish();
@@ -192,7 +190,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       TraceableTask task = new TraceableTask();
       AgentSpan parent = startSpan("test", "parent");
 
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         executor.schedule(task, 50, MILLISECONDS);
       } finally {
         parent.finish();
@@ -217,7 +215,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       TraceableTask task = new TraceableTask();
       AgentSpan parent = startSpan("test", "parent");
 
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         executor.schedule(task, 0, MILLISECONDS);
       } finally {
         parent.finish();
@@ -253,7 +251,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       AtomicReference<AgentSpan> listenerSpan = new AtomicReference<>();
       AgentSpan parent = startSpan("test", "parent");
       ScheduledFuture<?> future;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         future =
             executor.schedule(
                 () -> {
@@ -276,14 +274,14 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
       }
       // Register without a span so listener instrumentation cannot mask early scope closure.
       future.addListener(done -> {
-        listenerSpan.set(activeSpan());
+        listenerSpan.set(AgentSpan.current());
         completed.countDown();
       });
       proceed.countDown();
       assertTrue(completed.await(5, SECONDS));
       assertSame(parent, listenerSpan.get());
       assertTrue(fail != future.isSuccess());
-      assertNull(executor.submit(() -> (Object) activeSpan()).get(5, SECONDS));
+      assertNull(executor.submit(() -> (Object) AgentSpan.current()).get(5, SECONDS));
       assertTraces(trace(span().root().operationName("parent")));
     }
   }
@@ -317,7 +315,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
 
     @Override
     public void run() {
-      sawActiveSpan.set(activeSpan() != null);
+      sawActiveSpan.set(AgentSpan.current() != null);
       started.countDown();
       try {
         proceed.await(5, SECONDS);
@@ -339,7 +337,7 @@ class NettyScheduledFutureTaskContextPropagationTest extends AbstractInstrumenta
 
     @Override
     public void run() {
-      sawActiveSpan.set(activeSpan() != null);
+      sawActiveSpan.set(AgentSpan.current() != null);
       try {
         asyncChild();
       } finally {

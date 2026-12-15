@@ -5,7 +5,7 @@ import akka.stream.Materializer;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.propagation.PropagationModule;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.akkahttp.iast.UnmarshallerInstrumentation;
 import scala.Function1;
 import scala.PartialFunction;
@@ -30,7 +30,7 @@ public class TaintUnmarshaller<A, B> implements Unmarshaller<A, B> {
 
   @Override
   public Future<B> apply(A value, ExecutionContext ec, Materializer materializer) {
-    IastContext ctx = IastContext.Provider.get(AgentTracer.activeSpan());
+    IastContext ctx = IastContext.Provider.get(AgentSpan.current());
     if (ctx != null) {
       propagationModule.taintObject(ctx, value, SourceTypes.REQUEST_BODY);
     }

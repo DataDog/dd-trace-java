@@ -40,7 +40,7 @@ public class CucumberStepDecorator extends BaseDecorator {
       span.setTag("step.arguments", Arrays.toString(arguments));
     }
 
-    return AgentTracer.activateSpan(span);
+    return span.attachWithContext();
   }
 
   public void onStepFinish(ContextScope scope) {

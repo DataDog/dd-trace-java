@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import java.util.Arrays;
 import java.util.Properties;
@@ -22,15 +23,16 @@ public class BlackholeSpanTest extends DDCoreJavaSpecification {
     ListWriter writer = new ListWriter();
     Properties props = new Properties();
     CoreTracer tracer = tracerBuilder().withProperties(props).writer(writer).build();
+    AgentTracer.forceRegister(tracer);
     try {
       AgentSpan root = tracer.startSpan("test", "root");
-      ContextScope scope1 = tracer.activateSpan(root);
+      ContextScope scope1 = root.attachWithContext();
       AgentSpan bh;
       AgentSpan ignored;
       AgentSpan child;
       try {
         bh = tracer.blackholeSpan();
-        ContextScope scope2 = tracer.activateSpan(bh);
+        ContextScope scope2 = bh.attachWithContext();
         try {
           ignored = tracer.startSpan("test", "ignored");
           ignored.finish();

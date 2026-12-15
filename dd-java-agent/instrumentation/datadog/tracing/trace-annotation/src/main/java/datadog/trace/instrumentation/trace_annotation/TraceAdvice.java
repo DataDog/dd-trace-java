@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.trace_annotation;
 
 import static datadog.trace.bootstrap.debugger.DebuggerContext.captureCodeOrigin;
 import static datadog.trace.bootstrap.debugger.DebuggerContext.marker;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.trace_annotation.TraceDecorator.DECORATE;
 
@@ -16,7 +15,7 @@ public class TraceAdvice {
 
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope onEnter(@Advice.Origin final Method method) {
-    ContextScope agentScope = activateSpan(DECORATE.startMethodSpan(method));
+    ContextScope agentScope = DECORATE.startMethodSpan(method).attachWithContext();
     marker();
     captureCodeOrigin(method, true);
     return agentScope;

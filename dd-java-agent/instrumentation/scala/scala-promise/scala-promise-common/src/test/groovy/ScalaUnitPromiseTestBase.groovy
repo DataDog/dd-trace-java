@@ -5,8 +5,6 @@ import spock.lang.IgnoreIf
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class ScalaUnitPromiseTestBase extends InstrumentationSpecification {
 
   @Override
@@ -26,7 +24,7 @@ abstract class ScalaUnitPromiseTestBase extends InstrumentationSpecification {
       synchronized (this) {
         if (pu == null) {
           (pu, is) = runUnderTrace("initialization") {
-            [new PromiseUtils(getExecutionContext()), activeSpan()]
+            [new PromiseUtils(getExecutionContext()), AgentSpan.current()]
           }
           assertTraces(1) {
             trace(1) {

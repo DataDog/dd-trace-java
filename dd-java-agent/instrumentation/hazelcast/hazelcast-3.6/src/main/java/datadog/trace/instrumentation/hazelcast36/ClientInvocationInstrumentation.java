@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.hazelcast36;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.hazelcast36.HazelcastConstants.HAZELCAST_INSTANCE;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -36,14 +36,14 @@ public final class ClientInvocationInstrumentation
     public static void constructorExit(
         @Advice.Argument(0) final HazelcastClientInstanceImpl hazelcastInstance) {
 
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
 
       if (span != null
           && hazelcastInstance != null
           && hazelcastInstance.getLifecycleService() != null
           && hazelcastInstance.getLifecycleService().isRunning()) {
 
-        activeSpan().setTag(HAZELCAST_INSTANCE, hazelcastInstance.getName());
+        currentSpan().setTag(HAZELCAST_INSTANCE, hazelcastInstance.getName());
       }
     }
 

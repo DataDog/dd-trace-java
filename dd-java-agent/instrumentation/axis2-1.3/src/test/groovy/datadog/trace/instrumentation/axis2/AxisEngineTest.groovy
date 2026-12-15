@@ -29,7 +29,6 @@ import test.TestService
 
 import javax.xml.namespace.QName
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 import static org.apache.axiom.om.OMAbstractFactory.getSOAP11Factory
 import static org.apache.axis2.Constants.SERVICE_CLASS
@@ -145,7 +144,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     when:
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       def message1 = testMessage()
       message1.setSoapAction('testAction')
       AxisEngine.send(message1)
@@ -172,7 +171,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     message.setProperty(TRIGGER_PAUSE, true)
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.send(message)
     }
     span0.finish()
@@ -182,7 +181,7 @@ class AxisEngineTest extends InstrumentationSpecification {
 
     when:
     message.removeProperty(TRIGGER_PAUSE)
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.resume(message)
     }
 
@@ -203,7 +202,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     message.setProperty(TRIGGER_FAIL, true)
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       try {
         AxisEngine.send(message)
       } catch (RuntimeException ignore) {
@@ -227,7 +226,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
     def faultMessage = createFaultMessageContext(testMessage(), new Exception('internal error'))
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.sendFault(faultMessage)
     }
     span0.finish()
@@ -245,7 +244,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     when:
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       def message1 = testMessage()
       message1.setSoapAction('testAction')
       AxisEngine.receive(message1)
@@ -274,7 +273,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     AgentSpan span0 = startSpan("test", "servlet.request")
     span0.setServiceName("testSpan")
     span0.setResourceName("POST /some/context/services/TestService")
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       def message1 = testMessage()
       message1.setSoapAction('testAction')
       message1.setServerSide(true)
@@ -308,7 +307,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     message.setProperty(TRIGGER_PAUSE, true)
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.receive(message)
     }
     span0.finish()
@@ -318,7 +317,7 @@ class AxisEngineTest extends InstrumentationSpecification {
 
     when:
     message.removeProperty(TRIGGER_PAUSE)
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.resume(message)
     }
 
@@ -339,7 +338,7 @@ class AxisEngineTest extends InstrumentationSpecification {
     message.setProperty(TRIGGER_FAIL, true)
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       try {
         AxisEngine.receive(message)
       } catch (RuntimeException ignore) {

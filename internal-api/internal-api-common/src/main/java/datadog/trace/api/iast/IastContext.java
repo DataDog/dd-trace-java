@@ -3,7 +3,6 @@ package datadog.trace.api.iast;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.io.Closeable;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -58,7 +57,7 @@ public interface IastContext extends Closeable {
     @Nullable
     public static IastContext get() {
       if (INSTANCE == null) {
-        return get(AgentTracer.activeSpan());
+        return get(AgentSpan.current());
       }
       return INSTANCE.resolve();
     }

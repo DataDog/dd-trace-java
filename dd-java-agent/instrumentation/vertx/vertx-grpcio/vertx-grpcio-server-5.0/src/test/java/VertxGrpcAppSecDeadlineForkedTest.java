@@ -1,7 +1,5 @@
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.api.gateway.RequestContextSlot.APPSEC;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -89,10 +87,10 @@ class VertxGrpcAppSecDeadlineForkedTest extends AbstractInstrumentationTest {
           @Override
           public void sayHello(
               Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
-            AgentSpan span = activeSpan();
+            AgentSpan span = AgentSpan.current();
             // Keep the event loop free to expire the deadline while handler work is paused.
             worker.execute(() -> {
-              try (ContextScope scope = activateSpan(span)) {
+              try (ContextScope scope = span.attachWithContext()) {
                 assertNotNull(span);
                 RequestContext requestContext = span.getRequestContext();
                 AppSecRequestContext appsec = requestContext.getData(APPSEC);
@@ -109,8 +107,8 @@ class VertxGrpcAppSecDeadlineForkedTest extends AbstractInstrumentationTest {
                 handlerStarted.complete(span);
 
                 assertTrue(resumeHandler.await(20, SECONDS));
-                assertSame(span, activeSpan());
-                assertSame(appsec, activeSpan().getRequestContext().getData(APPSEC));
+                assertSame(span, AgentSpan.current());
+                assertSame(appsec, AgentSpan.current().getRequestContext().getData(APPSEC));
                 assertTrue(appsec.isWafContextClosed(), "The deadline must end AppSec first");
                 Flow<Void> message =
                     callbacks

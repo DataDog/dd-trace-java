@@ -20,7 +20,6 @@ import datadog.trace.api.iast.sink.HttpCookieModule;
 import datadog.trace.api.iast.sink.HttpResponseHeaderModule;
 import datadog.trace.api.iast.util.Cookie;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +37,7 @@ public class HttpResponseHeaderModuleImpl extends SinkModuleBase
   public void onHeader(@Nonnull final String name, final String value) {
     final HttpHeader header = HttpHeader.from(name);
     if (header != null) {
-      final AgentSpan span = AgentTracer.activeSpan();
+      final AgentSpan span = AgentSpan.current();
       final IastContext ctx = IastContext.Provider.get(span);
       if (ctx instanceof IastRequestContext) {
         header.addToContext((IastRequestContext) ctx, value);
@@ -65,7 +64,7 @@ public class HttpResponseHeaderModuleImpl extends SinkModuleBase
     if (vulnerable.isEmpty()) {
       return;
     }
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     if (!overheadController.consumeQuota(
         Operations.REPORT_VULNERABILITY, span, INSECURE_COOKIE // we need a type to check quota
         )) {

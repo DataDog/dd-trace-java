@@ -64,7 +64,7 @@ public abstract class AbstractBenchmark<C extends AbstractBenchmark.BenchmarkCon
       tagContext.withRequestContextDataIast(context.getIastContext());
     }
     span = AgentTracer.startSpan("iast", "benchmark", tagContext);
-    scope = AgentTracer.activateSpan(span);
+    scope = span.attachWithContext();
   }
 
   @TearDown(Level.Iteration)

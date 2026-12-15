@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.websocket.jsr256;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 
 import datadog.context.ContextScope;
@@ -25,7 +24,7 @@ public class TracingSendHandler implements SendHandler {
       delegate.onResult(sendResult);
       return;
     }
-    try (final ContextScope ignored = activateSpan(wsSpan)) {
+    try (final ContextScope ignored = wsSpan.attachWithContext()) {
       delegate.onResult(sendResult);
     } finally {
       if (sendResult.getException() != null) {

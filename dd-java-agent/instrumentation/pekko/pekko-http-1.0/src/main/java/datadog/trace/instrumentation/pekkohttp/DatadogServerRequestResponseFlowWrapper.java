@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.pekkohttp;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -113,7 +112,7 @@ public class DatadogServerRequestResponseFlowWrapper
                 if (scope != null) {
                   DatadogWrapperHelper.finishSpan(scope.context(), response);
                   // Legacy mode may still own the scope when the response arrives.
-                  AgentSpan activeSpan = activeSpan();
+                  AgentSpan activeSpan = AgentSpan.current();
                   AgentSpan span = fromContext(scope.context());
                   if (activeSpan == span) {
                     scope.close();

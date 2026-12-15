@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.renaissance;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -48,7 +47,7 @@ public class RenaissanceInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(0) int index, @Advice.FieldValue("benchmarkName") String benchmarkName) {
       AgentSpan span =
           startSpan("renaissance", "renaissance.benchmark").setResourceName(benchmarkName);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

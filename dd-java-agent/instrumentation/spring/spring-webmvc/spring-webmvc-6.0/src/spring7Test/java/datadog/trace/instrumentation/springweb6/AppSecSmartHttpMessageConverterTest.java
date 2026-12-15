@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.springweb6;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -160,7 +159,7 @@ class AppSecSmartHttpMessageConverterTest extends AbstractInstrumentationTest {
     void start() {
       TagContext ctx = new TagContext().withRequestContextDataAppSec(new Object());
       span = startSpan("test", "test-span", ctx);
-      scope = activateSpan(span);
+      scope = span.attachWithContext();
       ss.registerCallback(EVENTS.requestBodyProcessed(), this::onRequestBody);
       ss.registerCallback(EVENTS.responseBody(), this::onResponseBody);
     }

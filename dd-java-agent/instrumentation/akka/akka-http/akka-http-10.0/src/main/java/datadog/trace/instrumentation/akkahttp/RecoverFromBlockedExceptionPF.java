@@ -8,7 +8,6 @@ import akka.http.scaladsl.util.FastFuture$;
 import akka.japi.JavaPartialFunction;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import scala.PartialFunction;
 import scala.collection.immutable.List$;
 import scala.compat.java8.JFunction1;
@@ -30,7 +29,7 @@ public class RecoverFromBlockedExceptionPF extends JavaPartialFunction<Throwable
       if (isCheck) {
         return null;
       }
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan != null) {
         agentSpan.addThrowable(x);
       }

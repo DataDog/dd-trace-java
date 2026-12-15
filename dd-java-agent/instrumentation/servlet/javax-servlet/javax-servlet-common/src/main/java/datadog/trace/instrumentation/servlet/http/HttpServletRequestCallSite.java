@@ -7,7 +7,7 @@ import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.Source;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.propagation.PropagationModule;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import javax.servlet.http.HttpServletRequest;
 
 /**
@@ -31,7 +31,7 @@ public class HttpServletRequestCallSite {
       final PropagationModule module = InstrumentationBridge.PROPAGATION;
       if (module != null) {
         try {
-          final IastContext ctx = IastContext.Provider.get(AgentTracer.activeSpan());
+          final IastContext ctx = IastContext.Provider.get(AgentSpan.current());
           if (ctx != null) {
             module.taintString(ctx, retValue, SourceTypes.REQUEST_PATH);
           }
@@ -53,7 +53,7 @@ public class HttpServletRequestCallSite {
       final PropagationModule module = InstrumentationBridge.PROPAGATION;
       if (module != null) {
         try {
-          final IastContext ctx = IastContext.Provider.get(AgentTracer.activeSpan());
+          final IastContext ctx = IastContext.Provider.get(AgentSpan.current());
           if (ctx != null) {
             module.taintObject(ctx, retValue, SourceTypes.REQUEST_URI);
           }

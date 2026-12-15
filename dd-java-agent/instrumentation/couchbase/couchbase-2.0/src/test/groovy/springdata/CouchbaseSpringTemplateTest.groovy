@@ -1,5 +1,6 @@
 package springdata
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.couchbase.client.java.Bucket
 import com.couchbase.client.java.Cluster
 import com.couchbase.client.java.CouchbaseCluster
@@ -12,8 +13,6 @@ import util.AbstractCouchbaseTest
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 @Flaky
 class CouchbaseSpringTemplateTest extends AbstractCouchbaseTest {
 
@@ -48,7 +47,7 @@ class CouchbaseSpringTemplateTest extends AbstractCouchbaseTest {
         new CouchbaseTemplate(couchbaseManager.info(), bucketCouchbase),
         new CouchbaseTemplate(memcacheManager.info(), bucketMemcache)
       ]
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(setupSpan)
   }

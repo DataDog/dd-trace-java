@@ -1,5 +1,6 @@
 package datadog.trace.agent.test.base
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import ch.qos.logback.classic.Level
 import datadog.appsec.api.blocking.Blocking
 import datadog.appsec.api.blocking.BlockingContentType
@@ -105,7 +106,6 @@ import static datadog.trace.api.config.TracerConfig.HEADER_TAGS
 import static datadog.trace.api.config.TracerConfig.REQUEST_HEADER_TAGS
 import static datadog.trace.api.config.TracerConfig.RESPONSE_HEADER_TAGS
 import static datadog.trace.bootstrap.blocking.BlockingActionHelper.TemplateType.JSON
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.get
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan
 import static java.nio.charset.StandardCharsets.UTF_8
@@ -683,8 +683,8 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
   }
 
   static <T> T controller(ServerEndpoint endpoint, Closure<T> closure) {
-    assert activeSpan() != null: "Controller should have a parent span."
-    assert activeSpan() != noopSpan(): "Parent span shouldn't be noopSpan"
+    assert AgentSpan.current() != null: "Controller should have a parent span."
+    assert AgentSpan.current() != noopSpan(): "Parent span shouldn't be noopSpan"
     assert Context.isCaptureEnabled(): "Context capture should be enabled."
     if (endpoint == NOT_FOUND || endpoint == UNKNOWN) {
       return closure()
@@ -2269,7 +2269,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
       @Override
       boolean tryCommitBlockingResponse(int statusCode, @Nonnull BlockingContentType type,
       @Nonnull Map<String, String> extraHeaders) {
-        RequestContext reqCtx = AgentTracer.get().activeSpan().requestContext
+        RequestContext reqCtx = AgentSpan.current().requestContext
         if (reqCtx == null) {
           return false
         }
@@ -2942,7 +2942,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         }
         if (context.extraSpanName) {
           runUnderTrace(context.extraSpanName, false) {
-            def span = activeSpan()
+            def span = AgentSpan.current()
             context.tags.each {
               key, val ->
               span.setTag(key, val)
@@ -3049,7 +3049,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
       if (!context.requestBodySupplier.is(supplier)) {
         throw new RuntimeException("Expected same instance: ${context.requestBodySupplier} and $supplier")
       }
-      activeSpan().localRootSpan.setTag('request.body', supplier.get() as String)
+      AgentSpan.current().localRootSpan.setTag('request.body', supplier.get() as String)
       if (context.bodyEndBlock) {
         blockingFlow(rqCtxt,
         new Flow.Action.RequestBlockingAction(413, BlockingContentType.JSON)

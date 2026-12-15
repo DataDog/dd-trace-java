@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.mongo;
 
 import static datadog.trace.api.Functions.UTF8_ENCODE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import com.mongodb.ServerAddress;
@@ -129,7 +128,7 @@ public final class MongoCommandListener implements CommandListener {
       span = startSpan("java-mongo", MongoDecorator.OPERATION_NAME);
     }
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       decorator.afterStart(span);
       decorator.onConnection(span, event);
       // overlay Mongo application name if we have it (replaces the deprecated cluster description)

@@ -1,6 +1,7 @@
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
 import datadog.trace.agent.test.InstrumentationSpecification.blockUntilChildSpansFinished
 import datadog.trace.api.Trace
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.{activeSpan}
+
 import datadog.trace.common.writer.ListWriter
 import datadog.trace.core.DDSpan
 import slick.jdbc.H2Profile.api._
@@ -32,7 +33,7 @@ class SlickUtils(TEST_WRITER: ListWriter) {
       ),
       Duration.Inf
     )
-    activeSpan().asInstanceOf[DDSpan]
+    currentSpan().asInstanceOf[DDSpan]
   }
 
   @Trace
@@ -40,7 +41,7 @@ class SlickUtils(TEST_WRITER: ListWriter) {
     try {
       database.run(sql"#$query".as[Int])
     } finally {
-      blockUntilChildSpansFinished(activeSpan(), 1)
+      blockUntilChildSpansFinished(currentSpan(), 1)
     }
   }
 

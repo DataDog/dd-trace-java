@@ -67,7 +67,7 @@ public class Reporter {
     }
     if (span == null) {
       final AgentSpan newSpan = startNewSpan();
-      try (final ContextScope autoClosed = tracer().activateSpan(newSpan)) {
+      try (final ContextScope autoClosed = newSpan.attachWithContext()) {
         vulnerability.updateSpan(newSpan);
         reportVulnerability(newSpan, vulnerability);
       } finally {

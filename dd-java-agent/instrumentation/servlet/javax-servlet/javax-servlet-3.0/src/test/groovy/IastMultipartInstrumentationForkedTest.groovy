@@ -101,7 +101,7 @@ class IastMultipartInstrumentationForkedTest extends InstrumentationSpecificatio
     final ddctx = new TagContext().withRequestContextDataIast(iastCtx)
     final span = TEST_TRACER.startSpan("test", "test-iast-span", ddctx)
     try {
-      return AgentTracer.activateSpan(span).withCloseable(cl)
+      return span.attachWithContext().withCloseable(cl)
     } finally {
       span.finish()
     }

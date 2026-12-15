@@ -15,7 +15,6 @@ import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.Map;
 import javax.annotation.Nonnull;
 import org.slf4j.Logger;
@@ -100,7 +99,7 @@ public class BlockingServiceImpl implements BlockingService {
   }
 
   private static RequestContext getRequestContext() {
-    AgentSpan agentSpan = AgentTracer.get().activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       log.warn("Cannot block (no active span)");
       return null;

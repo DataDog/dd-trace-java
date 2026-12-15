@@ -12,11 +12,14 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDLLMObsSpanAgentAttributionTest {
 
   private static final String PAGENT_SPAN_ID_TAG = "_ml_obs_tag.pagent_span_id";
@@ -59,7 +62,7 @@ class DDLLMObsSpanAgentAttributionTest {
   /** Starts a root APM span and activates it, so all LLMObs spans created within share a trace. */
   private static ContextScope startRootApmScope() {
     AgentSpan root = AgentTracer.get().buildSpan("apm", "http.server.request").start();
-    return AgentTracer.activateSpan(root);
+    return root.attachWithContext();
   }
 
   @Test
@@ -230,7 +233,7 @@ class DDLLMObsSpanAgentAttributionTest {
     // Create an agent span in one APM trace, then create a non-agent span in a different APM
     // trace. The stale LLMObsContext from the first trace must not leak pagent attribution.
     AgentSpan firstRoot = AgentTracer.get().buildSpan("apm", "http.request.1").start();
-    ContextScope firstScope = AgentTracer.activateSpan(firstRoot);
+    ContextScope firstScope = firstRoot.attachWithContext();
 
     DDLLMObsSpan agentSpan = newSpan(Tags.LLMOBS_AGENT_SPAN_KIND, "first-trace-agent");
     // agentSpan's LLMObsContext is now active in the current thread
@@ -240,8 +243,9 @@ class DDLLMObsSpanAgentAttributionTest {
     firstScope.close();
 
     // Start a fresh APM root (different trace) while the first trace's LLMObsContext is active
-    AgentSpan secondRoot = AgentTracer.get().buildSpan("apm", "http.request.2").start();
-    ContextScope secondScope = AgentTracer.activateSpan(secondRoot);
+    AgentSpan secondRoot =
+        AgentTracer.get().buildSpan("apm", "http.request.2").ignoreActiveSpan().start();
+    ContextScope secondScope = secondRoot.attachWithContext();
     try {
       DDLLMObsSpan toolInSecondTrace = newSpan(Tags.LLMOBS_TOOL_SPAN_KIND, "second-trace-tool");
       try {

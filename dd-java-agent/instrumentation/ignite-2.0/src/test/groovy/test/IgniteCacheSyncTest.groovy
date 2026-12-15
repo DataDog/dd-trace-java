@@ -1,5 +1,6 @@
 package test
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.core.DDSpan
@@ -13,8 +14,6 @@ import org.apache.ignite.configuration.NearCacheConfiguration
 import spock.lang.Shared
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class IgniteCacheSyncTest extends AbstractIgniteTest {
 
   @Shared IgniteCache cache
@@ -24,7 +23,7 @@ abstract class IgniteCacheSyncTest extends AbstractIgniteTest {
     cache = igniteClient.getOrCreateCache("testCache")
     def cleanupSpan = runUnderTrace("cleanup") {
       cache.clear()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan as DDSpan)
     TEST_WRITER.start()
@@ -284,7 +283,7 @@ abstract class IgniteCacheSyncTest extends AbstractIgniteTest {
     def farCache = igniteServer.getOrCreateCache(farCacheConfig)
     def cleanupSpan = runUnderTrace("cleanup") {
       farCache.put("foo", "bar")
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan as DDSpan)
     TEST_WRITER.start()

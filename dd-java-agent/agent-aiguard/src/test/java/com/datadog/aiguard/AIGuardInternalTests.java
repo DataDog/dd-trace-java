@@ -61,6 +61,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import datadog.common.version.VersionInfo;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProductTraceSource;
@@ -84,6 +85,7 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -107,6 +109,7 @@ import org.json.JSONException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -118,6 +121,7 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(key = "SERVICE", value = "ai_guard_test", env = true)
 @WithConfig(key = "ENV", value = "test", env = true)
+@ExtendWith(LegacyContextTestingExtension.class)
 class AIGuardInternalTests {
 
   private static final HttpUrl URL =
@@ -176,7 +180,8 @@ class AIGuardInternalTests {
     when(builder.start()).thenReturn(span);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    when(tracer.activateSpan(any())).thenReturn(mock(ContextScope.class));
+    when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
+    when(tracer.currentContext()).thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
 
     drainAIGuard();

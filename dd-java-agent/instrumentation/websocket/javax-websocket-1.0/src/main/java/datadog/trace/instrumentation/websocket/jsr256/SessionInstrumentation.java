@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.websocket.jsr256;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -156,9 +155,10 @@ public class SessionInstrumentation
       if (handlerContext == null) {
         return null;
       }
-      return activateSpan(
-          DECORATE.startOutboundCloseSpan(
-              handlerContext, reason.getReasonPhrase(), reason.getCloseCode().getCode()));
+      return DECORATE
+          .startOutboundCloseSpan(
+              handlerContext, reason.getReasonPhrase(), reason.getCloseCode().getCode())
+          .attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -185,7 +185,7 @@ public class SessionInstrumentation
       if (handlerContext == null) {
         return null;
       }
-      return activateSpan(DECORATE.startOutboundCloseSpan(handlerContext, null, 1000));
+      return DECORATE.startOutboundCloseSpan(handlerContext, null, 1000).attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

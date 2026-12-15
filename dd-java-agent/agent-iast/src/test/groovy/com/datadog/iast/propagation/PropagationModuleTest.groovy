@@ -1,5 +1,7 @@
 package com.datadog.iast.propagation
 
+import datadog.context.ContextKey
+import datadog.context.Context
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.model.Range
 import com.datadog.iast.model.Source
@@ -34,7 +36,8 @@ class PropagationModuleTest extends IastModuleImplTestBase {
   @Override
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -110,7 +113,7 @@ class PropagationModuleTest extends IastModuleImplTestBase {
     module.&"$method".call(args.toArray())
 
     then:
-    1 * tracer.activeSpan() >> null
+    1 * tracer.currentContext() >> Context.root()
     0 * _
 
     where:

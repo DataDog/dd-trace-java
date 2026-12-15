@@ -71,7 +71,7 @@ class TestImplTest extends AbstractSpanWriterTest {
     TestImpl test = givenATest();
 
     // given operation that is started, but not closed
-    AgentTracer.activateSpan(AgentTracer.get().startSpan("instrumentation", "span"));
+    AgentTracer.get().startSpan("instrumentation", "span").attachWithContext();
 
     // when
     test.end(null);

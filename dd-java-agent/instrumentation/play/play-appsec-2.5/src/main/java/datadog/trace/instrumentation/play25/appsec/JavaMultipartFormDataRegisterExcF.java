@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.play25.appsec;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.lang.reflect.UndeclaredThrowableException;
@@ -24,7 +22,7 @@ public class JavaMultipartFormDataRegisterExcF
       exc = exc.getCause();
     }
     if (exc instanceof BlockingException) {
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan != null) {
         agentSpan.addThrowable(exc);
       }

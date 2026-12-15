@@ -16,7 +16,6 @@ import datadog.trace.bootstrap.debugger.ProbeId;
 import datadog.trace.bootstrap.debugger.ProbeRateLimiter;
 import datadog.trace.bootstrap.debugger.util.TimeoutChecker;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.util.Strings;
 import java.time.Duration;
@@ -148,9 +147,8 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
   }
 
   private void decorateTags() {
-    AgentTracer.TracerAPI tracerAPI = AgentTracer.get();
 
-    AgentSpan agentSpan = tracerAPI.activeSpan().getLocalRootSpan();
+    AgentSpan agentSpan = AgentSpan.current().getLocalRootSpan();
     agentSpan.setTag(Tags.PROPAGATED_DEBUG, sessionId + ":1");
     agentSpan.setTag(Strings.format("_dd.ld.probe_id.%s", getProbeId().getId()), true);
   }

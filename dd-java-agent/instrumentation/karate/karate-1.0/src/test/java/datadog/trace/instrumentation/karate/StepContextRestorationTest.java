@@ -16,6 +16,7 @@ import com.intuit.karate.core.StepResult;
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.common.writer.ListWriter;
@@ -69,7 +70,7 @@ class StepContextRestorationTest extends DDJavaSpecification {
     KarateTracingHook hook =
         new KarateTracingHook(testContextStore(FeatureRuntime.class, FeatureSuite.class), steps);
     hook.beforeStep(step, runtime);
-    DDSpan stepSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan stepSpan = (DDSpan) AgentSpan.current();
     DDSpan applicationSpan = (DDSpan) tracer.startSpan("test", "application");
     applicationSpan.swap();
 

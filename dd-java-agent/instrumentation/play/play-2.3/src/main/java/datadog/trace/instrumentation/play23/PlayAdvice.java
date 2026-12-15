@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.play23;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.play23.PlayHttpServerDecorator.DECORATE;
@@ -24,7 +24,7 @@ public class PlayAdvice {
   public static ContextScope onEnter(@Advice.Argument(0) final Request<?> req) {
     final AgentSpan span;
     final ContextScope scope;
-    if (activeSpan() == null) {
+    if (currentSpan() == null) {
       Headers headers = req.headers();
       final Context parentContext = DECORATE.extract(headers);
       final Context context = DECORATE.startSpan(headers, parentContext);
@@ -67,7 +67,7 @@ public class PlayAdvice {
     playControllerScope.close();
     // span finished in RequestCompleteCallback
 
-    final AgentSpan parentSpan = activeSpan();
+    final AgentSpan parentSpan = currentSpan();
     if (parentSpan != null) {
       DECORATE.onRequest(parentSpan, req, req, rootContext());
     }

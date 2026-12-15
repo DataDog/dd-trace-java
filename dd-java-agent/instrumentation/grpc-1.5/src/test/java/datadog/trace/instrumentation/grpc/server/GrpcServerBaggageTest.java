@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.grpc.server;
 
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static io.grpc.Metadata.ASCII_STRING_MARSHALLER;
 import static java.util.Collections.singletonMap;
@@ -111,7 +110,7 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
     public ServerCall.Listener<Request> startCall(
         ServerCall<Request, Response> call, Metadata headers) {
       wrappedCall = call;
-      serverSpan = activeSpan();
+      serverSpan = AgentSpan.current();
       assertEquals(
           traceContext ? DDSpanId.fromHex(PARENT_SPAN_ID_HEX) : 0,
           ((DDSpan) serverSpan).getParentId());
@@ -124,7 +123,7 @@ class GrpcServerBaggageTest extends AbstractInstrumentationTest {
     private void checkContext() {
       assertEquals(
           singletonMap("user.id", "abc123"), Baggage.fromContext(Context.current()).asMap());
-      AgentSpan active = activeSpan();
+      AgentSpan active = AgentSpan.current();
       assertNotNull(active);
       assertEquals(
           traceContext ? DDTraceId.fromHex(TRACE_ID_HEX) : serverSpan.getTraceId(),

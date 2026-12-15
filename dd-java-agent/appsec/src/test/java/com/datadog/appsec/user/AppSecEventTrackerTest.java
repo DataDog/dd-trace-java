@@ -53,7 +53,9 @@ import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.telemetry.WafMetricCollector.WafMetric;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,14 +63,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 @SuppressWarnings("deprecation") // exercises the deprecated v1 EventTracker API on purpose
+@ExtendWith(LegacyContextTestingExtension.class)
 class AppSecEventTrackerTest extends DDJavaSpecification {
 
   private static final String USER_LOGIN = "user";
@@ -86,6 +91,7 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
   private AgentSpan span;
   private CallbackProvider provider;
   private TracerAPI tracer;
+  private TracerAPI previousTracer;
   private BiFunction<RequestContext, String, Flow<Void>> user;
   private TriFunction<RequestContext, LoginEvent, String, Flow<Void>> loginEvent;
 
@@ -126,9 +132,12 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
 
     tracer = mock(TracerAPI.class);
     when(tracer.getTraceSegment()).thenReturn(traceSegment);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(span.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(provider);
 
+    previousTracer = AgentTracer.get();
+    AgentTracer.forceRegister(tracer);
     tracker = new TestAppSecEventTracker(tracer);
     GlobalTracer.setEventTracker(tracker);
     User.setUserService(tracker);
@@ -137,6 +146,11 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
 
     // discard telemetry produced elsewhere so each assertion only sees its own event
     drainSdkEvents();
+  }
+
+  @AfterEach
+  void restoreTracer() {
+    AgentTracer.forceRegister(previousTracer);
   }
 
   @Test

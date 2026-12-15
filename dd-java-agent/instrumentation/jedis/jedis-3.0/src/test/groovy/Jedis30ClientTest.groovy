@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.agent.test.utils.PortUtils
 import datadog.trace.api.Config
@@ -9,8 +10,6 @@ import spock.lang.Shared
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.config.TraceInstrumentationConfig.DB_CLIENT_HOST_SPLIT_BY_INSTANCE
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class Jedis30ClientTest extends VersionedNamingTestBase {
 
   @Shared
@@ -47,7 +46,7 @@ abstract class Jedis30ClientTest extends VersionedNamingTestBase {
   def setup() {
     def cleanupSpan = runUnderTrace("cleanup") {
       jedis.flushAll()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan)
     TEST_WRITER.start()

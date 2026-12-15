@@ -2,9 +2,8 @@ package datadog.trace.instrumentation.cics;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.cics.CicsDecorator.CICS_CLIENT;
 import static datadog.trace.instrumentation.cics.CicsDecorator.DECORATE;
@@ -47,7 +46,7 @@ public final class JavaGatewayInterfaceInstrumentation
       final int callDepth = CallDepthThreadLocalMap.getCallDepth(ECIInteraction.class);
       if (callDepth > 0) {
         // Inside execute() - add connection tags to the existing span instead of creating new one
-        final AgentSpan parentSpan = activeSpan();
+        final AgentSpan parentSpan = currentSpan();
         if (parentSpan != null) {
           DECORATE.onConnection(parentSpan, strAddress, port, ipGateway);
         }
@@ -58,7 +57,7 @@ public final class JavaGatewayInterfaceInstrumentation
       final AgentSpan span = startSpan(CICS_CLIENT.toString(), GATEWAY_FLOW_OPERATION);
       DECORATE.afterStart(span);
       DECORATE.onConnection(span, strAddress, port, ipGateway);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

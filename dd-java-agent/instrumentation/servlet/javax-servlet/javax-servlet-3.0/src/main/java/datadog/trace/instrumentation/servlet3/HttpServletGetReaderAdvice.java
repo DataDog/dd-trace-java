@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.servlet3;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.trace.advice.RequiresRequestContext;
 import datadog.trace.api.gateway.CallbackProvider;
@@ -29,7 +29,7 @@ class HttpServletGetReaderAdvice {
       return;
     }
 
-    AgentSpan agentSpan = activeSpan();
+    AgentSpan agentSpan = currentSpan();
     if (agentSpan == null) {
       return;
     }

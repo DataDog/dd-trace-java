@@ -20,6 +20,7 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import play.api.libs.json.JsValue;
@@ -37,6 +39,7 @@ import scala.collection.JavaConverters;
 import scala.xml.NodeSeq;
 import scala.xml.XML$;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class BodyParserHelpersTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -312,7 +315,8 @@ class BodyParserHelpersTest {
       when(span.getRequestContext()).thenReturn(reqCtx);
       AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
       when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
-      when(tracer.activeSpan()).thenReturn(span);
+      when(span.get(any())).thenCallRealMethod();
+      when(tracer.currentContext()).thenReturn(span);
       AgentTracer.forceRegister(tracer);
     }
   }

@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.apachehttpclient5;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
@@ -106,7 +105,7 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
 
       final ContextContinuation parentContinuation = currentContext().capture();
       final AgentSpan clientSpan = startSpan(APACHE_HTTP_CLIENT.toString(), HTTP_REQUEST);
-      final ContextScope clientScope = activateSpan(clientSpan);
+      final ContextScope clientScope = clientSpan.attachWithContext();
       DECORATE.afterStart(clientSpan);
 
       if (context == null) {

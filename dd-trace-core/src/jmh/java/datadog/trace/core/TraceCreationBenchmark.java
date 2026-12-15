@@ -150,7 +150,7 @@ public class TraceCreationBenchmark {
     root.setTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE);
     root.setTag(Tags.PEER_PORT, PEER_PORT_VALUE);
 
-    ContextScope scope = tracer.activateSpan(root);
+    ContextScope scope = root.attachWithContext();
     try {
       jdbcChild();
       httpClientChild();
@@ -176,7 +176,7 @@ public class TraceCreationBenchmark {
     root.setTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE);
     root.setTag(Tags.PEER_PORT, PEER_PORT_VALUE);
 
-    ContextScope scope = tracer.activateSpan(root);
+    ContextScope scope = root.attachWithContext();
     try {
       for (int i = 0; i < childCount; i++) {
         jdbcChild();

@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.guidewire;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -23,7 +22,7 @@ class WsiAsyncResponseInstrumentationTest extends AbstractInstrumentationTest {
 
   private static void runUnderTrace(String operationName, Body body) throws Exception {
     AgentSpan span = startSpan("guidewire-test", operationName);
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       body.run();
     } finally {
       span.finish();

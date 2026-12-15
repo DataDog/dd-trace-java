@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.mule4;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
@@ -50,7 +49,7 @@ public class ComponentMessageProcessorInstrumentation extends AbstractMuleInstru
       SpanState spanState =
           InstrumentationContext.get(EventContext.class, SpanState.class).get(event.getContext());
       if (spanState != null && spanState.getEventContextSpan() != null) {
-        return activateSpan(spanState.getSpanContextSpan());
+        return spanState.getSpanContextSpan().attachWithContext();
       }
       return null;
     }

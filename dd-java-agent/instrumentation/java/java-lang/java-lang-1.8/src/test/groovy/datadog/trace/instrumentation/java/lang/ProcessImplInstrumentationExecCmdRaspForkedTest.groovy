@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.java.lang
 
+import datadog.context.ContextKey
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.config.AppSecConfig
 import datadog.trace.api.gateway.CallbackProvider
@@ -18,6 +19,10 @@ import static datadog.trace.api.gateway.Events.EVENTS
 
 class ProcessImplInstrumentationExecCmdRaspForkedTest extends  InstrumentationSpecification {
 
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
+
   @Shared
   protected static final ORIGINAL_TRACER = AgentTracer.get()
 
@@ -35,7 +40,8 @@ class ProcessImplInstrumentationExecCmdRaspForkedTest extends  InstrumentationSp
       getRequestContext() >> reqCtx
     }
     tracer = Stub(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
     }
     AgentTracer.forceRegister(tracer)
   }

@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.Tags
@@ -14,8 +15,6 @@ import java.sql.DriverManager
 import java.sql.Statement
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 class ProcedureCallTest extends InstrumentationSpecification {
 
   @Shared
@@ -45,7 +44,7 @@ class ProcedureCallTest extends InstrumentationSpecification {
       stmt.close()
       conn.close()
 
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(setupSpan)
   }

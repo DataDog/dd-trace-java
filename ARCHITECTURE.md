@@ -203,8 +203,8 @@ Gradle consumers request shared test fixtures with `testFixtures(project(":inter
 
 Core tracing abstractions:
 
-- `AgentTracer` — Static tracer facade. Instrumentations call `AgentTracer.startSpan()`,
-  `AgentTracer.activateSpan()`, etc.
+- `AgentTracer` — Static tracer facade. Instrumentations call `AgentTracer.startSpan()` to create spans.
+  Spans are attached and retrieved through the Context and AgentSpan APIs.
 - `AgentSpan` / `AgentSpanContext` — Internal span/context interfaces. Scopes use the tracer-agnostic
   `ContextScope` (`components/context`); `AgentSpan.fromScope(scope)` extracts the active span from one.
 - `AgentPropagation` — Context propagation interfaces (`Getter`, `Setter`) that instrumentations

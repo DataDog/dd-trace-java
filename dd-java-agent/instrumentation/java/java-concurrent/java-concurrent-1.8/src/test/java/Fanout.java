@@ -1,6 +1,5 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.Trace;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -49,11 +48,11 @@ public class Fanout {
   }
 
   private void untracedWork() {
-    assert null != activeSpan();
+    assert null != AgentSpan.current();
   }
 
   @Trace
   private void tracedWork() {
-    assert null != activeSpan();
+    assert null != AgentSpan.current();
   }
 }

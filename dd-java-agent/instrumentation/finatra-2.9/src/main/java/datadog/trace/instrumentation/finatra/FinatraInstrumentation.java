@@ -3,8 +3,8 @@ package datadog.trace.instrumentation.finatra;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.finatra.FinatraDecorator.DECORATE;
@@ -62,7 +62,7 @@ public class FinatraInstrumentation extends InstrumenterModule.Tracing
         @Advice.FieldValue("clazz") final Class clazz) {
 
       // Update the parent "netty.request" if present
-      final AgentSpan parent = activeSpan();
+      final AgentSpan parent = currentSpan();
       if (parent != null) {
         HTTP_RESOURCE_DECORATOR.withRoute(parent, request.method().name(), path);
         parent.setTag(Tags.COMPONENT, "finatra");

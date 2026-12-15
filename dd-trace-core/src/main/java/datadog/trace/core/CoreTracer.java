@@ -1268,16 +1268,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateSpan(AgentSpan span) {
-    return scopeManager.activateSpan(span);
-  }
-
-  @Override
-  public ContextScope activateManualSpan(final AgentSpan span) {
-    return scopeManager.activateManualSpan(span);
-  }
-
-  @Override
   @SuppressWarnings("resource")
   public void activateSpanWithoutScope(AgentSpan span) {
     scopeManager.activateSpan(span);
@@ -1307,11 +1297,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   public int getPartialFlushMinSpans() {
     return partialFlushMinSpans;
-  }
-
-  @Override
-  public AgentSpan activeSpan() {
-    return scopeManager.activeSpan();
   }
 
   @Override
@@ -1509,12 +1494,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public String getTraceId() {
-    return getTraceId(activeSpan());
+    return getTraceId(AgentSpan.current());
   }
 
   @Override
   public String getSpanId() {
-    return getSpanId(activeSpan());
+    return getSpanId(AgentSpan.current());
   }
 
   @Override
@@ -1562,7 +1547,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public TraceScope muteTracing() {
-    return activateSpan(blackholeSpan())::close;
+    return blackholeSpan().attachWithContext()::close;
   }
 
   @Override
@@ -1682,7 +1667,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public TraceSegment getTraceSegment() {
-    AgentSpan activeSpan = activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
     if (activeSpan == null) {
       return null;
     }
@@ -1971,7 +1956,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       AgentSpanContext parentSpanContext = specifiedParentSpanContext;
       if (parentSpanContext == null && !ignoreScope) {
         // use the Scope as parent unless overridden or ignored.
-        final AgentSpan activeSpan = tracer.scopeManager.activeSpan();
+        final AgentSpan activeSpan = AgentSpan.current();
         if (activeSpan != null) {
           parentSpanContext = activeSpan.spanContext();
         }

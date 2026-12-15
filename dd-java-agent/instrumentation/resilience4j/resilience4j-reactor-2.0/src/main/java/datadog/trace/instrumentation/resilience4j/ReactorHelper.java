@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.resilience4j;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -47,7 +45,7 @@ public class ReactorHelper {
         spanDecorator.afterStart(current);
       }
       spanDecorator.decorate(current, null);
-      try (ContextScope scope = activateSpan(current)) {
+      try (ContextScope scope = current.attachWithContext()) {
         Publisher<?> ret = operator.apply(value);
         attachContext.accept(ret, current);
         if (owned == null) {

@@ -81,7 +81,7 @@ public class VirtualThreadProfilingContextTest extends AbstractInstrumentationTe
       AtomicLong expectedSpanId,
       AtomicLong spanIdAtRunnableEntry,
       AtomicReference<List<Long>> bindingsAtRunnableEntry) {
-    expectedSpanId.set(AgentTracer.activeSpan().getSpanId());
+    expectedSpanId.set(AgentSpan.current().getSpanId());
     PROFILING_CONTEXT.reset();
 
     Thread thread =

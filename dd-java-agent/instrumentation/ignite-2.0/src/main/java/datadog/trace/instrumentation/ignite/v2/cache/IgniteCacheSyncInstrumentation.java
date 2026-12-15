@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.ignite.v2.cache;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.ignite.v2.cache.IgniteCacheDecorator.DECORATE;
@@ -88,7 +87,7 @@ public final class IgniteCacheSyncInstrumentation extends AbstractIgniteCacheIns
           span, InstrumentationContext.get(IgniteCache.class, Ignite.class).get(that));
       DECORATE.onOperation(span, that.getName(), methodName);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -127,7 +126,7 @@ public final class IgniteCacheSyncInstrumentation extends AbstractIgniteCacheIns
           span, InstrumentationContext.get(IgniteCache.class, Ignite.class).get(that));
       DECORATE.onOperation(span, that.getName(), methodName, key);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -165,7 +164,7 @@ public final class IgniteCacheSyncInstrumentation extends AbstractIgniteCacheIns
           span, InstrumentationContext.get(IgniteCache.class, Ignite.class).get(that));
       DECORATE.onQuery(span, that.getName(), methodName, query);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

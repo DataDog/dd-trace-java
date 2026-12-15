@@ -6,7 +6,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.error;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.assertions.Matchers.any;
 import static java.lang.reflect.Proxy.newProxyInstance;
@@ -102,7 +101,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void selectQueryCreatesSpan() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flux.from(connection.createStatement("SELECT * FROM test_table").execute())
           .flatMap(result -> result.map((row, metadata) -> row.get(0)))
           .collectList()
@@ -134,7 +133,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void insertQueryCreatesSpan() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Mono.from(
               connection
                   .createStatement("INSERT INTO test_table (id, name) VALUES (1, 'test')")
@@ -174,7 +173,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
     }
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flux.from(batch.execute()).flatMap(Result::getRowsUpdated).blockLast();
     } finally {
       parent.finish();
@@ -186,7 +185,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void batchResourceListsDistinctStatementTemplates() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flux.from(
               connection
                   .createBatch()
@@ -232,7 +231,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void multipleQueriesCreateMultipleSpans() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Mono.from(
               connection
                   .createStatement("INSERT INTO test_table (id, name) VALUES (1, 'first')")
@@ -285,7 +284,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void errorQuerySetsErrorTags() {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       try {
         Flux.from(connection.createStatement("SELECT * FROM nonexistent_table").execute())
             .flatMap(result -> result.map((row, metadata) -> row.get(0)))
@@ -327,7 +326,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
 
     // Now cancel a query mid-stream using take(1)
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       selectRows().take(1).blockLast();
     } finally {
       parent.finish();
@@ -343,7 +342,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
     insertRowsOutsideTestTrace();
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       selectRows().next().block();
     } finally {
       parent.finish();
@@ -357,7 +356,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
     insertRowsOutsideTestTrace();
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       selectRows().blockFirst();
     } finally {
       parent.finish();
@@ -373,7 +372,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
     // Mono.from takes the first element and cancels upstream — the shape behind Spring's
     // DatabaseClient ... .first()
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Mono.from(selectRows()).block();
     } finally {
       parent.finish();
@@ -388,7 +387,7 @@ class R2dbcInstrumentationTest extends AbstractInstrumentationTest {
    */
   private void insertRowsOutsideTestTrace() {
     AgentSpan setupParent = startSpan("test", "setup");
-    try (ContextScope setupScope = activateSpan(setupParent)) {
+    try (ContextScope setupScope = setupParent.attachWithContext()) {
       Mono.from(
               connection
                   .createStatement("INSERT INTO test_table (id, name) VALUES (1, 'a'), (2, 'b')")

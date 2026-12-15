@@ -2,7 +2,6 @@ package server;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,7 +21,7 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
     try {
       AgentSpan parent = startSpan("test", "parent");
       LocalSessionStore store;
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         store = LocalSessionStore.create(vertx, "initializing", 60_000);
       } finally {
         parent.finish();
@@ -45,7 +44,7 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
     LocalSessionStore store = LocalSessionStore.create(vertx, "rearming", 60_000);
     try {
       AgentSpan parent = startSpan("test", "parent");
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         ((LocalSessionStoreImpl) store).handle(0L);
       } finally {
         parent.finish();

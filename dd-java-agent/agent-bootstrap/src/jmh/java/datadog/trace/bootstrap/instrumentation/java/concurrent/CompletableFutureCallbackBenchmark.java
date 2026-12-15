@@ -72,7 +72,7 @@ public class CompletableFutureCallbackBenchmark {
     boolean patched = Boolean.parseBoolean(patchedProperty);
     AgentSpan checkSpan = AgentTracer.startSpan("benchmark", "callback.preflight");
     require(checkSpan != AgentTracer.noopSpan(), "Tracer returned a noop span");
-    try (ContextScope ignored = AgentTracer.activateSpan(checkSpan)) {
+    try (ContextScope ignored = checkSpan.attachWithContext()) {
       verify(new Ordinary(), checkSpan, false, false);
       verify(new Excluded(), checkSpan, patched, false);
       verify(new Ordinary(), checkSpan, false, true);
@@ -92,7 +92,7 @@ public class CompletableFutureCallbackBenchmark {
     if (!completed) {
       try (ContextScope ignored = Context.root().attach()) {
         if (excluded) {
-          expected = AgentTracer.activeSpan();
+          expected = AgentSpan.current();
         }
         source.complete(payload);
       }
@@ -111,7 +111,7 @@ public class CompletableFutureCallbackBenchmark {
   @Setup(Level.Iteration)
   public void setupIteration() {
     span = AgentTracer.startSpan("benchmark", "callback.iteration");
-    registrationScope = AgentTracer.activateSpan(span);
+    registrationScope = span.attachWithContext();
     operations = 0;
     callback.calls = 0;
     callback.total = 0;
@@ -141,7 +141,7 @@ public class CompletableFutureCallbackBenchmark {
       require(
           callback.calls == operations && callback.total == operations * payload.intValue(),
           "Callback count or result mismatch");
-      require(AgentTracer.activeSpan() == span, "Registration context was not restored");
+      require(AgentSpan.current() == span, "Registration context was not restored");
     } finally {
       registrationScope.close();
       span.finish();
@@ -167,7 +167,7 @@ public class CompletableFutureCallbackBenchmark {
       calls++;
       total += value.intValue();
       if (observeContext) {
-        observedSpan = AgentTracer.activeSpan();
+        observedSpan = AgentSpan.current();
       }
     }
   }

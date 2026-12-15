@@ -11,6 +11,7 @@ import datadog.context.propagation.CarrierVisitor;
 import datadog.context.propagation.Propagators;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -104,6 +105,8 @@ public class HeaderPathBenchmark {
   @Setup
   public void setup(Blackhole blackhole) {
     this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
+    AgentTracer.installLegacyContextManager();
+    AgentTracer.forceRegister(tracer);
     this.inbound = inboundHeaders(headers);
     this.serverProto =
         SpanPrototype.builder()
@@ -208,7 +211,7 @@ public class HeaderPathBenchmark {
         jdbc.setTag(Tags.DB_INSTANCE, "petclinic");
         jdbc.setTag(Tags.PEER_HOSTNAME, "db.internal");
         jdbc.setResourceName("SELECT * FROM owners WHERE id = ?");
-        try (ContextScope s = tracer.activateSpan(jdbc)) {
+        try (ContextScope s = jdbc.attachWithContext()) {
           // the statement executes
         }
         jdbc.finish();

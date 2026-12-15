@@ -12,7 +12,7 @@ public class TriggerProbe01 {
 
   public static int main(String arg) throws ReflectiveOperationException {
     AgentSpan span = newSpan("main");
-    ContextScope scope = tracerAPI.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
 
     fullTrace();
 
@@ -24,13 +24,13 @@ public class TriggerProbe01 {
 
   private static void fullTrace() throws NoSuchMethodException {
     AgentSpan span = newSpan("entry");
-    ContextScope scope = tracerAPI.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     entry();
     span.finish();
     scope.close();
 
     span = newSpan("exit");
-    scope = tracerAPI.activateSpan(span);
+    scope = span.attachWithContext();
     exit();
     span.finish();
     scope.close();

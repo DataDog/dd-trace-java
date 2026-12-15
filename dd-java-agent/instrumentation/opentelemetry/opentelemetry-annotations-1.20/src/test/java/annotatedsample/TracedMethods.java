@@ -1,7 +1,6 @@
 package annotatedsample;
 
 import static datadog.trace.api.DDTags.SERVICE_NAME;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static io.opentelemetry.api.trace.SpanKind.CLIENT;
 import static io.opentelemetry.api.trace.SpanKind.CONSUMER;
 import static io.opentelemetry.api.trace.SpanKind.INTERNAL;
@@ -9,6 +8,7 @@ import static io.opentelemetry.api.trace.SpanKind.PRODUCER;
 import static io.opentelemetry.api.trace.SpanKind.SERVER;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import io.opentelemetry.instrumentation.annotations.SpanAttribute;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.util.List;
@@ -20,13 +20,13 @@ import java.util.concurrent.CountDownLatch;
 public class TracedMethods {
   @WithSpan
   public static String sayHello() {
-    activeSpan().setTag(SERVICE_NAME, "custom-service-name");
+    AgentSpan.current().setTag(SERVICE_NAME, "custom-service-name");
     return "hello!";
   }
 
   @WithSpan(value = "custom-operation-name")
   public static String sayHelloWithCustomOperationName() {
-    activeSpan().setTag(SERVICE_NAME, "custom-service-name");
+    AgentSpan.current().setTag(SERVICE_NAME, "custom-service-name");
     return "hello!";
   }
 

@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.rxjava;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.decorator.BaseDecorator;
@@ -28,7 +26,7 @@ public class TracedSubscriber<T> extends Subscriber<T> {
   public void onStart() {
     final AgentSpan span = spanRef.get();
     if (span != null) {
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = span.attachWithContext()) {
         delegate.onStart();
       }
     } else {
@@ -40,7 +38,7 @@ public class TracedSubscriber<T> extends Subscriber<T> {
   public void onNext(final T value) {
     final AgentSpan span = spanRef.get();
     if (span != null) {
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = span.attachWithContext()) {
         delegate.onNext(value);
       } catch (final Throwable e) {
         onError(e);
@@ -55,7 +53,7 @@ public class TracedSubscriber<T> extends Subscriber<T> {
     final AgentSpan span = spanRef.getAndSet(null);
     if (span != null) {
       boolean errored = false;
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = span.attachWithContext()) {
         delegate.onCompleted();
       } catch (final Throwable e) {
         // Repopulate the spanRef for onError
@@ -78,7 +76,7 @@ public class TracedSubscriber<T> extends Subscriber<T> {
   public void onError(final Throwable e) {
     final AgentSpan span = spanRef.getAndSet(null);
     if (span != null) {
-      try (final ContextScope scope = activateSpan(span)) {
+      try (final ContextScope scope = span.attachWithContext()) {
         decorator.onError(span, e);
         delegate.onError(e);
       } catch (final Throwable e2) {

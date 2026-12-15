@@ -1,7 +1,6 @@
 package testdog.trace.instrumentation.grpc;
 
 import static datadog.context.Context.isCaptureEnabled;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,7 +19,7 @@ class GrpcAsyncSuppressionTest extends AbstractInstrumentationTest {
   void suppressesOnlyIdleTimerReschedulingOnRelocatedManagedChannel() {
     ManagedChannelImpl channel = new ManagedChannelImpl();
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       assertTrue(isCaptureEnabled());
       assertFalse(channel.rescheduleIdleTimer());
       assertTrue(isCaptureEnabled());

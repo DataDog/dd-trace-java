@@ -12,7 +12,6 @@ import spock.lang.Shared
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 import static java.util.concurrent.TimeUnit.MILLISECONDS
 
@@ -295,7 +294,7 @@ class RxJava2Test extends InstrumentationSpecification {
       def publisher = publisherSupplier()
 
       AgentSpan intermediate = startSpan("test", "intermediate")
-      ContextScope scope = activateSpan(intermediate)
+      ContextScope scope = intermediate.attachWithContext()
       try {
         if (publisher instanceof Maybe) {
           return ((Maybe) publisher).map(addTwo)
@@ -378,7 +377,7 @@ class RxJava2Test extends InstrumentationSpecification {
   def assemblePublisherUnderTrace(def publisherSupplier) {
     def span = startSpan("test", "publisher-parent")
     // After this activation, the "add two" operations below should be children of this span
-    def scope = activateSpan(span)
+    def scope = span.attachWithContext()
 
     def publisher = publisherSupplier()
     try {
@@ -399,7 +398,7 @@ class RxJava2Test extends InstrumentationSpecification {
   @Trace(operationName = "trace-parent", resourceName = "trace-parent")
   def cancelUnderTrace(def publisherSupplier) {
     final AgentSpan span = startSpan("test", "publisher-parent")
-    ContextScope scope = activateSpan(span)
+    ContextScope scope = span.attachWithContext()
 
     def publisher = publisherSupplier()
     if (publisher instanceof Maybe) {

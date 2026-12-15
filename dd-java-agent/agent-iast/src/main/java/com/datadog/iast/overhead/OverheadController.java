@@ -15,7 +15,6 @@ import datadog.trace.api.iast.VulnerabilityTypes;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.util.AgentTaskScheduler;
 import java.util.concurrent.TimeUnit;
@@ -78,7 +77,7 @@ public interface OverheadController {
             "acquireRequest: acquired={}, availableRequests={}, span={}",
             result,
             available,
-            AgentTracer.activeSpan());
+            AgentSpan.current());
       }
       return result;
     }
@@ -87,8 +86,7 @@ public interface OverheadController {
     public int releaseRequest() {
       int result = delegate.releaseRequest();
       if (LOGGER.isDebugEnabled()) {
-        LOGGER.debug(
-            "releaseRequest: availableRequests={}, span={}", result, AgentTracer.activeSpan());
+        LOGGER.debug("releaseRequest: availableRequests={}, span={}", result, AgentSpan.current());
       }
       return result;
     }
@@ -134,7 +132,7 @@ public interface OverheadController {
     public void reset() {
       delegate.reset();
       if (LOGGER.isDebugEnabled()) {
-        LOGGER.debug("reset: span={}", AgentTracer.activeSpan());
+        LOGGER.debug("reset: span={}", AgentSpan.current());
       }
     }
 

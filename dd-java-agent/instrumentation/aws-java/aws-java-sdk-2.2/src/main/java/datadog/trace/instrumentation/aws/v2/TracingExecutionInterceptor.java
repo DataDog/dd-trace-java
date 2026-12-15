@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.aws.v2;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.XRAY_TRACING_CONCERN;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.aws.v2.AwsSdkClientDecorator.AWS_LEGACY_TRACING;
@@ -70,7 +69,7 @@ public class TracingExecutionInterceptor implements ExecutionInterceptor {
     final Context ddContext = executionAttributes.getAttribute(CONTEXT_ATTRIBUTE);
     final AgentSpan span = fromContext(ddContext);
     if (context != null && span != null) {
-      try (ContextScope ignored = activateSpan(span)) {
+      try (ContextScope ignored = span.attachWithContext()) {
         DECORATE.onRequest(span, context.httpRequest());
         DECORATE.onSdkRequest(
             ddContext, context.request(), context.httpRequest(), executionAttributes);

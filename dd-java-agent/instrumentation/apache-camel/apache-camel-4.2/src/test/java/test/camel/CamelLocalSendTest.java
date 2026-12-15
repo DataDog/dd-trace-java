@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -40,7 +38,7 @@ class CamelLocalSendTest extends AbstractCamelTest {
             public void configure() {
               from("direct:start")
                   .routeId("outer")
-                  .process(exchange -> outgoing.set(activeSpan()))
+                  .process(exchange -> outgoing.set(AgentSpan.current()))
                   .toD("${header.destination}");
               from("direct:inner").routeId("inner").setBody(body());
             }
@@ -101,11 +99,11 @@ class CamelLocalSendTest extends AbstractCamelTest {
             public void configure() {
               from("direct:start")
                   .routeId("outer")
-                  .process(exchange -> outer.set(activeSpan()))
+                  .process(exchange -> outer.set(AgentSpan.current()))
                   .to(localEndpoint)
                   .process(exchange -> {
                     localHeaders.set(new HashMap<>(exchange.getMessage().getHeaders()));
-                    assertSame(outer.get(), activeSpan());
+                    assertSame(outer.get(), AgentSpan.current());
                   })
                   .to(wireUri);
               if (routeCount == 2) {
@@ -115,11 +113,11 @@ class CamelLocalSendTest extends AbstractCamelTest {
           });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         assertEquals(
             "payload",
             producer.requestBodyAndHeader("direct:start", "payload", "business", "retained"));
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
       MockEndpoint wire = context.getEndpoint(wireUri, MockEndpoint.class);
       assertEquals(1, wire.getReceivedExchanges().size());

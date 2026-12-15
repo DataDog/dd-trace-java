@@ -1,5 +1,6 @@
 package springdata
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.config.inversion.ConfigHelper
@@ -15,8 +16,6 @@ import java.lang.reflect.Proxy
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.config.TraceInstrumentationConfig.SPRING_DATA_REPOSITORY_INTERFACE_RESOURCE_NAME
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 @Flaky
 class Elasticsearch53SpringRepositoryTest extends InstrumentationSpecification {
   // Setting up appContext & repo with @Shared doesn't allow
@@ -76,7 +75,7 @@ class Elasticsearch53SpringRepositoryTest extends InstrumentationSpecification {
     def cleanupSpan = runUnderTrace("cleanup") {
       repo.refresh()
       repo.deleteAll()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan)
   }

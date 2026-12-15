@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.grpc.testing
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.asserts.TagsAssert.codeOriginTags
 import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_SERVER_ERROR_STATUSES
 
@@ -125,7 +126,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
           final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
           final Helloworld.Response reply = Helloworld.Response.newBuilder().setMessage("Hello $req.name").build()
           responseExecutor.execute {
-            if (TEST_TRACER.activeSpan() == null) {
+            if (AgentSpan.current() == null) {
               responseObserver.onError(new IllegalStateException("no active span"))
             } else {
               responseObserver.onNext(reply)

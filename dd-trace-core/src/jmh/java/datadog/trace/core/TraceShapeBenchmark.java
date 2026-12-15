@@ -6,6 +6,7 @@ import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import datadog.context.ContextScope;
 import datadog.trace.api.KnownTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -117,6 +118,8 @@ public class TraceShapeBenchmark {
   public void setup(Blackhole blackhole, BenchmarkParams params) {
     SizeRecordingWriter writer = new SizeRecordingWriter(blackhole);
     this.tracer = CoreTracer.builder().writer(writer).build();
+    AgentTracer.installLegacyContextManager();
+    AgentTracer.forceRegister(tracer);
     // the decorators' prototype chains: Base (type, component) -> Server / Client (kind, language)
     this.serverProto =
         SpanPrototype.builder()
@@ -185,7 +188,7 @@ public class TraceShapeBenchmark {
     server.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
     server.setTag("language", "jvm");
     legacyRequest(server);
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = server.attachWithContext()) {
       for (int i = 0; i < children; ++i) {
         AgentSpan jdbc = tracer.startSpan(JDBC_INSTRUMENTATION, JDBC_OPERATION);
         jdbc.setSpanType(SQL);
@@ -242,7 +245,7 @@ public class TraceShapeBenchmark {
     server.setTag(Tags.PEER_HOST_IPV4, CLIENT_IP);
     server.setTag(Tags.PEER_PORT, CLIENT_PORT); // setPeerPort
     server.setTag(Tags.HTTP_ROUTE, ROUTE); // the framework, once routing resolves
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = server.attachWithContext()) {
       for (int i = 0; i < children; ++i) {
         // AbstractPreparedStatementInstrumentation: startSpan, afterStart, onConnection,
         // onPreparedStatement
@@ -283,7 +286,7 @@ public class TraceShapeBenchmark {
     server.setTag(KnownTags.PEER_IPV4, CLIENT_IP);
     server.setTag(KnownTags.PEER_PORT, CLIENT_PORT);
     server.setTag(KnownTags.HTTP_ROUTE, ROUTE);
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = server.attachWithContext()) {
       for (int i = 0; i < children; ++i) {
         AgentSpan jdbc = tracer.startSpan(jdbcProto, JDBC_OPERATION);
         jdbc.setTag(KnownTags.DB_TYPE, DB_TYPE);
@@ -334,7 +337,7 @@ public class TraceShapeBenchmark {
 
   /** The advice's exit: activate around the call, then close and finish. */
   void finishScoped(AgentSpan span) {
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     scope.close();
     span.finish();
   }

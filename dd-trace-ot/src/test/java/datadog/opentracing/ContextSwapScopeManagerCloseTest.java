@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.opentracing.Scope;
 import org.junit.jupiter.api.Test;
@@ -19,13 +20,13 @@ class ContextSwapScopeManagerCloseTest extends ScopeManagerCloseTest {
       Context.setCaptureEnabled(false);
       manager.active().close();
       manager.active().close();
-      assertSame(child, tracer.activeSpan());
+      assertSame(child, AgentSpan.current());
       assertFalse(Context.isCaptureEnabled());
       assertFalse(child.isFinished());
     } finally {
       scope.close();
     }
-    assertSame(parent, tracer.activeSpan());
+    assertSame(parent, AgentSpan.current());
     assertFalse(Context.isCaptureEnabled());
     assertTrue(child.isFinished());
   }

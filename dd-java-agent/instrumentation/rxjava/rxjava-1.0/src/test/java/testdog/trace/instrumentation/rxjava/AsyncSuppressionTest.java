@@ -3,7 +3,6 @@ package testdog.trace.instrumentation.rxjava;
 import static datadog.context.Context.isCaptureEnabled;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -20,7 +19,7 @@ class AsyncSuppressionTest extends AbstractInstrumentationTest {
   void suppressesPeriodicSchedulingButPreservesOrdinaryScheduling() {
     SuppressionTestWorker worker = new SuppressionTestWorker();
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       assertTrue(isCaptureEnabled());
       worker.schedulePeriodically(() -> {}, 1, 1, SECONDS).unsubscribe();
       assertFalse(worker.captureEnabled());

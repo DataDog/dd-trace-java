@@ -2,7 +2,6 @@ package timer
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 import datadog.trace.agent.test.InstrumentationSpecification
@@ -27,7 +26,7 @@ class TimerTaskContinuationTest extends InstrumentationSpecification {
         @Override
         void run() {
           AgentSpan span = startSpan("test", "child")
-          ContextScope scope = activateSpan(span)
+          ContextScope scope = span.attachWithContext()
           try {
             span.finish()
           } finally {

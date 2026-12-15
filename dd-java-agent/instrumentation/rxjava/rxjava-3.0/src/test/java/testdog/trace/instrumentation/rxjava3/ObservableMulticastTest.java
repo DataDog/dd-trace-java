@@ -3,8 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,7 +62,7 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
   @ValueSource(booleans = {false, true})
   void preservesSubscriberContext(boolean error) throws Exception {
     Context original = Context.current();
-    AgentSpan originalSpan = activeSpan();
+    AgentSpan originalSpan = AgentSpan.current();
     AtomicInteger subscriptions = new AtomicInteger();
     AtomicInteger disposals = new AtomicInteger();
     AtomicReference<Observer<? super String>> upstream = new AtomicReference<>();
@@ -89,23 +87,24 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
     Thread worker = null;
     RuntimeException failure = new RuntimeException("upstream failure");
     try {
-      try (ContextScope ignored = activateSpan(firstParent)) {
+      try (ContextScope ignored = firstParent.attachWithContext()) {
         first = new ContextObserver(Context.current(), firstParent);
         published.subscribe(first);
       }
-      try (ContextScope ignored = activateSpan(secondParent)) {
+      try (ContextScope ignored = secondParent.attachWithContext()) {
         second = new ContextObserver(Context.current(), secondParent);
         published.subscribe(second);
       }
-      try (ContextScope ignored = activateSpan(firstParent)) {
+      try (ContextScope ignored = firstParent.attachWithContext()) {
         try (ContextScope empty = Context.root().attach()) {
           assertSame(Context.root(), Context.current());
-          assertNull(activeSpan());
+          assertNull(AgentSpan.current());
           published.subscribe(untraced);
         }
-        assertSame(firstParent, activeSpan(), "empty subscription scope must restore its caller");
+        assertSame(
+            firstParent, AgentSpan.current(), "empty subscription scope must restore its caller");
       }
-      try (ContextScope ignored = activateSpan(deliveryParent)) {
+      try (ContextScope ignored = deliveryParent.attachWithContext()) {
         connection = published.connect();
       }
       assertEquals(1, subscriptions.get());
@@ -116,10 +115,10 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
                 @Override
                 public Void call() {
                   Context before = Context.current();
-                  AgentSpan beforeSpan = activeSpan();
+                  AgentSpan beforeSpan = AgentSpan.current();
                   assertSame(original, before);
                   assertSame(originalSpan, beforeSpan);
-                  try (ContextScope ignored = activateSpan(deliveryParent)) {
+                  try (ContextScope ignored = deliveryParent.attachWithContext()) {
                     Context deliveryContext = Context.current();
                     upstream.get().onNext("first");
                     upstream.get().onNext("last");
@@ -129,10 +128,10 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
                       upstream.get().onComplete();
                     }
                     assertSame(deliveryContext, Context.current());
-                    assertSame(deliveryParent, activeSpan());
+                    assertSame(deliveryParent, AgentSpan.current());
                   }
                   assertSame(before, Context.current(), "delivery thread Context must be restored");
-                  assertSame(beforeSpan, activeSpan());
+                  assertSame(beforeSpan, AgentSpan.current());
                   return null;
                 }
               });
@@ -149,7 +148,7 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
         observer.assertContext(error ? 1 : 2);
       }
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
     } finally {
       if (worker != null) {
         worker.interrupt();
@@ -207,7 +206,7 @@ class ObservableMulticastTest extends AbstractInstrumentationTest {
 
     private void record() {
       contexts.add(Context.current());
-      spans.add(activeSpan());
+      spans.add(AgentSpan.current());
     }
 
     private void terminal() {

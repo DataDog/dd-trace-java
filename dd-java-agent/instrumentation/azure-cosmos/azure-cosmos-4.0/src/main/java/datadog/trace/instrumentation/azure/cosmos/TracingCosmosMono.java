@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.azure.cosmos;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.azure.cosmos.AzureCosmosDecorator.DECORATE;
 
 import com.azure.cosmos.implementation.RxDocumentServiceRequest;
@@ -41,7 +40,7 @@ public final class TracingCosmosMono extends Mono<RxDocumentServiceResponse> {
       source.subscribe(actual);
       return;
     }
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       source.subscribe(new TracingCosmosSubscriber(actual, span, parentContext));
     }
   }

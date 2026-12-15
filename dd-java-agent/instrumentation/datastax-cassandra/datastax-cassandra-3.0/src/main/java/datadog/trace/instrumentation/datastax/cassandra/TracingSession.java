@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.datastax.cassandra;
 
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.datastax.cassandra.CassandraClientDecorator.DECORATE;
@@ -246,7 +245,7 @@ public class TracingSession implements Session {
     return new Runnable() {
       @Override
       public void run() {
-        try (final ContextScope scope = activateSpan(span)) {
+        try (final ContextScope scope = span.attachWithContext()) {
           beforeSpanFinish(span, future.get());
         } catch (final InterruptedException | ExecutionException e) {
           beforeSpanFinish(span, e);
@@ -263,7 +262,7 @@ public class TracingSession implements Session {
     DECORATE.onConnection(span, session);
     DECORATE.onStatement(span, query);
     span.setTag(InstrumentationTags.CASSANDRA_CONTACT_POINTS, contactPoints);
-    return activateSpan(span);
+    return span.attachWithContext();
   }
 
   private static void beforeSpanFinish(final AgentSpan span, final ResultSet resultSet) {

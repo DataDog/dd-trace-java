@@ -1,5 +1,8 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
+import datadog.context.Context
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Vulnerability
@@ -34,7 +37,8 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onProcessBuilderStart(cmd)
 
     then:
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -45,7 +49,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onProcessBuilderStart(cmd)
 
     then:
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter.report(_, _)
 
     where:
@@ -67,7 +71,8 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(cmd)
 
     then:
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -78,7 +83,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(cmd)
 
     then:
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter.report(_, _)
 
     where:
@@ -101,7 +106,8 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(environment, cmd)
 
     then:
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -112,7 +118,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(environment, cmd)
 
     then:
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter.report(_, _)
 
     where:

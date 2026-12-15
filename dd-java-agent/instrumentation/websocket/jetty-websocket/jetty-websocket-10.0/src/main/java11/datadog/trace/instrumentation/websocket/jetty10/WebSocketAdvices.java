@@ -1,9 +1,10 @@
 package datadog.trace.instrumentation.websocket.jetty10;
 
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+
 import datadog.trace.bootstrap.ExceptionLogger;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.websocket.HandlerContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.lang.invoke.MethodHandle;
@@ -88,7 +89,7 @@ public class WebSocketAdvices {
       if (metadata == null || metadata.getMethodHandle() == null) {
         return;
       }
-      final AgentSpan current = AgentTracer.get().activeSpan();
+      final AgentSpan current = currentSpan();
 
       if (current == null) {
         return;

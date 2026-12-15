@@ -33,7 +33,7 @@ abstract class ScopeManagerCloseTest extends DDJavaSpecification {
     Context.setCaptureEnabled(false);
     child = (DDSpan) tracer.startSpan("test", "child");
     converter = new TypeConverter(new DefaultLogHandler());
-    manager = new OTScopeManager(tracer, converter);
+    manager = new OTScopeManager(converter);
   }
 
   @AfterEach

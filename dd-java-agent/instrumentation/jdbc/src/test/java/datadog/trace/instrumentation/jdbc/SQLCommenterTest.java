@@ -12,7 +12,6 @@ import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.dbm.SharedDBCommenter;
@@ -1169,7 +1168,7 @@ class SQLCommenterTest extends AbstractInstrumentationTest {
         runUnderTrace(
             "testTrace",
             () -> {
-              AgentSpan currSpan = AgentTracer.activeSpan();
+              AgentSpan currSpan = AgentSpan.current();
               currSpan.setTag(Tags.PEER_SERVICE, peerService);
               return SQLCommenter.inject(
                   "SELECT * FROM foo",

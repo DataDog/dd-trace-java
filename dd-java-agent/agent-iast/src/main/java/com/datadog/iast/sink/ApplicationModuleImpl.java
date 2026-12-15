@@ -11,7 +11,6 @@ import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.iast.sink.ApplicationModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -132,7 +131,7 @@ public class ApplicationModuleImpl extends SinkModuleBase implements Application
     if (!Files.exists(root)) {
       return;
     }
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     checkInsecureJSPLayout(root, span);
     checkWebXmlVulnerabilities(root, span);
     // WEBLOGIC
@@ -151,7 +150,7 @@ public class ApplicationModuleImpl extends SinkModuleBase implements Application
     if (!sessionTrackingModes.contains("URL")) {
       return;
     }
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     // No deduplication is needed as same service can have multiple applications
     reporter.report(
         span,

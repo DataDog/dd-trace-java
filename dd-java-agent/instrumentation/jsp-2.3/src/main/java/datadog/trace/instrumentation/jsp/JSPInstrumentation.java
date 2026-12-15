@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.jsp;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jsp.JSPDecorator.DECORATE;
@@ -60,7 +59,7 @@ public final class JSPInstrumentation extends InstrumenterModule.Tracing
               .setTag(SERVLET_CONTEXT, req.getContextPath());
       DECORATE.afterStart(span);
       DECORATE.onRender(span, req);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -1,5 +1,6 @@
 package com.datadog.iast
 
+import datadog.context.ContextKey
 import com.datadog.iast.overhead.Operation
 import com.datadog.iast.overhead.OverheadController
 import datadog.trace.api.Config
@@ -17,6 +18,10 @@ import spock.lang.Shared
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL
 
 class IastModuleImplTestBase extends DDSpecification {
+
+  void setupSpec() {
+    AgentTracer.installLegacyContextManager()
+  }
 
   @Shared
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get()
@@ -101,7 +106,8 @@ class IastModuleImplTestBase extends DDSpecification {
 
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Stub(AgentTracer.TracerAPI) {
-      activeSpan() >> span
+      span.get(_ as ContextKey) >> span
+      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }

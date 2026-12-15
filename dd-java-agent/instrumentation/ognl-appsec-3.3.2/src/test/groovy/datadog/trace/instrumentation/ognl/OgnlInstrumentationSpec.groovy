@@ -10,7 +10,7 @@ class OgnlInstrumentationSpec extends InstrumentationSpecification {
     when:
     AgentSpan span = AgentTracer.get().buildSpan("ognl", "top-span").start()
     def ognlExpr
-    AgentTracer.activateSpan(span).withCloseable {
+    span.attachWithContext().withCloseable {
       ognlExpr = Ognl.parseExpression('foo')
     }
     span.finish()

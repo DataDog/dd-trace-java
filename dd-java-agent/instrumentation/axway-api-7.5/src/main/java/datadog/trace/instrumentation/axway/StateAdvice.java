@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.axway;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.axway.AxwayHTTPPluginDecorator.AXWAY_TRY_TRANSACTION;
@@ -22,7 +21,7 @@ public class StateAdvice {
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope onEnter(@Advice.This final Object stateInstance) {
     final AgentSpan span = startSpan("axway-http", AXWAY_TRY_TRANSACTION);
-    final ContextScope scope = activateSpan(span);
+    final ContextScope scope = span.attachWithContext();
     span.setMeasured(true);
     DECORATE.onTransaction(span, stateInstance);
     DECORATE.afterStart(span);

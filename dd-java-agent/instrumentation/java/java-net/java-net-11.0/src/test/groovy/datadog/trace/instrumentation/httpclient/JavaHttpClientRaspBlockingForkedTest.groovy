@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.httpclient
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.appsec.api.blocking.BlockingContentType
 import datadog.appsec.api.blocking.BlockingException
 import datadog.trace.agent.test.InstrumentationSpecification
@@ -33,12 +34,12 @@ class JavaHttpClientRaspBlockingForkedTest extends InstrumentationSpecification 
       getAction() >> new Flow.Action.RequestBlockingAction(403, BlockingContentType.JSON)
     }
     subscription.registerCallback(EVENTS.httpClientRequest(), { ctx, clientRequest ->
-      blockedSpans.add(AgentTracer.activeSpan())
+      blockedSpans.add(AgentSpan.current())
       flow
     } as BiFunction)
     def parent = TEST_TRACER.startSpan('test', 'parent',
       new TagContext().withRequestContextDataAppSec(new Object()))
-    def parentScope = AgentTracer.activateSpan(parent)
+    def parentScope = parent.attachWithContext()
     def client = HttpClient.newHttpClient()
     def request = HttpRequest.newBuilder(URI.create('http://localhost:1/blocked')).build()
 
@@ -52,7 +53,7 @@ class JavaHttpClientRaspBlockingForkedTest extends InstrumentationSpecification 
         }
         assert false: 'The request must be blocked before reaching the client'
       } catch (BlockingException expected) {
-        assert AgentTracer.activeSpan().is(parent)
+        assert AgentSpan.current().is(parent)
         assert CallDepthThreadLocalMap.getCallDepth(HttpClient) == 0
         assert !JavaNetClientDecorator.DECORATE.isContextInjectionAllowed()
         assert blockedSpans.last().finished

@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.armeria.grpc;
 
 import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_IGNORED_OUTBOUND_METHODS;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -96,7 +95,7 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   void contextInjectionDoesNotRequireActiveSpan(boolean withBaggage) {
     Metadata headers = new Metadata();
     try (ContextScope ignored = BaggageContext.create(withBaggage).attach()) {
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
       ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
     }
     assertEquals(withBaggage ? HEADER : null, headers.get(BAGGAGE));

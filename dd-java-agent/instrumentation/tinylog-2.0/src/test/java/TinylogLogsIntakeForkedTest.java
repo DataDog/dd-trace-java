@@ -153,13 +153,13 @@ abstract class AbstractTinylogLogsIntakeForkedTest extends AbstractInstrumentati
     String traceId;
     String spanId;
     String childSpanId;
-    try (ContextScope scope = AgentTracer.activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       traceId = CorrelationIdentifier.getTraceId();
       spanId = CorrelationIdentifier.getSpanId();
       ThreadContext.put("custom", "value");
       Logger.warn("active");
       AgentSpan child = AgentTracer.startSpan("test", "tinylog-child");
-      try (ContextScope childScope = AgentTracer.activateSpan(child)) {
+      try (ContextScope childScope = child.attachWithContext()) {
         childSpanId = CorrelationIdentifier.getSpanId();
         Logger.warn("child");
       } finally {

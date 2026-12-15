@@ -129,7 +129,7 @@ public final class LambdaInvocationHelper {
   public ContextScope activate() {
     ContextScope contextScope = context.attach();
     try {
-      ContextScope spanScope = tracer.activateSpan(invocation);
+      ContextScope spanScope = invocation.attachWithContext();
       return new ContextScope() {
         @Override
         public Context context() {

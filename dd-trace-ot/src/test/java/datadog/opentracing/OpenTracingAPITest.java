@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +20,7 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.interceptor.MutableSpan;
 import datadog.trace.api.interceptor.TraceInterceptor;
 import datadog.trace.api.scopemanager.ScopeListener;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.context.TraceScope;
@@ -68,6 +70,27 @@ class OpenTracingAPITest extends DDJavaSpecification {
       tracer.close();
     } finally {
       AgentTracer.forceRegister(previousTracer);
+    }
+  }
+
+  @Test
+  void tracerInstancesShareTheCurrentContext() throws Exception {
+    Span parent = tracer.buildSpan("parent").start();
+    try (DDTracer otherTracer = DDTracer.builder().writer(writer).build();
+        Scope ignored = tracer.activateSpan(parent)) {
+      assertSame(parent, otherTracer.activeSpan());
+      OTSpan child = (OTSpan) otherTracer.buildSpan("child").start();
+      try (Scope childScope = otherTracer.activateSpan(child)) {
+        assertSame(child, tracer.activeSpan());
+        assertEquals(
+            ((OTSpan) parent).getDelegate().getSpanId(),
+            ((DDSpan) child.getDelegate()).getParentId());
+      } finally {
+        child.finish();
+      }
+      assertSame(parent, otherTracer.activeSpan());
+    } finally {
+      parent.finish();
     }
   }
 
@@ -311,8 +334,7 @@ class OpenTracingAPITest extends DDJavaSpecification {
 
     assertEquals(testSpan.context().toSpanId(), tracer.getSpanId());
     assertEquals(
-        testSpan.context().toTraceId(),
-        tracer.getInternalTracer().activeSpan().spanContext().getTraceId().toString());
+        testSpan.context().toTraceId(), AgentSpan.current().spanContext().getTraceId().toString());
 
     scope.close();
     testSpan.finish();
@@ -366,6 +388,7 @@ class OpenTracingAPITest extends DDJavaSpecification {
   @WithConfig(key = "trace.scope.strict.mode", value = "true")
   void closingScopeWhenNotOnTopInStrictMode() throws Exception {
     DDTracer strictTracer = DDTracer.builder().writer(writer).build();
+    AgentTracer.forceRegister(strictTracer.getInternalTracer());
     strictTracer.addTraceInterceptor(traceInterceptor);
     strictTracer.getInternalTracer().addScopeListener(scopeListener);
     // clear priority() interaction from addTraceInterceptor

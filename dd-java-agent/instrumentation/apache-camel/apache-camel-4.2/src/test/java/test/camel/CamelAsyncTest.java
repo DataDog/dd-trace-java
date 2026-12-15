@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,14 +66,14 @@ class CamelAsyncTest extends AbstractCamelTest {
                       new AsyncProcessorSupport() {
                         @Override
                         public boolean process(Exchange exchange, AsyncCallback done) {
-                          before.set(activeSpan());
+                          before.set(AgentSpan.current());
                           pending.set(exchange);
                           callback.set(done);
                           entered.countDown();
                           return false;
                         }
                       })
-                  .process(exchange -> after.set(activeSpan()));
+                  .process(exchange -> after.set(AgentSpan.current()));
             }
           });
       context.start();
@@ -86,10 +84,10 @@ class CamelAsyncTest extends AbstractCamelTest {
             new Thread(
                 () -> {
                   Context original = Context.current();
-                  try (ContextScope ignored = activateSpan((AgentSpan) callerParent)) {
+                  try (ContextScope ignored = ((AgentSpan) callerParent).attachWithContext()) {
                     assertEquals(
                         "completed", producer.requestBody("direct:async", "input", String.class));
-                    assertSame(callerParent, activeSpan());
+                    assertSame(callerParent, AgentSpan.current());
                   } catch (Throwable error) {
                     failure.set(error);
                   } finally {
@@ -146,7 +144,7 @@ class CamelAsyncTest extends AbstractCamelTest {
               from("seda:messages?concurrentConsumers=2")
                   .routeId("queued")
                   .process(exchange -> {
-                    observed.put(exchange.getIn().getBody(String.class), activeSpan());
+                    observed.put(exchange.getIn().getBody(String.class), AgentSpan.current());
                     processed.countDown();
                   });
             }
@@ -157,9 +155,9 @@ class CamelAsyncTest extends AbstractCamelTest {
           String message = "message-" + i;
           AgentSpan parent = startSpan("test", message);
           parents.put(message, parent);
-          try (ContextScope ignored = activateSpan(parent)) {
+          try (ContextScope ignored = parent.attachWithContext()) {
             producer.sendBody("seda:messages", message);
-            assertSame(parent, activeSpan());
+            assertSame(parent, AgentSpan.current());
           } finally {
             parent.finish();
           }

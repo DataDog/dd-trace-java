@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.springweb6;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -45,7 +46,7 @@ public class HandleMatchAdvice {
       return;
     }
 
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = currentSpan();
     if (agentSpan == null) {
       return;
     }

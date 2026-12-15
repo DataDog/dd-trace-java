@@ -1,5 +1,8 @@
 package com.datadog.iast.sink
 
+import datadog.context.ContextKey
+import datadog.context.Context
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Vulnerability
@@ -38,7 +41,8 @@ class LdapInjectionModuleTest extends IastModuleImplTestBase {
     module.onDirContextSearch(taintedName, taintedFilter, mapedArgs)
 
     then:
-    tracer.activeSpan() >> span
+    span.get(_ as ContextKey) >> span
+    tracer.currentContext() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { elements -> assertVulnerability(elements[1] as Vulnerability, expected) }
     } else {
@@ -49,7 +53,7 @@ class LdapInjectionModuleTest extends IastModuleImplTestBase {
     module.onDirContextSearch(taintedName, taintedFilter, mapedArgs)
 
     then:
-    tracer.activeSpan() >> null
+    tracer.currentContext() >> Context.root()
     0 * reporter.report(_, _)
 
     where:

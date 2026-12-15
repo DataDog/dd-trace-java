@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.tomcat;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
@@ -48,7 +47,7 @@ public class WsHttpUpgradeHandlerInstrumentation extends InstrumenterModule.Trac
         @Advice.FieldValue("handshakeRequest") final WsHandshakeRequest request) {
       final AgentSpan span =
           InstrumentationContext.get(WsHandshakeRequest.class, AgentSpan.class).get(request);
-      return span != null ? activateSpan(span) : null;
+      return span != null ? span.attachWithContext() : null;
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.micronaut.v4_0;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.micronaut.v4_0.MicronautDecorator.DECORATE;
 import static datadog.trace.instrumentation.micronaut.v4_0.MicronautDecorator.SPAN_ATTRIBUTE;
 
@@ -20,7 +19,7 @@ public class EncodeHttpResponseAdvice3 {
       return;
     }
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.onResponse(span, message);
       DECORATE.beforeFinish(span);
       span.finish();

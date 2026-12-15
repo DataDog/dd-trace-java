@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.grpc.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -39,7 +38,7 @@ public final class AbstractClientStreamInstrumentation
       AgentSpan span =
           InstrumentationContext.get(ClientStreamListener.class, AgentSpan.class).get(listener);
       if (null != span) {
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }

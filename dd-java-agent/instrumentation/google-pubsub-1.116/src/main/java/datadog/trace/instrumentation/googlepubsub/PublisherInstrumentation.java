@@ -5,9 +5,8 @@ import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEX
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.googlepubsub.PubSubDecorator.JAVA_PUBSUB;
 import static datadog.trace.instrumentation.googlepubsub.PubSubDecorator.PRODUCER_DECORATE;
@@ -51,7 +50,7 @@ public final class PublisherInstrumentation
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onProduce(span, topicName, fullTopicName);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -70,7 +69,7 @@ public final class PublisherInstrumentation
     public static void onEnter(
         @Advice.Argument(value = 0, readOnly = false) PubsubMessage msg,
         @Advice.This Publisher publisher) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span == null) return;
       DataStreamsTags tags =
           create(

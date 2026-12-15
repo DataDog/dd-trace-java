@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.tibcobw6;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.tibcobw6.TibcoDecorator.TIBCO_BW;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -65,7 +64,7 @@ public class ProcessInstrumentation extends AbstractTibcoInstrumentation
           // cannot find the name
         }
       }
-      try (ContextScope maybeScope = parentSpan != null ? activateSpan(parentSpan) : null) {
+      try (ContextScope maybeScope = parentSpan != null ? parentSpan.attachWithContext() : null) {
         AgentSpan span = startSpan("tibco_bw", TibcoDecorator.TIBCO_PROCESS_OPERATION);
         TibcoDecorator.DECORATE.afterStart(span);
         if (appName != null) {

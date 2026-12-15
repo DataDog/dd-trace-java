@@ -1,5 +1,6 @@
 package test
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.core.DDSpan
 import org.apache.ignite.IgniteCache
 import spock.lang.Shared
@@ -8,8 +9,6 @@ import java.util.concurrent.TimeUnit
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class IgniteCacheAsyncTest extends AbstractIgniteTest {
 
   @Shared
@@ -20,7 +19,7 @@ abstract class IgniteCacheAsyncTest extends AbstractIgniteTest {
     cache = igniteClient.getOrCreateCache("testCache")
     def cleanupSpan = runUnderTrace("cleanup") {
       cache.clear()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan as DDSpan)
     TEST_WRITER.start()

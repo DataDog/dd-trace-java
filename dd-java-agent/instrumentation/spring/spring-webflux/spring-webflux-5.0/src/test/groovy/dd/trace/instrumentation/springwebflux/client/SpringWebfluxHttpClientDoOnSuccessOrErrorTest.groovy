@@ -1,18 +1,17 @@
 package dd.trace.instrumentation.springwebflux.client
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import org.springframework.http.HttpMethod
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import spock.lang.Timeout
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
-
 abstract class SpringWebfluxHttpClientDoOnSuccessOrErrorTest extends SpringWebfluxHttpClientBase {
 
   @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
-    def hasParent = activeSpan() != null
+    def hasParent = AgentSpan.current() != null
     def client = createClient(component())
     ClientResponse response = client.method(HttpMethod.resolve(method))
       .uri(uri)

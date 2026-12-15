@@ -316,7 +316,7 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
   public DDTracer(final AgentTracer.TracerAPI tracer) {
     this.tracer = tracer;
     converter = new TypeConverter(new DefaultLogHandler());
-    scopeManager = new OTScopeManager(tracer, converter);
+    scopeManager = new OTScopeManager(converter);
   }
 
   private DDTracer(
@@ -343,6 +343,8 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
           "Datadog Tracer already installed by `dd-java-agent`. NOTE: Manually creating the tracer while using `dd-java-agent` is not supported");
       throw new IllegalStateException("Datadog Tracer already installed");
     }
+
+    AgentTracer.maybeInstallLegacyContextManager();
 
     if (logHandler != null) {
       converter = new TypeConverter(logHandler);
@@ -403,11 +405,16 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
     }
 
     tracer = builder.build();
+    synchronized (AgentTracer.class) {
+      if (!AgentTracer.isRegistered()) {
+        AgentTracer.registerIfAbsent(tracer);
+      }
+    }
 
     // FIXME [API] There's an unfortunate cycle between OTScopeManager and CoreTracer where they
     // depend on each other so CoreTracer
     // Perhaps api can change so that CoreTracer doesn't need to implement scope methods directly
-    this.scopeManager = new OTScopeManager(tracer, converter);
+    this.scopeManager = new OTScopeManager(converter);
 
     if ((config != null && config.isLogsInjectionEnabled())
         || (config == null && Config.get().isLogsInjectionEnabled())) {
@@ -534,7 +541,7 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
 
   @Override
   public TraceSegment getTraceSegment() {
-    AgentSpanContext spanContext = tracer.activeSpan().spanContext();
+    AgentSpanContext spanContext = AgentSpan.current().spanContext();
     if (spanContext instanceof DDSpanContext) {
       return ((DDSpanContext) spanContext).getTraceSegment();
     }

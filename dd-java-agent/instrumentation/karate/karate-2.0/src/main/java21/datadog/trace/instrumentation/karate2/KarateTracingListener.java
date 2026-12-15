@@ -315,7 +315,7 @@ public class KarateTracingListener implements RunListener {
       if (skipTracking(event.step())) {
         return;
       }
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       if (span == null) {
         return;
       }
@@ -377,7 +377,7 @@ public class KarateTracingListener implements RunListener {
 
   private static boolean skipTracking(Step step) {
     // do not track steps that are not children of a tracked scenario or another tracked step
-    AgentSpan activeSpan = AgentTracer.activeSpan();
+    AgentSpan activeSpan = AgentSpan.current();
     return activeSpan == null
         || (!KARATE_STEP_SPAN_NAME.contentEquals(activeSpan.getSpanName())
             && !Tags.SPAN_KIND_TEST.contentEquals(activeSpan.getSpanType()));

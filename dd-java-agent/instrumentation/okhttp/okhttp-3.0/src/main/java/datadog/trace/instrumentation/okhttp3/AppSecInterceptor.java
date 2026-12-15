@@ -51,7 +51,7 @@ public class AppSecInterceptor implements Interceptor {
   @Override
   public Response intercept(final Chain chain) throws IOException {
     Request request = chain.request();
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     final RequestContext ctx = span == null ? null : span.getRequestContext();
     if (ctx == null) {
       return chain.proceed(request);
@@ -85,7 +85,7 @@ public class AppSecInterceptor implements Interceptor {
    * and the follow-up request, without bodies. Only a {@link BlockingException} reaches the caller.
    */
   public static void onRedirect(final Response redirect, final Request followUp) {
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     final RequestContext ctx = span == null ? null : span.getRequestContext();
     if (ctx == null || ctx.getData(RequestContextSlot.APPSEC) == null) {
       return;

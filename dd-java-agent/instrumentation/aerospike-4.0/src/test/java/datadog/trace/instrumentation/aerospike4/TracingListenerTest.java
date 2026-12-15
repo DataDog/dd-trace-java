@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.aerospike4;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,7 +56,7 @@ class TracingListenerTest extends AbstractInstrumentationTest {
               BatchSequenceListener.class
             },
             (proxy, method, args) -> {
-              assertSame(fixture.operation, activeSpan());
+              assertSame(fixture.operation, AgentSpan.current());
               assertSame(marker, Context.current().get(fixture.markerKey));
               if (method.getName().equals("onExists")) {
                 assertSame(key, args[0]);
@@ -141,7 +140,7 @@ class TracingListenerTest extends AbstractInstrumentationTest {
               },
               (proxy, method, args) -> {
                 assertSame(fixture.foreign, Context.current());
-                assertSame(fixture.foreignSpan, activeSpan());
+                assertSame(fixture.foreignSpan, AgentSpan.current());
                 assertEquals("foreign", Context.current().get(fixture.markerKey));
                 if (calls.incrementAndGet() == 3) {
                   throw failure;
@@ -154,12 +153,12 @@ class TracingListenerTest extends AbstractInstrumentationTest {
         for (int i = 0; i < 2; i++) {
           invoke(listener, callback);
           assertSame(fixture.foreign, Context.current());
-          assertSame(fixture.foreignSpan, activeSpan());
+          assertSame(fixture.foreignSpan, AgentSpan.current());
           assertFalse(((DDSpan) fixture.operation).isFinished());
         }
         assertSame(failure, assertThrows(RuntimeException.class, () -> invoke(listener, callback)));
         assertSame(fixture.foreign, Context.current());
-        assertSame(fixture.foreignSpan, activeSpan());
+        assertSame(fixture.foreignSpan, AgentSpan.current());
         assertFalse(((DDSpan) fixture.operation).isFinished());
       }
       assertEquals(3, calls.get());

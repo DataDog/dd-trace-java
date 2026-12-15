@@ -228,14 +228,14 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<Request, Response
       if (null != streamArn && "AmazonKinesis".equals(awsServiceName)) {
         switch (awsOperation.getSimpleName()) {
           case PUT_RECORD_OPERATION_NAME:
-            try (ContextScope scope = AgentTracer.activateSpan(span)) {
+            try (ContextScope scope = span.attachWithContext()) {
               AgentTracer.get()
                   .getDataStreamsMonitoring()
                   .setProduceCheckpoint("kinesis", streamArn);
             }
             break;
           case PUT_RECORDS_OPERATION_NAME:
-            try (ContextScope scope = AgentTracer.activateSpan(span)) {
+            try (ContextScope scope = span.attachWithContext()) {
               List records = access.getRecords(originalRequest);
               for (Object ignored : records) {
                 AgentTracer.get()
@@ -250,12 +250,12 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<Request, Response
       } else if (null != topicName && "AmazonSNS".equals(awsServiceName)) {
         switch (awsOperation.getSimpleName()) {
           case PUBLISH_OPERATION_NAME:
-            try (ContextScope scope = AgentTracer.activateSpan(span)) {
+            try (ContextScope scope = span.attachWithContext()) {
               AgentTracer.get().getDataStreamsMonitoring().setProduceCheckpoint("sns", topicName);
             }
             break;
           case PUBLISH_BATCH_OPERATION_NAME:
-            try (ContextScope scope = AgentTracer.activateSpan(span)) {
+            try (ContextScope scope = span.attachWithContext()) {
               List entries = access.getEntries(originalRequest);
               for (Object ignored : entries) {
                 AgentTracer.get().getDataStreamsMonitoring().setProduceCheckpoint("sns", topicName);

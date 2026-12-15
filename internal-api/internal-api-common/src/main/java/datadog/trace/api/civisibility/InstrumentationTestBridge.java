@@ -1,7 +1,5 @@
 package datadog.trace.api.civisibility;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.civisibility.domain.TestContext;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -21,7 +19,7 @@ public abstract class InstrumentationTestBridge {
 
   @Nullable
   public static TestContext getCurrentTestContext() {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       return null;
     }

@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.websocket.jsr256;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.BYTE_BUFFER_SIZE_CALCULATOR;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.CHAR_SEQUENCE_SIZE_CALCULATOR;
@@ -103,7 +102,7 @@ public class AsyncRemoteEndpointInstrumentation
       if (sendHandler != null) {
         sendHandler = new TracingSendHandler(sendHandler, handlerContext);
       }
-      return activateSpan(wsSpan);
+      return wsSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -160,7 +159,7 @@ public class AsyncRemoteEndpointInstrumentation
       if (sendHandler != null) {
         sendHandler = new TracingSendHandler(sendHandler, handlerContext);
       }
-      return activateSpan(wsSpan);
+      return wsSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -214,7 +213,7 @@ public class AsyncRemoteEndpointInstrumentation
       if (sendHandler != null) {
         sendHandler = new TracingSendHandler(sendHandler, handlerContext);
       }
-      return activateSpan(wsSpan);
+      return wsSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
