@@ -47,6 +47,26 @@ class OtlpLogsJsonCollectorTest {
   }
 
   @Test
+  void payloadCountsItsLogRecords() {
+    OtlpLogsJsonCollector collector = OtlpLogsJsonCollector.INSTANCE;
+    OtelInstrumentationScope otherScope = new OtelInstrumentationScope("other.logger", null, null);
+
+    OtlpPayload payload =
+        collector.collectLogs(
+            (visitor, interval) -> {
+              OtlpScopedLogsVisitor scoped = visitor.visitScopedLogs(SCOPE);
+              scoped.visitLogRecord(logRecord("first", null, null));
+              scoped.visitLogRecord(logRecord("second", null, null));
+              visitor.visitScopedLogs(otherScope).visitLogRecord(logRecord("third", null, null));
+            },
+            0);
+    assertEquals(3, payload.getItemCount(), "records across scopes are counted");
+
+    // the count restarts with each collection
+    assertEquals(1, collect(logRecord("again", null, null), emptyMap()).getItemCount());
+  }
+
+  @Test
   void logRecordWithoutSpanContextHasNoTraceOrSpanId() throws IOException {
     OtlpLogRecord record = logRecord("hello", null, null);
 
