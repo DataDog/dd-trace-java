@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
@@ -22,7 +23,6 @@ import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -57,7 +57,6 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public Reference[] additionalMuzzleReferences() {
     List<Reference> additionalReferences = new ArrayList<>();
-    additionalReferences.addAll(TestDescriptorHandle.MuzzleHelper.compileReferences());
     additionalReferences.addAll(TestTaskHandle.MuzzleHelper.compileReferences());
     additionalReferences.add(
         new Reference.Builder("org.junit.platform.engine.support.hierarchical.NodeTestTask")
@@ -75,7 +74,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
                 takesArgument(
                     3,
                     named(
-                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector.Factory"))),
+                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector$Factory"))),
         JUnit5ExecutionInstrumentation.class.getName() + "$BeforeTaskConstructor");
     transformer.applyAdvice(
         named("execute").and(takesNoArguments()),
@@ -83,15 +82,18 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   public static class BeforeTaskConstructor {
-    @Advice.OnMethodEnter
+    @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void replaceThrowableCollectorFactory(
         @Advice.Argument(value = 3, readOnly = false)
             ThrowableCollector.Factory throwableCollectorFactory) {
-      throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      if (!(throwableCollectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      }
     }
   }
 
   public static class ExecutionAdvice {
+    // This advice runs the original task. Suppressing exceptions here could execute it twice.
     @SuppressFBWarnings("NP_BOOLEAN_RETURN_NULL")
     @Advice.OnMethodEnter(skipOn = Boolean.class)
     public static Boolean execute(@Advice.This HierarchicalTestExecutorService.TestTask testTask) {
@@ -126,23 +128,56 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return null;
       }
 
+      boolean descriptorRetriesSupported = TestDescriptorHandle.canCopy(testDescriptor);
+      boolean taskRetriesSupported = taskHandle.canCreateRetryTask();
+      boolean retriesSupported = descriptorRetriesSupported && taskRetriesSupported;
+      if (!retriesSupported) {
+        RetrySupportTelemetry.reportUnsupportedRetries(
+            engineId, descriptorRetriesSupported, taskRetriesSupported);
+      }
+
       TestIdentifier testIdentifier = TestDataFactory.createTestIdentifier(testDescriptor);
       TestSourceData testSource = TestDataFactory.createTestSourceData(testDescriptor);
       Collection<String> testTags = JUnitPlatformUtils.getTags(testDescriptor);
+      Collection<String> policyTags =
+          retriesSupported ? testTags : TestDescriptorHandle.withNoAutoRetryTag(testTags);
       TestExecutionPolicy executionPolicy =
           TestEventsHandlerHolder.HANDLERS
               .get(framework)
-              .executionPolicy(testIdentifier, testSource, testTags);
+              .executionPolicy(testIdentifier, testSource, policyTags);
       if (!executionPolicy.applicable()) {
         return null;
       }
 
+      ThrowableCollector.Factory collectorFactory = taskHandle.getThrowableCollectorFactory();
+      if (!(collectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        return null;
+      }
+      ThrowableCollectorFactoryWrapper factory =
+          (ThrowableCollectorFactoryWrapper) collectorFactory;
+
+      TestDescriptorHandle descriptorHandle = null;
+      if (retriesSupported) {
+        descriptorHandle = new TestDescriptorHandle(testDescriptor);
+        if (!descriptorHandle.isValid()) {
+          descriptorHandle = null;
+          RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
+          executionPolicy =
+              TestEventsHandlerHolder.HANDLERS
+                  .get(framework)
+                  .executionPolicy(
+                      testIdentifier,
+                      testSource,
+                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
+          if (!executionPolicy.applicable()) {
+            return null;
+          }
+        }
+      }
+
       TestEventsHandlerHolder.setExecutionTracker(testDescriptor, executionPolicy);
 
-      ThrowableCollectorFactoryWrapper factory =
-          (ThrowableCollectorFactoryWrapper) taskHandle.getThrowableCollectorFactory();
       EngineExecutionContext parentContext = taskHandle.getParentContext();
-      TestDescriptorHandle descriptorHandle = new TestDescriptorHandle(testDescriptor);
 
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
       int retryAttemptIdx = 0;
@@ -150,12 +185,15 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         factory.setSuppressFailures(executionPolicy.suppressFailures());
 
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
-        currentTask.execute();
-        CallDepthThreadLocalMap.decrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
+        try {
+          currentTask.execute();
+        } finally {
+          CallDepthThreadLocalMap.decrementCallDepth(
+              HierarchicalTestExecutorService.TestTask.class);
+          factory.setSuppressFailures(false); // restore default behavior
+        }
 
-        factory.setSuppressFailures(false); // restore default behavior
-
-        if (!executionPolicy.applicable()) {
+        if (!executionPolicy.applicable() || descriptorHandle == null) {
           break;
         }
 
@@ -165,16 +203,25 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
          * Rerunning a test with the ID that was executed previously will cause errors.
          */
         Map<String, Object> suffix =
-            Collections.singletonMap(
+            singletonMap(
                 JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
 
         TestDescriptor retryDescriptor = descriptorHandle.withIdSuffix(suffix);
-        taskHandle.getListener().dynamicTestRegistered(retryDescriptor);
-        TestEventsHandlerHolder.setExecutionTracker(retryDescriptor, executionPolicy);
+        if (retryDescriptor == null) {
+          break;
+        }
 
         // build a fresh task for the retry and reuse the original parent context, since execution
         // overwrites it with null
-        currentTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
+        HierarchicalTestExecutorService.TestTask retryTask =
+            taskHandle.createRetryTask(retryDescriptor, parentContext);
+        if (retryTask == null) {
+          break;
+        }
+
+        taskHandle.getListener().dynamicTestRegistered(retryDescriptor);
+        TestEventsHandlerHolder.setExecutionTracker(retryDescriptor, executionPolicy);
+        currentTask = retryTask;
       }
       return Boolean.TRUE; // skip original method execution
     }

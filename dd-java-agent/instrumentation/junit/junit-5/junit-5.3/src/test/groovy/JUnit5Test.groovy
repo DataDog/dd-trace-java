@@ -1,12 +1,21 @@
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static datadog.trace.api.civisibility.execution.TestStatus.skip
+import static org.example.TestTemplateRetryCases.ATTEMPTS_TO_PASS
+import static org.junit.platform.engine.TestExecutionResult.Status.ABORTED
+import static org.junit.platform.engine.TestExecutionResult.Status.FAILED
+import static org.junit.platform.engine.TestExecutionResult.Status.SUCCESSFUL
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.telemetry.LogCollector
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils
+import datadog.trace.instrumentation.junit5.LegacyJupiterRunner
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -27,6 +36,7 @@ import org.example.TestFailedThenSucceed
 import org.example.TestInheritance
 import org.example.TestParameterized
 import org.example.TestRepeated
+import org.example.TestRetryEngine
 import org.example.TestSkipped
 import org.example.TestSkippedClass
 import org.example.TestSkippedNested
@@ -43,9 +53,11 @@ import org.example.TestSucceedWithCategories
 import org.example.TestSucceedWithReportEntry
 import org.example.TestSuiteSetUpAssumption
 import org.example.TestTemplate
+import org.example.TestTemplateRetryCases
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.engine.JupiterTestEngine
 import org.junit.platform.engine.DiscoverySelector
+import org.junit.platform.engine.TestEngine
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.reporting.ReportEntry
 import org.junit.platform.launcher.TestExecutionListener
@@ -299,6 +311,165 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     listener.dynamicTests.isEmpty()
   }
 
+  def "legacy Jupiter retries method, template and dynamic leaves on platform #platform"() {
+    given:
+    givenFlakyJupiterRetryCases()
+
+    when:
+    LegacyJupiterRunner.execute(platform)
+
+    then:
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
+    spans.size() == ATTEMPTS_TO_PASS
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * ATTEMPTS_TO_PASS
+
+    where:
+    platform << System.getProperty("legacy.junit.platform.versions").split(",")
+  }
+
+  def "Jupiter retries preserve the original template display name"() {
+    given:
+    givenFlakyJupiterRetryCases()
+
+    when:
+    def listener = runTests([TestTemplateRetryCases])
+
+    then:
+    TestTemplateRetryCases.templateExecutions == ATTEMPTS_TO_PASS
+    TestTemplateRetryCases.displayNameCalls == 1
+    listener.dynamicTests.findAll { it.test && it.uniqueId.contains("test-template-invocation") }*.displayName == ["label-1"] * ATTEMPTS_TO_PASS
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "parameterized" }
+    spans*.getTag("test.parameters") == ['{"metadata":{"test_name":"label-1"}}'] * ATTEMPTS_TO_PASS
+
+    cleanup:
+    TestTemplateRetryCases.methodExecutions = 0
+    TestTemplateRetryCases.templateExecutions = 0
+    TestTemplateRetryCases.dynamicExecutions = 0
+    TestTemplateRetryCases.displayNameCalls = 0
+  }
+
+  private void givenFlakyJupiterRetryCases() {
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests(["ordinary", "parameterized", "factory"].collect { new TestFQN(TestTemplateRetryCases.name, it) })
+  }
+
+  def "an unsupported engine executes once with #policy, quarantine #quarantined, failing #failing, without tag pollution, and emits telemetry once"() {
+    given:
+    LogCollector.get().drain()
+    def engine = new TestRetryEngine("custom-unsupported", "1.2.3", failing ? Integer.MAX_VALUE : 0)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+    if (policy == "auto retry") {
+      givenFlakyRetryEnabled(true)
+      givenFlakyTests([id])
+    } else if (policy == "early flake detection") {
+      givenEarlyFlakinessDetectionEnabled(true)
+      givenKnownTests([])
+    } else if (policy == "attempt to fix") {
+      givenAttemptToFixTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], status != FAILED, engine)
+
+    then:
+    engine.executions == 1
+    listener.dynamicTests.isEmpty()
+    listener.testsByStatus[status].count { it.test } == 1
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
+    span != null
+    span.getTag("test.status") == (failing ? fail : pass)
+    span.getTag("test.final_status") == (status == FAILED ? fail : pass)
+    span.getTag("test.failure_suppressed") == (status == ABORTED ? true : null)
+    span.getTag("test.test_management.attempt_to_fix_passed") == null
+    span.getTag("test.test_management.no_auto_retry") == null
+    span.getTag("test.traits") == null
+
+    def telemetryLogs = LogCollector.get().drain().findAll { it.tags != null && it.tags.contains("test_engine:custom-unsupported") }
+    telemetryLogs.size() == 1
+    telemetryLogs[0].logLevel == "WARN"
+    telemetryLogs[0].message.contains("custom-unsupported")
+    telemetryLogs[0].message.contains("version=1.2.3")
+    telemetryLogs[0].tags.contains("test_framework:custom-unsupported")
+    telemetryLogs[0].tags.contains("test_framework_version:1.2.3")
+    telemetryLogs[0].tags.contains("retry_unsupported_reason:descriptor_copy_unsupported")
+
+    cleanup:
+    LogCollector.get().drain()
+
+    where:
+    policy                  | quarantined | failing | status
+    "quarantine only"       | true        | true    | ABORTED
+    "auto retry"            | true        | true    | ABORTED
+    "auto retry"            | false       | true    | FAILED
+    "early flake detection" | true        | true    | ABORTED
+    "early flake detection" | false       | true    | FAILED
+    "attempt to fix"        | true        | true    | ABORTED
+    "attempt to fix"        | false       | true    | FAILED
+    "attempt to fix"        | false       | false   | SUCCESSFUL
+  }
+
+  def "a registered factory that fails to build a snapshot degrades cleanly with quarantine #quarantined"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingFactory("2.0.0", Integer.MAX_VALUE)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([id])
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], quarantined, engine)
+
+    then:
+    engine.executions == 1
+    listener.dynamicTests.isEmpty()
+    listener.testsByStatus[status].count { it.test } == 1
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
+    span.getTag("test.status") == fail
+    span.getTag("test.final_status") == (quarantined ? pass : fail)
+    span.getTag("test.failure_suppressed") == (quarantined ? true : null)
+    span.getTag("test.test_management.no_auto_retry") == null
+
+    def telemetryLogs = LogCollector.get().drain().findAll { it.tags != null && it.tags.contains("test_engine:${engine.id}") }
+    telemetryLogs.size() == 1
+    telemetryLogs[0].tags.contains("retry_unsupported_reason:descriptor_copy_unsupported")
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+
+    where:
+    quarantined | status
+    false       | FAILED
+    true        | ABORTED
+  }
+
+  def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {
+    given:
+    LogCollector.get().drain()
+    def engine = new TestRetryEngine("custom-unsupported-skip", "1.0.0", Integer.MAX_VALUE)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    givenDisabledTests([id])
+
+    when:
+    runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 0
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
+    span != null
+    span.getTag("test.status") == skip
+    span.getTag("test.test_management.no_auto_retry") == null
+
+    cleanup:
+    LogCollector.get().drain()
+  }
+
   def "test capabilities tagging #testcaseName"() {
     setup:
     Assumptions.assumeTrue(!JUnitPlatformUtils.isJunitTestOrderingSupported(instrumentedLibraryVersion()))
@@ -308,7 +479,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     assertCapabilities(JUnitPlatformUtils.JUNIT_CAPABILITIES_BASE, 4)
   }
 
-  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true) {
+  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true, TestEngine engine = new JupiterTestEngine()) {
     DiscoverySelector[] selectors = new DiscoverySelector[tests.size()]
     for (i in 0..<tests.size()) {
       selectors[i] = selectClass(tests[i])
@@ -321,7 +492,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     def launcherConfig = LauncherConfig
     .builder()
     .enableTestEngineAutoRegistration(false)
-    .addTestEngines(new JupiterTestEngine())
+    .addTestEngines(engine)
     .build()
 
     def launcher = LauncherFactory.create(launcherConfig)
@@ -330,7 +501,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     try {
       launcher.execute(launcherReq)
 
-      def failedTests = listener.testsByStatus[TestExecutionResult.Status.FAILED]
+      def failedTests = listener.testsByStatus[FAILED]
       if (expectSuccess) {
         if (failedTests != null && !failedTests.isEmpty()) {
           throw new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)

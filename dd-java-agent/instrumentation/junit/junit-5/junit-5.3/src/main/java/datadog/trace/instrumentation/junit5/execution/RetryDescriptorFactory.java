@@ -1,18 +1,27 @@
 package datadog.trace.instrumentation.junit5.execution;
 
-import java.util.function.UnaryOperator;
+import javax.annotation.Nullable;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
 
 /**
- * Builds a re-executable copy of a leaf test descriptor carrying a transformed unique id,
- * <b>without mutating final fields</b> (JEP 500).
+ * Builds a re-executable copy of a leaf test descriptor carrying a new unique id, <b>without
+ * mutating final fields</b> (JEP 500).
  */
 public interface RetryDescriptorFactory {
 
   /**
-   * @return a reconstructed, re-executable copy with the transformed id, or {@code null} to fall
-   *     back to the generic (Unsafe/reflection) clone.
+   * Cheap check for whether this factory can reconstruct a retry copy of {@code original} without
+   * mutating final fields.
    */
-  TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform);
+  default boolean canCopy(TestDescriptor original) {
+    return true;
+  }
+
+  /**
+   * @return a reconstructed, re-executable copy with {@code newId}, or {@code null} if the
+   *     descriptor cannot be reconstructed.
+   */
+  @Nullable
+  TestDescriptor copy(TestDescriptor original, UniqueId newId);
 }
