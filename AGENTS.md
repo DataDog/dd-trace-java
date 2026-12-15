@@ -65,6 +65,7 @@ docs/                     Developer documentation (see below)
 
 ## PR conventions
 
+- Changing agent guidance? Add or update and run the [matching eval](.llm-validation/README.md#changing-agent-guidance).
 - Follow the [contribution guidelines](CONTRIBUTING.md#pull-request-guidelines) and [PR template](.github/pull_request_template.md) for titles, descriptions, size, labels, and draft status.
 - Dependency changes: when adding, updating, or removing dependencies, regenerate all affected `gradle.lockfile` files
   and include them in the same PR. See [lockfile updates](docs/how_to_work_with_gradle.md#updating-lock-files).
