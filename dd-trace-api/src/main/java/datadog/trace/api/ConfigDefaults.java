@@ -101,6 +101,8 @@ public final class ConfigDefaults {
 
   static final boolean DEFAULT_CLIENT_IP_ENABLED = false;
 
+  static final boolean DEFAULT_UNDERTOW_DISPATCH_USE_TARGET_PATH = false;
+
   static final int DEFAULT_CLOCK_SYNC_PERIOD = 30; // seconds
 
   static final boolean DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED = true;
