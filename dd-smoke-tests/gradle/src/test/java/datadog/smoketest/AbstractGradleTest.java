@@ -14,6 +14,7 @@ import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +22,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.gradle.internal.impldep.org.apache.commons.io.FileUtils;
+import org.gradle.util.GradleVersion;
+import org.gradle.wrapper.Download;
+import org.gradle.wrapper.GradleUserHomeLookup;
+import org.gradle.wrapper.Install;
+import org.gradle.wrapper.PathAssembler;
+import org.gradle.wrapper.WrapperConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -34,6 +41,9 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
   private static final Properties TOOL_VERSIONS = loadToolVersions();
   protected static final String LATEST_GRADLE_VERSION = toolVersion("gradle.latest");
 
+  // Gradle's default timeout is 10s
+  private static final int GRADLE_DISTRIBUTION_NETWORK_TIMEOUT = 30_000;
+
   // test resources use this instead of ".gradle" to avoid unwanted evaluation
   private static final String GRADLE_TEST_RESOURCE_EXTENSION = ".gradleTest";
   private static final String GRADLE_REGULAR_EXTENSION = ".gradle";
@@ -44,6 +54,8 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
   // stopped; retry a few times to give them a chance to release before giving up.
   private static final int TEMP_DIR_CLEANUP_RETRIES = 10;
   private static final long TEMP_DIR_CLEANUP_RETRY_DELAY_MILLIS = 200;
+
+  private final Map<String, Path> installedDistributions = new HashMap<>();
 
   @TempDir protected Path projectFolder;
 
@@ -62,6 +74,100 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
   @AfterAll
   void closeMockBackend() throws Exception {
     mockBackend.close();
+  }
+
+  /**
+   * Sometimes Gradle Test Kit or the wrapper fails because it cannot download the required Gradle
+   * distribution due to intermittent network issues. This method performs the download manually (if
+   * needed) with increased timeout (30s vs default 10s) into the outer Gradle user home. Retry
+   * logic (3 retries) is already present in {@code org.gradle.wrapper.Install}.
+   *
+   * @return path to the unpacked Gradle installation directory, or {@code null} if pre-installation
+   *     failed
+   */
+  protected Path ensureDependenciesDownloaded(String gradleVersion) {
+    Path cached = installedDistributions.get(gradleVersion);
+    if (cached != null && Files.isDirectory(cached)) {
+      return cached;
+    }
+    try {
+      org.gradle.wrapper.Logger logger = new org.gradle.wrapper.Logger(false);
+      Download download =
+          new Download(
+              logger,
+              "Gradle Tooling API",
+              GradleVersion.current().getVersion(),
+              GRADLE_DISTRIBUTION_NETWORK_TIMEOUT);
+
+      // Gradle TestKit installs distributions in the Gradle user home of the current JVM
+      java.io.File userHomeDir = GradleUserHomeLookup.gradleUserHome();
+      java.io.File projectDir = projectFolder.toFile();
+      Install install = new Install(logger, download, new PathAssembler(userHomeDir, projectDir));
+
+      WrapperConfiguration configuration = new WrapperConfiguration();
+      configuration.setDistribution(GradleDistribution.uriFor(gradleVersion));
+      configuration.setNetworkTimeout(GRADLE_DISTRIBUTION_NETWORK_TIMEOUT);
+
+      // This will download distribution (if not downloaded yet to userHomeDir) and verify its SHA.
+      java.io.File distDir = install.createDist(configuration);
+      if (distDir != null && distDir.isDirectory()) {
+        Path distPath = distDir.toPath();
+        installedDistributions.put(gradleVersion, distPath);
+        return distPath;
+      }
+    } catch (Exception e) {
+      System.out.println(
+          "Failed to install Gradle distribution, will proceed to run test kit hoping for the best: "
+              + e);
+    }
+    return null;
+  }
+
+  protected static Path outerGradleCachesDir() {
+    Path cachesDir = GradleUserHomeLookup.gradleUserHome().toPath().resolve("caches");
+    return Files.isDirectory(cachesDir) ? cachesDir : null;
+  }
+
+  /**
+   * Symlinks {@code <targetGradleUserHome>/wrapper/dists} to the outer Gradle user home's {@code
+   * wrapper/dists} directory so nested Gradle builds reuse already-downloaded distributions without
+   * sharing daemon state or {@code gradle.properties}. Best-effort: falls back to local unpacking
+   * if symlinks are unsupported on the current platform.
+   */
+  protected static void symlinkWrapperDists(Path targetGradleUserHome) throws IOException {
+    Path outerDists =
+        GradleUserHomeLookup.gradleUserHome().toPath().resolve("wrapper").resolve("dists");
+    Files.createDirectories(outerDists);
+    Path wrapperDir = targetGradleUserHome.resolve("wrapper");
+    Files.createDirectories(wrapperDir);
+    Path distsLink = wrapperDir.resolve("dists");
+    if (Files.exists(distsLink)) {
+      return;
+    }
+    try {
+      Files.createSymbolicLink(distsLink, outerDists);
+    } catch (UnsupportedOperationException | IOException e) {
+      System.err.println(
+          "Could not symlink wrapper/dists to "
+              + outerDists
+              + "; distributions will be unpacked locally: "
+              + e);
+    }
+  }
+
+  /** Unlinks {@code <targetGradleUserHome>/wrapper/dists} if it was symlinked. */
+  protected static void unlinkWrapperDists(Path targetGradleUserHome) {
+    if (targetGradleUserHome == null) {
+      return;
+    }
+    Path distsLink = targetGradleUserHome.resolve("wrapper").resolve("dists");
+    try {
+      if (Files.isSymbolicLink(distsLink)) {
+        Files.deleteIfExists(distsLink);
+      }
+    } catch (IOException e) {
+      System.err.println("Failed to unlink wrapper/dists symlink during cleanup: " + e);
+    }
   }
 
   /**

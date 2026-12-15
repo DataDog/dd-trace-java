@@ -1,5 +1,14 @@
 import java.time.Duration
 import java.time.temporal.ChronoUnit
+import org.gradle.api.DefaultTask
+import org.gradle.api.attributes.Usage
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 
 plugins {
   id 'com.gradleup.shadow'
@@ -8,14 +17,68 @@ plugins {
 
 description = 'Gradle Daemon Instrumentation Smoke Tests.'
 
+repositories {
+  // Robolectric drags in androidx.* transitive dependencies published only to Google's Maven.
+  // Declared after the module convention so Maven Central / proxy is tried first.
+  maven {
+    url = 'https://maven.google.com'
+    content {
+      includeGroupAndSubgroups 'androidx'
+    }
+  }
+}
+
+configurations {
+  robolectricPrefetch {
+    canBeConsumed = false
+    canBeResolved = false
+  }
+  robolectricPrefetchClasspath {
+    canBeConsumed = false
+    canBeResolved = true
+    extendsFrom robolectricPrefetch
+    attributes {
+      attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+    }
+  }
+}
+
 dependencies {
   testImplementation gradleTestKit()
   testImplementation project(':dd-smoke-tests:backend-mock')
   testImplementation project(':internal-api')
   testImplementation project(':dd-java-agent:agent-ci-visibility:civisibility-test-fixtures')
+
+  // Prefetched into the outer Gradle dependency cache during populate_dep_cache (:smokeTest -PskipTests)
+  // so nested Robolectric smoke tests reuse these large artifacts via GRADLE_RO_DEP_CACHE.
+  robolectricPrefetch 'org.robolectric:robolectric:4.16.1'
+  robolectricPrefetch 'org.robolectric:android-all:14-robolectric-10818077'
+}
+
+abstract class PrefetchDependenciesTask extends DefaultTask {
+  @InputFiles
+  @PathSensitive(PathSensitivity.NONE)
+  abstract ConfigurableFileCollection getDependencies()
+
+  @OutputFile
+  abstract RegularFileProperty getStampFile()
+
+  @TaskAction
+  void prefetch() {
+    def file = stampFile.get().asFile
+    file.parentFile.mkdirs()
+    file.text = Integer.toString(dependencies.files.size())
+  }
+}
+
+def prefetchRobolectricDeps = tasks.register("prefetchRobolectricDeps", PrefetchDependenciesTask) {
+  dependencies.from(configurations.named("robolectricPrefetchClasspath"))
+  stampFile.set(layout.buildDirectory.file("tmp/prefetchRobolectricDeps.stamp"))
 }
 
 tasks.named("test", Test) {
+  dependsOn(prefetchRobolectricDeps)
+
   // Gradle 4.10.3's native-platform crashes on Linux when restoring non-ASCII environment values, so remove all non-ASCII chars.
   ["CI_COMMIT_TITLE", "CI_COMMIT_MESSAGE", "CI_COMMIT_DESCRIPTION"].each { name ->
     String value = environment[name]
@@ -27,6 +90,16 @@ tasks.named("test", Test) {
   testLogging {
     events "passed", "skipped", "failed", "standardOut", "standardError"
   }
+
+  // Match CI tier_l RUNTIME_AVAILABLE_PROCESSORS_OVERRIDE=4 while keeping per-class TestKit
+  // daemons isolated across forks. Include only concrete *SmokeTest classes so abstract bases and
+  // helper classes do not consume round-robin worker slots across the 4 parallel forks. Keep
+  // fixture regeneration serial so tests writing shared events.ftl/coverages.ftl fixtures do not
+  // race.
+  include '**/*SmokeTest.class'
+  exclude '**/Abstract*.class'
+  def generatingFixtures = providers.environmentVariable('GENERATE_TEST_FIXTURES').isPresent()
+  maxParallelForks = generatingFixtures ? 1 : 4
 
   // Overriding the default timeout as Gradle smoke tests might run for a longer duration.
   timeout = Duration.of(25, ChronoUnit.MINUTES)

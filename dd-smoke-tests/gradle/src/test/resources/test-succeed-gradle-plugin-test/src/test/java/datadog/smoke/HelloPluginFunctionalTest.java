@@ -9,6 +9,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 import org.gradle.testkit.runner.BuildResult;
@@ -19,8 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class HelloPluginFunctionalTest {
 
-  @TempDir
-  Path testProjectDir;
+  @TempDir Path testProjectDir;
   private File buildFile;
 
   @BeforeEach
@@ -35,13 +35,16 @@ class HelloPluginFunctionalTest {
   void pluginPrintsHelloMessageOnGradle85() {
     String gradleDistributionUrl =
         requireNonNull(System.getenv("GRADLE_DISTRIBUTION_URL"), "GRADLE_DISTRIBUTION_URL");
+    Path gradleUserHomeDir =
+        Paths.get(requireNonNull(System.getenv("GRADLE_USER_HOME"), "GRADLE_USER_HOME"));
     BuildResult result =
         GradleRunner.create()
             .withProjectDir(testProjectDir.toFile())
+            .withTestKitDir(gradleUserHomeDir.toFile())
             .withPluginClasspath()
             .withGradleDistribution(URI.create(gradleDistributionUrl))
             .withArguments("hello", "--stacktrace")
-            .withEnvironment(sanitizedGradleEnvironment(testProjectDir.resolve("gradle-user-home")))
+            .withEnvironment(sanitizedGradleEnvironment(gradleUserHomeDir))
             .forwardOutput()
             .build();
 

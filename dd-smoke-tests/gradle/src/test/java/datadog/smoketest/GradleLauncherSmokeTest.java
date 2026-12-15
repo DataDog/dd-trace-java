@@ -2,14 +2,17 @@ package datadog.smoketest;
 
 import datadog.communication.util.IOUtils;
 import datadog.trace.civisibility.utils.ShellCommandExecutor;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.opentest4j.AssertionFailedError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,12 +27,39 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
   private static final Logger LOGGER = LoggerFactory.getLogger(GradleLauncherSmokeTest.class);
 
   private static final int GRADLE_BUILD_TIMEOUT_MILLIS = 90_000;
-  private static final int GRADLE_STOP_TIMEOUT_MILLIS = 30_000;
   private static final int GRADLE_WRAPPER_RETRIES = 3;
+
+  private static final String[] WRAPPER_FILES = {
+    "gradlew",
+    "gradlew.bat",
+    "gradle/wrapper/gradle-wrapper.jar",
+    "gradle/wrapper/gradle-wrapper.properties"
+  };
 
   private static final String JAVA_HOME = buildJavaHome();
 
-  @TempDir static Path gradleUserHome;
+  private Path gradleUserHome;
+  private Path wrapperCacheDir;
+
+  @BeforeAll
+  void setUpGradleUserHome() throws IOException {
+    gradleUserHome = Files.createTempDirectory("gradle-launcher-home-");
+    wrapperCacheDir = Files.createTempDirectory("gradle-wrapper-cache-");
+    symlinkWrapperDists(gradleUserHome);
+  }
+
+  /**
+   * Cleans up any single-use Gradle daemons and temp directories once all launcher scenarios finish
+   * instead of invoking {@code ./gradlew --stop} after every row. Unlinks the {@code wrapper/dists}
+   * symlink before deleting {@link #gradleUserHome} so the outer distribution cache is untouched.
+   */
+  @AfterAll
+  void cleanupGradleUserHome() {
+    unlinkWrapperDists(gradleUserHome);
+    killGradleDaemonsIn(gradleUserHome);
+    deleteTempDirectoryQuietly(gradleUserHome);
+    deleteTempDirectoryQuietly(wrapperCacheDir);
+  }
 
   @TableTest({
     "scenario                 | gradleVersion | gradleDaemonCmdLineParams         ",
@@ -52,6 +82,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
             : gradleDaemonCmdLineParams;
 
     givenGradleVersionIsCompatibleWithCurrentJvm(resolvedGradleVersion);
+    ensureDependenciesDownloaded(resolvedGradleVersion);
+
     Map<String, Map<String, String>> replacements = new HashMap<>();
     Map<String, String> versionMap = new HashMap<>();
     versionMap.put("gradle-version", resolvedGradleVersion);
@@ -74,43 +106,13 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
         cmdLineParams != null ? cmdLineParams : "-Duser.country=VALUE_FROM_GRADLE_PROPERTIES_FILE");
   }
 
-  /**
-   * Stops the Gradle build daemon spawned by the launcher after each test. Even though the launcher
-   * is run with {@code --no-daemon}, Gradle still starts a single-use build daemon that writes into
-   * {@code $GRADLE_USER_HOME/daemon/<version>/}; if that process has not fully released its file
-   * handles by the time JUnit deletes the shared (static) {@link #gradleUserHome} temp directory at
-   * class teardown, the recursive delete fails with a {@code DirectoryNotEmptyException}. Stopping
-   * the daemon here releases those handles ahead of cleanup.
-   *
-   * <p>This runs in {@code @AfterEach} rather than {@code @AfterAll} on purpose: {@link
-   * #projectFolder} (which holds the {@code gradlew} script used as the working directory) is an
-   * instance {@code @TempDir}, so JUnit deletes it at the end of each test invocation. By the time
-   * an {@code @AfterAll} method would run, that working directory no longer exists and the {@code
-   * --stop} command could not be launched.
-   */
-  @AfterEach
-  void stopGradleBuildDaemon() {
-    if (!Files.exists(projectFolder.resolve("gradlew"))) {
-      // The test was skipped or failed before the wrapper was set up, so no daemon was started.
+  private void givenGradleWrapper(String gradleVersion) throws Exception {
+    Path cachedVersionDir = wrapperCacheDir.resolve(gradleVersion);
+    if (Files.isDirectory(cachedVersionDir)) {
+      copyWrapperFiles(cachedVersionDir, projectFolder);
       return;
     }
-    Map<String, String> env = new HashMap<>();
-    env.put("JAVA_HOME", JAVA_HOME);
-    env.put("GRADLE_USER_HOME", gradleUserHome.toString());
-    disableCdsOnLinuxArm64(env);
-    env.put("GRADLE_ARGS", "");
-    env.put("GRADLE_OPTS", "");
-    ShellCommandExecutor shellCommandExecutor =
-        new ShellCommandExecutor(projectFolder.toFile(), GRADLE_STOP_TIMEOUT_MILLIS, env);
-    try {
-      shellCommandExecutor.executeCommand(IOUtils::readFully, "./gradlew", "--stop");
-    } catch (Exception e) {
-      // Best-effort: a failure here should not fail the test run.
-      LOGGER.warn("Failed to stop Gradle daemon during cleanup", e);
-    }
-  }
 
-  private void givenGradleWrapper(String gradleVersion) throws Exception {
     Map<String, String> env = new HashMap<>();
     env.put("JAVA_HOME", JAVA_HOME);
     env.put("GRADLE_USER_HOME", gradleUserHome.toString());
@@ -124,8 +126,14 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     for (int attempt = 0; attempt < GRADLE_WRAPPER_RETRIES; attempt++) {
       try {
         shellCommandExecutor.executeCommand(
-            IOUtils::readFully, "./gradlew", "wrapper", "--gradle-version", gradleVersion);
+            IOUtils::readFully,
+            "./gradlew",
+            "--no-daemon",
+            "wrapper",
+            "--gradle-version",
+            gradleVersion);
         GradleDistribution.rewriteWrapperDistributionUrl(projectFolder, gradleVersion);
+        cacheWrapperFiles(projectFolder, cachedVersionDir);
         return;
       } catch (ShellCommandExecutor.ShellCommandFailedException e) {
         LOGGER.warn("Failed gradle wrapper resolution with exception: ", e);
@@ -134,6 +142,33 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     }
     throw new AssertionError(
         "Tried " + GRADLE_WRAPPER_RETRIES + " times to execute gradle wrapper command and failed");
+  }
+
+  private static void cacheWrapperFiles(Path sourceProjectDir, Path cachedVersionDir)
+      throws IOException {
+    Path stagingDir = Files.createTempDirectory(cachedVersionDir.getParent(), "wrapper-staging-");
+    try {
+      copyWrapperFiles(sourceProjectDir, stagingDir);
+      Files.move(stagingDir, cachedVersionDir);
+    } catch (IOException e) {
+      deleteTempDirectoryQuietly(stagingDir);
+      throw e;
+    }
+  }
+
+  private static void copyWrapperFiles(Path sourceDir, Path targetDir) throws IOException {
+    for (String relativePath : WRAPPER_FILES) {
+      Path source = sourceDir.resolve(relativePath);
+      if (!Files.isRegularFile(source)) {
+        continue;
+      }
+      Path target = targetDir.resolve(relativePath);
+      Files.createDirectories(target.getParent());
+      Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+      if ("gradlew".equals(relativePath)) {
+        target.toFile().setExecutable(true);
+      }
+    }
   }
 
   private String whenRunningGradleLauncherWithJavaTracerInjected(String gradleDaemonCmdLineParams)
@@ -156,8 +191,7 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     ShellCommandExecutor shellCommandExecutor =
         new ShellCommandExecutor(projectFolder.toFile(), GRADLE_BUILD_TIMEOUT_MILLIS, env);
 
-    List<String> command =
-        new java.util.ArrayList<>(Arrays.asList("./gradlew", "--no-daemon", "--info"));
+    List<String> command = new ArrayList<>(Arrays.asList("./gradlew", "--no-daemon", "--info"));
     if (gradleDaemonCmdLineParams != null) {
       command.add("-Dorg.gradle.jvmargs=" + gradleDaemonCmdLineParams);
     }
