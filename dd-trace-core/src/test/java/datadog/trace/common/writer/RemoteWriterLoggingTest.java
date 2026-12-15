@@ -3,8 +3,11 @@ package datadog.trace.common.writer;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_BUFFER_OVERFLOW;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN;
+import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_SPAN_BUDGET;
+import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -97,6 +100,25 @@ class RemoteWriterLoggingTest extends DDCoreJavaSpecification {
         event.getFormattedMessage().contains("single span sampling"),
         "the warning should say a single span sampling candidate was lost: "
             + event.getFormattedMessage());
+  }
+
+  @Test
+  void saysASpanBudgetRefusalIsNotABufferOverflow() {
+    write(PrioritySampling.SAMPLER_KEEP, DROPPED_SPAN_BUDGET);
+
+    assertEquals(1, appender.list.size());
+    ILoggingEvent event = appender.list.get(0);
+    assertEquals(Level.WARN, event.getLevel());
+    String message = event.getFormattedMessage();
+    assertTrue(message.contains("span budget"), "should name the span budget: " + message);
+    assertFalse(message.contains("overflow"), "should not report a buffer overflow: " + message);
+  }
+
+  @Test
+  void staysQuietWhenOnlyASampledOutTraceIsOverTheSpanBudget() {
+    write(PrioritySampling.SAMPLER_DROP, DROPPED_SPAN_BUDGET_SAMPLED_OUT);
+
+    assertEquals(Collections.emptyList(), appender.list);
   }
 
   /**

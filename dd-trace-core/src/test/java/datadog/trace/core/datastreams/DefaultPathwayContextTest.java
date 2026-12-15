@@ -4,8 +4,11 @@ import static datadog.context.Context.root;
 import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
+import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
+import static datadog.trace.util.FNV64Hash.Version.v1;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -24,6 +27,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
+import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.api.time.ControllableTimeSource;
@@ -33,11 +37,16 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.propagation.ExtractedContext;
+import datadog.trace.util.FNV64Hash;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +71,33 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertEquals(0L, point.getPathwayLatencyNano());
     assertEquals(0L, point.getEdgeLatencyNano());
     assertEquals(0L, point.getPayloadSizeBytes());
+  }
+
+  @Test
+  void httpCheckpointUsesPathwayServiceOverrideAfterThreadHandoff() throws Exception {
+    String connector = "connector";
+    DefaultPathwayContext pathway =
+        new DefaultPathwayContext(new ControllableTimeSource(), connector);
+    List<StatsPoint> points = new ArrayList<>();
+    pathway.setCheckpoint(fromTags(DataStreamsTags.create("kafka", INBOUND, "input")), points::add);
+    long kafkaHash = points.get(0).getHash();
+
+    long expectedNodeHash = FNV64Hash.continueHash(BaseHash.getBaseHash(), connector, v1);
+    expectedNodeHash = FNV64Hash.continueHash(expectedNodeHash, "direction:out", v1);
+    expectedNodeHash = FNV64Hash.continueHash(expectedNodeHash, "type:http", v1);
+
+    // the checkpoint is recorded on a thread without a service name override
+    FutureTask<StatsPoint> checkpoint =
+        new FutureTask<>(() -> {
+          pathway.setCheckpoint(DataStreamsContext.forHttpClient(), points::add);
+          return points.get(1);
+        });
+    new Thread(checkpoint, "dsm-http-checkpoint").start();
+
+    StatsPoint http = checkpoint.get(5, SECONDS);
+    assertEquals(kafkaHash, http.getParentHash());
+    assertEquals(connector, http.getServiceNameOverride());
+    assertEquals(expectedNodeHash, http.getTags().getHash());
   }
 
   @Test
@@ -238,6 +274,65 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertNotEquals(0L, second.getHash());
     assertEquals(MILLISECONDS.toNanos(27), second.getPathwayLatencyNano());
     assertEquals(MILLISECONDS.toNanos(27), second.getEdgeLatencyNano());
+  }
+
+  @Test
+  void decodesLongestValidContext() throws IOException {
+    // 8-byte hash followed by two 9-byte varints, the longest context the encoder produces
+    byte[] raw = new byte[26];
+    Arrays.fill(raw, 8, raw.length, (byte) 0xFF);
+    String encoded = Base64.getEncoder().encodeToString(raw);
+
+    assertEquals(36, encoded.length());
+    assertTrue(encoded.length() <= DefaultPathwayContext.MAX_ENCODED_LENGTH);
+    assertNotNull(DefaultPathwayContext.decode(new ControllableTimeSource(), null, encoded));
+  }
+
+  @Test
+  void decodesValueAtLengthLimit() throws IOException {
+    String atLimit = repeat('A', DefaultPathwayContext.MAX_ENCODED_LENGTH);
+
+    assertNotNull(DefaultPathwayContext.decode(new ControllableTimeSource(), null, atLimit));
+  }
+
+  @Test
+  void ignoresValueOverLengthLimit() throws IOException {
+    // valid Base64 that decodes to a complete context, so only the length guard rejects it
+    String overLimit = repeat('A', DefaultPathwayContext.MAX_ENCODED_LENGTH + 4);
+
+    assertNull(DefaultPathwayContext.decode(new ControllableTimeSource(), null, overLimit));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "AAAAAAAAAAAAA=", "AAAA!AAAAAAAAAAA", "AAAAAAAAAAA="})
+  void ignoresInvalidOrTooShortValue(String value) throws IOException {
+    assertNull(DefaultPathwayContext.decode(new ControllableTimeSource(), null, value));
+  }
+
+  @Test
+  void keepsExtractedContextWhenLaterValueIsInvalid() throws IOException {
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
+    timeSource.advance(MILLISECONDS.toNanos(50));
+    context.setCheckpoint(
+        fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
+        pointConsumer);
+    Map<String, String> carrier = new LinkedHashMap<>();
+    carrier.put(PROPAGATION_KEY_BASE64, context.encode());
+    carrier.put(PROPAGATION_KEY_BASE64.toUpperCase(), "not base64!");
+
+    DefaultPathwayContext extracted =
+        DefaultPathwayContext.extract(
+            carrier, (c, visitor) -> c.forEach(visitor), timeSource, null);
+
+    assertNotNull(extracted);
+    assertEquals(context.getHash(), extracted.getHash());
+  }
+
+  private static String repeat(char c, int count) {
+    char[] chars = new char[count];
+    Arrays.fill(chars, c);
+    return new String(chars);
   }
 
   @Test

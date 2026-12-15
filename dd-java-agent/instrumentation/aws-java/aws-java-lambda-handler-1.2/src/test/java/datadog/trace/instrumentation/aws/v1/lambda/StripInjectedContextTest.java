@@ -691,13 +691,13 @@ class StripInjectedContextTest extends DDJavaSpecification {
         "surrogate-pair emoji in business data must survive intact");
   }
 
-  @Test
-  void doesNotThrowOnSignedHexInUnicodeEscape() {
-    byte[] input = bytes("{\"Message\":\"{\\\"n\\\":\\\"\\u-001\\\",\\\"_datadog\\\":{}}\"}");
+  @ParameterizedTest
+  @ValueSource(strings = {"-001", "+0C9", "００C9"})
+  void keepsPayloadWithInvalidUnicodeEscapeUntouched(String hex) {
+    byte[] input =
+        bytes("{\"Message\":\"{\\\"n\\\":\\\"\\u" + hex + "\\\",\\\"_datadog\\\":{}}\"}");
 
-    String json = toUtf8(StripInjectedContext.stripInternal(input));
-
-    assertTrue(!json.contains("_datadog"), "_datadog must be stripped");
+    assertArrayEquals(input, StripInjectedContext.stripInternal(input));
   }
 
   @Test

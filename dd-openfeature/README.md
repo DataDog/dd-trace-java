@@ -53,7 +53,7 @@ Settings are read from the Datadog Java agent configuration when attached, then 
 | `DD_FLAGGING_EVALUATION_COUNTS_ENABLED` | `true` | Sends aggregated flag evaluation counts. |
 | `DD_FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED` | `true` | Sends exposures to Datadog. See [Stop sending exposures to Datadog](#stop-sending-exposures-to-datadog). |
 | `DD_FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE` | `disabled` | Controls per-subject experimentation opt-out: `disabled`, `immediate`, or `future_experiments_only`. See [Per-subject experimentation opt-out](#per-subject-experimentation-opt-out). |
-| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
+| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of identifiable evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_SPAN_ENRICHMENT_ENABLED` | `false` | Adds flag evaluations to the local root span. Requires `dd-java-agent`. |
 | `DD_API_KEY`, `DD_SITE`, `DD_ENV`, `DD_SERVICE`, `DD_VERSION` | | Credentials and event context. |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED` | | Deprecated: `true` selects `remote_config`, `false` disables Feature Flags. An explicit source wins. |
@@ -294,8 +294,8 @@ reporting is enabled. Existing reporting controls and consent settings still app
 
 ## Per-subject evaluation telemetry opt-out
 
-Applications can keep flag evaluation enabled while excluding selected subjects from evaluation
-telemetry. Configure the provider once, then pass the decision with each evaluation:
+Applications can keep flag evaluation enabled while excluding selected subjects from identifiable
+evaluation telemetry. Configure the provider once, then pass the decision with each evaluation:
 
 ```java
 import com.datadog.openfeature.Provider;
@@ -329,19 +329,22 @@ DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED=true
 The equivalent JVM property is `-Ddd.feature.flags.evaluation.telemetry.per.subject.opt.out.enabled=true`.
 The provider reads the normal Datadog configuration sources at construction. The default is `false`.
 An explicit provider option overrides these sources, including an explicit `false`.
-This setting only enables support for the subject attribute. It does not suppress telemetry for all subjects.
+This setting only enables support for the subject attribute. It does not suppress identifiable
+telemetry for all subjects.
 
-Only boolean `true` suppresses telemetry. Missing, false, null, and other types preserve telemetry.
-The provider suppresses telemetry only when the option is enabled before provider construction.
+Only boolean `true` suppresses identifiable telemetry. Missing, false, null, and other types
+preserve telemetry. The provider suppresses identifiable telemetry only when the option is enabled
+before provider construction.
 
 The attribute remains available for targeting and exposure reporting with either activation setting.
 Existing privacy and reporting settings apply. Targeting rules can use the attribute to select
 assignments. Normal exposure deduplication applies when its value changes.
 
-Opt-out suppresses new evaluation EVP events and counts, OpenTelemetry evaluation metrics, and
-automatic flag-related span enrichment. It does not change flag values, evaluation details,
-application defaults, experiment assignment, or exposure logging. Application hooks and unrelated
-tracing remain active. Previously recorded or queued data is not removed.
+Opt-out suppresses new evaluation EVP events and automatic flag-related span enrichment. The
+aggregate `feature_flag.evaluations` OpenTelemetry metric remains active and uses the normal
+OpenTelemetry context and exemplar behavior. Opt-out does not change flag values, evaluation
+details, application defaults, experiment assignment, or exposure logging. Application hooks and
+unrelated tracing remain active. Previously recorded or queued data is not removed.
 
 ## Migrating from earlier versions
 
