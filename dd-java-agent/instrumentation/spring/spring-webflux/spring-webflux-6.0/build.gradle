@@ -64,17 +64,3 @@ dependencies {
   latestDepBootTestImplementation(libs.spock.spring)
   iastTestImplementation(libs.spock.spring)
 }
-
-// Reject milestone/RC versions so latestDep suites resolve GA releases only
-configurations.matching { it.name.startsWith('latestDep') }.configureEach {
-  resolutionStrategy {
-    componentSelection {
-      all { selection ->
-        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
-          selection.reject('Only GA releases for latestDep tests')
-        }
-      }
-    }
-  }
-}
-
