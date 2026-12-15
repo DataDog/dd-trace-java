@@ -363,6 +363,7 @@ include(
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0",
   ":dd-java-agent:instrumentation:apache-httpcore:apache-httpcore-4.0",
   ":dd-java-agent:instrumentation:apache-httpcore:apache-httpcore-5.0",
+  ":dd-java-agent:instrumentation:armeria:armeria-core-0.84",
   ":dd-java-agent:instrumentation:armeria:armeria-grpc-0.84",
   ":dd-java-agent:instrumentation:armeria:armeria-jetty-1.24",
   ":dd-java-agent:instrumentation:aws-java:aws-java-common",

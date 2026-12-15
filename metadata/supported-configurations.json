@@ -10070,9 +10070,9 @@
     ],
     "DD_TRACE_RUNTIME_CONTEXT_MAP_PER_STORE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "true",
+        "default": "false",
         "aliases": []
       }
     ],

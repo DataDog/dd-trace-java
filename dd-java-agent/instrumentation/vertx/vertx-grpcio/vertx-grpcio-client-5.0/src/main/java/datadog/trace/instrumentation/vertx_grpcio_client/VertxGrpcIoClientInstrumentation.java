@@ -42,11 +42,6 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
   }
 
   @Override
-  public boolean isHelperClass(String className) {
-    return className.startsWith("datadog.trace.instrumentation.grpc.client.");
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     Map<String, String> stores = new HashMap<>();
     stores.put(VERTX_CLIENT_CALL, CALL_STATE);

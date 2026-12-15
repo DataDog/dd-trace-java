@@ -265,6 +265,11 @@ over more
 expensive [ForTypeHierarchy](https://github.com/DataDog/dd-trace-java/blob/5cab82068b689a46970d9132a142a364548a82fa/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/Instrumenter.java#L78)
 matching.
 
+`HasKnownHierarchy` matches a type if its name is known or the hierarchy matcher accepts it.
+Names are checked first; a name match skips the hierarchy matcher and its marker check.
+Use `CanShortcutTypeMatching` when `onlyMatchKnownTypes()` must control whether hierarchy matching
+is enabled.
+
 Consider adding an
 appropriate [ClassLoaderMatcher](https://github.com/DataDog/dd-trace-java/blob/82a3400cd210f4051b92fe1a86cd1b64a17e005e/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/InstrumenterModule.java#L137)
 so the Instrumentation only activates when that class is loaded. For example:
@@ -968,6 +973,26 @@ Reproduce first use under an active span in a fresh JVM; prewarming during test 
 capture. Where the task has no request-context consumer, suppress propagation only at the verified
 creation boundary, including the exact type initializer when appropriate. Do not suppress propagation
 for all static initializers or for legitimate request work.
+
+### Declaring async capture suppression
+
+Declare suppression in the integration that owns the library. Register a separate
+`AsyncPropagationSuppressingInstrumentation` with `@AutoService(InstrumenterModule.class)`.
+It follows `dd.trace.java_concurrent.enabled` as a context-tracking instrumentation, independently of
+tracing and of the library integration's tracing switch.
+
+Match the library types by binary name and implement `suppressedMethods()` with the precise method
+matcher. When one declaration matches multiple types, keep each method paired with its intended
+type. Use `isTypeInitializer()` for a static initializer.
+
+Give the module a positive muzzle pass named `async-propagation-suppression` with `assertInverse`
+disabled. Set `skipFromReport = true` on dedicated library suppression passes to keep their ranges
+out of the `java_concurrent` compatibility report. Keep the library instrumentation's existing
+compatibility passes.
+
+A named pass also checks instrumentations that do not declare a `muzzleDirective()`. Include the
+dependencies needed by all selected instrumentations. Muzzle checks advice references and the
+classloader matcher; exercise the target methods in tests to verify that the suppression advice binds.
 
 ## Naming
 
