@@ -169,9 +169,9 @@ final class StreamShape {
   }
 
   /**
-   * Descriptor of the fused invokedynamic: (source, op args..., terminal arg?) -> terminal result.
+   * Descriptor of the fused terminal call: (source, op args..., terminal arg?) -> terminal result.
    */
-  String indyDesc() {
+  String fuseDesc() {
     StringBuilder sb = new StringBuilder("(Ljava/lang/Object;");
     for (Op op : ops) sb.append(op.argDesc());
     String td = terminal.desc;

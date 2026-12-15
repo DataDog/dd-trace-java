@@ -5,16 +5,29 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.environment.JavaVirtualMachine;
+import datadog.instrument.classinject.ClassInjector;
+import datadog.trace.agent.tooling.jit.stream.runtime.FusedStreams;
 import datadog.trace.bootstrap.jit.StreamFusion;
 import datadog.trace.util.JDK9ModuleAccess;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Runs the equivalence fixtures untransformed and transformed by {@link StreamFusionTransformer},
@@ -24,9 +37,16 @@ import org.junit.jupiter.api.Test;
 class StreamFusionTransformerTest {
   private static final String FIXTURES = "streamfusion.fixtures.";
 
-  /** Opens {@code java.util} and {@code java.util.stream} the way the agent does. */
+  private static final String RUNTIME = "datadog.trace.agent.tooling.jit.stream.runtime.";
+  private static final String BOOTSTRAP_SUPPORT = "datadog.trace.bootstrap.jit.";
+
+  /**
+   * Enables class injection and opens {@code java.util} and {@code java.util.stream}, the way the
+   * agent does at startup.
+   */
   @BeforeAll
-  static void openJavaUtil() {
+  static void prepareLikeTheAgent() {
+    ClassInjector.enableClassInjection(ByteBuddyAgent.install());
     if (JavaVirtualMachine.isJavaVersionAtLeast(9)) {
       JDK9ModuleAccess.openPackagesToModuleOf(
           ByteBuddyAgent.install(),
@@ -36,17 +56,38 @@ class StreamFusionTransformerTest {
     }
   }
 
-  /** Defines the fixture classes itself, transformed; everything else comes from the parent. */
+  /**
+   * Defines the fixture classes itself, transformed; everything else comes from the parent, except
+   * the runtime support, which is only found here once the transformer has injected it, as in an
+   * application loader that can't see agent classes.
+   */
   static final class TransformingClassLoader extends ClassLoader {
-    final StreamFusionTransformer transformer = new StreamFusionTransformer();
+    final StreamFusionTransformer transformer;
+    final String[] hidden;
     int rewrittenClasses;
 
     TransformingClassLoader() {
+      this(new StreamFusionTransformer.InjectingInstaller(), RUNTIME);
+    }
+
+    TransformingClassLoader(StreamFusionTransformer.HelperInstaller installer, String... hidden) {
       super(StreamFusionTransformerTest.class.getClassLoader());
+      // test loaders never stop rewriting, so failures in one test don't affect the next
+      this.transformer = new StreamFusionTransformer(installer);
+      this.hidden = hidden;
     }
 
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      for (String prefix : hidden) {
+        if (name.startsWith(prefix)) {
+          Class<?> injected = findLoadedClass(name);
+          if (injected == null) {
+            throw new ClassNotFoundException(name);
+          }
+          return injected;
+        }
+      }
       if (!name.startsWith(FIXTURES)) {
         return super.loadClass(name, resolve);
       }
@@ -91,6 +132,7 @@ class StreamFusionTransformerTest {
     String expected = streamfusion.fixtures.Cases.run();
 
     long fusedBefore = StreamFusionTransformer.FUSED_PIPELINES.get();
+    long sitesBefore = StreamFusionTransformer.DEFINED_SITES.get();
     TransformingClassLoader loader = new TransformingClassLoader();
     Method run = loader.loadClass(FIXTURES + "Cases").getMethod("run");
     String actual = (String) run.invoke(null);
@@ -98,8 +140,77 @@ class StreamFusionTransformerTest {
     assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
     assertTrue(
         StreamFusionTransformer.FUSED_PIPELINES.get() - fusedBefore >= 20, "pipelines were fused");
-    assertTrue(StreamFusion.definedSites() > 0, "fused sites were linked and ran");
+    assertTrue(
+        StreamFusionTransformer.DEFINED_SITES.get() - sitesBefore > 0,
+        "site classes were defined before the rewrite");
     assertLinesEqual(expected, actual);
+  }
+
+  @Test
+  void aLoaderWithoutRuntimeSupportIsNotRewritten() throws Exception {
+    String expected = streamfusion.fixtures.Cases.run();
+    TransformingClassLoader loader = new TransformingClassLoader(target -> false, RUNTIME);
+
+    String actual = (String) loader.loadClass(FIXTURES + "Cases").getMethod("run").invoke(null);
+
+    assertEquals(0, loader.rewrittenClasses, "nothing is rewritten without the runtime support");
+    assertLinesEqual(expected, actual);
+  }
+
+  @Test
+  void unreachableBootstrapSupportStillBehavesIdentically() throws Exception {
+    String expected = streamfusion.fixtures.Cases.run();
+    // the injected helper can't see agent-bootstrap: no source is trusted, every site is replayed
+    TransformingClassLoader loader =
+        new TransformingClassLoader(
+            new StreamFusionTransformer.InjectingInstaller(), RUNTIME, BOOTSTRAP_SUPPORT);
+
+    String actual = (String) loader.loadClass(FIXTURES + "Cases").getMethod("run").invoke(null);
+
+    // site classes are still defined; with no trusted source, fused code falls back inside them
+    assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
+    assertLinesEqual(expected, actual);
+  }
+
+  @Test
+  void untrustedSourceFirstWithUnreachableBootstrapSupport() throws Exception {
+    // the first call into agent-bootstrap comes from a source check, not from linking
+    Collection<Integer> head = new TreeSet<>(Arrays.asList(5, 3, 8, 1));
+    Collection<Integer> wrapper = Collections.unmodifiableList(new ArrayList<>(head));
+    Method original =
+        streamfusion.fixtures.Cases.class.getDeclaredMethod("filterMapToList", Collection.class);
+    original.setAccessible(true);
+    for (Collection<Integer> source : Arrays.asList(head, wrapper)) {
+      Object expected = original.invoke(null, source);
+      TransformingClassLoader loader =
+          new TransformingClassLoader(
+              new StreamFusionTransformer.InjectingInstaller(), RUNTIME, BOOTSTRAP_SUPPORT);
+      Method pipeline =
+          loader
+              .loadClass(FIXTURES + "Cases")
+              .getDeclaredMethod("filterMapToList", Collection.class);
+      pipeline.setAccessible(true);
+
+      assertEquals(expected, pipeline.invoke(null, source), source.getClass().getName());
+      assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
+    }
+  }
+
+  @Test
+  void classesWhoseSiteClassesCantBeDefinedAreLeftUnchanged() throws Exception {
+    String expected = streamfusion.fixtures.Cases.run();
+    StreamFusionTransformer.failSiteDefinesForTesting = true;
+    try {
+      TransformingClassLoader loader = new TransformingClassLoader();
+
+      String actual = (String) loader.loadClass(FIXTURES + "Cases").getMethod("run").invoke(null);
+
+      // nothing can fail to link later: a class whose site classes can't be defined isn't rewritten
+      assertEquals(0, loader.rewrittenClasses, "no class was rewritten");
+      assertLinesEqual(expected, actual);
+    } finally {
+      StreamFusionTransformer.failSiteDefinesForTesting = false;
+    }
   }
 
   @Test
@@ -124,6 +235,53 @@ class StreamFusionTransformerTest {
       assertEquals(expected, run.invoke(null), "round " + round);
       assertTrue(loader.rewrittenClasses > 0, "fixture was rewritten");
     }
+  }
+
+  @Test
+  void rewrittenCallsAreStaticCallsIntoDefinedSiteClasses() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    byte[] rewritten =
+        loader.transformer.transform(loader, "streamfusion/fixtures/Cases", null, null, bytes);
+    assertTrue(rewritten != null, "fixture was rewritten");
+
+    int[] indy = {0};
+    List<String> siteCalls = new ArrayList<>();
+    new ClassReader(rewritten)
+        .accept(
+            new ClassVisitor(Opcodes.ASM9) {
+              @Override
+              public MethodVisitor visitMethod(
+                  int access, String name, String desc, String signature, String[] exceptions) {
+                return new MethodVisitor(Opcodes.ASM9) {
+                  @Override
+                  public void visitInvokeDynamicInsn(
+                      String n, String d, Handle bsm, Object... args) {
+                    if (bsm.getOwner().contains("FusedStreams")) {
+                      indy[0]++;
+                    }
+                  }
+
+                  @Override
+                  public void visitMethodInsn(
+                      int opcode, String owner, String n, String d, boolean itf) {
+                    if (owner.contains(StreamFusionTransformer.SITE_MARKER)) {
+                      siteCalls.add(owner);
+                      // the site class must already exist in the loader before the rewrite is used
+                      try {
+                        Class.forName(owner.replace('/', '.'), false, loader);
+                      } catch (ClassNotFoundException e) {
+                        throw new AssertionError("site class not defined: " + owner, e);
+                      }
+                    }
+                  }
+                };
+              }
+            },
+            0);
+
+    assertEquals(0, indy[0], "no invokedynamic into the fusion runtime");
+    assertTrue(!siteCalls.isEmpty(), "fused terminals call their site classes");
   }
 
   @Test
@@ -159,16 +317,16 @@ class StreamFusionTransformerTest {
   /** Collector factory calls in the {@code chars*} fixture methods, or in all the others. */
   private static int factoryCalls(byte[] bytes, boolean inCharsMethods) {
     int[] count = {0};
-    new org.objectweb.asm.ClassReader(bytes)
+    new ClassReader(bytes)
         .accept(
-            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+            new ClassVisitor(Opcodes.ASM9) {
               @Override
-              public org.objectweb.asm.MethodVisitor visitMethod(
+              public MethodVisitor visitMethod(
                   int access, String n, String d, String sig, String[] exceptions) {
                 if (n.startsWith("chars") != inCharsMethods) {
                   return null;
                 }
-                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                return new MethodVisitor(Opcodes.ASM9) {
                   @Override
                   public void visitMethodInsn(
                       int opcode, String owner, String mn, String md, boolean itf) {
@@ -203,7 +361,7 @@ class StreamFusionTransformerTest {
             linked.keySet(),
             linked.values(),
             linked.entrySet())) {
-      assertSame(trusted, StreamFusion.source(trusted), trusted.getClass().getName());
+      assertSame(trusted, FusedStreams.source(trusted), trusted.getClass().getName());
     }
     // an unmodifiable wrapper is as trusted as the collection it wraps
     java.util.List<Integer> list = new java.util.ArrayList<>();
@@ -215,7 +373,7 @@ class StreamFusionTransformerTest {
             java.util.Collections.unmodifiableMap(hash).values(),
             java.util.Collections.unmodifiableMap(hash).keySet(),
             new WrapperOfWrapper<>(java.util.Collections.unmodifiableList(list)).wrapper)) {
-      assertSame(wrapper, StreamFusion.source(wrapper), wrapper.getClass().getName());
+      assertSame(wrapper, FusedStreams.source(wrapper), wrapper.getClass().getName());
     }
     // any other collection is fused over the head its own stream() returned (called in source())
     for (java.util.Collection<?> other :
@@ -226,7 +384,7 @@ class StreamFusionTransformerTest {
             java.util.Collections.unmodifiableMap(hash).entrySet(),
             new java.util.TreeSet<Integer>())) {
       assertTrue(
-          StreamFusion.source(other) instanceof StreamFusion.Headed, other.getClass().getName());
+          FusedStreams.source(other) instanceof FusedStreams.Headed, other.getClass().getName());
     }
     // ...unless that stream is parallel or already has operations: then the real stream runs
     for (java.util.Collection<?> other :
@@ -244,7 +402,7 @@ class StreamFusionTransformerTest {
               }
             })) {
       assertTrue(
-          StreamFusion.source(other) instanceof StreamFusion.Fallback, other.getClass().getName());
+          FusedStreams.source(other) instanceof FusedStreams.Fallback, other.getClass().getName());
     }
   }
 

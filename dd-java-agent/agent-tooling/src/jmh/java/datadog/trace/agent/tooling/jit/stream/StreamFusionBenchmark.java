@@ -2,6 +2,7 @@ package datadog.trace.agent.tooling.jit.stream;
 
 import static java.lang.invoke.MethodType.methodType;
 
+import datadog.instrument.classinject.ClassInjector;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import net.bytebuddy.agent.ByteBuddyAgent;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -120,6 +122,8 @@ public class StreamFusionBenchmark {
 
     Class<?> pipelines;
     if (fused) {
+      // the transformer injects its runtime support into the loader, as the agent does
+      ClassInjector.enableClassInjection(ByteBuddyAgent.install());
       StreamFusionTransformerTest.TransformingClassLoader loader =
           new StreamFusionTransformerTest.TransformingClassLoader();
       pipelines = loader.loadClass(PIPELINES);

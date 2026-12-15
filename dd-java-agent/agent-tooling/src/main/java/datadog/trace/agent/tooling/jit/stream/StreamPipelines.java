@@ -12,14 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -37,7 +35,7 @@ import org.objectweb.asm.tree.analysis.SourceValue;
  * unchanged.
  */
 final class StreamPipelines {
-  private static final String FUSE = "datadog/trace/bootstrap/jit/StreamFusion";
+  private static final String FUSE = "datadog/trace/agent/tooling/jit/stream/runtime/FusedStreams";
 
   /**
    * SourceInterpreter that also records, for every producing instruction, the instructions
@@ -358,18 +356,15 @@ final class StreamPipelines {
     if (m.collector != null) {
       insns.remove(m.collector);
     }
-    // 4. terminal: invokedynamic linked to a hidden class generated for this site.
+    // 4. terminal: a static call into the class generated for this site. The transformer defines
+    // and initializes that class in the caller's loader before it commits the rewrite, so the call
+    // can't fail to link later (a failed link would otherwise be cached for the call site).
     int id = StreamFusionTransformer.nextSiteId();
     String siteName = cn.name + StreamFusionTransformer.SITE_MARKER + id;
     byte[] site = StreamSiteGenerator.generate(siteName, m.shape);
     pending.add(new PendingSite(id, siteName.replace('/', '.'), site));
-    Handle bsm =
-        new Handle(
-            Opcodes.H_INVOKESTATIC,
-            FUSE,
-            "bootstrap",
-            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;I)Ljava/lang/invoke/CallSite;",
-            false);
-    insns.set(m.terminal, new InvokeDynamicInsnNode("fuse", m.shape.indyDesc(), bsm, id));
+    insns.set(
+        m.terminal,
+        new MethodInsnNode(Opcodes.INVOKESTATIC, siteName, "fuse", m.shape.fuseDesc(), false));
   }
 }
