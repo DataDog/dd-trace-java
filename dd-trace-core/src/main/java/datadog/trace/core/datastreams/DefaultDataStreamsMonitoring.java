@@ -80,7 +80,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   private volatile boolean supportsDataStreams = false;
   private volatile boolean agentSupportsDataStreams = false;
   private volatile boolean configSupportsDataStreams = false;
-  private static final ThreadLocal<String> serviceNameOverride = new ThreadLocal<>();
+  // The current context's name, else the thread's own, see ServiceNameOverride
+  private static final ThreadLocal<String> serviceNameOverride = new ServiceNameOverride();
 
   // contains a list of active extractors by type. Thread-safe via volatile with immutable
   // snapshots.

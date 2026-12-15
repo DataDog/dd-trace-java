@@ -15,7 +15,9 @@ public class PayloadSizeAdvice {
    */
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-    StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
+    // Take the saved point, so a later send on the same pathway that saves no point of its own,
+    // such as one to a Kafka Connect internal topic from this send's callback, can't send it again
+    StatsPoint saved = activeSpan().spanContext().getPathwayContext().takeSavedStats();
     if (saved != null) {
       // create new stats including the payload size
       StatsPoint updated =
