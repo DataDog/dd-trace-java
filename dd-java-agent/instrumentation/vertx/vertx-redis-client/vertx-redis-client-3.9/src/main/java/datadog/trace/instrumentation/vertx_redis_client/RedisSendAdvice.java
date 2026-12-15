@@ -1,11 +1,14 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.REDIS_COMMAND;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -57,14 +60,15 @@ public class RedisSendAdvice {
       return null;
     }
 
-    AgentSpan parentSpan = currentSpan();
+    Context parentContext = currentContext();
+    AgentSpan parentSpan = spanFromContext(parentContext);
 
     if (parentSpan != null && REDIS_COMMAND.equals(parentSpan.getOperationName())) {
       return null;
     }
 
     ContextContinuation parentContinuation =
-        null == parentSpan ? noopSpan().captureWithContext() : parentSpan.captureWithContext();
+        (null == parentSpan ? parentContext.with(noopSpan()) : parentContext).capture();
     final AgentSpan clientSpan =
         DECORATE.startAndDecorateSpan(
             request.command(), InstrumentationContext.get(Command.class, UTF8BytesString.class));

@@ -41,8 +41,11 @@ public class CallbackHandlerInstrumentation extends AbstractTibcoInstrumentation
     public static void exit(@Advice.This JMSMessageCallBackHandler handler) {
       String pinnedName =
           InstrumentationContext.get(JMSMessageCallBackHandler.class, String.class).get(handler);
-      if (pinnedName != null && currentSpan() != null) {
-        final AgentSpan span = currentSpan();
+      if (pinnedName == null) {
+        return;
+      }
+      final AgentSpan span = currentSpan();
+      if (span != null) {
         AgentSpan root = span.getLocalRootSpan();
         if (root != null) {
           root.setServiceName(pinnedName, TIBCO_BW);

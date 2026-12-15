@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.aerospike6;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.JAVA_AEROSPIKE;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.OPERATION_NAME;
@@ -11,6 +12,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -64,8 +66,9 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
         clientSpan = startSpan(JAVA_AEROSPIKE.toString(), OPERATION_NAME);
         DECORATE.afterStart(clientSpan);
         DECORATE.withMethod(clientSpan, methodName);
-        scope = clientSpan.attachWithContext();
-        continuation = clientSpan.captureWithContext();
+        Context clientContext = currentContext().with(clientSpan);
+        scope = clientContext.attach();
+        continuation = clientContext.capture();
         batch = new BatchTracingListener(clientSpan, continuation, originalListener);
         listener = batch;
       } catch (final Throwable ignored) {

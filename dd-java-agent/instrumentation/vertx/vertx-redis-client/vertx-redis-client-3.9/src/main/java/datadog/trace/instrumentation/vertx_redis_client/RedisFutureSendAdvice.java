@@ -1,11 +1,14 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.REDIS_COMMAND;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -52,7 +55,8 @@ public class RedisFutureSendAdvice {
       return null;
     }
 
-    AgentSpan parentSpan = currentSpan();
+    Context parentContext = currentContext();
+    AgentSpan parentSpan = spanFromContext(parentContext);
 
     if (parentSpan != null && REDIS_COMMAND.equals(parentSpan.getOperationName())) {
       // FIXME: this is not the best way to do it but in 4.5.0 there can be race conditions
@@ -60,7 +64,7 @@ public class RedisFutureSendAdvice {
     }
 
     parentContinuation =
-        null == parentSpan ? noopSpan().captureWithContext() : parentSpan.captureWithContext();
+        (null == parentSpan ? parentContext.with(noopSpan()) : parentContext).capture();
 
     final AgentSpan clientSpan =
         DECORATE.startAndDecorateSpan(

@@ -43,7 +43,7 @@ public final class ClientInvocationInstrumentation
           && hazelcastInstance.getLifecycleService() != null
           && hazelcastInstance.getLifecycleService().isRunning()) {
 
-        currentSpan().setTag(HAZELCAST_INSTANCE, hazelcastInstance.getName());
+        span.setTag(HAZELCAST_INSTANCE, hazelcastInstance.getName());
       }
     }
 

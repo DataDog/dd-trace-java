@@ -1,8 +1,10 @@
 package datadog.trace.instrumentation.vertx_sql_client_39;
 
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.vertx_sql_client_39.VertxSqlClientDecorator.DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.api.Pair;
@@ -40,9 +42,9 @@ public class QueryAdvice {
             Handler<AsyncResult<R>> handler) {
       final boolean prepared = !(maybeHandler instanceof Handler);
 
-      final AgentSpan parentSpan = currentSpan();
+      final Context parentContext = currentContext();
       final ContextContinuation parentContinuation =
-          null == parentSpan ? null : parentSpan.captureWithContext();
+          spanFromContext(parentContext) == null ? null : parentContext.capture();
       final AgentSpan clientSpan =
           DECORATE.startAndDecorateSpanForStatement(
               zis, InstrumentationContext.get(Query.class, Pair.class), prepared);
