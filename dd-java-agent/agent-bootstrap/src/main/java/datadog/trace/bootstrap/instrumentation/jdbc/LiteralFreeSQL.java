@@ -32,7 +32,10 @@ public final class LiteralFreeSQL {
     MYSQL,
     /** {@code "..."} is an identifier, {@code $tag$...$tag$} a string, comments nest. */
     POSTGRES,
-    /** {@code "..."} and {@code [...]} are identifiers, comments nest. */
+    /**
+     * {@code [...]} is an identifier, comments nest. {@code "..."} is redacted: it is a string when
+     * QUOTED_IDENTIFIER is OFF.
+     */
     SQLSERVER,
     /** {@code "..."} is an identifier. */
     ORACLE,
@@ -89,7 +92,12 @@ public final class LiteralFreeSQL {
         if (end < 0) {
           return null;
         }
-        if (c == '\'' || (c == '"' && (dialect == Dialect.MYSQL || dialect == Dialect.OTHER))) {
+        // SQL Server reads "..." as a string with QUOTED_IDENTIFIER OFF, which a session can set.
+        if (c == '\''
+            || (c == '"'
+                && (dialect == Dialect.MYSQL
+                    || dialect == Dialect.SQLSERVER
+                    || dialect == Dialect.OTHER))) {
           out.append(LITERAL);
         } else {
           out.append(sql, i, end);

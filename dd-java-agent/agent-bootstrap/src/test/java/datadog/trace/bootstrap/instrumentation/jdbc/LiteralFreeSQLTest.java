@@ -98,6 +98,11 @@ class LiteralFreeSQLTest {
             "SELECT [it's], [a]]b] FROM t WHERE a = 'x'",
             "SELECT [it's], [a]]b] FROM t WHERE a = <l>"),
         arguments(
+            "double-quoted text in SQL Server, a string with QUOTED_IDENTIFIER OFF",
+            "sqlserver",
+            "SELECT a FROM t WHERE b = \"secret\"",
+            "SELECT a FROM t WHERE b = <l>"),
+        arguments(
             "arrays in Postgres",
             "postgresql",
             "SELECT a[1], ARRAY['x'] FROM t",
