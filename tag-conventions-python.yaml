@@ -126,7 +126,10 @@ span_types:
     extends: messaging.producer
     tags:
 
-  # Redis commands and pipelines (redis, aredis, yaaredis, rediscluster, valkey share redis_utils).
+  # Redis and Valkey commands and pipelines. The redis, aredis, yaaredis and flask_cache integrations
+  # share contrib/internal/redis_utils.py. Valkey has its own valkey_utils.py and writes every one of
+  # these tags under a valkey.* name instead (ext/valkey.py). It's the same span type with the same
+  # concepts, so the Valkey names are legacy-names rules that match the valkey integration.
   redis.command:
     extends: db.redis
     tags:
@@ -137,7 +140,8 @@ span_types:
       - { dd-name: redis.pipeline_length, type: int,    required: optional }     # source: ext/redis.py:12
       - { dd-name: redis.pipeline_age,    type: double, required: optional }     # source: ext/redis.py:13
       - { dd-name: redis.client_name,     type: string, required: optional }     # source: contrib/internal/redis_utils.py:91
-      - { dd-name: out.redis_db,          type: int,    required: recommended }  # Python's db.redis.dbIndex  # source: contrib/internal/redis_utils.py:87
+      # The database index is the shared db.redis.dbIndex, inherited from db.redis. Python writes it as
+      # out.redis_db, or out.valkey_db on Valkey (see legacy-names).  # source: contrib/internal/redis_utils.py:87
 
   # MongoDB commands (pymongo).
   pymongo.command:
@@ -338,6 +342,32 @@ legacy-names:
   kafka.group: kafka.group_id
   messaging.kafka.cluster.id: kafka.cluster_id
 
+  # --- keyed by canonical name: Redis and Valkey (proposed rule form) ---
+  # One concept, a different name depending on the integration. A rule's match picks the integrations
+  # it applies to, and the first matching rule names the tag. Only the name written out depends on
+  # the match: on input, every listed name resolves to the concept.
+  db.redis.dbIndex:
+    - match: { integrations: [aredis, flask_cache, redis, yaaredis] }
+      names: [out.redis_db]                       # source: ext/redis.py:6, contrib/internal/redis_utils.py:87
+    - match: { integrations: [valkey] }
+      names: [out.valkey_db]                      # source: ext/valkey.py:6, contrib/internal/valkey_utils.py:38
+  # The rest are Python's own Redis tags, declared on redis.command above. Valkey renames each one.
+  redis.raw_command:                              # schematized: redis.command in v1, valkey.command on Valkey
+    - match: { integrations: [valkey] }
+      names: [valkey.raw_command]                 # source: ext/valkey.py:9
+  redis.args_length:
+    - match: { integrations: [valkey] }
+      names: [valkey.args_length]                 # source: ext/valkey.py:11
+  redis.pipeline_length:
+    - match: { integrations: [valkey] }
+      names: [valkey.pipeline_length]             # source: ext/valkey.py:12
+  redis.pipeline_age:
+    - match: { integrations: [valkey] }
+      names: [valkey.pipeline_age]                # source: ext/valkey.py:13
+  redis.client_name:
+    - match: { integrations: [valkey] }
+      names: [valkey.client_name]                 # source: ext/valkey.py:14, contrib/internal/valkey_utils.py:42
+
   # base
   span_kind:              span.kind              # SC class holds DD `type`; dd.attribute.span.kind is unmapped  # source: ext/__init__.py:25
   service_instance_id:    runtime-id             # local root  # source: _trace/tracer.py:722
@@ -366,7 +396,7 @@ legacy-names:
   db_response_returned_rows: db.row_count          # source: ext/db.py:5
   # db_collection_name: none. Python's mongodb.collection is not in the SC class.
   # db_operation_name: none. Python never sets db.operation.
-  # Redis db index: out.redis_db, no SC class.  # source: ext/redis.py:6
+  # Redis db index: no SC class. It's mapped above, keyed by the canonical db.redis.dbIndex.
 
   # messaging: semantic-core has no messaging classes. Python's keys, against Registry rulings:
   #   kafka.topic (+ messaging.destination.name, canonical), kafka.partition (canonical),
