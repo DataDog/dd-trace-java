@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 class AwsAccountIdentityTest {
 
@@ -26,12 +26,12 @@ class AwsAccountIdentityTest {
     assertFalse(AwsAccountIdentity.isAccountId(value));
   }
 
-  @ParameterizedTest(name = "{0} has account {1}")
-  @CsvSource({
-    "arn:aws:dynamodb:us-east-1:123456789012:table/orders, 123456789012",
-    "arn:aws-cn:dynamodb:cn-north-1:210987654321:table/orders, 210987654321",
-    "arn:aws:iam::123456789012:root, 123456789012",
-    "arn:aws:sqs:us-east-1:123456789012:q, 123456789012"
+  @TableTest({
+    "Scenario              | Arn                                                      | Expected    ",
+    "DynamoDB table        | arn:aws:dynamodb:us-east-1:123456789012:table/orders     | 123456789012",
+    "China partition       | arn:aws-cn:dynamodb:cn-north-1:210987654321:table/orders | 210987654321",
+    "global IAM resource   | arn:aws:iam::123456789012:root                           | 123456789012",
+    "colon-separated queue | arn:aws:sqs:us-east-1:123456789012:q                     | 123456789012"
   })
   void readsAccountFromArn(String arn, String expected) {
     assertEquals(expected, AwsAccountIdentity.arnAccount(arn));
