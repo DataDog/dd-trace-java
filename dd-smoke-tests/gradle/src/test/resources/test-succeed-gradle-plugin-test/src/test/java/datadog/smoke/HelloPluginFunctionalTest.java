@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,23 +34,19 @@ class HelloPluginFunctionalTest {
   void pluginPrintsHelloMessageOnGradle85() {
     Path gradleUserHomeDir =
         Paths.get(requireNonNull(System.getenv("GRADLE_USER_HOME"), "GRADLE_USER_HOME"));
-    GradleRunner runner =
+    File gradleInstallationDir =
+        new File(
+            requireNonNull(System.getenv("GRADLE_INSTALLATION_DIR"), "GRADLE_INSTALLATION_DIR"));
+    BuildResult result =
         GradleRunner.create()
             .withProjectDir(testProjectDir.toFile())
             .withTestKitDir(gradleUserHomeDir.toFile())
             .withPluginClasspath()
+            .withGradleInstallation(gradleInstallationDir)
             .withArguments("hello", "--stacktrace")
             .withEnvironment(sanitizedGradleEnvironment(gradleUserHomeDir))
-            .forwardOutput();
-    String gradleInstallationDir = System.getenv("GRADLE_INSTALLATION_DIR");
-    if (gradleInstallationDir != null && !gradleInstallationDir.isEmpty()) {
-      runner.withGradleInstallation(new File(gradleInstallationDir));
-    } else {
-      String gradleDistributionUrl =
-          requireNonNull(System.getenv("GRADLE_DISTRIBUTION_URL"), "GRADLE_DISTRIBUTION_URL");
-      runner.withGradleDistribution(URI.create(gradleDistributionUrl));
-    }
-    BuildResult result = runner.build();
+            .forwardOutput()
+            .build();
 
     assertTrue(result.getOutput().contains("Hello from my plugin!"));
   }

@@ -407,13 +407,6 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
         GradleDistribution.GRADLE_DISTRIBUTION_URL_ENV,
         GradleDistribution.uriFor(gradleVersion).toString());
 
-    Path installedDistDir = ensureDependenciesDownloaded(gradleVersion);
-    if (installedDistDir != null) {
-      // Allow nested TestKit tests (e.g. HelloPluginFunctionalTest) to reuse the unpacked Gradle
-      // installation directly without unpacking into or symlinking wrapper/dists.
-      buildEnv.put("GRADLE_INSTALLATION_DIR", installedDistDir.toString());
-    }
-
     // Only forward GRADLE_RO_DEP_CACHE if the outer environment explicitly provides a stable
     // read-only snapshot; never point Gradle's lock-free reader at the live outer caches directory.
     String explicitRoDepCache = System.getenv("GRADLE_RO_DEP_CACHE");
