@@ -129,16 +129,18 @@ public class Provider extends EventProvider implements Metadata {
     // up a hook context for each registered hook on every evaluation.
     final CompositeProviderHook.Builder hooks = new CompositeProviderHook.Builder();
     if (flagEvalMetricsHook != null) {
-      hooks.addTelemetry(flagEvalMetricsHook);
+      // Per-subject telemetry opt-out applies to identifiable evaluation telemetry, not the
+      // aggregate OpenTelemetry counter.
+      hooks.add(flagEvalMetricsHook);
     }
     // EVP flagevaluation hook: registered when evaluation telemetry is enabled; no-op when the
     // pipeline is absent (killswitch off or provider not initialized). The pipeline is resolved
     // lazily on each call.
     if (this.evaluationTelemetryEnabled) {
-      hooks.addTelemetry(new FlagEvalLoggingHook<>(this::flagEvaluationPipeline));
+      hooks.addIdentifiableTelemetry(new FlagEvalLoggingHook<>(this::flagEvaluationPipeline));
     }
     if (spanEnrichmentHook != null) {
-      hooks.addTelemetry(spanEnrichmentHook);
+      hooks.addIdentifiableTelemetry(spanEnrichmentHook);
     }
     hooks.optOutEnabled(options.isEvaluationTelemetryOptOutParameterEnabled(this.settings));
     // Local debug diagnostics are not telemetry, so the opt-out does not apply to them.
@@ -532,15 +534,17 @@ public class Provider extends EventProvider implements Metadata {
     }
 
     /**
-     * Enables per-evaluation telemetry opt-out through the {@code dd_evaluation_telemetry_opt_out}
-     * context attribute. Overrides {@code
+     * Enables per-evaluation identifiable telemetry opt-out through the {@code
+     * dd_evaluation_telemetry_opt_out} context attribute. Overrides {@code
      * DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED}, including when false.
      * Without an explicit option, the provider reads configuration at construction. Disabled by
      * default.
      *
-     * <p>Only boolean {@code true} suppresses new Datadog evaluation events, evaluation metrics,
-     * and automatic flag span enrichment. Missing or other values preserve telemetry. This does not
-     * change flag results, exposure logging, application hooks, or previously recorded data.
+     * <p>Only boolean {@code true} suppresses new Datadog evaluation events and automatic flag span
+     * enrichment. The aggregate OpenTelemetry evaluation metric remains active and uses the normal
+     * OpenTelemetry context and exemplar behavior. Missing or other values preserve telemetry. This
+     * does not change flag results, exposure logging, application hooks, or previously recorded
+     * data.
      *
      * <p>The attribute remains available for targeting and exposure reporting. Existing privacy and
      * reporting settings apply.

@@ -8,6 +8,7 @@ import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.REQUEST_HANDOFF_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE_SECURE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.NETTY_CLIENT;
@@ -60,18 +61,7 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).remove();
     }
 
-    ContextScope parentScope = null;
-    final ContextContinuation continuation = takeConnectParentContinuation(ctx);
-    if (continuation != null) {
-      // Root and a bare noop span carry no caller data, so use the connection context.
-      // Otherwise, keep the current context and release the unused continuation.
-      final Context current = Context.current();
-      if (current == Context.root() || current == noopSpan()) {
-        parentScope = continuation.resume();
-      } else {
-        continuation.release();
-      }
-    }
+    final ContextScope parentScope = resumeParentContext(ctx);
 
     final HttpRequest request = (HttpRequest) msg;
     boolean awsClientCall = request.headers().contains("amz-sdk-invocation-id");
@@ -125,9 +115,8 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     }
   }
 
-  private static ContextContinuation takeConnectParentContinuation(
-      final ChannelHandlerContext ctx) {
-    final Channel channel = ctx.channel();
+  private static ContextScope resumeParentContext(final ChannelHandlerContext ctx) {
+    Channel channel = ctx.channel();
     ContextContinuation continuation = null;
     if (channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
       continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
@@ -135,9 +124,21 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     if (continuation == null
         && channel.parent() != null
         && channel.parent().hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
-      continuation =
-          channel.parent().attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+      channel = channel.parent();
+      continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
     }
-    return continuation;
+    if (continuation == null) {
+      return null;
+    }
+    final boolean requestHandoff =
+        channel.hasAttr(REQUEST_HANDOFF_ATTRIBUTE_KEY)
+            && Boolean.TRUE.equals(channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).getAndSet(null));
+    // Explicit request handoffs win; connection-creation context is only a fallback.
+    final Context current = Context.current();
+    if (requestHandoff || current == Context.root() || current == noopSpan()) {
+      return continuation.resume();
+    }
+    continuation.release();
+    return null;
   }
 }

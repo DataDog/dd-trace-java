@@ -12,6 +12,13 @@ muzzle {
     versions = "[5.0.0.RELEASE,)"
     assertInverse = true
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "io.lettuce"
+    module = "lettuce-core"
+    versions = "6.0.0.RELEASE"
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
