@@ -6,7 +6,6 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.internal.Version
 import org.springframework.boot.SpringApplication
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import spring.EchoConfig
 import spring.EchoEndpoint
@@ -113,8 +112,8 @@ class SpringWebServiceTest extends WithHttpServer<ConfigurableApplicationContext
     @Override
     void start() {
       app.setDefaultProperties(singletonMap("server.port", 0))
-      context = app.run() as ServletWebServerApplicationContext
-      this.port = context.webServer.port
+      context = app.run()
+      this.port = context.webServer.port // ServletWebServerApplicationContext moved package in Boot 4
       assert this.port > 0
     }
 
