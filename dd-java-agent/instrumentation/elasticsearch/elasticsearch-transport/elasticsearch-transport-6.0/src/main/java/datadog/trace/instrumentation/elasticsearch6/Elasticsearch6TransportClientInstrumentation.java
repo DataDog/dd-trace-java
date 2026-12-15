@@ -41,14 +41,6 @@ public class Elasticsearch6TransportClientInstrumentation extends InstrumenterMo
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.elasticsearch.ElasticsearchTransportClientDecorator",
-      packageName + ".TransportActionListener",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
