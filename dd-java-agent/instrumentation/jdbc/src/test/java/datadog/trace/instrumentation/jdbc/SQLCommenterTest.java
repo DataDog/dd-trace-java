@@ -93,7 +93,18 @@ class SQLCommenterTest extends AbstractInstrumentationTest {
     return Stream.of(
         arguments("prepend", "SELECT 1", false, comment + " SELECT 1"),
         arguments("append", "SELECT 1;", true, "SELECT 1 " + comment + ";"),
-        arguments("already commented", "/*ddsth='1'*/ SELECT 1", false, "/*ddsth='1'*/ SELECT 1"));
+        arguments("already commented", "/*ddsth='1'*/ SELECT 1", false, "/*ddsth='1'*/ SELECT 1"),
+        // an appended comment goes before the closing semicolon
+        arguments(
+            "already commented before the semicolon",
+            "SELECT 1 /*ddsth='1'*/;",
+            true,
+            "SELECT 1 /*ddsth='1'*/;"),
+        arguments(
+            "already commented before the semicolon and spaces",
+            "SELECT 1 /*ddsth='1'*/ ; \n",
+            true,
+            "SELECT 1 /*ddsth='1'*/ ; \n"));
   }
 
   @ParameterizedTest(name = "{0}")

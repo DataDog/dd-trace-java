@@ -97,7 +97,11 @@ public class SQLCommenter {
         appendComment = true;
       }
     }
-    if (hasDDComment(sql, appendComment)) {
+    // an appended comment goes before the semicolon that ends the statement
+    final int closingSemicolonIndex = indexOfClosingSemicolon(sql);
+    final int statementEnd =
+        appendComment && closingSemicolonIndex > -1 ? closingSemicolonIndex : sql.length();
+    if (hasDDComment(sql, appendComment, statementEnd)) {
       return sql;
     }
 
@@ -112,13 +116,8 @@ public class SQLCommenter {
     // SQL-specific wrapping with /* */
     StringBuilder sb =
         new StringBuilder(sql.length() + commentContent.length() + SQL_COMMENT_OVERHEAD);
-    int closingSemicolonIndex = indexOfClosingSemicolon(sql);
     if (appendComment) {
-      if (closingSemicolonIndex > -1) {
-        sb.append(sql, 0, closingSemicolonIndex);
-      } else {
-        sb.append(sql);
-      }
+      sb.append(sql, 0, statementEnd);
       sb.append(SPACE);
     }
 
@@ -137,18 +136,26 @@ public class SQLCommenter {
     return sb.toString();
   }
 
-  private static boolean hasDDComment(String sql, boolean appendComment) {
-    if ((!sql.endsWith(CLOSE_COMMENT) && appendComment)
-        || ((!sql.startsWith(OPEN_COMMENT)) && !appendComment)) {
-      return false;
-    }
-
+  /**
+   * @param statementEnd in append mode, the end of the statement, before its closing semicolon
+   */
+  private static boolean hasDDComment(String sql, boolean appendComment, int statementEnd) {
     int startIdx;
     int endIdx;
     if (appendComment) {
-      startIdx = sql.lastIndexOf(OPEN_COMMENT);
-      endIdx = sql.lastIndexOf(CLOSE_COMMENT);
+      int end = statementEnd;
+      while (end > 0 && Character.isWhitespace(sql.charAt(end - 1))) {
+        end--;
+      }
+      endIdx = end - CLOSE_COMMENT.length();
+      if (endIdx < 0 || !sql.startsWith(CLOSE_COMMENT, endIdx)) {
+        return false;
+      }
+      startIdx = sql.lastIndexOf(OPEN_COMMENT, endIdx - 1);
     } else {
+      if (!sql.startsWith(OPEN_COMMENT)) {
+        return false;
+      }
       startIdx = sql.indexOf(OPEN_COMMENT);
       endIdx = sql.indexOf(CLOSE_COMMENT);
     }
