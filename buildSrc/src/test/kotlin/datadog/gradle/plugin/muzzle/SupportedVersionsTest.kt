@@ -147,7 +147,7 @@ class SupportedVersionsTest {
   fun `CI Java versions match the default JVMs of the instrumentation test jobs`() {
     val ci = File("../.gitlab-ci.yml").readText()
     val defaultJvms = Regex("""DEFAULT_TEST_JVMS: /\^\(([^)]+)\)\$/""").find(ci)!!.groupValues[1].split('|').toSet()
-    val testJvms = Regex("""- testJvm: &test_jvms\n((?:\s+- "[^"]+"\n)+)""").find(ci)!!.groupValues[1]
+    val testJvms = Regex("""- testJvm: &test_jvms\n((?:\s+- "[^"]+"[^\n]*\n)+)""").find(ci)!!.groupValues[1]
     val latestDepTestJvms = Regex("""(?s)\ntest_inst_latest:.*?testJvm: \[([^]]+)]""").find(ci)!!.groupValues[1]
 
     assertThat(SupportedVersions.TEST_JAVA_VERSIONS).isEqualTo(javaVersions(testJvms, defaultJvms))
