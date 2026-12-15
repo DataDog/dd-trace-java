@@ -42,8 +42,7 @@ public class LogbackLoggerInstrumentation extends InstrumenterModule.ContextTrac
   public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
     // Helpers cannot be injected into the bootstrap class loader, where instrumentation tests load
     // Logback
-    return Config.get().isLogPatternInject()
-            && !isLogsIntakeEnabled()
+    return Config.get().isLogPatternInject() && !isLogsIntakeEnabled()
         ? any()
         : not(isBootstrapClassLoader());
   }
@@ -63,8 +62,7 @@ public class LogbackLoggerInstrumentation extends InstrumenterModule.ContextTrac
   public String[] helperClassNames() {
     // Opt-in bootstrap Logback cannot receive app-classloader helpers. This helper is
     // referenced only by the logs-intake advice, which is disabled in this case.
-    return Config.get().isLogPatternInject()
-            && !isLogsIntakeEnabled()
+    return Config.get().isLogPatternInject() && !isLogsIntakeEnabled()
         ? new String[0]
         : new String[] {packageName + ".LogsIntakeHelper"};
   }
