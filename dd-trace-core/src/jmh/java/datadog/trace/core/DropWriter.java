@@ -14,7 +14,7 @@ import org.openjdk.jmh.infra.Blackhole;
  * <p>Drift-stable: implements only the five-method {@link Writer} interface, unchanged
  * v1.53→master.
  */
-final class DropWriter implements Writer {
+class DropWriter implements Writer {
   private final Blackhole blackhole;
 
   DropWriter(Blackhole blackhole) {

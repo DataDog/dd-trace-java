@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.grpc.server;
 
 import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
-import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
+import static datadog.trace.api.datastreams.DataStreamsContext.forGrpcServer;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -11,7 +11,6 @@ import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.COMP
 import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.DECORATE;
 import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.GRPC_MESSAGE;
 import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.GRPC_SERVER;
-import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.SERVER_PATHWAY_EDGE_TAGS;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -85,9 +84,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     final AgentSpan span =
         startSpan(COMPONENT_NAME.toString(), GRPC_SERVER, spanContext).setMeasured(true);
 
-    AgentTracer.get()
-        .getDataStreamsMonitoring()
-        .setCheckpoint(span, fromTags(SERVER_PATHWAY_EDGE_TAGS));
+    AgentTracer.get().getDataStreamsMonitoring().setCheckpoint(span, forGrpcServer());
 
     RequestContext reqContext = span.getRequestContext();
     if (reqContext != null) {

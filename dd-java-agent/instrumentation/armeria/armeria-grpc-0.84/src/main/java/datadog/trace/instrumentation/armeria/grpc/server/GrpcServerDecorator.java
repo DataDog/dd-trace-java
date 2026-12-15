@@ -1,11 +1,8 @@
 package datadog.trace.instrumentation.armeria.grpc.server;
 
-import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
-import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ErrorPriorities;
@@ -33,11 +30,6 @@ public class GrpcServerDecorator extends ServerDecorator {
   public static final CharSequence COMPONENT_NAME = UTF8BytesString.create("armeria-grpc-server");
   public static final CharSequence GRPC_MESSAGE = UTF8BytesString.create("grpc.message");
 
-  private static DataStreamsTags createServerPathwaySortedTags() {
-    return DataStreamsTags.create("grpc", INBOUND);
-  }
-
-  public static final DataStreamsTags SERVER_PATHWAY_EDGE_TAGS = createServerPathwaySortedTags();
   public static final GrpcServerDecorator DECORATE = new GrpcServerDecorator();
 
   private static final Function<String, String> NORMALIZE =
