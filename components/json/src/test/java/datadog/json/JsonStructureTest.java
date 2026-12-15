@@ -1,7 +1,9 @@
 package datadog.json;
 
+import static datadog.json.SafeJsonStructure.MAX_DEPTH;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,20 @@ class JsonStructureTest {
     safeJsonStructure.beginObject();
     safeJsonStructure.endObject();
     assertNotNull(safeJsonStructure.toString());
+  }
+
+  @Test
+  void safeStructureRejectsDeeperNesting() {
+    SafeJsonStructure safeJsonStructure = new SafeJsonStructure();
+    for (int i = 0; i < MAX_DEPTH; i++) {
+      if (i % 2 == 0) {
+        safeJsonStructure.beginObject();
+      } else {
+        safeJsonStructure.beginArray();
+      }
+    }
+    assertThrows(IllegalStateException.class, safeJsonStructure::beginObject);
+    assertThrows(IllegalStateException.class, safeJsonStructure::beginArray);
   }
 
   // Lenient is a stub and has no behavior to cover

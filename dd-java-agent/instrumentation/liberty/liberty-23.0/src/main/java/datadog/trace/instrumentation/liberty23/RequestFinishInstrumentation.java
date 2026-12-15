@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.liberty23;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty23.LibertyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
@@ -57,7 +57,7 @@ public class RequestFinishInstrumentation extends InstrumenterModule.Tracing
         if (contextObj instanceof Context) {
           req.setAttribute(DD_CONTEXT_ATTRIBUTE, null);
           final Context context = (Context) contextObj;
-          final AgentSpan span = fromContext(context);
+          final AgentSpan span = spanFromContext(context);
           if (span != null) {
             DECORATE.onSRTResponse(span, httpResp);
             DECORATE.beforeFinish(context);

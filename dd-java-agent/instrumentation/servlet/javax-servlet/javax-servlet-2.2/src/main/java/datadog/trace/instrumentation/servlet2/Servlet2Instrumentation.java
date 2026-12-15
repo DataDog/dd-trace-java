@@ -51,16 +51,6 @@ public final class Servlet2Instrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".Servlet2Decorator",
-      packageName + ".ServletRequestURIAdapter",
-      packageName + ".HttpServletRequestExtractAdapter",
-      "datadog.trace.instrumentation.servlet.ServletBlockingHelper",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap("javax.servlet.ServletResponse", Integer.class.getName());
   }
