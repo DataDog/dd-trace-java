@@ -67,9 +67,25 @@ class TaintedMapTest extends DDSpecification {
     final o = new Object()
 
     expect:
+    !map.hasEntries
     map.get(o) == null
     map.size() == 0
     map.count() == 0
+
+    when:
+    final to = new TaintedObject(o, [] as Range[])
+    map.put(to)
+
+    then:
+    map.hasEntries
+    map.get(o) === to
+
+    when:
+    map.clear()
+
+    then:
+    !map.hasEntries
+    map.get(o) == null
   }
 
   def 'put deduplicates the last element of a bucket'() {

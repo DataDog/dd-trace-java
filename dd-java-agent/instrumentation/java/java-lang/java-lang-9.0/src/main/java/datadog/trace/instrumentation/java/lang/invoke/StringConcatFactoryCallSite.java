@@ -45,7 +45,7 @@ public class StringConcatFactoryCallSite {
       @CallSite.Argument final String recipe,
       @CallSite.Argument final Object... constants)
       throws StringConcatException {
-    if (INSTRUMENTATION_BRIDGE == null) {
+    if (INSTRUMENTATION_BRIDGE == null || allPrimitives(concatType)) {
       return makeConcatWithConstants(lookup, name, concatType, recipe, constants);
     }
     try {
@@ -141,6 +141,15 @@ public class StringConcatFactoryCallSite {
 
   private static int getToStringLength(@Nullable final String s) {
     return s == null ? NULL_STR_LENGTH : s.length();
+  }
+
+  private static boolean allPrimitives(final MethodType concatType) {
+    for (int i = 0; i < concatType.parameterCount(); i++) {
+      if (!concatType.parameterType(i).isPrimitive()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static MethodType lookupToStringConverters(

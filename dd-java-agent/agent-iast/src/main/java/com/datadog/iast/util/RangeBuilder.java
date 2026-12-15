@@ -3,7 +3,6 @@ package com.datadog.iast.util;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.taint.Ranges;
 import com.datadog.iast.taint.TaintedObject;
-import datadog.trace.api.Config;
 import datadog.trace.api.ConfigDefaults;
 import javax.annotation.Nullable;
 
@@ -22,6 +21,9 @@ import javax.annotation.Nullable;
  */
 public class RangeBuilder {
 
+  private static final int DEFAULT_CHUNK_SIZE =
+      Math.min(ConfigDefaults.DEFAULT_IAST_MAX_RANGE_COUNT, TaintedObject.MAX_RANGE_COUNT);
+
   private final int maxSize;
   private final int arrayChunkSize;
   private int size;
@@ -33,9 +35,7 @@ public class RangeBuilder {
   }
 
   public RangeBuilder(final int maxSize) {
-    this(
-        maxSize,
-        Math.min(ConfigDefaults.DEFAULT_IAST_MAX_RANGE_COUNT, Config.get().getIastMaxRangeCount()));
+    this(maxSize, DEFAULT_CHUNK_SIZE);
   }
 
   public RangeBuilder(final int maxSize, final int arrayChunkSize) {

@@ -2,6 +2,7 @@ package com.datadog.iast.propagation;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
+import com.datadog.iast.IastRequestContext;
 import com.datadog.iast.IastSystem;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
@@ -45,12 +46,18 @@ public abstract class AbstractBenchmark<C extends AbstractBenchmark.BenchmarkCon
 
   private AgentSpan span;
   private ContextScope scope;
+  private IastContext.Provider contextProvider;
+  private IastContext activeMarker;
   protected C context;
 
   @Setup(Level.Trial)
   public void setup() {
     final InstrumentationGateway gateway = new InstrumentationGateway();
     IastSystem.start(gateway.getSubscriptionService(RequestContextSlot.IAST));
+    if (Config.get().getIastActivation() == ProductActivation.FULLY_ENABLED) {
+      contextProvider = new IastRequestContext.Provider();
+      IastContext.Provider.register(contextProvider);
+    }
     final CoreTracer tracer =
         CoreTracer.builder().instrumentationGateway(gateway).writer(new NoOpWriter()).build();
     AgentTracer.forceRegister(tracer);
@@ -61,6 +68,7 @@ public abstract class AbstractBenchmark<C extends AbstractBenchmark.BenchmarkCon
     context = initializeContext();
     final TagContext tagContext = new TagContext();
     if (Config.get().getIastActivation() == ProductActivation.FULLY_ENABLED) {
+      activeMarker = contextProvider.buildRequestContext();
       tagContext.withRequestContextDataIast(context.getIastContext());
     }
     span = AgentTracer.startSpan("iast", "benchmark", tagContext);
@@ -71,6 +79,10 @@ public abstract class AbstractBenchmark<C extends AbstractBenchmark.BenchmarkCon
   public void stop() {
     scope.close();
     span.finish();
+    if (activeMarker != null) {
+      contextProvider.releaseRequestContext(activeMarker);
+      activeMarker = null;
+    }
   }
 
   protected abstract C initializeContext();

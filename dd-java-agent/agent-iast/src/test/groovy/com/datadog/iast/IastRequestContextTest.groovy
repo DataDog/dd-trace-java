@@ -134,4 +134,48 @@ class IastRequestContextTest extends DDSpecification {
     then:
     1 * overheadCtx.resetMaps()
   }
+
+  void 'provider short-circuits resolve when no IAST request context is active'() {
+    given:
+    def ctx1 = null
+    def ctx2 = null
+
+    when: 'no request context has been built'
+    def resolved = provider.resolve()
+
+    then:
+    0 * tracer.activeSpan()
+    resolved == null
+
+    when: 'request contexts are built'
+    ctx1 = provider.buildRequestContext()
+    ctx2 = provider.buildRequestContext()
+    resolved = provider.resolve()
+
+    then:
+    1 * tracer.activeSpan() >> span
+    1 * span.getRequestContext() >> reqCtx
+    1 * reqCtx.getData(RequestContextSlot.IAST) >> { ctx1 }
+    resolved === ctx1
+
+    when: 'one context is released twice and an untracked context is released'
+    provider.releaseRequestContext(ctx1)
+    provider.releaseRequestContext(ctx1)
+    provider.releaseRequestContext(new IastRequestContext(TaintedObjects.NoOp.INSTANCE))
+    resolved = provider.resolve()
+
+    then: 'remaining active context still resolves'
+    1 * tracer.activeSpan() >> span
+    1 * span.getRequestContext() >> reqCtx
+    1 * reqCtx.getData(RequestContextSlot.IAST) >> { ctx2 }
+    resolved === ctx2
+
+    when: 'last active context is closed'
+    ctx2.close()
+    resolved = provider.resolve()
+
+    then: 'fast path short-circuits again without touching tracer'
+    0 * tracer.activeSpan()
+    resolved == null
+  }
 }

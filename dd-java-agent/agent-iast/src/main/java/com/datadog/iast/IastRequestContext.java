@@ -18,6 +18,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.io.IOException;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -26,10 +28,16 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
 
   static final int MAP_SIZE = TaintedMap.DEFAULT_CAPACITY;
 
+  private static final AtomicReferenceFieldUpdater<IastRequestContext, Provider>
+      ACTIVE_PROVIDER_UPDATER =
+          AtomicReferenceFieldUpdater.newUpdater(
+              IastRequestContext.class, Provider.class, "activeProvider");
+
   private final VulnerabilityBatch vulnerabilityBatch;
   private final OverheadContext overheadContext;
   private TaintedObjects taintedObjects;
   @Nullable private Consumer<IastContext> release;
+  @Nullable private volatile Provider activeProvider;
   @Nullable private IastMetricCollector collector;
   @Nullable private volatile String strictTransportSecurity;
   @Nullable private volatile String xContentTypeOptions;
@@ -174,9 +182,14 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
             Math.max(
                 Config.get().getIastMaxConcurrentRequests(), DEFAULT_IAST_MAX_CONCURRENT_REQUESTS));
 
+    private final AtomicInteger activeContexts = new AtomicInteger(0);
+
     @Nullable
     @Override
     public IastContext resolve() {
+      if (activeContexts.get() == 0) {
+        return null;
+      }
       final AgentSpan span = AgentTracer.activeSpan();
       if (span == null) {
         return null;
@@ -196,6 +209,8 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
       }
       final IastRequestContext ctx = new IastRequestContext(taintedObjects);
       ctx.release = this::releaseRequestContext;
+      ctx.activeProvider = this;
+      activeContexts.incrementAndGet();
       return ctx;
     }
 
@@ -203,21 +218,27 @@ public class IastRequestContext implements IastContext, HasMetricCollector {
     @Override
     public void releaseRequestContext(@Nonnull final IastContext context) {
       final IastRequestContext iastCtx = (IastRequestContext) context;
+      try {
+        // reset tainted objects map
+        final TaintedObjects taintedObjects = iastCtx.getTaintedObjects();
+        taintedObjects.clear();
 
-      // reset tainted objects map
-      final TaintedObjects taintedObjects = iastCtx.getTaintedObjects();
-      taintedObjects.clear();
-
-      // return to pool and update internal ref
-      final TaintedObjects unwrapped =
-          taintedObjects instanceof Wrapper
-              ? ((Wrapper<TaintedObjects>) taintedObjects).unwrap()
-              : taintedObjects;
-      if (unwrapped != TaintedObjects.NoOp.INSTANCE) {
-        pool.offer(unwrapped);
-        iastCtx.setTaintedObjects(TaintedObjects.NoOp.INSTANCE);
+        // return to pool and update internal ref
+        final TaintedObjects unwrapped =
+            taintedObjects instanceof Wrapper
+                ? ((Wrapper<TaintedObjects>) taintedObjects).unwrap()
+                : taintedObjects;
+        if (unwrapped != TaintedObjects.NoOp.INSTANCE) {
+          pool.offer(unwrapped);
+          iastCtx.setTaintedObjects(TaintedObjects.NoOp.INSTANCE);
+        }
+        iastCtx.overheadContext.resetMaps();
+      } finally {
+        final Provider owner = ACTIVE_PROVIDER_UPDATER.getAndSet(iastCtx, null);
+        if (owner != null) {
+          owner.activeContexts.decrementAndGet();
+        }
       }
-      iastCtx.overheadContext.resetMaps();
     }
   }
 }

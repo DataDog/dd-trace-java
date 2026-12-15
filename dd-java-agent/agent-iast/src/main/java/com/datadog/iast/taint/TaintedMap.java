@@ -113,6 +113,9 @@ public interface TaintedMap extends Iterable<TaintedObject> {
     /** Whether to collect the {@link IastMetric#TAINTED_FLAT_MODE} metric or not */
     protected boolean collectFlatBucketMetric;
 
+    /** Fast-path flag indicating whether any entry has been inserted since creation or clear. */
+    protected volatile boolean hasEntries;
+
     /** Default constructor. Uses {@link #DEFAULT_CAPACITY}. */
     TaintedMapImpl() {
       this(DEFAULT_CAPACITY);
@@ -168,6 +171,9 @@ public interface TaintedMap extends Iterable<TaintedObject> {
     @Nullable
     @Override
     public TaintedObject get(final @Nonnull Object key) {
+      if (!hasEntries) {
+        return null;
+      }
       final int index = indexObject(key);
       TaintedObject entry = head(index);
       while (entry != null) {
@@ -193,6 +199,9 @@ public interface TaintedMap extends Iterable<TaintedObject> {
       if (cur == null) {
         table[index] = entry;
         entry.generation = generation;
+        if (!hasEntries) {
+          hasEntries = true;
+        }
       } else {
         int bucketSize = 1;
         while (true) {
@@ -216,11 +225,15 @@ public interface TaintedMap extends Iterable<TaintedObject> {
           cur.next = entry;
         }
         entry.generation = generation;
+        if (!hasEntries) {
+          hasEntries = true;
+        }
       }
     }
 
     @Override
     public void clear() {
+      hasEntries = false;
       Arrays.fill(table, null);
     }
 
