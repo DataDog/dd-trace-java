@@ -116,6 +116,8 @@ include(
 // agent projects
 include(
   ":internal-api",
+  ":internal-api:internal-api-common",
+  ":internal-api:internal-api-8",
   ":internal-api:internal-api-9",
   ":dd-trace-core",
   ":dd-java-agent",
@@ -415,6 +417,7 @@ include(
   ":dd-java-agent:instrumentation:dropwizard:dropwizard-views-0.7",
   ":dd-java-agent:instrumentation:dropwizard:dropwizard-0.8",
   ":dd-java-agent:instrumentation:drools:drools-6.0",
+  ":dd-java-agent:instrumentation:ehcache-2.10",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-5.0",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-6.4",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-7.0",
@@ -453,6 +456,7 @@ include(
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-3.3",
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-4.0",
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-4.3",
+  ":dd-java-agent:instrumentation:hk2-locator-2.1",
   ":dd-java-agent:instrumentation:hystrix-1.4",
   ":dd-java-agent:instrumentation:ignite-2.0",
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-1.9.13",
