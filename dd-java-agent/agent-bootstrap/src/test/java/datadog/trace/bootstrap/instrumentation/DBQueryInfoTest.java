@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class DBQueryInfoTest {
@@ -38,24 +39,47 @@ class DBQueryInfoTest {
     assertEquals(operation, info.getOperation().toString());
   }
 
-  /** Other tracers must reproduce these values, which are computed outside of the tracer. */
+  /** These values are computed outside of the tracer, from the SQL without its values. */
   static Stream<Arguments> statementHashes() {
     return Stream.of(
         // published FNV-1a 64-bit test vectors: 0xaf63dc4c8601ec8c and 0x85944171f73967e8
         arguments("a", "-5808556873153909620"),
         arguments("foobar", "-8821353812377114648"),
-        arguments("SELECT 1", "1846049006458406130"),
+        // the hash of "SELECT ?"
+        arguments("SELECT 1", "1846051205481662552"),
         arguments("SELECT * FROM orders WHERE id = ?", "-3794175747871737656"),
-        // the hash covers the two UTF-8 bytes of the u with umlaut
-        arguments(
-            "SELECT * FROM commandes WHERE ville = 'Z\u00fcrich' AND nom = ?",
-            "8131584197893507500"));
+        // the hash covers the two UTF-8 bytes of the a with umlaut
+        arguments("SELECT * FROM st\u00e4dte WHERE nom = ?", "-5572944629137731515"));
   }
 
   @ParameterizedTest
   @MethodSource("statementHashes")
   void statementHashIsTheSignedDecimalFnv1aOfTheUtf8Bytes(String sql, String statementHash) {
     assertEquals(statementHash, DBQueryInfo.statementHash(sql));
+  }
+
+  /** A trace reader must not be able to guess a value that obfuscation removes from the hash. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "SELECT * FROM orders WHERE status = 'INACTIVE' AND id = ?",
+        "SELECT * FROM orders WHERE status = 'O''Brien' AND id = ?",
+        "SELECT * FROM orders WHERE status = $$PENDING$$ AND id = ?",
+        "SELECT * FROM orders WHERE status = 42 AND id = ?",
+        "SELECT * FROM orders WHERE status = FALSE AND id = ?"
+      })
+  void statementHashDoesNotDependOnTheValues(String sql) {
+    assertEquals(
+        DBQueryInfo.statementHash("SELECT * FROM orders WHERE status = 'ACTIVE' AND id = ?"),
+        DBQueryInfo.statementHash(sql));
+  }
+
+  @Test
+  void preparedStatementWhoseValuesCantBeToldApartHasNoStatementHash() {
+    // a backslash escapes the quote in MySQL, but not in standard SQL
+    String sql = "SELECT * FROM orders WHERE note = 'it\\'s' AND id = ?";
+
+    assertNull(DBQueryInfo.ofPreparedStatementWithHash(sql));
   }
 
   @Test

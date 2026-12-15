@@ -132,6 +132,22 @@ class DBMStatementHashInjectionForkedTest extends InjectionTest {
     assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 
+  def "prepared stmt whose values can't be told apart has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    // a backslash escapes the quote in MySQL, but not in standard SQL
+    def escaped = "SELECT * FROM orders WHERE note = 'it\\'s' AND id = ?"
+
+    when:
+    def statement = connection.prepareStatement(escaped) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection}*/ ${escaped}"
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
   def "stmt whose comment is skipped has no statement hash, even when the same SQL got one"() {
     setup:
     def call = "{call get_order(?)}"

@@ -28,13 +28,14 @@ import org.openjdk.jmh.annotations.Warmup;
  *
  * <pre>
  *   Benchmark                  ns/op          B/op
- *   withoutStatementHash       378.7 ± 2.0    784
- *   withStatementHash          437.0 ± 1.9    904
- *   statementHashOnCacheMiss   386.8 ± 1.5    232
+ *   withoutStatementHash        379.7 ± 2.7    784
+ *   withStatementHash           437.4 ± 2.5    904
+ *   statementHashOnCacheMiss   1657.9 ± 83.4   592
  * </pre>
  *
- * The longer comment costs about 60 ns and 120 B per prepare. Hashing the 151 characters of SQL
- * costs about 390 ns and 232 B (the UTF-8 bytes and the decimal string), once per cached SQL text.
+ * The longer comment costs about 60 ns and 120 B per prepare. Removing the values from the 151
+ * characters of SQL and hashing the result costs about 1660 ns and 592 B (the SQL without its
+ * values, its UTF-8 bytes and the decimal string), once per cached SQL text.
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)

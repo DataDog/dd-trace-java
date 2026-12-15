@@ -27,9 +27,10 @@ public class DBQueryInfo {
 
   /**
    * Returns the info of {@link #ofPreparedStatement} with the {@link #getStatementHash() statement
-   * hash} of {@code sql}, for statements whose comment carries the hash. It is a separate instance,
-   * created and hashed once while the info stays cached, so that statements whose comment doesn't
-   * carry the hash keep the cached info, without one.
+   * hash} of {@code sql}, for statements whose comment carries the hash, or {@code null} when
+   * {@code sql} has no statement hash. It is a separate instance, created and hashed once while the
+   * info stays cached, so that statements whose comment doesn't carry the hash keep the cached
+   * info, without one.
    */
   public static DBQueryInfo ofPreparedStatementWithHash(String sql) {
     final DBQueryInfo info = ofPreparedStatement(sql);
@@ -43,26 +44,33 @@ public class DBQueryInfo {
       synchronized (this) {
         hashed = this.hashed;
         if (null == hashed) {
+          // also cached without a hash, so that the SQL isn't scanned again
           hashed = new Hashed(this, statementHash(rawSql));
           this.hashed = hashed;
         }
       }
     }
-    return hashed;
+    return null == hashed.statementHash ? null : hashed;
   }
 
   /**
-   * The statement hash links a prepared statement span to the SQL text the database receives. It is
-   * the 64-bit FNV-1a hash (offset basis {@code 0xcbf29ce484222325}, prime {@code 0x100000001b3})
-   * of the UTF-8 bytes of the SQL text passed to {@code Connection.prepareStatement} or {@code
-   * prepareCall}, before any comment is injected, written as the decimal string of the hash read as
-   * a signed 64-bit integer, like {@link Long#toString(long)}. Unpaired surrogates are encoded as
-   * {@code '?'}, as {@link String#getBytes} does.
+   * The statement hash links a prepared statement span to the SQL text the database receives: the
+   * tracer writes it in the comment injected in the SQL and on the span, and the backend only
+   * compares the two, so it only has to be the same for the same SQL text within the tracer.
    *
-   * <p>For example, {@code SELECT 1} hashes to {@code 1846049006458406130}.
+   * <p>It is the 64-bit FNV-1a hash of the UTF-8 bytes of the {@link LiteralFreeSQL literal-free
+   * form} of the SQL text passed to {@code Connection.prepareStatement} or {@code prepareCall},
+   * before any comment is injected, written as a signed decimal like {@link Long#toString(long)}.
+   * Hashing the text without its values keeps the hash from revealing an inline value that SQL
+   * obfuscation removes from the span resource.
+   *
+   * @return the hash, or {@code null} when the values can't be told apart in {@code sql}
    */
   public static String statementHash(String sql) {
-    return Long.toString(FNV64Hash.generateHash(sql, FNV64Hash.Version.v1A));
+    final String literalFree = LiteralFreeSQL.of(sql);
+    return null == literalFree
+        ? null
+        : Long.toString(FNV64Hash.generateHash(literalFree, FNV64Hash.Version.v1A));
   }
 
   private final UTF8BytesString operation;
