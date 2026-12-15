@@ -21,6 +21,7 @@ import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.SnsTopicNames;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -433,6 +434,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     return credentialsAccountId(credentials, ACCOUNT_ID_GETTERS);
   }
 
+  @VisibleForTesting
   static String credentialsAccountId(
       final AwsCredentials credentials, final ClassValue<MethodHandle> getters) {
     try {
