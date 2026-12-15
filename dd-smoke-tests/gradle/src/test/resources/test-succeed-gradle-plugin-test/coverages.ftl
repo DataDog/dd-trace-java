@@ -1,6 +1,6 @@
 [ {
   "files" : [ {
-    "bitmap" : "AAAA8PH+mw8=",
+    "bitmap" : "AAAA8LH/QfMB",
     "filename" : "src/test/java/datadog/smoke/HelloPluginFunctionalTest.java"
   } ],
   "span_id" : ${content_span_id_4},

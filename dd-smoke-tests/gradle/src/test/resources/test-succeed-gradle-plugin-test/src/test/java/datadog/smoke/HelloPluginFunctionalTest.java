@@ -33,20 +33,25 @@ class HelloPluginFunctionalTest {
 
   @Test
   void pluginPrintsHelloMessageOnGradle85() {
-    String gradleDistributionUrl =
-        requireNonNull(System.getenv("GRADLE_DISTRIBUTION_URL"), "GRADLE_DISTRIBUTION_URL");
     Path gradleUserHomeDir =
         Paths.get(requireNonNull(System.getenv("GRADLE_USER_HOME"), "GRADLE_USER_HOME"));
-    BuildResult result =
+    GradleRunner runner =
         GradleRunner.create()
             .withProjectDir(testProjectDir.toFile())
             .withTestKitDir(gradleUserHomeDir.toFile())
             .withPluginClasspath()
-            .withGradleDistribution(URI.create(gradleDistributionUrl))
             .withArguments("hello", "--stacktrace")
             .withEnvironment(sanitizedGradleEnvironment(gradleUserHomeDir))
-            .forwardOutput()
-            .build();
+            .forwardOutput();
+    String gradleInstallationDir = System.getenv("GRADLE_INSTALLATION_DIR");
+    if (gradleInstallationDir != null && !gradleInstallationDir.isEmpty()) {
+      runner.withGradleInstallation(new File(gradleInstallationDir));
+    } else {
+      String gradleDistributionUrl =
+          requireNonNull(System.getenv("GRADLE_DISTRIBUTION_URL"), "GRADLE_DISTRIBUTION_URL");
+      runner.withGradleDistribution(URI.create(gradleDistributionUrl));
+    }
+    BuildResult result = runner.build();
 
     assertTrue(result.getOutput().contains("Hello from my plugin!"));
   }

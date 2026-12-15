@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.environment.JavaVirtualMachine;
+import datadog.environment.OperatingSystem;
 import datadog.trace.api.civisibility.config.TestFQN;
 import datadog.trace.api.config.CiVisibilityConfig;
 import datadog.trace.api.config.GeneralConfig;
@@ -25,6 +26,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -66,7 +68,6 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
   @BeforeAll
   void createTestKitFolder() throws IOException {
     testKitFolder = Files.createTempDirectory("gradle-testkit-");
-    symlinkWrapperDists(testKitFolder);
   }
 
   @AfterAll
@@ -76,9 +77,44 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     } catch (Exception e) {
       System.err.println("Failed to stop Gradle TestKit daemons during cleanup: " + e);
     }
-    unlinkWrapperDists(testKitFolder);
     killGradleDaemonsIn(testKitFolder);
     deleteTempDirectoryQuietly(testKitFolder);
+  }
+
+  /** Kills the Gradle daemons whose logs live under {@code testKitDir}, on a best-effort basis. */
+  private static void killGradleDaemonsIn(Path testKitDir) {
+    if (testKitDir == null || !Files.exists(testKitDir)) {
+      return;
+    }
+    boolean windows = OperatingSystem.isWindows();
+    try (Stream<Path> files = Files.walk(testKitDir)) {
+      files
+          .filter(Files::isRegularFile)
+          .forEach(file -> {
+            String name = file.getFileName().toString();
+            if (!name.startsWith("daemon-") || !name.endsWith(".out.log")) {
+              return;
+            }
+            String pid = name.substring("daemon-".length(), name.length() - ".out.log".length());
+            if (!pid.matches("\\d+")) {
+              // skip the UUID fallback Gradle uses when the PID is unavailable
+              return;
+            }
+            ProcessBuilder kill =
+                windows
+                    ? new ProcessBuilder("taskkill", "/F", "/PID", pid)
+                    : new ProcessBuilder("kill", pid);
+            try {
+              kill.redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            } catch (Exception e) {
+              // best effort — the daemon may already be stopped
+            }
+          });
+    } catch (Exception e) {
+      // best effort — failing to enumerate daemon logs must not fail the test run
+    }
   }
 
   protected void runEmptyTestExecution(
@@ -341,8 +377,9 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       throws IOException {
     List<String> arguments = new ArrayList<>(Arrays.asList("test", "--stacktrace"));
     if (gradleVersion.compareTo("4.5") > 0) {
-      // warning mode available starting from Gradle 4.5
-      arguments.addAll(Arrays.asList("--warning-mode", "all"));
+      // warning mode available starting from Gradle 4.5; use summary rather than all so
+      // --stacktrace does not dump full deprecation stack traces on every passing build.
+      arguments.addAll(Arrays.asList("--warning-mode", "summary"));
     }
     if (configurationCache) {
       arguments.addAll(Arrays.asList("--configuration-cache", "--rerun-tasks"));
@@ -370,11 +407,20 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
         GradleDistribution.GRADLE_DISTRIBUTION_URL_ENV,
         GradleDistribution.uriFor(gradleVersion).toString());
 
-    Path outerCachesDir = outerGradleCachesDir();
-    if (outerCachesDir != null) {
-      // Reuse outer Gradle modules-2 artifacts read-only while keeping daemons and
-      // gradle.properties isolated inside testKitFolder.
-      buildEnv.put("GRADLE_RO_DEP_CACHE", outerCachesDir.toString());
+    Path installedDistDir = ensureDependenciesDownloaded(gradleVersion);
+    if (installedDistDir != null) {
+      // Allow nested TestKit tests (e.g. HelloPluginFunctionalTest) to reuse the unpacked Gradle
+      // installation directly without unpacking into or symlinking wrapper/dists.
+      buildEnv.put("GRADLE_INSTALLATION_DIR", installedDistDir.toString());
+    }
+
+    // Only forward GRADLE_RO_DEP_CACHE if the outer environment explicitly provides a stable
+    // read-only snapshot; never point Gradle's lock-free reader at the live outer caches directory.
+    String explicitRoDepCache = System.getenv("GRADLE_RO_DEP_CACHE");
+    if (explicitRoDepCache != null
+        && !explicitRoDepCache.trim().isEmpty()
+        && Files.isDirectory(Paths.get(explicitRoDepCache))) {
+      buildEnv.put("GRADLE_RO_DEP_CACHE", explicitRoDepCache);
     }
 
     buildEnv.putAll(additionalEnvVars);

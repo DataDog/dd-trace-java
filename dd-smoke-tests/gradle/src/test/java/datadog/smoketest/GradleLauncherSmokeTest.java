@@ -3,14 +3,22 @@ package datadog.smoketest;
 import datadog.communication.util.IOUtils;
 import datadog.trace.civisibility.utils.ShellCommandExecutor;
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.gradle.wrapper.GradleUserHomeLookup;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.opentest4j.AssertionFailedError;
@@ -27,6 +35,7 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
   private static final Logger LOGGER = LoggerFactory.getLogger(GradleLauncherSmokeTest.class);
 
   private static final int GRADLE_BUILD_TIMEOUT_MILLIS = 90_000;
+  private static final int GRADLE_STOP_TIMEOUT_MILLIS = 30_000;
   private static final int GRADLE_WRAPPER_RETRIES = 3;
 
   private static final String[] WRAPPER_FILES = {
@@ -40,25 +49,52 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
 
   private Path gradleUserHome;
   private Path wrapperCacheDir;
+  private final Set<String> exercisedVersions = new LinkedHashSet<>();
 
   @BeforeAll
   void setUpGradleUserHome() throws IOException {
     gradleUserHome = Files.createTempDirectory("gradle-launcher-home-");
     wrapperCacheDir = Files.createTempDirectory("gradle-wrapper-cache-");
-    symlinkWrapperDists(gradleUserHome);
   }
 
   /**
-   * Cleans up any single-use Gradle daemons and temp directories once all launcher scenarios finish
-   * instead of invoking {@code ./gradlew --stop} after every row. Unlinks the {@code wrapper/dists}
-   * symlink before deleting {@link #gradleUserHome} so the outer distribution cache is untouched.
+   * Stops any remaining Gradle daemons through Gradle's own daemon registry (scoped to this private
+   * {@link #gradleUserHome} and each exercised Gradle version) once all launcher scenarios finish,
+   * rather than invoking {@code ./gradlew --stop} after every row.
    */
   @AfterAll
   void cleanupGradleUserHome() {
-    unlinkWrapperDists(gradleUserHome);
-    killGradleDaemonsIn(gradleUserHome);
+    stopExercisedGradleDaemons();
     deleteTempDirectoryQuietly(gradleUserHome);
     deleteTempDirectoryQuietly(wrapperCacheDir);
+  }
+
+  private void stopExercisedGradleDaemons() {
+    if (gradleUserHome == null || wrapperCacheDir == null) {
+      return;
+    }
+    for (String gradleVersion : exercisedVersions) {
+      Path cachedVersionDir = wrapperCacheDir.resolve(gradleVersion);
+      Path daemonVersionDir = gradleUserHome.resolve("daemon").resolve(gradleVersion);
+      if (!Files.isRegularFile(cachedVersionDir.resolve("gradlew"))
+          || !Files.isDirectory(daemonVersionDir)) {
+        continue;
+      }
+      Map<String, String> env = new HashMap<>();
+      env.put("JAVA_HOME", JAVA_HOME);
+      env.put("GRADLE_USER_HOME", gradleUserHome.toString());
+      disableCdsOnLinuxArm64(env);
+      env.put("GRADLE_ARGS", "");
+      env.put("GRADLE_OPTS", "");
+      ShellCommandExecutor shellCommandExecutor =
+          new ShellCommandExecutor(cachedVersionDir.toFile(), GRADLE_STOP_TIMEOUT_MILLIS, env);
+      try {
+        shellCommandExecutor.executeCommand(IOUtils::readFully, "./gradlew", "--stop");
+      } catch (Exception e) {
+        // Best-effort: a failure here should not fail the test run.
+        LOGGER.warn("Failed to stop Gradle {} daemon during cleanup", gradleVersion, e);
+      }
+    }
   }
 
   @TableTest({
@@ -82,7 +118,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
             : gradleDaemonCmdLineParams;
 
     givenGradleVersionIsCompatibleWithCurrentJvm(resolvedGradleVersion);
-    ensureDependenciesDownloaded(resolvedGradleVersion);
+    Path outerDistDir = ensureDependenciesDownloaded(resolvedGradleVersion);
+    seedPrivateWrapperDist(gradleUserHome, outerDistDir);
 
     Map<String, Map<String, String>> replacements = new HashMap<>();
     Map<String, String> versionMap = new HashMap<>();
@@ -93,6 +130,7 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     givenGradleProjectFiles("test-gradle-wrapper", replacements);
     // we want to check that instrumentation works with different wrapper versions too
     givenGradleWrapper(resolvedGradleVersion);
+    exercisedVersions.add(resolvedGradleVersion);
 
     String output = whenRunningGradleLauncherWithJavaTracerInjected(cmdLineParams);
 
@@ -142,6 +180,105 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     }
     throw new AssertionError(
         "Tried " + GRADLE_WRAPPER_RETRIES + " times to execute gradle wrapper command and failed");
+  }
+
+  /**
+   * Seeds a test-owned copy of {@code outerDistDir} inside {@code
+   * <targetGradleUserHome>/wrapper/dists} using hardlinks (falling back to regular file copies
+   * across filesystems) so the wrapper skips network downloads while keeping Gradle's own wrapper
+   * cleanup strictly inside {@code targetGradleUserHome}.
+   */
+  private static void seedPrivateWrapperDist(Path targetGradleUserHome, Path outerDistDir) {
+    if (targetGradleUserHome == null || outerDistDir == null || !Files.isDirectory(outerDistDir)) {
+      return;
+    }
+    Path outerDistsRoot =
+        GradleUserHomeLookup.gradleUserHome()
+            .toPath()
+            .toAbsolutePath()
+            .normalize()
+            .resolve("wrapper")
+            .resolve("dists");
+    Path normalizedOuterDistDir = outerDistDir.toAbsolutePath().normalize();
+    Path outerChecksumDir = normalizedOuterDistDir.getParent();
+    if (outerChecksumDir == null
+        || !outerChecksumDir.startsWith(outerDistsRoot)
+        || !hasOkMarker(outerChecksumDir)) {
+      return;
+    }
+    Path relativeChecksumDir = outerDistsRoot.relativize(outerChecksumDir);
+    Path targetChecksumDir =
+        targetGradleUserHome.resolve("wrapper").resolve("dists").resolve(relativeChecksumDir);
+    Path targetDistDir = targetChecksumDir.resolve(normalizedOuterDistDir.getFileName());
+    if (hasOkMarker(targetChecksumDir) && Files.isDirectory(targetDistDir)) {
+      return;
+    }
+    try {
+      Files.createDirectories(targetChecksumDir);
+      mirrorDirectory(normalizedOuterDistDir, targetDistDir);
+      try (Stream<Path> entries = Files.list(outerChecksumDir)) {
+        for (Path entry : entries.collect(Collectors.toList())) {
+          String fileName = entry.getFileName().toString();
+          if (fileName.endsWith(".ok") && Files.isRegularFile(entry)) {
+            Path targetMarker = targetChecksumDir.resolve(fileName);
+            if (!Files.exists(targetMarker)) {
+              Files.createFile(targetMarker);
+            }
+          }
+        }
+      }
+    } catch (IOException e) {
+      deleteTempDirectoryQuietly(targetChecksumDir);
+      LOGGER.warn(
+          "Could not seed private wrapper distribution from {}; wrapper will download locally",
+          outerDistDir,
+          e);
+    }
+  }
+
+  private static boolean hasOkMarker(Path checksumDir) {
+    if (!Files.isDirectory(checksumDir)) {
+      return false;
+    }
+    try (Stream<Path> entries = Files.list(checksumDir)) {
+      return entries.anyMatch(
+          entry -> Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".ok"));
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  private static void mirrorDirectory(Path sourceRoot, Path targetRoot) throws IOException {
+    boolean[] hardlinkSupported = {true};
+    Files.walkFileTree(
+        sourceRoot,
+        new SimpleFileVisitor<Path>() {
+          @Override
+          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+              throws IOException {
+            Files.createDirectories(targetRoot.resolve(sourceRoot.relativize(dir)));
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+              throws IOException {
+            Path target = targetRoot.resolve(sourceRoot.relativize(file));
+            if (Files.exists(target)) {
+              return FileVisitResult.CONTINUE;
+            }
+            if (hardlinkSupported[0]) {
+              try {
+                Files.createLink(target, file);
+                return FileVisitResult.CONTINUE;
+              } catch (UnsupportedOperationException | IOException e) {
+                hardlinkSupported[0] = false;
+              }
+            }
+            Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES);
+            return FileVisitResult.CONTINUE;
+          }
+        });
   }
 
   private static void cacheWrapperFiles(Path sourceProjectDir, Path cachedVersionDir)

@@ -1,7 +1,6 @@
 package datadog.smoketest;
 
 import datadog.environment.JavaVirtualMachine;
-import datadog.environment.OperatingSystem;
 import datadog.trace.civisibility.CiVisibilitySmokeTest;
 import datadog.trace.util.ComparableVersion;
 import java.io.IOException;
@@ -17,10 +16,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.gradle.internal.impldep.org.apache.commons.io.FileUtils;
 import org.gradle.util.GradleVersion;
 import org.gradle.wrapper.Download;
@@ -123,53 +120,6 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
     return null;
   }
 
-  protected static Path outerGradleCachesDir() {
-    Path cachesDir = GradleUserHomeLookup.gradleUserHome().toPath().resolve("caches");
-    return Files.isDirectory(cachesDir) ? cachesDir : null;
-  }
-
-  /**
-   * Symlinks {@code <targetGradleUserHome>/wrapper/dists} to the outer Gradle user home's {@code
-   * wrapper/dists} directory so nested Gradle builds reuse already-downloaded distributions without
-   * sharing daemon state or {@code gradle.properties}. Best-effort: falls back to local unpacking
-   * if symlinks are unsupported on the current platform.
-   */
-  protected static void symlinkWrapperDists(Path targetGradleUserHome) throws IOException {
-    Path outerDists =
-        GradleUserHomeLookup.gradleUserHome().toPath().resolve("wrapper").resolve("dists");
-    Files.createDirectories(outerDists);
-    Path wrapperDir = targetGradleUserHome.resolve("wrapper");
-    Files.createDirectories(wrapperDir);
-    Path distsLink = wrapperDir.resolve("dists");
-    if (Files.exists(distsLink)) {
-      return;
-    }
-    try {
-      Files.createSymbolicLink(distsLink, outerDists);
-    } catch (UnsupportedOperationException | IOException e) {
-      System.err.println(
-          "Could not symlink wrapper/dists to "
-              + outerDists
-              + "; distributions will be unpacked locally: "
-              + e);
-    }
-  }
-
-  /** Unlinks {@code <targetGradleUserHome>/wrapper/dists} if it was symlinked. */
-  protected static void unlinkWrapperDists(Path targetGradleUserHome) {
-    if (targetGradleUserHome == null) {
-      return;
-    }
-    Path distsLink = targetGradleUserHome.resolve("wrapper").resolve("dists");
-    try {
-      if (Files.isSymbolicLink(distsLink)) {
-        Files.deleteIfExists(distsLink);
-      }
-    } catch (IOException e) {
-      System.err.println("Failed to unlink wrapper/dists symlink during cleanup: " + e);
-    }
-  }
-
   /**
    * Recursively deletes a directory that a Gradle daemon has been writing into, on a best-effort
    * basis. We delete it ourselves (rather than letting JUnit's {@code @TempDir} cleanup do it at
@@ -201,42 +151,6 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
               + directory
               + " after stopping Gradle daemons; leaving it for the OS to reap. "
               + "A Gradle daemon likely still holds a file handle on it.");
-    }
-  }
-
-  /** Kills the Gradle daemons whose logs live under {@code testKitDir}, on a best-effort basis. */
-  protected static void killGradleDaemonsIn(Path testKitDir) {
-    if (testKitDir == null || !Files.exists(testKitDir)) {
-      return;
-    }
-    boolean windows = OperatingSystem.isWindows();
-    try (Stream<Path> files = Files.walk(testKitDir)) {
-      files
-          .filter(Files::isRegularFile)
-          .forEach(file -> {
-            String name = file.getFileName().toString();
-            if (!name.startsWith("daemon-") || !name.endsWith(".out.log")) {
-              return;
-            }
-            String pid = name.substring("daemon-".length(), name.length() - ".out.log".length());
-            if (!pid.matches("\\d+")) {
-              // skip the UUID fallback Gradle uses when the PID is unavailable
-              return;
-            }
-            ProcessBuilder kill =
-                windows
-                    ? new ProcessBuilder("taskkill", "/F", "/PID", pid)
-                    : new ProcessBuilder("kill", pid);
-            try {
-              kill.redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            } catch (Exception e) {
-              // best effort — the daemon may already be stopped
-            }
-          });
-    } catch (Exception e) {
-      // best effort — failing to enumerate daemon logs must not fail the test run
     }
   }
 

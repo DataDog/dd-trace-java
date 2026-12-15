@@ -1,14 +1,5 @@
 import java.time.Duration
 import java.time.temporal.ChronoUnit
-import org.gradle.api.DefaultTask
-import org.gradle.api.attributes.Usage
-import org.gradle.api.file.ConfigurableFileCollection
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.tasks.InputFiles
-import org.gradle.api.tasks.OutputFile
-import org.gradle.api.tasks.PathSensitive
-import org.gradle.api.tasks.PathSensitivity
-import org.gradle.api.tasks.TaskAction
 
 plugins {
   id 'com.gradleup.shadow'
@@ -17,68 +8,14 @@ plugins {
 
 description = 'Gradle Daemon Instrumentation Smoke Tests.'
 
-repositories {
-  // Robolectric drags in androidx.* transitive dependencies published only to Google's Maven.
-  // Declared after the module convention so Maven Central / proxy is tried first.
-  maven {
-    url = 'https://maven.google.com'
-    content {
-      includeGroupAndSubgroups 'androidx'
-    }
-  }
-}
-
-configurations {
-  robolectricPrefetch {
-    canBeConsumed = false
-    canBeResolved = false
-  }
-  robolectricPrefetchClasspath {
-    canBeConsumed = false
-    canBeResolved = true
-    extendsFrom robolectricPrefetch
-    attributes {
-      attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
-    }
-  }
-}
-
 dependencies {
   testImplementation gradleTestKit()
   testImplementation project(':dd-smoke-tests:backend-mock')
   testImplementation project(':internal-api')
   testImplementation project(':dd-java-agent:agent-ci-visibility:civisibility-test-fixtures')
-
-  // Prefetched into the outer Gradle dependency cache during populate_dep_cache (:smokeTest -PskipTests)
-  // so nested Robolectric smoke tests reuse these large artifacts via GRADLE_RO_DEP_CACHE.
-  robolectricPrefetch 'org.robolectric:robolectric:4.16.1'
-  robolectricPrefetch 'org.robolectric:android-all:14-robolectric-10818077'
-}
-
-abstract class PrefetchDependenciesTask extends DefaultTask {
-  @InputFiles
-  @PathSensitive(PathSensitivity.NONE)
-  abstract ConfigurableFileCollection getDependencies()
-
-  @OutputFile
-  abstract RegularFileProperty getStampFile()
-
-  @TaskAction
-  void prefetch() {
-    def file = stampFile.get().asFile
-    file.parentFile.mkdirs()
-    file.text = Integer.toString(dependencies.files.size())
-  }
-}
-
-def prefetchRobolectricDeps = tasks.register("prefetchRobolectricDeps", PrefetchDependenciesTask) {
-  dependencies.from(configurations.named("robolectricPrefetchClasspath"))
-  stampFile.set(layout.buildDirectory.file("tmp/prefetchRobolectricDeps.stamp"))
 }
 
 tasks.named("test", Test) {
-  dependsOn(prefetchRobolectricDeps)
-
   // Gradle 4.10.3's native-platform crashes on Linux when restoring non-ASCII environment values, so remove all non-ASCII chars.
   ["CI_COMMIT_TITLE", "CI_COMMIT_MESSAGE", "CI_COMMIT_DESCRIPTION"].each { name ->
     String value = environment[name]
