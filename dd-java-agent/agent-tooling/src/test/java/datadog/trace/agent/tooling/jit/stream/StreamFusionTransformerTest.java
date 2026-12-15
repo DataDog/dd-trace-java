@@ -12,7 +12,6 @@ import datadog.trace.util.JDK9ModuleAccess;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -127,6 +126,7 @@ class StreamFusionTransformerTest {
     String expected = streamfusion.fixtures.Cases.run();
 
     long fusedBefore = StreamFusionTransformer.FUSED_PIPELINES.get();
+    long sitesBefore = StreamFusionTransformer.DEFINED_SITES.get();
     TransformingClassLoader loader = new TransformingClassLoader();
     Method run = loader.loadClass(FIXTURES + "Cases").getMethod("run");
     String actual = (String) run.invoke(null);
@@ -134,7 +134,9 @@ class StreamFusionTransformerTest {
     assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
     assertTrue(
         StreamFusionTransformer.FUSED_PIPELINES.get() - fusedBefore >= 20, "pipelines were fused");
-    assertTrue(definedSites(loader) > 0, "fused sites were linked and ran");
+    assertTrue(
+        StreamFusionTransformer.DEFINED_SITES.get() - sitesBefore > 0,
+        "site classes were defined before the rewrite");
     assertLinesEqual(expected, actual);
   }
 
@@ -159,8 +161,8 @@ class StreamFusionTransformerTest {
 
     String actual = (String) loader.loadClass(FIXTURES + "Cases").getMethod("run").invoke(null);
 
+    // site classes are still defined; with no trusted source, fused code falls back inside them
     assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
-    assertEquals(0, definedSites(loader), "no site class could be defined");
     assertLinesEqual(expected, actual);
   }
 
@@ -189,22 +191,20 @@ class StreamFusionTransformerTest {
   }
 
   @Test
-  void sitesWhoseClassCantBeDefinedAreReplayedIdentically() throws Exception {
+  void classesWhoseSiteClassesCantBeDefinedAreLeftUnchanged() throws Exception {
     String expected = streamfusion.fixtures.Cases.run();
-    TransformingClassLoader loader = new TransformingClassLoader();
-    Class<?> cases = loader.loadClass(FIXTURES + "Cases"); // injects the runtime support
-    Field failDefines =
-        loader.loadClass(FusedStreams.class.getName()).getDeclaredField("failDefinesForTesting");
-    failDefines.setAccessible(true);
-    failDefines.set(null, true);
-    int failedBefore = StreamFusion.failedLinks();
+    StreamFusionTransformer.failSiteDefinesForTesting = true;
+    try {
+      TransformingClassLoader loader = new TransformingClassLoader();
 
-    String actual = (String) cases.getMethod("run").invoke(null);
+      String actual = (String) loader.loadClass(FIXTURES + "Cases").getMethod("run").invoke(null);
 
-    assertTrue(loader.rewrittenClasses > 0, "fixtures were rewritten");
-    assertEquals(0, definedSites(loader), "no site class was defined");
-    assertTrue(StreamFusion.failedLinks() > failedBefore, "failed links were counted");
-    assertLinesEqual(expected, actual);
+      // nothing can fail to link later: a class whose site classes can't be defined isn't rewritten
+      assertEquals(0, loader.rewrittenClasses, "no class was rewritten");
+      assertLinesEqual(expected, actual);
+    } finally {
+      StreamFusionTransformer.failSiteDefinesForTesting = false;
+    }
   }
 
   @Test
@@ -217,14 +217,6 @@ class StreamFusionTransformerTest {
 
     assertEquals(
         null, transformer.transform(loader, "streamfusion/fixtures/Cases", null, null, bytes));
-  }
-
-  /** Number of site classes defined in the runtime support injected into {@code loader}. */
-  private static int definedSites(ClassLoader loader) throws Exception {
-    Method definedSites =
-        loader.loadClass(FusedStreams.class.getName()).getDeclaredMethod("definedSites");
-    definedSites.setAccessible(true);
-    return (int) definedSites.invoke(null);
   }
 
   @Test
@@ -249,6 +241,53 @@ class StreamFusionTransformerTest {
       assertEquals(expected, run.invoke(null), "round " + round);
       assertTrue(loader.rewrittenClasses > 0, "fixture was rewritten");
     }
+  }
+
+  @Test
+  void rewrittenCallsAreStaticCallsIntoDefinedSiteClasses() throws Exception {
+    TransformingClassLoader loader = new TransformingClassLoader();
+    byte[] bytes = loader.read(FIXTURES + "Cases");
+    byte[] rewritten =
+        loader.transformer.transform(loader, "streamfusion/fixtures/Cases", null, null, bytes);
+    assertTrue(rewritten != null, "fixture was rewritten");
+
+    int[] indy = {0};
+    java.util.List<String> siteCalls = new ArrayList<>();
+    new org.objectweb.asm.ClassReader(rewritten)
+        .accept(
+            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+              @Override
+              public org.objectweb.asm.MethodVisitor visitMethod(
+                  int access, String name, String desc, String signature, String[] exceptions) {
+                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                  @Override
+                  public void visitInvokeDynamicInsn(
+                      String n, String d, org.objectweb.asm.Handle bsm, Object... args) {
+                    if (bsm.getOwner().contains("FusedStreams")) {
+                      indy[0]++;
+                    }
+                  }
+
+                  @Override
+                  public void visitMethodInsn(
+                      int opcode, String owner, String n, String d, boolean itf) {
+                    if (owner.contains(StreamFusionTransformer.SITE_MARKER)) {
+                      siteCalls.add(owner);
+                      // the site class must already exist in the loader before the rewrite is used
+                      try {
+                        Class.forName(owner.replace('/', '.'), false, loader);
+                      } catch (ClassNotFoundException e) {
+                        throw new AssertionError("site class not defined: " + owner, e);
+                      }
+                    }
+                  }
+                };
+              }
+            },
+            0);
+
+    assertEquals(0, indy[0], "no invokedynamic into the fusion runtime");
+    assertTrue(!siteCalls.isEmpty(), "fused terminals call their site classes");
   }
 
   @Test

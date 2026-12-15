@@ -78,6 +78,14 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
 
   static final AtomicLong FUSED_PIPELINES = new AtomicLong();
 
+  /** Site classes defined and initialized ahead of a rewrite. */
+  static final AtomicLong DEFINED_SITES = new AtomicLong();
+
+  /**
+   * Fault injection for tests: when set, site classes can't be defined, so nothing is rewritten.
+   */
+  static volatile boolean failSiteDefinesForTesting;
+
   /**
    * Looks for the stream types and terminal method names in a class's constant pool. A class can
    * call a stream terminal only if both its owner and its name are there, so a class missing either
@@ -138,7 +146,7 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
       return null; // linking keeps failing in this JVM: stop rewriting
     }
     try {
-      return rewrite(loader, name, bytes);
+      return rewrite(loader, protectionDomain, name, bytes);
     } catch (Throwable e) {
       log.debug("Stream fusion skipped {} after an unexpected failure", name, e);
       return null;
@@ -146,6 +154,10 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
   }
 
   byte[] rewrite(ClassLoader loader, String name, byte[] bytes) {
+    return rewrite(loader, null, name, bytes);
+  }
+
+  byte[] rewrite(ClassLoader loader, ProtectionDomain protectionDomain, String name, byte[] bytes) {
     ClassReader reader = new ClassReader(bytes);
     if (reader.readUnsignedShort(6) < 51) {
       return null; // invokedynamic needs class file version 51 or later
@@ -276,15 +288,49 @@ public final class StreamFusionTransformer implements ClassFileTransformer {
     if (!hasRuntimeSupport(loader)) {
       return null; // without the helper in this loader, rewritten code couldn't link
     }
-    // only now is the rewrite certain to be used, so only now are its site classes registered
-    for (StreamPipelines.PendingSite site : pending) {
-      StreamFusion.register(loader, site.id, site.binaryName, site.bytes);
+    if (!defineSites(loader, protectionDomain, pending, name)) {
+      return null; // a site class couldn't be defined: keep the class as it was
     }
     FUSED_PIPELINES.addAndGet(fused);
     if (log.isDebugEnabled()) {
       log.debug("Stream fusion rewrote {}: {}", name, fusedSites);
     }
     return result;
+  }
+
+  /**
+   * Defines and initializes the classes generated for a class's call sites, in that class's loader
+   * and protection domain, before its rewrite is used. The rewritten calls are plain static calls
+   * into these classes, so once they exist nothing can fail to link later. If any can't be defined
+   * or initialized, returns false and the class is left as it was. A site class that was defined
+   * before a later one failed is unused, which is harmless.
+   */
+  private static boolean defineSites(
+      ClassLoader loader,
+      ProtectionDomain protectionDomain,
+      List<StreamPipelines.PendingSite> pending,
+      String className) {
+    try {
+      if (failSiteDefinesForTesting) {
+        throw new IllegalStateException("site class definition disabled for testing");
+      }
+      Map<String, byte[]> classes = new HashMap<>();
+      for (StreamPipelines.PendingSite site : pending) {
+        classes.put(site.binaryName, site.bytes);
+      }
+      List<Class<?>> defined =
+          protectionDomain != null && protectionDomain.getClassLoader() == loader
+              ? ClassInjector.injectClasses(classes, protectionDomain)
+              : ClassInjector.injectClasses(classes, loader);
+      for (Class<?> site : defined) {
+        Class.forName(site.getName(), true, loader); // verify, link and initialize now
+      }
+      DEFINED_SITES.addAndGet(defined.size());
+      return defined.size() == classes.size();
+    } catch (Throwable e) {
+      log.debug("Stream fusion skipped {}: its site classes couldn't be defined", className, e);
+      return false;
+    }
   }
 
   /**
