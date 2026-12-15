@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 class Liberty23Server implements HttpServer {
   private static final String SERVER_NAME = 'defaultServer'
 
+  /** Servlet feature enabled in server.xml, set per test suite by the build. */
+  static final String SERVLET_FEATURE = System.getProperty('liberty.servlet.feature', 'servlet-5.0')
+
   final File serverTemplateDir = new File(System.getProperty('server.xml')).parentFile
   final String prefix
 
@@ -35,6 +38,11 @@ class Liberty23Server implements HttpServer {
     // Copy the shared template before rewriting server.xml so concurrent forks use their own settings.
     copyDirectory(serverTemplateDir, serverDir)
     changeServerXml(new File(serverDir, 'server.xml'))
+    String testappDir = System.getProperty('liberty.testapp.dir')
+    if (testappDir != null) {
+      copyDirectory(new File(testappDir), new File(serverDir, 'dropins/war/testapp'))
+    }
+    checkKernelMatchesRuntime()
     server = new ServerBuilder().setName(SERVER_NAME).setUserDir(userDir).build()
     // set bootdelegation to mimic how our -javaagent delegates requests for our shaded slf4j package
     // (at this point in the build we haven't shaded slf4j or transformed any framework class-loaders)
@@ -49,14 +57,28 @@ class Liberty23Server implements HttpServer {
     xml.httpEndpoint[0].'@httpPort' = port as String
     xml.httpEndpoint[0].attributes().remove 'httpsPort'
 
-    // Remove JSP
+    // Remove the template's default feature
     def featureManager = xml.featureManager[0]
     featureManager.feature[0]?.replaceNode {}
 
-    // Add servlet-5.0
-    featureManager.appendNode('feature', 'servlet-5.0')
+    // Add the servlet feature of the runtime under test
+    featureManager.appendNode('feature', SERVLET_FEATURE)
 
     serverXmlFile.text = XmlUtil.serialize(xml)
+  }
+
+  /**
+   * ServerBuilder boots the kernel found on the classpath (wlp/lib/com.ibm.ws.kernel.boot*.jar), not
+   * the install that holds server.xml. Fail fast if the two belong to different runtimes.
+   */
+  private void checkKernelMatchesRuntime() {
+    // serverTemplateDir is <wlp>/usr/servers/defaultServer
+    File wlpDir = serverTemplateDir.parentFile.parentFile.parentFile.canonicalFile
+    File kernelJar = new File(ServerBuilder.protectionDomain.codeSource.location.toURI()).canonicalFile
+    if (!kernelJar.path.startsWith(wlpDir.path + File.separator)) {
+      throw new IllegalStateException(
+      "Liberty kernel $kernelJar is not part of the runtime $wlpDir selected by -Dserver.xml")
+    }
   }
 
   @Override

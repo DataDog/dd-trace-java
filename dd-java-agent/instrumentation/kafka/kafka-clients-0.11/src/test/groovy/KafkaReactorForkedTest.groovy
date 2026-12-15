@@ -198,7 +198,7 @@ class KafkaReactorForkedTest extends InstrumentationSpecification {
         "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$KafkaClientTestBase.SHARED_TOPIC"
         "$InstrumentationTags.PARTITION" { it >= 0 }
         "$InstrumentationTags.OFFSET" { it >= 0 }
-        "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
+        "$InstrumentationTags.KAFKA_CLUSTER_ID" String
         peerServiceFrom(InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS)
         defaultTags()
       }
@@ -225,10 +225,10 @@ class KafkaReactorForkedTest extends InstrumentationSpecification {
         "$Tags.COMPONENT" "java-kafka"
         "$Tags.SPAN_KIND" Tags.SPAN_KIND_CONSUMER
         "$InstrumentationTags.PARTITION" { it >= 0 }
-        "$InstrumentationTags.OFFSET" { Integer }
+        "$InstrumentationTags.OFFSET" Long
         "$InstrumentationTags.CONSUMER_GROUP" "sender"
         "$InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS" config.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG)
-        "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
+        "$InstrumentationTags.KAFKA_CLUSTER_ID" String
         "$InstrumentationTags.RECORD_QUEUE_TIME_MS" { it >= 0 }
         "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$KafkaClientTestBase.SHARED_TOPIC"
         defaultTags(true)

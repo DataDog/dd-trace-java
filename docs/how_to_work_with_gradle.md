@@ -754,7 +754,8 @@ dependencies {
 
 Each test suite (like `test`, `integrationTest`) gets its own set of configurations that mirror the main ones.
 
-In this project, the `gradle/test-suites.gradle` script provides helpers to create test suites with proper configuration inheritance:
+The [`dd-trace-java.configure-tests` convention](../buildSrc/src/main/kotlin/dd-trace-java.configure-tests.gradle.kts)
+provides helpers to create test suites with configuration inheritance:
 
 | Helper                                                 | Description                                                                    |
 |--------------------------------------------------------|--------------------------------------------------------------------------------|
@@ -762,7 +763,8 @@ In this project, the `gradle/test-suites.gradle` script provides helpers to crea
 | `addTestSuiteForDir('name', 'dir')`                    | Creates `name` test suite extending `test`, sources in `src/dir/`              |
 | `addTestSuiteExtendingForDir('name', 'parent', 'dir')` | Creates `name` test suite extending `parent` test suite, sources in `src/dir/` |
 
-Each of these helpers also registers a forked task for the suite with `addForkedTestTask`. It runs the suite's
+The test convention applies the JVM constraints plugin and registers `forkedTest` for the default `test`
+suite. Each helper also registers a forked task for its suite by default. The task runs the suite's
 `*ForkedTest` classes, each in its own JVM, reusing the suite's compiled classes and runtime classpath. The task is
 named after the suite with its `Test` suffix replaced by `ForkedTest`, and it uses the suite's Java launcher and
 test JVM constraints.
