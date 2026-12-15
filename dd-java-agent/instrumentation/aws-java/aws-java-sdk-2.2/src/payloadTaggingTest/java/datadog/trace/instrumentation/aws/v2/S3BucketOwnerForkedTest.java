@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.aws.v2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -86,16 +87,17 @@ class S3BucketOwnerForkedTest extends AbstractInstrumentationTest {
 
   @Test
   void rejectedExpectedBucketOwnerIsNotTagged() throws Exception {
-    try {
-      client.getObject(
-          GetObjectRequest.builder()
-              .bucket("somebucket")
-              .key("forbidden")
-              .expectedBucketOwner("123456789012")
-              .build());
-    } catch (S3Exception expected) {
-      // S3 rejects a wrong owner with 403; the asserted owner must not be tagged as the account
-    }
+    S3Exception rejected =
+        assertThrows(
+            S3Exception.class,
+            () ->
+                client.getObject(
+                    GetObjectRequest.builder()
+                        .bucket("somebucket")
+                        .key("forbidden")
+                        .expectedBucketOwner("123456789012")
+                        .build()));
+    assertEquals(403, rejected.statusCode());
 
     DDSpan span = firstSpan();
     assertEquals("somebucket", span.getTag("aws.bucket.name"));
