@@ -31,7 +31,31 @@ jobs:
               return
             }
             // Get the base branch
-            const base = '${{ github.event.pull_request.base.ref }}'
+            let base = context.payload.pull_request.base.ref
+            if (base !== 'master' && !base.startsWith('release/')) {
+              // Stacked PRs can still name the branch of the PR below, so ask for the stack's target branch
+              const { repository } = await github.graphql(`
+                query($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      stack { baseRefName }
+                    }
+                  }
+                }
+              `, { ...context.repo, number: context.issue.number })
+              base = repository.pullRequest.stack?.baseRefName ?? base
+              // TODO: Remove once the stack fields of the closed event payload are known
+              core.info(JSON.stringify({
+                action: context.payload.action,
+                number: context.payload.pull_request.number,
+                base,
+                payloadStackKeys: Object.keys(context.payload).filter(key => /stack/i.test(key)),
+                pullRequestStackKeys: Object.keys(context.payload.pull_request).filter(key => /stack/i.test(key)),
+                stack: context.payload.stack,
+                pullRequestStack: context.payload.pull_request.stack,
+                graphqlStackBase: repository.pullRequest.stack?.baseRefName
+              }))
+            }
             // Look for the matching milestone
             let milestoneNumber = null
             if (base == 'master') {
