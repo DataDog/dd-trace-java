@@ -48,6 +48,14 @@ def unpackOpenLiberty = tasks.register('unpackOpenLiberty', UnpackOpenLiberty) {
 def unpackLatestRuntimeOpenLiberty = tasks.register('unpackLatestRuntimeOpenLiberty', UnpackOpenLiberty) {
   configurationName.set('latestRuntimeZipped')
   extractDir.set(openlibertyLatestHomeDir)
+  // Copy keeps stale files, and Liberty jar names change with each release: clear the previous
+  // runtime so a lockfile bump never mixes jars of two releases. Nothing else writes in this dir.
+  doFirst { UnpackOpenLiberty unpack ->
+    File runtimeDir = unpack.extractDir.get().asFile
+    if (runtimeDir.exists() && !runtimeDir.deleteDir()) {
+      throw new GradleException("Could not clear the previous Open Liberty runtime at ${runtimeDir}")
+    }
+  }
 }
 def filterLogbackClassic = tasks.register('filterLogbackClassic', Sync)
 def shadowJar = tasks.named("shadowJar", ShadowJar)
