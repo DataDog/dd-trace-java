@@ -11,6 +11,9 @@ import datadog.trace.util.ConcurrentEnumMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestEngine;
 
@@ -20,6 +23,12 @@ public abstract class TestEventsHandlerHolder {
   public static final Map<
           TestFrameworkInstrumentation, TestEventsHandler<TestDescriptor, TestDescriptor>>
       HANDLERS = new ConcurrentEnumMap<>(TestFrameworkInstrumentation.class);
+
+  private static final int MAX_REPORTED_UNSUPPORTED_ENGINES = 4;
+  private static final Object REPORTED_ENGINES_LOCK = new Object();
+  private static final Map<String, String> ENGINE_VERSIONS = new ConcurrentHashMap<>();
+  private static final Set<String> REPORTED_UNSUPPORTED_RETRY_ENGINES =
+      ConcurrentHashMap.newKeySet();
 
   private static volatile ContextStore<TestDescriptor, TestExecutionTracker>
       EXECUTION_TRACKER_STORE;
@@ -49,6 +58,29 @@ public abstract class TestEventsHandlerHolder {
     }
   }
 
+  public static void registerEngineVersion(@Nullable String engineId, @Nullable String version) {
+    if (engineId != null && version != null && !version.isEmpty()) {
+      ENGINE_VERSIONS.put(engineId, version);
+    }
+  }
+
+  @Nullable
+  public static String getEngineVersion(@Nullable String engineId) {
+    return engineId != null ? ENGINE_VERSIONS.get(engineId) : null;
+  }
+
+  public static boolean markUnsupportedRetriesReported(String engineKey) {
+    if (REPORTED_UNSUPPORTED_RETRY_ENGINES.contains(engineKey)) {
+      return false;
+    }
+    synchronized (REPORTED_ENGINES_LOCK) {
+      if (REPORTED_UNSUPPORTED_RETRY_ENGINES.size() >= MAX_REPORTED_UNSUPPORTED_ENGINES) {
+        return false;
+      }
+      return REPORTED_UNSUPPORTED_RETRY_ENGINES.add(engineKey);
+    }
+  }
+
   @SuppressFBWarnings(
       value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
       justification = "Holder class not exposed to application code; locking on its Class is safe")
@@ -56,6 +88,7 @@ public abstract class TestEventsHandlerHolder {
       TestEngine testEngine,
       ContextStore<TestDescriptor, DDTestSuite> suiteStore,
       ContextStore<TestDescriptor, DDTest> testStore) {
+    registerEngineVersion(testEngine.getId(), JUnitPlatformUtils.getFrameworkVersion(testEngine));
     TestFrameworkInstrumentation framework = JUnitPlatformUtils.engineToFramework(testEngine);
     TestEventsHandler<TestDescriptor, TestDescriptor> handler = HANDLERS.get(framework);
     if (handler == null) {
@@ -78,6 +111,8 @@ public abstract class TestEventsHandlerHolder {
       handler.close();
     }
     HANDLERS.clear();
+    ENGINE_VERSIONS.clear();
+    REPORTED_UNSUPPORTED_RETRY_ENGINES.clear();
   }
 
   private TestEventsHandlerHolder() {}

@@ -132,6 +132,15 @@ public class ExecutionStrategy {
   @Nonnull
   public TestExecutionPolicy executionPolicy(
       TestIdentifier test, TestSourceData testSource, Collection<String> testTags) {
+    return executionPolicy(test, testSource, testTags, true);
+  }
+
+  @Nonnull
+  public TestExecutionPolicy executionPolicy(
+      TestIdentifier test,
+      TestSourceData testSource,
+      Collection<String> testTags,
+      boolean retriesSupported) {
     if (test == null) {
       return Regular.INSTANCE;
     }
@@ -141,10 +150,10 @@ public class ExecutionStrategy {
         isQuarantined(test) && !PREVENT_FAILURE_SUPPRESSION.isDeclared(testSource, testTags);
     if (isAttemptToFix(test) && !noAutoRetry) {
       return new AttemptToFix(
-          executionSettings.getTestManagementSettings().getAttemptToFixRetries());
+          executionSettings.getTestManagementSettings().getAttemptToFixRetries(), retriesSupported);
     }
 
-    if (!noAutoRetry && isEFDApplicable(test, testSource, testTags)) {
+    if (retriesSupported && !noAutoRetry && isEFDApplicable(test, testSource, testTags)) {
       // check-then-act with "earlyFlakeDetectionsUsed" is not atomic here,
       // but we don't care if we go "a bit" over the limit, it does not have to be precise
       earlyFlakeDetectionsUsed.incrementAndGet();
@@ -153,7 +162,7 @@ public class ExecutionStrategy {
           quarantined);
     }
 
-    if (!noAutoRetry && isAutoRetryApplicable(test)) {
+    if (retriesSupported && !noAutoRetry && isAutoRetryApplicable(test)) {
       // check-then-act with "autoRetriesUsed" is not atomic here,
       // but we don't care if we go "a bit" over the limit, it does not have to be precise
       if (executionSettings.getDynamicAutoTestRetrySettings().isEnabled()) {

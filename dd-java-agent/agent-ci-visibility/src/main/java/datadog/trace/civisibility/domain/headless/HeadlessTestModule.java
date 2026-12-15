@@ -124,6 +124,16 @@ public class HeadlessTestModule extends AbstractTestModule implements TestFramew
   }
 
   @Override
+  @Nonnull
+  public TestExecutionPolicy executionPolicy(
+      TestIdentifier test,
+      TestSourceData testSource,
+      Collection<String> testTags,
+      boolean retriesSupported) {
+    return executionStrategy.executionPolicy(test, testSource, testTags, retriesSupported);
+  }
+
+  @Override
   public int executionPriority(@Nullable TestIdentifier test, @Nonnull TestSourceData testSource) {
     return executionStrategy.executionPriority(test, testSource);
   }

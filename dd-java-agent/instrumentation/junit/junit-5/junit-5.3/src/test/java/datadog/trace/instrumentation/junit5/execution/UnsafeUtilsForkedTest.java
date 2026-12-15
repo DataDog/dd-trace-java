@@ -1,23 +1,29 @@
-package datadog.trace.util;
+package datadog.trace.instrumentation.junit5.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import datadog.trace.api.DisableTestTrace;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class UnsafeUtilsTest {
+@DisableTestTrace(reason = "avoid self-tracing")
+class UnsafeUtilsForkedTest {
 
   @Test
-  void tryShallowClone() {
-    MyClass inner = new MyClass("a", false, Arrays.asList(), "b", 2, null, null);
+  void tryShallowCloneCopiesHierarchyFields() {
+    MyClass inner = new MyClass("a", false, Collections.emptyList(), "b", 2, null, null);
     MyClass instance =
         new MyClass("aaa", true, Arrays.asList(4, 5, 6), "ddd", 1, new int[] {1, 2, 3}, inner);
 
     MyClass clone = UnsafeUtils.tryShallowClone(instance);
 
+    assertNotNull(clone);
     assertNotSame(instance, clone);
     assertSame(instance.getA(), clone.getA());
     assertEquals(instance.getB(), clone.getB());
@@ -26,6 +32,35 @@ class UnsafeUtilsTest {
     assertEquals(instance.e, clone.e);
     assertSame(instance.f, clone.f);
     assertSame(instance.g, clone.g);
+  }
+
+  @Test
+  void tryShallowCloneReturnsNullForNullInput() {
+    assertNull(UnsafeUtils.tryShallowClone(null));
+  }
+
+  @Test
+  void tryShallowCloneReturnsNullWhenUnsafeUnavailable() {
+    MyClass instance = new MyClass("a", true, Collections.emptyList(), "d", 1, null, null);
+
+    MyClass clone = UnsafeUtils.tryShallowClone(instance, null, (f, o, c) -> {});
+
+    assertNull(clone);
+  }
+
+  @Test
+  void tryShallowCloneReturnsNullWhenFinalFieldMutationDenied() {
+    MyClass instance = new MyClass("a", true, Collections.emptyList(), "d", 1, null, null);
+
+    MyClass clone =
+        UnsafeUtils.tryShallowClone(
+            instance,
+            clazz -> new MyClass("x", false, Collections.emptyList(), "y", 0, null, null),
+            (field, orig, target) -> {
+              throw new IllegalAccessException("Final field mutation denied (JEP 500)");
+            });
+
+    assertNull(clone);
   }
 
   private static class MyParentClass {

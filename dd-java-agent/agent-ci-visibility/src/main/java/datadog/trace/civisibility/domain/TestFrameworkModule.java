@@ -52,6 +52,13 @@ public interface TestFrameworkModule {
   TestExecutionPolicy executionPolicy(
       TestIdentifier test, TestSourceData testSource, Collection<String> testTags);
 
+  @Nonnull
+  TestExecutionPolicy executionPolicy(
+      TestIdentifier test,
+      TestSourceData testSource,
+      Collection<String> testTags,
+      boolean retriesSupported);
+
   /**
    * Returns the priority of the test execution that can be used for ordering tests. The higher the
    * value, the higher the priority, meaning that the test should be executed earlier.

@@ -63,6 +63,15 @@ public final class CucumberRetryDescriptorFactory implements RetryDescriptorFact
   private volatile MethodHandle pickleGetter;
 
   @Override
+  public boolean canCopy(TestDescriptor original) {
+    return "PickleDescriptor".equals(original.getClass().getSimpleName())
+        && (CONSTRUCTOR_7_24 != null
+            || CONSTRUCTOR_7_7 != null
+            || CONSTRUCTOR_6_0 != null
+            || CONSTRUCTOR_5_4 != null);
+  }
+
+  @Override
   public TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform) {
     if (!"PickleDescriptor".equals(original.getClass().getSimpleName())) {
       return null; // only the leaf scenario descriptor is retried; containers are filtered earlier

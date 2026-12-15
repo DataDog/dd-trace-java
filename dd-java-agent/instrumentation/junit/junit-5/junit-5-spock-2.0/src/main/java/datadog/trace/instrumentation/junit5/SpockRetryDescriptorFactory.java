@@ -45,6 +45,17 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
       METHOD_HANDLES.privateFieldGetter(IterationNode.class, "iterationInfo");
 
   @Override
+  public boolean canCopy(TestDescriptor original) {
+    if (original instanceof SimpleFeatureNode) {
+      return SIMPLE_FEATURE_NODE_CONSTRUCTOR != null && ITERATION_NODE_CONSTRUCTOR != null;
+    }
+    if (original instanceof IterationNode) {
+      return ITERATION_NODE_CONSTRUCTOR != null;
+    }
+    return false;
+  }
+
+  @Override
   public TestDescriptor copy(TestDescriptor original, UnaryOperator<UniqueId> idTransform) {
     if (original instanceof SimpleFeatureNode) {
       return copySimpleFeatureNode((SimpleFeatureNode) original, idTransform);

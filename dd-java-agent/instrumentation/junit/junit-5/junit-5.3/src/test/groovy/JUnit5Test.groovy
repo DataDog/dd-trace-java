@@ -1,13 +1,21 @@
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static org.junit.platform.engine.TestExecutionResult.Status.ABORTED
+import static org.junit.platform.engine.TestExecutionResult.Status.FAILED
+import static org.junit.platform.engine.TestExecutionResult.Status.SUCCESSFUL
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.telemetry.LogCollector
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder
+import datadog.trace.instrumentation.junit5.execution.TestDescriptorHandle
+import datadog.trace.instrumentation.junit5.execution.TestTaskHandle
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import org.example.TestAssumption
@@ -27,6 +35,7 @@ import org.example.TestFailedThenSucceed
 import org.example.TestInheritance
 import org.example.TestParameterized
 import org.example.TestRepeated
+import org.example.TestRetryEngine
 import org.example.TestSkipped
 import org.example.TestSkippedClass
 import org.example.TestSkippedNested
@@ -46,6 +55,7 @@ import org.example.TestTemplate
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.engine.JupiterTestEngine
 import org.junit.platform.engine.DiscoverySelector
+import org.junit.platform.engine.TestEngine
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.reporting.ReportEntry
 import org.junit.platform.launcher.TestExecutionListener
@@ -299,6 +309,97 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     listener.dynamicTests.isEmpty()
   }
 
+  def "Jupiter 5.13+ retries do not execute the legacy final-field probe"() {
+    given:
+    TestDescriptorHandle.resetLegacyProbeForTesting()
+    TestTaskHandle.resetLegacyProbeForTesting()
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([new TestFQN("org.example.TestFailed", "test_failed")])
+
+    when:
+    runTests([TestFailed], false)
+
+    then:
+    !TestDescriptorHandle.isLegacyProbeExecuted()
+    !TestTaskHandle.isLegacyProbeExecuted()
+  }
+
+  def "third-party engine retries work via legacy fallback when final-field mutation is permitted"() {
+    given:
+    TestDescriptorHandle.resetLegacyProbeForTesting()
+    def engine = new TestRetryEngine("custom-legacy", "2.1.0", 2)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([id])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 3
+    TestDescriptorHandle.isLegacyProbeExecuted()
+    listener.dynamicTests.count { it.uniqueId.contains("[retry-attempt:") } == 2
+    listener.testsByStatus[ABORTED].count { it.test } == 2
+    listener.testsByStatus[SUCCESSFUL].count { it.test } == 1
+  }
+
+  def "an unsupported engine executes once with #policy, quarantine #quarantined, failing #failing, and emits telemetry log once"() {
+    given:
+    TestDescriptorHandle.setLegacyCopySupportedForTesting(false)
+    LogCollector.get().drain()
+    def engine = new TestRetryEngine("custom-denied", "1.2.3", failing ? Integer.MAX_VALUE : 0)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+    if (policy == "auto retry") {
+      givenFlakyRetryEnabled(true)
+      givenFlakyTests([id])
+    } else if (policy == "early flake detection") {
+      givenEarlyFlakinessDetectionEnabled(true)
+      givenKnownTests([])
+    } else if (policy == "attempt to fix") {
+      givenAttemptToFixTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], status != FAILED, engine)
+
+    then:
+    engine.executions == 1
+    listener.dynamicTests.isEmpty()
+    listener.testsByStatus[status].count { it.test } == 1
+    def span = TEST_WRITER.toList().flatten().find { it.getTag("test.name") == "test" }
+    span.getTag("test.status") == (failing ? fail : pass)
+    span.getTag("test.final_status") == (status == FAILED ? fail : pass)
+    span.getTag("test.failure_suppressed") == (status == ABORTED ? true : null)
+    span.getTag("test.test_management.attempt_to_fix_passed") == (policy == "attempt to fix" && failing ? false : null)
+
+    def telemetryLogs = LogCollector.get().drain().findAll { it.tags != null && it.tags.contains("test_engine:custom-denied") }
+    telemetryLogs.size() == 1
+    telemetryLogs[0].logLevel == "WARN"
+    telemetryLogs[0].message.contains("custom-denied")
+    telemetryLogs[0].message.contains("version=1.2.3")
+    telemetryLogs[0].message.contains(JavaVirtualMachine.getRuntimeVersion())
+    telemetryLogs[0].tags.contains("test_framework:custom-denied")
+    telemetryLogs[0].tags.contains("test_framework_version:1.2.3")
+    telemetryLogs[0].tags.contains("retry_unsupported_reason:descriptor_copy_unsupported")
+
+    cleanup:
+    TestDescriptorHandle.resetLegacyProbeForTesting()
+    LogCollector.get().drain()
+
+    where:
+    policy                  | quarantined | failing | status
+    "quarantine only"       | true        | true    | ABORTED
+    "auto retry"            | true        | true    | ABORTED
+    "auto retry"            | false       | true    | FAILED
+    "early flake detection" | true        | true    | ABORTED
+    "early flake detection" | false       | true    | FAILED
+    "attempt to fix"        | true        | true    | FAILED
+    "attempt to fix"        | false       | false   | SUCCESSFUL
+  }
+
   def "test capabilities tagging #testcaseName"() {
     setup:
     Assumptions.assumeTrue(!JUnitPlatformUtils.isJunitTestOrderingSupported(instrumentedLibraryVersion()))
@@ -308,7 +409,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     assertCapabilities(JUnitPlatformUtils.JUNIT_CAPABILITIES_BASE, 4)
   }
 
-  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true) {
+  protected TestResultListener runTests(List<Class<?>> tests, boolean expectSuccess = true, TestEngine engine = new JupiterTestEngine()) {
     DiscoverySelector[] selectors = new DiscoverySelector[tests.size()]
     for (i in 0..<tests.size()) {
       selectors[i] = selectClass(tests[i])
@@ -321,7 +422,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     def launcherConfig = LauncherConfig
     .builder()
     .enableTestEngineAutoRegistration(false)
-    .addTestEngines(new JupiterTestEngine())
+    .addTestEngines(engine)
     .build()
 
     def launcher = LauncherFactory.create(launcherConfig)
@@ -330,7 +431,7 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     try {
       launcher.execute(launcherReq)
 
-      def failedTests = listener.testsByStatus[TestExecutionResult.Status.FAILED]
+      def failedTests = listener.testsByStatus[FAILED]
       if (expectSuccess) {
         if (failedTests != null && !failedTests.isEmpty()) {
           throw new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)

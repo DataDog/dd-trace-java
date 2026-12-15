@@ -114,6 +114,16 @@ public class NoOpTestEventsHandler<SuiteKey, TestKey>
     return Regular.INSTANCE;
   }
 
+  @Nonnull
+  @Override
+  public TestExecutionPolicy executionPolicy(
+      TestIdentifier test,
+      TestSourceData source,
+      Collection<String> testTags,
+      boolean retriesSupported) {
+    return Regular.INSTANCE;
+  }
+
   @Override
   public int executionPriority(
       @Nullable TestIdentifier test, @Nonnull TestSourceData testSourceData) {

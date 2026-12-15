@@ -11,6 +11,14 @@ import org.junit.platform.engine.UniqueId;
 public interface RetryDescriptorFactory {
 
   /**
+   * Cheap check for whether this factory can reconstruct a retry copy of {@code original} without
+   * mutating final fields.
+   */
+  default boolean canCopy(TestDescriptor original) {
+    return true;
+  }
+
+  /**
    * @return a reconstructed, re-executable copy with the transformed id, or {@code null} to fall
    *     back to the generic (Unsafe/reflection) clone.
    */

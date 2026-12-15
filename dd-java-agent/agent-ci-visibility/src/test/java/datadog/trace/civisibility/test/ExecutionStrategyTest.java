@@ -3,7 +3,9 @@ package datadog.trace.civisibility.test;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -24,6 +26,8 @@ import datadog.trace.civisibility.config.ExecutionSettings;
 import datadog.trace.civisibility.config.TestManagementSettings;
 import datadog.trace.civisibility.execution.AttemptToFix;
 import datadog.trace.civisibility.execution.DynamicAutoTestRetry;
+import datadog.trace.civisibility.execution.Quarantine;
+import datadog.trace.civisibility.execution.Regular;
 import datadog.trace.civisibility.source.LinesResolver;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import org.junit.jupiter.api.Test;
@@ -192,6 +196,97 @@ class ExecutionStrategyTest {
     assertEquals(
         DynamicAutoTestRetry.class,
         strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
+  }
+
+  @Test
+  void testRetriesUnsupportedSkipsEfdWithoutIncrementingUsageAndPreservesQuarantine() {
+    EarlyFlakeDetectionSettings efdSettings =
+        mock(EarlyFlakeDetectionSettings.class, RETURNS_MOCKS);
+    when(efdSettings.isEnabled()).thenReturn(true);
+    when(efdSettings.getFaultySessionThreshold()).thenReturn(0);
+
+    TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
+    when(tmSettings.isEnabled()).thenReturn(true);
+
+    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
+    when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
+    when(executionSettings.getEarlyFlakeDetectionSettings()).thenReturn(efdSettings);
+    when(executionSettings.isKnownTestsDataAvailable()).thenReturn(true);
+    when(executionSettings.isKnown(testFQN)).thenReturn(false);
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
+
+    Config config = mock(Config.class, RETURNS_MOCKS);
+    when(config.getCiVisibilityEarlyFlakeDetectionLowerLimit()).thenReturn(0);
+
+    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
+
+    TestExecutionPolicy quarantinedPolicy =
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
+    assertEquals(Quarantine.class, quarantinedPolicy.getClass());
+    assertTrue(quarantinedPolicy.suppressFailures());
+    assertFalse(strategy.isEFDLimitReached());
+
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(false);
+    TestExecutionPolicy regularPolicy =
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
+    assertEquals(Regular.INSTANCE, regularPolicy);
+    assertFalse(strategy.isEFDLimitReached());
+  }
+
+  @Test
+  void testRetriesUnsupportedSkipsAtrAndPreservesQuarantine() {
+    TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
+    when(tmSettings.isEnabled()).thenReturn(true);
+
+    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
+    when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
+    when(executionSettings.getEarlyFlakeDetectionSettings())
+        .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
+    when(executionSettings.getDynamicAutoTestRetrySettings())
+        .thenReturn(DynamicAutoTestRetrySettings.DEFAULT);
+    when(executionSettings.isFlakyTestRetriesEnabled()).thenReturn(true);
+    when(executionSettings.isFlaky(testFQN)).thenReturn(true);
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
+
+    Config config = mock(Config.class, RETURNS_MOCKS);
+    when(config.getCiVisibilityFlakyRetryCount()).thenReturn(5);
+    when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(100);
+
+    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
+
+    TestExecutionPolicy quarantinedPolicy =
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
+    assertEquals(Quarantine.class, quarantinedPolicy.getClass());
+
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(false);
+    TestExecutionPolicy regularPolicy =
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
+    assertEquals(Regular.INSTANCE, regularPolicy);
+  }
+
+  @Test
+  void testRetriesUnsupportedReturnsSingleAttemptToFixEvenWhenQuarantined() {
+    TestManagementSettings tmSettings = mock(TestManagementSettings.class, RETURNS_MOCKS);
+    when(tmSettings.isEnabled()).thenReturn(true);
+    when(tmSettings.getAttemptToFixRetries()).thenReturn(5);
+
+    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
+    when(executionSettings.getTestManagementSettings()).thenReturn(tmSettings);
+    when(executionSettings.isAttemptToFix(testFQN)).thenReturn(true);
+    when(executionSettings.isQuarantined(testFQN)).thenReturn(true);
+
+    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
+
+    TestExecutionPolicy policy =
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList(), false);
+    assertEquals(AttemptToFix.class, policy.getClass());
+    assertTrue(policy.applicable());
+    assertFalse(policy.suppressFailures());
+
+    ExecutionOutcome passOutcome = policy.registerExecution(TestStatus.pass, 0);
+    assertTrue(passOutcome.lastExecution());
+    assertFalse(policy.applicable());
+    assertFalse(((AttemptToFix) policy).hasConclusiveResult());
   }
 
   private static ExecutionStrategy givenAnExecutionStrategy(ExecutionSettings executionSettings) {

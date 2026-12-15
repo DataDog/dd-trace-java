@@ -365,7 +365,8 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
           test.setTag(Tags.TEST_HAS_FAILED_ALL_RETRIES, true);
         }
 
-        if (testExecutionTracker instanceof AttemptToFix) {
+        if (testExecutionTracker instanceof AttemptToFix
+            && ((AttemptToFix) testExecutionTracker).hasConclusiveResult()) {
           test.setTag(
               Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED,
               outcome.aggregation() == ExecutionAggregation.ONLY_PASSED);
@@ -410,6 +411,16 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
   public TestExecutionPolicy executionPolicy(
       TestIdentifier test, TestSourceData testSource, Collection<String> testTags) {
     return getOrCreateTestModule().executionPolicy(test, testSource, testTags);
+  }
+
+  @Override
+  @Nonnull
+  public TestExecutionPolicy executionPolicy(
+      TestIdentifier test,
+      TestSourceData testSource,
+      Collection<String> testTags,
+      boolean retriesSupported) {
+    return getOrCreateTestModule().executionPolicy(test, testSource, testTags, retriesSupported);
   }
 
   @Override
