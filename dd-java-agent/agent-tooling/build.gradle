@@ -45,6 +45,11 @@ dependencies {
   }
   api group: 'com.blogspot.mydailyjava', name: 'weak-lock-free', version: '0.17'
   api libs.asm
+  // tree and analysis ship in the agent's shared section (relocated); stream fusion only compiles against them
+  compileOnly libs.asm.tree
+  compileOnly libs.asm.analysis
+  testImplementation libs.asm.tree
+  testImplementation libs.asm.analysis
   api libs.bytebuddy
   api libs.bytebuddyagent
 
