@@ -1,6 +1,7 @@
 package com.datadog.iast.taint;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
@@ -24,14 +25,12 @@ class HashCodeTest extends DDJavaSpecification {
   @EnabledIfSystemProperty(named = "java.vm.name", matches = ".*OpenJ9.*")
   @Test
   void identityHashCanBeNegativeOnOpenJ9() {
-    boolean anyNegative = false;
     for (int hashCode : HASH_CODES) {
       if (hashCode < 0) {
-        anyNegative = true;
-        break;
+        return;
       }
     }
-    assertTrue(anyNegative);
+    fail("Expected at least one negative identity hash code");
   }
 
   @Test

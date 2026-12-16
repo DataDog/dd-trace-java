@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
@@ -322,13 +324,13 @@ class CodecModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                    | args                                                                                  | expected                                                          ",
-    "single string               | ['http://test.com/index?name=value#fragment']                                         | 'http://test.com/index?name=value#fragment'                       ",
-    "single string tainted start | ['==>http<==://test.com/index?name=value#fragment']                                   | '==>http<==://test.com/index?name=value#fragment'                 ",
-    "single string tainted query | ['http://test.com/index?==>name=value<==#fragment']                                   | 'http://test.com/index?==>name=value<==#fragment'                 ",
-    "components                  | ['http', 'user:password', 'test.com', '80', '/index', 'name=value', 'fragment']       | 'http://user:password@test.com:80/index?name=value#fragment'      ",
-    "components tainted scheme   | ['==>http<==', 'user:password', 'test.com', '80', '/index', 'name=value', 'fragment'] | '==>http<==://user:password@test.com:80/index?name=value#fragment'",
-    "components tainted query    | ['http', 'user:password', 'test.com', '80', '/index', '==>name=value<==', 'fragment'] | 'http://user:password@test.com:80/index?==>name=value<==#fragment'"
+    "scenario                    | args                                                                                  | expected                                                        ",
+    "single string               | ['http://test.com/index?name=value#fragment']                                         | http://test.com/index?name=value#fragment                       ",
+    "single string tainted start | ['==>http<==://test.com/index?name=value#fragment']                                   | ==>http<==://test.com/index?name=value#fragment                 ",
+    "single string tainted query | ['http://test.com/index?==>name=value<==#fragment']                                   | http://test.com/index?==>name=value<==#fragment                 ",
+    "components                  | ['http', 'user:password', 'test.com', '80', '/index', 'name=value', 'fragment']       | http://user:password@test.com:80/index?name=value#fragment      ",
+    "components tainted scheme   | ['==>http<==', 'user:password', 'test.com', '80', '/index', 'name=value', 'fragment'] | ==>http<==://user:password@test.com:80/index?name=value#fragment",
+    "components tainted query    | ['http', 'user:password', 'test.com', '80', '/index', '==>name=value<==', 'fragment'] | http://user:password@test.com:80/index?==>name=value<==#fragment"
   })
   void uriCreation(List<String> args, String expected) throws URISyntaxException {
     // given
@@ -351,21 +353,21 @@ class CodecModuleTest extends IastModuleImplJavaTestBase {
    * is built without context, {@link #NULL_CONTEXT} to pass a {@code null} context.
    */
   @TableTest({
-    "scenario                                  | context                    | args                                                           | expected                                               ",
-    "single string                             |                            | ['http://test.com/index?name=value#fragment']                  | 'http://test.com/index?name=value#fragment'            ",
-    "single string tainted start               |                            | ['==>http<==://test.com/index?name=value#fragment']            | '==>http<==://test.com/index?name=value#fragment'      ",
-    "single string tainted query               |                            | ['http://test.com/index?==>name=value<==#fragment']            | 'http://test.com/index?==>name=value<==#fragment'      ",
-    "components                                |                            | ['http', 'test.com', '80', '/index?name=value#fragment']       | 'http://test.com:80/index?name=value#fragment'         ",
-    "components tainted protocol               |                            | ['==>http<==', 'test.com', '80', '/index?name=value#fragment'] | '==>http<==://test.com:80/index?name=value#fragment'   ",
-    "components tainted query                  |                            | ['http', 'test.com', '80', '/index?==>name=value<==#fragment'] | 'http://test.com:80/index?==>name=value<==#fragment'   ",
-    "context                                   | 'http://test.com'          | ['/index?name=value#fragment']                                 | 'http://test.com/index?name=value#fragment'            ",
-    "tainted context                           | '==>http<==://test.com'    | ['/index?name=value#fragment']                                 | '==>http<==://test.com/index?name=value#fragment'      ",
-    "context with tainted spec                 | 'http://test.com'          | ['/index?==>name=value<==#fragment']                           | 'http://test.com/index?==>name=value<==#fragment'      ",
-    "tainted context with tainted spec         | '==>http<==://test.com'    | ['/index?==>name=value<==#fragment']                           | '==>http<==://test.com/index?==>name=value<==#fragment'",
-    "null context                              | 'null'                     | ['http://test.com/index?==>name=value<==#fragment']            | 'http://test.com/index?==>name=value<==#fragment'      ",
-    "ignored tainted context                   | '==>http<==://ignored.com' | ['http://test.com/index?name=value#fragment']                  | 'http://test.com/index?name=value#fragment'            ",
-    "ignored tainted context, tainted protocol | '==>http<==://ignored.com' | ['==>http<==://test.com/index?name=value#fragment']            | '==>http<==://test.com/index?name=value#fragment'      ",
-    "ignored tainted context, tainted query    | '==>http<==://ignored.com' | ['http://test.com/index?==>name=value<==#fragment']            | 'http://test.com/index?==>name=value<==#fragment'      "
+    "scenario                                  | context                  | args                                                           | expected                                             ",
+    "single string                             |                          | ['http://test.com/index?name=value#fragment']                  | http://test.com/index?name=value#fragment            ",
+    "single string tainted start               |                          | ['==>http<==://test.com/index?name=value#fragment']            | ==>http<==://test.com/index?name=value#fragment      ",
+    "single string tainted query               |                          | ['http://test.com/index?==>name=value<==#fragment']            | http://test.com/index?==>name=value<==#fragment      ",
+    "components                                |                          | ['http', 'test.com', '80', '/index?name=value#fragment']       | http://test.com:80/index?name=value#fragment         ",
+    "components tainted protocol               |                          | ['==>http<==', 'test.com', '80', '/index?name=value#fragment'] | ==>http<==://test.com:80/index?name=value#fragment   ",
+    "components tainted query                  |                          | ['http', 'test.com', '80', '/index?==>name=value<==#fragment'] | http://test.com:80/index?==>name=value<==#fragment   ",
+    "context                                   | http://test.com          | ['/index?name=value#fragment']                                 | http://test.com/index?name=value#fragment            ",
+    "tainted context                           | ==>http<==://test.com    | ['/index?name=value#fragment']                                 | ==>http<==://test.com/index?name=value#fragment      ",
+    "context with tainted spec                 | http://test.com          | ['/index?==>name=value<==#fragment']                           | http://test.com/index?==>name=value<==#fragment      ",
+    "tainted context with tainted spec         | ==>http<==://test.com    | ['/index?==>name=value<==#fragment']                           | ==>http<==://test.com/index?==>name=value<==#fragment",
+    "null context                              | 'null'                   | ['http://test.com/index?==>name=value<==#fragment']            | http://test.com/index?==>name=value<==#fragment      ",
+    "ignored tainted context                   | ==>http<==://ignored.com | ['http://test.com/index?name=value#fragment']                  | http://test.com/index?name=value#fragment            ",
+    "ignored tainted context, tainted protocol | ==>http<==://ignored.com | ['==>http<==://test.com/index?name=value#fragment']            | ==>http<==://test.com/index?name=value#fragment      ",
+    "ignored tainted context, tainted query    | ==>http<==://ignored.com | ['http://test.com/index?==>name=value<==#fragment']            | http://test.com/index?==>name=value<==#fragment      "
   })
   void urlCreation(String context, List<String> args, String expected)
       throws MalformedURLException {
@@ -425,6 +427,9 @@ class CodecModuleTest extends IastModuleImplJavaTestBase {
 
   /** Calls the {@link URI} constructor matching the parameters of the test case. */
   private static URI newUri(String[] params) throws URISyntaxException {
+    assertTrue(
+        params.length == 1 || params.length == 7,
+        () -> "Unexpected URI parameter count " + params.length);
     if (params.length == 1) {
       return new URI(params[0]);
     }
@@ -456,12 +461,14 @@ class CodecModuleTest extends IastModuleImplJavaTestBase {
         return new URL((String) params.get(0));
       case 2:
         return new URL((URL) params.get(0), (String) params.get(1));
-      default:
+      case 4:
         return new URL(
             (String) params.get(0),
             (String) params.get(1),
             Integer.parseInt((String) params.get(2)),
             (String) params.get(3));
+      default:
+        return fail("Unexpected URL parameter count " + params.size());
     }
   }
 }

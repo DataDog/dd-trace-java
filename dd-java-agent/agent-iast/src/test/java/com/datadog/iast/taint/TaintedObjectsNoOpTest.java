@@ -27,9 +27,6 @@ class TaintedObjectsNoOpTest {
     assertEquals(0, instance.count());
     // Groovy size() on an Iterable counts the iterated elements
     assertFalse(instance.iterator().hasNext());
-
-    // when
-    // then
     assertDoesNotThrow(instance::clear);
   }
 }
