@@ -25,7 +25,6 @@ import java.util.Iterator;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
@@ -73,7 +72,6 @@ class OT33ApiTest extends DDJavaSpecification {
     span.finish();
   }
 
-  @ParameterizedTest
   @TableTest({
     "scenario     | contextPriority               | samplingMechanism         | propagatedPriority           ",
     "sampler drop | PrioritySampling.SAMPLER_DROP | SamplingMechanism.DEFAULT | PrioritySampling.SAMPLER_DROP",

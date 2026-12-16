@@ -1,10 +1,9 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
+import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
-import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_COMMAND;
@@ -19,6 +18,7 @@ import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Command;
 import com.rabbitmq.client.Consumer;
 import com.rabbitmq.client.Envelope;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsTags;
@@ -206,10 +206,13 @@ public class RabbitDecorator extends MessagingClientDecorator {
       String queue) {
     final Map<String, Object> headers =
         propagate && null != properties ? properties.getHeaders() : null;
-    AgentSpanContext parentSpanContext =
+    Context context =
         null != headers
-            ? extractContextAndGetSpanContext(headers, ContextVisitors.objectValuesMap())
-            : null;
+            ? defaultPropagator()
+                .extract(Context.root(), headers, ContextVisitors.objectValuesMap())
+            : Context.root();
+    AgentSpan extractedSpan = AgentSpan.fromContext(context);
+    AgentSpanContext parentSpanContext = extractedSpan == null ? null : extractedSpan.spanContext();
     // TODO: check dynamically bound queues -
     // https://github.com/DataDog/dd-trace-java/pull/2955#discussion_r677787875
 
@@ -256,14 +259,14 @@ public class RabbitDecorator extends MessagingClientDecorator {
     // Only build the DSM tags and context when DSM is on: with it off the checkpoint is a no-op,
     // but the arguments were still built for every message.
     if (null != headers && traceConfig().isDataStreamsEnabled()) {
-      DataStreamsTags tags = create("rabbitmq", INBOUND, queue);
+      DataStreamsTags tags = create("rabbitmq", INBOUND, RabbitDsmNames.normalize(queue));
       AgentTracer.get()
           .getDataStreamsMonitoring()
           .setCheckpoint(span, create(tags, produceMillis, 0));
     }
 
     CONSUMER_DECORATE.afterStart(span);
-    ContextScope scope = activateSpan(span);
+    ContextScope scope = context.with(span).attach();
     if (null != queueSpan) {
       queueSpan.finish(spanStartMicros);
     }

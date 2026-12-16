@@ -179,6 +179,16 @@ final class JUnitReport {
     }
   }
 
+  TestCounts counts() {
+    var counts = new TestCounts.Accumulator();
+    var elements = document.getElementsByTagName("*");
+    for (int i = 0, length = elements.getLength(); i < length; i++) {
+      var name = elements.item(i).getNodeName();
+      counts.countElement(name.substring(name.indexOf(':') + 1));
+    }
+    return counts.totals();
+  }
+
   void write(Path xmlFile) throws Exception {
     Files.createDirectories(xmlFile.getParent());
     var tmpFile = Files.createTempFile(xmlFile.getParent(), "collect-results-", ".xml");
@@ -195,7 +205,7 @@ final class JUnitReport {
 
   private static DocumentBuilderFactory newDocumentBuilderFactory() {
     try {
-      var factory = DocumentBuilderFactory.newInstance();
+      var factory = DocumentBuilderFactory.newNSInstance();
       factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
       factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
       factory.setFeature("http://xml.org/sax/features/external-general-entities", false);

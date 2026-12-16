@@ -131,7 +131,7 @@ abstract class AWS1SnsClientTest extends VersionedNamingTestBase {
             "aws.topic.name" topicName
             "topicname" topicName
             "aws.topic.arn" topicArn
-            "$DDTags.PATHWAY_HASH" { String }
+            "$DDTags.PATHWAY_HASH" String
             peerServiceFrom("aws.topic.name")
             defaultTags()
           }

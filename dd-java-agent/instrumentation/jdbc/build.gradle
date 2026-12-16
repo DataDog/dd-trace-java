@@ -8,6 +8,7 @@ plugins {
 
 muzzle {
   pass {
+    name = "async-propagation-suppression"
     coreJdk()
     extraDependency 'com.ibm.db2:jcc:11.1.4.4'
     extraDependency 'com.zaxxer:HikariCP:2.4.0'
@@ -88,12 +89,6 @@ dependencies {
 tasks.named("check") {
   dependsOn "oldH2Test"
   dependsOn "oldPostgresTest"
-}
-
-tasks.named("latestDepJava11Test", Test) {
-  if (!providers.gradleProperty('testJvm').isPresent()) {
-    javaLauncher = getJavaLauncherFor(11)
-  }
 }
 
 tasks.withType(GroovyCompile).configureEach {

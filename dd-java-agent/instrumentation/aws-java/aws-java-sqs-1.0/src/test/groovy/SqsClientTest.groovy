@@ -1,6 +1,7 @@
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
+import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static java.nio.charset.StandardCharsets.UTF_8
-import datadog.trace.api.config.TraceInstrumentationConfig
 
 import com.amazon.sqs.javamessaging.ProviderConfiguration
 import com.amazon.sqs.javamessaging.SQSConnectionFactory
@@ -22,7 +23,9 @@ import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
 import datadog.trace.api.config.GeneralConfig
 import datadog.trace.api.datastreams.DataStreamsTags
+import datadog.trace.api.experimental.DataStreamsContextCarrier
 import datadog.trace.api.naming.SpanNaming
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.core.datastreams.StatsGroup
@@ -33,6 +36,7 @@ import javax.jms.Session
 import org.elasticmq.rest.sqs.SQSRestServerBuilder
 import spock.lang.IgnoreIf
 import spock.lang.Shared
+import spock.util.concurrent.PollingConditions
 
 abstract class SqsClientTest extends VersionedNamingTestBase {
 
@@ -134,8 +138,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "SendMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             serviceNameSource("java-aws-sdk")
             defaultTags()
@@ -160,8 +164,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "ReceiveMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -312,8 +316,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "SendMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             serviceNameSource("java-aws-sdk")
             defaultTags()
@@ -338,8 +342,8 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
             "aws.operation" "ReceiveMessageRequest"
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/somequeue"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(true)
           }
@@ -611,6 +615,87 @@ abstract class SqsClientTest extends VersionedNamingTestBase {
     connection.stop()
     client.shutdown()
   }
+
+  @IgnoreIf({ !instance.isDataStreamsEnabled() })
+  def "each message in a mixed batch is parented by its own producer"() {
+    setup:
+    def client = AmazonSQSClientBuilder.standard()
+    .withEndpointConfiguration(endpoint)
+    .withCredentials(credentialsProvider)
+    .build()
+    def queueUrl = client.createQueue('mixedbatchqueue').queueUrl
+    TEST_WRITER.clear()
+
+    when:
+    client.sendMessage(queueUrl, 'from-a')
+    // This producer's pathway already has a checkpoint, so its messages carry a different one
+    runUnderTrace('upstream', {
+      AgentTracer.get().getDataStreamsMonitoring()
+      .setConsumeCheckpoint('kafka', 'upstream', DataStreamsContextCarrier.NoOp.INSTANCE)
+      client.sendMessage(queueUrl, 'from-b')
+    })
+    // A _datadog attribute without a pathway context: no produce checkpoint, and its consume starts
+    // a new pathway
+    def emptyDatadogAttribute = new MessageAttributeValue().withDataType('String').withStringValue('{}')
+    client.sendMessage(new SendMessageRequest(queueUrl, 'from-c').withMessageAttributes(['_datadog': emptyDatadogAttribute]))
+    def messages = client.receiveMessage(new ReceiveMessageRequest(queueUrl).withMaxNumberOfMessages(10)).messages
+    messages.forEach {/* consume to create message spans */ }
+
+    def produced = waitForGroups('direction:out', 'topic:mixedbatchqueue', 2)
+    def consumed = waitForGroups('direction:in', 'topic:mixedbatchqueue', 3)
+
+    then:
+    messages.size() == 3
+    produced*.hash.toSet().size() == 2
+    consumed*.parentHash.toSet() == produced*.hash.toSet() + [0L]
+
+    cleanup:
+    client.shutdown()
+  }
+
+  @IgnoreIf({ !instance.isDataStreamsEnabled() })
+  def "forwarding from a batch does not chain its consume checkpoints"() {
+    setup:
+    def client = AmazonSQSClientBuilder.standard()
+    .withEndpointConfiguration(endpoint)
+    .withCredentials(credentialsProvider)
+    .build()
+    def queueUrl = client.createQueue('forwardsourcequeue').queueUrl
+    def forwardQueueUrl = client.createQueue('forwardtargetqueue').queueUrl
+    TEST_WRITER.clear()
+
+    when:
+    3.times { client.sendMessage(queueUrl, "message $it".toString()) }
+    def messages = client.receiveMessage(new ReceiveMessageRequest(queueUrl).withMaxNumberOfMessages(10)).messages
+    // the handler forwards each message, adding a produce checkpoint between consumes
+    messages.forEach { client.sendMessage(forwardQueueUrl, it.body) }
+
+    def produced = waitForGroups('direction:out', 'topic:forwardsourcequeue', 3)
+    def consumed = waitForGroups('direction:in', 'topic:forwardsourcequeue', 3)
+    def forwarded = waitForGroups('direction:out', 'topic:forwardtargetqueue', 3)
+
+    then:
+    messages.size() == 3
+    // one producer, so all three messages share one consume node and one forward node
+    consumed*.parentHash.toSet() == produced*.hash.toSet()
+    consumed*.hash.toSet().size() == 1
+    forwarded*.hash.toSet().size() == 1
+
+    cleanup:
+    client.shutdown()
+  }
+
+  /** Waits until the DSM groups with this direction and topic hold {@code points} points. */
+  List<StatsGroup> waitForGroups(String direction, String topic, int points) {
+    new PollingConditions(timeout: 5).eventually {
+      assert dsmGroups(direction, topic).sum(0d) { it.edgeLatency.count } >= points
+    }
+    dsmGroups(direction, topic)
+  }
+
+  List<StatsGroup> dsmGroups(String direction, String topic) {
+    TEST_DATA_STREAMS_WRITER.groups.findAll { it.tags.direction == direction && it.tags.topic == topic }
+  }
 }
 
 class SqsClientV0Test extends SqsClientTest {
@@ -825,6 +910,6 @@ class SqsClientV0ContextSwapForkedTest extends SqsClientV0Test {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED, "false")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }
