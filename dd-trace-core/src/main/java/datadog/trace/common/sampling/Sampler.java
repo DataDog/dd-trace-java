@@ -145,7 +145,7 @@ public interface Sampler {
     private static boolean isAsmEnabled(Config config) {
       return config.getAppSecActivation() == ProductActivation.FULLY_ENABLED
           || config.getIastActivation() == ProductActivation.FULLY_ENABLED
-          || config.isAppSecScaEnabled();
+          || config.getScaConfig().enabled();
     }
 
     public static Sampler forConfig(final Properties config) {

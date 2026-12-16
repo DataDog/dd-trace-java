@@ -44,8 +44,6 @@ import org.slf4j.LoggerFactory;
 
 public class AppSecInterceptor implements Interceptor {
 
-  private static final int BODY_PARSING_SIZE_LIMIT = Config.get().getAppSecBodyParsingSizeLimit();
-
   private static final Logger LOGGER = LoggerFactory.getLogger(AppSecInterceptor.class);
 
   @Override
@@ -154,7 +152,7 @@ public class AppSecInterceptor implements Interceptor {
         final long contentLength = requestBody.contentLength();
         if (shouldProcessBody(contentLength, mediaType)) {
           final byte[] payload = readBody(requestBody, (int) contentLength);
-          if (payload.length <= BODY_PARSING_SIZE_LIMIT) {
+          if (payload.length <= bodyParsingSizeLimit()) {
             clientRequest.setBody(mediaType, new ByteArrayInputStream(payload));
           }
           result =
@@ -194,7 +192,7 @@ public class AppSecInterceptor implements Interceptor {
         final long contentLength = responseBody.contentLength();
         if (shouldProcessBody(contentLength, mediaType)) {
           final byte[] payload = readBody(responseBody, (int) contentLength);
-          if (payload.length <= BODY_PARSING_SIZE_LIMIT) {
+          if (payload.length <= bodyParsingSizeLimit()) {
             clientResponse.setBody(mediaType, new ByteArrayInputStream(payload));
           }
           result =
@@ -257,10 +255,10 @@ public class AppSecInterceptor implements Interceptor {
     if (contentLength <= 0) {
       return false; // prevent from copying from unbounded source (just to be safe)
     }
-    if (BODY_PARSING_SIZE_LIMIT <= 0) {
+    if (bodyParsingSizeLimit() <= 0) {
       return false; // effectively disabled by configuration
     }
-    if (contentLength > BODY_PARSING_SIZE_LIMIT) {
+    if (contentLength > bodyParsingSizeLimit()) {
       return false;
     }
     return mediaType.isDeserializable();
@@ -318,5 +316,9 @@ public class AppSecInterceptor implements Interceptor {
   private static MediaType contentType(final ResponseBody body) {
     return MediaType.parse(
         body == null || body.contentType() == null ? null : body.contentType().toString());
+  }
+
+  private static int bodyParsingSizeLimit() {
+    return Config.get().getAppSecConfig().bodyParsingSizeLimit();
   }
 }

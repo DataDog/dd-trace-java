@@ -24,8 +24,9 @@ public final class FormDataContentHelper {
 
   private static final Logger log = LoggerFactory.getLogger(FormDataContentHelper.class);
 
-  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecMaxFileContentBytes();
-  public static final int MAX_FILES_TO_INSPECT = Config.get().getAppSecMaxFileContentCount();
+  public static final int MAX_CONTENT_BYTES = Config.get().getAppSecConfig().maxFileContentBytes();
+  public static final int MAX_FILES_TO_INSPECT =
+      Config.get().getAppSecConfig().maxFileContentCount();
 
   // Undertow 2.2+ added getFileItem() to FormValue for in-memory uploads.
   // In 2.0 all uploads are always on disk so getPath() suffices.
