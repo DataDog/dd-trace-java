@@ -45,7 +45,7 @@ public class DDAgentWriter extends RemoteWriter {
     HealthMetrics healthMetrics = HealthMetrics.NO_OP;
     int flushIntervalMilliseconds = 1000;
     Monitoring monitoring = Monitoring.DISABLED;
-    ProtocolVersion protocolVersion = Config.get().getProtocolVersion();
+    ProtocolVersion protocolVersion = Config.get().getWriterConfig().protocolVersion();
     boolean nativeMetricsReportingEnabled = Config.get().isTracerMetricsEnabled();
     boolean metricsIgnoreAgentVersion = Config.get().getTraceStatsConfig().ignoreAgentVersion();
     private int flushTimeout = 1;

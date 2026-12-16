@@ -297,7 +297,7 @@ public abstract class PendingTraceBuffer implements AutoCloseable {
       this.queue = Queues.mpscBlockingConsumerArrayQueue(bufferSize);
       this.worker = newAgentThread(TRACE_MONITOR, new Worker());
       this.timeSource = timeSource;
-      boolean runningSpansEnabled = config.isLongRunningTraceEnabled();
+      boolean runningSpansEnabled = config.getWriterConfig().longRunningEnabled();
       this.runningTracesTracker =
           runningSpansEnabled
               ? new LongRunningTracesTracker(

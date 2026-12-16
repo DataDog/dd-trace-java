@@ -18,9 +18,6 @@ public final class DDAgentStatsDClientManager implements StatsDClientManager {
 
   private DDAgentStatsDClientManager() {}
 
-  private static final boolean USE_LOGGING_CLIENT =
-      LOGGING_WRITER_TYPE.equals(Config.get().getWriterType());
-
   public static StatsDClientManager statsDClientManager() {
     return INSTANCE;
   }
@@ -93,7 +90,7 @@ public final class DDAgentStatsDClientManager implements StatsDClientManager {
       tagMapping = new TagCombiner(finalConstantTags);
     }
 
-    if (USE_LOGGING_CLIENT) {
+    if (LOGGING_WRITER_TYPE.equals(Config.get().getWriterType())) {
       return new LoggingStatsDClient(nameMapping, tagMapping);
     } else {
       return new DDAgentStatsDClient(

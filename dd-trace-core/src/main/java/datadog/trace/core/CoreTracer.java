@@ -567,8 +567,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       serviceNameMappings(config.getServiceMapping());
       taggedHeaders(config.getRequestHeaderTags());
       baggageMapping(config.getBaggageMapping());
-      partialFlushMinSpans(config.getPartialFlushMinSpans());
-      strictTraceWrites(config.isTraceStrictWritesEnabled());
+      partialFlushMinSpans(config.getWriterConfig().partialFlushMinSpans());
+      strictTraceWrites(config.getWriterConfig().strictWritesEnabled());
       injectBaggageAsTags(config.isInjectBaggageAsTagsEnabled());
       injectLinksAsTags(config.isInjectLinksAsTagsEnabled());
       flushOnClose(config.isCiVisibilityEnabled());
@@ -935,8 +935,9 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       addTraceInterceptor(GitMetadataTraceInterceptor.INSTANCE);
     }
 
-    if (config.isTraceKeepLatencyThresholdEnabled()) {
-      addTraceInterceptor(LatencyTraceInterceptor.INSTANCE);
+    if (config.getWriterConfig().keepLatencyThresholdEnabled()) {
+      addTraceInterceptor(
+          new LatencyTraceInterceptor(config.getWriterConfig().keepLatencyThresholdMs()));
     }
 
     this.instrumentationGateway = instrumentationGateway;

@@ -37,9 +37,9 @@ public class LongRunningTracesTracker {
       HealthMetrics healthMetrics) {
     this.maxTrackedTraces = maxTrackedTraces;
     this.initialFlushPeriodMilli =
-        (int) TimeUnit.SECONDS.toMillis(config.getLongRunningTraceInitialFlushInterval());
+        (int) TimeUnit.SECONDS.toMillis(config.getWriterConfig().longRunningInitialFlushInterval());
     this.flushPeriodMilli =
-        (int) TimeUnit.SECONDS.toMillis(config.getLongRunningTraceFlushInterval());
+        (int) TimeUnit.SECONDS.toMillis(config.getWriterConfig().longRunningFlushInterval());
     this.features = sharedCommunicationObjects.featuresDiscovery(config);
     this.healthMetrics = healthMetrics;
   }

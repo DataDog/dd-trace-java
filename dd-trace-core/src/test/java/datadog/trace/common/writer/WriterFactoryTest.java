@@ -6,7 +6,6 @@ import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_COMPRESSION;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
-import static datadog.trace.api.config.TracerConfig.PRIORITIZATION_TYPE;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.Collections.singletonList;
@@ -17,8 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,6 +30,7 @@ import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
 import datadog.trace.api.llmobs.LLMObsConfig;
 import datadog.trace.api.stats.TraceStatsConfig;
+import datadog.trace.api.writer.WriterConfig;
 import datadog.trace.common.metrics.ClientStatsAggregator;
 import datadog.trace.common.metrics.MetricsAggregator;
 import datadog.trace.common.metrics.MetricsAggregatorFactory;
@@ -99,13 +97,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     Config config = mock(Config.class);
     when(config.getApiKey()).thenReturn("my-api-key");
     when(config.getAgentUrl()).thenReturn("http://my-agent.url");
-    //noinspection unchecked
-    doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+    stubPrioritization(config, Prioritization.FAST_LANE);
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.getTraceStatsConfig()).thenReturn(mock(TraceStatsConfig.class));
     when(config.isCiVisibilityEnabled()).thenReturn(true);
@@ -180,13 +172,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     Config config = mock(Config.class);
     when(config.getApiKey()).thenReturn("my-api-key");
     when(config.getAgentUrl()).thenReturn("http://my-agent.url");
-    //noinspection unchecked
-    doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+    stubPrioritization(config, Prioritization.FAST_LANE);
     when(config.isTracerMetricsEnabled()).thenReturn(true);
     when(config.getTraceStatsConfig()).thenReturn(mock(TraceStatsConfig.class));
     when(config.isLlmObsEnabled()).thenReturn(true);
@@ -262,7 +248,7 @@ class WriterFactoryTest extends DDJavaSpecification {
     Map<String, String> headers = new HashMap<>();
     headers.put("api-key", "secret");
 
-    when(config.getTraceFlushIntervalSeconds()).thenReturn(1.0f);
+    when(writerConfig(config).flushInterval()).thenReturn(1.0f);
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
     when(config.getOtlpTracesHeaders()).thenReturn(headers);
     Properties properties = new Properties();
@@ -426,13 +412,7 @@ class WriterFactoryTest extends DDJavaSpecification {
   private static Writer createDDAgentWriter(JavaTestHttpServer agent, Sampler sampler)
       throws Exception {
     Config config = mock(Config.class);
-    //noinspection unchecked
-    doReturn(Prioritization.FAST_LANE)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+    stubPrioritization(config, Prioritization.FAST_LANE);
 
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
@@ -561,7 +541,7 @@ class WriterFactoryTest extends DDJavaSpecification {
 
   private static Config otlpConfig() {
     Config config = mock(Config.class);
-    when(config.getTraceFlushIntervalSeconds()).thenReturn(1.0f);
+    when(writerConfig(config).flushInterval()).thenReturn(1.0f);
     when(config.getOtlpTracesEndpoint()).thenReturn("http://otel-collector:4318/v1/traces");
     when(config.getOtlpTracesHeaders()).thenReturn(new HashMap<>());
     Properties properties = new Properties();
@@ -573,13 +553,31 @@ class WriterFactoryTest extends DDJavaSpecification {
     return config;
   }
 
-  @SuppressWarnings("unchecked")
+  @TableTest({
+    "scenario        | type         | expected    ",
+    "upper case      | ENSURE_TRACE | ENSURE_TRACE",
+    "lower case      | fast_lane    | FAST_LANE   ",
+    "slash separator | ensure/trace | ENSURE_TRACE",
+    "unknown         | bogus        | FAST_LANE   "
+  })
+  void testPrioritizationParsing(String type, Prioritization expected) {
+    Config config = mock(Config.class);
+    when(writerConfig(config).prioritizationType()).thenReturn(type);
+
+    assertEquals(expected, WriterFactory.prioritization(config));
+  }
+
   private static void stubPrioritization(Config config, Prioritization prioritization) {
-    doReturn(prioritization)
-        .when(config)
-        .getEnumValue(
-            eq(PRIORITIZATION_TYPE),
-            (Class<Prioritization>) any(Class.class),
-            any(Prioritization.class));
+    when(writerConfig(config).prioritizationType()).thenReturn(prioritization.name());
+  }
+
+  /** The writer settings of a mock config, a mock itself, stubbed on first call. */
+  private static WriterConfig writerConfig(Config config) {
+    WriterConfig writer = config.getWriterConfig();
+    if (writer == null) {
+      writer = mock(WriterConfig.class);
+      when(config.getWriterConfig()).thenReturn(writer);
+    }
+    return writer;
   }
 }

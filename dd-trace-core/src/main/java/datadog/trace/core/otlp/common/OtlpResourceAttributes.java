@@ -81,7 +81,7 @@ public final class OtlpResourceAttributes {
     if (!version.isEmpty()) {
       visitor.accept("service.version", version);
     }
-    if (config.isReportHostName()) {
+    if (config.getWriterConfig().reportHostName()) {
       String hostName = config.getHostName();
       if (hostName != null && !hostName.isEmpty()) {
         visitor.accept("host.name", hostName);

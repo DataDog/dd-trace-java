@@ -50,7 +50,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_LOGS_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_METRICS_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_PARTIAL_FLUSH_MIN_SPANS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PERF_METRICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
@@ -67,7 +66,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SSI_INJECTION_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_STARTUP_LOGS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_128_BIT_TRACEID_LOGGING_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
@@ -77,17 +75,11 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_BAGGAGE_TAG_KEYS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_HTTP_RESOURCE_REMOVE_TRAILING_SLASH;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_KEEP_LATENCY_THRESHOLD_MS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_EXTRACT_FIRST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_STYLE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_STATS_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_WRITER_SPAN_BUDGET;
@@ -247,14 +239,11 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKE
 import static datadog.trace.api.config.TracerConfig.BAGGAGE_MAPPING;
 import static datadog.trace.api.config.TracerConfig.CLIENT_IP_ENABLED;
 import static datadog.trace.api.config.TracerConfig.CLOCK_SYNC_PERIOD;
-import static datadog.trace.api.config.TracerConfig.ENABLE_TRACE_AGENT_V05;
 import static datadog.trace.api.config.TracerConfig.FORCE_CLEAR_TEXT_HTTP_FOR_INTAKE_CLIENT;
 import static datadog.trace.api.config.TracerConfig.HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.HTTP_CLIENT_ERROR_STATUSES;
 import static datadog.trace.api.config.TracerConfig.HTTP_SERVER_ERROR_STATUSES;
 import static datadog.trace.api.config.TracerConfig.ID_GENERATION_STRATEGY;
-import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_ENABLED;
-import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_MIN_SPANS;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_STYLE_INJECT;
@@ -273,7 +262,6 @@ import static datadog.trace.api.config.TracerConfig.TEST_AGENT_SESSION_TOKEN;
 import static datadog.trace.api.config.TracerConfig.TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_ARGS;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PATH;
-import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
 import static datadog.trace.api.config.TracerConfig.TRACE_ANALYTICS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTATION_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
@@ -296,30 +284,21 @@ import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_RESOURCE_REMOVE_T
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_ERROR_STATUSES;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.api.config.TracerConfig.TRACE_INFERRED_PROXY_SERVICES_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_KEEP_LATENCY_THRESHOLD_MS;
 import static datadog.trace.api.config.TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_LONG_RUNNING_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_LONG_RUNNING_FLUSH_INTERVAL;
-import static datadog.trace.api.config.TracerConfig.TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_STRICT;
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_TRUSTED_OPMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_PEER_SERVICE_DEFAULTS_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_EXTRACT_FIRST;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_INJECT;
-import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.config.TracerConfig.TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
-import static datadog.trace.api.config.TracerConfig.TRACE_STRICT_WRITES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_WRITER_SPAN_BUDGET;
 import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LENGTH;
-import static datadog.trace.api.config.TracerConfig.WRITER_BAGGAGE_INJECT;
-import static datadog.trace.api.config.TracerConfig.WRITER_LINKS_INJECT;
 import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static datadog.trace.api.crashtracking.CrashTrackingConfig.CRASH_TRACKING_CONFIG_DESC;
 import static datadog.trace.api.ddagent.AgentConnectionConfig.AGENT_CONNECTION_CONFIG_DESC;
@@ -348,6 +327,7 @@ import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_C
 import static datadog.trace.api.stats.TraceStatsConfig.TRACE_STATS_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.api.telemetry.TelemetryConfig.TELEMETRY_CONFIG_DESC;
+import static datadog.trace.api.writer.WriterConfig.WRITER_CONFIG_DESC;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.MULTI_WRITER_TYPE;
@@ -375,7 +355,6 @@ import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.CiVisibilityWellKnownTags;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.OtlpConfig;
-import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.ddagent.AgentConnectionConfig;
 import datadog.trace.api.debugger.CodeOriginConfig;
@@ -415,6 +394,7 @@ import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.api.telemetry.TelemetryConfig;
+import datadog.trace.api.writer.WriterConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -536,6 +516,7 @@ public class Config {
 
   private final String rootContextServiceName;
   private final boolean integrationSynapseLegacyOperationName;
+  private final WriterConfig writer;
   private final String writerType;
   private final boolean injectBaggageAsTagsEnabled;
   private final boolean traceBuilderTagsPrecedenceEnabled;
@@ -585,11 +566,7 @@ public class Config {
   private final int scopeDepthLimit;
   private final boolean scopeStrictMode;
   private final int scopeIterationKeepAlive;
-  private final int partialFlushMinSpans;
   private final int traceWriterSpanBudget;
-  private final int traceKeepLatencyThreshold;
-  private final boolean traceKeepLatencyThresholdEnabled;
-  private final boolean traceStrictWritesEnabled;
   private final boolean logExtractHeaderNames;
   private final Set<PropagationStyle> propagationStylesToExtract;
   private final Set<PropagationStyle> propagationStylesToInject;
@@ -647,8 +624,6 @@ public class Config {
 
   private final TraceStatsConfig traceStats;
   private final int traceStatsInterval;
-
-  private final boolean reportHostName;
 
   private final boolean traceAnalyticsEnabled;
   private final String traceClientIpHeader;
@@ -746,8 +721,6 @@ public class Config {
 
   private final int xDatadogTagsMaxLength;
 
-  private final ProtocolVersion protocolVersion;
-
   private final String logLevel;
   private final boolean debugEnabled;
   private final boolean triageEnabled;
@@ -803,10 +776,6 @@ public class Config {
 
   private final ConfigProvider configProvider;
 
-  private final boolean longRunningTraceEnabled;
-  private final long longRunningTraceInitialFlushInterval;
-  private final long longRunningTraceFlushInterval;
-
   private final boolean cassandraKeyspaceStatementExtractionEnabled;
   private final boolean couchbaseInternalSpansEnabled;
   private final boolean elasticsearchBodyEnabled;
@@ -819,8 +788,6 @@ public class Config {
   private final boolean websocketMessagesSeparateTraces;
   private final boolean websocketTagSessionId;
   private final boolean axisPromoteResourceName;
-  private final float traceFlushIntervalSeconds;
-  private final long tracePostProcessingTimeout;
 
   private final int agentlessLogSubmissionQueueSize;
   private final String agentlessLogSubmissionLevel;
@@ -935,9 +902,13 @@ public class Config {
       traceOtelExporter = configuredTraceOtelExporter;
     }
     boolean otlpTracesExporter = isTraceOtlpExporterEnabled();
+    this.writer = source.load(WRITER_CONFIG_DESC);
+    // The native image builder cannot read the writer settings, which are runtime ones
     String configuredWriterType =
-        configProvider.getString(
-            WRITER_TYPE, otlpTracesExporter ? OTLP_WRITER_TYPE : DEFAULT_AGENT_WRITER_TYPE);
+        isNativeImageBuilder() ? null : this.writer.configuredWriterType();
+    if (configuredWriterType == null) {
+      configuredWriterType = otlpTracesExporter ? OTLP_WRITER_TYPE : DEFAULT_AGENT_WRITER_TYPE;
+    }
     if (traceOtelSemanticsEnabled) {
       if (!OTLP_WRITER_TYPE.equals(configuredWriterType)) {
         logOverriddenSettingWarning(WRITER_TYPE, TRACE_OTEL_SEMANTICS_ENABLED, OTLP_WRITER_TYPE);
@@ -948,9 +919,14 @@ public class Config {
       writerType = configuredWriterType;
     }
     boolean isDatadogTraceWriter = !otlpTracesExporter;
+    Boolean configuredBaggageInject =
+        isNativeImageBuilder() ? null : this.writer.configuredBaggageInjectEnabled();
     injectBaggageAsTagsEnabled =
-        configProvider.getBoolean(WRITER_BAGGAGE_INJECT, isDatadogTraceWriter);
-    injectLinksAsTagsEnabled = configProvider.getBoolean(WRITER_LINKS_INJECT, isDatadogTraceWriter);
+        configuredBaggageInject != null ? configuredBaggageInject : isDatadogTraceWriter;
+    Boolean configuredLinksInject =
+        isNativeImageBuilder() ? null : this.writer.configuredLinksInjectEnabled();
+    injectLinksAsTagsEnabled =
+        configuredLinksInject != null ? configuredLinksInject : isDatadogTraceWriter;
     traceBuilderTagsPrecedenceEnabled =
         configProvider.getBoolean(TRACE_BUILDER_TAGS_PRECEDENCE_ENABLED, false);
     String lambdaInitType = getEnv("AWS_LAMBDA_INITIALIZATION_TYPE");
@@ -1217,21 +1193,8 @@ public class Config {
     scopeIterationKeepAlive =
         configProvider.getInteger(SCOPE_ITERATION_KEEP_ALIVE, DEFAULT_SCOPE_ITERATION_KEEP_ALIVE);
 
-    boolean partialFlushEnabled = configProvider.getBoolean(PARTIAL_FLUSH_ENABLED, true);
-    partialFlushMinSpans =
-        !partialFlushEnabled
-            ? 0
-            : configProvider.getInteger(PARTIAL_FLUSH_MIN_SPANS, DEFAULT_PARTIAL_FLUSH_MIN_SPANS);
     traceWriterSpanBudget =
         configProvider.getInteger(TRACE_WRITER_SPAN_BUDGET, DEFAULT_TRACE_WRITER_SPAN_BUDGET);
-
-    traceKeepLatencyThreshold =
-        configProvider.getInteger(
-            TRACE_KEEP_LATENCY_THRESHOLD_MS, DEFAULT_TRACE_KEEP_LATENCY_THRESHOLD_MS);
-
-    traceKeepLatencyThresholdEnabled = !partialFlushEnabled && (traceKeepLatencyThreshold > 0);
-
-    traceStrictWritesEnabled = configProvider.getBoolean(TRACE_STRICT_WRITES_ENABLED, false);
 
     logExtractHeaderNames =
         configProvider.getBoolean(
@@ -1506,22 +1469,6 @@ public class Config {
       }
     }
     traceStatsInterval = statsInterval;
-    reportHostName =
-        configProvider.getBoolean(TRACE_REPORT_HOSTNAME, DEFAULT_TRACE_REPORT_HOSTNAME);
-
-    ProtocolVersion protocol =
-        ProtocolVersion.fromConfigValue(
-            configProvider.getString(
-                TRACE_AGENT_PROTOCOL_VERSION, DEFAULT_TRACE_AGENT_PROTOCOL_VERSION));
-
-    // Check if we need to fall back to legacy flag of `0.5` protocol.
-    if (protocol != ProtocolVersion.V1_0
-        && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false)) {
-      protocol = ProtocolVersion.V0_5;
-    }
-
-    protocolVersion = protocol;
-
     traceAnalyticsEnabled =
         configProvider.getBoolean(TRACE_ANALYTICS_ENABLED, DEFAULT_TRACE_ANALYTICS_ENABLED);
 
@@ -1795,43 +1742,11 @@ public class Config {
               new ArrayList<>(parseStringIntoSetOfNonEmptyStrings(traceAgentArgsString)));
     }
 
-    boolean longRunningEnabled =
-        configProvider.getBoolean(TRACE_LONG_RUNNING_ENABLED, DEFAULT_TRACE_LONG_RUNNING_ENABLED);
-    long longRunningTraceInitialFlushInterval =
-        configProvider.getLong(
-            TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL,
-            DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL);
-    long longRunningTraceFlushInterval =
-        configProvider.getLong(
-            TRACE_LONG_RUNNING_FLUSH_INTERVAL, DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL);
     serviceDiscoveryEnabled =
         configProvider.getBoolean(
             TRACE_SERVICE_DISCOVERY_ENABLED,
             DEFAULT_SERVICE_DISCOVERY_ENABLED
                 && !(isCiVisibilityEnabled() && this.ciVisibility.agentlessEnabled()));
-
-    if (longRunningEnabled
-        && (longRunningTraceInitialFlushInterval < 10
-            || longRunningTraceInitialFlushInterval > 450)) {
-      log.warn(
-          "Provided long running trace initial flush interval of {} seconds. It should be between 10 seconds and 7.5 minutes."
-              + "Setting the flush interval to the default value of {} seconds .",
-          longRunningTraceInitialFlushInterval,
-          DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL);
-      longRunningTraceInitialFlushInterval = DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
-    }
-    if (longRunningEnabled
-        && (longRunningTraceFlushInterval < 20 || longRunningTraceFlushInterval > 450)) {
-      log.warn(
-          "Provided long running trace flush interval of {} seconds. It should be between 20 seconds and 7.5 minutes."
-              + "Setting the flush interval to the default value of {} seconds .",
-          longRunningTraceFlushInterval,
-          DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL);
-      longRunningTraceFlushInterval = DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
-    }
-    this.longRunningTraceEnabled = longRunningEnabled;
-    this.longRunningTraceInitialFlushInterval = longRunningTraceInitialFlushInterval;
-    this.longRunningTraceFlushInterval = longRunningTraceFlushInterval;
 
     this.sparkTaskHistogramEnabled =
         configProvider.getBoolean(
@@ -1854,14 +1769,6 @@ public class Config {
             TRACE_WEBSOCKET_MESSAGES_SEPARATE_TRACES, DEFAULT_WEBSOCKET_MESSAGES_SEPARATE_TRACES);
     websocketTagSessionId =
         configProvider.getBoolean(TRACE_WEBSOCKET_TAG_SESSION_ID, DEFAULT_WEBSOCKET_TAG_SESSION_ID);
-
-    this.traceFlushIntervalSeconds =
-        configProvider.getFloat(
-            TracerConfig.TRACE_FLUSH_INTERVAL, ConfigDefaults.DEFAULT_TRACE_FLUSH_INTERVAL);
-
-    this.tracePostProcessingTimeout =
-        configProvider.getLong(
-            TRACE_POST_PROCESSING_TIMEOUT, DEFAULT_TRACE_POST_PROCESSING_TIMEOUT);
 
     if (isLlmObsEnabled() && !isNativeImageBuilder()) {
       log.debug(
@@ -2198,28 +2105,72 @@ public class Config {
     return serviceDiscoveryEnabled;
   }
 
+  /**
+   * Tells whether the running spans of long running traces are written periodically.
+   *
+   * @return whether the long running traces are enabled
+   * @deprecated Use {@link WriterConfig#longRunningEnabled()}.
+   */
+  @Deprecated
   public boolean isLongRunningTraceEnabled() {
-    return longRunningTraceEnabled;
+    return this.writer.longRunningEnabled();
   }
 
+  /**
+   * Returns the delay before the first write of the running spans of a long running trace.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link WriterConfig#longRunningInitialFlushInterval()}.
+   */
+  @Deprecated
   public long getLongRunningTraceInitialFlushInterval() {
-    return longRunningTraceInitialFlushInterval;
+    return this.writer.longRunningInitialFlushInterval();
   }
 
+  /**
+   * Returns the interval of the writes of the running spans of a long running trace.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link WriterConfig#longRunningFlushInterval()}.
+   */
+  @Deprecated
   public long getLongRunningTraceFlushInterval() {
-    return longRunningTraceFlushInterval;
+    return this.writer.longRunningFlushInterval();
   }
 
+  /**
+   * Returns the interval of the trace flushes.
+   *
+   * @return the interval, in seconds
+   * @deprecated Use {@link WriterConfig#flushInterval()}.
+   */
+  @Deprecated
   public float getTraceFlushIntervalSeconds() {
-    return traceFlushIntervalSeconds;
+    return this.writer.flushInterval();
   }
 
+  /**
+   * Returns the maximum duration of the post-processing of a trace.
+   *
+   * @return the timeout, in milliseconds
+   * @deprecated Use {@link WriterConfig#postProcessingTimeout()}.
+   */
+  @Deprecated
   public long getTracePostProcessingTimeout() {
-    return tracePostProcessingTimeout;
+    return this.writer.postProcessingTimeout();
   }
 
   public boolean isIntegrationSynapseLegacyOperationName() {
     return integrationSynapseLegacyOperationName;
+  }
+
+  /**
+   * Returns the trace writer settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public WriterConfig getWriterConfig() {
+    return this.writer;
   }
 
   public String getWriterType() {
@@ -2572,8 +2523,15 @@ public class Config {
     return scopeIterationKeepAlive;
   }
 
+  /**
+   * Returns the minimum number of finished spans of a trace to flush them before the trace ends.
+   *
+   * @return the number of spans, or {@code 0} if the partial flush is disabled
+   * @deprecated Use {@link WriterConfig#partialFlushMinSpans()}.
+   */
+  @Deprecated
   public int getPartialFlushMinSpans() {
-    return partialFlushMinSpans;
+    return this.writer.partialFlushMinSpans();
   }
 
   /** Most spans the trace writer holds awaiting serialization; zero or negative means no limit. */
@@ -2581,16 +2539,38 @@ public class Config {
     return traceWriterSpanBudget;
   }
 
+  /**
+   * Returns the duration above which a local trace is kept.
+   *
+   * @return the threshold, in milliseconds
+   * @deprecated Use {@link WriterConfig#keepLatencyThresholdMs()}.
+   */
+  @Deprecated
   public int getTraceKeepLatencyThreshold() {
-    return traceKeepLatencyThreshold;
+    return this.writer.keepLatencyThresholdMs();
   }
 
+  /**
+   * Tells whether the local traces longer than the latency threshold are kept.
+   *
+   * @return whether the latency threshold applies
+   * @deprecated Use {@link WriterConfig#keepLatencyThresholdEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceKeepLatencyThresholdEnabled() {
-    return traceKeepLatencyThresholdEnabled;
+    return this.writer.keepLatencyThresholdEnabled();
   }
 
+  /**
+   * Tells whether a trace is written only once all its spans are finished and its continuations
+   * resolved.
+   *
+   * @return whether the strict writes are enabled
+   * @deprecated Use {@link WriterConfig#strictWritesEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceStrictWritesEnabled() {
-    return traceStrictWritesEnabled;
+    return this.writer.strictWritesEnabled();
   }
 
   public boolean isLogExtractHeaderNames() {
@@ -3071,8 +3051,15 @@ public class Config {
     return appLogsCollectionEnabled;
   }
 
+  /**
+   * Tells whether the hostname is reported with the traces.
+   *
+   * @return whether the hostname is reported
+   * @deprecated Use {@link WriterConfig#reportHostName()}.
+   */
+  @Deprecated
   public boolean isReportHostName() {
-    return reportHostName;
+    return this.writer.reportHostName();
   }
 
   public boolean isTraceAnalyticsEnabled() {
@@ -5580,8 +5567,15 @@ public class Config {
     return servletAsyncTimeoutError;
   }
 
+  /**
+   * Returns the version of the protocol of the traces sent to the agent.
+   *
+   * @return the protocol version
+   * @deprecated Use {@link WriterConfig#protocolVersion()}.
+   */
+  @Deprecated
   public ProtocolVersion getProtocolVersion() {
-    return protocolVersion;
+    return this.writer.protocolVersion();
   }
 
   public String getLogLevel() {
@@ -5870,7 +5864,7 @@ public class Config {
     // chunks flushed without their local root span (e.g. a late child span) still opt out of APM
     // host billing.
 
-    if (reportHostName) {
+    if (this.writer.reportHostName()) {
       final String hostName = getHostName();
       if (null != hostName && !hostName.isEmpty()) {
         result.put(INTERNAL_HOST_NAME, hostName);
@@ -5889,7 +5883,7 @@ public class Config {
   public WellKnownTags getWellKnownTags() {
     return new WellKnownTags(
         getRuntimeId(),
-        reportHostName ? getHostName() : "",
+        this.writer.reportHostName() ? getHostName() : "",
         getEnv(),
         getServiceName(),
         getVersion(),
@@ -7354,16 +7348,8 @@ public class Config {
         + scopeStrictMode
         + ", scopeIterationKeepAlive="
         + scopeIterationKeepAlive
-        + ", partialFlushMinSpans="
-        + partialFlushMinSpans
         + ", traceWriterSpanBudget="
         + traceWriterSpanBudget
-        + ", traceKeepLatencyThresholdEnabled="
-        + traceKeepLatencyThresholdEnabled
-        + ", traceKeepLatencyThreshold="
-        + traceKeepLatencyThreshold
-        + ", traceStrictWritesEnabled="
-        + traceStrictWritesEnabled
         + ", traceBaggageTagKeys="
         + traceBaggageTagKeys
         + ", tracePropagationStylesToExtract="
@@ -7392,8 +7378,6 @@ public class Config {
         + healthMetricsStatsdPort
         + ", perfMetricsEnabled="
         + perfMetricsEnabled
-        + ", reportHostName="
-        + reportHostName
         + ", traceAnalyticsEnabled="
         + traceAnalyticsEnabled
         + ", otelThreadContextEnabled="
@@ -7444,8 +7428,6 @@ public class Config {
         + servletAsyncTimeoutError
         + ", datadogTagsLimit="
         + xDatadogTagsMaxLength
-        + ", traceAgentProtocolVersion="
-        + protocolVersion.asConfigValue()
         + ", logLevel="
         + logLevel
         + ", debugEnabled="
@@ -7479,12 +7461,6 @@ public class Config {
         + cwsEnabled
         + ", cwsTlsRefresh="
         + cwsTlsRefresh
-        + ", longRunningTraceEnabled="
-        + longRunningTraceEnabled
-        + ", longRunningTraceInitialFlushInterval="
-        + longRunningTraceInitialFlushInterval
-        + ", longRunningTraceFlushInterval="
-        + longRunningTraceFlushInterval
         + ", cassandraKeyspaceStatementExtractionEnabled="
         + cassandraKeyspaceStatementExtractionEnabled
         + ", couchbaseInternalSpansEnabled="
@@ -7495,8 +7471,6 @@ public class Config {
         + elasticsearchParamsEnabled
         + ", elasticsearchBodyAndParamsEnabled="
         + elasticsearchBodyAndParamsEnabled
-        + ", traceFlushInterval="
-        + traceFlushIntervalSeconds
         + ", injectBaggageAsTagsEnabled="
         + injectBaggageAsTagsEnabled
         + ", traceBuilderTagsPrecedenceEnabled="
