@@ -218,7 +218,7 @@ public class BuildSystemModuleImpl extends AbstractTestModule implements BuildSy
         propertyNameToSystemPropertyName(CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_INCLUDES),
         String.join(":", coverageIncludedPackages));
 
-    if (jacocoAgent != null && !config.isCiVisibilityCoverageLinesDisabled()) {
+    if (jacocoAgent != null && !config.getCiVisibilityCoverageConfig().linesDisabled()) {
       // If the module is using Jacoco,
       // per-test code coverage needs to have line-level granularity
       // (as opposed to default file-level granularity).

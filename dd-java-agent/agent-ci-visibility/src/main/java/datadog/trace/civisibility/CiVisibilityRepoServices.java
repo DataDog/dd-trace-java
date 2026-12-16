@@ -194,10 +194,10 @@ public class CiVisibilityRepoServices {
       Config config, CiEnvironment environment, GitClient gitClient, boolean useCiInfo) {
     PullRequestInfo userInfo =
         new PullRequestInfo(
-            config.getGitPullRequestBaseBranch(),
-            config.getGitPullRequestBaseBranchSha(),
+            config.getCiVisibilityGitConfig().pullRequestBaseBranch(),
+            config.getCiVisibilityGitConfig().pullRequestBaseBranchSha(),
             null,
-            new CommitInfo(config.getGitCommitHeadSha()),
+            new CommitInfo(config.getCiVisibilityGitConfig().commitHeadSha()),
             null);
 
     if (userInfo.isComplete() || !useCiInfo) {
@@ -339,7 +339,7 @@ public class CiVisibilityRepoServices {
       GitRepoUnshallow gitRepoUnshallow,
       BackendApi backendApi,
       @Nullable String repoRoot) {
-    if (!config.isCiVisibilityGitUploadEnabled()) {
+    if (!config.getCiVisibilityGitConfig().uploadEnabled()) {
       return () -> CompletableFuture.completedFuture(null);
     }
 
@@ -355,7 +355,7 @@ public class CiVisibilityRepoServices {
       return () -> CompletableFuture.completedFuture(null);
     }
 
-    String remoteName = config.getCiVisibilityGitRemoteName();
+    String remoteName = config.getCiVisibilityGitConfig().remoteName();
     GitDataApi gitDataApi = new GitDataApi(backendApi, metricCollector);
     return new GitDataUploaderImpl(
         config,

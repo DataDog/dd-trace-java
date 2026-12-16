@@ -544,7 +544,7 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
   }
 
   private File getCoverageReportFolder() {
-    String coverageReportDumpDir = config.getCiVisibilityCodeCoverageReportDumpDir();
+    String coverageReportDumpDir = config.getCiVisibilityCoverageConfig().reportDumpDir();
     if (coverageReportDumpDir != null) {
       return Paths.get(
               coverageReportDumpDir,

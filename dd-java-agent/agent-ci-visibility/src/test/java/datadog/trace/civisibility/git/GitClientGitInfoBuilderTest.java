@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.civisibility.git.tree.ShellGitClient;
@@ -33,8 +34,10 @@ class GitClientGitInfoBuilderTest {
 
     CiVisibilityMetricCollectorImpl metricCollector = mock(CiVisibilityMetricCollectorImpl.class);
     Config config = mock(Config.class);
-    when(config.getCiVisibilityGitRemoteName()).thenReturn("origin");
-    when(config.getCiVisibilityGitCommandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
+    when(ciVisibilityGit.remoteName()).thenReturn("origin");
+    when(ciVisibilityGit.commandTimeoutMillis()).thenReturn(GIT_COMMAND_TIMEOUT_MILLIS);
+    when(config.getCiVisibilityGitConfig()).thenReturn(ciVisibilityGit);
 
     ShellGitClient.Factory gitClientFactory = new ShellGitClient.Factory(config, metricCollector);
     GitClientGitInfoBuilder infoBuilder = new GitClientGitInfoBuilder(config, gitClientFactory);

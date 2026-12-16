@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.civisibility.NoAutoRetry;
 import datadog.trace.api.civisibility.PreventFailureSuppression;
 import datadog.trace.api.civisibility.config.TestIdentifier;
@@ -42,10 +43,7 @@ class AutomationExclusionsTest {
     when(settings.getEarlyFlakeDetectionSettings()).thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
     ExecutionStrategy strategy =
         new ExecutionStrategy(
-            mock(Config.class),
-            settings,
-            mock(SourcePathResolver.class),
-            mock(LinesResolver.class));
+            config(), settings, mock(SourcePathResolver.class), mock(LinesResolver.class));
     TestSourceData source = new TestSourceData(getClass(), getClass().getMethod("protectedTest"));
     assertNull(strategy.skipReason(id, source, Collections.emptyList()));
     assertFalse(strategy.executionPolicy(id, source, Collections.emptyList()).suppressFailures());
@@ -78,10 +76,7 @@ class AutomationExclusionsTest {
     when(settings.isAttemptToFix(id.toFQN())).thenReturn(true);
     ExecutionStrategy strategy =
         new ExecutionStrategy(
-            mock(Config.class),
-            settings,
-            mock(SourcePathResolver.class),
-            mock(LinesResolver.class));
+            config(), settings, mock(SourcePathResolver.class), mock(LinesResolver.class));
     assertEquals(
         SkipReason.DISABLED,
         strategy.skipReason(
@@ -91,5 +86,11 @@ class AutomationExclusionsTest {
             .executionPolicy(
                 id, TestSourceData.UNKNOWN, Collections.singletonList("datadog_no_auto_retry"))
             .suppressFailures());
+  }
+
+  private static Config config() {
+    Config config = mock(Config.class);
+    when(config.getCiVisibilityCoverageConfig()).thenReturn(mock(CiVisibilityCoverageConfig.class));
+    return config;
   }
 }

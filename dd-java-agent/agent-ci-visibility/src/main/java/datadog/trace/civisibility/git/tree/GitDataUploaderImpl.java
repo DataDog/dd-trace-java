@@ -95,9 +95,12 @@ public class GitDataUploaderImpl implements GitDataUploader {
       String selectedCommit = gitInfo.getCommit().getSha();
 
       boolean unshallowed =
-          !config.isCiVisibilityGitUnshallowDefer() && gitRepoUnshallow.unshallow(selectedCommit);
+          !config.getCiVisibilityGitConfig().unshallowDefer()
+              && gitRepoUnshallow.unshallow(selectedCommit);
       List<String> latestCommits = gitClient.getLatestCommits(selectedCommit);
-      if (latestCommits.isEmpty() && !unshallowed && config.isCiVisibilityGitUnshallowEnabled()) {
+      if (latestCommits.isEmpty()
+          && !unshallowed
+          && config.getCiVisibilityGitConfig().unshallowEnabled()) {
         // DD_GIT_COMMIT_SHA can select a revision that is not in the checkout
         if (gitClient.isShallow()) {
           unshallowed = gitRepoUnshallow.unshallow(selectedCommit);
@@ -121,7 +124,7 @@ public class GitDataUploaderImpl implements GitDataUploader {
         return;
       }
 
-      if (config.isCiVisibilityGitUnshallowDefer()
+      if (config.getCiVisibilityGitConfig().unshallowDefer()
           && !unshallowed
           && gitRepoUnshallow.unshallow(selectedCommit)) {
         latestCommits = gitClient.getLatestCommits(selectedCommit);
@@ -193,7 +196,7 @@ public class GitDataUploaderImpl implements GitDataUploader {
 
   private void waitForUploadToFinish() {
     try {
-      long uploadTimeoutMillis = config.getCiVisibilityGitUploadTimeoutMillis();
+      long uploadTimeoutMillis = config.getCiVisibilityGitConfig().uploadTimeoutMillis();
       callback.get(uploadTimeoutMillis, TimeUnit.MILLISECONDS);
     } catch (TimeoutException e) {
       LOGGER.warn("Timeout while waiting for Git data upload to finish", e);

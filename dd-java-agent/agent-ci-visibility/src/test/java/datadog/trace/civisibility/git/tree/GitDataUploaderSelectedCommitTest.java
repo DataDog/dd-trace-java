@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityGitConfig;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
 import org.tabletest.junit.TableTest;
@@ -45,7 +47,13 @@ class GitDataUploaderSelectedCommitTest {
   private static final String URL = "https://example.com/repo.git";
   @TempDir Path directory;
   private final Config config = mock(Config.class);
+  private final CiVisibilityGitConfig ciVisibilityGit = mock(CiVisibilityGitConfig.class);
   private final GitDataApi api = mock(GitDataApi.class);
+
+  @BeforeEach
+  void setUp() {
+    when(this.config.getCiVisibilityGitConfig()).thenReturn(this.ciVisibilityGit);
+  }
 
   @TableTest({
     "Scenario     | local",
@@ -67,8 +75,8 @@ class GitDataUploaderSelectedCommitTest {
     git(selectedRepo, "update-ref", "HEAD", selected);
     ShellGitClient client = client(checkout, "1 month ago");
     assertEquals(!local, client.getLatestCommits(selected).isEmpty());
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(true);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(true);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(true);
     when(api.searchCommits(eq(URL), any())).thenReturn(emptyList());
 
     uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
@@ -135,8 +143,8 @@ class GitDataUploaderSelectedCommitTest {
     git(local, "fetch", "--depth=1", "--no-write-fetch-head", "origin", selected);
     ShellGitClient client = client(checkout, "1 month ago");
     assertEquals(singletonList(selected), client.getLatestCommits(selected));
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(deferred);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(recoveryEnabled);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(deferred);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(recoveryEnabled);
     when(api.searchCommits(eq(URL), any())).thenReturn(emptyList());
     uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
         .startOrObserveGitDataUpload()
@@ -208,8 +216,8 @@ class GitDataUploaderSelectedCommitTest {
     git(command, "update-ref", "refs/heads/old-selected", selected);
     ShellGitClient client = client(checkout, since);
     assertFalse(client.isShallow());
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(deferred);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(deferred);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(true);
     when(api.searchCommits(URL, singletonList(selected))).thenReturn(singletonList(selected));
     if (transportAllowed) {
       uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
@@ -253,8 +261,8 @@ class GitDataUploaderSelectedCommitTest {
   void recoversTheSelectedRevisionRatherThanOnlyHead(boolean deferred, boolean recoveryEnabled)
       throws Exception {
     String selected = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(deferred);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(recoveryEnabled);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(deferred);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(recoveryEnabled);
     GitClient client = mock(GitClient.class);
     when(client.getLatestCommits(selected)).thenReturn(emptyList(), singletonList(selected));
     GitRepoUnshallow unshallow = mock(GitRepoUnshallow.class);
@@ -304,8 +312,8 @@ class GitDataUploaderSelectedCommitTest {
     GitClient client = mock(GitClient.class);
     when(client.getLatestCommits(selected)).thenReturn(singletonList(selected));
     when(client.isShallow()).thenReturn(true);
-    when(config.isCiVisibilityGitUnshallowDefer()).thenReturn(deferred);
-    when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(true);
+    when(ciVisibilityGit.unshallowDefer()).thenReturn(deferred);
+    when(ciVisibilityGit.unshallowEnabled()).thenReturn(true);
     when(api.searchCommits(URL, singletonList(selected))).thenReturn(emptyList());
     GitRepoUnshallow unshallow = mock(GitRepoUnshallow.class);
     when(unshallow.unshallow(selected)).thenReturn(true);
