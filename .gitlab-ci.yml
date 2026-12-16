@@ -1621,8 +1621,7 @@ update_central_configurations_version_range_v2:
       - report-partial.md
       - build/llm-validation/context-growth.md
 
-# Schedule this job every two weeks with LLMVAL_SETUP_PRESET=setup-full and
-# LLMVAL_SETUP_ENABLED=true.
+# The weekly DDCI schedule sets LLMVAL_SETUP_PRESET=setup-full and LLMVAL_SETUP_ENABLED=true.
 # Other pipelines can opt in with the same enable flag.
 "llm validation (setup smoke)":
   allow_failure: true
