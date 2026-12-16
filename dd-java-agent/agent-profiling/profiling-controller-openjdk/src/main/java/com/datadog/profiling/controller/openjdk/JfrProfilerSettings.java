@@ -6,6 +6,7 @@ import com.datadog.profiling.controller.openjdk.events.ProfilerSettingEvent;
 import datadog.common.version.VersionInfo;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.Platform;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Locale;
@@ -22,11 +23,13 @@ final class JfrProfilerSettings extends ProfilerSettingsSupport {
 
   public JfrProfilerSettings(
       ProfilingConfig profiling,
+      DatadogProfilerConfig ddprof,
       ConfigProvider configProvider,
       ControllerContext.Snapshot context,
       boolean hasJfrStackDepthApplied) {
     super(
         profiling,
+        ddprof,
         configProvider,
         context.getDatadogProfilerUnavailableReason(),
         hasJfrStackDepthApplied);

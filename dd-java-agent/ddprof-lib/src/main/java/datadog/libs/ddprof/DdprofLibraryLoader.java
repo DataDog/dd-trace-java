@@ -1,10 +1,12 @@
 package datadog.libs.ddprof;
 
+import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
+
 import com.datadoghq.profiler.JVMAccess;
 import com.datadoghq.profiler.JavaProfiler;
 import com.datadoghq.profiler.OTelContext;
-import datadog.trace.api.config.ProfilingConfig;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.api.GlobalConfig;
+import datadog.trace.api.profiling.DatadogProfilerConfig;
 import datadog.trace.util.TempLocationManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -127,12 +129,9 @@ public final class DdprofLibraryLoader {
     JavaProfiler profiler;
     Throwable reasonNotLoaded = null;
     try {
-      ConfigProvider configProvider = ConfigProvider.getInstance();
-      String scratch = getScratchDir(configProvider);
-      profiler =
-          JavaProfiler.getInstance(
-              configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_LIBPATH),
-              scratch);
+      DatadogProfilerConfig ddprof = GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC);
+      String scratch = getScratchDir(ddprof);
+      profiler = JavaProfiler.getInstance(ddprof.libPath(), scratch);
       // sanity test - force load Datadog profiler to catch it not being available early
       profiler.execute("status");
     } catch (Throwable t) {
@@ -143,11 +142,11 @@ public final class DdprofLibraryLoader {
   }
 
   private static JVMAccessHolder initJVMAccess() {
-    ConfigProvider configProvider = ConfigProvider.getInstance();
+    DatadogProfilerConfig ddprof = GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC);
     AtomicReference<Throwable> reasonNotLoaded = new AtomicReference<>();
     JVMAccess jvmAccess = null;
     try {
-      String scratchDir = getScratchDir(configProvider);
+      String scratchDir = getScratchDir(ddprof);
       jvmAccess = new JVMAccess(null, scratchDir, reasonNotLoaded::set);
     } catch (Throwable t) {
       if (reasonNotLoaded.get() == null) {
@@ -163,11 +162,11 @@ public final class DdprofLibraryLoader {
   }
 
   private static OTelContextHolder initOtelContext() {
-    ConfigProvider configProvider = ConfigProvider.getInstance();
+    DatadogProfilerConfig ddprof = GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC);
     AtomicReference<Throwable> reasonNotLoaded = new AtomicReference<>();
     OTelContext otelContext = null;
     try {
-      String scratchDir = getScratchDir(configProvider);
+      String scratchDir = getScratchDir(ddprof);
       otelContext = new OTelContext(null, scratchDir, reasonNotLoaded::set);
     } catch (Throwable t) {
       if (reasonNotLoaded.get() == null) {
@@ -182,8 +181,8 @@ public final class DdprofLibraryLoader {
     return new OTelContextHolder(otelContext, reasonNotLoaded.get());
   }
 
-  private static String getScratchDir(ConfigProvider configProvider) throws IOException {
-    String scratch = configProvider.getString(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCRATCH);
+  private static String getScratchDir(DatadogProfilerConfig ddprof) throws IOException {
+    String scratch = ddprof.scratch();
     if (scratch == null) {
       Path scratchPath = TempLocationManager.getInstance().getTempDir().resolve("scratch");
       if (!Files.exists(scratchPath)) {
