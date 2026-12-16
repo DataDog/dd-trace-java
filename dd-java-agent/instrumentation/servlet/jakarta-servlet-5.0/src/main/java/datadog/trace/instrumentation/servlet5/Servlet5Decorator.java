@@ -23,10 +23,10 @@ import javax.annotation.Nonnull;
 public class Servlet5Decorator
     extends HttpServerDecorator<
         HttpServletRequest, HttpServletRequest, HttpServletResponse, HttpServletRequest> {
-  public static final CharSequence JAVA_WEB_SERVLET = UTF8BytesString.create("java-web-servlet");
+  private static final CharSequence JAVA_WEB_SERVLET = UTF8BytesString.create("java-web-servlet");
 
   public static final Servlet5Decorator DECORATE = new Servlet5Decorator();
-  public static final CharSequence SERVLET_REQUEST =
+  private static final CharSequence SERVLET_REQUEST =
       UTF8BytesString.create(DECORATE.operationName());
 
   @Override
@@ -99,10 +99,8 @@ public class Servlet5Decorator
       final Context parentContext) {
     assert span != null;
     ClassloaderConfigurationOverrides.maybeEnrichSpan(span);
-    if (request != null) {
-      span.setTag(SERVLET_CONTEXT, request.getContextPath());
-      span.setTag(SERVLET_PATH, request.getServletPath());
-    }
+    span.setTag(SERVLET_CONTEXT, request.getContextPath());
+    span.setTag(SERVLET_PATH, request.getServletPath());
     super.doOnRequest(span, connection, request, parentContext);
   }
 

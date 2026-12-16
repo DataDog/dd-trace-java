@@ -31,14 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Checks that the Jakarta Servlet 5 instrumentation creates the {@code servlet.request} server span
- * when no server instrumentation did (WebLogic 15).
- *
- * <p>Embedded Tomcat 10 serves plain {@code jakarta.servlet.http.HttpServlet}s. No Tomcat
- * instrumentation is on this module's test classpath, so nothing creates a server span before the
- * servlet runs. That is the WebLogic 15 situation: dd-trace-java has no WebLogic server
- * instrumentation, so only the Jakarta Servlet 5 instrumentation can create the span, as {@code
- * Servlet3Advice} does for javax.
+ * Embedded Tomcat 10 without Tomcat instrumentation stands in for WebLogic 15: only the Jakarta
+ * Servlet 5 advice can create the {@code servlet.request} span.
  */
 class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationTest {
 

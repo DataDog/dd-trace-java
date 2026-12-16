@@ -73,7 +73,7 @@ public class JakartaServletInstrumentation extends InstrumenterModule.Tracing
     public static boolean before(
         @Advice.Argument(0) final ServletRequest request,
         @Advice.Argument(1) final ServletResponse response,
-        @Advice.Local("existingSpan") AgentSpan existingSpan,
+        @Advice.Local("resetCallDepth") boolean resetCallDepth,
         @Advice.Local("contextScope") ContextScope scope) {
       if (!(request instanceof HttpServletRequest) || !(response instanceof HttpServletResponse)) {
         return false;
@@ -87,7 +87,7 @@ public class JakartaServletInstrumentation extends InstrumenterModule.Tracing
           // parent request (forward/include/async dispatch).
           if (CallDepthThreadLocalMap.incrementCallDepth(HttpServletRequest.class) == 0) {
             ClassloaderConfigurationOverrides.maybeEnrichSpan(span);
-            existingSpan = span;
+            resetCallDepth = true;
           }
           return false;
         }
@@ -126,7 +126,7 @@ public class JakartaServletInstrumentation extends InstrumenterModule.Tracing
     public static void after(
         @Advice.Argument(0) final ServletRequest request,
         @Advice.Argument(1) final ServletResponse response,
-        @Advice.Local("existingSpan") final AgentSpan existingSpan,
+        @Advice.Local("resetCallDepth") final boolean resetCallDepth,
         @Advice.Local("contextScope") final ContextScope scope,
         @Advice.Thrown final Throwable throwable) {
       // Set user.principal at every level, not only the outermost one: a filter may pass a
@@ -141,7 +141,7 @@ public class JakartaServletInstrumentation extends InstrumenterModule.Tracing
           }
         }
       }
-      if (existingSpan != null) {
+      if (resetCallDepth) {
         CallDepthThreadLocalMap.reset(HttpServletRequest.class);
         return;
       }
