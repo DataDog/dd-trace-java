@@ -39,6 +39,7 @@ import java.util.function.Supplier
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.gateway.Events.EVENTS
+import static java.util.Collections.synchronizedList
 
 abstract class GrpcTest extends VersionedNamingTestBase {
 
@@ -51,7 +52,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
   def collectedAppSecServerMethods = []
   final RecordingAppSecContext appSecContext = new RecordingAppSecContext()
   /** Names of the AppSec callbacks that returned a Flow, in call order. */
-  final List<String> firedAppSecEvents = Collections.synchronizedList([])
+  final List<String> firedAppSecEvents = synchronizedList([])
   /** Flow returned by each AppSec callback, keyed by event name; absent events return an empty Flow. */
   volatile Map<String, Flow<Void>> appSecFlows = [:]
 
@@ -294,7 +295,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
   def "test AppSec #flow.class.simpleName on #event is reported as #expectedBlockFailures block failures"() {
     setup:
     appSecFlows = [(event): flow]
-    def receivedNames = Collections.synchronizedList([])
+    def receivedNames = synchronizedList([])
     BindableService greeter = new GreeterGrpc.GreeterImplBase() {
         @Override
         void sayHello(
