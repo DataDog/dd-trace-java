@@ -70,7 +70,7 @@ public class RedisFutureSendAdvice {
         DECORATE.startAndDecorateSpan(
             request.command(), InstrumentationContext.get(Command.class, UTF8BytesString.class));
 
-    return clientSpan.attachWithContext();
+    return parentContext.with(clientSpan).attach();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

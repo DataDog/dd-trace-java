@@ -38,7 +38,7 @@ public class CursorReadAdvice {
     }
     handler = new QueryResultHandlerWrapper<>(handler, clientSpan, parentContinuation);
 
-    return clientSpan.attachWithContext();
+    return parentContext.with(clientSpan).attach();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

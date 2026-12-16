@@ -111,7 +111,7 @@ public final class HandlerInstrumentation extends InstrumenterModule.Tracing
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, exchange, exchange, parentContext);
 
-      exchange.putAttachment(DATADOG_UNDERTOW_CONTINUATION, span.captureWithContext());
+      exchange.putAttachment(DATADOG_UNDERTOW_CONTINUATION, context.capture());
 
       exchange.addExchangeCompleteListener(ExchangeEndSpanListener.INSTANCE);
 

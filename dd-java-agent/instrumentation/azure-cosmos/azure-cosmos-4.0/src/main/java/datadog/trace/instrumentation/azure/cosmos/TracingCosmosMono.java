@@ -40,7 +40,7 @@ public final class TracingCosmosMono extends Mono<RxDocumentServiceResponse> {
       source.subscribe(actual);
       return;
     }
-    try (ContextScope ignored = span.attachWithContext()) {
+    try (ContextScope ignored = parentContext.with(span).attach()) {
       source.subscribe(new TracingCosmosSubscriber(actual, span, parentContext));
     }
   }

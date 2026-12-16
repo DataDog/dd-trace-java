@@ -73,7 +73,7 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
           && ServerRequestContext.currentRequest(ctx.channel()) == null) {
         return channelContext.attach();
       }
-      return channelSpan.attachWithContext();
+      return current.with(channelSpan).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

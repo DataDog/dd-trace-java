@@ -14,6 +14,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -103,9 +104,10 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
         @Advice.Argument(value = 3, readOnly = false) HttpContext context,
         @Advice.Argument(value = 4, readOnly = false) FutureCallback<?> futureCallback) {
 
-      final ContextContinuation parentContinuation = currentContext().capture();
+      final Context parentContext = currentContext();
+      final ContextContinuation parentContinuation = parentContext.capture();
       final AgentSpan clientSpan = startSpan(APACHE_HTTP_CLIENT.toString(), HTTP_REQUEST);
-      final ContextScope clientScope = clientSpan.attachWithContext();
+      final ContextScope clientScope = parentContext.with(clientSpan).attach();
       DECORATE.afterStart(clientSpan);
 
       if (context == null) {

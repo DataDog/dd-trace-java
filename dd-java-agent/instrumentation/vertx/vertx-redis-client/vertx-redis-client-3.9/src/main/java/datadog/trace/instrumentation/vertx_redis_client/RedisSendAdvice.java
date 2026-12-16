@@ -74,7 +74,7 @@ public class RedisSendAdvice {
             request.command(), InstrumentationContext.get(Command.class, UTF8BytesString.class));
 
     handler = new ResponseHandlerWrapper(handler, clientSpan, parentContinuation);
-    return clientSpan.attachWithContext();
+    return parentContext.with(clientSpan).attach();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

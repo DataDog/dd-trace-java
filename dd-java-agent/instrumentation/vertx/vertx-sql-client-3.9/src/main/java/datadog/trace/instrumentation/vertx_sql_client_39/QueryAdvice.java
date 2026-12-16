@@ -58,7 +58,7 @@ public class QueryAdvice {
             new QueryResultHandlerWrapper<>(
                 (Handler<AsyncResult<R>>) maybeHandler, clientSpan, parentContinuation);
       }
-      return clientSpan.attachWithContext();
+      return parentContext.with(clientSpan).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
