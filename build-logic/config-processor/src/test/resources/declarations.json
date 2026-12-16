@@ -1,0 +1,72 @@
+{
+  "version": "2",
+  "supportedConfigurations": {
+    "DD_AI_GUARD_ENABLED": [
+      {"version": "A", "type": "boolean", "default": "false", "aliases": []}
+    ],
+    "DD_AI_GUARD_ENDPOINT": [
+      {"version": "A", "type": "string", "default": null, "aliases": []}
+    ],
+    "DD_AI_GUARD_TIMEOUT": [
+      {"version": "A", "type": "int", "default": "10000", "aliases": []}
+    ],
+    "DD_API_KEY": [
+      {"version": "A", "type": "string", "default": null, "aliases": ["DD_APP_KEY"], "sensitive": true}
+    ],
+    "DD_BAD_DEFAULT": [
+      {"version": "A", "type": "boolean", "default": "512", "aliases": []}
+    ],
+    "DD_BAD_ITEMS": [
+      {"version": "A", "type": "array", "default": "[1, 2]", "aliases": []}
+    ],
+    "DD_HEADERS": [
+      {"version": "A", "type": "map", "default": "", "aliases": []}
+    ],
+    "DD_ITEMS": [
+      {"version": "A", "type": "array", "default": "[\"main\", \"test\"]", "aliases": []}
+    ],
+    "DD_MODE": [
+      {"version": "A", "type": "string", "default": "safe/fast", "aliases": []}
+    ],
+    "DD_NEW_FLAG": [
+      {"version": "A", "type": "boolean", "default": "false", "aliases": []}
+    ],
+    "DD_OLD_FLAG": [
+      {"version": "A", "type": "boolean", "default": "false", "aliases": []}
+    ],
+    "DD_PORT": [
+      {"version": "A", "type": "int", "default": null, "aliases": []}
+    ],
+    "DD_RATE": [
+      {"version": "A", "type": "decimal", "default": "1", "aliases": []}
+    ],
+    "DD_SITE": [
+      {"version": "A", "type": "string", "default": "datadoghq.com", "aliases": []}
+    ],
+    "DD_STATUSES": [
+      {"version": "A", "type": "string", "default": "400-499", "aliases": []}
+    ],
+    "DD_TRACE_EXPERIMENTAL_FEATURES_ENABLED": [
+      {"version": "A", "type": "string", "default": "", "aliases": []}
+    ],
+    "DD_TRACE_KAFKA_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_KAFKA_ENABLED", "DD_INTEGRATION_KAFKA_ENABLED"]
+      }
+    ],
+    "DD_TRACE_OPENAI_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_OPENAI_ENABLED", "DD_INTEGRATION_OPENAI_ENABLED"]
+      }
+    ]
+  },
+  "deprecations": {
+    "DD_OLD_FLAG": "DD_NEW_FLAG"
+  }
+}

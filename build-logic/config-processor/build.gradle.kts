@@ -12,7 +12,7 @@ tasks.compileJava {
   options.compilerArgs.add("-Xlint:-options")
 }
 
-// The tests use Java 17 syntax, and run javac of the test JVM.
+// The tests write their sources as text blocks, and run javac of the test JVM.
 tasks.compileTestJava {
   options.release = 17
 }
@@ -39,10 +39,11 @@ val componentClasspath =
 
 dependencies {
   componentLibraries(libs.jsr305)
+  componentLibraries(libs.forbiddenapis)
 }
 
-// The tests check the parsing rules the processor copies from the config component against the
-// component sources, which they compile without depending on the component.
+// The tests run the processor against the config component sources, and check the parsing rules
+// the processor copies from the component against them, without depending on the component.
 tasks.test {
   jvmArgumentProviders.add(
     objects.newInstance<ComponentSources>().apply {
