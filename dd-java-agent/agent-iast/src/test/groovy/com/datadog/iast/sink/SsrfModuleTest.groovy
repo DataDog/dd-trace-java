@@ -40,7 +40,7 @@ class SsrfModuleTest extends IastModuleImplTestBase {
     module.onURLConnection(url)
 
     then: 'report is not called if no active span'
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter.report(_, _)
 
     when:
@@ -48,7 +48,7 @@ class SsrfModuleTest extends IastModuleImplTestBase {
 
     then: 'report is not called if url is not tainted'
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     0 * reporter.report(_, _)
 
     when:
@@ -57,7 +57,7 @@ class SsrfModuleTest extends IastModuleImplTestBase {
 
     then: 'report is called when the url is tainted'
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     1 * reporter.report(span, { Vulnerability vul -> vul.type == VulnerabilityType.SSRF })
 
     where:

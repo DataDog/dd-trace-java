@@ -38,7 +38,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -49,7 +49,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onProcessBuilderStart(cmd)
 
     then:
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter.report(_, _)
 
     where:
@@ -72,7 +72,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -83,7 +83,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(cmd)
 
     then:
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter.report(_, _)
 
     where:
@@ -107,7 +107,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { args -> assertVulnerability(args[1] as Vulnerability, expected) }
     } else {
@@ -118,7 +118,7 @@ class CommandInjectionModuleTest extends IastModuleImplTestBase {
     module.onRuntimeExec(environment, cmd)
 
     then:
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter.report(_, _)
 
     where:

@@ -15,6 +15,7 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.PendingTrace;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -32,8 +33,10 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.FixedValue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Exercises diagnostics against continuations created by a real {@link CoreTracer}. */
+@ExtendWith(LegacyContextTestingExtension.class)
 class ScopeDiagnosticsIntegrationTest {
 
   @TrackScopeContinuations(
@@ -135,7 +138,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording(config);
     assertNotNull(ScopeDiagnostics.recordingWindow());
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
 
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
     assertEquals(1, report.leakCount());
@@ -153,8 +156,8 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation leaked = tracer.capture(span);
-    ContextContinuation resolved = tracer.capture(span);
+    ContextContinuation leaked = span.capture();
+    ContextContinuation resolved = span.capture();
     resolved.release();
 
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
@@ -176,7 +179,7 @@ class ScopeDiagnosticsIntegrationTest {
     AgentSpan span = tracer.startSpan("test", "op");
     ContextScope active = span.attachWithContext();
     // Same-span reuse resolves the continuation before resume() returns.
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     ContextScope reused = continuation.resume();
     reused.close();
     active.close();
@@ -206,7 +209,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     ContextScope scope = continuation.resume();
     scope.close();
     span.finish();
@@ -223,7 +226,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     ContextScope scope = continuation.resume();
     scope.close();
     assertFalse(ScopeDiagnostics.report().hasViolations());
@@ -243,7 +246,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span).hold();
+    ContextContinuation continuation = span.capture().hold();
     ContextScope scope = continuation.resume();
     scope.close();
     assertEquals(1, ScopeDiagnostics.report().leakCount());
@@ -268,7 +271,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    tracer.capture(span).release();
+    span.capture().release();
     span.finish();
 
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
@@ -285,7 +288,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     ContextScope scope = continuation.resume();
     scope.close();
     span.finish();
@@ -318,8 +321,8 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextHandle previous = tracer.swap(span);
-    tracer.swap(previous);
+    ContextHandle previous = span.swap();
+    previous.swap();
     span.finish();
 
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
@@ -352,7 +355,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     CountDownLatch scopeOpened = new CountDownLatch(1);
     CountDownLatch closeScope = new CountDownLatch(1);
     Thread worker =
@@ -385,7 +388,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     ContextScope scope = continuation.resume();
 
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
@@ -404,7 +407,7 @@ class ScopeDiagnosticsIntegrationTest {
 
     ScopeDiagnostics.startRecording();
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
 
     ScopeDiagnostics.stop();
     continuation.release();
@@ -419,7 +422,7 @@ class ScopeDiagnosticsIntegrationTest {
     tracer = CoreTracer.builder().writer(new ListWriter()).strictTraceWrites(false).build();
     ScopeDiagnostics.startRecording();
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     try {
       span.finish();
       ((PendingTrace) ((DDSpan) span).spanContext().getTraceCollector()).write();
@@ -439,7 +442,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
     AgentSpan span = tracer.startSpan("test", "op");
     try {
-      ContextContinuation continuation = tracer.capture(span);
+      ContextContinuation continuation = span.capture();
       continuation.release();
       assertEquals(0, ScopeDiagnostics.report().activateAfterResolveCount());
       continuation.resume().close();

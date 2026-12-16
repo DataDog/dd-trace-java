@@ -37,7 +37,6 @@ class PropagationModuleTest extends IastModuleImplTestBase {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -113,7 +112,7 @@ class PropagationModuleTest extends IastModuleImplTestBase {
     module.&"$method".call(args.toArray())
 
     then:
-    1 * tracer.currentContext() >> Context.root()
+    1 * contextManager.current() >> Context.root()
     0 * _
 
     where:

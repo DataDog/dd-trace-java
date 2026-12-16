@@ -1,5 +1,8 @@
 package datadog.trace.instrumentation.java.lang
 
+import datadog.context.ContextManager
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager
+
 import datadog.context.ContextKey
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.config.AppSecConfig
@@ -17,9 +20,6 @@ import java.util.function.BiFunction
 
 class RaspRuntimeInstrumentationForkedTest extends InstrumentationSpecification{
 
-  void setupSpec() {
-    AgentTracer.installLegacyContextManager()
-  }
 
   @Shared
   protected static final ORIGINAL_TRACER = AgentTracer.get()
@@ -39,8 +39,10 @@ class RaspRuntimeInstrumentationForkedTest extends InstrumentationSpecification{
     }
     tracer = Stub(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
     }
+    registerContextManager(Stub(ContextManager) {
+      current() >> span
+    })
     AgentTracer.forceRegister(tracer)
   }
 

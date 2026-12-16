@@ -13,10 +13,13 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class DDTracerAPITest extends DDJavaSpecification {
 
   @Test

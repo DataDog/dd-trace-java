@@ -42,7 +42,7 @@ class LdapInjectionModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    tracer.currentContext() >> span
+    contextManager.current() >> span
     if (expected != null) {
       1 * reporter.report(_, _) >> { elements -> assertVulnerability(elements[1] as Vulnerability, expected) }
     } else {
@@ -53,7 +53,7 @@ class LdapInjectionModuleTest extends IastModuleImplTestBase {
     module.onDirContextSearch(taintedName, taintedFilter, mapedArgs)
 
     then:
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter.report(_, _)
 
     where:

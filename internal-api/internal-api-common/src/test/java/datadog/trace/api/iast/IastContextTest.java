@@ -1,5 +1,6 @@
 package datadog.trace.api.iast;
 
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -51,7 +53,8 @@ class IastContextTest {
   @Test
   void testGetContext() {
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span, Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current())
+        .thenReturn(span, Context.root());
 
     IastContext context = IastContext.Provider.get();
 

@@ -36,7 +36,7 @@ class ScopeDiagnosticsSpockFixtureTest extends InstrumentationSpecification {
     given:
     scopeDiagnosticsSuiteSetupPending = true
     def span = TEST_TRACER.startSpan("test", "aborted.suite.setup")
-    def continuation = TEST_TRACER.capture(span)
+    def continuation = span.capture()
 
     when:
     onSuiteSetupFailure()
@@ -53,7 +53,7 @@ class ScopeDiagnosticsSpockFixtureTest extends InstrumentationSpecification {
 
   private void recordResolvedContinuation(String operationName) {
     def span = TEST_TRACER.startSpan("test", operationName)
-    def continuation = TEST_TRACER.capture(span)
+    def continuation = span.capture()
     assert !ScopeDiagnostics.report().records().isEmpty(): "suite fixture continuation should be recorded"
     continuation.release()
     span.finish()

@@ -13,6 +13,7 @@ import static datadog.trace.api.telemetry.LoginEvent.LOGIN_SUCCESS;
 import static datadog.trace.api.telemetry.LoginEvent.SIGN_UP;
 import static datadog.trace.api.telemetry.LoginVersion.V1;
 import static datadog.trace.api.telemetry.LoginVersion.V2;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -36,6 +37,7 @@ import datadog.appsec.api.login.EventTrackerService;
 import datadog.appsec.api.login.EventTrackerV2;
 import datadog.appsec.api.user.User;
 import datadog.appsec.api.user.UserService;
+import datadog.context.ContextManager;
 import datadog.trace.api.EventTracker;
 import datadog.trace.api.GlobalTracer;
 import datadog.trace.api.UserIdCollectionMode;
@@ -133,7 +135,7 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
     tracer = mock(TracerAPI.class);
     when(tracer.getTraceSegment()).thenReturn(traceSegment);
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     when(tracer.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(provider);
 
     previousTracer = AgentTracer.get();

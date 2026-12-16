@@ -22,6 +22,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_USER_AGENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.NETWORK_CLIENT_IP;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.removeEnvConfig;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -62,6 +63,7 @@ import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import datadog.common.version.VersionInfo;
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProductTraceSource;
@@ -181,7 +183,7 @@ class AIGuardInternalTests {
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
     when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
-    when(tracer.currentContext()).thenReturn(Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
 
     drainAIGuard();

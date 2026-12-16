@@ -10,6 +10,7 @@ import datadog.trace.agent.tooling.ProfilerInstaller;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.bootstrap.ObjectStoreCleaner;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
+import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,11 +25,12 @@ public final class TracerActivation {
       MeterInstaller.installMeter();
       // Initialize tracer
       boolean withProfiler = ProfilerInstaller.installProfiler();
-      TracerInstaller.installGlobalTracer(
-          new SharedCommunicationObjects(),
+      ProfilingContextIntegration integration =
           withProfiler
               ? new JFREventContextIntegration()
-              : ProfilingContextIntegration.NoOp.INSTANCE);
+              : ProfilingContextIntegration.NoOp.INSTANCE;
+      ContextManagerInstaller.install(integration);
+      TracerInstaller.installGlobalTracer(new SharedCommunicationObjects(), integration);
       // Initialize JMXFetch
       StatsDClientManager statsDClientManager = DDAgentStatsDClientManager.statsDClientManager();
       JMXFetch.run(statsDClientManager);

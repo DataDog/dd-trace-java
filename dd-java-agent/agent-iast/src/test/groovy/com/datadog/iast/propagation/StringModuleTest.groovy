@@ -38,7 +38,6 @@ class StringModuleTest extends IastModuleImplTestBase {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -83,7 +82,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringBuilderAppend(result, param)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -111,7 +110,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    mockCalls * tracer.currentContext() >> span
+    mockCalls * contextManager.current() >> span
     mockCalls * span.getRequestContext() >> reqCtx
     mockCalls * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -160,7 +159,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringBuilderAppend(result, param)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -234,7 +233,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringBuilderInit(result, param)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -262,7 +261,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    mockCalls * tracer.currentContext() >> span
+    mockCalls * contextManager.current() >> span
     mockCalls * span.getRequestContext() >> reqCtx
     mockCalls * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -292,7 +291,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringBuilderToString(builder, result)
 
     then:
-    1 * tracer.currentContext() >> Context.root()
+    1 * contextManager.current() >> Context.root()
     0 * _
   }
 
@@ -313,7 +312,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * span.getRequestContext() >> reqCtx
     1 * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -361,7 +360,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringConcatFactory(result, args as String[], recipe, constants as Object[], recipeOffsets as int[])
 
     then:
-    1 * tracer.currentContext() >> Context.root()
+    1 * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -390,7 +389,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * span.getRequestContext() >> reqCtx
     1 * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -454,7 +453,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringConcat(left, right, result)
 
     then:
-    1 * tracer.currentContext() >> Context.root()
+    1 * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -481,7 +480,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * span.getRequestContext() >> reqCtx
     1 * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -529,7 +528,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringSubSequence(self, beginIndex, endIndex, result)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -556,7 +555,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     then:
     assert result == getStringFromTaintFormat(self).substring(beginIndex, endIndex)
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * span.getRequestContext() >> reqCtx
     1 * reqCtx.getData(RequestContextSlot.IAST) >> ctx
     0 * _
@@ -635,7 +634,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringJoin(result, delimiter, elements)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -679,7 +678,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     then:
     assert result == String.join(fromTaintedDelimiter, fromTaintedElements)
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     def to = ctx.getTaintedObjects().get(result)
     if (shouldBeTainted) {
       assert to != null
@@ -733,7 +732,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringRepeat(self, count, expected)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -762,7 +761,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     def to = ctx.getTaintedObjects().get(result)
     if (shouldBeTainted) {
       assert to != null
@@ -803,7 +802,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -914,7 +913,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -956,7 +955,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -1145,7 +1144,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     def to = ctx.getTaintedObjects().get(result)
     if (shouldBeTainted) {
       assert to != null
@@ -1189,7 +1188,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    0 * tracer.currentContext() >> span
+    0 * contextManager.current() >> span
     null == taintedObjects.get(result)
     result == expected
 
@@ -1219,7 +1218,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     def to = ctx.getTaintedObjects().get(result)
     if (shouldBeTainted) {
       assert to != null
@@ -1256,7 +1255,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -1278,7 +1277,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     originalReplace == result
     taintFormat(result, taintedObject.getRanges()) == expected
 
@@ -1316,7 +1315,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     originalReplace == result
     taintFormat(result, taintedObject.getRanges()) == expected
 
@@ -1359,7 +1358,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     if (numReplacements > 0) {
       originalReplace == result
     }
@@ -1404,7 +1403,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     if (numReplacements > 0) {
       originalReplace == result
     }
@@ -1446,7 +1445,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -1469,7 +1468,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == "==>my_input<=="
   }
 
@@ -1513,7 +1512,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == "==>my_input<=="
   }
 
@@ -1525,7 +1524,7 @@ class StringModuleTest extends IastModuleImplTestBase {
     module.onStringBuilderSetLength(self, length)
 
     then:
-    mockCalls * tracer.currentContext() >> Context.root()
+    mockCalls * contextManager.current() >> Context.root()
     0 * _
 
     where:
@@ -1552,7 +1551,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintFormat(result, taintedObject.getRanges()) == expected
 
     where:
@@ -1580,7 +1579,7 @@ class StringModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     taintedObject == null
 
     where:

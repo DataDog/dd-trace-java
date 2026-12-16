@@ -19,6 +19,7 @@ import static datadog.trace.api.config.AppSecConfig.APPSEC_WAF_METRICS;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_WAF_TIMEOUT;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.removeSysConfig;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
@@ -85,6 +86,7 @@ import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
 import datadog.appsec.api.blocking.BlockingContentType;
+import datadog.context.ContextManager;
 import datadog.metrics.api.Monitoring;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.Product;
@@ -165,7 +167,7 @@ class WAFModuleTest extends DDJavaSpecification {
   @BeforeEach
   void setup() {
     when(activeSpan.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(activeSpan);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(activeSpan);
     when(activeSpan.getSpanId()).thenReturn(777L);
     when(activeSpan.getLocalRootSpan()).thenReturn(localRootSpan);
 

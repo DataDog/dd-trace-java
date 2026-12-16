@@ -1,12 +1,14 @@
 package com.datadog.iast;
 
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.datadog.iast.overhead.Operation;
 import com.datadog.iast.overhead.OverheadController;
+import datadog.context.ContextManager;
 import datadog.trace.api.Config;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -128,7 +130,7 @@ public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     AgentTracer.TracerAPI tracerApi = mock(AgentTracer.TracerAPI.class);
     when(span.get(any())).thenCallRealMethod();
-    when(tracerApi.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     when(tracerApi.getTraceSegment()).thenReturn(traceSegment);
     return tracerApi;
   }

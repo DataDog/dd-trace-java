@@ -24,8 +24,6 @@ import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.ExternalAgentLauncher;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.Context;
-import datadog.context.ContextContinuation;
-import datadog.context.ContextHandle;
 import datadog.context.ContextScope;
 import datadog.context.propagation.Propagators;
 import datadog.environment.ThreadSupport;
@@ -115,7 +113,7 @@ import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.propagation.TracingPropagator;
 import datadog.trace.core.propagation.XRayPropagator;
 import datadog.trace.core.propagation.opg.OrgGuard;
-import datadog.trace.core.scopemanager.ContinuableScopeManager;
+import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import datadog.trace.core.servicediscovery.ServiceDiscovery;
 import datadog.trace.core.servicediscovery.ServiceDiscoveryFactory;
 import datadog.trace.core.taginterceptor.RuleFlags;
@@ -194,9 +192,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
    * learned rates survive.
    */
   @Nullable final RateByServiceTraceSampler agentSampler;
-
-  /** Scope manager is in charge of managing the scopes from which spans are created */
-  final ContinuableScopeManager scopeManager;
 
   volatile MetricsAggregator metricsAggregator;
 
@@ -788,13 +783,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     traceWriteTimer = performanceMonitoring.newThreadLocalTimer("trace.write");
 
-    scopeManager =
-        new ContinuableScopeManager(
-            config.getScopeDepthLimit(),
-            config.isScopeStrictMode(),
-            profilingContextIntegration,
-            this.healthMetrics);
-
     externalAgentLauncher = new ExternalAgentLauncher(config);
 
     disableSamplingMechanismValidation = config.isSamplingMechanismValidationDisabled();
@@ -1270,7 +1258,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   @Override
   @SuppressWarnings("resource")
   public void activateSpanWithoutScope(AgentSpan span) {
-    scopeManager.activateSpan(span);
+    ContextManagerInstaller.legacyScopeManager().activateSpan(span);
   }
 
   @Override
@@ -1279,7 +1267,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "closePrevious must not be called when context swap based logic is enabled");
     }
-    scopeManager.closePrevious(finishSpan);
+    ContextManagerInstaller.legacyScopeManager().closePrevious(finishSpan);
   }
 
   @Override
@@ -1288,7 +1276,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return scopeManager.activateNext(context);
+    return ContextManagerInstaller.legacyScopeManager().activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {
@@ -1305,7 +1293,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "checkpointActiveForRollback must not be called when context swap based logic is enabled");
     }
-    this.scopeManager.checkpointActiveForRollback();
+    ContextManagerInstaller.legacyScopeManager().checkpointActiveForRollback();
   }
 
   @Override
@@ -1314,12 +1302,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "rollbackActiveToCheckpoint must not be called when context swap based logic is enabled");
     }
-    this.scopeManager.rollbackActiveToCheckpoint();
+    ContextManagerInstaller.legacyScopeManager().rollbackActiveToCheckpoint();
   }
 
   @Override
   public void closeActive() {
-    ContextScope activeScope = this.scopeManager.active();
+    ContextScope activeScope = ContextManagerInstaller.legacyScopeManager().active();
     if (activeScope != null) {
       activeScope.close();
     }
@@ -1562,7 +1550,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public void addScopeListener(final ScopeListener listener) {
-    this.scopeManager.addScopeListener(listener);
+    ContextManagerInstaller.legacyScopeManager().addScopeListener(listener);
   }
 
   @Override
@@ -1658,6 +1646,11 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     if (initialConfig.isLogsOtlpExporterEnabled()) {
       OtlpLogsService.INSTANCE.flush();
     }
+  }
+
+  /** Returns the health metrics owned by this tracer. */
+  public HealthMetrics getHealthMetrics() {
+    return healthMetrics;
   }
 
   @Override
@@ -2790,45 +2783,5 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       }
     }
     return result.freeze();
-  }
-
-  @Override
-  public boolean isCaptureEnabled() {
-    return scopeManager.isCaptureEnabled();
-  }
-
-  @Override
-  public void setCaptureEnabled(boolean enabled) {
-    scopeManager.setCaptureEnabled(enabled);
-  }
-
-  @Override
-  public Context currentContext() {
-    return scopeManager.currentContext();
-  }
-
-  @Override
-  public ContextScope attach(Context context) {
-    return scopeManager.attach(context);
-  }
-
-  @Override
-  public ContextScope manualAttach(Context context) {
-    return scopeManager.manualAttach(context);
-  }
-
-  @Override
-  public ContextHandle checkpoint(Context context) {
-    return scopeManager.checkpoint(context);
-  }
-
-  @Override
-  public ContextHandle swap(ContextHandle context) {
-    return scopeManager.swap(context);
-  }
-
-  @Override
-  public ContextContinuation capture(Context context) {
-    return scopeManager.capture(context);
   }
 }

@@ -108,7 +108,7 @@ public class VirtualThreadContextBenchmark {
   // current() is the faithful upper bound for the seed-once steady state (a scope-stack read).
   @Benchmark
   public Context proposedSteady_profilingOff(ThreadState t) {
-    return plainManager.currentContext();
+    return plainManager.current();
   }
 
   @Benchmark

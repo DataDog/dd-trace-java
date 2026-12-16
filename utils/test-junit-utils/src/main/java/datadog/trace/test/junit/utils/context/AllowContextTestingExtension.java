@@ -14,12 +14,18 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  */
 @SuppressForbidden
 public class AllowContextTestingExtension implements BeforeAllCallback {
+  private static final ExtensionContext.Namespace NAMESPACE =
+      ExtensionContext.Namespace.create(AllowContextTestingExtension.class);
 
   @Override
   public void beforeAll(ExtensionContext context) {
+    if (Boolean.TRUE.equals(context.getStore(NAMESPACE).get("enabled", Boolean.class))) {
+      return; // an enclosing test class already enabled testing; preserve its registered providers
+    }
     try {
       Class.forName("datadog.context.ContextManager").getMethod("allowTesting").invoke(null);
       Class.forName("datadog.context.ContextBinder").getMethod("allowTesting").invoke(null);
+      context.getStore(NAMESPACE).put("enabled", true);
     } catch (Throwable ignore) {
       // don't block testing if context types aren't available
     }

@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.liberty.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,6 +27,7 @@ import com.ibm.wsspi.http.channel.HttpResponseMessage;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.function.TriConsumer;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -210,7 +212,7 @@ class LibertyBlockingHelperTest {
 
   @Test
   void returnsNullWhenNoSpanAndNoActiveSpan() {
-    when(tracer.currentContext()).thenReturn(Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
 
     assertNull(LibertyBlockingHelper.syncBufferEnter(thiz, new WsByteBuffer[0], null));
     verifyNoInteractions(cbp);
@@ -219,7 +221,7 @@ class LibertyBlockingHelperTest {
   @Test
   void usesActiveSpanWhenSpanIsNull() {
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     when(flow.getAction()).thenReturn(Flow.Action.Noop.INSTANCE);
     when(response.getAllHeaders()).thenReturn(Collections.emptyList());
 

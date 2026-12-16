@@ -13,9 +13,12 @@ import datadog.trace.api.DDTraceId;
 import datadog.trace.api.llmobs.LLMObsParent.Source;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class LLMObsParentTest {
 
   private static final DDTraceId TRACE = DDTraceId.from(1234);

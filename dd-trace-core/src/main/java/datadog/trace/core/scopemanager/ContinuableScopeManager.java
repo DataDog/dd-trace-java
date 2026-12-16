@@ -14,6 +14,8 @@ import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
 import datadog.context.ContextKey;
+import datadog.context.ContextListener;
+import datadog.context.ContextManager;
 import datadog.context.ContextScope;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.Config;
@@ -47,7 +49,7 @@ import org.slf4j.LoggerFactory;
  * from being reported even if all related spans are finished. It also delegates to other
  * ScopeInterceptors to provide additional functionality.
  */
-public final class ContinuableScopeManager {
+public final class ContinuableScopeManager implements ContextManager {
 
   static final Logger log = LoggerFactory.getLogger(ContinuableScopeManager.class);
   static final RatelimitedLogger ratelimitedLog = new RatelimitedLogger(log, 1, MINUTES);
@@ -63,7 +65,9 @@ public final class ContinuableScopeManager {
   final boolean strictMode;
   private final ScopeStackThreadLocal tlsScopeStack;
   private final int depthLimit;
-  final HealthMetrics healthMetrics;
+  // Bound at startup before tracer publication. Tracing work observes that publication, directly
+  // or through a propagated context, so reading this reference does not require volatile access.
+  HealthMetrics healthMetrics;
   private final ProfilingContextIntegration profilingContextIntegration;
   private final boolean profilingEnabled;
   private final boolean hasDepthLimit;
@@ -208,11 +212,13 @@ public final class ContinuableScopeManager {
     return scope;
   }
 
+  @Override
   public boolean isCaptureEnabled() {
     ContinuableScope activeScope = scopeStack().active();
     return activeScope == null || activeScope.isAsyncPropagating();
   }
 
+  @Override
   public void setCaptureEnabled(boolean enabled) {
     ContinuableScope activeScope = scopeStack().active();
     if (activeScope != null) {
@@ -337,19 +343,23 @@ public final class ContinuableScopeManager {
     return this.tlsScopeStack.get();
   }
 
-  public Context currentContext() {
+  @Override
+  public Context current() {
     final ContinuableScope active = scopeStack().active();
     return active == null ? Context.root() : active.context;
   }
 
+  @Override
   public ContextScope attach(@Nonnull Context context) {
     return activate(context, INSTRUMENTATION);
   }
 
+  @Override
   public ContextScope manualAttach(@Nonnull Context context) {
     return activate(context, MANUAL);
   }
 
+  @Override
   public ContextHandle checkpoint(@Nonnull Context context) {
     ScopeStack stack = scopeStack();
     ContinuableScope active = stack.active();
@@ -358,6 +368,7 @@ public final class ContinuableScopeManager {
         : context;
   }
 
+  @Override
   public ContextHandle swap(@Nonnull ContextHandle handle) {
     ScopeStack oldStack = tlsScopeStack.get();
     ContinuableScope oldScope = oldStack.top;
@@ -401,6 +412,7 @@ public final class ContinuableScopeManager {
     return new ScopeContext(oldStack);
   }
 
+  @Override
   public ContextContinuation capture(@Nonnull Context context) {
     if (context == Context.root()) {
       return ROOT_CONTINUATION;
@@ -419,6 +431,11 @@ public final class ContinuableScopeManager {
       traceCollector = AgentTracer.NoopAgentTraceCollector.INSTANCE;
     }
     return new ScopeContinuation(this, context, INSTRUMENTATION, traceCollector).register();
+  }
+
+  @Override
+  public void addListener(ContextListener listener) {
+    // Context listeners are not supported by the legacy manager.
   }
 
   /** Saves a context and the caller's scope boundary for a later swap. */

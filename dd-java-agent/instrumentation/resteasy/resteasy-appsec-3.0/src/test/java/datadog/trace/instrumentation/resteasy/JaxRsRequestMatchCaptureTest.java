@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.resteasy;
 
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -17,6 +18,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import datadog.context.ContextManager;
 import datadog.trace.agent.tooling.WeakMaps;
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.api.appsec.route.JaxRsRouteParser;
@@ -193,7 +195,8 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void aFailingActiveSpanLookupDoesNotThrow() {
     TracerAPI tracer = mock(TracerAPI.class);
-    when(tracer.currentContext()).thenThrow(new IllegalStateException("boom"));
+    when(registerContextManager(mock(ContextManager.class)).current())
+        .thenThrow(new IllegalStateException("boom"));
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {

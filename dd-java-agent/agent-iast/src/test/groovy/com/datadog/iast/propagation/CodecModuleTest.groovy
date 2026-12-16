@@ -32,7 +32,6 @@ class CodecModuleTest extends IastModuleImplTestBase {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -58,7 +57,7 @@ class CodecModuleTest extends IastModuleImplTestBase {
     module.&"$method".call(args.toArray())
 
     then:
-    1 * tracer.currentContext() >> Context.root()
+    1 * contextManager.current() >> Context.root()
 
     where:
     method              | args

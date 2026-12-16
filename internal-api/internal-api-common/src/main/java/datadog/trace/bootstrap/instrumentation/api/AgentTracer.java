@@ -2,9 +2,6 @@ package datadog.trace.bootstrap.instrumentation.api;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
-import datadog.context.ContextHandle;
-import datadog.context.ContextListener;
-import datadog.context.ContextManager;
 import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.EndpointCheckpointer;
@@ -286,12 +283,12 @@ public class AgentTracer {
 
     @Override
     default boolean isAsyncPropagationEnabled() {
-      return isCaptureEnabled();
+      return Context.isCaptureEnabled();
     }
 
     @Override
     default void setAsyncPropagationEnabled(boolean asyncPropagationEnabled) {
-      setCaptureEnabled(asyncPropagationEnabled);
+      Context.setCaptureEnabled(asyncPropagationEnabled);
     }
 
     @Override
@@ -323,32 +320,6 @@ public class AgentTracer {
 
     @Deprecated
     ContextScope activateNext(Context context);
-
-    // deprecated context migration methods only supported in legacy context manager mode
-
-    @Deprecated
-    Context currentContext();
-
-    @Deprecated
-    ContextScope attach(Context context);
-
-    @Deprecated
-    ContextScope manualAttach(Context context);
-
-    @Deprecated
-    ContextHandle checkpoint(Context context);
-
-    @Deprecated
-    ContextHandle swap(ContextHandle context);
-
-    @Deprecated
-    ContextContinuation capture(Context context);
-
-    @Deprecated
-    boolean isCaptureEnabled();
-
-    @Deprecated
-    void setCaptureEnabled(boolean enabled);
   }
 
   public interface SpanBuilder {
@@ -583,44 +554,6 @@ public class AgentTracer {
     public void updatePreferredServiceName(String serviceName, CharSequence preferredServiceName) {
       // no ops
     }
-
-    @Override
-    public Context currentContext() {
-      return Context.root();
-    }
-
-    @Override
-    public ContextScope attach(Context context) {
-      return NoopScope.INSTANCE;
-    }
-
-    @Override
-    public ContextScope manualAttach(Context context) {
-      return NoopScope.INSTANCE;
-    }
-
-    @Override
-    public ContextHandle checkpoint(Context context) {
-      return Context.root();
-    }
-
-    @Override
-    public ContextHandle swap(ContextHandle context) {
-      return Context.root();
-    }
-
-    @Override
-    public ContextContinuation capture(Context context) {
-      return NoopContinuation.INSTANCE;
-    }
-
-    @Override
-    public boolean isCaptureEnabled() {
-      return false;
-    }
-
-    @Override
-    public void setCaptureEnabled(boolean enabled) {}
   }
 
   public static class NoopAgentTraceCollector implements AgentTraceCollector {
@@ -705,74 +638,6 @@ public class AgentTracer {
     @Override
     public List<DataStreamsTransactionExtractor> getDataStreamsTransactionExtractors() {
       return null;
-    }
-  }
-
-  /**
-   * Decides whether to install the legacy approach to managing contexts, which requires a tracer.
-   *
-   * <p>Must be called ahead of instrumentation, before any use of the Context API.
-   */
-  public static void maybeInstallLegacyContextManager() {
-    installLegacyContextManager(); // install everywhere to begin with
-  }
-
-  /**
-   * Always install the legacy approach to managing contexts, which requires a tracer.
-   *
-   * <p>Must be called ahead of instrumentation, before any use of the Context API.
-   */
-  public static void installLegacyContextManager() {
-    ContextManager.register(LegacyContextManager.INSTANCE);
-  }
-
-  /** Shim mapping new Context API to legacy scope manager. */
-  static final class LegacyContextManager implements ContextManager {
-    static final LegacyContextManager INSTANCE = new LegacyContextManager();
-
-    @Override
-    public Context current() {
-      return AgentTracer.get().currentContext();
-    }
-
-    @Override
-    public ContextScope attach(@Nonnull Context context) {
-      return AgentTracer.get().attach(context);
-    }
-
-    @Override
-    public ContextScope manualAttach(@Nonnull Context context) {
-      return AgentTracer.get().manualAttach(context);
-    }
-
-    @Override
-    public ContextHandle checkpoint(@Nonnull Context context) {
-      return AgentTracer.get().checkpoint(context);
-    }
-
-    @Override
-    public ContextHandle swap(@Nonnull ContextHandle context) {
-      return AgentTracer.get().swap(context);
-    }
-
-    @Override
-    public ContextContinuation capture(@Nonnull Context context) {
-      return AgentTracer.get().capture(context);
-    }
-
-    @Override
-    public boolean isCaptureEnabled() {
-      return AgentTracer.get().isCaptureEnabled();
-    }
-
-    @Override
-    public void setCaptureEnabled(boolean enabled) {
-      AgentTracer.get().setCaptureEnabled(enabled);
-    }
-
-    @Override
-    public void addListener(@Nonnull ContextListener listener) {
-      // this method is never used in legacy mode...
     }
   }
 

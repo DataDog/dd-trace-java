@@ -33,7 +33,7 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplTestBase {
     module.onSessionValue('test', 'a value')
 
     then:
-    tracer.currentContext() >> Context.root()
+    contextManager.current() >> Context.root()
     0 * reporter._
   }
 

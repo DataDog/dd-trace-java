@@ -238,8 +238,6 @@ public class Agent {
 
     createAgentClassloader(agentJarURL);
 
-    AgentTracer.maybeInstallLegacyContextManager();
-
     if (Platform.isNativeImageBuilder()) {
       // these default services are not used during native-image builds
       remoteConfigEnabled = false;
@@ -346,6 +344,7 @@ public class Agent {
       StaticEventLogger.end("crashtracking");
     }
 
+    installContextManager(initTelemetry);
     startDatadogAgent(initTelemetry, inst);
 
     final EnumSet<Library> libraries = detectLibraries(log);
@@ -854,7 +853,9 @@ public class Agent {
       final Method tracerInstallerMethod =
           tracerInstallerClass.getMethod(
               "installGlobalTracer", scoClass, ProfilingContextIntegration.class);
-      tracerInstallerMethod.invoke(null, sco, createProfilingContextIntegration());
+      ProfilingContextIntegration integration = sharedProfilingContextIntegration();
+      installContextManager(initTelemetry, integration);
+      tracerInstallerMethod.invoke(null, sco, integration);
     } catch (final FatalAgentMisconfigurationError ex) {
       throw ex;
     } catch (final Throwable ex) {
@@ -864,6 +865,36 @@ public class Agent {
     }
 
     StaticEventLogger.end("GlobalTracer");
+  }
+
+  private static void installContextManager(
+      InitializationTelemetry initTelemetry, ProfilingContextIntegration integration) {
+    try {
+      AGENT_CLASSLOADER
+          .loadClass("datadog.trace.core.scopemanager.ContextManagerInstaller")
+          .getMethod("install", ProfilingContextIntegration.class)
+          .invoke(null, integration);
+    } catch (Throwable ex) {
+      log.error("Throwable thrown while installing the Datadog context manager", ex);
+      initTelemetry.onFatalError(ex);
+    }
+  }
+
+  private static void installContextManager(InitializationTelemetry initTelemetry) {
+    try {
+      installContextManager(initTelemetry, sharedProfilingContextIntegration());
+    } catch (Throwable ex) {
+      log.error("Throwable thrown while initializing the Datadog context integration", ex);
+      initTelemetry.onFatalError(ex);
+    }
+  }
+
+  private static ProfilingContextIntegration sharedProfilingContextIntegration() {
+    return ProfilingContextHolder.INSTANCE;
+  }
+
+  private static final class ProfilingContextHolder {
+    static final ProfilingContextIntegration INSTANCE = createProfilingContextIntegration();
   }
 
   private static void startCrashTracking() {

@@ -12,7 +12,7 @@ public final class CorrelationIdInjectors {
   private CorrelationIdInjectors() {}
 
   /**
-   * Register any applicable correlation identifier injectors.
+   * Registers each applicable correlation identifier injector once for the global scope manager.
    *
    * @param tracer The tracer to register the injectors to.
    */
@@ -51,6 +51,8 @@ public final class CorrelationIdInjectors {
 
     private final String mdcClassName;
     private final String injectorClassName;
+    // Guarded by InjectorType.class.
+    private boolean registered;
 
     InjectorType(String mdcClassName, String injectorClassName) {
       this.mdcClassName = mdcClassName;
@@ -58,8 +60,20 @@ public final class CorrelationIdInjectors {
     }
 
     void register(InternalTracer tracer) {
-      if (isClassPresent(this.mdcClassName)) {
-        enableInjector(this.injectorClassName, tracer);
+      // MDC initialization may call back into tracing; do it outside the registration lock.
+      if (!isClassPresent(this.mdcClassName)) {
+        return;
+      }
+      synchronized (InjectorType.class) {
+        if (!registered) {
+          registered = true;
+          try {
+            enableInjector(this.injectorClassName, tracer);
+          } catch (Throwable failure) {
+            registered = false;
+            throw failure;
+          }
+        }
       }
     }
   }

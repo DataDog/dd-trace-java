@@ -19,6 +19,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.common.sampling.Sampler;
 import datadog.trace.common.writer.Writer;
 import datadog.trace.context.TraceScope;
@@ -26,6 +27,7 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.core.propagation.ExtractedContext;
 import datadog.trace.core.propagation.HttpCodec;
+import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import datadog.trace.correlation.CorrelationIdInjectors;
 import io.opentracing.References;
 import io.opentracing.Scope;
@@ -344,7 +346,8 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
       throw new IllegalStateException("Datadog Tracer already installed");
     }
 
-    AgentTracer.maybeInstallLegacyContextManager();
+    ContextManagerInstaller.install(
+        config != null ? config : Config.get(), ProfilingContextIntegration.NoOp.INSTANCE);
 
     if (logHandler != null) {
       converter = new TypeConverter(logHandler);
@@ -404,9 +407,11 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
       builder = builder.statsDClient(statsDClient);
     }
 
-    tracer = builder.build();
+    CoreTracer coreTracer = builder.build();
+    tracer = coreTracer;
     synchronized (AgentTracer.class) {
       if (!AgentTracer.isRegistered()) {
+        ContextManagerInstaller.bindHealthMetrics(coreTracer.getHealthMetrics());
         AgentTracer.registerIfAbsent(tracer);
       }
     }

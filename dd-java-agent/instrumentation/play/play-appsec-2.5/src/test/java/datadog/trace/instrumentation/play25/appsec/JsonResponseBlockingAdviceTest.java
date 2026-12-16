@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.play25.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.ContextManager;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
@@ -82,7 +84,7 @@ class JsonResponseBlockingAdviceTest {
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 

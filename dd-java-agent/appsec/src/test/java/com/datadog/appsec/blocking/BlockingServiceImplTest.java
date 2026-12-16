@@ -2,6 +2,7 @@ package com.datadog.appsec.blocking;
 
 import static com.datadog.appsec.event.data.KnownAddresses.USER_ID;
 import static datadog.appsec.api.blocking.BlockingContentType.HTML;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -25,6 +26,7 @@ import com.datadog.appsec.gateway.AppSecRequestContext;
 import com.datadog.appsec.gateway.GatewayContext;
 import datadog.appsec.api.blocking.BlockingDetails;
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
@@ -89,7 +91,7 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     // setup
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
-    when(tracerApi.currentContext()).thenReturn(Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
 
     // when
     BlockingDetails result = bs.shouldBlockUser("foo.bar");
@@ -138,7 +140,7 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     // setup
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
-    when(tracerApi.currentContext()).thenReturn(Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
 
     // when
     boolean res = assertDoesNotThrow(() -> bs.tryCommitBlockingResponse(405, HTML, emptyMap()));
@@ -153,7 +155,7 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     when(span.getRequestContext()).thenReturn(requestContext);
     TracerAPI tracer = mock(TracerAPI.class);
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 

@@ -11,6 +11,7 @@ import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserialize
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeLogProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeSpanDecorationProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionSerializer.serializeTriggerProbe;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,6 +42,7 @@ import com.datadog.debugger.probe.SpanProbe;
 import com.datadog.debugger.probe.TriggerProbe;
 import com.datadog.debugger.sink.DebuggerSink;
 import com.datadog.debugger.sink.ProbeStatusSink;
+import datadog.context.ContextManager;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.debugger.CapturedContext;
@@ -879,7 +881,7 @@ public class ConfigurationUpdaterTest {
     AgentTracer.TracerAPI tracerAPIMock = mock(AgentTracer.TracerAPI.class);
     AgentSpan spanMock = mock(AgentSpan.class);
     when(spanMock.get(any())).thenCallRealMethod();
-    when(tracerAPIMock.currentContext()).thenReturn(spanMock);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(spanMock);
     when(spanMock.getLocalRootSpan()).thenReturn(spanMock);
     AgentTracer.forceRegister(tracerAPIMock);
     triggerProbe.evaluate(

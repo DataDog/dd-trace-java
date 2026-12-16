@@ -6,8 +6,11 @@ import static org.mockito.Mockito.mock;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 class LLMObsContextTest {
   @Test
   void rootSpanIdIsUndefined() {

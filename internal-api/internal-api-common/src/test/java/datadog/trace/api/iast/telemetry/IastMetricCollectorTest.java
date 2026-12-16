@@ -3,6 +3,7 @@ package datadog.trace.api.iast.telemetry;
 import static datadog.trace.api.gateway.RequestContextSlot.IAST;
 import static datadog.trace.api.iast.VulnerabilityTypes.SQL_INJECTION;
 import static datadog.trace.api.iast.telemetry.IastMetric.TRACE_METRIC_PREFIX;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.iast.IastConstantConverter;
 import datadog.trace.api.iast.telemetry.IastMetric.Tag;
@@ -53,6 +55,7 @@ class IastMetricCollectorTest {
   private RequestContext ctx;
   private AgentSpan span;
   private TracerAPI api;
+  private ContextManager contextManager;
   private ExecutorService executor;
 
   @BeforeEach
@@ -65,7 +68,8 @@ class IastMetricCollectorTest {
     when(span.getRequestContext()).thenReturn(ctx);
     api = mock(TracerAPI.class);
     when(span.get(any())).thenCallRealMethod();
-    when(api.currentContext()).thenReturn(span);
+    contextManager = registerContextManager(mock(ContextManager.class));
+    when(contextManager.current()).thenReturn(span);
     AgentTracer.forceRegister(api);
   }
 
@@ -168,7 +172,7 @@ class IastMetricCollectorTest {
     IastMetricCollector.add(requestMetric, tag, value);
 
     // request metrics require access to the request context
-    verify(api).currentContext();
+    verify(contextManager).current();
     verify(span).get(any());
 
     verify(span).getRequestContext();

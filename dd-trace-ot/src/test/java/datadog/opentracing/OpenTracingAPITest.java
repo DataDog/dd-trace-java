@@ -390,7 +390,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     DDTracer strictTracer = DDTracer.builder().writer(writer).build();
     AgentTracer.forceRegister(strictTracer.getInternalTracer());
     strictTracer.addTraceInterceptor(traceInterceptor);
-    strictTracer.getInternalTracer().addScopeListener(scopeListener);
     // clear priority() interaction from addTraceInterceptor
     clearInvocations(traceInterceptor, scopeListener);
 

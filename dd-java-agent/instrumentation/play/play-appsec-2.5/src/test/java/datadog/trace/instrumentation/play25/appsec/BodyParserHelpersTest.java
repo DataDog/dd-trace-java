@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.play25.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
@@ -319,7 +321,7 @@ class BodyParserHelpersTest {
       AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
       when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
       when(span.get(any())).thenCallRealMethod();
-      when(tracer.currentContext()).thenReturn(span);
+      when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
       AgentTracer.forceRegister(tracer);
     }
   }

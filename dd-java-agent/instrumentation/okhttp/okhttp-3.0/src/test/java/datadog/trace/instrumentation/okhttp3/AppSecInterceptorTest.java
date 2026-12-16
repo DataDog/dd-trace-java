@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.okhttp3;
 
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -45,7 +47,7 @@ class AppSecInterceptorTest {
 
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class)))
         .thenReturn(CallbackProvider.CallbackProviderNoop.INSTANCE);
     AgentTracer.forceRegister(tracer);

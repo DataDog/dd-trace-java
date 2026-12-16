@@ -99,6 +99,12 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     profilingContext = mock(ProfilingContextIntegration.class);
     when(profilingContext.newScopeState(any())).thenReturn(state);
     when(profilingContext.name()).thenReturn("mock");
+    ContextManagerInstaller.registerForTesting(
+        new ContinuableScopeManager(
+            datadog.trace.api.Config.get().getScopeDepthLimit(),
+            datadog.trace.api.Config.get().isScopeStrictMode(),
+            profilingContext,
+            datadog.trace.core.monitor.HealthMetrics.NO_OP));
     writer = new ListWriter();
     tracer = tracerBuilder().writer(writer).profilingContextIntegration(profilingContext).build();
     AgentTracer.forceRegister(tracer);
@@ -195,7 +201,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     assertTrue(Context.isCaptureEnabled());
 
     Context context = Context.root().with(ContextKey.named("test-key"), "value");
-    ContextContinuation continuation = tracer.capture(context);
+    ContextContinuation continuation = context.capture();
     try {
       assertSame(context, continuation.context());
     } finally {
@@ -1129,28 +1135,28 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     ContextScope scope = span.attachWithContext();
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
+    assertNotEquals(context, scopeManager.current());
     assertSame(span, scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
     assertNull(scopeManager.activeSpan());
   }
 
@@ -1162,28 +1168,28 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     ContextScope scope = span.captureWithContext().resume();
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
+    assertNotEquals(context, scopeManager.current());
     assertSame(span, scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
     assertNull(scopeManager.activeSpan());
   }
 
@@ -1195,30 +1201,30 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     ContextScope innerScope = span.attachWithContext();
     ContextScope scope = AgentSpan.current().captureWithContext().resume();
     innerScope.close();
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
+    assertNotEquals(context, scopeManager.current());
     assertSame(span, scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
+    assertEquals(context, scopeManager.current());
     assertNull(scopeManager.activeSpan());
-    assertEquals("test-value", scopeManager.currentContext().get(testKey));
+    assertEquals("test-value", scopeManager.current().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
     assertNull(scopeManager.activeSpan());
   }
 
@@ -1275,28 +1281,28 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextHandle swappedOut = scopeManager.swap(Context.root());
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
 
     scopeManager.swap(context1);
 
     assertNotNull(scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertEquals(context1, scopeManager.current());
 
     scopeManager.swap(swappedOut);
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
 
     ContextScope contextScope = scopeManager.attach(context1);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertEquals(context1, scopeManager.current());
 
     swappedOut = scopeManager.swap(context2);
 
     assertNotNull(scopeManager.active());
     assertNotSame(contextScope, scopeManager.active());
-    assertEquals(context2, scopeManager.currentContext());
+    assertEquals(context2, scopeManager.current());
     assertEquals("first-value", swappedOut.get(testKey));
 
     Context context3 = context1.with(testKey, "third-value");
@@ -1304,17 +1310,17 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     assertNotNull(scopeManager.active());
     assertNotSame(contextScope, scopeManager.active());
-    assertEquals(context3, scopeManager.currentContext());
+    assertEquals(context3, scopeManager.current());
 
     scopeManager.swap(swappedOut);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertEquals(context1, scopeManager.current());
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertEquals(Context.root(), scopeManager.current());
   }
 
   @Test

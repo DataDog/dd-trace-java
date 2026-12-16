@@ -4,6 +4,7 @@ import static com.datadog.iast.model.VulnerabilityType.CODE_INJECTION;
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL;
 import static datadog.trace.api.iast.SourceTypes.REQUEST_PARAMETER_VALUE;
 import static datadog.trace.api.iast.VulnerabilityMarks.CODE_INJECTION_MARK;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -23,6 +24,7 @@ import com.datadog.iast.model.Source;
 import com.datadog.iast.overhead.OverheadController;
 import com.datadog.iast.taint.Ranges;
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.trace.api.Config;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -83,7 +85,7 @@ class CodeInjectionModuleTest {
 
     tracer = mock(AgentTracer.TracerAPI.class);
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     when(tracer.getTraceSegment()).thenReturn(traceSegment);
 
     reporter = mock(Reporter.class);
@@ -133,13 +135,13 @@ class CodeInjectionModuleTest {
 
     // report is not called if no active span, even when the script is tainted
     taint(script);
-    when(tracer.currentContext()).thenReturn(Context.root());
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
     module.onEval(script);
     verify(reporter, never()).report(any(), any());
 
     // report is called when the script is tainted and there is an active span
     when(span.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span);
     module.onEval(script);
     verify(reporter).report(eq(span), argThat(vul -> vul.getType() == CODE_INJECTION));
   }

@@ -26,7 +26,6 @@ class NoSameSiteCookieModuleTest extends IastModuleImplTestBase {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -46,7 +45,7 @@ class NoSameSiteCookieModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * reporter.report(_, _ as Vulnerability) >> { savedVul = it[1] }
     with(savedVul) {
       type == VulnerabilityType.NO_SAMESITE_COOKIE
@@ -82,7 +81,7 @@ class NoSameSiteCookieModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    0 * tracer.currentContext() >> span
+    0 * contextManager.current() >> span
     0 * reporter.report(_, _ as Vulnerability)
   }
 }

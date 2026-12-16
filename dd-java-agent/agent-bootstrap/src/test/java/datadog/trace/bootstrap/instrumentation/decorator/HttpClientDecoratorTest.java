@@ -16,6 +16,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_URL;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.PEER_HOSTNAME;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.PEER_PORT;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.ContextManager;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.appsec.HttpClientRequest;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -75,7 +77,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     when(span2.getRequestContext()).thenReturn(reqCtx);
     tracer = mock(TracerAPI.class, RETURNS_MOCKS);
     when(span2.get(any())).thenCallRealMethod();
-    when(tracer.currentContext()).thenReturn(span2);
+    when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(span2);
     AgentTracer.forceRegister(tracer);
   }
 

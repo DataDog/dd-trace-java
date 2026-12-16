@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -49,20 +50,20 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     AgentSpan parent = tracer.buildSpan("test", "parent").start();
     Baggage outer = Baggage.create(singletonMap("user.id", "outer"));
     Baggage message = Baggage.create(singletonMap("user.id", "message"));
-    try (ContextScope ignored = tracer.attach(parent.with(outer))) {
+    try (ContextScope ignored = parent.with(outer).attach()) {
       AgentSpan span = tracer.buildSpan("test", "message").start();
       AgentTracer.TracerAPI tracerApi = tracer;
       tracerApi.activateNext(span.with(message));
       assertSame(span, AgentSpan.current());
-      assertSame(message, Baggage.fromContext(tracer.currentContext()));
+      assertSame(message, Baggage.fromContext(Context.current()));
       tracer.closePrevious(true);
       assertTrue(spanFinished(span));
       assertSame(parent, AgentSpan.current());
-      assertSame(outer, Baggage.fromContext(tracer.currentContext()));
+      assertSame(outer, Baggage.fromContext(Context.current()));
     } finally {
       parent.finish();
     }
-    assertNull(Baggage.fromContext(tracer.currentContext()));
+    assertNull(Baggage.fromContext(Context.current()));
   }
 
   @Test
@@ -91,7 +92,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     AgentSpan span3 = tracer.buildSpan("datadog", "next3").start();
     Baggage baggage = Baggage.create(singletonMap("user.id", "message"));
     ContextScope scope3 = tracer.activateNext(span3.with(baggage));
-    assertSame(baggage, Baggage.fromContext(tracer.currentContext()));
+    assertSame(baggage, Baggage.fromContext(Context.current()));
     writer.waitForTraces(2);
 
     assertTrue(spanFinished(span2));
@@ -106,7 +107,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertTrue(spanFinished(span3));
     assertEquals(3, writer.size());
     assertNull(AgentSpan.current());
-    assertNull(Baggage.fromContext(tracer.currentContext()));
+    assertNull(Baggage.fromContext(Context.current()));
   }
 
   @Test

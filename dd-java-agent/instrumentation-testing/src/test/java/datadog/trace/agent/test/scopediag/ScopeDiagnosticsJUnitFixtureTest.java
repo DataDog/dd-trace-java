@@ -38,7 +38,7 @@ class ScopeDiagnosticsJUnitFixtureTest extends AbstractInstrumentationTest {
 
   private static void recordResolvedContinuation(String operationName) {
     AgentSpan span = tracer.startSpan("test", operationName);
-    ContextContinuation continuation = tracer.capture(span);
+    ContextContinuation continuation = span.capture();
     assertFalse(
         ScopeDiagnostics.report().records().isEmpty(),
         "suite fixture continuation should be recorded");

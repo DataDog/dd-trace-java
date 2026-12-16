@@ -1,5 +1,8 @@
 package com.datadog.iast
 
+import datadog.context.ContextManager
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager
+
 import datadog.context.ContextKey
 import com.datadog.iast.model.Range
 import com.datadog.iast.taint.TaintedObjects
@@ -12,9 +15,6 @@ import spock.lang.Shared
 
 class IastGlobalContextTest extends DDSpecification {
 
-  void setupSpec() {
-    AgentTracer.installLegacyContextManager()
-  }
 
   @Shared
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get()
@@ -28,12 +28,16 @@ class IastGlobalContextTest extends DDSpecification {
 
   protected AgentTracer.TracerAPI tracer = Stub(AgentTracer.TracerAPI) {
     span.get(_ as ContextKey) >> span
-    currentContext() >> span
   }
 
   private IastGlobalContext.Provider provider
 
+  private ContextManager contextManager = Mock(ContextManager) {
+    current() >> span
+  }
+
   void setup() {
+    registerContextManager(contextManager)
     AgentTracer.forceRegister(tracer)
     provider = new IastGlobalContext.Provider()
   }

@@ -34,7 +34,6 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Mock(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }
@@ -57,7 +56,7 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
 
     then:
     span.get(_ as ContextKey) >> span
-    1 * tracer.currentContext() >> span
+    1 * contextManager.current() >> span
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
     1 * reporter.report(_, _ as Vulnerability) >> { onReport.call(it[1] as Vulnerability) }
@@ -90,7 +89,7 @@ class HttpResponseHeaderModuleTest extends IastModuleImplTestBase {
     then:
     overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, _ as VulnerabilityType) >> false // do not report in this test
     span.get(_ as ContextKey) >> span
-    activeSpanCount * tracer.currentContext() >> span
+    activeSpanCount * contextManager.current() >> span
     0 * _
 
     where:

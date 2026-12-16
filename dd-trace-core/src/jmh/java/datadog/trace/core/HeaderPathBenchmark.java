@@ -12,9 +12,11 @@ import datadog.context.propagation.Propagators;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -105,7 +107,8 @@ public class HeaderPathBenchmark {
   @Setup
   public void setup(Blackhole blackhole) {
     this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
-    AgentTracer.installLegacyContextManager();
+    ContextManagerInstaller.install(ProfilingContextIntegration.NoOp.INSTANCE);
+    ContextManagerInstaller.bindHealthMetrics(tracer.getHealthMetrics());
     AgentTracer.forceRegister(tracer);
     this.inbound = inboundHeaders(headers);
     this.serverProto =
@@ -203,7 +206,7 @@ public class HeaderPathBenchmark {
     server.setTag(Tags.HTTP_ROUTE, "/owners/{ownerId}");
     server.setTag(Tags.PEER_PORT, 54321);
 
-    try (ContextScope serverScope = tracer.attach(parent.with(server))) {
+    try (ContextScope serverScope = parent.with(server).attach()) {
       for (int i = 0; i < JDBC_SPANS; ++i) {
         AgentSpan jdbc = tracer.startSpan(JDBC_INSTRUMENTATION, JDBC_OPERATION);
         jdbc.applyOverwriting(jdbcProto);
@@ -225,7 +228,7 @@ public class HeaderPathBenchmark {
       client.setTag(Tags.PEER_HOSTNAME, "inventory.internal");
       client.setTag(Tags.PEER_PORT, 8080);
       Propagators.defaultPropagator()
-          .inject(tracer.currentContext().with(client), outbound.headers, SETTER);
+          .inject(Context.current().with(client), outbound.headers, SETTER);
       client.setHttpStatusCode(200);
       client.finish();
     }

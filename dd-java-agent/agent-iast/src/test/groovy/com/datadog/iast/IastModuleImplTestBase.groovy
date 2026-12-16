@@ -1,5 +1,8 @@
 package com.datadog.iast
 
+import datadog.context.ContextManager
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager
+
 import datadog.context.ContextKey
 import com.datadog.iast.overhead.Operation
 import com.datadog.iast.overhead.OverheadController
@@ -14,14 +17,12 @@ import datadog.trace.test.util.DDSpecification
 import datadog.trace.util.stacktrace.StackWalker
 import datadog.trace.util.stacktrace.StackWalkerFactory
 import spock.lang.Shared
+import org.spockframework.mock.MockUtil
 
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL
 
 class IastModuleImplTestBase extends DDSpecification {
 
-  void setupSpec() {
-    AgentTracer.installLegacyContextManager()
-  }
 
   @Shared
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get()
@@ -38,6 +39,8 @@ class IastModuleImplTestBase extends DDSpecification {
   protected RequestContext reqCtx
 
   protected AgentSpan span
+
+  protected ContextManager contextManager
 
   protected AgentTracer.TracerAPI tracer
 
@@ -58,6 +61,10 @@ class IastModuleImplTestBase extends DDSpecification {
     reqCtx = buildRequestContext()
     span = buildAgentSpan()
     tracer = buildAgentTracer()
+    contextManager = Mock(verified: new MockUtil().asMock(tracer).verified, ContextManager) {
+      current() >> span
+    }
+    registerContextManager(contextManager)
     reporter = buildReporter()
     overheadController = buildOverheadController()
     stackWalker = StackWalkerFactory.INSTANCE
@@ -107,7 +114,6 @@ class IastModuleImplTestBase extends DDSpecification {
   protected AgentTracer.TracerAPI buildAgentTracer() {
     return Stub(AgentTracer.TracerAPI) {
       span.get(_ as ContextKey) >> span
-      currentContext() >> span
       getTraceSegment() >> traceSegment
     }
   }

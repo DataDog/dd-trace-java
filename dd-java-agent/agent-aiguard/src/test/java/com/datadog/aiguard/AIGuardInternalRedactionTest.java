@@ -3,6 +3,7 @@ package com.datadog.aiguard;
 import static com.datadog.aiguard.AIGuardInternal.META_STRUCT_MESSAGES;
 import static com.datadog.aiguard.AIGuardInternal.META_STRUCT_TAG;
 import static com.datadog.aiguard.AIGuardInternal.REDACTED_TAG;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.context.ContextScope;
 import datadog.trace.api.aiguard.AIGuard.AIGuardAbortError;
 import datadog.trace.api.aiguard.AIGuard.AIGuardClientError;
@@ -90,7 +92,9 @@ class AIGuardInternalRedactionTest {
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     lenient().when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
     lenient().when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
-    lenient().when(tracer.currentContext()).thenReturn(Context.root());
+    lenient()
+        .when(registerContextManager(mock(ContextManager.class)).current())
+        .thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
   }
 

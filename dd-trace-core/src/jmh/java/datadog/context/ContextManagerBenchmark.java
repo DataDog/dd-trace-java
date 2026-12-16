@@ -9,7 +9,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
-import javax.annotation.Nonnull;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -109,49 +108,7 @@ public class ContextManagerBenchmark {
 
   static ContextManager createManager(String type) {
     if ("Continuable".equals(type)) {
-      ContinuableScopeManager csm = new ContinuableScopeManager(0, false);
-      return new ContextManager() {
-        @Override
-        public Context current() {
-          return csm.currentContext();
-        }
-
-        @Override
-        public ContextScope attach(@Nonnull Context ctx) {
-          return csm.attach(ctx);
-        }
-
-        @Override
-        public ContextScope manualAttach(@Nonnull Context ctx) {
-          return csm.manualAttach(ctx);
-        }
-
-        @Override
-        public ContextHandle checkpoint(@Nonnull Context ctx) {
-          return ctx;
-        }
-
-        @Override
-        public ContextHandle swap(@Nonnull ContextHandle ctx) {
-          return csm.swap(ctx);
-        }
-
-        @Override
-        public ContextContinuation capture(@Nonnull Context ctx) {
-          return csm.capture(ctx);
-        }
-
-        @Override
-        public boolean isCaptureEnabled() {
-          return true;
-        }
-
-        @Override
-        public void setCaptureEnabled(boolean enabled) {}
-
-        @Override
-        public void addListener(@Nonnull ContextListener l) {}
-      };
+      return new ContinuableScopeManager(0, false);
     }
     return ThreadLocalContextManager.INSTANCE;
   }

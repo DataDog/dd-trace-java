@@ -3,12 +3,28 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import datadog.opentracing.DDTracer;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.GlobalTracer;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import io.opentracing.Scope;
 import io.opentracing.Span;
+import java.lang.reflect.Field;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 abstract class CorrelationIdInjectorTest extends DDJavaSpecification {
+
+  @BeforeEach
+  void resetInjectorRegistrationForFreshManager() throws ReflectiveOperationException {
+    Class<?> injectorType =
+        Class.forName("datadog.trace.correlation.CorrelationIdInjectors$InjectorType");
+    Field registered = injectorType.getDeclaredField("registered");
+    registered.setAccessible(true);
+    for (Object type : injectorType.getEnumConstants()) {
+      registered.setBoolean(type, false);
+    }
+  }
 
   protected static final String LOG_PATTERN =
       "TRACE_ID=%X{"

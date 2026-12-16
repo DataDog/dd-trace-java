@@ -1,6 +1,7 @@
 package datadog.trace.api.http;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static datadog.trace.test.junit.utils.context.LegacyContextTestingExtension.registerContextManager;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
+import datadog.context.ContextManager;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
@@ -47,7 +49,7 @@ class StoredBodyFactoriesTest {
     callbackProvider = mock(CallbackProvider.class);
     originalTracer = AgentTracer.get();
     AgentTracer.forceRegister(tracerAPI);
-    when(tracerAPI.currentContext())
+    when(registerContextManager(mock(ContextManager.class)).current())
         .thenAnswer(invocation -> agentSpan == null ? Context.root() : agentSpan);
     when(tracerAPI.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(callbackProvider);
   }

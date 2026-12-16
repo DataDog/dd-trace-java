@@ -33,7 +33,7 @@ class WeakRandomnessModuleTest extends IastModuleImplTestBase {
       0 * _
     } else {
       span.get(_ as ContextKey) >> span
-      tracer.currentContext() >> span
+      contextManager.current() >> span
       1 * reporter.report(span, _)
     }
 
@@ -44,7 +44,7 @@ class WeakRandomnessModuleTest extends IastModuleImplTestBase {
     if (secure) {
       0 * _
     } else {
-      tracer.currentContext() >> Context.root()
+      contextManager.current() >> Context.root()
       1 * reporter.report(_, _)
     }
 

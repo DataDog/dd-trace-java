@@ -1,5 +1,9 @@
 package datadog.trace.agent.test
 
+import datadog.trace.core.scopemanager.ContextManagerInstaller
+import datadog.trace.core.scopemanager.ContinuableScopeManager
+import datadog.trace.core.monitor.HealthMetrics
+
 import static datadog.communication.http.OkHttpUtils.buildHttpClient
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_HOST
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_TIMEOUT
@@ -364,7 +368,9 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
 
     configurePreAgent()
 
-    AgentTracer.maybeInstallLegacyContextManager()
+    ContextManagerInstaller.registerForTesting(new ContinuableScopeManager(
+    Config.get().scopeDepthLimit, Config.get().scopeStrictMode,
+    TEST_PROFILING_CONTEXT_INTEGRATION, HealthMetrics.NO_OP))
 
     AgentMeter.registerIfAbsent(
     STATS_D_CLIENT,
