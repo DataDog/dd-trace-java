@@ -1836,9 +1836,9 @@ public class DDSpanContext
   }
 
   /**
-   * The span as a {@link SpanData} for the length of one {@code setTagsFrom} call, which holds the
-   * tag lock throughout: tag writes and reads skip relocking. It must not outlive the call; with
-   * the contributor's call site monomorphic, it is scalar-replaced.
+   * Accesses the span while {@code setTagsFrom} holds its tag lock, so tag reads and writes skip
+   * relocking. Valid only during that callback. Inlining the callback can let escape analysis
+   * remove this wrapper's allocation.
    */
   @NoEscape
   static final class HeldSpanData implements SpanData {

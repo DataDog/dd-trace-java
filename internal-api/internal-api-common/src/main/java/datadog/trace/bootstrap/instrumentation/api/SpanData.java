@@ -3,18 +3,13 @@ package datadog.trace.bootstrap.instrumentation.api;
 import datadog.trace.api.TagMap;
 
 /**
- * What a {@link TagContributor} or {@link TagExtractor} may read and set on a span: its tags, with
- * the span's full tag semantics (a null value removes the tag, and the tag interceptor runs), and
- * the few span-level fields that aren't yet tags.
+ * Access to a live span's tags, and the few span-level fields that aren't yet tags, for a {@link
+ * TagContributor} or {@link TagExtractor}. Tag writes use the span's interception rules, and a null
+ * value removes the tag; {@link datadog.trace.api.TagStore} provides raw storage access instead.
+ * Unlike OpenTelemetry's {@code SpanData}, it is not a snapshot: writes go to the live span.
  *
- * <p>The intercepted counterpart of {@link datadog.trace.api.TagStore}, which loads and stores raw.
- * It uses the span's own vocabulary, {@code getTag}/{@code setTag}, so contributor code reads like
- * span code. Unlike OpenTelemetry's {@code SpanData}, it is not a snapshot: writes go to the live
- * span.
- *
- * <p>{@link AgentSpan#setTagsFrom} may hand its contributor a short-lived {@code SpanData} that
- * holds the span's tag lock for the whole call, so a run of {@code setTag} calls takes the lock
- * once. Such an instance is valid only during that call: don't keep it.
+ * <p>{@link AgentSpan#setTagsFrom} may supply an instance that holds the span's tag lock for the
+ * whole callback. Use that instance only during the callback, and don't retain it.
  */
 public interface SpanData {
   SpanData setTag(String key, Object value);
