@@ -116,6 +116,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.aiguard.AIGuardConfigDescriptor:rerun,"
               + "datadog.trace.api.ddagent.AgentConnectionConfig:rerun,"
               + "datadog.trace.api.ddagent.AgentConnectionConfigDescriptor:rerun,"
+              + "datadog.trace.api.instrumentation.InstrumentationConfig:rerun,"
+              + "datadog.trace.api.instrumentation.InstrumentationConfigDescriptor:rerun,"
               + "datadog.trace.api.intake.IntakeConfig:rerun,"
               + "datadog.trace.api.intake.IntakeConfigDescriptor:rerun,"
               + "datadog.trace.api.service.ServiceIdentityConfig:rerun,"
