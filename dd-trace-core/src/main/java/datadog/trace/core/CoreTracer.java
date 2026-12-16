@@ -66,6 +66,7 @@ import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.remoteconfig.ServiceNameCollector;
 import datadog.trace.api.rum.RumInjector;
 import datadog.trace.api.sampling.PrioritySampling;
+import datadog.trace.api.sampling.SamplingConfig;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
@@ -724,7 +725,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     this.agentSampler = sampler.agentSampler();
 
     // Get initial Trace Sampling Rules from config
-    String traceSamplingRulesJson = config.getTraceSamplingRules();
+    SamplingConfig sampling = config.getSamplingConfig();
+    String traceSamplingRulesJson = sampling.traceSamplingRules();
     TraceSamplingRules traceSamplingRules;
     if (traceSamplingRulesJson == null) {
       traceSamplingRulesJson = "[]";
@@ -743,8 +745,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
 
     // Get initial Span Sampling Rules from config
-    String spanSamplingRulesJson = config.getSpanSamplingRules();
-    String spanSamplingRulesFile = config.getSpanSamplingRulesFile();
+    String spanSamplingRulesJson = sampling.spanSamplingRules();
+    String spanSamplingRulesFile = sampling.spanSamplingRulesFile();
     SpanSamplingRules spanSamplingRules = SpanSamplingRules.EMPTY;
     if (spanSamplingRulesJson != null) {
       spanSamplingRules = SpanSamplingRules.deserialize(spanSamplingRulesJson);
@@ -766,7 +768,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             .setServiceMapping(serviceNameMappings)
             .setHeaderTags(taggedHeaders)
             .setBaggageMapping(baggageMapping)
-            .setTraceSampleRate(config.getTraceSampleRate())
+            .setTraceSampleRate(sampling.traceSampleRate())
             .setSpanSamplingRules(spanSamplingRules.getRules())
             .setTraceSamplingRules(traceSamplingRules.getRules(), traceSamplingRulesJson)
             .setTracingTags(config.getGlobalTags())
@@ -797,7 +799,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     externalAgentLauncher = new ExternalAgentLauncher(config);
 
-    disableSamplingMechanismValidation = config.isSamplingMechanismValidationDisabled();
+    disableSamplingMechanismValidation = sampling.mechanismValidationDisabled();
 
     if (sharedCommunicationObjects == null) {
       sharedCommunicationObjects =
@@ -1026,7 +1028,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         .setServiceMapping(config.getServiceMapping())
         .setHeaderTags(config.getRequestHeaderTags())
         .setBaggageMapping(config.getBaggageMapping())
-        .setTraceSampleRate(config.getTraceSampleRate())
+        .setTraceSampleRate(config.getSamplingConfig().traceSampleRate())
         .setTracingTags(config.getGlobalTags())
         .apply();
   }

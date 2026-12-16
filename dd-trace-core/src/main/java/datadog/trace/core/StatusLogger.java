@@ -123,9 +123,9 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("analytics_enabled");
     writer.value(config.isTraceAnalyticsEnabled());
     writer.name("sample_rate");
-    writer.value(config.getTraceSampleRate());
+    writer.value(config.getSamplingConfig().traceSampleRate());
     writer.name("priority_sampling_enabled");
-    writer.value(config.isPrioritySamplingEnabled());
+    writer.value(config.getSamplingConfig().prioritySamplingEnabled());
     writer.name("logs_correlation_enabled");
     writer.value(config.isLogsInjectionEnabled());
     writer.name("profiling_enabled");

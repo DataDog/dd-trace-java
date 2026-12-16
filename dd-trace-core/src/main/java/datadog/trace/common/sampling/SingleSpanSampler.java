@@ -19,8 +19,8 @@ public interface SingleSpanSampler {
     private static final Logger log = LoggerFactory.getLogger(Builder.class);
 
     public static SingleSpanSampler forConfig(Config config) {
-      String spanSamplingRules = config.getSpanSamplingRules();
-      String spanSamplingRulesFile = config.getSpanSamplingRulesFile();
+      String spanSamplingRules = config.getSamplingConfig().spanSamplingRules();
+      String spanSamplingRulesFile = config.getSamplingConfig().spanSamplingRulesFile();
 
       boolean spanSamplingRulesDefined = spanSamplingRules != null && !spanSamplingRules.isEmpty();
       boolean spanSamplingRulesFileDefined =
