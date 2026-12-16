@@ -18,7 +18,7 @@ class OkHttpUtilsParseAgentUrlTest {
     "standard url             | http://dd-agent:8126               | http://dd-agent:8126/info        ",
     "trailing slash           | http://dd-agent:8126/              | http://dd-agent:8126/info        ",
     "path prefix with slash   | http://dd-agent:8126/prefix/       | http://dd-agent:8126/prefix/info ",
-    "path prefix no slash     | http://dd-agent:8126/prefix        | http://dd-agent:8126/prefix/info ",
+    "path prefix no slash     | http://dd-agent:8126/prefix        | http://dd-agent:8126/info        ",
     "https path prefix        | https://dd-agent:8126/prefix/      | https://dd-agent:8126/prefix/info",
     "unix domain socket       | unix:///var/run/datadog/apm.socket | http://localhost:8126/info       "
   })

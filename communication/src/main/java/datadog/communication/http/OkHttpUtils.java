@@ -342,9 +342,12 @@ public final class OkHttpUtils {
     if (agentUrl == null) {
       return null;
     }
-    // Keep a trailing slash so relative endpoint resolution (e.g. resolve("info")) preserves any
-    // path prefix in the configured agent URL.
-    return HttpUrl.parse(toHttpUrl(agentUrl, config.getAgentHost(), config.getAgentPort()) + "/");
+    // Relative endpoint resolution (e.g. resolve("info")) keeps a path prefix only when it ends
+    // with a slash, so restore the trailing slash that toHttpUrl strips, if the configured URL
+    // had one.
+    final String httpUrl = toHttpUrl(agentUrl, config.getAgentHost(), config.getAgentPort());
+    return HttpUrl.parse(
+        agentUrl.endsWith("/") && !agentUrl.startsWith("unix:") ? httpUrl + "/" : httpUrl);
   }
 
   public static RequestBody msgpackRequestBodyOf(List<ByteBuffer> buffers) {
