@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Embedded Tomcat 10 without Tomcat instrumentation stands in for WebLogic 15: only the Jakarta
- * Servlet 5 advice can create the {@code servlet.request} span.
+ * Embedded Tomcat 10 without Tomcat instrumentation, plus a stub WebLogic class, stands in for
+ * WebLogic 15: only {@code WebLogicServletInstrumentation} can create the span.
  */
 class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationTest {
 
