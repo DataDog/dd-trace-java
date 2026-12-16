@@ -111,6 +111,11 @@ class LiteralFreeSQLTest {
             "brackets in another database", "h2", "SELECT a[1] FROM t", "SELECT a[<l>] FROM t"),
         arguments("JDBC escape", null, "{call get_order(?)}", "{call get_order(?)}"),
         arguments("backslash in a string", "mysql", "WHERE a = 'it\\'s' OR b = 'x'", null),
+        arguments(
+            "brackets in MariaDB, an identifier in MSSQL mode",
+            "mariadb",
+            "SELECT [a'b] FROM t WHERE c = 'secret' AND [d'e] = 1",
+            null),
         arguments("backslash in an escape string", "postgresql", "WHERE a = E'\\n'", null),
         arguments("backslash in a MySQL string", "mysql", "WHERE a = \"it\\\"s\"", null),
         arguments("unterminated string", "postgresql", "WHERE a = 'x", null),

@@ -15,7 +15,8 @@ package datadog.trace.bootstrap.instrumentation.jdbc;
  *   <li>in every database: a backslash in quoted text (an escape in MySQL and in Postgres {@code
  *       E'...'} strings, but not in standard SQL), an unterminated quote or comment, or an Oracle
  *       {@code q'...'} string;
- *   <li>in MySQL: a comment starting with {@code /*!} or {@code /*M!}, whose content runs;
+ *   <li>in MySQL: a comment starting with {@code /*!} or {@code /*M!}, whose content runs, and a
+ *       {@code [}, which quotes an identifier in the MSSQL mode of MariaDB;
  *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
  *       taken for a string: also these MySQL comments, a {@code #}, a {@code --} without a space
  *       after it, a nested comment, and a quote or comment in {@code [...]} (an identifier in SQL
@@ -150,6 +151,9 @@ public final class LiteralFreeSQL {
         }
         end = close + tag.length();
         out.append(LITERAL);
+      } else if (c == '[' && dialect == Dialect.MYSQL) {
+        // an identifier in the MSSQL mode of MariaDB, which can hold a quote
+        return null;
       } else {
         if (dialect == Dialect.OTHER && c == '[') {
           inBrackets = true;
