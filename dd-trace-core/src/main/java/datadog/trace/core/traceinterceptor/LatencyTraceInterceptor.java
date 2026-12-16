@@ -1,10 +1,8 @@
 package datadog.trace.core.traceinterceptor;
 
-import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.interceptor.AbstractTraceInterceptor;
 import datadog.trace.api.interceptor.MutableSpan;
-import datadog.trace.api.interceptor.TraceInterceptor;
 import java.util.Collection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,14 +18,17 @@ import org.slf4j.LoggerFactory;
  */
 public class LatencyTraceInterceptor extends AbstractTraceInterceptor {
   private static final Logger log = LoggerFactory.getLogger(LatencyTraceInterceptor.class);
-  // duration configured in ms, need to be converted in nano seconds
-  private static final long LATENCY = Config.get().getTraceKeepLatencyThreshold() * 1000000L;
 
-  public static final TraceInterceptor INSTANCE =
-      new LatencyTraceInterceptor(Priority.ROOT_SPAN_LATENCY);
+  private final long latencyNanos;
 
-  protected LatencyTraceInterceptor(Priority priority) {
-    super(priority);
+  /**
+   * Creates an interceptor that keeps the local traces longer than a threshold.
+   *
+   * @param thresholdMillis the threshold, in milliseconds
+   */
+  public LatencyTraceInterceptor(int thresholdMillis) {
+    super(Priority.ROOT_SPAN_LATENCY);
+    this.latencyNanos = thresholdMillis * 1000000L;
   }
 
   @Override
@@ -37,7 +38,7 @@ public class LatencyTraceInterceptor extends AbstractTraceInterceptor {
       return latencyTrace;
     }
     MutableSpan rootSpan = latencyTrace.iterator().next().getLocalRootSpan();
-    if (rootSpan != null && rootSpan.getDurationNano() > LATENCY) {
+    if (rootSpan != null && rootSpan.getDurationNano() > this.latencyNanos) {
       rootSpan.setTag(DDTags.MANUAL_KEEP, true);
     }
     return latencyTrace;

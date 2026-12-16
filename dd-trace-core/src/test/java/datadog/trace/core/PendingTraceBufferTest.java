@@ -33,6 +33,7 @@ import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.NoopPathwayContext;
 import datadog.trace.api.flare.TracerFlare;
 import datadog.trace.api.time.SystemTimeSource;
+import datadog.trace.api.writer.WriterConfig;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.scopemanager.ContinuableScopeManager;
@@ -85,7 +86,9 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
   void setup() {
     tracer = mock(CoreTracer.class);
     traceConfig = mock(CoreTracer.ConfigSnapshot.class);
-    buffer = PendingTraceBuffer.delaying(SystemTimeSource.INSTANCE, mock(Config.class), null, null);
+    Config config = mock(Config.class);
+    when(config.getWriterConfig()).thenReturn(mock(WriterConfig.class));
+    buffer = PendingTraceBuffer.delaying(SystemTimeSource.INSTANCE, config, null, null);
     bufferSpy = spy(buffer);
     delayingBuffer = (PendingTraceBuffer.DelayingPendingTraceBuffer) buffer;
     scopeManager = new ContinuableScopeManager(10, true);

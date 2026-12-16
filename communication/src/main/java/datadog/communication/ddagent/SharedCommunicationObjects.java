@@ -226,7 +226,7 @@ public class SharedCommunicationObjects {
                     agentHttpClient,
                     monitoring,
                     agentUrl,
-                    config.getProtocolVersion(),
+                    config.getWriterConfig().protocolVersion(),
                     config.isTracerMetricsEnabled(),
                     config.getTraceStatsConfig().ignoreAgentVersion());
 

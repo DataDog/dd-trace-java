@@ -21,6 +21,7 @@ import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
+import datadog.trace.api.writer.WriterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
@@ -123,6 +124,7 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
   private static OtlpWriter writer(
       OtlpConfig.Protocol protocol, String endpoint, HealthMetrics sink) {
     Config config = mock(Config.class);
+    when(config.getWriterConfig()).thenReturn(mock(WriterConfig.class));
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
     Properties properties = new Properties();
     properties.setProperty(OTLP_TRACES_PROTOCOL, protocol.name());

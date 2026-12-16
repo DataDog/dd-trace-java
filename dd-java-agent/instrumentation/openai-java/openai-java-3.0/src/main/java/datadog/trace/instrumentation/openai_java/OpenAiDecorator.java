@@ -9,7 +9,6 @@ import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceApiInfo;
-import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.GenAiApmTags;
 import datadog.trace.api.llmobs.LLMObsParent;
 import datadog.trace.api.llmobs.LLMObsSampler;
@@ -49,7 +48,6 @@ public class OpenAiDecorator extends ClientDecorator {
   private static final String REMAINING_TOKENS_HEADER = HEADER_PREFIX + "remaining-tokens";
 
   private final boolean llmObsEnabled = Config.get().isLlmObsEnabled();
-  private final WellKnownTags wellKnownTags = Config.get().getWellKnownTags();
   // Created on first use: the decorator initializes at native image build, which cannot read the
   // sample rate
   private volatile LLMObsSampler sampler;
@@ -108,9 +106,10 @@ public class OpenAiDecorator extends ClientDecorator {
       }
 
       // set UST (unified service tags, env, service, version)
-      span.setTag(CommonTags.ENV, wellKnownTags.getEnv());
-      span.setTag(CommonTags.SERVICE, wellKnownTags.getService());
-      span.setTag(CommonTags.VERSION, wellKnownTags.getVersion());
+      Config config = Config.get();
+      span.setTag(CommonTags.ENV, config.getEnv());
+      span.setTag(CommonTags.SERVICE, config.getServiceName());
+      span.setTag(CommonTags.VERSION, config.getVersion());
       span.setTag(CommonTags.DDTRACE_VERSION, DDTraceApiInfo.VERSION);
 
       span.setTag(CommonTags.ML_APP, mlApp());

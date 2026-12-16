@@ -31,6 +31,7 @@ import datadog.trace.common.writer.ddintake.DDIntakeTrackTypeResolver;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.util.Strings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nonnull;
 import okhttp3.HttpUrl;
@@ -54,8 +55,15 @@ public class WriterFactory {
     return budget;
   }
 
-  private static Prioritization prioritization(final Config config) {
-    return config.getEnumValue(PRIORITIZATION_TYPE, Prioritization.class, FAST_LANE);
+  static Prioritization prioritization(final Config config) {
+    String type = config.getWriterConfig().prioritizationType();
+    try {
+      return Prioritization.valueOf(type.replace('/', '_').toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException e) {
+      log.debug(
+          "failed to parse {} for {}, defaulting to {}", type, PRIORITIZATION_TYPE, FAST_LANE);
+      return FAST_LANE;
+    }
   }
 
   public static Writer createWriter(
@@ -77,7 +85,7 @@ public class WriterFactory {
       final HealthMetrics healthMetrics,
       String configuredType) {
 
-    int flushIntervalMilliseconds = Math.round(config.getTraceFlushIntervalSeconds() * 1000);
+    int flushIntervalMilliseconds = Math.round(config.getWriterConfig().flushInterval() * 1000);
 
     if (LOGGING_WRITER_TYPE.equals(configuredType)) {
       return new LoggingWriter();
