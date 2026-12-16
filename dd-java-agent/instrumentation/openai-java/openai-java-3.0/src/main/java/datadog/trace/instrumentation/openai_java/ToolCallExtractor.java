@@ -2,61 +2,35 @@ package datadog.trace.instrumentation.openai_java;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
-import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.responses.ResponseCustomToolCall;
 import com.openai.models.responses.ResponseFunctionToolCall;
 import com.openai.models.responses.ResponseOutputItem.McpCall;
 import datadog.trace.api.llmobs.LLMObs;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Extracts Responses API tool calls.
+ *
+ * <p>Do not reference Chat Completions classes here. The Responses module uses this class, and the
+ * slim openai-java-responses 5.x artifact does not contain the Chat Completions classes. A
+ * reference would make muzzle skip the Responses module for that artifact.
+ */
 public class ToolCallExtractor {
   private static final Logger log = LoggerFactory.getLogger(ToolCallExtractor.class);
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final TypeReference<Map<String, Object>> MAP_TYPE_REF =
       new TypeReference<Map<String, Object>>() {};
 
-  public static LLMObs.ToolCall getToolCall(ChatCompletionMessageToolCall toolCall) {
-    Optional<ChatCompletionMessageFunctionToolCall> functionToolCallOpt = toolCall.function();
-    if (!functionToolCallOpt.isPresent()) {
-      return null;
-    }
-    try {
-      ChatCompletionMessageFunctionToolCall functionToolCall = functionToolCallOpt.get();
-      String toolId = functionToolCall.id();
-      ChatCompletionMessageFunctionToolCall.Function function = functionToolCall.function();
-      String name = function.name();
-      String argumentsJson = function.arguments();
-
-      String type = "function";
-      Optional<String> typeOpt = functionToolCall._type().asString();
-      if (typeOpt.isPresent()) {
-        type = typeOpt.get();
-      }
-
-      Map<String, Object> arguments = parseArguments(argumentsJson);
-      return LLMObs.ToolCall.from(name, type, toolId, arguments);
-    } catch (Exception e) {
-      log.debug("Failed to extract tool call information", e);
-    }
-    return null;
-  }
-
   public static LLMObs.ToolCall getToolCall(ResponseFunctionToolCall functionCall) {
     try {
-      String name = functionCall.name();
-      String callId = functionCall.callId();
-      String argumentsJson = functionCall.arguments();
+      String name = functionCall._name().asKnown().orElse(null);
+      String callId = functionCall._callId().asKnown().orElse(null);
+      String argumentsJson = functionCall._arguments().asKnown().orElse(null);
 
       String type = "function_call";
-      Optional<String> typeOpt = functionCall._type().asString();
-      if (typeOpt.isPresent()) {
-        type = typeOpt.get();
-      }
 
       Map<String, Object> arguments = parseArguments(argumentsJson);
       return LLMObs.ToolCall.from(name, type, callId, arguments);
@@ -68,15 +42,11 @@ public class ToolCallExtractor {
 
   public static LLMObs.ToolCall getToolCall(ResponseCustomToolCall customToolCall) {
     try {
-      String name = customToolCall.name();
-      String callId = customToolCall.callId();
-      String inputJson = customToolCall.input();
+      String name = customToolCall._name().asKnown().orElse(null);
+      String callId = customToolCall._callId().asKnown().orElse(null);
+      String inputJson = customToolCall._input().asKnown().orElse(null);
 
       String type = "custom_tool_call";
-      Optional<String> typeOpt = customToolCall._type().asString();
-      if (typeOpt.isPresent()) {
-        type = typeOpt.get();
-      }
 
       Map<String, Object> arguments = parseArguments(inputJson);
       return LLMObs.ToolCall.from(name, type, callId, arguments);
@@ -88,15 +58,11 @@ public class ToolCallExtractor {
 
   public static LLMObs.ToolCall getToolCall(McpCall mcpCall) {
     try {
-      String name = mcpCall.name();
-      String callId = mcpCall.id();
-      String argumentsJson = mcpCall.arguments();
+      String name = mcpCall._name().asKnown().orElse(null);
+      String callId = mcpCall._id().asKnown().orElse(null);
+      String argumentsJson = mcpCall._arguments().asKnown().orElse(null);
 
       String type = "mcp_call";
-      Optional<String> typeOpt = mcpCall._type().asString();
-      if (typeOpt.isPresent()) {
-        type = typeOpt.get();
-      }
 
       Map<String, Object> arguments = parseArguments(argumentsJson);
       return LLMObs.ToolCall.from(name, type, callId, arguments);

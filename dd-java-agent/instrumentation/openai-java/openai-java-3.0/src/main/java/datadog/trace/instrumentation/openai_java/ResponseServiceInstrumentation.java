@@ -23,12 +23,18 @@ import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 
 public class ResponseServiceInstrumentation
-    implements Instrumenter.ForSingleType,
+    implements Instrumenter.ForKnownTypes,
         Instrumenter.HasMethodAdvice,
         Instrumenter.WithTypeStructure {
   @Override
-  public String instrumentedType() {
-    return "com.openai.services.blocking.ResponseServiceImpl$WithRawResponseImpl";
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      // openai-java 3.x and 4.x
+      "com.openai.services.blocking.ResponseServiceImpl$WithRawResponseImpl",
+      // openai-java 5.x: the class above only delegates to this class, which the slim
+      // openai-java-responses artifact also uses
+      "com.openai.services.blocking.responses.ResponseServiceImpl$WithRawResponseImpl",
+    };
   }
 
   @Override
@@ -50,7 +56,9 @@ public class ResponseServiceInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("clientOptions"));
+    // Only the real implementation has createHandler. The 5.x delegating wrapper has only
+    // clientOptions and delegate, so this matcher prevents a second, nested span.
+    return declaresField(named("clientOptions")).and(declaresField(named("createHandler")));
   }
 
   public static class CreateAdvice {

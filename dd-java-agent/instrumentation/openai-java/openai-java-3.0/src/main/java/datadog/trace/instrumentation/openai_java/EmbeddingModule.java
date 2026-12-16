@@ -12,6 +12,15 @@ public class EmbeddingModule extends InstrumenterModule.Tracing {
     super("openai-java");
   }
 
+  /**
+   * Validate this module only against the full openai-java SDK. The slim openai-java-responses
+   * artifact does not contain the classes this module needs.
+   */
+  @Override
+  public String muzzleDirective() {
+    return "openai-java";
+  }
+
   @Override
   public List<Instrumenter> typeInstrumentations() {
     return Collections.singletonList(new EmbeddingServiceInstrumentation());
