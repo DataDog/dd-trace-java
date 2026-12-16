@@ -56,7 +56,7 @@ class ContextManagerBindingsForkedTest {
       verify(profiling, never()).onAttach();
       verify(profiling, never()).newScopeState(any());
 
-      ContextManagerInstaller.bind(metrics, profiling);
+      LegacyContextManager.bind(metrics, profiling);
       attachAndClose(tracer);
 
       ProfilingContextIntegration otherProfiling = mock(ProfilingContextIntegration.class);
@@ -70,7 +70,7 @@ class ContextManagerBindingsForkedTest {
       try {
         assertSame(otherProfiling, other.getProfilingContext());
         new ContinuableScopeManager(1, true);
-        ContextManagerInstaller.install();
+        LegacyContextManager.install();
         attachAndClose(tracer);
       } finally {
         other.close();
@@ -92,10 +92,9 @@ class ContextManagerBindingsForkedTest {
 
   @Test
   void replacingTheTestManagerResetsBothBindings() {
-    ContextManagerInstaller.bind(
-        mock(HealthMetrics.class), mock(ProfilingContextIntegration.class));
+    LegacyContextManager.bind(mock(HealthMetrics.class), mock(ProfilingContextIntegration.class));
 
-    ContextManagerInstaller.registerForTesting(new ContinuableScopeManager(0, false));
+    LegacyContextManager.registerForTesting(new ContinuableScopeManager(0, false));
 
     assertSame(HealthMetrics.NO_OP, ContinuableScopeManager.healthMetrics);
     assertSame(
@@ -108,8 +107,8 @@ class ContextManagerBindingsForkedTest {
       throws ReflectiveOperationException {
     HealthMetrics metrics = mock(HealthMetrics.class);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
-    ContextManagerInstaller.bind(metrics, profiling);
-    ContinuableScopeManager manager = ContextManagerInstaller.legacyScopeManager();
+    LegacyContextManager.bind(metrics, profiling);
+    ContinuableScopeManager manager = LegacyContextManager.get();
     ExtensionContext nestedContext = mock(ExtensionContext.class);
     ExtensionContext.Store store = mock(ExtensionContext.Store.class);
     Map<Object, Object> values = new HashMap<>();
@@ -131,7 +130,7 @@ class ContextManagerBindingsForkedTest {
         ContinuableScopeManager.profilingContextIntegration);
     nested.afterAll(nestedContext);
 
-    assertSame(manager, ContextManagerInstaller.legacyScopeManager());
+    assertSame(manager, LegacyContextManager.get());
     assertSame(metrics, ContinuableScopeManager.healthMetrics);
     assertSame(profiling, ContinuableScopeManager.profilingContextIntegration);
   }

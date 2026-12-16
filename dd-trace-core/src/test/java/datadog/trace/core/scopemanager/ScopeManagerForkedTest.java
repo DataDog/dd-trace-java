@@ -99,7 +99,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     profilingContext = mock(ProfilingContextIntegration.class);
     when(profilingContext.newScopeState(any())).thenReturn(state);
     when(profilingContext.name()).thenReturn("mock");
-    ContextManagerInstaller.registerForTesting(
+    LegacyContextManager.registerForTesting(
         new ContinuableScopeManager(
             datadog.trace.api.Config.get().getScopeDepthLimit(),
             datadog.trace.api.Config.get().isScopeStrictMode()),

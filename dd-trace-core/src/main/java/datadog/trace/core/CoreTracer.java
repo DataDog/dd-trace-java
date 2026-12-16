@@ -113,7 +113,7 @@ import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.propagation.TracingPropagator;
 import datadog.trace.core.propagation.XRayPropagator;
 import datadog.trace.core.propagation.opg.OrgGuard;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import datadog.trace.core.servicediscovery.ServiceDiscovery;
 import datadog.trace.core.servicediscovery.ServiceDiscoveryFactory;
 import datadog.trace.core.taginterceptor.RuleFlags;
@@ -1258,7 +1258,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   @Override
   @SuppressWarnings("resource")
   public void activateSpanWithoutScope(AgentSpan span) {
-    ContextManagerInstaller.legacyScopeManager().activateSpan(span);
+    LegacyContextManager.get().activateSpan(span);
   }
 
   @Override
@@ -1267,7 +1267,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "closePrevious must not be called when context swap based logic is enabled");
     }
-    ContextManagerInstaller.legacyScopeManager().closePrevious(finishSpan);
+    LegacyContextManager.get().closePrevious(finishSpan);
   }
 
   @Override
@@ -1276,7 +1276,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return ContextManagerInstaller.legacyScopeManager().activateNext(context);
+    return LegacyContextManager.get().activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {
@@ -1293,7 +1293,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "checkpointActiveForRollback must not be called when context swap based logic is enabled");
     }
-    ContextManagerInstaller.legacyScopeManager().checkpointActiveForRollback();
+    LegacyContextManager.get().checkpointActiveForRollback();
   }
 
   @Override
@@ -1302,12 +1302,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       throw new IllegalStateException(
           "rollbackActiveToCheckpoint must not be called when context swap based logic is enabled");
     }
-    ContextManagerInstaller.legacyScopeManager().rollbackActiveToCheckpoint();
+    LegacyContextManager.get().rollbackActiveToCheckpoint();
   }
 
   @Override
   public void closeActive() {
-    ContextScope activeScope = ContextManagerInstaller.legacyScopeManager().active();
+    ContextScope activeScope = LegacyContextManager.get().active();
     if (activeScope != null) {
       activeScope.close();
     }
@@ -1550,7 +1550,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public void addScopeListener(final ScopeListener listener) {
-    ContextManagerInstaller.legacyScopeManager().addScopeListener(listener);
+    LegacyContextManager.get().addScopeListener(listener);
   }
 
   @Override

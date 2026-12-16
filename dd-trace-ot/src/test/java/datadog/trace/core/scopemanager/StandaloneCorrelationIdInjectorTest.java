@@ -54,7 +54,7 @@ class StandaloneCorrelationIdInjectorTest extends DDJavaSpecification {
 
   @Test
   void recreatingTracersDoesNotDuplicateGlobalCorrelationListeners() {
-    ContinuableScopeManager manager = ContextManagerInstaller.legacyScopeManager();
+    ContinuableScopeManager manager = LegacyContextManager.get();
     DDTracer first = DDTracer.builder().build();
     int listeners = manager.scopeListeners.size();
     try {

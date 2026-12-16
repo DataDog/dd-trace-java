@@ -31,7 +31,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** Exercises production provider locking without the context testing extension. */
-class ContextManagerInstallerForkedTest {
+class LegacyContextManagerForkedTest {
   private static final ContextKey<String> KEY = ContextKey.named("manager-lifecycle");
   private static final ProfilingContextIntegration PROFILING =
       mock(ProfilingContextIntegration.class);
@@ -41,8 +41,8 @@ class ContextManagerInstallerForkedTest {
     Properties properties = new Properties();
     properties.setProperty(SCOPE_DEPTH_LIMIT, "3");
     when(PROFILING.newScopeState(any())).thenReturn(Stateful.DEFAULT);
-    ContextManagerInstaller.install(Config.get(properties));
-    ContextManagerInstaller.bind(HealthMetrics.NO_OP, PROFILING);
+    LegacyContextManager.install(Config.get(properties));
+    LegacyContextManager.bind(HealthMetrics.NO_OP, PROFILING);
   }
 
   @AfterEach
@@ -54,7 +54,7 @@ class ContextManagerInstallerForkedTest {
   @Test
   void contextsWorkWithoutATracer() {
     assertFalse(AgentTracer.isRegistered());
-    assertInstanceOf(ContinuableScopeManager.class, ContextManagerInstaller.legacyScopeManager());
+    assertInstanceOf(ContinuableScopeManager.class, LegacyContextManager.get());
     Context context = Context.root().with(KEY, "before-tracer");
     try (ContextScope ignored = context.attach()) {
       assertSame(context, Context.current());
@@ -67,7 +67,7 @@ class ContextManagerInstallerForkedTest {
 
   @Test
   void tracerConstructionReplacementAndClosePreserveContextAndFlags() {
-    ContextManager manager = ContextManagerInstaller.legacyScopeManager();
+    ContextManager manager = LegacyContextManager.get();
     Context context = Context.root().with(KEY, "shared");
     try (ContextScope ignored = context.attach()) {
       Context.setCaptureEnabled(false);
@@ -86,7 +86,7 @@ class ContextManagerInstallerForkedTest {
       } finally {
         second.close();
       }
-      assertSame(manager, ContextManagerInstaller.legacyScopeManager());
+      assertSame(manager, LegacyContextManager.get());
       assertFalse(Context.isCaptureEnabled());
     }
     assertTrue(Context.isCaptureEnabled());
@@ -129,11 +129,11 @@ class ContextManagerInstallerForkedTest {
   @Test
   void repeatedInstallationPreservesTheManagerAndItsConfiguration() {
     clearInvocations(PROFILING);
-    ContextManager manager = ContextManagerInstaller.legacyScopeManager();
+    ContextManager manager = LegacyContextManager.get();
     Properties properties = new Properties();
     properties.setProperty(SCOPE_DEPTH_LIMIT, "1");
-    ContextManagerInstaller.install(Config.get(properties));
-    assertSame(manager, ContextManagerInstaller.legacyScopeManager());
+    LegacyContextManager.install(Config.get(properties));
+    assertSame(manager, LegacyContextManager.get());
     try (ContextScope first = Context.root().with(KEY, "first").attach();
         ContextScope second = Context.root().with(KEY, "second").attach();
         ContextScope third = Context.root().with(KEY, "third").attach();
@@ -142,6 +142,6 @@ class ContextManagerInstallerForkedTest {
     }
     verify(PROFILING).onAttach();
     assertFalse(ContextManager.allowTesting());
-    assertSame(manager, ContextManagerInstaller.legacyScopeManager());
+    assertSame(manager, LegacyContextManager.get());
   }
 }

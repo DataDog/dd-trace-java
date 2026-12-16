@@ -6,13 +6,14 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.core.monitor.HealthMetrics;
 
-/** Installs the process-wide context manager independently of tracer registration. */
-public final class ContextManagerInstaller {
+/** Provides global access to the legacy {@link ContinuableScopeManager}. */
+public final class LegacyContextManager {
   private static final Object INSTALL_LOCK = new Object();
+
   // Initialized before tracer publication. The Context API retains its own final manager reference.
   private static ContinuableScopeManager scopeManager;
 
-  private ContextManagerInstaller() {}
+  private LegacyContextManager() {}
 
   /** Installs a manager before the first Context API operation. Repeated calls preserve it. */
   public static void install() {
@@ -25,7 +26,7 @@ public final class ContextManagerInstaller {
   }
 
   /** Returns the shared manager for legacy scope operations and scope listener registration. */
-  public static ContinuableScopeManager legacyScopeManager() {
+  public static ContinuableScopeManager get() {
     ContinuableScopeManager manager = scopeManager;
     return manager != null ? manager : initialize(Config.get());
   }

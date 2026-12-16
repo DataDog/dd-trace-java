@@ -87,7 +87,7 @@ public final class NativeImageGeneratorRunnerInstrumentation
               // Resolve the manager in the executable, after runtime configuration is available.
               + "datadog.context.ContextProviders:run_time,"
               + "datadog.context.ContextProviders$ProvidedManager:run_time,"
-              + "datadog.trace.agent.core.scopemanager.ContextManagerInstaller:run_time,"
+              + "datadog.trace.agent.core.scopemanager.LegacyContextManager:run_time,"
               + "datadog.environment.JavaVirtualMachine:rerun,"
               + "datadog.environment.OperatingSystem:rerun,"
               + "datadog.environment.OperatingSystem$Architecture:rerun,"

@@ -14,8 +14,8 @@ public class LegacyContextTestingExtension
   private static final String CONTEXT_MANAGER = "datadog.context.ContextManager";
   private static final String LEGACY_MANAGER =
       "datadog.trace.core.scopemanager.ContinuableScopeManager";
-  private static final String MANAGER_INSTALLER =
-      "datadog.trace.core.scopemanager.ContextManagerInstaller";
+  private static final String LEGACY_CONTEXT_MANAGER =
+      "datadog.trace.core.scopemanager.LegacyContextManager";
   private static final Object NO_MANAGER = new Object();
   private static final String[] GLOBAL_BINDINGS = {"healthMetrics", "profilingContextIntegration"};
   private static final ExtensionContext.Namespace NAMESPACE =
@@ -112,7 +112,7 @@ public class LegacyContextTestingExtension
 
   private static void registerLegacyManager(Class<?> managerClass, Object manager)
       throws ReflectiveOperationException {
-    Class.forName(MANAGER_INSTALLER)
+    Class.forName(LEGACY_CONTEXT_MANAGER)
         .getMethod("registerForTesting", managerClass)
         .invoke(null, manager);
   }

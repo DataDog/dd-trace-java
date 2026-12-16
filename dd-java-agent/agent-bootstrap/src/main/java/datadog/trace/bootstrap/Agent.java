@@ -871,7 +871,7 @@ public class Agent {
   private static void installLegacyContextManager(InitializationTelemetry initTelemetry) {
     try {
       AGENT_CLASSLOADER
-          .loadClass("datadog.trace.core.scopemanager.ContextManagerInstaller")
+          .loadClass("datadog.trace.core.scopemanager.LegacyContextManager")
           .getMethod("install")
           .invoke(null);
     } catch (Throwable ex) {

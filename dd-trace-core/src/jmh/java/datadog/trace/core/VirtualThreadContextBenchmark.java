@@ -14,8 +14,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.core.monitor.HealthMetrics;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import datadog.trace.core.scopemanager.ContinuableScopeManager;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -65,11 +65,11 @@ public class VirtualThreadContextBenchmark {
 
   @Setup
   public void setup(BenchmarkParams benchmark) {
-    ContextManagerInstaller.install();
-    scopeManager = ContextManagerInstaller.legacyScopeManager();
+    LegacyContextManager.install();
+    scopeManager = LegacyContextManager.get();
     stubProfiling = new StubProfiling();
     // Each benchmark runs in its own fork with one global integration, selected before workers run.
-    ContextManagerInstaller.bind(
+    LegacyContextManager.bind(
         HealthMetrics.NO_OP,
         benchmark.getBenchmark().endsWith("_profilingOn_javaStub")
             ? stubProfiling

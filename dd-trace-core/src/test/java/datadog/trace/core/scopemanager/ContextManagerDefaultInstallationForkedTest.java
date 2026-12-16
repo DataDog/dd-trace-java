@@ -14,14 +14,14 @@ import org.junit.jupiter.api.Test;
 class ContextManagerDefaultInstallationForkedTest {
   @Test
   void firstLegacyLookupSelectsTheManagerForSubsequentInstallation() {
-    ContinuableScopeManager selected = ContextManagerInstaller.legacyScopeManager();
+    ContinuableScopeManager selected = LegacyContextManager.get();
     Properties properties = new Properties();
     properties.setProperty(SCOPE_DEPTH_LIMIT, "1");
 
-    ContextManagerInstaller.install(Config.get(properties));
-    ContextManagerInstaller.install();
+    LegacyContextManager.install(Config.get(properties));
+    LegacyContextManager.install();
 
-    assertSame(selected, ContextManagerInstaller.legacyScopeManager());
+    assertSame(selected, LegacyContextManager.get());
     Context first = Context.root().with(ContextKey.named("first"), "value");
     Context second = first.with(ContextKey.named("second"), "value");
     try (ContextScope ignored = first.attach();

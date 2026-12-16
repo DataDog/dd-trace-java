@@ -8,7 +8,7 @@ import datadog.trace.api.Platform;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.core.CoreTracer;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import datadog.trace.core.servicediscovery.ForeignMemoryWriter;
 import datadog.trace.core.servicediscovery.ForeignMemoryWriterFactory;
 import datadog.trace.core.servicediscovery.ServiceDiscovery;
@@ -73,7 +73,7 @@ public class TracerInstaller {
 
   public static void installGlobalTracer(final CoreTracer tracer) {
     try {
-      ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
+      LegacyContextManager.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
       GlobalTracer.registerIfAbsent(tracer);
       AgentTracer.registerIfAbsent(tracer);
 
@@ -87,7 +87,7 @@ public class TracerInstaller {
     try {
       log.warn("Overriding installed global tracer.  This is not intended for production use");
 
-      ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
+      LegacyContextManager.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
       GlobalTracer.forceRegister(tracer);
       AgentTracer.forceRegister(tracer);
 

@@ -36,7 +36,7 @@ class ContextManagerInstallationRaceForkedTest {
 
       ContinuableScopeManager selected = first.get(10, SECONDS);
       assertSame(selected, second.get(10, SECONDS));
-      assertSame(selected, ContextManagerInstaller.legacyScopeManager());
+      assertSame(selected, LegacyContextManager.get());
       Context context = Context.root().with(ContextKey.named("concurrent-installation"), "value");
       try (ContextScope ignored = selected.attach(context)) {
         assertSame(context, Context.current());
@@ -51,7 +51,7 @@ class ContextManagerInstallationRaceForkedTest {
   private static ContinuableScopeManager installAfter(CountDownLatch start, Config config)
       throws InterruptedException {
     start.await();
-    ContextManagerInstaller.install(config);
-    return ContextManagerInstaller.legacyScopeManager();
+    LegacyContextManager.install(config);
+    return LegacyContextManager.get();
   }
 }

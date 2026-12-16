@@ -15,7 +15,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -106,8 +106,8 @@ public class HeaderPathBenchmark {
   @Setup
   public void setup(Blackhole blackhole) {
     this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
-    ContextManagerInstaller.install();
-    ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
+    LegacyContextManager.install();
+    LegacyContextManager.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
     AgentTracer.forceRegister(tracer);
     this.inbound = inboundHeaders(headers);
     this.serverProto =

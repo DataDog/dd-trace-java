@@ -10,7 +10,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import java.util.List;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -119,8 +119,8 @@ public class TraceShapeBenchmark {
   public void setup(Blackhole blackhole, BenchmarkParams params) {
     SizeRecordingWriter writer = new SizeRecordingWriter(blackhole);
     this.tracer = CoreTracer.builder().writer(writer).build();
-    ContextManagerInstaller.install();
-    ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
+    LegacyContextManager.install();
+    LegacyContextManager.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
     AgentTracer.forceRegister(tracer);
     // the decorators' prototype chains: Base (type, component) -> Server / Client (kind, language)
     this.serverProto =

@@ -20,8 +20,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
-import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import datadog.trace.core.scopemanager.ContinuableScopeManager;
+import datadog.trace.core.scopemanager.LegacyContextManager;
 import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.IOException;
 import java.util.List;
@@ -70,7 +70,7 @@ class AIGuardContextPropagationTest {
       boolean callerCaptureEnabled, Outcome outcome, int scopeDepthLimit) throws Exception {
     Properties properties = new Properties();
     properties.setProperty("trace.scope.depth.limit", Integer.toString(scopeDepthLimit));
-    ContextManagerInstaller.registerForTesting(new ContinuableScopeManager(scopeDepthLimit, false));
+    LegacyContextManager.registerForTesting(new ContinuableScopeManager(scopeDepthLimit, false));
     tracer =
         CoreTracer.builder()
             .withProperties(properties)

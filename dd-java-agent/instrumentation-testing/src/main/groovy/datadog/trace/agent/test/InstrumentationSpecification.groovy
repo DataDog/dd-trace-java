@@ -1,6 +1,6 @@
 package datadog.trace.agent.test
 
-import datadog.trace.core.scopemanager.ContextManagerInstaller
+import datadog.trace.core.scopemanager.LegacyContextManager
 import datadog.trace.core.scopemanager.ContinuableScopeManager
 
 import static datadog.communication.http.OkHttpUtils.buildHttpClient
@@ -367,7 +367,7 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
 
     configurePreAgent()
 
-    ContextManagerInstaller.registerForTesting(new ContinuableScopeManager(
+    LegacyContextManager.registerForTesting(new ContinuableScopeManager(
     Config.get().scopeDepthLimit, Config.get().scopeStrictMode),
     TEST_PROFILING_CONTEXT_INTEGRATION)
 
