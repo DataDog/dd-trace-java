@@ -68,6 +68,16 @@ class LiteralFreeSQLTest {
             "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
             "SELECT   <l> \nFROM t"),
         arguments(
+            "dollar-quoted string with a supplementary letter in its tag",
+            "postgresql",
+            "SELECT $\uD801\uDC00$Alice Smith$\uD801\uDC00$, ?",
+            "SELECT <l>, ?"),
+        arguments(
+            "dollar-quoted string with a symbol above ASCII in its tag",
+            "postgresql",
+            "SELECT $\u20AC$Bob Smith$\u20AC$, ?",
+            "SELECT <l>, ?"),
+        arguments(
             "carriage return in a MySQL -- comment",
             "mysql",
             "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",

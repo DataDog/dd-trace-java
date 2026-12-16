@@ -276,9 +276,12 @@ public final class LiteralFreeSQL {
    */
   private static int endOfDollarTag(String sql, int dollar) {
     int i = dollar + 1;
-    if (i < sql.length() && isIdentifierStart(sql.charAt(i))) {
+    // Postgres takes any character above ASCII, like each half of a surrogate pair
+    if (i < sql.length() && (isIdentifierStart(sql.charAt(i)) || sql.charAt(i) >= 128)) {
       while (i < sql.length()
-          && (Character.isLetterOrDigit(sql.charAt(i)) || sql.charAt(i) == '_')) {
+          && (Character.isLetterOrDigit(sql.charAt(i))
+              || sql.charAt(i) == '_'
+              || sql.charAt(i) >= 128)) {
         i++;
       }
     }
