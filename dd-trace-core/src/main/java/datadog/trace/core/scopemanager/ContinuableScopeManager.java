@@ -57,7 +57,7 @@ public final class ContinuableScopeManager {
   private static final NoopScope INVALID_SCOPE = NoopScope.INSTANCE;
 
   static final long iterationKeepAlive =
-      SECONDS.toMillis(Config.get().getScopeIterationKeepAlive());
+      SECONDS.toMillis(Config.get().getTracerInternalsConfig().scopeIterationKeepAlive());
   volatile ConcurrentMap<ScopeStack, ContinuableScope> rootIterationScopes;
   final List<ScopeListener> scopeListeners;
   final List<ExtendedScopeListener> extendedScopeListeners;

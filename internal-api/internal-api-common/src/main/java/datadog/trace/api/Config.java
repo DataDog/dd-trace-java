@@ -7,7 +7,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_ANALYTICS_SAMPLE_RATE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CASSANDRA_KEYSPACE_STATEMENT_EXTRACTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CLIENT_IP_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_CLOCK_SYNC_PERIOD;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_COUCHBASE_INTERNAL_SPANS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_TLS_REFRESH;
@@ -55,8 +54,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_EN
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_STYLE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RDS_TAGS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_DEPTH_LIMIT;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_SCOPE_ITERATION_KEEP_ALIVE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SECURE_RANDOM;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERVLET_ROOT_CONTEXT_SERVICE_NAME;
@@ -80,7 +77,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENAB
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_EXTRACT_FIRST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_STYLE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_STATS_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_WRITER_SPAN_BUDGET;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH;
@@ -238,7 +234,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKE
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_WEBSOCKET_TAG_SESSION_ID;
 import static datadog.trace.api.config.TracerConfig.BAGGAGE_MAPPING;
 import static datadog.trace.api.config.TracerConfig.CLIENT_IP_ENABLED;
-import static datadog.trace.api.config.TracerConfig.CLOCK_SYNC_PERIOD;
 import static datadog.trace.api.config.TracerConfig.FORCE_CLEAR_TEXT_HTTP_FOR_INTAKE_CLIENT;
 import static datadog.trace.api.config.TracerConfig.HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.HTTP_CLIENT_ERROR_STATUSES;
@@ -251,9 +246,6 @@ import static datadog.trace.api.config.TracerConfig.PROXY_NO_PROXY;
 import static datadog.trace.api.config.TracerConfig.REQUEST_HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.REQUEST_HEADER_TAGS_COMMA_ALLOWED;
 import static datadog.trace.api.config.TracerConfig.RESPONSE_HEADER_TAGS;
-import static datadog.trace.api.config.TracerConfig.SCOPE_DEPTH_LIMIT;
-import static datadog.trace.api.config.TracerConfig.SCOPE_ITERATION_KEEP_ALIVE;
-import static datadog.trace.api.config.TracerConfig.SCOPE_STRICT_MODE;
 import static datadog.trace.api.config.TracerConfig.SECURE_RANDOM;
 import static datadog.trace.api.config.TracerConfig.SERVICE_MAPPING;
 import static datadog.trace.api.config.TracerConfig.SPAN_TAGS;
@@ -267,7 +259,6 @@ import static datadog.trace.api.config.TracerConfig.TRACE_AWS_SERVICE_REPRESENTA
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_BYTES;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_MAX_ITEMS;
 import static datadog.trace.api.config.TracerConfig.TRACE_BAGGAGE_TAG_KEYS;
-import static datadog.trace.api.config.TracerConfig.TRACE_BUILDER_TAGS_PRECEDENCE_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLIENT_IP_HEADER;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLIENT_IP_RESOLVER_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_MAX_DEPTH;
@@ -275,9 +266,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING;
 import static datadog.trace.api.config.TracerConfig.TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING;
-import static datadog.trace.api.config.TracerConfig.TRACE_DENSE_TAGS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_EXPERIMENTAL_FEATURES_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_GIT_METADATA_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_CLIENT_ERROR_STATUSES;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_RESOURCE_REMOVE_TRAILING_SLASH;
@@ -294,8 +283,6 @@ import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_EXTRACT_FI
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_INJECT;
-import static datadog.trace.api.config.TracerConfig.TRACE_RESOLVER_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
 import static datadog.trace.api.config.TracerConfig.TRACE_WRITER_SPAN_BUDGET;
 import static datadog.trace.api.config.TracerConfig.TRACE_X_DATADOG_TAGS_MAX_LENGTH;
@@ -327,6 +314,7 @@ import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_C
 import static datadog.trace.api.stats.TraceStatsConfig.TRACE_STATS_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.api.telemetry.TelemetryConfig.TELEMETRY_CONFIG_DESC;
+import static datadog.trace.api.tracer.TracerInternalsConfig.TRACER_INTERNALS_CONFIG_DESC;
 import static datadog.trace.api.writer.WriterConfig.WRITER_CONFIG_DESC;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.DD_INTAKE_WRITER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.LOGGING_WRITER_TYPE;
@@ -394,6 +382,7 @@ import datadog.trace.api.telemetry.ConfigInversionMetricCollectorProvider;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.api.telemetry.TelemetryConfig;
+import datadog.trace.api.tracer.TracerInternalsConfig;
 import datadog.trace.api.writer.WriterConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -517,9 +506,9 @@ public class Config {
   private final String rootContextServiceName;
   private final boolean integrationSynapseLegacyOperationName;
   private final WriterConfig writer;
+  private final TracerInternalsConfig tracerInternals;
   private final String writerType;
   private final boolean injectBaggageAsTagsEnabled;
-  private final boolean traceBuilderTagsPrecedenceEnabled;
   private final boolean injectLinksAsTagsEnabled;
   private final AgentConnectionConfig agentConnection;
 
@@ -528,7 +517,6 @@ public class Config {
 
   private final Set<String> noProxyHosts;
   private final SamplingConfig sampling;
-  private final boolean traceResolverEnabled;
   private final NamingConfig naming;
   private final int spanAttributeSchemaVersion;
   private final boolean peerServiceDefaultsEnabled;
@@ -563,9 +551,6 @@ public class Config {
   private final boolean rdsTagsEnabled;
   private final Set<String> splitByTags;
   private final boolean jeeSplitByDeployment;
-  private final int scopeDepthLimit;
-  private final boolean scopeStrictMode;
-  private final int scopeIterationKeepAlive;
   private final int traceWriterSpanBudget;
   private final boolean logExtractHeaderNames;
   private final Set<PropagationStyle> propagationStylesToExtract;
@@ -582,7 +567,6 @@ public class Config {
   private final int traceBaggageMaxBytes;
   private final List<String> traceBaggageTagKeys;
   private final boolean traceInferredProxyEnabled;
-  private final int clockSyncPeriod;
   private final boolean logsInjectionEnabled;
   private final boolean appLogsCollectionEnabled;
 
@@ -628,8 +612,6 @@ public class Config {
   private final boolean traceAnalyticsEnabled;
   private final String traceClientIpHeader;
   private final boolean traceClientIpResolverEnabled;
-
-  private final boolean traceGitMetadataEnabled;
 
   private final boolean ssiInjectionForce;
   private final String ssiInjectionEnabled;
@@ -805,10 +787,6 @@ public class Config {
 
   private final boolean jdkSocketEnabled;
 
-  private final boolean spanBuilderReuseEnabled;
-  private final boolean traceDenseTagsEnabled;
-  private final int tagNameUtf8CacheSize;
-  private final int tagValueUtf8CacheSize;
   private final int stackTraceLengthLimit;
 
   private final boolean sfnInjectDatadogAttributeEnabled;
@@ -903,6 +881,7 @@ public class Config {
     }
     boolean otlpTracesExporter = isTraceOtlpExporterEnabled();
     this.writer = source.load(WRITER_CONFIG_DESC);
+    this.tracerInternals = source.load(TRACER_INTERNALS_CONFIG_DESC);
     // The native image builder cannot read the writer settings, which are runtime ones
     String configuredWriterType =
         isNativeImageBuilder() ? null : this.writer.configuredWriterType();
@@ -927,8 +906,6 @@ public class Config {
         isNativeImageBuilder() ? null : this.writer.configuredLinksInjectEnabled();
     injectLinksAsTagsEnabled =
         configuredLinksInject != null ? configuredLinksInject : isDatadogTraceWriter;
-    traceBuilderTagsPrecedenceEnabled =
-        configProvider.getBoolean(TRACE_BUILDER_TAGS_PRECEDENCE_ENABLED, false);
     String lambdaInitType = getEnv("AWS_LAMBDA_INITIALIZATION_TYPE");
     String lambdaMicrovmImageArn = ConfigHelper.env("AWS_LAMBDA_MICROVM_IMAGE_ARN");
     if ((lambdaInitType != null && lambdaInitType.equals("snap-start"))
@@ -1005,8 +982,6 @@ public class Config {
 
     this.sampling = source.load(SAMPLING_CONFIG_DESC);
 
-    traceResolverEnabled =
-        configProvider.getBoolean(TRACE_RESOLVER_ENABLED, DEFAULT_TRACE_RESOLVER_ENABLED);
     serviceMapping = configProvider.getMergedMap(SERVICE_MAPPING);
 
     if (experimentalFeaturesEnabled.contains("DD_TAGS")) {
@@ -1186,13 +1161,6 @@ public class Config {
     springDataRepositoryInterfaceResourceName =
         configProvider.getBoolean(SPRING_DATA_REPOSITORY_INTERFACE_RESOURCE_NAME, true);
 
-    scopeDepthLimit = configProvider.getInteger(SCOPE_DEPTH_LIMIT, DEFAULT_SCOPE_DEPTH_LIMIT);
-
-    scopeStrictMode = configProvider.getBoolean(SCOPE_STRICT_MODE, false);
-
-    scopeIterationKeepAlive =
-        configProvider.getInteger(SCOPE_ITERATION_KEEP_ALIVE, DEFAULT_SCOPE_ITERATION_KEEP_ALIVE);
-
     traceWriterSpanBudget =
         configProvider.getInteger(TRACE_WRITER_SPAN_BUDGET, DEFAULT_TRACE_WRITER_SPAN_BUDGET);
 
@@ -1328,8 +1296,6 @@ public class Config {
         configProvider.getSet(TRACE_ORG_GUARD_TRUSTED_OPMS, Collections.emptySet());
     traceInferredProxyEnabled =
         configProvider.getBoolean(TRACE_INFERRED_PROXY_SERVICES_ENABLED, false);
-
-    clockSyncPeriod = configProvider.getInteger(CLOCK_SYNC_PERIOD, DEFAULT_CLOCK_SYNC_PERIOD);
 
     if (experimentalFeaturesEnabled.contains(
         propertyNameToEnvironmentVariableName(LOGS_INJECTION))) {
@@ -1484,8 +1450,6 @@ public class Config {
 
     traceClientIpResolverEnabled =
         configProvider.getBoolean(TRACE_CLIENT_IP_RESOLVER_ENABLED, true);
-
-    traceGitMetadataEnabled = configProvider.getBoolean(TRACE_GIT_METADATA_ENABLED, true);
 
     this.profiling = source.load(PROFILING_CONFIG_DESC);
     // Warn once here rather than on each read of the activation
@@ -1742,11 +1706,14 @@ public class Config {
               new ArrayList<>(parseStringIntoSetOfNonEmptyStrings(traceAgentArgsString)));
     }
 
+    // The native image builder cannot read the service discovery switch, which is a runtime one
+    Boolean configuredServiceDiscovery =
+        isNativeImageBuilder() ? null : this.tracerInternals.configuredServiceDiscoveryEnabled();
     serviceDiscoveryEnabled =
-        configProvider.getBoolean(
-            TRACE_SERVICE_DISCOVERY_ENABLED,
-            DEFAULT_SERVICE_DISCOVERY_ENABLED
-                && !(isCiVisibilityEnabled() && this.ciVisibility.agentlessEnabled()));
+        configuredServiceDiscovery != null
+            ? configuredServiceDiscovery
+            : DEFAULT_SERVICE_DISCOVERY_ENABLED
+                && !(isCiVisibilityEnabled() && this.ciVisibility.agentlessEnabled());
 
     this.sparkTaskHistogramEnabled =
         configProvider.getBoolean(
@@ -1870,14 +1837,6 @@ public class Config {
     this.apmTracingEnabled = configProvider.getBoolean(GeneralConfig.APM_TRACING_ENABLED, true);
 
     this.jdkSocketEnabled = configProvider.getBoolean(JDK_SOCKET_ENABLED, true);
-
-    this.spanBuilderReuseEnabled =
-        configProvider.getBoolean(GeneralConfig.SPAN_BUILDER_REUSE_ENABLED, true);
-    this.traceDenseTagsEnabled = configProvider.getBoolean(TRACE_DENSE_TAGS_ENABLED, false);
-    this.tagNameUtf8CacheSize =
-        Math.max(configProvider.getInteger(GeneralConfig.TAG_NAME_UTF8_CACHE_SIZE, 128), 0);
-    this.tagValueUtf8CacheSize =
-        Math.max(configProvider.getInteger(GeneralConfig.TAG_VALUE_UTF8_CACHE_SIZE, 384), 0);
 
     int defaultStackTraceLengthLimit =
         instrumenterConfig.isCiVisibilityEnabled()
@@ -2173,6 +2132,15 @@ public class Config {
     return this.writer;
   }
 
+  /**
+   * Returns the tracer internal settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public TracerInternalsConfig getTracerInternalsConfig() {
+    return this.tracerInternals;
+  }
+
   public String getWriterType() {
     return writerType;
   }
@@ -2181,8 +2149,15 @@ public class Config {
     return injectBaggageAsTagsEnabled;
   }
 
+  /**
+   * Tells whether the tags set on a span builder take precedence over the tags the tracer adds.
+   *
+   * @return whether the builder tags take precedence
+   * @deprecated Use {@link TracerInternalsConfig#builderTagsPrecedenceEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceBuilderTagsPrecedenceEnabled() {
-    return traceBuilderTagsPrecedenceEnabled;
+    return this.tracerInternals.builderTagsPrecedenceEnabled();
   }
 
   public boolean isInjectLinksAsTagsEnabled() {
@@ -2305,8 +2280,15 @@ public class Config {
     return this.sampling.prioritySamplingForce();
   }
 
+  /**
+   * Tells whether the OpenTracing tracer resolver provides the Datadog tracer.
+   *
+   * @return whether the tracer resolver is enabled
+   * @deprecated Use {@link TracerInternalsConfig#resolverEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceResolverEnabled() {
-    return traceResolverEnabled;
+    return this.tracerInternals.resolverEnabled();
   }
 
   /**
@@ -2511,16 +2493,37 @@ public class Config {
     return jeeSplitByDeployment;
   }
 
+  /**
+   * Returns the maximum depth of the scope stack of a thread.
+   *
+   * @return the depth limit, or {@code 0} for no limit
+   * @deprecated Use {@link TracerInternalsConfig#scopeDepthLimit()}.
+   */
+  @Deprecated
   public int getScopeDepthLimit() {
-    return scopeDepthLimit;
+    return this.tracerInternals.scopeDepthLimit();
   }
 
+  /**
+   * Tells whether closing a scope that is not the active one fails.
+   *
+   * @return whether the scope strict mode is enabled
+   * @deprecated Use {@link TracerInternalsConfig#scopeStrictMode()}.
+   */
+  @Deprecated
   public boolean isScopeStrictMode() {
-    return scopeStrictMode;
+    return this.tracerInternals.scopeStrictMode();
   }
 
+  /**
+   * Returns how long an iteration scope without a surrounding scope stays active.
+   *
+   * @return the keep alive, in seconds
+   * @deprecated Use {@link TracerInternalsConfig#scopeIterationKeepAlive()}.
+   */
+  @Deprecated
   public int getScopeIterationKeepAlive() {
-    return scopeIterationKeepAlive;
+    return this.tracerInternals.scopeIterationKeepAlive();
   }
 
   /**
@@ -2643,8 +2646,15 @@ public class Config {
     return traceBaggageMaxBytes;
   }
 
+  /**
+   * Returns the period of the synchronization of the tracer clock with the system clock.
+   *
+   * @return the period, in seconds
+   * @deprecated Use {@link TracerInternalsConfig#clockSyncPeriod()}.
+   */
+  @Deprecated
   public int getClockSyncPeriod() {
-    return clockSyncPeriod;
+    return this.tracerInternals.clockSyncPeriod();
   }
 
   /**
@@ -3076,8 +3086,15 @@ public class Config {
     return traceClientIpResolverEnabled;
   }
 
+  /**
+   * Tells whether the git repository and commit are added to the traces and profiles.
+   *
+   * @return whether the git metadata is enabled
+   * @deprecated Use {@link TracerInternalsConfig#gitMetadataEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceGitMetadataEnabled() {
-    return traceGitMetadataEnabled;
+    return this.tracerInternals.gitMetadataEnabled();
   }
 
   /**
@@ -5809,20 +5826,48 @@ public class Config {
     return jdkSocketEnabled;
   }
 
+  /**
+   * Tells whether the tags are kept in the dense store.
+   *
+   * @return whether the dense tag store is enabled
+   * @deprecated Use {@link TracerInternalsConfig#denseTagsEnabled()}.
+   */
+  @Deprecated
   public boolean isTraceDenseTagsEnabled() {
-    return traceDenseTagsEnabled;
+    return this.tracerInternals.denseTagsEnabled();
   }
 
+  /**
+   * Tells whether the single span builders are reused per thread.
+   *
+   * @return whether the span builder reuse is enabled
+   * @deprecated Use {@link TracerInternalsConfig#spanBuilderReuseEnabled()}.
+   */
+  @Deprecated
   public boolean isSpanBuilderReuseEnabled() {
-    return spanBuilderReuseEnabled;
+    return this.tracerInternals.spanBuilderReuseEnabled();
   }
 
+  /**
+   * Returns the number of tag names whose UTF-8 encoding is cached.
+   *
+   * @return the cache size, {@code 0} to disable the cache
+   * @deprecated Use {@link TracerInternalsConfig#tagNameUtf8CacheSize()}.
+   */
+  @Deprecated
   public int getTagNameUtf8CacheSize() {
-    return tagNameUtf8CacheSize;
+    return this.tracerInternals.tagNameUtf8CacheSize();
   }
 
+  /**
+   * Returns the number of tag values whose UTF-8 encoding is cached.
+   *
+   * @return the cache size, {@code 0} to disable the cache
+   * @deprecated Use {@link TracerInternalsConfig#tagValueUtf8CacheSize()}.
+   */
+  @Deprecated
   public int getTagValueUtf8CacheSize() {
-    return tagValueUtf8CacheSize;
+    return this.tracerInternals.tagValueUtf8CacheSize();
   }
 
   public int getStackTraceLengthLimit() {
@@ -7284,8 +7329,6 @@ public class Config {
         + '\''
         + ", noProxyHosts="
         + noProxyHosts
-        + ", traceResolverEnabled="
-        + traceResolverEnabled
         + ", serviceMapping="
         + serviceMapping
         + ", spanTags="
@@ -7342,12 +7385,6 @@ public class Config {
         + splitByTags
         + ", jeeSplitByDeployment="
         + jeeSplitByDeployment
-        + ", scopeDepthLimit="
-        + scopeDepthLimit
-        + ", scopeStrictMode="
-        + scopeStrictMode
-        + ", scopeIterationKeepAlive="
-        + scopeIterationKeepAlive
         + ", traceWriterSpanBudget="
         + traceWriterSpanBudget
         + ", traceBaggageTagKeys="
@@ -7362,8 +7399,6 @@ public class Config {
         + tracePropagationExtractFirst
         + ", traceInferredProxyEnabled="
         + traceInferredProxyEnabled
-        + ", clockSyncPeriod="
-        + clockSyncPeriod
         + ", jmxFetchStatsdHost='"
         + getJmxFetchStatsdHostForLogging()
         + '\''
@@ -7473,8 +7508,6 @@ public class Config {
         + elasticsearchBodyAndParamsEnabled
         + ", injectBaggageAsTagsEnabled="
         + injectBaggageAsTagsEnabled
-        + ", traceBuilderTagsPrecedenceEnabled="
-        + traceBuilderTagsPrecedenceEnabled
         + ", injectLinksAsTagsEnabled="
         + injectLinksAsTagsEnabled
         + ", logsInjectionEnabled="

@@ -109,7 +109,7 @@ public class OTScopeManager implements ScopeManager {
           log.warn(
               "ScopeManager.active().close() has no effect; close the Scope returned by activate() instead");
         }
-      } else if (Config.get().isScopeStrictMode()) {
+      } else if (Config.get().getTracerInternalsConfig().scopeStrictMode()) {
         throw new RuntimeException("Tried to close " + agentSpan + " scope when not on top");
       } else {
         log.warn("Tried to close {} scope when not on top", agentSpan);

@@ -15,7 +15,7 @@ public class DDTracerFactory implements TracerFactory {
 
   @Override
   public Tracer getTracer() {
-    if (Config.get().isTraceResolverEnabled()) {
+    if (Config.get().getTracerInternalsConfig().resolverEnabled()) {
       log.info("Creating DDTracer with DDTracerFactory");
       return DDTracer.builder().build();
     } else {

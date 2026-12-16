@@ -50,7 +50,7 @@ public final class CoreTracerTest2 {
     CoreSpanBuilder builder2 = TRACER.singleSpanBuilder("baz", "quux");
     builder2.start();
 
-    if (Config.get().isSpanBuilderReuseEnabled()) {
+    if (Config.get().getTracerInternalsConfig().spanBuilderReuseEnabled()) {
       assertSame(builder1, builder2);
     } else {
       assertNotSame(builder1, builder2);
