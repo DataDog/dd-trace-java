@@ -10,6 +10,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.Config;
+import datadog.trace.api.dogstatsd.DogStatsDConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.context.TraceScope;
 import datadog.trace.util.AgentThreadFactory;
@@ -53,15 +54,16 @@ public class ExternalAgentLauncher implements Closeable {
         log.warn("Trace agent path not set. Will not start trace agent process");
       }
 
-      if (config.getDogStatsDPath() != null) {
-        ProcessBuilder dogStatsDProcessBuilder = new ProcessBuilder(config.getDogStatsDPath());
+      DogStatsDConfig dogStatsD = config.getDogStatsDConfig();
+      if (dogStatsD.path() != null) {
+        ProcessBuilder dogStatsDProcessBuilder = new ProcessBuilder(dogStatsD.path());
         dogStatsDProcessBuilder.redirectOutput(DISCARD);
         dogStatsDProcessBuilder.redirectError(DISCARD);
-        dogStatsDProcessBuilder.command().addAll(config.getDogStatsDArgs());
+        dogStatsDProcessBuilder.command().addAll(dogStatsD.args());
 
         dogStatsDProcessSupervisor =
             new ProcessSupervisor(
-                "dogstatsd", dogStatsDProcessBuilder, pipePresent(config.getDogStatsDNamedPipe()));
+                "dogstatsd", dogStatsDProcessBuilder, pipePresent(dogStatsD.namedPipe()));
       } else {
         log.warn("DogStatsD path not set. Will not start DogStatsD process");
       }

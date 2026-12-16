@@ -44,7 +44,7 @@ public class MeterInstaller {
         .statsDClient(
             healthMetricsStatsdHost(config),
             healthMetricsStatsdPort(config),
-            config.getDogStatsDNamedPipe(),
+            config.getDogStatsDConfig().namedPipe(),
             // use replace to stop string being changed to 'ddtrot.dd.tracer' in dd-trace-ot
             "datadog:tracer".replace(':', '.'),
             generateConstantTags(config));
