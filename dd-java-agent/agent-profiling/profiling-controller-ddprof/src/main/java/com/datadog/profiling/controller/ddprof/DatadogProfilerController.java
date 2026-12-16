@@ -43,7 +43,7 @@ public final class DatadogProfilerController implements Controller {
 
   public DatadogProfilerController(
       ProfilingConfig profiling, DatadogProfilerConfig ddprof, ConfigProvider configProvider) {
-    this(profiling, ddprof, DatadogProfiler.newInstance(ddprof, configProvider));
+    this(profiling, ddprof, DatadogProfiler.newInstance(profiling, ddprof, configProvider));
   }
 
   DatadogProfilerController(
@@ -65,7 +65,7 @@ public final class DatadogProfilerController implements Controller {
   @Override
   public void reconfigure(
       ConfigProvider configProvider, Map<ProfilingMode, Boolean> modeOverrides) {
-    datadogProfiler.reconfigure(this.ddprof, configProvider, modeOverrides);
+    datadogProfiler.reconfigure(this.profiling, this.ddprof, configProvider, modeOverrides);
   }
 
   @Override

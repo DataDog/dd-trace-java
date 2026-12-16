@@ -53,7 +53,9 @@ public class DatadogProfilerOngoingRecordingTest {
             TestConfigs.create(PROFILING_CONFIG_DESC),
             TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
             DatadogProfiler.newInstance(
-                TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC), ConfigProvider.getInstance()),
+                TestConfigs.create(PROFILING_CONFIG_DESC),
+                TestConfigs.create(DATADOG_PROFILER_CONFIG_DESC),
+                ConfigProvider.getInstance()),
             TEST_NAME);
   }
 

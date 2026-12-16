@@ -12,9 +12,7 @@ import datadog.trace.agent.tooling.muzzle.ReferenceMatcher;
 import datadog.trace.agent.tooling.muzzle.ReferenceProvider;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.ProductActivation;
-import datadog.trace.api.config.ProfilingConfig;
 import datadog.trace.api.iast.Taintable;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.Strings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.security.CodeSource;
@@ -282,9 +280,7 @@ public abstract class InstrumenterModule implements Instrumenter {
 
     @Override
     public boolean isEnabled() {
-      return super.isEnabled()
-          && !ConfigProvider.getInstance()
-              .getBoolean(ProfilingConfig.PROFILING_ULTRA_MINIMAL, false);
+      return super.isEnabled() && !InstrumenterConfig.get().isProfilingUltraMinimal();
     }
   }
 
