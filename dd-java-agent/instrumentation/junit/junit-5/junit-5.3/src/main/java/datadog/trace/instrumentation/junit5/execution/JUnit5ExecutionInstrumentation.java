@@ -131,6 +131,13 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       boolean descriptorRetriesSupported = TestDescriptorHandle.canCopy(testDescriptor);
       boolean taskRetriesSupported = taskHandle.canCreateRetryTask();
       boolean retriesSupported = descriptorRetriesSupported && taskRetriesSupported;
+      TestDescriptorHandle descriptorHandle =
+          retriesSupported ? new TestDescriptorHandle(testDescriptor) : null;
+      if (descriptorHandle != null && !descriptorHandle.isValid()) {
+        descriptorHandle = null;
+        descriptorRetriesSupported = false;
+        retriesSupported = false;
+      }
       if (!retriesSupported) {
         RetrySupportTelemetry.reportUnsupportedRetries(
             engineId, descriptorRetriesSupported, taskRetriesSupported);
@@ -155,25 +162,6 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       }
       ThrowableCollectorFactoryWrapper factory =
           (ThrowableCollectorFactoryWrapper) collectorFactory;
-
-      TestDescriptorHandle descriptorHandle = null;
-      if (retriesSupported) {
-        descriptorHandle = new TestDescriptorHandle(testDescriptor);
-        if (!descriptorHandle.isValid()) {
-          descriptorHandle = null;
-          RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
-          executionPolicy =
-              TestEventsHandlerHolder.HANDLERS
-                  .get(framework)
-                  .executionPolicy(
-                      testIdentifier,
-                      testSource,
-                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
-          if (!executionPolicy.applicable()) {
-            return null;
-          }
-        }
-      }
 
       TestEventsHandlerHolder.setExecutionTracker(testDescriptor, executionPolicy);
 

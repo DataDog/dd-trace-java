@@ -411,13 +411,18 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "attempt to fix"        | false       | false   | SUCCESSFUL
   }
 
-  def "a registered factory that fails to build a snapshot degrades cleanly with quarantine #quarantined"() {
+  def "a registered factory that fails to build a snapshot degrades cleanly with #policy and quarantine #quarantined"() {
     given:
     LogCollector.get().drain()
     def engine = TestRetryEngine.withFailingFactory("2.0.0", Integer.MAX_VALUE)
     def id = new TestFQN(TestRetryEngine.name, "test")
-    givenFlakyRetryEnabled(true)
-    givenFlakyTests([id])
+    if (policy == "auto retry") {
+      givenFlakyRetryEnabled(true)
+      givenFlakyTests([id])
+    } else if (policy == "early flake detection") {
+      givenEarlyFlakinessDetectionEnabled(true)
+      givenKnownTests([])
+    }
     if (quarantined) {
       givenQuarantinedTests([id])
     }
@@ -444,9 +449,11 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     LogCollector.get().drain()
 
     where:
-    quarantined | status
-    false       | FAILED
-    true        | ABORTED
+    policy                  | quarantined | status
+    "auto retry"            | false       | FAILED
+    "auto retry"            | true        | ABORTED
+    "early flake detection" | false       | FAILED
+    "early flake detection" | true        | ABORTED
   }
 
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {
