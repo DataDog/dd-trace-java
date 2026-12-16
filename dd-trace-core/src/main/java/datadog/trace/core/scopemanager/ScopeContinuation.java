@@ -1,5 +1,7 @@
 package datadog.trace.core.scopemanager;
 
+import static datadog.trace.core.scopemanager.ContinuableScopeManager.healthMetrics;
+
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
@@ -62,7 +64,7 @@ final class ScopeContinuation implements ContextContinuation {
 
   ScopeContinuation register() {
     traceCollector.registerContinuation(this);
-    scopeManager.healthMetrics.onCaptureContinuation();
+    healthMetrics.onCaptureContinuation();
     return this;
   }
 
@@ -102,19 +104,19 @@ final class ScopeContinuation implements ContextContinuation {
       // no outstanding activations and hold has been removed
       if (COUNT.compareAndSet(this, current, CANCELLED)) {
         traceCollector.removeContinuation(this);
-        scopeManager.healthMetrics.onFinishContinuation();
+        healthMetrics.onFinishContinuation();
         return;
       }
       current = count;
     }
-    scopeManager.healthMetrics.onCancelContinuation();
+    healthMetrics.onCancelContinuation();
   }
 
   void cancelFromContinuedScopeClose() {
     if (COUNT.compareAndSet(this, 1, CANCELLED)) {
       // fast path: only one activation of the continuation (no hold)
       traceCollector.removeContinuation(this);
-      scopeManager.healthMetrics.onFinishContinuation();
+      healthMetrics.onFinishContinuation();
     } else if (COUNT.decrementAndGet(this) == 0) {
       // slow path: multiple activations, all have now closed (no hold)
       release();

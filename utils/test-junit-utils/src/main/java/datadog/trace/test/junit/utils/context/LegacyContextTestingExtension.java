@@ -17,6 +17,7 @@ public class LegacyContextTestingExtension
   private static final String MANAGER_INSTALLER =
       "datadog.trace.core.scopemanager.ContextManagerInstaller";
   private static final Object NO_MANAGER = new Object();
+  private static final String[] GLOBAL_BINDINGS = {"healthMetrics", "profilingContextIntegration"};
   private static final ExtensionContext.Namespace NAMESPACE =
       ExtensionContext.Namespace.create(LegacyContextTestingExtension.class);
 
@@ -33,6 +34,15 @@ public class LegacyContextTestingExtension
     } catch (ReflectiveOperationException e) {
       throw new IllegalStateException("Unable to save the previous test context manager", e);
     }
+    try {
+      for (String name : GLOBAL_BINDINGS) {
+        context.getStore(NAMESPACE).put(name, globalBinding(name).get(null));
+      }
+    } catch (ClassNotFoundException ignored) {
+      // The core bindings are optional for this extension.
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("Unable to save the previous test context bindings", e);
+    }
     install();
   }
 
@@ -43,25 +53,40 @@ public class LegacyContextTestingExtension
 
   @Override
   public void afterAll(ExtensionContext context) throws ReflectiveOperationException {
-    Object previous = context.getStore(NAMESPACE).remove("previous");
-    if (previous != null && previous != NO_MANAGER) {
-      try {
-        Class<?> legacyManager = Class.forName(LEGACY_MANAGER);
-        if (legacyManager.isInstance(previous)) {
-          registerLegacyManager(legacyManager, previous);
-          return;
+    try {
+      Object previous = context.getStore(NAMESPACE).remove("previous");
+      if (previous != null && previous != NO_MANAGER) {
+        try {
+          Class<?> legacyManager = Class.forName(LEGACY_MANAGER);
+          if (legacyManager.isInstance(previous)) {
+            registerLegacyManager(legacyManager, previous);
+            return;
+          }
+        } catch (ClassNotFoundException ignored) {
+          // Non-core modules only need to restore the context provider.
         }
-      } catch (ClassNotFoundException ignored) {
-        // Non-core modules only need to restore the context provider.
+        registerContextManager(previous);
+      } else {
+        try {
+          Class.forName(CONTEXT_MANAGER).getMethod("allowTesting").invoke(null);
+        } catch (ClassNotFoundException ignored) {
+          // The context API is optional for this extension.
+        }
       }
-      registerContextManager(previous);
-    } else {
-      try {
-        Class.forName(CONTEXT_MANAGER).getMethod("allowTesting").invoke(null);
-      } catch (ClassNotFoundException ignored) {
-        // The context API is optional for this extension.
+    } finally {
+      for (String name : GLOBAL_BINDINGS) {
+        Object previous = context.getStore(NAMESPACE).remove(name);
+        if (previous != null) {
+          globalBinding(name).set(null, previous);
+        }
       }
     }
+  }
+
+  private static Field globalBinding(String name) throws ReflectiveOperationException {
+    Field field = Class.forName(LEGACY_MANAGER).getDeclaredField(name);
+    field.setAccessible(true);
+    return field;
   }
 
   private static void install() {

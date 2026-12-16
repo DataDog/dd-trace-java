@@ -15,14 +15,13 @@ public final class ContextManagerInstaller {
   private ContextManagerInstaller() {}
 
   /** Installs a manager before the first Context API operation. Repeated calls preserve it. */
-  public static void install(ProfilingContextIntegration profilingContextIntegration) {
-    install(Config.get(), profilingContextIntegration);
+  public static void install() {
+    install(Config.get());
   }
 
   /** Installs a manager using the embedding application's configuration. */
-  public static void install(
-      Config config, ProfilingContextIntegration profilingContextIntegration) {
-    CONFIGURATION.compareAndSet(null, new Configuration(config, profilingContextIntegration, null));
+  public static void install(Config config) {
+    CONFIGURATION.compareAndSet(null, new Configuration(config, null));
     // Preserve the migration's existing manager selection, including swap-based instrumentation.
     ContextManager.register(GlobalManager.ACCESS.get());
   }
@@ -37,49 +36,56 @@ public final class ContextManagerInstaller {
    * Tests must quiesce existing tracing work before rebinding.
    */
   public static void bindHealthMetrics(HealthMetrics metrics) {
-    legacyScopeManager().healthMetrics = metrics;
+    ContinuableScopeManager.healthMetrics = metrics;
+  }
+
+  /**
+   * Binds profiling before publishing the tracer. Tests must quiesce existing tracing work before
+   * rebinding.
+   */
+  public static void bindProfilingContextIntegration(ProfilingContextIntegration integration) {
+    ContinuableScopeManager.profilingContextIntegration = integration;
   }
 
   /** Replaces the manager only in a JVM configured for testing before singleton initialization. */
   @VisibleForTesting
   public static void registerForTesting(ContinuableScopeManager manager) {
+    registerForTesting(manager, ProfilingContextIntegration.NoOp.INSTANCE);
+  }
+
+  /** Replaces the test manager and its global bindings after existing tracing work has quiesced. */
+  @VisibleForTesting
+  public static void registerForTesting(
+      ContinuableScopeManager manager, ProfilingContextIntegration integration) {
     if (!ContextManager.allowTesting()) {
       throw new IllegalStateException("Context manager testing must be enabled before first use");
     }
     CONFIGURATION.compareAndSet(
-        null,
-        new Configuration(
-            Config.get(),
-            ProfilingContextIntegration.NoOp.INSTANCE,
-            new AtomicReference<>(manager)));
+        null, new Configuration(Config.get(), new AtomicReference<>(manager)));
     AtomicReference<ContinuableScopeManager> testManager = GlobalManager.CONFIGURATION.testManager;
     if (testManager == null) {
       throw new IllegalStateException(
           "Testing must be configured before context manager installation");
     }
+    bindHealthMetrics(HealthMetrics.NO_OP);
+    bindProfilingContextIntegration(integration);
     testManager.set(manager);
     ContextManager.register(manager);
   }
 
   private static Configuration configuration() {
     if (CONFIGURATION.get() == null) {
-      CONFIGURATION.compareAndSet(
-          null, new Configuration(Config.get(), ProfilingContextIntegration.NoOp.INSTANCE, null));
+      CONFIGURATION.compareAndSet(null, new Configuration(Config.get(), null));
     }
     return CONFIGURATION.get();
   }
 
   private static final class Configuration {
     final Config config;
-    final ProfilingContextIntegration profiling;
     final AtomicReference<ContinuableScopeManager> testManager;
 
-    Configuration(
-        Config config,
-        ProfilingContextIntegration profiling,
-        AtomicReference<ContinuableScopeManager> testManager) {
+    Configuration(Config config, AtomicReference<ContinuableScopeManager> testManager) {
       this.config = config;
-      this.profiling = profiling;
       this.testManager = testManager;
     }
   }
@@ -96,10 +102,7 @@ public final class ContextManagerInstaller {
         return CONFIGURATION.testManager.get();
       }
       return new ContinuableScopeManager(
-          CONFIGURATION.config.getScopeDepthLimit(),
-          CONFIGURATION.config.isScopeStrictMode(),
-          CONFIGURATION.profiling,
-          HealthMetrics.NO_OP);
+          CONFIGURATION.config.getScopeDepthLimit(), CONFIGURATION.config.isScopeStrictMode());
     }
   }
 }

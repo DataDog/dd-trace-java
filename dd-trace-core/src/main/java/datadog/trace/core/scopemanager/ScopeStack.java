@@ -1,9 +1,9 @@
 package datadog.trace.core.scopemanager;
 
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
+import static datadog.trace.core.scopemanager.ContinuableScopeManager.profilingContextIntegration;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import java.util.ArrayDeque;
 
 /**
@@ -12,7 +12,6 @@ import java.util.ArrayDeque;
  */
 final class ScopeStack {
 
-  private final ProfilingContextIntegration profilingContextIntegration;
   private final ArrayDeque<ContinuableScope> stack = new ArrayDeque<>(); // previous scopes
 
   ContinuableScope top; // current scope
@@ -20,16 +19,10 @@ final class ScopeStack {
   // set by background task when a root iteration scope remains unclosed for too long
   volatile ContinuableScope overdueRootScope;
 
-  ScopeStack(ProfilingContextIntegration profilingContextIntegration) {
-    this.profilingContextIntegration = profilingContextIntegration;
-  }
+  ScopeStack() {}
 
   /** Restore a shallow stack for async propagation purposes. */
-  ScopeStack(
-      ProfilingContextIntegration profilingContextIntegration,
-      ContinuableScope parent,
-      ContinuableScope active) {
-    this(profilingContextIntegration);
+  ScopeStack(ContinuableScope parent, ContinuableScope active) {
     if (parent != null) {
       stack.push(parent);
     }

@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import datadog.context.Context;
@@ -41,7 +40,8 @@ class ContextManagerInstallerForkedTest {
     Properties properties = new Properties();
     properties.setProperty(SCOPE_DEPTH_LIMIT, "3");
     when(PROFILING.newScopeState(any())).thenReturn(Stateful.DEFAULT);
-    ContextManagerInstaller.install(Config.get(properties), PROFILING);
+    ContextManagerInstaller.install(Config.get(properties));
+    ContextManagerInstaller.bindProfilingContextIntegration(PROFILING);
   }
 
   @AfterEach
@@ -131,8 +131,7 @@ class ContextManagerInstallerForkedTest {
     ContextManager manager = ContextManagerInstaller.legacyScopeManager();
     Properties properties = new Properties();
     properties.setProperty(SCOPE_DEPTH_LIMIT, "1");
-    ProfilingContextIntegration replacement = mock(ProfilingContextIntegration.class);
-    ContextManagerInstaller.install(Config.get(properties), replacement);
+    ContextManagerInstaller.install(Config.get(properties));
     assertSame(manager, ContextManagerInstaller.legacyScopeManager());
     try (ContextScope first = Context.root().with(KEY, "first").attach();
         ContextScope second = Context.root().with(KEY, "second").attach();
@@ -141,7 +140,6 @@ class ContextManagerInstallerForkedTest {
       assertEquals("third", Context.current().get(KEY));
     }
     verify(PROFILING).onAttach();
-    verifyNoInteractions(replacement);
     assertFalse(ContextManager.allowTesting());
     assertSame(manager, ContextManagerInstaller.legacyScopeManager());
   }

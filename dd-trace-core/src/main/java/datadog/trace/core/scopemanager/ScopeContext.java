@@ -3,7 +3,6 @@ package datadog.trace.core.scopemanager;
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.context.ContextKey;
-import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
@@ -26,12 +25,12 @@ final class ScopeContext implements ContextHandle {
     this.context = context;
   }
 
-  ScopeStack restore(ProfilingContextIntegration profilingContextIntegration) {
+  ScopeStack restore() {
     // restore full stack on original thread, for other threads restore shallow copy
     if (Thread.currentThread() == originalThread) {
       return scopeStack;
     } else {
-      return new ScopeStack(profilingContextIntegration, parent, active);
+      return new ScopeStack(parent, active);
     }
   }
 

@@ -13,7 +13,7 @@ import datadog.trace.api.profiling.Timing;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
-import datadog.trace.core.monitor.HealthMetrics;
+import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import datadog.trace.core.scopemanager.ContinuableScopeManager;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -28,6 +28,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.BenchmarkParams;
 
 /**
  * Java allocation and control-flow cost of virtual-thread context propagation: the current full
@@ -58,30 +59,32 @@ public class VirtualThreadContextBenchmark {
 
   static final CoreTracer TRACER = CoreTracer.builder().build();
 
-  ContinuableScopeManager plainManager; // profiling off
-  ContinuableScopeManager profiledManager; // profiling on
+  ContinuableScopeManager scopeManager;
   StubProfiling stubProfiling;
 
   @Setup
-  public void setup() {
-    plainManager = new ContinuableScopeManager(0, false);
+  public void setup(BenchmarkParams benchmark) {
+    ContextManagerInstaller.install();
+    scopeManager = ContextManagerInstaller.legacyScopeManager();
     stubProfiling = new StubProfiling();
-    profiledManager = new ContinuableScopeManager(0, false, stubProfiling, HealthMetrics.NO_OP);
+    // Each benchmark runs in its own fork with one global integration, selected before workers run.
+    ContextManagerInstaller.bindProfilingContextIntegration(
+        benchmark.getBenchmark().endsWith("_profilingOn_javaStub")
+            ? stubProfiling
+            : ProfilingContextIntegration.NoOp.INSTANCE);
   }
 
   @State(Scope.Thread)
   public static class ThreadState {
     AgentSpan span;
     Context spanContext;
-    ContextHandle plainContext;
-    ContextHandle profiledContext;
+    ContextHandle context;
 
     @Setup(Level.Trial)
     public void setup(VirtualThreadContextBenchmark bench) {
       span = TRACER.startSpan("benchmark", "vt");
       spanContext = span;
-      plainContext = spanContext;
-      profiledContext = spanContext;
+      context = spanContext;
       bench.stubProfiling.initializeThread();
     }
 
@@ -94,21 +97,21 @@ public class VirtualThreadContextBenchmark {
 
   @Benchmark
   public void currentCycle_profilingOff(ThreadState t) {
-    ContextHandle previous = plainManager.swap(t.plainContext);
-    t.plainContext = plainManager.swap(previous);
+    ContextHandle previous = scopeManager.swap(t.context);
+    t.context = scopeManager.swap(previous);
   }
 
   @Benchmark
   public long currentCycle_profilingOn_javaStub(ThreadState t) {
-    ContextHandle previous = profiledManager.swap(t.profiledContext);
-    t.profiledContext = profiledManager.swap(previous);
+    ContextHandle previous = scopeManager.swap(t.context);
+    t.context = scopeManager.swap(previous);
     return stubProfiling.currentValue();
   }
 
   // current() is the faithful upper bound for the seed-once steady state (a scope-stack read).
   @Benchmark
   public Context proposedSteady_profilingOff(ThreadState t) {
-    return plainManager.current();
+    return scopeManager.current();
   }
 
   @Benchmark

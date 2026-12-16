@@ -29,7 +29,7 @@ public final class TracerActivation {
           withProfiler
               ? new JFREventContextIntegration()
               : ProfilingContextIntegration.NoOp.INSTANCE;
-      ContextManagerInstaller.install(integration);
+      ContextManagerInstaller.install();
       TracerInstaller.installGlobalTracer(new SharedCommunicationObjects(), integration);
       // Initialize JMXFetch
       StatsDClientManager statsDClientManager = DDAgentStatsDClientManager.statsDClientManager();

@@ -853,9 +853,8 @@ public class Agent {
       final Method tracerInstallerMethod =
           tracerInstallerClass.getMethod(
               "installGlobalTracer", scoClass, ProfilingContextIntegration.class);
-      ProfilingContextIntegration integration = sharedProfilingContextIntegration();
-      installContextManager(initTelemetry, integration);
-      tracerInstallerMethod.invoke(null, sco, integration);
+      installContextManager(initTelemetry);
+      tracerInstallerMethod.invoke(null, sco, createProfilingContextIntegration());
     } catch (final FatalAgentMisconfigurationError ex) {
       throw ex;
     } catch (final Throwable ex) {
@@ -867,34 +866,16 @@ public class Agent {
     StaticEventLogger.end("GlobalTracer");
   }
 
-  private static void installContextManager(
-      InitializationTelemetry initTelemetry, ProfilingContextIntegration integration) {
+  private static void installContextManager(InitializationTelemetry initTelemetry) {
     try {
       AGENT_CLASSLOADER
           .loadClass("datadog.trace.core.scopemanager.ContextManagerInstaller")
-          .getMethod("install", ProfilingContextIntegration.class)
-          .invoke(null, integration);
+          .getMethod("install")
+          .invoke(null);
     } catch (Throwable ex) {
       log.error("Throwable thrown while installing the Datadog context manager", ex);
       initTelemetry.onFatalError(ex);
     }
-  }
-
-  private static void installContextManager(InitializationTelemetry initTelemetry) {
-    try {
-      installContextManager(initTelemetry, sharedProfilingContextIntegration());
-    } catch (Throwable ex) {
-      log.error("Throwable thrown while initializing the Datadog context integration", ex);
-      initTelemetry.onFatalError(ex);
-    }
-  }
-
-  private static ProfilingContextIntegration sharedProfilingContextIntegration() {
-    return ProfilingContextHolder.INSTANCE;
-  }
-
-  private static final class ProfilingContextHolder {
-    static final ProfilingContextIntegration INSTANCE = createProfilingContextIntegration();
   }
 
   private static void startCrashTracking() {

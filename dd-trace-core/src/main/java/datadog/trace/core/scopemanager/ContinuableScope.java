@@ -1,5 +1,7 @@
 package datadog.trace.core.scopemanager;
 
+import static datadog.trace.core.scopemanager.ContinuableScopeManager.healthMetrics;
+
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Stateful;
@@ -53,14 +55,14 @@ class ContinuableScope implements ContextScope {
       }
 
       byte source = source();
-      scopeManager.healthMetrics.onScopeCloseError(source == MANUAL);
+      healthMetrics.onScopeCloseError(source == MANUAL);
       if (source == MANUAL && scopeManager.strictMode) {
         throw new RuntimeException("Tried to close " + context + " scope when not on top");
       }
     }
 
     final boolean alive = decrementReferences();
-    scopeManager.healthMetrics.onCloseScope();
+    healthMetrics.onCloseScope();
     if (!alive) {
       scopeState.close();
       cleanup(scopeStack);

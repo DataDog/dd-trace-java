@@ -102,9 +102,8 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextManagerInstaller.registerForTesting(
         new ContinuableScopeManager(
             datadog.trace.api.Config.get().getScopeDepthLimit(),
-            datadog.trace.api.Config.get().isScopeStrictMode(),
-            profilingContext,
-            datadog.trace.core.monitor.HealthMetrics.NO_OP));
+            datadog.trace.api.Config.get().isScopeStrictMode()),
+        profilingContext);
     writer = new ListWriter();
     tracer = tracerBuilder().writer(writer).profilingContextIntegration(profilingContext).build();
     AgentTracer.forceRegister(tracer);

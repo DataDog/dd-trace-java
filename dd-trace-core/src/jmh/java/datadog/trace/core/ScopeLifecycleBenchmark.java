@@ -5,7 +5,6 @@ import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.core.scopemanager.ContextManagerInstaller;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -32,7 +31,7 @@ public class ScopeLifecycleBenchmark {
   static final CoreTracer TRACER = CoreTracer.builder().build();
 
   static {
-    ContextManagerInstaller.install(ProfilingContextIntegration.NoOp.INSTANCE);
+    ContextManagerInstaller.install();
     ContextManagerInstaller.bindHealthMetrics(TRACER.getHealthMetrics());
     AgentTracer.forceRegister(TRACER);
   }

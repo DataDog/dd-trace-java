@@ -57,52 +57,34 @@ public final class ContinuableScopeManager implements ContextManager {
   private static final NoopContinuation ROOT_CONTINUATION = NoopContinuation.INSTANCE;
   private static final NoopScope INVALID_SCOPE = NoopScope.INSTANCE;
 
+  // Bound at startup before tracer publication. Tracing work observes that publication, directly
+  // or through a propagated context, so reading these references does not require volatile access.
+  static HealthMetrics healthMetrics = HealthMetrics.NO_OP;
+  static ProfilingContextIntegration profilingContextIntegration =
+      ProfilingContextIntegration.NoOp.INSTANCE;
+
   static final long iterationKeepAlive =
       SECONDS.toMillis(Config.get().getScopeIterationKeepAlive());
   volatile ConcurrentMap<ScopeStack, ContinuableScope> rootIterationScopes;
   final List<ScopeListener> scopeListeners;
   final List<ExtendedScopeListener> extendedScopeListeners;
   final boolean strictMode;
-  private final ScopeStackThreadLocal tlsScopeStack;
+  private final ThreadLocal<ScopeStack> tlsScopeStack = ThreadLocal.withInitial(ScopeStack::new);
   private final int depthLimit;
-  // Bound at startup before tracer publication. Tracing work observes that publication, directly
-  // or through a propagated context, so reading this reference does not require volatile access.
-  HealthMetrics healthMetrics;
-  private final ProfilingContextIntegration profilingContextIntegration;
-  private final boolean profilingEnabled;
   private final boolean hasDepthLimit;
 
   /**
-   * Constructor with NOOP Profiling and HealthMetrics implementations.
+   * Creates a manager that uses the global profiling and health metrics bindings.
    *
    * @param depthLimit The maximum scope depth limit, <code>0</code> for unlimited.
    * @param strictMode Whether check if the closed spans are the active ones or not.
    */
   public ContinuableScopeManager(final int depthLimit, final boolean strictMode) {
-    this(depthLimit, strictMode, ProfilingContextIntegration.NoOp.INSTANCE, HealthMetrics.NO_OP);
-  }
-
-  /**
-   * Default constructor.
-   *
-   * @param depthLimit The maximum scope depth limit, <code>0</code> for unlimited.
-   * @param strictMode Whether check if the closed spans are the active ones or not.
-   */
-  public ContinuableScopeManager(
-      final int depthLimit,
-      final boolean strictMode,
-      final ProfilingContextIntegration profilingContextIntegration,
-      final HealthMetrics healthMetrics) {
     this.depthLimit = depthLimit == 0 ? Integer.MAX_VALUE : depthLimit;
     this.hasDepthLimit = this.depthLimit < Integer.MAX_VALUE;
     this.strictMode = strictMode;
     this.scopeListeners = new CopyOnWriteArrayList<>();
     this.extendedScopeListeners = new CopyOnWriteArrayList<>();
-    this.healthMetrics = healthMetrics;
-    this.tlsScopeStack = new ScopeStackThreadLocal(profilingContextIntegration);
-    this.profilingContextIntegration = profilingContextIntegration;
-    this.profilingEnabled =
-        !(profilingContextIntegration instanceof ProfilingContextIntegration.NoOp);
   }
 
   public ContextScope activateSpan(final AgentSpan span) {
@@ -326,7 +308,8 @@ public final class ContinuableScopeManager implements ContextManager {
   }
 
   private Stateful createScopeState(Context context) {
-    if (!profilingEnabled) {
+    ProfilingContextIntegration integration = profilingContextIntegration;
+    if (integration == ProfilingContextIntegration.NoOp.INSTANCE) {
       return Stateful.DEFAULT;
     }
     // currently this just manages things the profiler has to do per scope, but could be expanded
@@ -334,7 +317,7 @@ public final class ContinuableScopeManager implements ContextManager {
     // FIXME DDSpanContext is always a ProfilerContext anyway...
     AgentSpan span = AgentSpan.fromContext(context);
     if (span != null && span.spanContext() instanceof ProfilerContext) {
-      return profilingContextIntegration.newScopeState((ProfilerContext) span.spanContext());
+      return integration.newScopeState((ProfilerContext) span.spanContext());
     }
     return Stateful.DEFAULT;
   }
@@ -378,7 +361,7 @@ public final class ContinuableScopeManager implements ContextManager {
     boolean captureEnabled = true;
     if (handle instanceof ScopeContext) {
       // restore previously swapped context stack
-      newStack = ((ScopeContext) handle).restore(profilingContextIntegration);
+      newStack = ((ScopeContext) handle).restore();
     } else if (handle instanceof Context) {
       context = (Context) handle;
     } else {
@@ -394,7 +377,7 @@ public final class ContinuableScopeManager implements ContextManager {
       }
     }
     if (newStack == null) {
-      newStack = new ScopeStack(profilingContextIntegration);
+      newStack = new ScopeStack();
       if (context != Context.root()) {
         newStack.top =
             new ContinuableScope(
@@ -453,20 +436,6 @@ public final class ContinuableScopeManager implements ContextManager {
     @Nullable
     public <T> T get(@Nonnull ContextKey<T> key) {
       return scope.context.get(key);
-    }
-  }
-
-  static final class ScopeStackThreadLocal extends ThreadLocal<ScopeStack> {
-
-    private final ProfilingContextIntegration profilingContextIntegration;
-
-    ScopeStackThreadLocal(ProfilingContextIntegration profilingContextIntegration) {
-      this.profilingContextIntegration = profilingContextIntegration;
-    }
-
-    @Override
-    protected ScopeStack initialValue() {
-      return new ScopeStack(profilingContextIntegration);
     }
   }
 
