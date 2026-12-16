@@ -9,7 +9,8 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.is
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.JAX_RS_CONTROLLER;
@@ -17,6 +18,7 @@ import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -116,14 +118,15 @@ public final class JaxRsAnnotationsInstrumentation extends InstrumenterModule.Tr
       }
 
       // Rename the parent span according to the path represented by these annotations.
-      final AgentSpan parent = currentSpan();
+      final Context parentContext = currentContext();
+      final AgentSpan parent = spanFromContext(parentContext);
 
       final AgentSpan span = startSpan(JAX_RS_CONTROLLER.toString(), JAX_ENDPOINT_OPERATION_NAME);
       span.setMeasured(true);
       DECORATE.onJaxRsSpan(span, parent, target.getClass(), method);
       DECORATE.afterStart(span);
 
-      final ContextScope scope = span.attachWithContext();
+      final ContextScope scope = parentContext.with(span).attach();
 
       if (contextStore != null && asyncResponse != null) {
         contextStore.put(asyncResponse, span);

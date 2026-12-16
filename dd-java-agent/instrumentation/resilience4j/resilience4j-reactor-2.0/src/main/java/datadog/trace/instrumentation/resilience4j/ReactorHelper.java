@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.resilience4j;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -37,7 +38,8 @@ public class ReactorHelper {
       Function<Publisher<?>, Publisher<?>> operator,
       BiConsumer<Publisher<?>, AgentSpan> attachContext) {
     return value -> {
-      AgentSpan current = Resilience4jSpan.current();
+      Context parentContext = Context.current();
+      AgentSpan current = Resilience4jSpan.fromContext(parentContext);
       AgentSpan owned = current == null ? Resilience4jSpan.start() : null;
       Resilience4jSpanDecorator<Void> spanDecorator = Resilience4jSpanDecorator.DECORATE;
       if (owned != null) {
@@ -45,7 +47,7 @@ public class ReactorHelper {
         spanDecorator.afterStart(current);
       }
       spanDecorator.decorate(current, null);
-      try (ContextScope scope = current.attachWithContext()) {
+      try (ContextScope scope = parentContext.with(current).attach()) {
         Publisher<?> ret = operator.apply(value);
         attachContext.accept(ret, current);
         if (owned == null) {

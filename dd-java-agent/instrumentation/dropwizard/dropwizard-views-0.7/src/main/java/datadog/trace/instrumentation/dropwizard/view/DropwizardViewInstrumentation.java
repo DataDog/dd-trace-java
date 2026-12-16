@@ -3,13 +3,15 @@ package datadog.trace.instrumentation.dropwizard.view;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -66,14 +68,15 @@ public final class DropwizardViewInstrumentation extends InstrumenterModule.Trac
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.This final Object obj, @Advice.Argument(0) final View view) {
-      if (currentSpan() == null) {
+      final Context parentContext = currentContext();
+      if (spanFromContext(parentContext) == null) {
         return null;
       }
       final AgentSpan span =
           startSpan("dropwizard-view", "view.render").setTag(Tags.COMPONENT, "dropwizard-view");
       span.spanContext().setIntegrationName("dropwizard-view");
       span.setResourceName("View " + view.getTemplateName());
-      return span.attachWithContext();
+      return parentContext.with(span).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -182,7 +182,8 @@ class AIGuardInternalTests {
     when(builder.start()).thenReturn(span);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
+    when(span.storeInto(any(Context.class))).thenReturn(span);
+    when(span.attach()).thenReturn(mock(ContextScope.class));
     when(registerContextManager(mock(ContextManager.class)).current()).thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
 

@@ -49,7 +49,7 @@ public final class VertxGrpcClientListener<T>
         super.onMessage(message);
         return;
       }
-      try (ContextScope messageScope = messageSpan.attachWithContext()) {
+      try (ContextScope messageScope = scope.context().with(messageSpan).attach()) {
         super.onMessage(message);
       } finally {
         messageSpan.finish();

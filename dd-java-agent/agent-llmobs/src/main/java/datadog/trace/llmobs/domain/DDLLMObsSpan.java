@@ -272,7 +272,7 @@ public class DDLLMObsSpan implements LLMObsSpan {
     // agent attribution is silently dropped.
     standaloneApmScope =
         Tags.LLMOBS_AGENT_SPAN_KIND.equals(kind) && span.getLocalRootSpan() == span
-            ? span.attachWithContext()
+            ? scope.context().with(span).attach()
             : null;
   }
 

@@ -63,13 +63,14 @@ public final class CamelState extends SynchronizationAdapter implements SafeCopy
     try {
       SafeCopyProperty previous = state(exchange);
       Context inherited = context(previous);
-      Context parent = inherited == null ? Context.current() : inherited;
+      Context current = Context.current();
+      Context parent = inherited == null ? current : inherited;
       AgentSpan inheritedSpan = inherited == null ? null : AgentSpan.fromContext(inherited);
-      AgentSpan active = AgentSpan.current();
+      AgentSpan active = AgentSpan.fromContext(current);
       if (inheritedSpan != null
           && active != null
           && active.getTraceId().equals(inheritedSpan.getTraceId())) {
-        parent = Context.current();
+        parent = current;
       }
       if (AgentSpan.fromContext(parent) == null) {
         parent =

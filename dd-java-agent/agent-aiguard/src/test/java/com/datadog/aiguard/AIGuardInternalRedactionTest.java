@@ -91,7 +91,8 @@ class AIGuardInternalRedactionTest {
     lenient().when(builder.start()).thenReturn(span);
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     lenient().when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    lenient().when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
+    lenient().when(span.storeInto(any(Context.class))).thenReturn(span);
+    lenient().when(span.attach()).thenReturn(mock(ContextScope.class));
     lenient()
         .when(registerContextManager(mock(ContextManager.class)).current())
         .thenReturn(Context.root());

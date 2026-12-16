@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.jaxrs;
 
-import static datadog.context.Context.current;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.jaxrs.InjectAdapter.SETTER;
 import static datadog.trace.instrumentation.jaxrs.JaxRsClientDecorator.DECORATE;
@@ -26,7 +25,7 @@ public class ClientTracingFilter implements ClientRequestFilter, ClientResponseF
     try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, requestContext);
-      DECORATE.injectContext(current().with(span), requestContext.getHeaders(), SETTER);
+      DECORATE.injectContext(scope.context(), requestContext.getHeaders(), SETTER);
       requestContext.setProperty(SPAN_PROPERTY_NAME, span);
     }
   }

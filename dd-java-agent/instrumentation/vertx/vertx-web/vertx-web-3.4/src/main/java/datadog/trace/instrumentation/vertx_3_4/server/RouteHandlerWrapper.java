@@ -6,6 +6,7 @@ import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.DECO
 import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.INSTRUMENTATION_NAME;
 import static datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar.LEGACY;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.bootstrap.ContextStore;
@@ -50,9 +51,10 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
   @Override
   public void handle(final RoutingContext routingContext) {
     AgentSpan span = routingContext.get(HANDLER_SPAN_CONTEXT_KEY);
+    final Context parentContext = span != null || spanStarter ? Context.current() : null;
     if (spanStarter) {
       if (span == null) {
-        AgentSpan parentSpan = AgentSpan.current();
+        AgentSpan parentSpan = AgentSpan.fromContext(parentContext);
         routingContext.put(PARENT_SPAN_CONTEXT_KEY, parentSpan);
 
         span = startSpan("vertx", INSTRUMENTATION_NAME);
@@ -73,7 +75,7 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
       }
       setRoute(routingContext);
     }
-    try (final ContextScope scope = span != null ? span.attachWithContext() : null) {
+    try (final ContextScope scope = span != null ? parentContext.with(span).attach() : null) {
       try {
         actual.handle(routingContext);
       } catch (final Throwable t) {

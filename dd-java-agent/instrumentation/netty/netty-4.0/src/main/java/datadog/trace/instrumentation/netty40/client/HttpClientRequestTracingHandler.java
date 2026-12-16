@@ -71,12 +71,13 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       }
     }
 
-    ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(AgentSpan.current());
+    final Context parentContext = Context.current();
+    ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(AgentSpan.fromContext(parentContext));
     boolean isSecure = SSL_HANDLER != null && ctx.pipeline().get(SSL_HANDLER) != null;
     NettyHttpClientDecorator decorate = isSecure ? DECORATE_SECURE : DECORATE;
 
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
-    final Context context = Context.current().with(span);
+    final Context context = parentContext.with(span);
     try (final ContextScope scope = context.attach()) {
       decorate.afterStart(span);
       decorate.onRequest(span, request);
@@ -88,7 +89,7 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
 
       // AWS calls are often signed, so we can't add headers without breaking the signature.
       if (!awsClientCall) {
-        DECORATE.injectContext(Context.current(), request.headers(), SETTER);
+        DECORATE.injectContext(context, request.headers(), SETTER);
       }
 
       ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).set(context);

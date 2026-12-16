@@ -4,6 +4,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.springwebflux.client.SpringWebfluxHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.springwebflux.client.SpringWebfluxHttpClientDecorator.HTTP_REQUEST;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.List;
@@ -51,8 +52,9 @@ public class WebClientTracingFilter implements ExchangeFilterFunction {
       AgentSpan span = startSpan("spring-webflux-client", HTTP_REQUEST);
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, request);
-      AgentSpan parent = AgentSpan.current();
-      try (final ContextScope scope = span.attachWithContext()) {
+      final Context parentContext = Context.current();
+      AgentSpan parent = AgentSpan.fromContext(parentContext);
+      try (final ContextScope scope = parentContext.with(span).attach()) {
         TraceWebClientSubscriber tracingSubscriber =
             new TraceWebClientSubscriber(subscriber, span, parent);
         next.exchange(request).doOnCancel(tracingSubscriber::onCancel).subscribe(tracingSubscriber);

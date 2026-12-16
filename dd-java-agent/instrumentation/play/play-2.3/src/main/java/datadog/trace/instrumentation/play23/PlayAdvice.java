@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.play23;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
@@ -24,7 +25,8 @@ public class PlayAdvice {
   public static ContextScope onEnter(@Advice.Argument(0) final Request<?> req) {
     final AgentSpan span;
     final ContextScope scope;
-    if (currentSpan() == null) {
+    final Context activeContext = currentContext();
+    if (spanFromContext(activeContext) == null) {
       Headers headers = req.headers();
       final Context parentContext = DECORATE.extract(headers);
       final Context context = DECORATE.startSpan(headers, parentContext);
@@ -34,7 +36,7 @@ public class PlayAdvice {
       // Keep the existing trace context instead of extracting the request headers again.
       span = startSpan(PLAY_ACTION.toString(), PLAY_REQUEST);
       span.setMeasured(true);
-      scope = span.attachWithContext();
+      scope = activeContext.with(span).attach();
     }
 
     DECORATE.afterStart(span);

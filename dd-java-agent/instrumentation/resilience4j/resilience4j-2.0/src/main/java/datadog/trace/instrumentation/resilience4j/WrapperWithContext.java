@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.resilience4j;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
@@ -307,7 +308,8 @@ public class WrapperWithContext<T> {
   }
 
   public ContextScope activateScope() {
-    AgentSpan current = Resilience4jSpan.current();
+    Context parentContext = Context.current();
+    AgentSpan current = Resilience4jSpan.fromContext(parentContext);
     AgentSpan owned = current == null ? Resilience4jSpan.start() : null;
     if (owned != null) {
       current = owned;
@@ -315,7 +317,7 @@ public class WrapperWithContext<T> {
       this.span = owned;
     }
     spanDecorator.decorate(current, data);
-    return current.attachWithContext();
+    return parentContext.with(current).attach();
   }
 
   public void finishSpanIfNeeded() {

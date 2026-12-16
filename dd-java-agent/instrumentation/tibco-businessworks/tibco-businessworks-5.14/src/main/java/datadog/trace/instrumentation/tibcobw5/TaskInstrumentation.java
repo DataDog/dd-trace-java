@@ -1,7 +1,9 @@
 package datadog.trace.instrumentation.tibcobw5;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.tibcobw5.TibcoDecorator.DECORATE;
 import static datadog.trace.instrumentation.tibcobw5.TibcoDecorator.TIBCO_ACTIVITY_OPERATION;
 
@@ -10,6 +12,7 @@ import com.tibco.pe.core.ActivityGroup;
 import com.tibco.pe.core.ProcessGroup;
 import com.tibco.pe.core.Task;
 import com.tibco.pe.plugin.ProcessContext;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -63,8 +66,9 @@ public class TaskInstrumentation extends AbstractTibcoInstrumentation
 
       ddActivityInfo = ActivityHelper.activityInfo(self);
       AgentSpan span = map.get(ddActivityInfo.id);
+      final Context parentContext = span == null || ddActivityInfo.trace ? currentContext() : null;
       if (span == null) {
-        AgentSpan parent = map.getOrDefault(ddActivityInfo.parent, currentSpan());
+        AgentSpan parent = map.getOrDefault(ddActivityInfo.parent, spanFromContext(parentContext));
         span =
             startSpan(
                 "tibco_bw", TIBCO_ACTIVITY_OPERATION, parent != null ? parent.spanContext() : null);
@@ -73,7 +77,7 @@ public class TaskInstrumentation extends AbstractTibcoInstrumentation
         map.put(ddActivityInfo.id, span);
       }
       if (ddActivityInfo.trace) {
-        ddScope = span.attachWithContext();
+        ddScope = parentContext.with(span).attach();
       }
       return ddActivityInfo.trace;
     }

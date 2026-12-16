@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.okhttp3;
 
-import static datadog.context.Context.current;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.okhttp3.OkHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.okhttp3.OkHttpClientDecorator.OKHTTP_REQUEST;
@@ -27,7 +26,7 @@ public class TracingInterceptor implements Interceptor {
       DECORATE.onRequest(span, chain.request());
 
       final Request.Builder requestBuilder = chain.request().newBuilder();
-      DECORATE.injectContext(current(), requestBuilder, SETTER);
+      DECORATE.injectContext(scope.context(), requestBuilder, SETTER);
 
       final Response response;
       try {

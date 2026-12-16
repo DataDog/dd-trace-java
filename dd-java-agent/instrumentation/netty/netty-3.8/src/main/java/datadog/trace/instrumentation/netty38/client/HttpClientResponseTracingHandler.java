@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.netty38.client;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty38.client.NettyHttpClientDecorator.DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -37,9 +38,10 @@ public class HttpClientResponseTracingHandler extends SimpleChannelUpstreamHandl
     final AgentSpan span = channelTraceContext.getClientSpan();
 
     final boolean finishSpan = msg.getMessage() instanceof HttpResponse;
+    final Context currentContext = Context.current();
 
     if (span != null && finishSpan) {
-      try (final ContextScope scope = span.attachWithContext()) {
+      try (final ContextScope scope = currentContext.with(span).attach()) {
         DECORATE.onResponse(span, (HttpResponse) msg.getMessage());
         DECORATE.beforeFinish(span);
         span.finish();
@@ -47,7 +49,7 @@ public class HttpClientResponseTracingHandler extends SimpleChannelUpstreamHandl
     }
 
     // We want the callback in the scope of the parent, not the client span
-    try (final ContextScope scope = parent.attachWithContext()) {
+    try (final ContextScope scope = currentContext.with(parent).attach()) {
       ctx.sendUpstream(msg);
     }
   }
@@ -64,10 +66,11 @@ public class HttpClientResponseTracingHandler extends SimpleChannelUpstreamHandl
     }
 
     final AgentSpan span = channelTraceContext.getClientSpan();
+    final Context currentContext = Context.current();
     if (span != null) {
       // If an exception is passed to this point, it likely means it was unhandled and the
       // client span won't be finished with a proper response, so we should finish the span here.
-      try (final ContextScope scope = span.attachWithContext()) {
+      try (final ContextScope scope = currentContext.with(span).attach()) {
         DECORATE.onError(span, e.getCause());
         DECORATE.beforeFinish(span);
         span.finish();
@@ -75,7 +78,7 @@ public class HttpClientResponseTracingHandler extends SimpleChannelUpstreamHandl
     }
 
     // We want the callback in the scope of the parent, not the client span
-    try (final ContextScope scope = parent.attachWithContext()) {
+    try (final ContextScope scope = currentContext.with(parent).attach()) {
       super.exceptionCaught(ctx, e);
     }
   }

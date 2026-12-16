@@ -50,12 +50,14 @@ public class HttpClientRequestTracingHandler extends SimpleChannelDownstreamHand
 
     final HttpRequest request = (HttpRequest) msg.getMessage();
 
-    channelTraceContext.setClientParentSpan(AgentSpan.current());
+    final Context parentContext = Context.current();
+    channelTraceContext.setClientParentSpan(AgentSpan.fromContext(parentContext));
     boolean isSecure = ctx.getPipeline().get("sslHandler") != null;
     NettyHttpClientDecorator decorate = isSecure ? DECORATE_SECURE : DECORATE;
 
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
-    try (final ContextScope scope = span.attachWithContext()) {
+    final Context context = parentContext.with(span);
+    try (final ContextScope scope = context.attach()) {
       decorate.afterStart(span);
       decorate.onRequest(span, request);
 
@@ -64,7 +66,7 @@ public class HttpClientRequestTracingHandler extends SimpleChannelDownstreamHand
         decorate.onPeerConnection(span, (InetSocketAddress) socketAddress);
       }
 
-      DECORATE.injectContext(Context.current(), request.headers(), SETTER);
+      DECORATE.injectContext(context, request.headers(), SETTER);
 
       channelTraceContext.setClientSpan(span);
 
