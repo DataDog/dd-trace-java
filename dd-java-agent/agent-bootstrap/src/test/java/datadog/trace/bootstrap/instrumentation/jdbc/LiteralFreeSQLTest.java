@@ -84,6 +84,26 @@ class LiteralFreeSQLTest {
             "SELECT $\u20AC$Bob Smith$\u20AC$, ?",
             "SELECT <l>, ?"),
         arguments(
+            "$ in a Postgres identifier after a symbol above ASCII",
+            "postgresql",
+            "SELECT a\u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT a\u20AC$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "$ in a Postgres identifier after a supplementary letter",
+            "postgresql",
+            "SELECT a\uD801\uDC00$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT a\uD801\uDC00$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "$ in a Postgres identifier starting with a symbol above ASCII",
+            "postgresql",
+            "SELECT \u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT \u20AC$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "dollar-quoted string after the @ operator in Postgres",
+            "postgresql",
+            "SELECT x@$t$secret$t$ FROM t",
+            "SELECT x@<l> FROM t"),
+        arguments(
             "carriage return in a MySQL -- comment",
             "mysql",
             "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
@@ -178,6 +198,12 @@ class LiteralFreeSQLTest {
             "oracle",
             "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
             null),
+        arguments(
+            "$tag$ after a symbol above ASCII in another database",
+            null,
+            "SELECT a\u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            null),
+        arguments("$tag$ after @ in another database", null, "SELECT x@$t$secret$t$ FROM t", null),
         arguments(
             "carriage return in a comment in another database",
             null,

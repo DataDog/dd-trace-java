@@ -29,8 +29,9 @@ import java.util.Locale;
  *       {@code [}, which quotes an identifier in the MSSQL mode of MariaDB;
  *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
  *       taken for a string: also these MySQL comments, a {@code #}, a {@code --} without a space
- *       after it, a nested comment, and a quote or comment in {@code [...]} (an identifier in SQL
- *       Server).
+ *       after it, a nested comment, a quote or comment in {@code [...]} (an identifier in SQL
+ *       Server), and a {@code $tag$} right after a {@code @} or a character above ASCII, which can
+ *       be part of an identifier.
  * </ul>
  */
 public final class LiteralFreeSQL {
@@ -178,12 +179,15 @@ public final class LiteralFreeSQL {
         i++;
         wordEnd = -1;
         continue;
-      } else if (Character.isDigit(c)) {
+      } else if (Character.isDigit(c) && (dialect != Dialect.POSTGRES || c < 128)) {
         end = endOfNumber(sql, i, dialect);
         out.append(LITERAL);
-      } else if (isIdentifierStart(c)) {
+      } else if (isIdentifierStart(c) || (dialect == Dialect.POSTGRES && c >= 128)) {
         end = i + 1;
-        while (end < length && isIdentifierPart(sql.charAt(end), dialect)) {
+        // Postgres takes any character above ASCII in identifiers, like a "$tag$" would
+        while (end < length
+            && (isIdentifierPart(sql.charAt(end), dialect)
+                || (dialect == Dialect.POSTGRES && sql.charAt(end) >= 128))) {
           end++;
         }
         if (end < length && sql.charAt(end) == '\'' && isOracleQuotePrefix(sql, i, end)) {
@@ -200,6 +204,12 @@ public final class LiteralFreeSQL {
       } else if (c == '$'
           && (dialect == Dialect.POSTGRES || dialect == Dialect.OTHER)
           && endOfDollarTag(sql, i) > i) {
+        if (dialect == Dialect.OTHER
+            && i > 0
+            && (sql.charAt(i - 1) == '@' || sql.charAt(i - 1) >= 128)) {
+          // part of an identifier in Postgres (above ASCII) or Sybase ("@"), a string in the other
+          return null;
+        }
         final String tag = sql.substring(i, endOfDollarTag(sql, i));
         final int close = sql.indexOf(tag, i + tag.length());
         if (close < 0) {
@@ -407,7 +417,8 @@ public final class LiteralFreeSQL {
     return Character.isLetterOrDigit(c)
         || c == '_'
         || c == '$'
-        || c == '@'
+        // an operator in Postgres, which can come right before a "$tag$" string
+        || (c == '@' && dialect != Dialect.POSTGRES && dialect != Dialect.OTHER)
         || (c == '#' && (dialect == Dialect.SQLSERVER || dialect == Dialect.ORACLE));
   }
 }
