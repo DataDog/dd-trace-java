@@ -332,6 +332,7 @@ include(
   ":dd-smoke-tests:appsec:springboot-grpc",
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
+  ":dd-smoke-tests:appsec:springboot-webflux",
   ":dd-smoke-tests:debugger-integration-tests",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
