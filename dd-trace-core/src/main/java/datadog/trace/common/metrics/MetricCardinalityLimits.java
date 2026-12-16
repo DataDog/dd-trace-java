@@ -87,8 +87,8 @@ final class MetricCardinalityLimits {
    *
    * <p>{@code 100} is the default; the value is configurable via {@code
    * DD_TRACE_STATS_ADDITIONAL_TAGS_CARDINALITY_LIMIT} (resolved in {@link ClientStatsAggregator}
-   * through {@code Config#getTraceStatsCardinalityLimit}), matching the default and env-var name
-   * the approved Cardinality Limits RFC specifies. The RFC leaves the limiting unit and eviction
+   * through {@code TraceStatsConfig#cardinalityLimit}), matching the default and env-var name the
+   * approved Cardinality Limits RFC specifies. The RFC leaves the limiting unit and eviction
    * strategy to the SDK ("mechanism in the spec, policy in the SDK"); we apply the limit per key.
    */
   static final int ADDITIONAL_TAG_VALUE = 100;

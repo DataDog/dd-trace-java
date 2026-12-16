@@ -38,15 +38,9 @@ class TraceStatsAdditionalTagsTest {
 
   @Test
   void returnsSameSnapshotInstanceOnEachCall() {
-    // The setting is snapshotted into a final field at construction, so repeated reads
-    // return the identical immutable instance rather than re-querying the config source.
+    // The setting is read once with the config, so repeated reads return the identical immutable
+    // instance rather than re-querying the config source.
     Config config = configWith("DD_TRACE_STATS_ADDITIONAL_TAGS", "peer.hostname");
     assertEquals(config.getTraceStatsAdditionalTags(), config.getTraceStatsAdditionalTags());
-  }
-
-  @Test
-  void includedInToString() {
-    Config config = configWith("DD_TRACE_STATS_ADDITIONAL_TAGS", "peer.hostname");
-    assertTrue(config.toString().contains("traceStatsAdditionalTags="));
   }
 }

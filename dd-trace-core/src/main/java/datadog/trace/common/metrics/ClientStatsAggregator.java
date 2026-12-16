@@ -133,7 +133,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
       HealthMetrics healthMetrics) {
     this(
         config.getWellKnownTags(),
-        config.getMetricsIgnoredResources(),
+        config.getTraceStatsConfig().ignoredResources(),
         additionalTagsSchemaFrom(config),
         sharedCommunicationObjects.featuresDiscovery(config),
         healthMetrics,
@@ -141,11 +141,11 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
             sharedCommunicationObjects.agentHttpClient,
             sharedCommunicationObjects.agentUrl.toString(),
             V06_METRICS_ENDPOINT,
-            config.isTracerMetricsBufferingEnabled(),
+            config.getTraceStatsConfig().bufferingEnabled(),
             false,
             DEFAULT_HEADERS),
-        config.getTracerMetricsMaxAggregates(),
-        config.getTracerMetricsMaxPending(),
+        config.getTraceStatsConfig().maxAggregates(),
+        config.getTraceStatsConfig().maxPending(),
         config.isTraceResourceRenamingEnabled());
   }
 
@@ -161,14 +161,14 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
       HealthMetrics healthMetrics,
       OtlpStatsMetricWriter metricWriter) {
     this(
-        config.getMetricsIgnoredResources(),
+        config.getTraceStatsConfig().ignoredResources(),
         additionalTagsSchemaFrom(config),
         sharedCommunicationObjects.featuresDiscovery(config),
         healthMetrics,
         NoOpSink.INSTANCE,
         metricWriter,
-        config.getTracerMetricsMaxAggregates(),
-        config.getTracerMetricsMaxPending(),
+        config.getTraceStatsConfig().maxAggregates(),
+        config.getTraceStatsConfig().maxPending(),
         config.getTraceStatsInterval(),
         MILLISECONDS,
         true);
@@ -177,8 +177,9 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   private static AdditionalTagsSchema additionalTagsSchemaFrom(Config config) {
     return AdditionalTagsSchema.from(
         config.getTraceStatsAdditionalTags(),
-        config.getTraceStatsCardinalityLimit(
-            "additional_tags", MetricCardinalityLimits.ADDITIONAL_TAG_VALUE),
+        config
+            .getTraceStatsConfig()
+            .cardinalityLimit("additional_tags", MetricCardinalityLimits.ADDITIONAL_TAG_VALUE),
         MetricCardinalityLimits.USE_BLOCKED_SENTINEL);
   }
 
@@ -576,7 +577,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   private void resetCardinalityHandlers() {
     reconcilePeerTagSchema();
     aggregator.resetCoreHandlers(healthMetrics, cardinalityLimitReporter);
-    PeerTagSchema.INTERNAL.resetHandlers(healthMetrics, cardinalityLimitReporter);
+    PeerTagSchema.internal().resetHandlers(healthMetrics, cardinalityLimitReporter);
     PeerTagSchema schema = cachedPeerTagSchema;
     if (schema != null) {
       schema.resetHandlers(healthMetrics, cardinalityLimitReporter);
@@ -637,14 +638,14 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
    * cached schema (read once in {@link #publish(List)} via the volatile {@link
    * #cachedPeerTagSchema}, with {@link #bootstrapPeerTagSchema()} taking care of the first-publish
    * window) -- always non-null but possibly empty when peer tags are unconfigured. For
-   * internal-kind spans the static {@link PeerTagSchema#INTERNAL} schema is used regardless.
+   * internal-kind spans the singleton {@link PeerTagSchema#internal()} schema is used regardless.
    */
   private static PeerTagSchema peerTagSchemaFor(String spanKind, PeerTagSchema peerTagSchema) {
     if (peerTagSchema.size() > 0 && PEER_AGGREGATION_KINDS.matches(spanKind)) {
       return peerTagSchema;
     }
     if (INTERNAL_KIND.matches(spanKind)) {
-      return PeerTagSchema.INTERNAL;
+      return PeerTagSchema.internal();
     }
     return null;
   }

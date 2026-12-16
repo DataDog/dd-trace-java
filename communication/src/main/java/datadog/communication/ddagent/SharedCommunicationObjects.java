@@ -228,7 +228,7 @@ public class SharedCommunicationObjects {
                     agentUrl,
                     config.getProtocolVersion(),
                     config.isTracerMetricsEnabled(),
-                    config.isTracerMetricsIgnoreAgentVersion());
+                    config.getTraceStatsConfig().ignoreAgentVersion());
 
             if (paused) {
               // defer remote discovery until remote I/O is allowed

@@ -13,6 +13,7 @@ import datadog.trace.api.debugger.ExceptionReplayConfig;
 import datadog.trace.api.debugger.SymbolDatabaseConfig;
 import datadog.trace.api.debugger.ThirdPartyLibrariesConfig;
 import datadog.trace.api.dogstatsd.DogStatsDConfig;
+import datadog.trace.api.stats.TraceStatsConfig;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.URISyntaxException;
@@ -79,6 +80,7 @@ public class TestHelper {
     lenient().when(thirdPartyLibraries.shadingIdentifiers()).thenReturn(emptySet());
     lenient().when(config.getThirdPartyLibrariesConfig()).thenReturn(thirdPartyLibraries);
     lenient().when(config.getDogStatsDConfig()).thenReturn(mock(DogStatsDConfig.class));
+    lenient().when(config.getTraceStatsConfig()).thenReturn(mock(TraceStatsConfig.class));
     return config;
   }
 
