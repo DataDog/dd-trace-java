@@ -71,6 +71,13 @@ public class ScopeLifecycleBenchmark {
     outer.close();
   }
 
+  /** Attaches a child span under a different, already active parent: the common case. */
+  @Benchmark
+  public void activateChildAndClose(ThreadState state) {
+    ContextScope scope = state.childSpan.attachWithContext();
+    scope.close();
+  }
+
   @Benchmark
   public void nestedActivateAndClose(ThreadState state) {
     ContextScope parentScope = state.span.attachWithContext();
