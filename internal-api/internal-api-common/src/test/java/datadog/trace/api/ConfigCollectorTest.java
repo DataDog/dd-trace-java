@@ -13,7 +13,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SO
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL;
 import static datadog.trace.api.config.IastConfig.IAST_TELEMETRY_VERBOSITY;
 import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
-import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JMS_PROPAGATION_DISABLED_TOPICS;
 import static datadog.trace.api.config.TracerConfig.HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.PROXY_NO_PROXY;
@@ -68,7 +67,7 @@ class ConfigCollectorTest {
     "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
     "ConfigProvider.getStringNotEmpty                | AppSecConfig.APPSEC_AUTOMATED_USER_EVENTS_TRACKING         | extended                                      ",
     "ConfigProvider.getBoolean                       | AppSecConfig.APPSEC_SCA_ENABLED                            | true                                          ",
-    "ConfigProvider.getInteger                       | JmxFetchConfig.JMX_FETCH_CHECK_PERIOD                      | 60                                            ",
+    "ConfigProvider.getInteger                       | GeneralConfig.HEALTH_METRICS_STATSD_PORT                   | 60                                            ",
     "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
     "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL                 | 1.5                                           ",
     "ConfigProvider.getDouble                        | TracerConfig.TRACE_SAMPLE_RATE                             | 2.2                                           ",
@@ -148,7 +147,7 @@ class ConfigCollectorTest {
       strings = {
         "DD_APPLICATION_KEY",
         "DD_RESOLVER_USE_URL_CACHES",
-        JMX_FETCH_CHECK_PERIOD,
+        "DD_JMXFETCH_CHECK_PERIOD",
         CIVISIBILITY_DEBUG_PORT,
         TRACE_SAMPLE_RATE,
         JMS_PROPAGATION_DISABLED_TOPICS,
