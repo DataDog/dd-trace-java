@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import datadog.config.ConfigOrigin;
+import datadog.config.IntegerRangeSet;
 import datadog.trace.test.junit.utils.tabletest.BoxedValueConverter;
 import datadog.trace.test.junit.utils.tabletest.ConfigValueConverter;
+import java.util.BitSet;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
@@ -99,5 +102,18 @@ public class ConfigSettingTest {
   void convertIterableMapAndBitSetToString(
       @ConvertWith(ConfigValueConverter.class) Object value, String rendered) {
     assertEquals(rendered, ConfigSetting.of("key", value, ConfigOrigin.DEFAULT).stringValue());
+  }
+
+  @Test
+  void rendersIntegerRangeSetsAsBitSets() {
+    BitSet bits = new BitSet();
+    bits.set(33);
+    bits.set(400, 500);
+
+    String rendered =
+        ConfigSetting.of("key", IntegerRangeSet.of(bits), ConfigOrigin.DEFAULT).stringValue();
+
+    assertEquals("33,400-500", rendered);
+    assertEquals(ConfigSetting.of("key", bits, ConfigOrigin.DEFAULT).stringValue(), rendered);
   }
 }
