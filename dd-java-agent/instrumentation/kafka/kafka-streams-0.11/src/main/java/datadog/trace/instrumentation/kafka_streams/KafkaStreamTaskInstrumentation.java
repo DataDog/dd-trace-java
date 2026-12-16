@@ -70,22 +70,6 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.kafka_clients.TracingIterableDelegator",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      packageName + ".KafkaStreamsDecorator",
-      packageName + ".ProcessorRecordContextHeadersAccess",
-      packageName + ".ProcessorRecordContextVisitor",
-      packageName + ".ProcessorRecordContextSetter",
-      packageName + ".StampedRecordContextVisitor",
-      packageName + ".StampedRecordContextSetter",
-      packageName + ".StreamTaskContext",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.streams.processor.internals.StreamTask",
@@ -298,7 +282,7 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
       if (streamTaskContext != null) {
         applicationId = streamTaskContext.getApplicationId();
       }
-      DataStreamsTags tags = createWithGroup("kafka", INBOUND, applicationId, record.topic());
+      DataStreamsTags tags = createWithGroup("kafka", INBOUND, record.topic(), applicationId);
 
       final long payloadSize =
           traceConfig().isDataStreamsEnabled() ? computePayloadSizeBytes(record.value) : 0;
@@ -365,7 +349,7 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
       if (streamTaskContext != null) {
         applicationId = streamTaskContext.getApplicationId();
       }
-      DataStreamsTags tags = createWithGroup("kafka", INBOUND, applicationId, record.topic());
+      DataStreamsTags tags = createWithGroup("kafka", INBOUND, record.topic(), applicationId);
 
       long payloadSize = 0;
       // we have to go through Object to get the RecordMetadata here because the class of `record`

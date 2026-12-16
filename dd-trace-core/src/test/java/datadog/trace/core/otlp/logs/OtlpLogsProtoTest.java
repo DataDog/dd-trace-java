@@ -364,6 +364,10 @@ class OtlpLogsProtoTest {
     }
 
     assertTrue(payload.getContentLength() > 0, "non-empty specs must produce bytes");
+    assertEquals(
+        specs.size(),
+        payload.getItemCount(),
+        "the payload counts its log records [" + caseName + "]");
 
     // ── parse LogsData ────────────────────────────────────────────────────
     CodedInputStream logsData = CodedInputStream.newInstance(payload.getContent());

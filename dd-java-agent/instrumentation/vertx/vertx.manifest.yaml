@@ -1,0 +1,24 @@
+_v: 1
+name: vertx
+display_name: Vert.x
+description: Instruments Vert.x HTTP server request routing, gRPC client and server calls, Redis commands, and SQL queries
+  against MySQL and PostgreSQL, and supports AppSec and IAST.
+packages:
+- name: io.vertx:vertx-grpcio-client
+- name: io.vertx:vertx-grpcio-server
+- name: io.vertx:vertx-mysql-client
+- name: io.vertx:vertx-pg-client
+- name: io.vertx:vertx-redis-client
+- name: io.vertx:vertx-sql-client
+- name: io.vertx:vertx-web
+category:
+- db.client
+- http.server
+- rpc.client
+- rpc.server
+systems:
+- grpc
+- mysql
+- postgresql
+- redis
+creation_date: '2020-11-12'

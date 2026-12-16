@@ -2,10 +2,13 @@ package datadog.trace.instrumentation.netty41.client;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.REQUEST_HANDOFF_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.DECORATE_SECURE;
 import static datadog.trace.instrumentation.netty41.client.NettyHttpClientDecorator.NETTY_CLIENT;
@@ -53,11 +56,12 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       return;
     }
 
-    ContextScope parentScope = null;
-    final ContextContinuation continuation = takeConnectParentContinuation(ctx);
-    if (continuation != null) {
-      parentScope = continuation.resume();
+    // A new HTTP request can follow CONNECT or a rejected WebSocket handshake.
+    if (ctx.channel().hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY)) {
+      ctx.channel().attr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY).remove();
     }
+
+    final ContextScope parentScope = resumeParentContext(ctx);
 
     final HttpRequest request = (HttpRequest) msg;
     boolean awsClientCall = request.headers().contains("amz-sdk-invocation-id");
@@ -111,15 +115,30 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
     }
   }
 
-  private static ContextContinuation takeConnectParentContinuation(
-      final ChannelHandlerContext ctx) {
-    final Channel channel = ctx.channel();
-    ContextContinuation continuation =
-        channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
-    if (continuation == null && channel.parent() != null) {
-      continuation =
-          channel.parent().attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+  private static ContextScope resumeParentContext(final ChannelHandlerContext ctx) {
+    Channel channel = ctx.channel();
+    ContextContinuation continuation = null;
+    if (channel.hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
+      continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
     }
-    return continuation;
+    if (continuation == null
+        && channel.parent() != null
+        && channel.parent().hasAttr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)) {
+      channel = channel.parent();
+      continuation = channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).getAndRemove();
+    }
+    if (continuation == null) {
+      return null;
+    }
+    final boolean requestHandoff =
+        channel.hasAttr(REQUEST_HANDOFF_ATTRIBUTE_KEY)
+            && Boolean.TRUE.equals(channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).getAndSet(null));
+    // Explicit request handoffs win; connection-creation context is only a fallback.
+    final Context current = Context.current();
+    if (requestHandoff || current == Context.root() || current == noopSpan()) {
+      return continuation.resume();
+    }
+    continuation.release();
+    return null;
   }
 }
