@@ -22,7 +22,7 @@ public interface TimeoutChecker {
   Duration getTimeOut();
 
   static TimeoutChecker create(Config config, Duration timeout) {
-    String mode = config.getDynamicInstrumentationTimeoutCheckerMode();
+    String mode = config.getDynamicInstrumentationConfig().timeoutCheckerMode();
     if (CPU.equals(mode)) {
       return new CpuTimeoutChecker(timeout);
     }
@@ -43,7 +43,7 @@ public interface TimeoutChecker {
    * application thread locals.
    */
   static void startPauseDetectorIfEnabled(Config config) {
-    if (WALL_PAUSE_DETECTOR.equals(config.getDynamicInstrumentationTimeoutCheckerMode())
+    if (WALL_PAUSE_DETECTOR.equals(config.getDynamicInstrumentationConfig().timeoutCheckerMode())
         && !OperatingSystem.isWindows()) {
       PauseDetector.start();
     }

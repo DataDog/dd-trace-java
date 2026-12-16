@@ -50,7 +50,7 @@ public class ExceptionProbe extends LogProbe implements ForceMethodInstrumentati
         capture,
         sampling,
         null,
-        Duration.ofMillis(Config.get().getDynamicInstrumentationEvalTimeout()));
+        Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().evalTimeout()));
     this.exceptionProbeManager = exceptionProbeManager;
     this.chainedExceptionIdx = chainedExceptionIdx;
     initSamplers();

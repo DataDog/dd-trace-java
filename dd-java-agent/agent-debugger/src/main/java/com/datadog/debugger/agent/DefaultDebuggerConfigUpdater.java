@@ -81,6 +81,7 @@ class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
       Boolean currentStatus,
       Consumer<Config> start,
       Runnable stop) {
+    // TODO(CFG-26) Tell from the config groups whether the switch is explicitly disabled.
     if (isExplicitlyDisabled(booleanKey)) {
       LOGGER.debug("Feature {} is explicitly disabled", booleanKey);
       return;

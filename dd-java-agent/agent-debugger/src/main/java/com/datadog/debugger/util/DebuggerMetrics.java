@@ -15,8 +15,8 @@ public class DebuggerMetrics implements StatsDClient {
   private final StatsDClient statsd;
 
   private DebuggerMetrics(Config config) {
-    if (config.isDynamicInstrumentationMetricsEnabled()) {
-
+    if (config.isRuntimeMetricsEnabled()
+        && config.getDynamicInstrumentationConfig().metricsEnabled()) {
       statsd =
           DDAgentStatsDClientManager.statsDClientManager()
               .statsDClient(

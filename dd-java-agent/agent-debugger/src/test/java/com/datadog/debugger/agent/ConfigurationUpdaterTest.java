@@ -30,6 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compile;
 import static utils.InstrumentationTestHelper.loadClass;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ProbeCondition;
@@ -93,7 +94,7 @@ public class ConfigurationUpdaterTest {
 
   @Mock private Instrumentation inst;
   @Mock private DebuggerTransformer transformer;
-  @Mock private Config tracerConfig;
+  private final Config tracerConfig = mockConfig();
   @Mock private DebuggerSink debuggerSink;
   @Mock private ProbeStatusSink probeStatusSink;
 
@@ -102,7 +103,9 @@ public class ConfigurationUpdaterTest {
   @BeforeEach
   void setUp() {
     lenient().when(tracerConfig.getFinalDebuggerSnapshotUrl()).thenReturn("http://localhost");
-    lenient().when(tracerConfig.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    lenient()
+        .when(tracerConfig.getDynamicInstrumentationConfig().uploadBatchSize())
+        .thenReturn(100);
     lenient().when(tracerConfig.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost");
 
     debuggerSinkWithMockStatusSink = new DebuggerSink(tracerConfig, probeStatusSink);

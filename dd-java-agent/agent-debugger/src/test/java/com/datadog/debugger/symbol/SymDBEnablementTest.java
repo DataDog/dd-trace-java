@@ -14,6 +14,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.sink.SymbolSink;
 import com.datadog.debugger.util.ClassNameFiltering;
@@ -53,9 +54,9 @@ class SymDBEnablementTest {
   public void before() {
     when(instr.getAllLoadedClasses()).thenReturn(new Class[0]);
     when(instr.isModifiableClass(any())).thenReturn(true);
-    config = mock(Config.class);
+    config = mockConfig();
     when(config.getThirdPartyIncludes()).thenReturn(Collections.singleton("com.datadog.debugger"));
-    when(config.isSymbolDatabaseEnabled()).thenReturn(true);
+    when(config.getSymbolDatabaseConfig().enabled()).thenReturn(true);
     symbolSink = mock(SymbolSink.class);
   }
 

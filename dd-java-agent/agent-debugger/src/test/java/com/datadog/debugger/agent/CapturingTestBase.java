@@ -2,10 +2,16 @@ package com.datadog.debugger.agent;
 
 import static com.datadog.debugger.util.MoshiSnapshotHelper.NOT_CAPTURED_REASON;
 import static com.datadog.debugger.util.MoshiSnapshotTestHelper.VALUE_ADAPTER;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT_MS;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_ENABLED;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL;
+import static datadog.trace.api.config.DebuggerConfig.DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static utils.TestHelper.overrideConfig;
 import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.instrumentation.InstrumentationResult;
@@ -79,7 +85,7 @@ public class CapturingTestBase {
 
   @BeforeEach
   public void before() {
-    setFieldInConfig(Config.get(), "dynamicInstrumentationCaptureTimeout", 200);
+    overrideConfig(DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT_MS, "200");
     instr = ByteBuddyAgent.install();
   }
 
@@ -384,11 +390,11 @@ public class CapturingTestBase {
 
   public static Config getConfig() {
     Config config = Config.get();
-    setFieldInConfig(config, "dynamicInstrumentationEnabled", true);
-    setFieldInConfig(config, "dynamicInstrumentationClassFileDumpEnabled", true);
-    setFieldInConfig(config, "dynamicInstrumentationVerifyByteCode", false);
+    overrideConfig(DYNAMIC_INSTRUMENTATION_ENABLED, "true");
+    overrideConfig(DYNAMIC_INSTRUMENTATION_CLASSFILE_DUMP_ENABLED, "true");
+    overrideConfig(DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE, "false");
     setFieldInConfig(config, "debuggerCodeOriginMaxUserFrames", 20);
-    setFieldInConfig(config, "dynamicInstrumentationSnapshotUrl", "http://localhost:8080");
+    overrideConfig(DYNAMIC_INSTRUMENTATION_SNAPSHOT_URL, "http://localhost:8080");
     return config;
   }
 

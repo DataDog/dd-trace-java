@@ -8,6 +8,7 @@ import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.env.FixedCapturedEnvironment.useFixedEnv;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,7 +72,8 @@ class ConfigServiceIdentityTest {
   void reportsTheConfiguredServiceName() {
     injectEnvConfig("SERVICE", "my-service");
 
-    ConfigSetting setting = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("DD_SERVICE");
+    ConfigSetting setting =
+        ConfigCollector.get().collect().get(ConfigOrigin.ENV).get(toCanonicalEnvVar("DD_SERVICE"));
     assertEquals("my-service", setting.stringValue());
   }
 
@@ -82,7 +84,8 @@ class ConfigServiceIdentityTest {
 
     Config.get(versionOverride());
 
-    ConfigSetting setting = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("DD_SERVICE");
+    ConfigSetting setting =
+        ConfigCollector.get().collect().get(ConfigOrigin.ENV).get(toCanonicalEnvVar("DD_SERVICE"));
     assertEquals("detected-service", setting.stringValue());
     assertEquals(NON_DEFAULT_SEQ_ID, setting.seqId);
   }

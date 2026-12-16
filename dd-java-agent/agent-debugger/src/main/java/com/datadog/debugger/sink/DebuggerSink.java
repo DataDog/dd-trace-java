@@ -68,7 +68,7 @@ public class DebuggerSink {
     this.probeStatusSink = probeStatusSink;
     this.snapshotSink = snapshotSink;
     this.symbolSink = symbolSink;
-    this.uploadFlushInterval = config.getDynamicInstrumentationUploadFlushInterval();
+    this.uploadFlushInterval = config.getDynamicInstrumentationConfig().uploadFlushInterval();
   }
 
   public void start() {

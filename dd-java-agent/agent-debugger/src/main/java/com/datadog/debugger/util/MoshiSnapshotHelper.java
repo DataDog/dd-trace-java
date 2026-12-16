@@ -159,7 +159,7 @@ public class MoshiSnapshotHelper {
       TimeoutChecker timeoutChecker = jsonWriter.tag(TimeoutChecker.class);
       if (timeoutChecker == null) {
         Duration timeout =
-            Duration.ofMillis(Config.get().getDynamicInstrumentationCaptureTimeout());
+            Duration.ofMillis(Config.get().getDynamicInstrumentationConfig().captureTimeout());
         timeoutChecker = TimeoutChecker.create(Config.get(), timeout);
       }
       // need to 'freeze' the context before serializing it

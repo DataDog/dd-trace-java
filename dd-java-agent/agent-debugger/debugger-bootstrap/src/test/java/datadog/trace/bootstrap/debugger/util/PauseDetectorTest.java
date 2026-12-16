@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.debugger.DynamicInstrumentationConfig;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.test.util.PollingConditions;
 import java.time.Duration;
@@ -109,7 +110,9 @@ public class PauseDetectorTest {
     // the detector thread dies on the first sleep and unpublishes itself
     POLLING.eventually(() -> assertTrue(PauseDetector.get() == null));
     Config config = mock(Config.class);
-    when(config.getDynamicInstrumentationTimeoutCheckerMode())
+    DynamicInstrumentationConfig dynamicInstrumentation = mock(DynamicInstrumentationConfig.class);
+    when(config.getDynamicInstrumentationConfig()).thenReturn(dynamicInstrumentation);
+    when(dynamicInstrumentation.timeoutCheckerMode())
         .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
     TimeoutChecker timeoutChecker = TimeoutChecker.create(config, Duration.ofMillis(50));
     assertFalse(((WallTimeoutChecker) timeoutChecker).isCompensatingPauses());

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
 import static utils.InstrumentationTestHelper.getLineForLineProbe;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.el.DSL;
 import com.datadog.debugger.el.ProbeCondition;
@@ -564,13 +565,13 @@ public class LogProbesInstrumentationTest {
   }
 
   private TestSnapshotListener installProbes(Configuration configuration) {
-    Config config = mock(Config.class);
-    when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isDynamicInstrumentationClassFileDumpEnabled()).thenReturn(true);
+    Config config = mockConfig();
+    when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(true);
+    when(config.getDynamicInstrumentationConfig().classFileDumpEnabled()).thenReturn(true);
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
+    when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
     for (ProbeDefinition probe : configuration.getDefinitions()) {
       if (probe instanceof Sampled) {
         ((Sampled) probe).initSamplers();

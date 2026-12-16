@@ -5,8 +5,8 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import com.datadog.debugger.symbol.Scope;
 import com.datadog.debugger.symbol.ScopeType;
@@ -32,11 +32,11 @@ class SymbolSinkTest {
   @Test
   public void testSimpleFlush() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
     when(config.getVersion()).thenReturn("1.0.0");
     when(config.getRuntimeId()).thenReturn("test-runtime");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
     symbolSink.addScope(Scope.builder(ScopeType.JAR, null, 0, 0).build());
     symbolSink.flush();
@@ -71,9 +71,9 @@ class SymbolSinkTest {
   @Test
   public void testMultiScopeFlush() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
     symbolSink.addScope(Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0).build());
     symbolSink.addScope(Scope.builder(ScopeType.JAR, "jar2.jar", 0, 0).build());
@@ -88,9 +88,9 @@ class SymbolSinkTest {
   @Test
   public void testQueueFull() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
     for (int i = 0; i < SymbolSink.CAPACITY; i++) {
       symbolSink.addScope(Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0).build());
@@ -112,9 +112,9 @@ class SymbolSinkTest {
   @Test
   public void flushWhenQueuedSizeLimitReached() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     Scope jarScope = Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0).build();
     int scopeSize = MoshiHelper.createMoshiSymbol().adapter(Scope.class).toJson(jarScope).length();
     // limit reached when the 3rd scope is enqueued
@@ -137,9 +137,9 @@ class SymbolSinkTest {
   @Test
   public void splitByJarScopes() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 1024);
     final int NUM_JAR_SCOPES = 10;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
@@ -161,9 +161,9 @@ class SymbolSinkTest {
   @ValueSource(booleans = {false, true})
   public void preSerializedScopesProduceValidJson(boolean compressed) throws IOException {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(compressed);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(compressed);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
     symbolSink.addScope(
         Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0)
@@ -198,9 +198,9 @@ class SymbolSinkTest {
   @Test
   public void splitTooManyJarScopes() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 4096);
     final int NUM_JAR_SCOPES = 21;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
@@ -223,9 +223,9 @@ class SymbolSinkTest {
   @Test
   public void splitByClassScopes() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 1024);
     final int NUM_CLASS_SCOPES = 10;
     List<Scope> classScopes = new ArrayList<>();
@@ -265,9 +265,9 @@ class SymbolSinkTest {
   @Test
   public void splitByClassScopesImpossible() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 1);
     final int NUM_CLASS_SCOPES = 10;
     List<Scope> classScopes = new ArrayList<>();
@@ -294,9 +294,9 @@ class SymbolSinkTest {
   @Test
   public void maxCompressedAndSplit() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(true);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(true);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 512);
     final int NUM_JAR_SCOPES = 100;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
@@ -339,9 +339,9 @@ class SymbolSinkTest {
             throw new RuntimeException("upload failed");
           }
         };
-    Config config = mock(Config.class);
+    Config config = mockConfig();
     when(config.getServiceName()).thenReturn("service1");
-    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    when(config.getSymbolDatabaseConfig().compressed()).thenReturn(false);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
     symbolSink.addScope(Scope.builder(ScopeType.JAR, null, 0, 0).build());
     assertDoesNotThrow(symbolSink::flush);

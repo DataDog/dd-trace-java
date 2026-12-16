@@ -1,5 +1,6 @@
 package datadog.trace.bootstrap.config.provider;
 
+import static datadog.trace.util.ConfigStrings.toCanonicalEnvVar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -312,7 +313,7 @@ public class StableConfigSourceTest extends DDJavaSpecification {
       Map<String, ConfigSetting> localStableConfigs =
           collectedConfigs.get(ConfigOrigin.LOCAL_STABLE_CONFIG);
       assertNotNull(localStableConfigs, "No configs collected for LOCAL_STABLE_CONFIG origin");
-      ConfigSetting serviceSetting = localStableConfigs.get("SERVICE");
+      ConfigSetting serviceSetting = localStableConfigs.get(toCanonicalEnvVar("SERVICE"));
       assertNotNull(serviceSetting, "No SERVICE setting collected");
       assertEquals(expectedConfigId, serviceSetting.configId);
       assertEquals("test-service", serviceSetting.value);
