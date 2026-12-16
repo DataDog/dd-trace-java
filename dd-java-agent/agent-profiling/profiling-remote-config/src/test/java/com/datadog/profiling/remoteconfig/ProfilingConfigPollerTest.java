@@ -69,7 +69,7 @@ class ProfilingConfigPollerTest {
     "injected | INJECTED   | false   ",
     "disabled | DISABLED   | false   "
   })
-  void enabledOnlyForArmedEnablement(ProfilingEnablement enablement, boolean expected) {
+  void enabledOnlyForReadyEnablement(ProfilingEnablement enablement, boolean expected) {
     when(config.getProfilingEnablement()).thenReturn(enablement);
 
     assertEquals(expected, ProfilingConfigPoller.isEnabled(config));

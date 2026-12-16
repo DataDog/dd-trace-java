@@ -113,7 +113,8 @@ public class DatadogProfilingIntegration implements ProfilingContextIntegration 
 
   /**
    * Endpoints are skipped while no recording is running, e.g. while remote config keeps the
-   * profiler ready but idle: they label the samples of the recording, and there are none.
+   * profiler idle (enablement 'ready'): they label the samples of the recording, and there are
+   * none.
    */
   @Override
   public void onRootSpanFinished(AgentSpan rootSpan, EndpointTracker tracker) {
@@ -134,8 +135,8 @@ public class DatadogProfilingIntegration implements ProfilingContextIntegration 
 
   /**
    * Queue timing is skipped while no recording is running, e.g. while remote config keeps the
-   * profiler ready but idle, so that queued tasks don't pay for a tracker whose event would go
-   * nowhere. Tasks queued before a recording starts aren't timed.
+   * profiler idle (enablement 'ready'), so that queued tasks don't pay for a tracker whose event
+   * would go nowhere. Tasks queued before a recording starts aren't timed.
    */
   @Override
   public Timing start(TimerType type) {

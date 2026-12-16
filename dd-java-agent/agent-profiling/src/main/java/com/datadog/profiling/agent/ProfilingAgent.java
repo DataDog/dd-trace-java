@@ -189,9 +189,9 @@ public class ProfilingAgent {
         profiler = system;
         if (ProfilingConfigPoller.isEnabled(config)) {
           // initialized, but recording only starts when requested by remote config
-          log.debug("Profiling lifecycle: initialized -> idle (ready)");
+          log.debug("Profiling lifecycle: initialized -> idle (enablement 'ready')");
           if (config.isTelemetryEnabled()) {
-            // the application starts with the ready profiler reported disabled
+            // the application starts with the profiler (enablement 'ready') reported disabled
             system.reportProfilerChangesToTelemetry();
           }
           connectRemoteConfigToProfiler();
@@ -254,7 +254,8 @@ public class ProfilingAgent {
     ProfilingConfigPoller poller = new ProfilingConfigPoller(handler);
     if (!poller.start(config, sco)) {
       // nothing will ever ask the profiler to start
-      log.warn("Profiling is ready, but remote config is not enabled: the profiler will not start");
+      log.warn(
+          "Profiling enablement is 'ready', but remote config is not enabled: the profiler will not start");
       return;
     }
     remoteConfigHandler = handler;
