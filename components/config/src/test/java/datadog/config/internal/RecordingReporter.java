@@ -12,8 +12,9 @@ import javax.annotation.Nullable;
  * A reporter that records each report as a line: name, sequence id, origin and value, then the
  * config id and {@code sensitive} when present. Maps are rendered with sorted keys.
  */
-final class RecordingReporter implements ConfigReporter {
-  final List<String> reports = new ArrayList<>();
+public final class RecordingReporter implements ConfigReporter {
+  /** The recorded reports, in reception order. */
+  public final List<String> reports = new ArrayList<>();
 
   @Override
   public void report(
