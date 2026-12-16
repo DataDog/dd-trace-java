@@ -54,11 +54,6 @@ public class LogbackLoggerInstrumentation extends InstrumenterModule.ContextTrac
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {LogsIntakeHelper.class.getName()};
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

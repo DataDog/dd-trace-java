@@ -5,10 +5,12 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.CIConstants;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
@@ -32,25 +34,65 @@ public abstract class SeleniumUtils {
 
   @Nullable
   private static String getSeleniumVersion() {
-    try {
-      String className = '/' + WebDriver.class.getName().replace('.', '/') + ".class";
-      URL classResource = WebDriver.class.getResource(className);
-      if (classResource == null) {
-        return null;
-      }
+    return getSeleniumVersion(WebDriver.class);
+  }
 
-      String classPath = classResource.toString();
-      String manifestPath =
-          classPath.substring(0, classPath.lastIndexOf("!") + 1) + "/META-INF/MANIFEST.MF";
-      try (InputStream manifestStream = new java.net.URL(manifestPath).openStream()) {
-        Properties manifestProperties = new Properties();
-        manifestProperties.load(manifestStream);
-        return manifestProperties.getProperty("Selenium-Version");
-      }
+  @Nullable
+  @VisibleForTesting
+  static String getSeleniumVersion(Class<?> webDriverClass) {
+    String className = '/' + webDriverClass.getName().replace('.', '/') + ".class";
+    URL classResource = webDriverClass.getResource(className);
+    if (classResource == null) {
+      return null;
+    }
 
+    String rootPath = getClassLocationRoot(classResource.toString(), className);
+    if (rootPath == null) {
+      return null;
+    }
+
+    String version = readSeleniumVersionFromUrl(rootPath + "/META-INF/selenium-build.properties");
+    if (version != null) {
+      return version;
+    }
+    return readSeleniumVersionFromUrl(rootPath + "/META-INF/MANIFEST.MF");
+  }
+
+  @Nullable
+  private static String getClassLocationRoot(String classPath, String className) {
+    int separatorIdx = classPath.lastIndexOf('!');
+    if (separatorIdx != -1) {
+      return classPath.substring(0, separatorIdx + 1);
+    }
+    if (classPath.endsWith(className)) {
+      return classPath.substring(0, classPath.length() - className.length());
+    }
+    return null;
+  }
+
+  @Nullable
+  private static String readSeleniumVersionFromUrl(String url) {
+    try (InputStream stream = new URL(url).openStream()) {
+      return readSeleniumVersion(stream);
     } catch (Exception e) {
       return null;
     }
+  }
+
+  @Nullable
+  @VisibleForTesting
+  static String readSeleniumVersion(@Nullable InputStream stream) throws IOException {
+    if (stream == null) {
+      return null;
+    }
+    Properties properties = new Properties();
+    properties.load(stream);
+    String version = properties.getProperty("Selenium-Version");
+    if (version == null) {
+      return null;
+    }
+    String trimmed = version.trim();
+    return trimmed.isEmpty() ? null : trimmed;
   }
 
   public static void afterPageOpen(WebDriver driver) {

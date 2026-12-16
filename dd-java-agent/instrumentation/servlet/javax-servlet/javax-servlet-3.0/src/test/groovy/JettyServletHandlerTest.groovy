@@ -13,6 +13,7 @@ import javax.servlet.ServletException
 import javax.servlet.http.HttpServletRequest
 
 import static JettyServlet3Test.IS_LATEST
+import static JettyServlet3Test.newJettyServer
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.CUSTOM_EXCEPTION
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.ERROR
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.EXCEPTION
@@ -23,7 +24,7 @@ class JettyServletHandlerTest extends AbstractServlet3Test<Server, ServletHandle
 
   class JettyServer implements HttpServer {
     def port = 0
-    final server = new Server(0) // select random open port
+    final server = newJettyServer()
 
     JettyServer() {
       ServletHandler handler = new ServletHandler()

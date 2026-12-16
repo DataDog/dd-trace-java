@@ -75,6 +75,23 @@ public abstract class SinkModuleBase {
     if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
       return;
     }
+    reportWithQuota(span, type, evidence);
+  }
+
+  /**
+   * Same as {@link #report(VulnerabilityType, Evidence)} for evidence that is a plain value, but
+   * the evidence is only built once there is quota to report it.
+   */
+  protected void report(final VulnerabilityType type, final String evidenceValue) {
+    final AgentSpan span = AgentTracer.activeSpan();
+    if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
+      return;
+    }
+    reportWithQuota(span, type, new Evidence(evidenceValue));
+  }
+
+  private void reportWithQuota(
+      @Nullable final AgentSpan span, final VulnerabilityType type, final Evidence evidence) {
     final Vulnerability vulnerability =
         new Vulnerability(type, buildLocation(span, null), evidence);
     reporter.report(span, vulnerability);

@@ -49,6 +49,7 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.jctools.queues.MessagePassingQueue;
@@ -118,7 +119,11 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
         timeSource,
         traceConfigSupplier,
         new MsgPackDatastreamsPayloadWriter(
-            sink, config.getWellKnownTags(), DDTraceCoreInfo.VERSION, config.getPrimaryTag()),
+            sink,
+            config.getWellKnownTags(),
+            DDTraceCoreInfo.VERSION,
+            config.getPrimaryTag(),
+            traceConfigSupplier),
         Config.get().getDataStreamsBucketDurationNanoseconds());
   }
 
@@ -215,7 +220,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
-  private static String getThreadServiceName() {
+  @Override
+  public String getThreadServiceName() {
     return serviceNameOverride.get();
   }
 
@@ -414,8 +420,6 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
       agentSupportsDataStreams = features.supportsDataStreams();
       checkDynamicConfig();
-      // only load extractors on startup
-      updateExtractorsFromConfig();
 
       if (!configSupportsDataStreams) {
         log.debug("Data streams is disabled");
@@ -434,7 +438,11 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
             continue;
           }
 
-          if (payload == REPORT) {
+          // Acknowledge test resets even when Data Streams is disabled.
+          if (payload instanceof ClearRequest) {
+            timeToBucket.clear();
+            ((ClearRequest) payload).countDown();
+          } else if (payload == REPORT) {
             checkDynamicConfig();
 
             if (supportsDataStreams) {
@@ -447,7 +455,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
               flush(Long.MAX_VALUE);
             }
             break;
-          } else if (supportsDataStreams) {
+          } else if (supportsDataStreams || refreshDynamicConfig()) {
             if (payload instanceof StatsPoint) {
               StatsPoint statsPoint = (StatsPoint) payload;
               StatsBucket statsBucket =
@@ -527,8 +535,33 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   }
 
   @Override
+  @VisibleForTesting
   public void clear() {
-    timeToBucket.clear();
+    if (!thread.isAlive() || Thread.currentThread() == thread) {
+      timeToBucket.clear();
+      return;
+    }
+
+    // Keep bucket mutations on the consumer, and wait for earlier writes before resetting the
+    // writer.
+    ClearRequest request = new ClearRequest();
+    if (!inbox.offer(request)) {
+      throw new IllegalStateException("Data streams inbox is full during reset");
+    }
+    try {
+      if (!request.await(5, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("Timed out resetting data streams monitoring");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted resetting data streams monitoring", e);
+    }
+  }
+
+  private static final class ClearRequest extends CountDownLatch implements InboxItem {
+    private ClearRequest() {
+      super(1);
+    }
   }
 
   @VisibleForTesting
@@ -553,12 +586,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
-  /* updateExtractorsFromConfig can be called to update extractors at runtime */
+  /** Loads the transaction extractors from config; called when Data Streams becomes enabled. */
   private void updateExtractorsFromConfig() {
-    if (!supportsDataStreams) {
-      return;
-    }
-
     List<DataStreamsTransactionExtractor> extractors =
         traceConfigSupplier.get().getDataStreamsTransactionExtractors();
     if (extractors == null) {
@@ -583,7 +612,22 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   private void checkDynamicConfig() {
     configSupportsDataStreams = traceConfigSupplier.get().isDataStreamsEnabled();
+    updateSupportsDataStreams();
+  }
+
+  /** Recomputes {@link #supportsDataStreams}, loading extractors when it turns on. */
+  private void updateSupportsDataStreams() {
+    boolean wasSupported = supportsDataStreams;
     supportsDataStreams = agentSupportsDataStreams && configSupportsDataStreams;
+    if (supportsDataStreams && !wasSupported) {
+      updateExtractorsFromConfig();
+    }
+  }
+
+  /** Re-reads the live config so items enqueued right after a remote enable are not dropped. */
+  private boolean refreshDynamicConfig() {
+    checkDynamicConfig();
+    return supportsDataStreams;
   }
 
   private void checkFeatures() {
@@ -600,7 +644,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
           "Agent upgrade detected. Not enabling data streams because it is disabled by config");
     }
 
-    supportsDataStreams = agentSupportsDataStreams && configSupportsDataStreams;
+    updateSupportsDataStreams();
 
     nextFeatureCheck = timeSource.getCurrentTimeNanos() + FEATURE_CHECK_INTERVAL_NANOS;
   }

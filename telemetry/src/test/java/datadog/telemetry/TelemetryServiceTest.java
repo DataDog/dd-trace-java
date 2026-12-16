@@ -667,6 +667,7 @@ class TelemetryServiceTest {
     "dynamic instrumentation disabled  | 1            | true         | 1               | true             | 0              | false          ",
     "profiling disabled                | 1            | true         | 0               | false            | 1              | true           ",
     "profiling and dyn instr disabled  | 1            | true         | 0               | false            | 0              | false          ",
+    "profiling armed                   | 1            | true         | armed           | false            | 1              | true           ",
     "all products disabled             | 0            | false        | 0               | false            | 0              | false          ",
     "appsec inactive not activated     | inactive     | false        | 0               | false            | 0              | false          ",
     "appsec inactive activated by RC   | inactive     | true         | 0               | false            | 0              | false          ",

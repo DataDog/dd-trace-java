@@ -131,7 +131,7 @@ public abstract class InstrumenterModule implements Instrumenter {
     return NO_HELPERS;
   }
 
-  /** Override this to claim classes from other sources as helpers. */
+  /** Override this to claim additional non-bootstrap helpers during build-time discovery. */
   public boolean isHelperClass(String className) {
     return false;
   }
