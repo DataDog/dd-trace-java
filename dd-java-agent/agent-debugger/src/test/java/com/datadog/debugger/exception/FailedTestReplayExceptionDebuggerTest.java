@@ -52,9 +52,9 @@ public class FailedTestReplayExceptionDebuggerTest {
     when(config.getFinalDebuggerSnapshotUrl())
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getDebuggerExceptionCaptureInterval()).thenReturn(3600);
-    when(config.getDebuggerMaxExceptionPerSecond()).thenReturn(1);
-    when(config.getDebuggerExceptionMaxCapturedFrames()).thenReturn(3);
+    when(config.getExceptionReplayConfig().captureInterval()).thenReturn(3600);
+    when(config.getExceptionReplayConfig().maxExceptionPerSecond()).thenReturn(1);
+    when(config.getExceptionReplayConfig().maxCapturedFrames()).thenReturn(3);
     return config;
   }
 }

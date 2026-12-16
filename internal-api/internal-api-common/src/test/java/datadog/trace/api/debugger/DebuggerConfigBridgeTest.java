@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import datadog.trace.api.InstrumenterConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,9 +20,7 @@ class DebuggerConfigBridgeTest {
 
     assertFalse(DebuggerConfigBridge.isDynamicInstrumentationEnabled());
     assertFalse(DebuggerConfigBridge.isExceptionReplayEnabled());
-    assertEquals(
-        InstrumenterConfig.getDefaultCodeOriginForSpanEnabled(),
-        DebuggerConfigBridge.isCodeOriginEnabled());
+    assertEquals(CodeOriginConfig.defaultEnabled(), DebuggerConfigBridge.isCodeOriginEnabled());
     assertFalse(DebuggerConfigBridge.isDistributedDebuggerEnabled());
 
     DebuggerConfigBridge.setUpdater(updater);

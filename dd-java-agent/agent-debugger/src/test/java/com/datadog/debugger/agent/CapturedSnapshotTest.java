@@ -3193,8 +3193,8 @@ public class CapturedSnapshotTest extends CapturingTestBase {
   public void methodParametersAttribute() throws Exception {
     final String CLASS_NAME = "CapturedSnapshot01";
     Config config = mockConfig();
-    when(config.isDebuggerCodeOriginEnabled()).thenReturn(false);
-    when(config.isDebuggerExceptionEnabled()).thenReturn(false);
+    when(config.getCodeOriginConfig().enabled()).thenReturn(false);
+    when(config.getExceptionReplayConfig().enabled()).thenReturn(false);
     when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(false);
     Instrumentation inst = mock(Instrumentation.class);
     if (JavaVirtualMachine.isJavaVersion(17)) {
@@ -3234,8 +3234,8 @@ public class CapturedSnapshotTest extends CapturingTestBase {
     final String CLASS_NAME = "com.datadog.debugger.CapturedSnapshot29";
     final String RECORD_NAME = "com.datadog.debugger.MyRecord1";
     Config config = mockConfig();
-    when(config.isDebuggerCodeOriginEnabled()).thenReturn(false);
-    when(config.isDebuggerExceptionEnabled()).thenReturn(false);
+    when(config.getCodeOriginConfig().enabled()).thenReturn(false);
+    when(config.getExceptionReplayConfig().enabled()).thenReturn(false);
     when(config.getDynamicInstrumentationConfig().enabled()).thenReturn(false);
     Instrumentation inst = mock(Instrumentation.class);
     Class<?> springClass = Class.forName("org.springframework.core.SpringVersion");

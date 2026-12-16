@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
+  private static final String[] NO_ALIASES = {};
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DefaultDebuggerConfigUpdater.class);
 
@@ -27,6 +28,7 @@ class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
     startOrStopFeature(
         config,
         DebuggerConfig.DYNAMIC_INSTRUMENTATION_ENABLED,
+        NO_ALIASES,
         update.getDynamicInstrumentationEnabled(),
         DebuggerAgent::startDynamicInstrumentation,
         DebuggerAgent::stopDynamicInstrumentation);
@@ -34,7 +36,8 @@ class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
       // Cannot remotely enable Exception Replay for JDK < 11 (JVM 8 bug)
       startOrStopFeature(
           config,
-          DebuggerConfig.EXCEPTION_REPLAY_ENABLED,
+          DebuggerConfig.DEBUGGER_EXCEPTION_ENABLED,
+          new String[] {DebuggerConfig.EXCEPTION_REPLAY_ENABLED},
           update.getExceptionReplayEnabled(),
           DebuggerAgent::startExceptionReplay,
           DebuggerAgent::stopExceptionReplay);
@@ -44,12 +47,14 @@ class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
     startOrStopFeature(
         config,
         TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED,
+        NO_ALIASES,
         update.getCodeOriginEnabled(),
         DebuggerAgent::startCodeOriginForSpans,
         DebuggerAgent::stopCodeOriginForSpans);
     startOrStopFeature(
         config,
         DebuggerConfig.DISTRIBUTED_DEBUGGER_ENABLED,
+        NO_ALIASES,
         update.getDistributedDebuggerEnabled(),
         DebuggerAgent::startDistributedDebugger,
         DebuggerAgent::stopDistributedDebugger);
@@ -78,11 +83,12 @@ class DefaultDebuggerConfigUpdater implements DebuggerConfigUpdater {
   private static void startOrStopFeature(
       Config config,
       String booleanKey,
+      String[] aliases,
       Boolean currentStatus,
       Consumer<Config> start,
       Runnable stop) {
     // TODO(CFG-26) Tell from the config groups whether the switch is explicitly disabled.
-    if (isExplicitlyDisabled(booleanKey)) {
+    if (isExplicitlyDisabled(booleanKey, aliases)) {
       LOGGER.debug("Feature {} is explicitly disabled", booleanKey);
       return;
     }

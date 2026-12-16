@@ -53,7 +53,7 @@ public class DefaultCodeOriginRecorder implements CodeOriginRecorder {
   public DefaultCodeOriginRecorder(
       Config config, ConfigurationUpdater configurationUpdater, AgentTaskScheduler scheduler) {
     this.configurationUpdater = configurationUpdater;
-    maxUserFrames = config.getDebuggerCodeOriginMaxUserFrames();
+    maxUserFrames = config.getCodeOriginConfig().maxUserFrames();
     this.scheduler = scheduler;
   }
 
@@ -118,7 +118,7 @@ public class DefaultCodeOriginRecorder implements CodeOriginRecorder {
 
     // i think this check is unnecessary at this point time but leaving for now to be safe
     if (installed == null) {
-      if (Config.get().isDistributedDebuggerEnabled()) {
+      if (Config.get().getDistributedDebuggerConfig().enabled()) {
         registerLogProbe(probe);
       }
       installProbes();

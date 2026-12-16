@@ -4,12 +4,15 @@ import static com.datadog.debugger.el.DSL.lt;
 import static com.datadog.debugger.el.DSL.ref;
 import static com.datadog.debugger.el.DSL.value;
 import static com.datadog.debugger.el.DSL.when;
+import static datadog.trace.api.config.DebuggerConfig.DISTRIBUTED_DEBUGGER_ENABLED;
+import static datadog.trace.api.config.TraceInstrumentationConfig.CODE_ORIGIN_FOR_SPANS_ENABLED;
 import static java.lang.String.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static utils.InstrumentationTestHelper.compileAndLoadClass;
+import static utils.TestHelper.overrideConfig;
 import static utils.TestHelper.setFieldInConfig;
 
 import com.datadog.debugger.agent.CapturingTestBase;
@@ -53,9 +56,9 @@ public class TriggerProbeTest extends CapturingTestBase {
     TracerInstaller.forceInstallGlobalTracer(tracer);
     tracer.addTraceInterceptor(traceInterceptor);
 
-    setFieldInConfig(Config.get(), "debuggerCodeOriginEnabled", true);
+    overrideConfig(CODE_ORIGIN_FOR_SPANS_ENABLED, "true");
     setFieldInConfig(InstrumenterConfig.get(), "codeOriginEnabled", true);
-    setFieldInConfig(Config.get(), "distributedDebuggerEnabled", true);
+    overrideConfig(DISTRIBUTED_DEBUGGER_ENABLED, "true");
   }
 
   @Test
@@ -180,9 +183,9 @@ public class TriggerProbeTest extends CapturingTestBase {
 
   @Test
   public void debuggerDisabled() throws IOException, URISyntaxException {
-    boolean original = Config.get().isDistributedDebuggerEnabled();
+    boolean original = Config.get().getDistributedDebuggerConfig().enabled();
     try {
-      setFieldInConfig(Config.get(), "distributedDebuggerEnabled", false);
+      overrideConfig(DISTRIBUTED_DEBUGGER_ENABLED, "false");
 
       MockSampler sampler = new MockSampler();
       ProbeRateLimiter.setSamplerSupplier(value -> sampler);
@@ -203,7 +206,7 @@ public class TriggerProbeTest extends CapturingTestBase {
 
       assertEquals(0, sampler.getCallCount());
     } finally {
-      setFieldInConfig(Config.get(), "distributedDebuggerEnabled", original);
+      overrideConfig(DISTRIBUTED_DEBUGGER_ENABLED, String.valueOf(original));
       ProbeRateLimiter.setSamplerSupplier(null);
     }
   }

@@ -3,8 +3,8 @@ package com.datadog.debugger.util;
 import static com.datadog.debugger.agent.ThirdPartyLibraries.ALPHABET;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static utils.TestHelper.mockConfig;
 
 import datadog.trace.api.Config;
 import java.util.Arrays;
@@ -89,21 +89,23 @@ class ClassNameFilteringTest {
         "org.datadog.jmxfetch.FooBar"
       })
   public void testExcludeDefaults(String input) {
-    Config config = mock(Config.class);
-    when(config.getThirdPartyExcludes()).thenReturn(Collections.emptySet());
-    when(config.getThirdPartyIncludes()).thenReturn(Collections.emptySet());
-    when(config.getThirdPartyShadingIdentifiers()).thenReturn(Collections.emptySet());
+    Config config = mockConfig();
+    when(config.getThirdPartyLibrariesConfig().excludes()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().includes()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().shadingIdentifiers())
+        .thenReturn(Collections.emptySet());
     ClassNameFiltering classNameFiltering = new ClassNameFiltering(config);
     assertTrue(classNameFiltering.isExcluded(input));
   }
 
   @Test
   public void testShaded() {
-    Config config = mock(Config.class);
-    when(config.getThirdPartyExcludes()).thenReturn(Collections.emptySet());
-    when(config.getThirdPartyIncludes())
+    Config config = mockConfig();
+    when(config.getThirdPartyLibrariesConfig().excludes()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().includes())
         .thenReturn(new HashSet<>(Arrays.asList("com.google", "org.junit")));
-    when(config.getThirdPartyShadingIdentifiers()).thenReturn(Collections.emptySet());
+    when(config.getThirdPartyLibrariesConfig().shadingIdentifiers())
+        .thenReturn(Collections.emptySet());
     ClassNameFiltering classNameFiltering = new ClassNameFiltering(config);
     assertTrue(classNameFiltering.isExcluded("com.google.FooBar"));
     assertTrue(classNameFiltering.isExcluded("shaded.com.google.FooBar"));

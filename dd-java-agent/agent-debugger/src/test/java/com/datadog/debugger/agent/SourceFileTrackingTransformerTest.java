@@ -1,28 +1,23 @@
 package com.datadog.debugger.agent;
 
 import static com.datadog.debugger.agent.SourceFileTrackingTransformer.MAX_QUEUE_SIZE;
+import static datadog.trace.api.config.DebuggerConfig.THIRD_PARTY_EXCLUDES;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static utils.TestClassFileHelper.getClassFileBytes;
+import static utils.TestHelper.overrideConfig;
 
 import com.datadog.debugger.probe.LogProbe;
-import datadog.trace.api.Config;
 import java.lang.instrument.IllegalClassFormatException;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import utils.TestHelper;
 
 class SourceFileTrackingTransformerTest {
   @Test
   void transformTopLevel() throws IllegalClassFormatException {
-    TestHelper.setFieldInConfig(
-        Config.get(),
-        "debuggerThirdPartyExcludes",
-        new HashSet<>(Arrays.asList("com.datadog.debugger.agent")));
+    overrideConfig(THIRD_PARTY_EXCLUDES, "com.datadog.debugger.agent");
     try {
       ClassesToRetransformFinder finder = new ClassesToRetransformFinder();
       SourceFileTrackingTransformer sourceFileTrackingTransformer =
@@ -52,17 +47,13 @@ class SourceFileTrackingTransformerTest {
       assertEquals(TopLevelHelper.class, changedClasses.get(0));
       assertEquals(MyTopLevelClass.class, changedClasses.get(1));
     } finally {
-      TestHelper.setFieldInConfig(
-          Config.get(), "debuggerThirdPartyExcludes", Collections.emptySet());
+      overrideConfig(THIRD_PARTY_EXCLUDES, "");
     }
   }
 
   @Test
   void transformInner() throws IllegalClassFormatException {
-    TestHelper.setFieldInConfig(
-        Config.get(),
-        "debuggerThirdPartyExcludes",
-        new HashSet<>(Arrays.asList("com.datadog.debugger.agent")));
+    overrideConfig(THIRD_PARTY_EXCLUDES, "com.datadog.debugger.agent");
     try {
       ClassesToRetransformFinder finder = new ClassesToRetransformFinder();
       SourceFileTrackingTransformer sourceFileTrackingTransformer =
@@ -103,8 +94,7 @@ class SourceFileTrackingTransformerTest {
       assertEquals(InnerHelper.MyInner.class, changedClasses.get(1));
       assertEquals(InnerHelper.MySecondInner.class, changedClasses.get(2));
     } finally {
-      TestHelper.setFieldInConfig(
-          Config.get(), "debuggerThirdPartyExcludes", Collections.emptySet());
+      overrideConfig(THIRD_PARTY_EXCLUDES, "");
     }
   }
 
@@ -158,10 +148,7 @@ class SourceFileTrackingTransformerTest {
 
   @Test
   void registerSourceFileCorruptedClassFileDoesNotThrow() throws IllegalClassFormatException {
-    TestHelper.setFieldInConfig(
-        Config.get(),
-        "debuggerThirdPartyExcludes",
-        new HashSet<>(Arrays.asList("com.datadog.debugger.agent")));
+    overrideConfig(THIRD_PARTY_EXCLUDES, "com.datadog.debugger.agent");
     try {
       ClassesToRetransformFinder finder = new ClassesToRetransformFinder();
       SourceFileTrackingTransformer sourceFileTrackingTransformer =
@@ -183,17 +170,13 @@ class SourceFileTrackingTransformerTest {
       assertEquals(0, sourceFileTrackingTransformer.getQueueSize());
       assertEquals(1, finder.getClassNamesBySourceFile().size());
     } finally {
-      TestHelper.setFieldInConfig(
-          Config.get(), "debuggerThirdPartyExcludes", Collections.emptySet());
+      overrideConfig(THIRD_PARTY_EXCLUDES, "");
     }
   }
 
   @Test
   void registerSourceFileFinderExceptionDoesNotThrow() throws IllegalClassFormatException {
-    TestHelper.setFieldInConfig(
-        Config.get(),
-        "debuggerThirdPartyExcludes",
-        new HashSet<>(Arrays.asList("com.datadog.debugger.agent")));
+    overrideConfig(THIRD_PARTY_EXCLUDES, "com.datadog.debugger.agent");
     try {
       ClassesToRetransformFinder finder =
           new ClassesToRetransformFinder() {
@@ -213,8 +196,7 @@ class SourceFileTrackingTransformerTest {
       assertDoesNotThrow(sourceFileTrackingTransformer::flush);
       assertEquals(0, sourceFileTrackingTransformer.getQueueSize());
     } finally {
-      TestHelper.setFieldInConfig(
-          Config.get(), "debuggerThirdPartyExcludes", Collections.emptySet());
+      overrideConfig(THIRD_PARTY_EXCLUDES, "");
     }
   }
 

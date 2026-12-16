@@ -486,9 +486,9 @@ public class DefaultExceptionDebuggerTest {
         .thenReturn("http://localhost:8126/debugger/v1/input");
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
     when(config.getDynamicInstrumentationConfig().uploadBatchSize()).thenReturn(100);
-    when(config.getDebuggerExceptionCaptureInterval()).thenReturn(3600);
-    when(config.getDebuggerMaxExceptionPerSecond()).thenReturn(100);
-    when(config.getDebuggerExceptionMaxCapturedFrames()).thenReturn(3);
+    when(config.getExceptionReplayConfig().captureInterval()).thenReturn(3600);
+    when(config.getExceptionReplayConfig().maxExceptionPerSecond()).thenReturn(100);
+    when(config.getExceptionReplayConfig().maxCapturedFrames()).thenReturn(3);
     return config;
   }
 }
