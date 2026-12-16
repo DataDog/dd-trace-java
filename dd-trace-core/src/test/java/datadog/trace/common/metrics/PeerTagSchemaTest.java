@@ -37,8 +37,8 @@ class PeerTagSchemaTest {
 
   @Test
   void internalSingletonCarriesBaseService() {
-    assertEquals(1, PeerTagSchema.INTERNAL.size());
-    assertEquals("_dd.base_service", PeerTagSchema.INTERNAL.names[0]);
+    assertEquals(1, PeerTagSchema.internal().size());
+    assertEquals("_dd.base_service", PeerTagSchema.internal().names[0]);
   }
 
   @Test

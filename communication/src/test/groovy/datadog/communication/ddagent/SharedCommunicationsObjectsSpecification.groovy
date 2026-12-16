@@ -3,6 +3,7 @@ package datadog.communication.ddagent
 import static datadog.trace.api.ProtocolVersion.V0_4
 import static datadog.trace.api.config.TracerConfig.AGENT_HOST
 import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC
+import static datadog.trace.api.stats.TraceStatsConfig.TRACE_STATS_CONFIG_DESC
 
 import datadog.config.test.TestConfigs
 import datadog.metrics.api.Monitoring
@@ -36,6 +37,7 @@ class SharedCommunicationsObjectsSpecification extends DDSpecification {
     then:
     1 * config.protocolVersion >> V0_4
     1 * config.tracerMetricsEnabled >> false
+    1 * config.traceStatsConfig >> TestConfigs.create(TRACE_STATS_CONFIG_DESC)
     sco.featuresDiscovery != null
 
     when:

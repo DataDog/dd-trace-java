@@ -47,7 +47,7 @@ public class DDAgentWriter extends RemoteWriter {
     Monitoring monitoring = Monitoring.DISABLED;
     ProtocolVersion protocolVersion = Config.get().getProtocolVersion();
     boolean nativeMetricsReportingEnabled = Config.get().isTracerMetricsEnabled();
-    boolean metricsIgnoreAgentVersion = Config.get().isTracerMetricsIgnoreAgentVersion();
+    boolean metricsIgnoreAgentVersion = Config.get().getTraceStatsConfig().ignoreAgentVersion();
     private int flushTimeout = 1;
     private TimeUnit flushTimeoutUnit = TimeUnit.SECONDS;
     boolean alwaysFlush = false;

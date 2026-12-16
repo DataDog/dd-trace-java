@@ -2,6 +2,7 @@ package datadog.trace.common.metrics;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.metrics.StatsMetrics;
+import datadog.trace.api.stats.TraceStatsConfig;
 import datadog.trace.core.monitor.HealthMetrics;
 
 /**
@@ -25,18 +26,17 @@ final class CoreHandlers {
   private final PropertyCardinalityHandler[] handlers;
 
   CoreHandlers() {
-    Config config = Config.get();
+    TraceStatsConfig config = Config.get().getTraceStatsConfig();
     // Configurable limits — tunable via env var.
     this.resource =
         new PropertyCardinalityHandler(
             "resource",
-            config.getTraceStatsCardinalityLimit("resource", MetricCardinalityLimits.RESOURCE),
+            config.cardinalityLimit("resource", MetricCardinalityLimits.RESOURCE),
             MetricCardinalityLimits.USE_BLOCKED_SENTINEL);
     this.httpEndpoint =
         new PropertyCardinalityHandler(
             "http_endpoint",
-            config.getTraceStatsCardinalityLimit(
-                "http_endpoint", MetricCardinalityLimits.HTTP_ENDPOINT),
+            config.cardinalityLimit("http_endpoint", MetricCardinalityLimits.HTTP_ENDPOINT),
             MetricCardinalityLimits.USE_BLOCKED_SENTINEL);
     // Fixed limits — hardcoded, not user-configurable.
     this.service =

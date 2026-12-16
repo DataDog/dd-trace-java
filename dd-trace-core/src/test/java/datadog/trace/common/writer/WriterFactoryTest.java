@@ -32,6 +32,7 @@ import datadog.trace.api.civisibility.CiVisibilityCoverageConfig;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.intake.TrackType;
 import datadog.trace.api.llmobs.LLMObsConfig;
+import datadog.trace.api.stats.TraceStatsConfig;
 import datadog.trace.common.metrics.ClientStatsAggregator;
 import datadog.trace.common.metrics.MetricsAggregator;
 import datadog.trace.common.metrics.MetricsAggregatorFactory;
@@ -106,6 +107,7 @@ class WriterFactoryTest extends DDJavaSpecification {
             (Class<Prioritization>) any(Class.class),
             any(Prioritization.class));
     when(config.isTracerMetricsEnabled()).thenReturn(true);
+    when(config.getTraceStatsConfig()).thenReturn(mock(TraceStatsConfig.class));
     when(config.isCiVisibilityEnabled()).thenReturn(true);
     when(config.getCiVisibilityCoverageConfig()).thenReturn(mock(CiVisibilityCoverageConfig.class));
     CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
@@ -186,6 +188,7 @@ class WriterFactoryTest extends DDJavaSpecification {
             (Class<Prioritization>) any(Class.class),
             any(Prioritization.class));
     when(config.isTracerMetricsEnabled()).thenReturn(true);
+    when(config.getTraceStatsConfig()).thenReturn(mock(TraceStatsConfig.class));
     when(config.isLlmObsEnabled()).thenReturn(true);
     LLMObsConfig llmObs = mock(LLMObsConfig.class);
     when(llmObs.agentlessEnabled()).thenReturn(isLlmObsAgentlessEnabled);

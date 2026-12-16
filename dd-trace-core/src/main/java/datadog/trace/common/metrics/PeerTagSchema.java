@@ -21,7 +21,7 @@ import java.util.Set;
  * <p>Two schemas exist:
  *
  * <ul>
- *   <li>{@link #INTERNAL} -- a singleton with one entry for {@code base.service}, used for
+ *   <li>{@link #internal()} -- a singleton with one entry for {@code base.service}, used for
  *       internal-kind spans where only the base service is aggregated.
  *   <li>A peer-aggregation schema built via {@link #of(Set, String)} for {@code client}/{@code
  *       producer}/{@code consumer} spans. {@link ClientStatsAggregator} caches the most recently
@@ -46,14 +46,15 @@ final class PeerTagSchema {
 
   /**
    * Sentinel {@link #state} for schemas that are never reconciled against feature discovery: the
-   * {@link #INTERNAL} singleton and test-built schemas. A {@code null} state always mismatches a
+   * {@link #internal()} singleton and test-built schemas. A {@code null} state always mismatches a
    * real discovery hash, so a schema built with it would rebuild on first reconcile -- but neither
    * of these schemas takes that path.
    */
   static final String NO_STATE = null;
 
-  /** Singleton schema for internal-kind spans -- only {@code base.service}. */
-  static final PeerTagSchema INTERNAL = new PeerTagSchema(new String[] {BASE_SERVICE}, NO_STATE);
+  private static final Object INTERNAL_LOCK = new Object();
+
+  private static volatile PeerTagSchema internal;
 
   // Health/telemetry statsD tag per the approved Cardinality Limits RFC (section 5): peer-tag
   // collapses are reported under the lowercased protobuf field name peer_tags, aggregated across
@@ -72,6 +73,26 @@ final class PeerTagSchema {
    */
   String state;
 
+  /**
+   * Returns the singleton schema for internal-kind spans -- only {@code base.service}. It is
+   * created on first use, as it reads the runtime config.
+   *
+   * @return the schema
+   */
+  static PeerTagSchema internal() {
+    PeerTagSchema schema = internal;
+    if (schema == null) {
+      synchronized (INTERNAL_LOCK) {
+        schema = internal;
+        if (schema == null) {
+          schema = new PeerTagSchema(new String[] {BASE_SERVICE}, NO_STATE);
+          internal = schema;
+        }
+      }
+    }
+    return schema;
+  }
+
   /** Builds a schema for the given peer-tag names. Order is determined by the {@link Set}. */
   static PeerTagSchema of(Set<String> names, String state) {
     return new PeerTagSchema(names.toArray(new String[0]), state);
@@ -86,8 +107,8 @@ final class PeerTagSchema {
           new TagCardinalityHandler(
               names[i],
               Config.get()
-                  .getTraceStatsCardinalityLimit(
-                      "peer_tags", MetricCardinalityLimits.PEER_TAG_VALUE),
+                  .getTraceStatsConfig()
+                  .cardinalityLimit("peer_tags", MetricCardinalityLimits.PEER_TAG_VALUE),
               MetricCardinalityLimits.USE_BLOCKED_SENTINEL);
     }
   }
