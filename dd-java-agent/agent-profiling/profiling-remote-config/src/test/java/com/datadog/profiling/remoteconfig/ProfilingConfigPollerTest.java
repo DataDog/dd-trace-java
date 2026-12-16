@@ -63,7 +63,7 @@ class ProfilingConfigPollerTest {
 
   @TableTest({
     "Scenario | Enablement | Expected",
-    "armed    | ARMED      | true    ",
+    "ready    | READY      | true    ",
     "auto     | AUTO       | false   ",
     "enabled  | ENABLED    | false   ",
     "injected | INJECTED   | false   ",

@@ -10,13 +10,13 @@ import org.junit.jupiter.api.Test;
 
 class ProfilingAgentTest {
   /**
-   * Profiling remote config only applies to armed profiling: otherwise, subscribing to it doesn't
+   * Profiling remote config only applies to ready profiling: otherwise, subscribing to it doesn't
    * wait for the lock that the profiler initialization holds, which would hold up the remote config
    * of every other product.
    */
   @Test
   void startRemoteConfigDoesNotWaitForTheProfilerInitializationUnlessArmed() {
-    assumeFalse(ProfilingConfigPoller.isEnabled(Config.get()), "profiling is armed");
+    assumeFalse(ProfilingConfigPoller.isEnabled(Config.get()), "profiling is ready");
 
     // as if the profiler were being initialized
     synchronized (ProfilingAgent.class) {
