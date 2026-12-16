@@ -108,6 +108,7 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static String onEnter(
         @Advice.This Connection connection,
+        @Advice.Origin("#m") String method,
         @Advice.Argument(value = 0, readOnly = false) String sql,
         @Advice.Local("hashedQueryInfo") DBQueryInfo hashedQueryInfo) {
       if (!INJECT_COMMENT) {
@@ -134,7 +135,10 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
       boolean append =
           DECORATE.DBM_ALWAYS_APPEND_SQL_COMMENT || "sqlserver".equals(dbInfo.getType());
       String statementHash = null;
-      if (CAPTURE_QUERY_PARAMETERS) {
+      // jTDS sends most procedure calls as RPCs, with the procedure name but without the SQL text
+      // and its comment
+      if (CAPTURE_QUERY_PARAMETERS
+          && !("jtds".equals(dbInfo.getType()) && "prepareCall".equals(method))) {
         // kept for the exit, since the cache may drop the entry while the driver prepares
         hashedQueryInfo =
             DBQueryInfo.ofPreparedStatementWithHash(inputSql, LiteralFreeSQL.dbType(dbInfo));

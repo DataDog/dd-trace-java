@@ -191,6 +191,25 @@ class DBMStatementHashInjectionForkedTest extends InjectionTest {
     assert spans.find { it.getTag(Tags.DB_TYPE) == "postgresql" }.getTag(STATEMENT_HASH_TAG) == null
   }
 
+  def "callable stmt on jTDS has no statement hash, since jTDS sends calls without their comment"() {
+    setup:
+    def call = "{call get_order(?)}"
+    def jtds = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:jtds:sqlserver://localhost:1433/testdb")
+    jtds.setMetaData(metadata)
+
+    when:
+    def statement = jtds.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    assert statement.sql.contains("ddps=")
+    assert !statement.sql.contains("ddsth=")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
   def "single query has no statement hash"() {
     setup:
     def connection = new TestConnection(false)
