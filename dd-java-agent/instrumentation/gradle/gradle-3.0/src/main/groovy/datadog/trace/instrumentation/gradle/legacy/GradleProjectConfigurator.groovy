@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.gradle.legacy
 
 import datadog.trace.api.Config
+import datadog.trace.api.civisibility.JavaModuleUtils
 import datadog.trace.api.civisibility.domain.BuildSessionSettings
 import datadog.trace.api.config.CiVisibilityConfig
 import datadog.trace.bootstrap.DatadogClassLoader

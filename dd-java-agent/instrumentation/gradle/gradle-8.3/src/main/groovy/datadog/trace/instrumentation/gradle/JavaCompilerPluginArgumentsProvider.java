@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.gradle;
 
+import datadog.trace.api.civisibility.JavaModuleUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;

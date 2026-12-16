@@ -48,9 +48,6 @@ public class GradlePluginInjectorInstrumentation extends InstrumenterModule.CiVi
   public String[] helperClassNames() {
     return new String[] {
       packageName + ".CiVisibilityService",
-      packageName + ".JavaModuleUtils",
-      packageName + ".JavaModuleUtils$ModuleInfo",
-      packageName + ".JavaModuleUtils$ParsedCompilerArgs",
       packageName + ".JavaCompilerPluginArgumentsProvider",
       packageName + ".TracerArgumentsProvider",
       packageName + ".AndroidGradleUtils",
