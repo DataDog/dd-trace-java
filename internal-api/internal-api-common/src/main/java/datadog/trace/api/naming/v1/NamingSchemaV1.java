@@ -10,7 +10,7 @@ public class NamingSchemaV1 implements NamingSchema {
   private final NamingSchema.ForDatabase databaseNaming = new DatabaseNamingV1();
   private final NamingSchema.ForMessaging messagingNaming = new MessagingNamingV1();
   private final NamingSchema.ForPeerService peerServiceNaming =
-      new PeerServiceNamingV1(Config.get().getPeerServiceComponentOverrides());
+      new PeerServiceNamingV1(Config.get().getNamingConfig().peerServiceComponentOverrides());
   private final NamingSchema.ForServer serverNaming = new ServerNamingV1();
 
   @Override
