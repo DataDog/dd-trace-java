@@ -23,6 +23,7 @@ sourceSets {
   whiteboxTest {
     compileClasspath += sourceSets.main.output
   }
+  addModulesTest {}
   test {
     compileClasspath += sourceSets.common.output
     runtimeClasspath += sourceSets.common.output
@@ -65,7 +66,30 @@ tasks.named('compileWhiteboxTestJava', JavaCompile) {
   options.compilerArgumentProviders.add(new WhiteboxPatchModuleArgs(mainClasses, patchDirs))
 }
 
+class AddModulesArgs implements CommandLineArgumentProvider {
+  @org.gradle.api.tasks.Internal
+  final FileCollection mainClasses
+
+  AddModulesArgs(FileCollection mainClasses) {
+    this.mainClasses = mainClasses
+  }
+
+  @Override
+  Iterable<String> asArguments() {
+    return [
+      '--module-path', mainClasses.asPath,
+      '--add-modules', 'datadog.smoke.main'
+    ]
+  }
+}
+
+tasks.named('compileAddModulesTestJava', JavaCompile) {
+  dependsOn tasks.named('compileJava')
+  def mainClasses = sourceSets.main.output.classesDirs
+  options.compilerArgumentProviders.add(new AddModulesArgs(mainClasses))
+}
+
 tasks.named('test', Test) {
-  dependsOn tasks.named('compileWhiteboxTestJava')
+  dependsOn tasks.named('compileWhiteboxTestJava'), tasks.named('compileAddModulesTestJava')
   useJUnitPlatform()
 }

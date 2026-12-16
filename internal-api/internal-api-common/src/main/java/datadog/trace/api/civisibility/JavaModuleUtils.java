@@ -11,11 +11,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -63,15 +64,17 @@ public final class JavaModuleUtils {
     public final List<File> explicitModulePath = new ArrayList<>();
     public final Set<String> addedModules = new LinkedHashSet<>();
     public final Set<String> existingAllUnnamedReads = new HashSet<>();
+    public boolean addAllModulePath;
   }
 
   /**
    * Computes the ordered set of JPMS module names for which {@code --add-reads
    * <module>=ALL-UNNAMED} should be passed to {@code javac} for a single compilation task.
    *
-   * <p>Returns an empty set for classpath (unnamed-module) compilations so {@code javac} does not
-   * emit {@code warning: module name in --add-reads option not found}, which fails {@code -Werror}
-   * builds.
+   * <p>Returns an empty set for pure classpath compilations (no {@code module-info.java}, {@code
+   * --patch-module}, or explicitly {@code --add-modules} roots on {@code --module-path}) so {@code
+   * javac} does not emit {@code warning: module name in --add-reads option not found}, which fails
+   * {@code -Werror} builds.
    */
   public static Set<String> resolveModulesRequiringUnnamedRead(
       Iterable<File> moduleInfoSourceFiles,
@@ -97,13 +100,12 @@ public final class JavaModuleUtils {
 
     ParsedCompilerArgs parsed = parseCompilerArgs(existingCompilerArgs);
     modulesToRead.addAll(parsed.patchedModules);
-    if (modulesToRead.isEmpty()) {
+    boolean hasAddedModules = !parsed.addedModules.isEmpty() || parsed.addAllModulePath;
+    if (modulesToRead.isEmpty() && (!hasAddedModules || parsed.explicitModulePath.isEmpty())) {
       return Collections.emptySet();
     }
 
-    if (!pendingRequires.isEmpty()
-        || !parsed.patchedModules.isEmpty()
-        || !parsed.addedModules.isEmpty()) {
+    if (!pendingRequires.isEmpty() || !parsed.patchedModules.isEmpty() || hasAddedModules) {
       Map<String, ModuleInfo> available =
           collectExplicitModules(
               parsed.explicitModulePath,
@@ -113,6 +115,9 @@ public final class JavaModuleUtils {
         if (info != null) {
           pendingRequires.addAll(info.requires);
         }
+      }
+      if (parsed.addAllModulePath) {
+        pendingRequires.addAll(available.keySet());
       }
       for (String added : parsed.addedModules) {
         if (available.containsKey(added)) {
@@ -169,7 +174,9 @@ public final class JavaModuleUtils {
       if (val != null) {
         for (String raw : COMMA.split(val)) {
           String name = raw.trim();
-          if (!name.isEmpty() && !name.startsWith("ALL-")) {
+          if ("ALL-MODULE-PATH".equals(name)) {
+            parsed.addAllModulePath = true;
+          } else if (!name.isEmpty() && !name.startsWith("ALL-")) {
             parsed.addedModules.add(name);
           }
         }
@@ -206,7 +213,7 @@ public final class JavaModuleUtils {
 
   private static Map<String, ModuleInfo> collectExplicitModules(
       List<File> explicitModulePath, Iterable<File> inferredClasspath) {
-    Map<String, ModuleInfo> modules = new HashMap<>();
+    Map<String, ModuleInfo> modules = new LinkedHashMap<>();
     if (explicitModulePath != null) {
       for (File entry : explicitModulePath) {
         collectEntry(entry, true, modules);
@@ -235,6 +242,7 @@ public final class JavaModuleUtils {
       } else if (allowDirContainer) {
         File[] children = entry.listFiles();
         if (children != null) {
+          Arrays.sort(children);
           for (File child : children) {
             collectEntry(child, false, target);
           }
