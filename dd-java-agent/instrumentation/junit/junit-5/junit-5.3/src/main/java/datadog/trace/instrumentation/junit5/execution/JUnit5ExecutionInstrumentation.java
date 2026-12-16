@@ -128,16 +128,18 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return null;
       }
 
-      boolean descriptorRetriesSupported = TestDescriptorHandle.canCopy(testDescriptor);
+      ThrowableCollector.Factory collectorFactory = taskHandle.getThrowableCollectorFactory();
+      if (!(collectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        return null;
+      }
+      ThrowableCollectorFactoryWrapper factory =
+          (ThrowableCollectorFactoryWrapper) collectorFactory;
+
+      boolean descriptorRetriesSupported =
+          !TestEventsHandlerHolder.isDescriptorSnapshotFailed(testDescriptor.getClass())
+              && TestDescriptorHandle.canCopy(testDescriptor);
       boolean taskRetriesSupported = taskHandle.canCreateRetryTask();
       boolean retriesSupported = descriptorRetriesSupported && taskRetriesSupported;
-      TestDescriptorHandle descriptorHandle =
-          retriesSupported ? new TestDescriptorHandle(testDescriptor) : null;
-      if (descriptorHandle != null && !descriptorHandle.isValid()) {
-        descriptorHandle = null;
-        descriptorRetriesSupported = false;
-        retriesSupported = false;
-      }
       if (!retriesSupported) {
         RetrySupportTelemetry.reportUnsupportedRetries(
             engineId, descriptorRetriesSupported, taskRetriesSupported);
@@ -156,12 +158,27 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return null;
       }
 
-      ThrowableCollector.Factory collectorFactory = taskHandle.getThrowableCollectorFactory();
-      if (!(collectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
-        return null;
+      TestDescriptorHandle descriptorHandle = null;
+      if (retriesSupported) {
+        // Defer snapshot creation until a policy actually applies so Regular tests avoid
+        // per-test reflective descriptor construction / proxy allocation.
+        descriptorHandle = new TestDescriptorHandle(testDescriptor);
+        if (!descriptorHandle.isValid()) {
+          descriptorHandle = null;
+          TestEventsHandlerHolder.markDescriptorSnapshotFailed(testDescriptor.getClass());
+          RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
+          executionPolicy =
+              TestEventsHandlerHolder.HANDLERS
+                  .get(framework)
+                  .executionPolicy(
+                      testIdentifier,
+                      testSource,
+                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
+          if (!executionPolicy.applicable()) {
+            return null;
+          }
+        }
       }
-      ThrowableCollectorFactoryWrapper factory =
-          (ThrowableCollectorFactoryWrapper) collectorFactory;
 
       TestEventsHandlerHolder.setExecutionTracker(testDescriptor, executionPolicy);
 
@@ -170,7 +187,10 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
       int retryAttemptIdx = 0;
       while (true) {
-        factory.setSuppressFailures(executionPolicy.suppressFailures());
+        boolean suppressFailures = executionPolicy.suppressFailures();
+        ThrowableCollector collector;
+        factory.setSuppressFailures(suppressFailures);
+        factory.clearCollector();
 
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
         try {
@@ -179,6 +199,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
           CallDepthThreadLocalMap.decrementCallDepth(
               HierarchicalTestExecutorService.TestTask.class);
           factory.setSuppressFailures(false); // restore default behavior
+          collector = factory.getCollector();
+          factory.clearCollector();
         }
 
         if (!executionPolicy.applicable() || descriptorHandle == null) {
@@ -196,6 +218,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
 
         TestDescriptor retryDescriptor = descriptorHandle.withIdSuffix(suffix);
         if (retryDescriptor == null) {
+          TestDescriptorHandle.rethrowSuppressedFailureIfNotQuarantined(
+              suppressFailures, collector, framework, testIdentifier, testSource, testTags);
           break;
         }
 
@@ -204,6 +228,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         HierarchicalTestExecutorService.TestTask retryTask =
             taskHandle.createRetryTask(retryDescriptor, parentContext);
         if (retryTask == null) {
+          TestDescriptorHandle.rethrowSuppressedFailureIfNotQuarantined(
+              suppressFailures, collector, framework, testIdentifier, testSource, testTags);
           break;
         }
 

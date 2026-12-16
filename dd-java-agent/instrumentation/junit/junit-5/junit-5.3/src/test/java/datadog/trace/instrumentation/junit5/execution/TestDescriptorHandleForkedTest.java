@@ -36,7 +36,18 @@ class TestDescriptorHandleForkedTest {
   void registeredFactoryCopiesWithParentPreservedAndUnknownEngineDegradesCleanly() {
     String factoryEngine = "test-factory-engine-" + UUID.randomUUID();
     RetryDescriptorFactories.register(
-        factoryEngine, (orig, newId) -> new DummyAbstractDescriptor(newId));
+        factoryEngine,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            return original instanceof DummyAbstractDescriptor;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            return new DummyAbstractDescriptor(newId);
+          }
+        });
     try {
       UniqueId parentId = UniqueId.forEngine(factoryEngine).append("class", "Suite");
       DummyAbstractDescriptor parent = new DummyAbstractDescriptor(parentId);

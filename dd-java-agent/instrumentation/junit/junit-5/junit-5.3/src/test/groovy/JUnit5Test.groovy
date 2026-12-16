@@ -456,6 +456,75 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "early flake detection" | true        | ABORTED
   }
 
+  def "regular policy does not capture a retry descriptor snapshot"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingRetryFactory("2.0.0", 0)
+
+    when:
+    runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    engine.canCopyCalls.get() == 1
+    engine.copyCalls.get() == 0
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "a registered factory that fails to build a snapshot caches the failure across tests in the session"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingFactory("2.0.0", Integer.MAX_VALUE, 2)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 2
+    engine.copyCalls.get() == 1
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "mid-loop retry descriptor failure propagates failure unless quarantined (#quarantined)"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingRetryFactory("2.0.0", Integer.MAX_VALUE)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([id])
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], quarantined, engine)
+
+    then:
+    engine.executions == 1
+    listener.dynamicTests.isEmpty()
+    if (quarantined) {
+      listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+      listener.testsByStatus[ABORTED].count { it.test } == 1
+    } else {
+      !listener.testsByStatus[FAILED].isEmpty()
+    }
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+
+    where:
+    quarantined << [false, true]
+  }
+
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {
     given:
     LogCollector.get().drain()

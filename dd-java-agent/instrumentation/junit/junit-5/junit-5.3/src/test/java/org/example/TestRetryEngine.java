@@ -1,8 +1,10 @@
 package org.example;
 
 import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactories;
+import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactory;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.ExecutionRequest;
 import org.junit.platform.engine.TestDescriptor;
@@ -25,25 +27,80 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   private final String version;
   private final int failCount;
   private final boolean registeredFactory;
+  private final int leafCount;
+  public final AtomicInteger canCopyCalls = new AtomicInteger();
+  public final AtomicInteger copyCalls = new AtomicInteger();
   public int executions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, false);
+    this(engineId, version, failCount, false, 1);
   }
 
   private TestRetryEngine(
-      String engineId, String version, int failCount, boolean registeredFactory) {
+      String engineId, String version, int failCount, boolean registeredFactory, int leafCount) {
     this.engineId = engineId;
     this.version = version;
     this.failCount = failCount;
     this.registeredFactory = registeredFactory;
+    this.leafCount = leafCount;
   }
 
-  /** Registers a factory whose {@code canCopy} defaults to true but {@code copy} returns null. */
+  /** Registers a factory whose {@code canCopy} returns true but {@code copy} returns null. */
   public static TestRetryEngine withFailingFactory(String version, int failCount) {
+    return withFailingFactory(version, failCount, 1);
+  }
+
+  /**
+   * Registers a factory whose {@code canCopy} returns true but {@code copy} returns null, with
+   * {@code leafCount} test leaves.
+   */
+  public static TestRetryEngine withFailingFactory(String version, int failCount, int leafCount) {
     String engineId = "custom-failing-factory-" + UUID.randomUUID();
-    RetryDescriptorFactories.register(engineId, (original, newId) -> null);
-    return new TestRetryEngine(engineId, version, failCount, true);
+    TestRetryEngine engine = new TestRetryEngine(engineId, version, failCount, true, leafCount);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return true;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            return null;
+          }
+        });
+    return engine;
+  }
+
+  /**
+   * Registers a factory that succeeds when capturing the initial snapshot (same unique ID) but
+   * returns null when asked to construct a suffixed retry descriptor.
+   */
+  public static TestRetryEngine withFailingRetryFactory(String version, int failCount) {
+    String engineId = "custom-failing-retry-" + UUID.randomUUID();
+    TestRetryEngine engine = new TestRetryEngine(engineId, version, failCount, true, 1);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            if (newId.equals(original.getUniqueId())) {
+              return engine.new Leaf(newId);
+            }
+            return null;
+          }
+        });
+    return engine;
   }
 
   @Override
@@ -75,7 +132,13 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
           }
         };
     root.addChild(suite);
-    suite.addChild(new Leaf(suite.getUniqueId().append("method", "test")));
+    if (leafCount == 1) {
+      suite.addChild(new Leaf(suite.getUniqueId().append("method", "test")));
+    } else {
+      for (int i = 0; i < leafCount; i++) {
+        suite.addChild(new Leaf(suite.getUniqueId().append("method", "test" + i)));
+      }
+    }
     return root;
   }
 

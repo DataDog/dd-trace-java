@@ -1,7 +1,12 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import datadog.trace.api.civisibility.NoAutoRetry;
+import datadog.trace.api.civisibility.config.TestIdentifier;
+import datadog.trace.api.civisibility.config.TestSourceData;
+import datadog.trace.api.civisibility.events.TestEventsHandler;
+import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
+import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -9,6 +14,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
+import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
 
 public class TestDescriptorHandle {
 
@@ -63,6 +69,35 @@ public class TestDescriptorHandle {
     degradedTags.addAll(testTags);
     degradedTags.add(NoAutoRetry.TAG);
     return degradedTags;
+  }
+
+  /**
+   * Propagates a suppressed test failure when the retry loop has to exit early (e.g. unexpected
+   * mid-loop retry descriptor or task creation failure), unless the test is quarantined.
+   */
+  public static void rethrowSuppressedFailureIfNotQuarantined(
+      boolean suppressFailures,
+      @Nullable ThrowableCollector collector,
+      TestFrameworkInstrumentation framework,
+      TestIdentifier testIdentifier,
+      TestSourceData testSource,
+      Collection<String> testTags) {
+    if (!suppressFailures || collector == null) {
+      return;
+    }
+    Throwable throwable = collector.getThrowable();
+    if (throwable == null || JUnitPlatformUtils.isAssumptionFailure(throwable)) {
+      return;
+    }
+    TestEventsHandler<TestDescriptor, TestDescriptor> handler =
+        TestEventsHandlerHolder.HANDLERS.get(framework);
+    if (handler != null
+        && handler
+            .executionPolicy(testIdentifier, testSource, withNoAutoRetryTag(testTags))
+            .suppressFailures()) {
+      return;
+    }
+    collector.assertEmpty();
   }
 
   @Nullable

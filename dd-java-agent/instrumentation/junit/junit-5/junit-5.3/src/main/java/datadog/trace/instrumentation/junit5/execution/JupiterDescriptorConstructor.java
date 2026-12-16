@@ -110,17 +110,14 @@ final class JupiterDescriptorConstructor {
   }
 
   static boolean canCopy(TestDescriptor original) {
-    String type = original.getClass().getName();
-    if (TEMPLATE.equals(type)) {
-      return (TEMPLATE_COPY.isAvailable() && hasNonNullField(INVOCATION_CONTEXT, original))
-          || WITH_UNIQUE_ID != null;
-    }
     if (WITH_UNIQUE_ID != null) {
       return true;
     }
-    switch (type) {
+    switch (original.getClass().getName()) {
       case METHOD:
         return METHOD_COPY.isAvailable();
+      case TEMPLATE:
+        return TEMPLATE_COPY.isAvailable() && hasNonNullField(INVOCATION_CONTEXT, original);
       case DYNAMIC:
         return DYNAMIC_COPY.isAvailable() && hasNonNullField(DYNAMIC_TEST, original);
       default:

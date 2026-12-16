@@ -47,11 +47,14 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
   @Override
   public boolean canCopy(TestDescriptor original) {
     if (original instanceof SimpleFeatureNode) {
-      return SIMPLE_FEATURE_NODE_CONSTRUCTOR != null
-          && ITERATION_NODE_CONSTRUCTOR != null
-          && SIMPLE_FEATURE_NODE_DELEGATE != null
-          && ITERATION_NODE_INFO != null
-          && METHOD_HANDLES.invoke(SIMPLE_FEATURE_NODE_DELEGATE, original) != null;
+      if (SIMPLE_FEATURE_NODE_CONSTRUCTOR == null
+          || ITERATION_NODE_CONSTRUCTOR == null
+          || SIMPLE_FEATURE_NODE_DELEGATE == null
+          || ITERATION_NODE_INFO == null) {
+        return false;
+      }
+      IterationNode delegate = METHOD_HANDLES.invoke(SIMPLE_FEATURE_NODE_DELEGATE, original);
+      return delegate != null && METHOD_HANDLES.invoke(ITERATION_NODE_INFO, delegate) != null;
     }
     if (original instanceof IterationNode) {
       return ITERATION_NODE_CONSTRUCTOR != null
@@ -85,6 +88,9 @@ public final class SpockRetryDescriptorFactory implements RetryDescriptorFactory
       return null;
     }
     IterationInfo iterationInfo = METHOD_HANDLES.invoke(ITERATION_NODE_INFO, originalDelegate);
+    if (iterationInfo == null) {
+      return null;
+    }
 
     // keep the delegate a proper child of the copy and distinct across attempts
     UniqueId.Segment delegateSegment = originalDelegate.getUniqueId().getLastSegment();

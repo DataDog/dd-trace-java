@@ -14,9 +14,7 @@ public interface RetryDescriptorFactory {
    * Cheap check for whether this factory can reconstruct a retry copy of {@code original} without
    * mutating final fields.
    */
-  default boolean canCopy(TestDescriptor original) {
-    return true;
-  }
+  boolean canCopy(TestDescriptor original);
 
   /**
    * @return a reconstructed, re-executable copy with {@code newId}, or {@code null} if the
