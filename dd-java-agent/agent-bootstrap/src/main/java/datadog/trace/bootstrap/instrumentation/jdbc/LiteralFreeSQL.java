@@ -14,7 +14,7 @@ import java.util.Locale;
  * taken for an operator, and kept, only after a value, a quoted identifier, a {@code ?}, a {@code
  * )} or a {@code ]}, or right after a word that isn't a keyword like {@code SELECT} or {@code
  * THEN}: {@code balance+10} keeps its operator, while {@code a + 1} and {@code a - 1} have the same
- * form.
+ * form. A {@code +} or {@code -} before a {@code ?} is always kept, since no value follows it.
  *
  * <p>It follows the quoting and comment rules of the database type of the connection, and gives up,
  * returning {@code null}, when a construct could hide a value or executable SQL:
@@ -174,7 +174,8 @@ public final class LiteralFreeSQL {
         continue;
       } else if ((c == '+' || c == '-')
           && !afterValue
-          && (wordEnd != i || isOperandKeyword(sql, wordStart, wordEnd))) {
+          && (wordEnd != i || isOperandKeyword(sql, wordStart, wordEnd))
+          && !isBeforeBindMarker(sql, i + 1)) {
         // a sign, dropped: an operator can follow it, but not a value
         i++;
         wordEnd = -1;
@@ -250,6 +251,14 @@ public final class LiteralFreeSQL {
   private static boolean isOperandKeyword(String sql, int start, int end) {
     return OPERAND_KEYWORDS.contains(
         " " + sql.substring(start, end).toUpperCase(Locale.ROOT) + " ");
+  }
+
+  private static boolean isBeforeBindMarker(String sql, int start) {
+    int i = start;
+    while (i < sql.length() && Character.isWhitespace(sql.charAt(i))) {
+      i++;
+    }
+    return i < sql.length() && sql.charAt(i) == '?';
   }
 
   private static boolean isBlockComment(char c, char next) {

@@ -104,6 +104,11 @@ class LiteralFreeSQLTest {
             "SELECT x@$t$secret$t$ FROM t",
             "SELECT x@<l> FROM t"),
         arguments(
+            "signs before a bind marker",
+            "postgresql",
+            "UPDATE t SET a = a - ?, b = -?, c = + ?",
+            "UPDATE t SET a = a - ?, b = -?, c = + ?"),
+        arguments(
             "carriage return in a MySQL -- comment",
             "mysql",
             "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
@@ -229,7 +234,10 @@ class LiteralFreeSQLTest {
         arguments("SELECT a + 1 FROM t", "SELECT a - 1 FROM t", false),
         arguments("SELECT * FROM t WHERE x = -5", "SELECT * FROM t WHERE x = 5", false),
         arguments("SELECT -1", "SELECT 1", false),
-        arguments("SELECT-1", "SELECT+1", false));
+        arguments("SELECT-1", "SELECT+1", false),
+        // no value follows the sign of a bind marker
+        arguments("UPDATE t SET balance = balance + ?", "UPDATE t SET balance = balance - ?", true),
+        arguments("SELECT * FROM t WHERE x = -?", "SELECT * FROM t WHERE x = ?", true));
   }
 
   @ParameterizedTest(name = "{0} | {1}")
