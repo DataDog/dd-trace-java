@@ -73,11 +73,12 @@ class KeyFamilyTest {
 
   @TableTest({
     "scenario                      | high | low | fallback | value",
-    "invalid number falls through  | x    | 42  | 7        | 42   ",
+    "invalid number skipped        | x    | 42  | 7        | 42   ",
     "invalid numbers read fallback | x    | y   | 7        | 7    ",
+    "valid number over invalid     | 1    | x   | 7        | 1    ",
     "valid number                  | 1    | 42  | 7        | 1    "
   })
-  void handlesInvalidValuesByType(String high, String low, int fallback, int value) {
+  void skipsInvalidValuesThenReadsFallback(String high, String low, int fallback, int value) {
     FamilySpec<Integer> spec =
         FamilySpec.builder("DD_{name}_TIMEOUT", Conversion.INTEGER)
             .member("DD_AGENT_TIMEOUT")
@@ -92,8 +93,26 @@ class KeyFamilyTest {
   }
 
   @Test
-  void readsInvalidBooleansAsFalse() {
-    assertEquals(false, toggles(source(ENV, "DD_TRACE_KAFKA_ENABLED", "yes")).get("kafka", true));
+  void reportsFallbackOfFirstCallAsValueInUseWhenNoValueIsValid() {
+    KeyFamily<Boolean> toggles =
+        toggles(
+            source(JVM_PROP, "DD_TRACE_INTEGRATION_KAFKA_ENABLED", "yes"),
+            source(ENV, "DD_TRACE_KAFKA_ENABLED", "maybe"));
+
+    assertTrue(toggles.get("kafka", true));
+    assertFalse(toggles.get("kafka", false));
+    assertEquals(
+        asList(
+            "DD_TRACE_KAFKA_ENABLED 1 DEFAULT true",
+            "DD_TRACE_KAFKA_ENABLED 2 ENV maybe",
+            "DD_TRACE_KAFKA_ENABLED 3 JVM_PROP yes",
+            "DD_TRACE_KAFKA_ENABLED 4 DEFAULT true"),
+        this.reporter.reports());
+    assertEquals(
+        asList(
+            "invalid DD_TRACE_KAFKA_ENABLED yes JVM_PROP IllegalArgumentException",
+            "invalid DD_TRACE_KAFKA_ENABLED maybe ENV IllegalArgumentException"),
+        this.diagnostics.events);
   }
 
   @Test
@@ -159,10 +178,10 @@ class KeyFamilyTest {
     assertEquals(events, this.diagnostics.events);
   }
 
-  private KeyFamily<Boolean> toggles(ConfigSource source) {
+  private KeyFamily<Boolean> toggles(ConfigSource... sources) {
     return family(
         Config.builder()
-            .sources(source)
+            .sources(sources)
             .reporter(this.reporter)
             .diagnostics(this.diagnostics)
             .build(),

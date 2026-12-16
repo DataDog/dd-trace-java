@@ -26,12 +26,11 @@ public final class KeyFamily<T> {
    * -}) read as {@code _} and case does not matter, so {@code some.name} reads {@code
    * DD_SOME_NAME_ENABLED}. The key is resolved with its declared aliases.
    *
-   * <p>The fallback replaces the declared default of the key, for this call only: a key that no
-   * source sets reads as the fallback, and so does a set but invalid value wherever the rule of its
-   * type reads the default.
+   * <p>The fallback replaces the declared default of the key, for this call only: invalid values
+   * are skipped, and a key that no source sets to a valid value reads as the fallback.
    *
    * @param name the name, such as {@code some-name}
-   * @param fallback the value when no source gives one
+   * @param fallback the value when no source sets the key to a valid value
    * @return the value of the key, or the fallback
    * @throws ConfigLifecycleException if the family is a runtime one and the config is a build-time
    *     one, or if the key is bound elsewhere with another lifecycle

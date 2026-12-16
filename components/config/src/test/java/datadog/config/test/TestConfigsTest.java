@@ -68,7 +68,10 @@ class TestConfigsTest {
     resolve(config, KeySpec.builder("DD_TEST_CONFIGS_PORT", Conversion.INTEGER).build());
 
     assertEquals(
-        asList("DD_TEST_CONFIGS_PORT 1 DEFAULT null", "DD_TEST_CONFIGS_PORT 2 CODE x"),
+        asList(
+            "DD_TEST_CONFIGS_PORT 1 DEFAULT null",
+            "DD_TEST_CONFIGS_PORT 2 CODE x",
+            "DD_TEST_CONFIGS_PORT 3 DEFAULT null"),
         reporter.reports());
     assertEquals(
         singletonList("invalid DD_TEST_CONFIGS_PORT x CODE NumberFormatException"),
