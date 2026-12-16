@@ -174,7 +174,7 @@ final class OtelStartupLogSettingsWriter {
     writer.name("OTEL_TRACES_SAMPLER_ARG").value(ratio);
     if (rateLimited) {
       // the traces kept by a rule, including the default rate, are dropped above this limit
-      writer.name("DD_TRACE_RATE_LIMIT").value(config.getTraceRateLimit());
+      writer.name("DD_TRACE_RATE_LIMIT").value(config.getSamplingConfig().traceRateLimit());
     }
   }
 

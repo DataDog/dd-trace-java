@@ -1708,7 +1708,7 @@ class ConfigTest {
     assertEquals(" ", config.getAgentHost());
     assertEquals(8126, config.getAgentPort());
     assertEquals("http:// :8126", config.getAgentUrl());
-    assertFalse(config.isPrioritySamplingEnabled());
+    assertTrue(config.isPrioritySamplingEnabled());
     assertTrue(config.isTraceResolverEnabled());
     assertEquals(emptyMap(), config.getServiceMapping());
     assertEquals(emptyMap(), config.getMergedSpanTags());

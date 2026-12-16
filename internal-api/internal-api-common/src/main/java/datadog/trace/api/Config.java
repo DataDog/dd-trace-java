@@ -52,8 +52,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_PORT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_OTLP_HTTP_TRACES_ENDPOINT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PARTIAL_FLUSH_MIN_SPANS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PERF_METRICS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_PRIORITY_SAMPLING_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_PRIORITY_SAMPLING_FORCE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_B3_PADDING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_PROPAGATION_STYLE;
@@ -89,7 +87,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIM
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_EXTRACT_FIRST;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_STYLE;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RATE_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_STATS_INTERVAL;
@@ -266,8 +263,6 @@ import static datadog.trace.api.config.TracerConfig.HTTP_SERVER_ERROR_STATUSES;
 import static datadog.trace.api.config.TracerConfig.ID_GENERATION_STRATEGY;
 import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_ENABLED;
 import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_MIN_SPANS;
-import static datadog.trace.api.config.TracerConfig.PRIORITY_SAMPLING;
-import static datadog.trace.api.config.TracerConfig.PRIORITY_SAMPLING_FORCE;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.PROPAGATION_STYLE_INJECT;
@@ -275,14 +270,11 @@ import static datadog.trace.api.config.TracerConfig.PROXY_NO_PROXY;
 import static datadog.trace.api.config.TracerConfig.REQUEST_HEADER_TAGS;
 import static datadog.trace.api.config.TracerConfig.REQUEST_HEADER_TAGS_COMMA_ALLOWED;
 import static datadog.trace.api.config.TracerConfig.RESPONSE_HEADER_TAGS;
-import static datadog.trace.api.config.TracerConfig.SAMPLING_MECHANISM_VALIDATION_DISABLED;
 import static datadog.trace.api.config.TracerConfig.SCOPE_DEPTH_LIMIT;
 import static datadog.trace.api.config.TracerConfig.SCOPE_ITERATION_KEEP_ALIVE;
 import static datadog.trace.api.config.TracerConfig.SCOPE_STRICT_MODE;
 import static datadog.trace.api.config.TracerConfig.SECURE_RANDOM;
 import static datadog.trace.api.config.TracerConfig.SERVICE_MAPPING;
-import static datadog.trace.api.config.TracerConfig.SPAN_SAMPLING_RULES;
-import static datadog.trace.api.config.TracerConfig.SPAN_SAMPLING_RULES_FILE;
 import static datadog.trace.api.config.TracerConfig.SPAN_TAGS;
 import static datadog.trace.api.config.TracerConfig.SPLIT_BY_TAGS;
 import static datadog.trace.api.config.TracerConfig.TEST_AGENT_SESSION_TOKEN;
@@ -330,14 +322,9 @@ import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_EXTRACT_FI
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_INJECT;
-import static datadog.trace.api.config.TracerConfig.TRACE_RATE_LIMIT;
 import static datadog.trace.api.config.TracerConfig.TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.config.TracerConfig.TRACE_RESOLVER_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLE_RATE;
-import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLING_OPERATION_RULES;
-import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLING_RULES;
-import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLING_SERVICE_RULES;
 import static datadog.trace.api.config.TracerConfig.TRACE_SERVICE_DISCOVERY_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA;
 import static datadog.trace.api.config.TracerConfig.TRACE_STRICT_WRITES_ENABLED;
@@ -367,6 +354,7 @@ import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.api.rum.RumSdkConfig.RUM_SDK_CONFIG_DESC;
+import static datadog.trace.api.sampling.SamplingConfig.SAMPLING_CONFIG_DESC;
 import static datadog.trace.api.service.ServiceIdentityConfig.SERVICE_IDENTITY_CONFIG_DESC;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.api.telemetry.TelemetryConfig.TELEMETRY_CONFIG_DESC;
@@ -427,6 +415,7 @@ import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.api.rum.RumInjectorConfig;
 import datadog.trace.api.rum.RumSdkConfig;
+import datadog.trace.api.sampling.SamplingConfig;
 import datadog.trace.api.service.ServiceIdentityConfig;
 import datadog.trace.api.service.ServiceNaming;
 import datadog.trace.api.telemetry.ConfigInversionMetricCollectorImpl;
@@ -576,8 +565,7 @@ public class Config {
   private final boolean forceClearTextHttpForIntakeClient;
 
   private final Set<String> noProxyHosts;
-  private final boolean prioritySamplingEnabled;
-  private final String prioritySamplingForce;
+  private final SamplingConfig sampling;
   private final boolean traceResolverEnabled;
   private final int spanAttributeSchemaVersion;
   private final boolean peerHostNameEnabled;
@@ -698,14 +686,6 @@ public class Config {
   private final boolean ssiInjectionForce;
   private final String ssiInjectionEnabled;
   private final String instrumentationSource;
-
-  private final Map<String, String> traceSamplingServiceRules;
-  private final Map<String, String> traceSamplingOperationRules;
-  private final String traceSamplingRules;
-  private final Double traceSampleRate;
-  private final int traceRateLimit;
-  private final String spanSamplingRules;
-  private final String spanSamplingRulesFile;
 
   private final ProfilingConfig profiling;
   private final DatadogProfilerConfig datadogProfiler;
@@ -1072,10 +1052,7 @@ public class Config {
     // DD_PROXY_NO_PROXY is specified as a space-separated list of hosts
     noProxyHosts = tryMakeImmutableSet(configProvider.getSpacedList(PROXY_NO_PROXY));
 
-    prioritySamplingEnabled =
-        configProvider.getBoolean(PRIORITY_SAMPLING, DEFAULT_PRIORITY_SAMPLING_ENABLED);
-    prioritySamplingForce =
-        configProvider.getString(PRIORITY_SAMPLING_FORCE, DEFAULT_PRIORITY_SAMPLING_FORCE);
+    this.sampling = source.load(SAMPLING_CONFIG_DESC);
 
     traceResolverEnabled =
         configProvider.getBoolean(TRACE_RESOLVER_ENABLED, DEFAULT_TRACE_RESOLVER_ENABLED);
@@ -1649,14 +1626,6 @@ public class Config {
         configProvider.getBoolean(TRACE_CLIENT_IP_RESOLVER_ENABLED, true);
 
     traceGitMetadataEnabled = configProvider.getBoolean(TRACE_GIT_METADATA_ENABLED, true);
-
-    traceSamplingServiceRules = configProvider.getMergedMap(TRACE_SAMPLING_SERVICE_RULES);
-    traceSamplingOperationRules = configProvider.getMergedMap(TRACE_SAMPLING_OPERATION_RULES);
-    traceSamplingRules = configProvider.getString(TRACE_SAMPLING_RULES);
-    traceSampleRate = configProvider.getDouble(TRACE_SAMPLE_RATE);
-    traceRateLimit = configProvider.getInteger(TRACE_RATE_LIMIT, DEFAULT_TRACE_RATE_LIMIT);
-    spanSamplingRules = configProvider.getString(SPAN_SAMPLING_RULES);
-    spanSamplingRulesFile = configProvider.getString(SPAN_SAMPLING_RULES_FILE);
 
     this.profiling = source.load(PROFILING_CONFIG_DESC);
     // Warn once here rather than on each read of the activation
@@ -2441,12 +2410,35 @@ public class Config {
     return noProxyHosts;
   }
 
-  public boolean isPrioritySamplingEnabled() {
-    return prioritySamplingEnabled;
+  /**
+   * Returns the sampling settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public SamplingConfig getSamplingConfig() {
+    return this.sampling;
   }
 
+  /**
+   * Tells whether the sampling priority is set on traces.
+   *
+   * @return whether the priority sampling is enabled
+   * @deprecated Use {@link SamplingConfig#prioritySamplingEnabled()}.
+   */
+  @Deprecated
+  public boolean isPrioritySamplingEnabled() {
+    return this.sampling.prioritySamplingEnabled();
+  }
+
+  /**
+   * Returns the sampling decision forced on every trace when no rule or sample rate is set.
+   *
+   * @return {@code keep} or {@code drop} to force the decision, or {@code null} if unset
+   * @deprecated Use {@link SamplingConfig#prioritySamplingForce()}.
+   */
+  @Deprecated
   public String getPrioritySamplingForce() {
-    return prioritySamplingForce;
+    return this.sampling.prioritySamplingForce();
   }
 
   public boolean isTraceResolverEnabled() {
@@ -3142,32 +3134,81 @@ public class Config {
     return traceGitMetadataEnabled;
   }
 
+  /**
+   * Returns the sample rates per service, merged from every source.
+   *
+   * @return the unmodifiable rates, by service name
+   * @deprecated Use {@link SamplingConfig#serviceRules()}.
+   */
+  @Deprecated
   public Map<String, String> getTraceSamplingServiceRules() {
-    return traceSamplingServiceRules;
+    return this.sampling.serviceRules();
   }
 
+  /**
+   * Returns the sample rates per operation, merged from every source.
+   *
+   * @return the unmodifiable rates, by operation name
+   * @deprecated Use {@link SamplingConfig#operationRules()}.
+   */
+  @Deprecated
   public Map<String, String> getTraceSamplingOperationRules() {
-    return traceSamplingOperationRules;
+    return this.sampling.operationRules();
   }
 
+  /**
+   * Returns the trace sampling rules.
+   *
+   * @return the rules, as a JSON array, or {@code null} if unset
+   * @deprecated Use {@link SamplingConfig#traceSamplingRules()}.
+   */
+  @Deprecated
   public String getTraceSamplingRules() {
-    return traceSamplingRules;
+    return this.sampling.traceSamplingRules();
   }
 
+  /**
+   * Returns the sample rate of the traces that no rule matches.
+   *
+   * @return the rate, or {@code null} if unset
+   * @deprecated Use {@link SamplingConfig#traceSampleRate()}.
+   */
+  @Deprecated
   public Double getTraceSampleRate() {
-    return traceSampleRate;
+    return this.sampling.traceSampleRate();
   }
 
+  /**
+   * Returns the maximum number of traces kept per second by the sampling rules and sample rate.
+   *
+   * @return the limit, in traces per second
+   * @deprecated Use {@link SamplingConfig#traceRateLimit()}.
+   */
+  @Deprecated
   public int getTraceRateLimit() {
-    return traceRateLimit;
+    return this.sampling.traceRateLimit();
   }
 
+  /**
+   * Returns the single span sampling rules.
+   *
+   * @return the rules, as a JSON array, or {@code null} if unset
+   * @deprecated Use {@link SamplingConfig#spanSamplingRules()}.
+   */
+  @Deprecated
   public String getSpanSamplingRules() {
-    return spanSamplingRules;
+    return this.sampling.spanSamplingRules();
   }
 
+  /**
+   * Returns the file of the single span sampling rules.
+   *
+   * @return the path of the file, or {@code null} if unset
+   * @deprecated Use {@link SamplingConfig#spanSamplingRulesFile()}.
+   */
+  @Deprecated
   public String getSpanSamplingRulesFile() {
-    return spanSamplingRulesFile;
+    return this.sampling.spanSamplingRulesFile();
   }
 
   /**
@@ -6835,8 +6876,16 @@ public class Config {
         Arrays.asList(integrationNames), "", ".analytics.enabled", defaultEnabled);
   }
 
+  /**
+   * Tells whether the check of the sampling mechanisms that go with the sampling priorities is
+   * disabled.
+   *
+   * @return whether the validation is disabled
+   * @deprecated Use {@link SamplingConfig#mechanismValidationDisabled()}.
+   */
+  @Deprecated
   public boolean isSamplingMechanismValidationDisabled() {
-    return configProvider.getBoolean(SAMPLING_MECHANISM_VALIDATION_DISABLED, false);
+    return this.sampling.mechanismValidationDisabled();
   }
 
   public <T extends Enum<T>> T getEnumValue(
@@ -7293,11 +7342,6 @@ public class Config {
         + '\''
         + ", noProxyHosts="
         + noProxyHosts
-        + ", prioritySamplingEnabled="
-        + prioritySamplingEnabled
-        + ", prioritySamplingForce='"
-        + prioritySamplingForce
-        + '\''
         + ", traceResolverEnabled="
         + traceResolverEnabled
         + ", serviceMapping="
@@ -7416,20 +7460,6 @@ public class Config {
         + reportHostName
         + ", traceAnalyticsEnabled="
         + traceAnalyticsEnabled
-        + ", traceSamplingServiceRules="
-        + traceSamplingServiceRules
-        + ", traceSamplingOperationRules="
-        + traceSamplingOperationRules
-        + ", traceSamplingJsonRules="
-        + traceSamplingRules
-        + ", traceSampleRate="
-        + traceSampleRate
-        + ", traceRateLimit="
-        + traceRateLimit
-        + ", spanSamplingRules="
-        + spanSamplingRules
-        + ", spanSamplingRulesFile="
-        + spanSamplingRulesFile
         + ", otelThreadContextEnabled="
         + isOtelThreadContextEnabled()
         + ", featureFlaggingProviderEnabled="

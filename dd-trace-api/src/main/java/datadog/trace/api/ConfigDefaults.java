@@ -63,8 +63,6 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_SERIALVERSIONUID_FIELD_INJECTION = true;
 
   static final boolean DEFAULT_EXPERIMENTATAL_JEE_SPLIT_BY_DEPLOYMENT = false;
-  static final boolean DEFAULT_PRIORITY_SAMPLING_ENABLED = true;
-  static final String DEFAULT_PRIORITY_SAMPLING_FORCE = null;
   static final boolean DEFAULT_TRACE_RESOLVER_ENABLED = true;
   static final boolean DEFAULT_HTTP_SERVER_TAG_QUERY_STRING = true;
   static final boolean DEFAULT_HTTP_SERVER_ROUTE_BASED_NAMING = true;
@@ -226,7 +224,6 @@ public final class ConfigDefaults {
   static final String DEFAULT_MEASURE_NATIVE_METHODS = "";
   static final boolean DEFAULT_TRACE_ANALYTICS_ENABLED = false;
   static final float DEFAULT_ANALYTICS_SAMPLE_RATE = 1.0f;
-  static final int DEFAULT_TRACE_RATE_LIMIT = 100;
 
   public static final boolean DEFAULT_ASYNC_PROPAGATING = true;
 

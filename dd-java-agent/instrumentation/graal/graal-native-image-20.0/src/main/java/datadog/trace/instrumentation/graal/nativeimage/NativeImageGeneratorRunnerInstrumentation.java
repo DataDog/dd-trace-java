@@ -178,6 +178,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.rum.RumConfigDescriptor:rerun,"
               + "datadog.trace.api.rum.RumSdkConfig:rerun,"
               + "datadog.trace.api.rum.RumSdkConfigDescriptor:rerun,"
+              + "datadog.trace.api.sampling.SamplingConfig:rerun,"
+              + "datadog.trace.api.sampling.SamplingConfigDescriptor:rerun,"
               + "datadog.trace.api.service.ServiceIdentityConfig:rerun,"
               + "datadog.trace.api.service.ServiceIdentityConfigDescriptor:rerun,"
               + "datadog.trace.api.telemetry.TelemetryConfig:rerun,"

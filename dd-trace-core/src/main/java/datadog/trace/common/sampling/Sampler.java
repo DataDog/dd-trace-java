@@ -8,6 +8,7 @@ import datadog.trace.api.ProductActivation;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.sampling.PrioritySampling;
+import datadog.trace.api.sampling.SamplingConfig;
 import datadog.trace.api.sampling.SamplingMechanism;
 import datadog.trace.api.sampling.SamplingRule;
 import datadog.trace.core.CoreSpan;
@@ -69,14 +70,15 @@ public interface Sampler {
               "APM tracing is disabled. APM traces will be dropped, unless AppSec is activated at runtime.");
           return new ApmTracingDisabledSampler(Clock.systemUTC());
         }
-        final Map<String, String> serviceRules = config.getTraceSamplingServiceRules();
-        final Map<String, String> operationRules = config.getTraceSamplingOperationRules();
+        final SamplingConfig sampling = config.getSamplingConfig();
+        final Map<String, String> serviceRules = sampling.serviceRules();
+        final Map<String, String> operationRules = sampling.operationRules();
         List<? extends SamplingRule.TraceSamplingRule> traceSamplingRules;
         if (null != traceConfig) {
           traceSamplingRules = traceConfig.getTraceSamplingRules();
-        } else if (null != config.getTraceSamplingRules()) {
+        } else if (null != sampling.traceSamplingRules()) {
           traceSamplingRules =
-              TraceSamplingRules.deserialize(config.getTraceSamplingRules()).getRules();
+              TraceSamplingRules.deserialize(sampling.traceSamplingRules()).getRules();
         } else {
           traceSamplingRules = Collections.emptyList();
         }
@@ -92,7 +94,7 @@ public interface Sampler {
               TracerConfig.TRACE_SAMPLING_RULES);
         }
         Double traceSampleRate =
-            null != traceConfig ? traceConfig.getTraceSampleRate() : config.getTraceSampleRate();
+            null != traceConfig ? traceConfig.getTraceSampleRate() : sampling.traceSampleRate();
         if (serviceRulesDefined
             || operationRulesDefined
             || traceSamplingRulesDefined
@@ -104,18 +106,18 @@ public interface Sampler {
                     operationRules,
                     traceSamplingRules,
                     traceSampleRate,
-                    config.getTraceRateLimit(),
+                    sampling.traceRateLimit(),
                     agentSampler);
           } catch (final IllegalArgumentException e) {
             log.error("Invalid sampler configuration. Using AllSampler", e);
             sampler = new AllSampler();
           }
-        } else if (config.isPrioritySamplingEnabled()) {
-          if (KEEP.equalsIgnoreCase(config.getPrioritySamplingForce())) {
+        } else if (sampling.prioritySamplingEnabled()) {
+          if (KEEP.equalsIgnoreCase(sampling.prioritySamplingForce())) {
             log.debug("Force Sampling Priority to: SAMPLER_KEEP.");
             sampler =
                 new ForcePrioritySampler(PrioritySampling.SAMPLER_KEEP, SamplingMechanism.DEFAULT);
-          } else if (DROP.equalsIgnoreCase(config.getPrioritySamplingForce())) {
+          } else if (DROP.equalsIgnoreCase(sampling.prioritySamplingForce())) {
             log.debug("Force Sampling Priority to: SAMPLER_DROP.");
             sampler =
                 new ForcePrioritySampler(PrioritySampling.SAMPLER_DROP, SamplingMechanism.DEFAULT);
