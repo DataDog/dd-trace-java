@@ -9,6 +9,7 @@ import static datadog.config.internal.ConfigInternals.isBuildTime;
 import static datadog.config.internal.ConfigInternals.resolve;
 import static datadog.config.internal.TestSources.source;
 import static datadog.config.internal.TestSources.stableSource;
+import static datadog.config.test.ConfigAssertions.assertRuntimeKeyAtBuildTime;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
@@ -19,8 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.config.internal.Conversion;
 import datadog.config.internal.KeySpec;
-import datadog.config.internal.RecordingReporter;
 import datadog.config.source.ConfigSource;
+import datadog.config.test.RecordingConfigReporter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,7 @@ class ConfigTest {
           .build();
   private static final KeySpec<Boolean> KAFKA_SPEC = buildTimeToggle(KAFKA);
 
-  private final RecordingReporter reporter = new RecordingReporter();
+  private final RecordingConfigReporter reporter = new RecordingConfigReporter();
   private final RecordingDiagnostics diagnostics = new RecordingDiagnostics();
 
   @Test
@@ -91,7 +92,7 @@ class ConfigTest {
             "DD_SITE 3 ENV datad0g.com",
             "DD_TRACE_AGENT_PORT 1 DEFAULT 8126",
             "DD_TRACE_AGENT_PORT 2 ENV x"),
-        this.reporter.reports);
+        this.reporter.reports());
     assertEquals(
         singletonList("invalid DD_TRACE_AGENT_PORT x ENV NumberFormatException"),
         this.diagnostics.events);
@@ -109,12 +110,7 @@ class ConfigTest {
   void buildTimeConfigRefusesRuntimeKeys() {
     Config config = Config.builder().sources(source(ENV, SITE, "datad0g.com")).buildTime().build();
 
-    ConfigLifecycleException exception =
-        assertThrows(ConfigLifecycleException.class, () -> resolve(config, SITE_SPEC));
-    assertEquals(
-        "AIGuardConfig.site() reads DD_SITE, a runtime setting, from build-time code. "
-            + "Either declare it BUILD_TIME, or read it at runtime instead.",
-        exception.getMessage());
+    assertRuntimeKeyAtBuildTime("AIGuardConfig.site()", SITE, () -> resolve(config, SITE_SPEC));
   }
 
   @TableTest({
@@ -139,6 +135,23 @@ class ConfigTest {
         assertThrows(ConfigLifecycleException.class, () -> resolve(config, runtime));
     assertEquals(message, exception.getMessage());
     assertTrue(resolve(config, buildTime));
+  }
+
+  @Test
+  void refusesToLoadGroupsFromKeysThatAreNotDescriptors() {
+    ConfigGroupKey<Object> key =
+        new ConfigGroupKey<Object>() {
+          @Override
+          public String toString() {
+            return "ExampleConfig";
+          }
+        };
+
+    IllegalArgumentException exception =
+        assertThrows(IllegalArgumentException.class, () -> runtime().load(key));
+    assertEquals(
+        "ExampleConfig is not a config group key: use the key that the group declares",
+        exception.getMessage());
   }
 
   @Test
@@ -183,7 +196,7 @@ class ConfigTest {
             "DD_SITE 1 DEFAULT datadoghq.com",
             "DD_SITE 2 ENV datad0g.com",
             "DD_SITE 3 ENV datad0g.com"),
-        this.reporter.reports);
+        this.reporter.reports());
     assertEquals(emptyList(), this.diagnostics.events);
   }
 

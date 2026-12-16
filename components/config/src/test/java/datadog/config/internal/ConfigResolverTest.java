@@ -21,6 +21,7 @@ import datadog.config.IntegerRangeSet;
 import datadog.config.RecordingDiagnostics;
 import datadog.config.Resolution;
 import datadog.config.source.ConfigSource;
+import datadog.config.test.RecordingConfigReporter;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -34,7 +35,7 @@ import org.tabletest.junit.TypeConverter;
 public class ConfigResolverTest {
   private static final String KEY = "DD_KEY";
 
-  private final RecordingReporter reporter = new RecordingReporter();
+  private final RecordingConfigReporter reporter = new RecordingConfigReporter();
   private final RecordingDiagnostics diagnostics = new RecordingDiagnostics();
 
   @TableTest({
@@ -125,7 +126,7 @@ public class ConfigResolverTest {
             "DD_KEY 3 FLEET_STABLE_CONFIG fleet config-1",
             "DD_KEY 4 JVM_PROP prop",
             "DD_KEY 5 JVM_PROP prop"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -139,7 +140,7 @@ public class ConfigResolverTest {
             "DD_KEY 2 ENV env",
             "DD_KEY 4 JVM_PROP prop",
             "DD_KEY 5 JVM_PROP prop"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -152,7 +153,7 @@ public class ConfigResolverTest {
             "DD_KEY 1 DEFAULT default",
             "DD_KEY 3 FLEET_STABLE_CONFIG fleet config-1",
             "DD_KEY 5 FLEET_STABLE_CONFIG fleet config-1"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -171,7 +172,7 @@ public class ConfigResolverTest {
             "DD_KEY 2 ENV 1",
             "DD_KEY 3 FLEET_STABLE_CONFIG yes config-1",
             "DD_KEY 5 CALCULATED false config-1"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -183,7 +184,7 @@ public class ConfigResolverTest {
     assertEquals(42, value);
     assertEquals(
         asList("DD_KEY 1 DEFAULT 7", "DD_KEY 2 ENV 42", "DD_KEY 3 JVM_PROP x", "DD_KEY 4 ENV 42"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -196,7 +197,7 @@ public class ConfigResolverTest {
 
     assertEquals(
         asList("DD_KEY 1 DEFAULT FIRST", "DD_KEY 3 JVM_PROP last", "DD_KEY 1 DEFAULT default"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -211,7 +212,7 @@ public class ConfigResolverTest {
             "DD_KEY 1 DEFAULT default sensitive",
             "DD_KEY 2 ENV secret sensitive",
             "DD_KEY 3 ENV secret sensitive"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -251,7 +252,7 @@ public class ConfigResolverTest {
             "DD_KEY 2 ENV {a=env, shared=env}",
             "DD_KEY 4 JVM_PROP {b=prop, shared=prop}",
             "DD_KEY 5 CALCULATED {a=env, b=prop, shared=prop}"),
-        this.reporter.reports);
+        this.reporter.reports());
     assertEquals(emptyList(), this.diagnostics.events);
   }
 
@@ -267,7 +268,7 @@ public class ConfigResolverTest {
             "DD_KEY 1 DEFAULT {}",
             "DD_KEY 3 FLEET_STABLE_CONFIG {a=1} config-1",
             "DD_KEY 5 FLEET_STABLE_CONFIG {a=1} config-1"),
-        this.reporter.reports);
+        this.reporter.reports());
   }
 
   @Test
@@ -279,7 +280,7 @@ public class ConfigResolverTest {
     assertEquals(map("a", "env"), value);
     assertEquals(
         asList("DD_KEY 1 DEFAULT {}", "DD_KEY 2 ENV {a=env}", "DD_KEY 4 ENV {a=env}"),
-        this.reporter.reports);
+        this.reporter.reports());
     assertEquals(
         singletonList("invalid DD_KEY a:b,c JVM_PROP IllegalArgumentException"),
         this.diagnostics.events);
@@ -293,7 +294,7 @@ public class ConfigResolverTest {
         resolver(source(JVM_PROP, KEY, "a:b,c"), source(ENV, KEY, " ")).resolve(spec);
 
     assertEquals(emptyMap(), value);
-    assertEquals(singletonList("DD_KEY 1 DEFAULT {}"), this.reporter.reports);
+    assertEquals(singletonList("DD_KEY 1 DEFAULT {}"), this.reporter.reports());
     assertEquals(1, this.diagnostics.events.size());
   }
 
@@ -303,7 +304,7 @@ public class ConfigResolverTest {
         KeySpec.builder(KEY, Conversion.map(MapFormat.KEY_VALUE)).resolution(MERGE).build();
 
     assertNull(resolver(source(ENV, KEY, null)).resolve(spec));
-    assertEquals(singletonList("DD_KEY 1 DEFAULT {}"), this.reporter.reports);
+    assertEquals(singletonList("DD_KEY 1 DEFAULT {}"), this.reporter.reports());
   }
 
   @Test
@@ -348,7 +349,7 @@ public class ConfigResolverTest {
     assertEquals(singletonList(KEY), source.lookups);
     assertEquals(
         asList("DD_KEY 1 DEFAULT true", "DD_KEY 2 ENV yes", "DD_KEY 3 CALCULATED false"),
-        this.reporter.reports);
+        this.reporter.reports());
     assertEquals(
         singletonList("invalid DD_KEY yes ENV IllegalArgumentException"), this.diagnostics.events);
   }
@@ -373,7 +374,7 @@ public class ConfigResolverTest {
     assertFalse(resolver.resolve(spec, false));
     assertTrue(resolver.resolve(spec, true));
     assertNull(resolver.resolve(spec));
-    assertEquals(singletonList("DD_KEY 1 DEFAULT false"), this.reporter.reports);
+    assertEquals(singletonList("DD_KEY 1 DEFAULT false"), this.reporter.reports());
   }
 
   @Test
@@ -420,14 +421,14 @@ public class ConfigResolverTest {
             source(JVM_PROP, "DD_ALIAS1", "prop"),
             stableSource(null, "config-1"),
             source(ENV, KEY, "env"));
-    RecordingReporter snapshotReporter = new RecordingReporter();
+    RecordingConfigReporter snapshotReporter = new RecordingConfigReporter();
     ConfigResolver snapshotResolver =
         new ConfigResolver(
             resolver.snapshot(singletonList(aliased())), snapshotReporter, this.diagnostics);
 
     assertEquals("prop", snapshotResolver.resolve(aliased()));
     assertEquals("prop", resolver.resolve(aliased()));
-    assertEquals(this.reporter.reports, snapshotReporter.reports);
+    assertEquals(this.reporter.reports(), snapshotReporter.reports());
   }
 
   private static void assertSnapshot(
