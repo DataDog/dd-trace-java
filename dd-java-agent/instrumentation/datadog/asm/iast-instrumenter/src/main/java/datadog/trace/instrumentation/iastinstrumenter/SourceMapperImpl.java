@@ -10,7 +10,7 @@ public class SourceMapperImpl implements SourceMapper {
 
   // This is only available if IAST source mapping is enabled
   public static final SourceMapperImpl INSTANCE =
-      Config.get().isIastSourceMappingEnabled()
+      Config.get().getIastConfig().sourceMappingEnabled()
           ? new SourceMapperImpl(StratumManager.getInstance())
           : null;
 

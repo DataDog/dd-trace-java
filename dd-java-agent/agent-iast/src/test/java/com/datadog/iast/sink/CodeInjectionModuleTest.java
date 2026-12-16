@@ -63,7 +63,7 @@ class CodeInjectionModuleTest {
   @BeforeEach
   void setup() {
     contextProvider =
-        Config.get().getIastContextMode() == GLOBAL
+        Config.get().getIastConfig().contextMode() == GLOBAL
             ? new IastGlobalContext.Provider()
             : new IastRequestContext.Provider();
     ctx = (IastRequestContext) contextProvider.buildRequestContext();

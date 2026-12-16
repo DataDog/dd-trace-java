@@ -20,7 +20,7 @@ public class WeakHashModuleImpl extends SinkModuleBase implements WeakHashModule
   @Override
   public void onHashingAlgorithm(@Nonnull final String algorithm) {
     final String algorithmId = algorithm.toUpperCase(Locale.ROOT);
-    if (!config.getIastWeakHashAlgorithms().contains(algorithmId)) {
+    if (!config.getIastConfig().weakHashAlgorithms().contains(algorithmId)) {
       return;
     }
     report(VulnerabilityType.WEAK_HASH, new Evidence(algorithm));

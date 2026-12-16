@@ -24,10 +24,10 @@ public abstract class IastEnabledChecks {
   }
 
   public static boolean isFullDetection() {
-    return Config.get().getIastDetectionMode() == IastDetectionMode.FULL;
+    return Config.get().getIastConfig().detectionMode() == IastDetectionMode.FULL;
   }
 
   public static boolean isExperimentalPropagationEnabled() {
-    return Config.get().isIastExperimentalPropagationEnabled();
+    return Config.get().getIastConfig().experimentalPropagationEnabled();
   }
 }

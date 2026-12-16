@@ -42,7 +42,9 @@ public class SensitiveHandlerImpl implements SensitiveHandler {
   private final Map<VulnerabilityType, TokenizerSupplier> tokenizers;
 
   public SensitiveHandlerImpl() {
-    this(Config.get().getIastRedactionNamePattern(), Config.get().getIastRedactionValuePattern());
+    this(
+        Config.get().getIastConfig().redactionNamePattern(),
+        Config.get().getIastConfig().redactionValuePattern());
   }
 
   SensitiveHandlerImpl(final String configuredNamePattern, final String configuredValuePattern) {
