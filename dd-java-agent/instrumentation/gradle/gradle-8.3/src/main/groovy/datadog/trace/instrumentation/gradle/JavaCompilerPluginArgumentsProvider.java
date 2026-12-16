@@ -1,14 +1,40 @@
 package datadog.trace.instrumentation.gradle;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import org.gradle.api.file.FileCollection;
+import org.gradle.api.file.FileTree;
+import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.compile.CompileOptions;
 import org.gradle.process.CommandLineArgumentProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class JavaCompilerPluginArgumentsProvider implements CommandLineArgumentProvider {
-  private final String moduleName;
 
-  public JavaCompilerPluginArgumentsProvider(String moduleName) {
-    this.moduleName = moduleName;
+  private static final Logger LOGGER =
+      LoggerFactory.getLogger(JavaCompilerPluginArgumentsProvider.class);
+
+  private static final ThreadLocal<Set<JavaCompilerPluginArgumentsProvider>> RESOLVING =
+      new ThreadLocal<>();
+
+  private final FileTree moduleInfoFiles;
+  private final FileCollection classpath;
+  private final Provider<Boolean> inferModulePath;
+  private final CompileOptions options;
+
+  public JavaCompilerPluginArgumentsProvider(
+      FileTree moduleInfoFiles,
+      FileCollection classpath,
+      Provider<Boolean> inferModulePath,
+      CompileOptions options) {
+    this.moduleInfoFiles = moduleInfoFiles;
+    this.classpath = classpath;
+    this.inferModulePath = inferModulePath;
+    this.options = options;
   }
 
   @Override
@@ -21,11 +47,64 @@ public class JavaCompilerPluginArgumentsProvider implements CommandLineArgumentP
     // injects
     arguments.add("-Xlint:-processing");
 
-    if (moduleName != null) {
-      arguments.add("--add-reads");
-      arguments.add(moduleName + "=ALL-UNNAMED");
+    Set<JavaCompilerPluginArgumentsProvider> active = RESOLVING.get();
+    if (active != null && active.contains(this)) {
+      return arguments;
+    }
+
+    boolean createdSet = false;
+    if (active == null) {
+      active = Collections.newSetFromMap(new IdentityHashMap<>());
+      RESOLVING.set(active);
+      createdSet = true;
+    }
+    active.add(this);
+    try {
+      boolean shouldInferModulePath =
+          inferModulePath != null && Boolean.TRUE.equals(inferModulePath.getOrElse(Boolean.FALSE));
+      List<String> existingArgs = collectExistingCompilerArgs();
+      Set<String> modules =
+          JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+              moduleInfoFiles != null ? moduleInfoFiles.getFiles() : Collections.emptyList(),
+              classpath,
+              shouldInferModulePath,
+              existingArgs);
+      for (String moduleName : modules) {
+        arguments.add("--add-reads");
+        arguments.add(moduleName + "=ALL-UNNAMED");
+      }
+    } catch (Exception e) {
+      LOGGER.debug("Could not resolve JPMS modules for compiler plugin arguments", e);
+    } finally {
+      active.remove(this);
+      if (createdSet || active.isEmpty()) {
+        RESOLVING.remove();
+      }
     }
 
     return arguments;
+  }
+
+  private List<String> collectExistingCompilerArgs() {
+    if (options == null) {
+      return Collections.emptyList();
+    }
+    List<String> existingArgs = new ArrayList<>();
+    JavaModuleUtils.addStringArguments(existingArgs, options.getCompilerArgs());
+    List<CommandLineArgumentProvider> providers = options.getCompilerArgumentProviders();
+    if (providers != null) {
+      for (CommandLineArgumentProvider provider : providers) {
+        if (provider == null || provider == this) {
+          continue;
+        }
+        try {
+          JavaModuleUtils.addStringArguments(existingArgs, provider.asArguments());
+        } catch (Exception e) {
+          LOGGER.debug(
+              "Could not read compiler arguments from provider {}", provider.getClass(), e);
+        }
+      }
+    }
+    return existingArgs;
   }
 }

@@ -9,8 +9,6 @@ import datadog.trace.util.Strings
 import org.gradle.api.Project
 import org.gradle.api.Task
 
-import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -107,8 +105,6 @@ class GradleProjectConfigurator {
       return
     }
 
-    def moduleName = getModuleName(project)
-
     def closure = { task ->
       if (!task.class.name.contains('JavaCompile')) {
         return
@@ -132,7 +128,8 @@ class GradleProjectConfigurator {
       disableDependencyVerificationIfConfigured(project, ddJavacPlugin)
       disableDependencyVerificationIfConfigured(project, ddJavacPluginClient)
 
-      task.classpath = (task.classpath ?: project.files([])) + ddJavacPluginClient.asFileTree
+      def originalClasspath = task.classpath
+      task.classpath = (originalClasspath ?: project.files([])) + ddJavacPluginClient.asFileTree
 
       if (task.options.hasProperty('annotationProcessorPath')) {
         task.options.annotationProcessorPath = (task.options.annotationProcessorPath ?: project.files([])) + ddJavacPlugin
@@ -142,13 +139,13 @@ class GradleProjectConfigurator {
         task.options.compilerArgs += ['-processorpath', ddJavacPlugin.asPath, '-Xplugin:DatadogCompilerPlugin']
       }
 
-      if (moduleName != null) {
-        task.options.compilerArgs += ['--add-reads', "$moduleName=ALL-UNNAMED"]
-      }
-
       // disable compiler warnings related to annotation processing,
       // since "fail-on-warning" linters might complain about the annotation that the compiler plugin injects
       task.options.compilerArgs += '-Xlint:-processing'
+
+      task.doFirst {
+        addModuleReadArgs(task, originalClasspath)
+      }
     }
 
     if (project.tasks.respondsTo("configureEach", Closure)) {
@@ -159,22 +156,47 @@ class GradleProjectConfigurator {
     }
   }
 
-  private static final Pattern MODULE_NAME_PATTERN = Pattern.compile("\\s*module\\s*((\\w|\\.)+)\\s*\\{")
-
-  private static getModuleName(Project project) {
-    def dir = project.getProjectDir().toPath()
-    def moduleInfo = dir.resolve(Paths.get("src", "main", "java", "module-info.java"))
-
-    if (Files.exists(moduleInfo)) {
-      def lines = Files.lines(moduleInfo)
-      for (String line : lines) {
-        def m = MODULE_NAME_PATTERN.matcher(line)
-        if (m.matches()) {
-          return m.group(1)
+  private void addModuleReadArgs(def task, def originalClasspath) {
+    try {
+      Collection<File> moduleInfoFiles = Collections.emptyList()
+      if (task.hasProperty('source') && task.source != null) {
+        def sources = task.source
+        if (sources.respondsTo('matching', Closure)) {
+          moduleInfoFiles = sources.matching { include '**/module-info.java' }.files
+        } else if (sources.hasProperty('files')) {
+          moduleInfoFiles = sources.files.findAll { it.name == 'module-info.java' }
         }
       }
+
+      boolean inferModulePath = false
+      if (task.hasProperty('modularity') && task.modularity != null
+        && task.modularity.hasProperty('inferModulePath') && task.modularity.inferModulePath != null) {
+        inferModulePath = Boolean.TRUE.equals(task.modularity.inferModulePath.getOrElse(Boolean.FALSE))
+      }
+
+      List<String> existingArgs = new ArrayList<>()
+      JavaModuleUtils.addStringArguments(existingArgs, task.options.compilerArgs)
+      if (task.options.hasProperty('compilerArgumentProviders') && task.options.compilerArgumentProviders != null) {
+        for (def provider : task.options.compilerArgumentProviders) {
+          if (provider?.respondsTo('asArguments')) {
+            try {
+              JavaModuleUtils.addStringArguments(existingArgs, provider.asArguments())
+            } catch (Exception ignored) {
+              // ignore provider failures while scanning existing args
+            }
+          }
+        }
+      }
+
+      Iterable<File> classpathFiles = originalClasspath != null ? originalClasspath.files : Collections.emptyList()
+      Set<String> modules = JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+        moduleInfoFiles, classpathFiles, inferModulePath, existingArgs)
+      for (String moduleName : modules) {
+        task.options.compilerArgs += ['--add-reads', moduleName + '=ALL-UNNAMED']
+      }
+    } catch (Exception e) {
+      task.project.logger.debug("Could not resolve JPMS modules for compiler plugin arguments", e)
     }
-    return null
   }
 
   private void configureJacoco(Project project, BuildSessionSettings sessionSettings) {
