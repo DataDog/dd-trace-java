@@ -5,6 +5,7 @@ import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.normalize.SQLNormalizer;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.util.FNV64Hash;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
@@ -39,6 +40,10 @@ public class DBQueryInfo {
     return null == info ? null : info.withStatementHash(sql, LiteralFreeSQL.Dialect.of(dbType));
   }
 
+  @SuppressFBWarnings(
+      value = "DC_DOUBLECHECK",
+      justification =
+          "Hashed only has final fields, so the unlocked read sees it fully built without volatile")
   private DBQueryInfo withStatementHash(String rawSql, LiteralFreeSQL.Dialect dialect) {
     // no volatile: Hashed only has final fields, so any thread that reads it sees it fully built
     Hashed hashed = this.hashed;
@@ -93,6 +98,10 @@ public class DBQueryInfo {
    * The same info with the statement hash, created on first use. A subclass, so that the instances
    * without a hash, created for every plain statement execution, don't hold a hash field.
    */
+  @SuppressFBWarnings(
+      value = "IS2_INCONSISTENT_SYNC",
+      justification =
+          "read without the lock on purpose: Hashed only has final fields, so it is safely published")
   private Hashed hashed;
 
   public DBQueryInfo(String sql) {
