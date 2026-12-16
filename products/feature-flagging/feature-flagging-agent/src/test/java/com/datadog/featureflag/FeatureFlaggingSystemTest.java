@@ -4,6 +4,7 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFI
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
+import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,9 +18,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import datadog.communication.ddagent.SharedCommunicationObjects;
+import datadog.config.test.TestConfigs;
 import datadog.remoteconfig.Capabilities;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.Product;
+import datadog.trace.api.featureflag.FeatureFlaggingConfig;
 import datadog.trace.api.featureflag.FeatureFlaggingGateway;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
@@ -28,6 +31,9 @@ import org.junit.jupiter.api.Test;
 
 @WithConfig(key = FEATURE_FLAGS_ENABLED, value = "true")
 class FeatureFlaggingSystemTest {
+  private final FeatureFlaggingConfig featureFlagging =
+      TestConfigs.create(FEATURE_FLAGGING_CONFIG_DESC);
+
   @AfterEach
   void stop() {
     FeatureFlaggingSystem.stop();
@@ -35,7 +41,7 @@ class FeatureFlaggingSystemTest {
 
   @Test
   void startRegistersTheBackendAndStopUnregistersIt() {
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     assertInstanceOf(FeatureFlagsBackend.class, FeatureFlaggingGateway.backend());
 
     FeatureFlaggingSystem.stop();
@@ -45,11 +51,11 @@ class FeatureFlaggingSystemTest {
   @Test
   void startIsIdempotent() {
     final SharedCommunicationObjects sco = mock(SharedCommunicationObjects.class);
-    FeatureFlaggingSystem.start(sco);
+    FeatureFlaggingSystem.start(sco, this.featureFlagging);
     final FeatureFlaggingGateway.Backend backend = FeatureFlaggingGateway.backend();
     assertInstanceOf(FeatureFlagsBackend.class, backend);
 
-    FeatureFlaggingSystem.start(sco);
+    FeatureFlaggingSystem.start(sco, this.featureFlagging);
     assertSame(backend, FeatureFlaggingGateway.backend());
   }
 
@@ -62,7 +68,8 @@ class FeatureFlaggingSystemTest {
     when(sco.configurationPoller(any())).thenReturn(poller);
     doThrow(new IllegalStateException("poller failed")).when(poller).start();
 
-    assertThrows(IllegalStateException.class, () -> FeatureFlaggingSystem.start(sco));
+    assertThrows(
+        IllegalStateException.class, () -> FeatureFlaggingSystem.start(sco, this.featureFlagging));
 
     assertNull(FeatureFlaggingGateway.backend());
     verify(poller).removeCapabilities(Capabilities.CAPABILITY_FFE_FLAG_CONFIGURATION_RULES);
@@ -72,7 +79,7 @@ class FeatureFlaggingSystemTest {
   @Test
   @WithConfig(key = TRACE_ENABLED, value = "false")
   void stopsFromAShutdownHookOnceTheSdkSubscribesWhenTracingIsDisabled() {
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     assertFalse(
         FeatureFlaggingSystem.isShutdownHookRegistered(), "no hook while the SDK is unused");
 
@@ -86,7 +93,7 @@ class FeatureFlaggingSystemTest {
   @Test
   @WithConfig(key = TRACE_ENABLED, value = "false")
   void shutdownHookFlushesListenersAndStopsTheBackend() throws Exception {
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     final Runnable listener = mock(Runnable.class);
     FeatureFlaggingGateway.backend().subscribeShutdown(listener);
 
@@ -107,7 +114,7 @@ class FeatureFlaggingSystemTest {
   @Test
   @WithConfig(key = TRACE_ENABLED, value = "false")
   void lateShutdownSubscriptionDoesNotRegisterAHookAfterStop() throws Exception {
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     final FeatureFlaggingGateway.Backend backend = FeatureFlaggingGateway.backend();
     FeatureFlaggingSystem.stop();
 
@@ -120,7 +127,7 @@ class FeatureFlaggingSystemTest {
   @Test
   void keepsAShutdownHookWhenTracingIsEnabled() {
     // The tracing shutdown instrumentation can be disabled on its own.
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     FeatureFlaggingGateway.backend().subscribeShutdown(() -> {});
     assertTrue(FeatureFlaggingSystem.isShutdownHookRegistered());
   }
@@ -128,7 +135,7 @@ class FeatureFlaggingSystemTest {
   @Test
   @WithConfig(key = FEATURE_FLAGS_ENABLED, value = "false")
   void startDoesNothingWhenFeatureFlagsIsDisabled() {
-    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class));
+    FeatureFlaggingSystem.start(mock(SharedCommunicationObjects.class), this.featureFlagging);
     assertNull(FeatureFlaggingGateway.backend());
   }
 }
