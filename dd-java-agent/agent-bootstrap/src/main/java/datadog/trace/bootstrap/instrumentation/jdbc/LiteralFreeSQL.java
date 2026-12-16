@@ -1,5 +1,7 @@
 package datadog.trace.bootstrap.instrumentation.jdbc;
 
+import java.util.Locale;
+
 /**
  * Removes the values from SQL text, so that a hash of the result reveals nothing that SQL
  * obfuscation removes: the string, numeric, boolean and {@code NULL} literals become {@link
@@ -7,6 +9,12 @@ package datadog.trace.bootstrap.instrumentation.jdbc;
  * markers and the quoted identifiers, is kept, so that statements with a different shape or
  * different binds keep a different form. Dropping text never reveals a value, so the form may be
  * the same for two different statements, but it must never keep a value.
+ *
+ * <p>A {@code +} or {@code -} sign is dropped, so that it doesn't reveal the sign of a value. It is
+ * taken for an operator, and kept, only after a value, a quoted identifier, a {@code ?}, a {@code
+ * )} or a {@code ]}, or right after a word that isn't a keyword like {@code SELECT} or {@code
+ * THEN}: {@code balance+10} keeps its operator, while {@code a + 1} and {@code a - 1} have the same
+ * form.
  *
  * <p>It follows the quoting and comment rules of the database type of the connection, and gives up,
  * returning {@code null}, when a construct could hide a value or executable SQL:
@@ -29,6 +37,17 @@ public final class LiteralFreeSQL {
 
   /** Replaces a literal, distinct from the {@code ?} of a bind marker. SQL text has no NUL. */
   public static final char LITERAL = '\0';
+
+  /**
+   * The words after which a {@code +} or {@code -} is a sign, even right after the word, each
+   * between spaces.
+   */
+  private static final String OPERAND_KEYWORDS =
+      " ALL AND ANY AT BETWEEN BOTH BY CALL CASE DEFAULT DISTINCT DIV DO ELSE ELSEIF ELSIF END"
+          + " ESCAPE EXEC EXECUTE EXISTS FETCH FIRST FOR FROM GLOB HAVING IF ILIKE IN INCREMENT"
+          + " INTERVAL IS LEADING LIKE LIMIT MATCH MAXVALUE MINVALUE MOD NEXT NOT OFFSET ON OR PRINT"
+          + " PRIOR QUALIFY REGEXP RETURN RETURNING RLIKE SELECT SET SIMILAR SOME START THEN TO TOP"
+          + " TRAILING UNTIL USING VALUE VALUES WHEN WHERE WHILE WITH XOR ";
 
   enum Dialect {
     /** MySQL and MariaDB: {@code "..."} is a string and {@code #} starts a comment. */
@@ -91,6 +110,13 @@ public final class LiteralFreeSQL {
     final StringBuilder out = new StringBuilder(length);
     // in another database, inside a "[" that could open a SQL Server identifier
     boolean inBrackets = false;
+    // the last token, before any space or comment, is a value or ends like one: a + or - is an
+    // operator
+    boolean afterValue = false;
+    // the start and end of the last token when it is a word: a + or - right after it can be an
+    // operator
+    int wordStart = -1;
+    int wordEnd = -1;
     int i = 0;
     while (i < length) {
       final char c = sql.charAt(i);
@@ -100,6 +126,8 @@ public final class LiteralFreeSQL {
         return null;
       }
       int end;
+      // whether the token is a value or ends like one, unless it is a space or comment
+      boolean value = true;
       if (c == '\'' || c == '"' || c == '`') {
         end = endOfQuoted(sql, i);
         if (end < 0) {
@@ -127,6 +155,8 @@ public final class LiteralFreeSQL {
         if (end < 0) {
           return null;
         }
+        i = end;
+        continue;
       } else if (c == '-' && next == '-' && dialect == Dialect.OTHER) {
         // a comment, or two minus signs in MySQL
         return null;
@@ -139,6 +169,15 @@ public final class LiteralFreeSQL {
           return null;
         }
         out.append(' ');
+        i = end;
+        continue;
+      } else if ((c == '+' || c == '-')
+          && !afterValue
+          && (wordEnd != i || isOperandKeyword(sql, wordStart, wordEnd))) {
+        // a sign, dropped: an operator can follow it, but not a value
+        i++;
+        wordEnd = -1;
+        continue;
       } else if (Character.isDigit(c)) {
         end = endOfNumber(sql, i, dialect);
         out.append(LITERAL);
@@ -154,6 +193,9 @@ public final class LiteralFreeSQL {
           out.append(LITERAL);
         } else {
           out.append(sql, i, end);
+          wordStart = i;
+          wordEnd = end;
+          value = false;
         }
       } else if (c == '$'
           && (dialect == Dialect.POSTGRES || dialect == Dialect.OTHER)
@@ -180,10 +222,24 @@ public final class LiteralFreeSQL {
         }
         end = i + 1;
         out.append(c);
+        if (Character.isWhitespace(c)) {
+          i = end;
+          continue;
+        }
+        value = c == '?' || c == ')' || c == ']';
+      }
+      afterValue = value;
+      if (wordEnd != end) {
+        wordEnd = -1;
       }
       i = end;
     }
     return out.toString();
+  }
+
+  private static boolean isOperandKeyword(String sql, int start, int end) {
+    return OPERAND_KEYWORDS.contains(
+        " " + sql.substring(start, end).toUpperCase(Locale.ROOT) + " ");
   }
 
   private static boolean isBlockComment(char c, char next) {

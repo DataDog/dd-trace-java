@@ -28,10 +28,16 @@ class LiteralFreeSQLTest {
             "SELECT N'x', X'1F', E'y', _utf8mb4'z'",
             "SELECT N<l>, X<l>, E<l>, _utf8mb4<l>"),
         arguments(
-            "numbers, after their sign or operator",
+            "numbers, with their sign, after an operator",
             "postgresql",
             "WHERE a = 42 AND b = -1.5e-3 AND c = 0x1F AND d = balance+10",
-            "WHERE a = <l> AND b = -<l> AND c = <l> AND d = balance+<l>"),
+            "WHERE a = <l> AND b = <l> AND c = <l> AND d = balance+<l>"),
+        arguments(
+            "signs after a keyword, an opening parenthesis, a comma or an operator",
+            "postgresql",
+            "SELECT -1, (-5), +2 FROM t WHERE x = - (5) OR y IN (1, -5) AND z = - -1",
+            "SELECT <l>, (<l>), <l> FROM t WHERE x =  (<l>) OR y IN (<l>, <l>) AND z =  <l>"),
+        arguments("sign right after a keyword", "postgresql", "SELECT-1", "SELECT<l>"),
         arguments(
             "booleans and null",
             "postgresql",
@@ -110,7 +116,7 @@ class LiteralFreeSQLTest {
             "comments in MySQL",
             "mysql",
             "SELECT a # it's 42\nFROM t -- note\nWHERE b = c--1",
-            "SELECT a \nFROM t \nWHERE b = c--<l>"),
+            "SELECT a \nFROM t \nWHERE b = c-<l>"),
         arguments(
             "# operator in Postgres", "postgresql", "SELECT a # b FROM t", "SELECT a # b FROM t"),
         arguments(
@@ -187,6 +193,25 @@ class LiteralFreeSQLTest {
             ? null
             : literalFree.replace("<l>", String.valueOf(LiteralFreeSQL.LITERAL)),
         LiteralFreeSQL.of(sql, dbType));
+  }
+
+  /** Pairs of statements that differ only by a sign, and whether their forms differ. */
+  static Stream<Arguments> signs() {
+    return Stream.of(
+        arguments("UPDATE t SET balance = balance+10", "UPDATE t SET balance = balance-10", true),
+        // after a space, a sign is taken for a sign: these operators are dropped by design
+        arguments("SELECT a + 1 FROM t", "SELECT a - 1 FROM t", false),
+        arguments("SELECT * FROM t WHERE x = -5", "SELECT * FROM t WHERE x = 5", false),
+        arguments("SELECT -1", "SELECT 1", false),
+        arguments("SELECT-1", "SELECT+1", false));
+  }
+
+  @ParameterizedTest(name = "{0} | {1}")
+  @MethodSource("signs")
+  void dropsSignsButKeepsOperators(String sql, String otherSql, boolean distinct) {
+    assertEquals(
+        distinct,
+        !LiteralFreeSQL.of(sql, "postgresql").equals(LiteralFreeSQL.of(otherSql, "postgresql")));
   }
 
   @Test
