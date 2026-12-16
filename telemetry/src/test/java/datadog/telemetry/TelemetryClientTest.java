@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.telemetry.api.RequestType;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import java.net.ConnectException;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -38,8 +39,10 @@ class TelemetryClientTest {
     doReturn(123).when(config).getAgentTimeout();
     doReturn("datad0g.com").when(config).getSite();
     doReturn(ciVisEnabled).when(config).isCiVisibilityEnabled();
-    doReturn(ciVisAgentlessEnabled).when(config).isCiVisibilityAgentlessEnabled();
-    doReturn(ciVisAgentlessUrl).when(config).getCiVisibilityAgentlessUrl();
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
+    doReturn(ciVisAgentlessEnabled).when(ciVisibility).agentlessEnabled();
+    doReturn(ciVisAgentlessUrl).when(ciVisibility).agentlessUrl();
+    doReturn(ciVisibility).when(config).getCiVisibilityConfig();
 
     TelemetryClient intakeClient =
         TelemetryClient.buildIntakeClient(config, HttpRetryPolicy.Factory.NEVER_RETRY);

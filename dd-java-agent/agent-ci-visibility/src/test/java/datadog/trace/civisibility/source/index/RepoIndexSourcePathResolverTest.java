@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import datadog.trace.api.civisibility.domain.Language;
 import java.io.File;
 import java.io.IOException;
@@ -25,7 +26,7 @@ class RepoIndexSourcePathResolverTest {
   private static final String KOTLIN_FIXTURES_NAME =
       KotlinClass.class.getPackage().getName() + ".KotlinFixtures";
 
-  private final Config config = mock(Config.class);
+  private final Config config = ciVisibilityConfig();
   private final PackageResolver packageResolver = mock(PackageResolver.class);
   private final ResourceResolver resourceResolver = mock(ResourceResolver.class);
   private final FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix());
@@ -263,6 +264,12 @@ class RepoIndexSourcePathResolverTest {
       }
     }
     return testClassLocation.substring(0, minLength);
+  }
+
+  private static Config ciVisibilityConfig() {
+    Config config = mock(Config.class);
+    when(config.getCiVisibilityConfig()).thenReturn(mock(CiVisibilityConfig.class));
+    return config;
   }
 
   private static final class InnerClass {

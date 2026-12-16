@@ -120,6 +120,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.appsec.AppSecConfigDescriptor:rerun,"
               + "datadog.trace.api.appsec.ScaConfig:rerun,"
               + "datadog.trace.api.appsec.ScaConfigDescriptor:rerun,"
+              + "datadog.trace.api.civisibility.CiVisibilityConfig:rerun,"
+              + "datadog.trace.api.civisibility.CiVisibilityConfigDescriptor:rerun,"
               + "datadog.trace.api.crashtracking.CrashTrackingConfig:rerun,"
               + "datadog.trace.api.crashtracking.CrashTrackingConfigDescriptor:rerun,"
               + "datadog.trace.api.ddagent.AgentConnectionConfig:rerun,"

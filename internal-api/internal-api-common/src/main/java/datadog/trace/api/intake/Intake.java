@@ -5,7 +5,11 @@ import datadog.trace.util.Strings;
 import java.util.function.Function;
 
 public enum Intake {
-  API("api", "v2", Config::isCiVisibilityAgentlessEnabled, Config::getCiVisibilityAgentlessUrl),
+  API(
+      "api",
+      "v2",
+      config -> config.getCiVisibilityConfig().agentlessEnabled(),
+      config -> config.getCiVisibilityConfig().agentlessUrl()),
   LLMOBS_API("api", "v2", Config::isLlmObsAgentlessEnabled, Config::getLlMObsAgentlessUrl),
   LOGS(
       "http-intake.logs",
@@ -15,8 +19,8 @@ public enum Intake {
   CI_INTAKE(
       "ci-intake",
       "v2",
-      Config::isCiVisibilityAgentlessEnabled,
-      Config::getCiVisibilityIntakeAgentlessUrl),
+      config -> config.getCiVisibilityConfig().agentlessEnabled(),
+      config -> config.getCiVisibilityConfig().intakeAgentlessUrl()),
   EVENT_PLATFORM("event-platform-intake", "v2");
 
   public final String urlPrefix;

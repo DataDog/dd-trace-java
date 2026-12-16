@@ -121,7 +121,7 @@ public class RepoIndexBuilder implements RepoIndexProvider {
       packageTree = new PackageTree(config);
       indexingStats = new RepoIndexingStats();
       sourceRootCounter = new AtomicInteger();
-      followSymlinks = config.isCiVisibilityRepoIndexFollowSymlinks();
+      followSymlinks = config.getCiVisibilityConfig().repoIndexFollowSymlinks();
     }
 
     @Nonnull

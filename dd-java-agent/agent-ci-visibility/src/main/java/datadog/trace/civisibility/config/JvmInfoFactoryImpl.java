@@ -84,7 +84,7 @@ public class JvmInfoFactoryImpl implements JvmInfoFactory {
           vendor = getPropertyValue(line);
         }
       }
-      Map<String, String> runtimeTags = Config.get().getTestOptimizationRuntimeTags();
+      Map<String, String> runtimeTags = Config.get().getCiVisibilityConfig().runtimeTags();
       return new JvmInfo(
           runtimeTags.getOrDefault(Tags.RUNTIME_NAME, name),
           runtimeTags.getOrDefault(Tags.RUNTIME_VERSION, version),

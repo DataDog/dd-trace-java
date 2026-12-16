@@ -52,8 +52,8 @@ public class TelemetryClient {
   }
 
   private static String buildIntakeTelemetryUrl(Config config) {
-    if (config.isCiVisibilityEnabled() && config.isCiVisibilityAgentlessEnabled()) {
-      String agentlessUrl = config.getCiVisibilityAgentlessUrl();
+    if (config.isCiVisibilityEnabled() && config.getCiVisibilityConfig().agentlessEnabled()) {
+      String agentlessUrl = config.getCiVisibilityConfig().agentlessUrl();
       if (Strings.isNotBlank(agentlessUrl)) {
         return agentlessUrl + "/api/v2/apmtelemetry";
       }

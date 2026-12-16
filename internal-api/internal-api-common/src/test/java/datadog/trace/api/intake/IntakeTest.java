@@ -5,13 +5,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityConfig;
 import org.junit.jupiter.api.Test;
 
 class IntakeTest {
 
   @Test
   void intakeUrlsAreGeneratedCorrectly() {
+    CiVisibilityConfig ciVisibility = mock(CiVisibilityConfig.class);
     Config config = mock(Config.class);
+    when(config.getCiVisibilityConfig()).thenReturn(ciVisibility);
     when(config.getSite()).thenReturn("datadoghq.com");
 
     // when
@@ -25,7 +28,7 @@ class IntakeTest {
     assertEquals("https://http-intake.logs.datadoghq.com/api/v2/", logsUrl);
 
     // when
-    when(config.getCiVisibilityAgentlessUrl()).thenReturn("agentless-civis");
+    when(ciVisibility.agentlessUrl()).thenReturn("agentless-civis");
     when(config.getLlMObsAgentlessUrl()).thenReturn("agentless-llmobs");
     when(config.getAgentlessLogSubmissionUrl()).thenReturn("agentless-log");
     apiUrl = Intake.API.getAgentlessUrl(config);
