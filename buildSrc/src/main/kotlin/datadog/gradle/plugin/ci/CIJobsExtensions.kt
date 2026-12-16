@@ -21,6 +21,40 @@ internal const val CHANGED_FILES_BY_PROJECT = "changedFilesByProject"
 private const val AFFECTED_TASKS = "affectedTasksByProject"
 
 /**
+ * Fixed slots for a few heavy projects, by total slot count, where the path hash puts too many of them together.
+ *
+ * With 6 slots (`test_inst_latest` and `test_inst_latest_arm64`), the hash puts `jdbc`, `pekko-http-1.0` and
+ * `kafka-clients-3.8` in slot 3, and `spring-webflux-5.0` and `ratpack-1.5` in slot 5, while slot 4 carries the
+ * least: slot 3 is the slowest job on Java 11+ and slot 5 on Java 8. These pins move load from slots 3 and 5 into
+ * slots 4 and 6.
+ */
+private val PINNED_SLOTS: Map<Int, Map<String, Int>> = mapOf(
+  6 to mapOf(
+    ":dd-java-agent:instrumentation:jdbc" to 4,
+    ":dd-java-agent:instrumentation:ratpack-1.5" to 4,
+    ":dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0" to 6,
+  ),
+)
+
+/**
+ * Returns the 1-based slot that runs the project with the given path, out of [totalSlots].
+ *
+ * A project gets its slot in [PINNED_SLOTS] for this slot count, and otherwise the one its path hashes to.
+ */
+internal fun slotOf(projectPath: String, totalSlots: Int): Int {
+  PINNED_SLOTS[totalSlots]?.get(projectPath)?.let { return it }
+  // Distribution numbers when running on rootProject.allprojects indicates
+  // bucket sizes are reasonably balanced:
+  //
+  // * size  4 distribution: {2=146, 0=143, 1=157, 3=145}
+  // * size  6 distribution: {4=100, 0=92, 3=97, 2=97, 1=108, 5=97}
+  // * size  8 distribution: {2=62, 4=72, 0=71, 5=70, 7=78, 6=84, 1=87, 3=67}
+  // * size 10 distribution: {8=62, 0=65, 5=70, 9=59, 3=54, 1=56, 6=63, 4=47, 2=52, 7=63}
+  // * size 12 distribution: {10=55, 0=47, 4=45, 9=46, 8=51, 3=51, 2=46, 1=59, 5=52, 7=49, 11=45, 6=45}
+  return abs(projectPath.hashCode() % totalSlots) + 1 // Convert to 1-based
+}
+
+/**
  * Determines if the current project is in the selected slot.
  *
  * The "slot" property should be provided in the format "X/Y", where X is the selected slot (1-based)
@@ -50,15 +84,7 @@ val Project.isInSelectedSlot: Provider<Boolean>
       return@map true
     }
 
-    // Distribution numbers when running on rootProject.allprojects indicates
-    // bucket sizes are reasonably balanced:
-    //
-    // * size  4 distribution: {2=146, 0=143, 1=157, 3=145}
-    // * size  6 distribution: {4=100, 0=92, 3=97, 2=97, 1=108, 5=97}
-    // * size  8 distribution: {2=62, 4=72, 0=71, 5=70, 7=78, 6=84, 1=87, 3=67}
-    // * size 10 distribution: {8=62, 0=65, 5=70, 9=59, 3=54, 1=56, 6=63, 4=47, 2=52, 7=63}
-    // * size 12 distribution: {10=55, 0=47, 4=45, 9=46, 8=51, 3=51, 2=46, 1=59, 5=52, 7=49, 11=45, 6=45}
-    val projectSlot = abs(project.path.hashCode() % totalSlots) + 1 // Convert to 1-based
+    val projectSlot = slotOf(project.path, totalSlots)
 
     project.logger.info(
       "Project {} assigned to slot {}/{}, active slot is {}",
