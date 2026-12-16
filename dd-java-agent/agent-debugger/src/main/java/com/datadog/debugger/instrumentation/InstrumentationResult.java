@@ -1,7 +1,7 @@
 package com.datadog.debugger.instrumentation;
 
-import com.datadog.debugger.agent.Generated;
 import com.datadog.debugger.probe.ProbeDefinition;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.bootstrap.debugger.ProbeId;
 import datadog.trace.util.Strings;
 import java.util.Arrays;

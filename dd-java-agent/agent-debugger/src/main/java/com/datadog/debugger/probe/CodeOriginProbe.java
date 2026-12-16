@@ -9,11 +9,11 @@ import static datadog.trace.api.DDTags.DD_CODE_ORIGIN_TYPE;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 
-import com.datadog.debugger.agent.Generated;
 import com.datadog.debugger.instrumentation.CodeOriginInstrumenter;
 import com.datadog.debugger.instrumentation.DiagnosticMessage;
 import com.datadog.debugger.instrumentation.InstrumentationResult.Status;
 import com.datadog.debugger.instrumentation.MethodInfo;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.bootstrap.debugger.CapturedContext;
 import datadog.trace.bootstrap.debugger.CapturedContext.CapturedThrowable;
 import datadog.trace.bootstrap.debugger.MethodLocation;

@@ -15,6 +15,8 @@ pluginManager.withPlugin("java") {
   configGroups.sourceSetNames.all {
     sourceSets.named(this) {
       dependencies.add(annotationProcessorConfigurationName, processor)
+      // Generated classes are annotated with datadog.trace.api.internal.Generated
+      dependencies.add(compileOnlyConfigurationName, project(":components:annotations"))
       tasks.named<JavaCompile>(compileJavaTaskName) {
         options.compilerArgumentProviders.add(DeclarationsArgument(configGroups.declarations))
       }

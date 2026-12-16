@@ -19,6 +19,7 @@ excludedClassesCoverage += [
 
 dependencies {
   implementation project(':dd-java-agent:agent-debugger:debugger-bootstrap')
+  compileOnly project(':components:annotations')
 
   implementation libs.slf4j
   implementation libs.moshi

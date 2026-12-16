@@ -3,8 +3,8 @@ package com.datadog.debugger.el.expressions;
 import static com.datadog.debugger.el.expressions.ExpressionHelper.checkTimeout;
 
 import com.datadog.debugger.el.EvalContext;
-import com.datadog.debugger.el.Generated;
 import com.datadog.debugger.el.Visitor;
+import datadog.trace.api.internal.Generated;
 import java.util.Objects;
 
 /** Will negate the resolved {@linkplain BooleanExpression} */

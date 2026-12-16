@@ -38,6 +38,7 @@ excludedClassesCoverage += [
 
 dependencies {
   // main dependencies
+  compileOnly project(':components:annotations')
   compileOnly project(':dd-java-agent:agent-installer')
   compileOnly project(':dd-java-agent:agent-tooling')
   compileOnly project(':dd-trace-core')

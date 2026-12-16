@@ -7,7 +7,6 @@ import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.B
 import static datadog.trace.api.debugger.DebuggerMetricCollector.SkippedReason.RATE_LIMIT;
 
 import com.datadog.debugger.agent.DebuggerAgent;
-import com.datadog.debugger.agent.Generated;
 import com.datadog.debugger.agent.StringTemplateBuilder;
 import com.datadog.debugger.el.EvaluationException;
 import com.datadog.debugger.el.EvaluationTimeOutException;
@@ -33,6 +32,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.debugger.DebuggerMetricCollector;
+import datadog.trace.api.internal.Generated;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.sampling.Sampler;
 import datadog.trace.bootstrap.debugger.CapturedContext;

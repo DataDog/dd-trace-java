@@ -1,7 +1,7 @@
 package com.datadog.debugger.symbol;
 
-import com.datadog.debugger.agent.Generated;
 import com.squareup.moshi.Json;
+import datadog.trace.api.internal.Generated;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
