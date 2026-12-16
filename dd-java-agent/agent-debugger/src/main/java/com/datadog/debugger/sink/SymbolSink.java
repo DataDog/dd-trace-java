@@ -121,7 +121,6 @@ public class SymbolSink {
 
   public void addScope(Scope jarScope) {
     String serializedScope = SCOPE_ADAPTER.toJson(jarScope);
-    stats.updateClassScopes(jarScope.getScopes() != null ? jarScope.getScopes().size() : 0);
     // account for the size before enqueuing so a concurrent drain never makes it negative
     long queuedSize = queuedScopesSize.addAndGet(serializedScope.length());
     boolean added = scopes.offer(serializedScope);
@@ -140,6 +139,8 @@ public class SymbolSink {
                 + jarScope.getName());
       }
     }
+    // only count class scopes actually enqueued
+    stats.updateClassScopes(jarScope.getScopes() != null ? jarScope.getScopes().size() : 0);
     if (queuedSize >= maxQueuedScopesSize) {
       LOGGER.debug(
           "Queued scopes size reached limit: {}/{}, flushing", queuedSize, maxQueuedScopesSize);

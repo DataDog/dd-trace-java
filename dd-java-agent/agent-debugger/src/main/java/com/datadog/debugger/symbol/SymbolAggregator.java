@@ -139,15 +139,12 @@ public class SymbolAggregator {
     symDBReport.incClassCount(jarName);
   }
 
-  // assumes that jarScope contains only one class extracted from SymbolExtractor::extract
+  /** Removes filtered out class scopes and returns true if no class scope remains. */
   private boolean applyFilters(Scope jarScope) {
     for (ScopeFilter filter : scopeFilters) {
-      boolean removed = jarScope.getScopes().removeIf(filter::filterOut);
-      if (removed) {
-        return true;
-      }
+      jarScope.getScopes().removeIf(filter::filterOut);
     }
-    return false;
+    return jarScope.getScopes().isEmpty();
   }
 
   private void flushRemainingScopes(SymbolAggregator symbolAggregator) {
