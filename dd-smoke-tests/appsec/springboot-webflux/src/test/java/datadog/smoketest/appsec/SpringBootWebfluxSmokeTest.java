@@ -54,7 +54,8 @@ class SpringBootWebfluxSmokeTest {
           .jar(System.getProperty("datadog.smoketest.webflux.uberJar.path"))
           .jvmArgs(DEFAULT_APPSEC_PROPERTIES)
           .jvmArgs("-Ddd.appsec.rules=" + RULES_PATH)
-          .args("--server.port=${app.httpPort}")
+          // No static resource mapping, so an unmapped path gets the DispatcherHandler 404
+          .args("--server.port=${app.httpPort}", "--spring.web.resources.add-mappings=false")
           .workingDirectory(new File(BUILD_DIR))
           .backend(testAgent())
           .build();
@@ -138,7 +139,7 @@ class SpringBootWebfluxSmokeTest {
 
   @Test
   void blockOn404Response() {
-    // No handler maps /nfd-probe/**: the 404 comes from Spring itself
+    // No handler maps /nfd-probe/** (static resources are off): DispatcherHandler answers 404
     HttpResult response = execute(get("/nfd-probe/x"));
 
     assertJsonBlockingPage(response);
