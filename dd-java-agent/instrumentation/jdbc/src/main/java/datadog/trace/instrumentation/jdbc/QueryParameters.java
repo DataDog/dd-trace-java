@@ -45,7 +45,12 @@ import java.util.UUID;
  * is recorded.
  */
 public final class QueryParameters {
+  /**
+   * Can't be raised: {@link #boundPositions} is a {@code long} with one bit per position, so 64
+   * positions at most.
+   */
   static final int MAX_PARAMETERS = 64;
+
   private static final int INITIAL_POSITIONS = 8;
   static final int MAX_VALUE_LENGTH = 1024;
 
