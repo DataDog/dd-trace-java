@@ -377,9 +377,10 @@ public class TracingServerInterceptor implements ServerInterceptor {
   }
 
   /**
-   * gRPC instrumentation is monitoring-only by design: AppSec block actions are not enforced, so a
-   * blocking {@link Flow} is reported as a block failure to make telemetry (block_failure) reflect
-   * that the request was not blocked.
+   * Reports a blocking AppSec decision as a block failure. gRPC instrumentation is monitoring-only
+   * by design: AppSec block actions are not enforced (the call is always forwarded to the
+   * delegate), so they are reported via {@link AppSecContext#reportBlockFailure()} for the {@code
+   * block_failure} telemetry to reflect that the request was not blocked.
    */
   private static void reportIgnoredBlock(final RequestContext reqCtx, final Flow<?> flow) {
     if (flow == null) {

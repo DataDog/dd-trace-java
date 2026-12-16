@@ -425,7 +425,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
    * delegate), so they are reported via {@link AppSecContext#reportBlockFailure()} for the {@code
    * block_failure} telemetry to reflect that the request was not blocked.
    */
-  private static void reportIgnoredBlock(RequestContext reqCtx, Flow<?> flow) {
+  private static void reportIgnoredBlock(final RequestContext reqCtx, final Flow<?> flow) {
     if (flow == null) {
       return;
     }
@@ -433,9 +433,9 @@ public class TracingServerInterceptor implements ServerInterceptor {
     if (action == null || !action.isBlocking()) {
       return;
     }
-    Object rawAppSecCtx = reqCtx.getData(RequestContextSlot.APPSEC);
-    if (rawAppSecCtx instanceof AppSecContext) {
-      ((AppSecContext) rawAppSecCtx).reportBlockFailure();
+    Object appSecCtx = reqCtx.getData(RequestContextSlot.APPSEC);
+    if (appSecCtx instanceof AppSecContext) {
+      ((AppSecContext) appSecCtx).reportBlockFailure();
     }
   }
 }
