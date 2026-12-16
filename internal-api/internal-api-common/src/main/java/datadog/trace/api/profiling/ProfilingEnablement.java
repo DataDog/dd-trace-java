@@ -60,6 +60,7 @@ public enum ProfilingEnablement {
       case "auto":
         return AUTO;
       case "ready":
+      case "armed": // deprecated alias of "ready", kept for backwards compatibility
         return READY;
       default:
         return DISABLED;
@@ -75,6 +76,7 @@ public enum ProfilingEnablement {
       case "true":
       case "auto":
       case "ready":
+      case "armed": // deprecated alias of "ready", kept for backwards compatibility
         return;
       // values 1 and 0 are accepted for backwards compatibility
       case "1":
