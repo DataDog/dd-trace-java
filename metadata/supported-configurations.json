@@ -10070,9 +10070,9 @@
     ],
     "DD_TRACE_RUNTIME_CONTEXT_MAP_PER_STORE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "true",
+        "default": "false",
         "aliases": []
       }
     ],
@@ -12394,9 +12394,9 @@
     ],
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": [
       {
-        "version": "B",
+        "version": "A",
         "type": "string",
-        "default": null,
+        "default": "delta",
         "aliases": []
       }
     ],

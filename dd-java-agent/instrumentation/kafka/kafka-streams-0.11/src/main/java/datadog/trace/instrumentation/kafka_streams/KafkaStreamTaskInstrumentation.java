@@ -70,22 +70,6 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.kafka_clients.TracingIterableDelegator",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      packageName + ".KafkaStreamsDecorator",
-      packageName + ".ProcessorRecordContextHeadersAccess",
-      packageName + ".ProcessorRecordContextVisitor",
-      packageName + ".ProcessorRecordContextSetter",
-      packageName + ".StampedRecordContextVisitor",
-      packageName + ".StampedRecordContextSetter",
-      packageName + ".StreamTaskContext",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.streams.processor.internals.StreamTask",
