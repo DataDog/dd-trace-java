@@ -57,6 +57,16 @@ class LiteralFreeSQLTest {
             "SELECT /* a /* 'b */ c' */ 1",
             "SELECT   <l>"),
         arguments(
+            "comment ended by the * of a /* in MySQL",
+            "mysql",
+            "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
+            "SELECT   <l> \nFROM t"),
+        arguments(
+            "comment ended by the * of a /* in Oracle",
+            "oracle",
+            "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
+            "SELECT   <l> \nFROM t"),
+        arguments(
             "optimizer hint", "oracle", "SELECT /*+ INDEX(t i) */ a FROM t", "SELECT   a FROM t"),
         arguments(
             "quoted identifiers",

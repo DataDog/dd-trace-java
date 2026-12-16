@@ -244,8 +244,11 @@ public final class LiteralFreeSQL {
         }
         if (dialect == Dialect.POSTGRES || dialect == Dialect.SQLSERVER) {
           depth++;
+          i += 2;
+        } else {
+          // the "*" can start the end of the comment, like in "/*/"
+          i++;
         }
-        i += 2;
       } else {
         i++;
       }
