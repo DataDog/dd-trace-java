@@ -5,6 +5,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -151,6 +152,15 @@ class LiteralFreeSQLTest {
             ? null
             : literalFree.replace("<l>", String.valueOf(LiteralFreeSQL.LITERAL)),
         LiteralFreeSQL.of(sql, dbType));
+  }
+
+  @Test
+  void followsSqlServerRulesForJtdsSqlServerConnections() {
+    DBInfo dbInfo = new DBInfo.Builder().type("jtds").subtype("sqlserver").build();
+
+    assertEquals(
+        "SELECT * FROM #tmp WHERE id = " + LiteralFreeSQL.LITERAL,
+        LiteralFreeSQL.of("SELECT * FROM #tmp WHERE id = 5", LiteralFreeSQL.dbType(dbInfo)));
   }
 
   /**

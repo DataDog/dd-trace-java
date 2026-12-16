@@ -67,7 +67,17 @@ public final class LiteralFreeSQL {
   private LiteralFreeSQL() {}
 
   /**
-   * @param dbType the {@link DBInfo#getType() database type} of the connection
+   * @return the database type whose quoting rules apply to the connection: jTDS connects to SQL
+   *     Server or Sybase
+   */
+  public static String dbType(DBInfo dbInfo) {
+    return "jtds".equals(dbInfo.getType()) && "sqlserver".equals(dbInfo.getSubtype())
+        ? "sqlserver"
+        : dbInfo.getType();
+  }
+
+  /**
+   * @param dbType the {@link #dbType(DBInfo) database type} of the connection
    * @return {@code sql} without its values, or {@code null} when the values can't be told apart
    */
   public static String of(String sql, String dbType) {

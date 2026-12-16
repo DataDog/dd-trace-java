@@ -23,6 +23,7 @@ import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBQueryInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
+import datadog.trace.bootstrap.instrumentation.jdbc.LiteralFreeSQL;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -135,7 +136,8 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
       String statementHash = null;
       if (CAPTURE_QUERY_PARAMETERS) {
         // kept for the exit, since the cache may drop the entry while the driver prepares
-        hashedQueryInfo = DBQueryInfo.ofPreparedStatementWithHash(inputSql, dbInfo.getType());
+        hashedQueryInfo =
+            DBQueryInfo.ofPreparedStatementWithHash(inputSql, LiteralFreeSQL.dbType(dbInfo));
         if (null != hashedQueryInfo) {
           statementHash = hashedQueryInfo.getStatementHash();
         }

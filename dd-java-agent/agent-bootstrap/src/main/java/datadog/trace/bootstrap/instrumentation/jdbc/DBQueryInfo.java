@@ -32,7 +32,7 @@ public class DBQueryInfo {
    * info stays cached (for the first type of database that prepares {@code sql}), so that
    * statements whose comment doesn't carry the hash keep the cached info, without one.
    *
-   * @param dbType the {@link DBInfo#getType() database type} of the connection
+   * @param dbType the {@link LiteralFreeSQL#dbType(DBInfo) database type} of the connection
    */
   public static DBQueryInfo ofPreparedStatementWithHash(String sql, String dbType) {
     final DBQueryInfo info = ofPreparedStatement(sql);
@@ -72,7 +72,7 @@ public class DBQueryInfo {
    * obfuscation removes from the span resource. The values are told apart with the quoting rules of
    * the database.
    *
-   * @param dbType the {@link DBInfo#getType() database type} of the connection
+   * @param dbType the {@link LiteralFreeSQL#dbType(DBInfo) database type} of the connection
    * @return the hash, or {@code null} when the values can't be told apart in {@code sql}
    */
   public static String statementHash(String sql, String dbType) {
