@@ -21,6 +21,7 @@ import com.datadog.profiling.controller.UnsupportedEnvironmentException;
 import com.datadog.profiling.ddprof.DatadogProfiler;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import java.time.Instant;
@@ -35,7 +36,8 @@ public class DatadogProfilerOngoingRecording implements OngoingRecording {
   private final OngoingRecording recording;
   private final Instant started = Instant.now();
 
-  DatadogProfilerOngoingRecording(DatadogProfiler datadogProfiler, String recordingName)
+  DatadogProfilerOngoingRecording(
+      ProfilingConfig profiling, DatadogProfiler datadogProfiler, String recordingName)
       throws UnsupportedEnvironmentException {
     log.debug("Creating new recording: {}", recordingName);
     recording = datadogProfiler.start();
@@ -44,7 +46,7 @@ public class DatadogProfilerOngoingRecording implements OngoingRecording {
     }
     log.debug("Recording {} started", recordingName);
     this.configMemento =
-        JavaVirtualMachine.isJ9() ? new DatadogProfilerSettings(datadogProfiler) : null;
+        JavaVirtualMachine.isJ9() ? new DatadogProfilerSettings(profiling, datadogProfiler) : null;
   }
 
   @Override

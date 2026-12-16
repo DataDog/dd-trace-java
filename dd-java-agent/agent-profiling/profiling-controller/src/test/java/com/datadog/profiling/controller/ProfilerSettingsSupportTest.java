@@ -1,10 +1,11 @@
 package com.datadog.profiling.controller;
 
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.datadog.profiling.controller.ProfilerSettingsSupport.ProfilerActivationSetting;
 import com.datadog.profiling.controller.ProfilerSettingsSupport.ProfilerActivationSetting.Ssi;
-import datadog.trace.api.config.ProfilingConfig;
+import datadog.config.test.TestConfigs;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Properties;
@@ -19,16 +20,15 @@ public class ProfilerSettingsSupportTest {
   void testActivation(
       String enabledSetting, String injectSetting, ProfilerActivationSetting expected) {
     Properties props = new Properties();
-    if (enabledSetting != null) {
-      props.put(ProfilingConfig.PROFILING_ENABLED, enabledSetting);
-    }
     if (injectSetting != null) {
       props.put("injection.enabled", injectSetting);
     }
     ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
 
     ProfilerActivationSetting setting =
-        ProfilerSettingsSupport.getProfilerActivation(configProvider);
+        ProfilerSettingsSupport.getProfilerActivation(
+            TestConfigs.create(PROFILING_CONFIG_DESC, "DD_PROFILING_ENABLED", enabledSetting),
+            configProvider);
     assertEquals(expected, setting);
   }
 

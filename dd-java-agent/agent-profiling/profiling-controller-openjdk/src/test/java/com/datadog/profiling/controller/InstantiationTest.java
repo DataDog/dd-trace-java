@@ -1,14 +1,15 @@
 package com.datadog.profiling.controller;
 
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_TEMPLATE_OVERRIDE_FILE;
+import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.datadog.profiling.agent.CompositeController;
 import com.datadog.profiling.controller.openjdk.OpenJdkController;
+import datadog.config.test.TestConfigs;
+import datadog.trace.api.profiling.ProfilingConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
-import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 public class InstantiationTest {
@@ -22,7 +23,10 @@ public class InstantiationTest {
   @Test
   public void testCreateController() throws UnsupportedEnvironmentException {
     Controller controller =
-        CompositeController.build(ConfigProvider.getInstance(), new ControllerContext());
+        CompositeController.build(
+            TestConfigs.create(PROFILING_CONFIG_DESC),
+            ConfigProvider.getInstance(),
+            new ControllerContext());
     if (controller instanceof CompositeController) {
       assertEquals(
           1,
@@ -35,9 +39,13 @@ public class InstantiationTest {
 
   @Test
   public void testConfigurationException() {
-    Properties props = new Properties();
-    props.put(PROFILING_TEMPLATE_OVERRIDE_FILE, "some-path-that-is-not-supposed-to-exist!!!");
-    ConfigProvider configProvider = ConfigProvider.withPropertiesOverride(props);
-    assertThrows(ConfigurationException.class, () -> OpenJdkController.instance(configProvider));
+    ProfilingConfig profiling =
+        TestConfigs.create(
+            PROFILING_CONFIG_DESC,
+            "DD_PROFILING_JFR_TEMPLATE_OVERRIDE_FILE",
+            "some-path-that-is-not-supposed-to-exist!!!");
+    assertThrows(
+        ConfigurationException.class,
+        () -> OpenJdkController.instance(profiling, ConfigProvider.getInstance()));
   }
 }

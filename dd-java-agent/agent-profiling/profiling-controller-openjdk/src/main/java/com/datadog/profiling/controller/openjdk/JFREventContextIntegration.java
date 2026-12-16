@@ -17,7 +17,12 @@ import jdk.jfr.EventType;
 
 public class JFREventContextIntegration implements ProfilingContextIntegration {
 
-  public JFREventContextIntegration() {
+  /**
+   * Creates the integration.
+   *
+   * @param profiling the profiler settings
+   */
+  public JFREventContextIntegration(datadog.trace.api.profiling.ProfilingConfig profiling) {
     ExcludedVersions.checkVersionExclusion();
     // Note: Loading CheckpointEvent when JFRCheckpointer is loaded is important because it also
     // loads JFR classes - which may not be present on some JVMs
@@ -27,11 +32,7 @@ public class JFREventContextIntegration implements ProfilingContextIntegration {
             .getBoolean(
                 ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED,
                 ProfilingConfig.PROFILING_ENDPOINT_COLLECTION_ENABLED_DEFAULT);
-    isTimelineEventsEnabled =
-        ConfigProvider.getInstance()
-            .getBoolean(
-                ProfilingConfig.PROFILING_TIMELINE_EVENTS_ENABLED,
-                ProfilingConfig.PROFILING_TIMELINE_EVENTS_ENABLED_DEFAULT);
+    isTimelineEventsEnabled = profiling.timelineEventsEnabled();
     isQueueTimeEnabled =
         ConfigProvider.getInstance()
             .getBoolean(
