@@ -309,6 +309,8 @@ public class Agent {
       }
     }
 
+    installLegacyContextManager(initTelemetry);
+
     boolean retryProfilerStart = false;
     if (profilingEnabled) {
       if (!isOracleJDK8()) {
@@ -344,7 +346,6 @@ public class Agent {
       StaticEventLogger.end("crashtracking");
     }
 
-    installContextManager(initTelemetry);
     startDatadogAgent(initTelemetry, inst);
 
     final EnumSet<Library> libraries = detectLibraries(log);
@@ -570,7 +571,7 @@ public class Agent {
     Class<?> scoClass =
         AGENT_CLASSLOADER.loadClass("datadog.communication.ddagent.SharedCommunicationObjects");
     Object sco = scoClass.getConstructor().newInstance();
-    installContextManager(initTelemetry);
+    installLegacyContextManager(initTelemetry);
     installDatadogTracer(initTelemetry, scoClass, sco);
     startJmx(); // send runtime metrics along with the traces
   }
@@ -867,7 +868,7 @@ public class Agent {
     StaticEventLogger.end("GlobalTracer");
   }
 
-  private static void installContextManager(InitializationTelemetry initTelemetry) {
+  private static void installLegacyContextManager(InitializationTelemetry initTelemetry) {
     try {
       AGENT_CLASSLOADER
           .loadClass("datadog.trace.core.scopemanager.ContextManagerInstaller")
