@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.trace.api.config.TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -124,7 +125,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  @WithConfig(key = TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
   void
       maybeResyncClockForLambdaInvocation_whenEnabledAndCalledAfterSimulatedRestore_thenTimestampReflectsPostRestoreTime() {
     SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
@@ -147,7 +148,7 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  @WithConfig(key = TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
   void notifyLambdaStart_whenExplicitlyEnabled_thenResyncsClockToCurrentTime() {
     // notifyLambdaStart runs once per Lambda invocation, before any span for that invocation is
     // created - the actual trigger point for the resync in production, not just the extracted
@@ -162,6 +163,23 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
 
       // Same near-frozen-nanoTicks check as above: proves notifyLambdaStart's resync corrected
       // the drift, rather than the assertion re-deriving the answer independently.
+      assertEquals(postRestoreNanos, tracer.getTimeWithNanoTicks(timeSource.getNanoTicks()));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  @WithConfig(key = TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED, value = "true")
+  void notifyLambdaRequestStartResyncsTheClockBeforeHelperSpanCreation() {
+    SnapStartTimeSource timeSource = new SnapStartTimeSource(SNAPSTART_CONSTRUCTION_TIME_NANOS);
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).timeSource(timeSource).build();
+    try {
+      timeSource.simulateSnapStartRestore(TimeUnit.HOURS.toNanos(2));
+      long postRestoreNanos = timeSource.getCurrentTimeNanos();
+
+      tracer.notifyLambdaRequestStart(new Object());
+
       assertEquals(postRestoreNanos, tracer.getTimeWithNanoTicks(timeSource.getNanoTicks()));
     } finally {
       tracer.close();

@@ -18,14 +18,6 @@ public final class R2dbcModule extends InstrumenterModule.Tracing {
   }
 
   @Override
-  public boolean isHelperClass(String className) {
-    // The bundled r2dbc-proxy is relocated (binary shading, see build.gradle) into this
-    // package rather than compiled from this module's own source, so it's never picked up by
-    // module-output discovery — claim it explicitly instead.
-    return className.startsWith(packageName + ".shaded.");
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap("io.r2dbc.spi.Connection", "io.r2dbc.spi.ConnectionFactoryOptions");
   }

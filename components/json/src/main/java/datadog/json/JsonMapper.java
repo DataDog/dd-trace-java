@@ -177,25 +177,19 @@ public final class JsonMapper {
   }
 
   /**
-   * How deep {@link #fromJsonToMap} reads nested objects and arrays: deeper input is rejected
-   * rather than read recursively until the stack overflows, e.g. a crafted remote config payload.
-   */
-  static final int MAX_MAP_DEPTH = 64;
-
-  /**
    * Parses a JSON string into a {@link Map}.
    *
    * @param json The JSON string to parse.
    * @return A {@link Map} containing the parsed JSON object's key-value pairs.
-   * @throws IOException If the JSON is invalid, is not a single object, is nested deeper than
-   *     {@link #MAX_MAP_DEPTH}, or a reader error occurs.
+   * @throws IOException If the JSON is invalid, is not a single object, or a reader error occurs.
+   * @throws IllegalStateException If the JSON structure is invalid, e.g. nested too deeply.
    */
   @SuppressWarnings("unchecked")
   public static Map<String, Object> fromJsonToMap(String json) throws IOException {
     if (json == null || json.isEmpty() || "{}".equals(json) || "null".equals(json)) {
       return emptyMap();
     }
-    try (JsonReader reader = new JsonReader(json, MAX_MAP_DEPTH)) {
+    try (JsonReader reader = new JsonReader(json)) {
       Object value = reader.nextValue();
       if (!(value instanceof Map)) {
         throw new IOException(

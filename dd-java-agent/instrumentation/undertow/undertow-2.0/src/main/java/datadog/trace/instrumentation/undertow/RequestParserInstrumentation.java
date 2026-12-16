@@ -33,18 +33,4 @@ public class RequestParserInstrumentation extends InstrumenterModule.Tracing
             .and(takesArgument(2, named("io.undertow.server.HttpServerExchange"))),
         HttpRequestParserInstrumentation.class.getName() + "$RequestParseFailureAdvice");
   }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".HttpServerExchangeURIDataAdapter",
-      packageName + ".UndertowDecorator",
-      packageName + ".UndertowBlockingHandler",
-      packageName + ".IgnoreSendAttribute",
-      packageName + ".UndertowBlockResponseFunction",
-      packageName + ".UndertowExtractAdapter",
-      packageName + ".UndertowExtractAdapter$Request",
-      packageName + ".UndertowExtractAdapter$Response"
-    };
-  }
 }
