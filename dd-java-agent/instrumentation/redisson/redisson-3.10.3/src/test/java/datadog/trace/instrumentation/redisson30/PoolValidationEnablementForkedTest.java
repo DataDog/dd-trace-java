@@ -29,6 +29,15 @@ class PoolValidationEnablementForkedTest {
     assertFalse(RedissonInstrumentation.poolValidationEnabled());
   }
 
+  /** The opt-out holds even when redisson is the only integration enabled. */
+  @Test
+  @WithConfig(key = "integrations.enabled", value = "false")
+  @WithConfig(key = "trace.redisson.enabled", value = "true")
+  @WithConfig(key = "trace.redis-pool-validation.enabled", value = "false")
+  void theOptOutWinsOverAnExplicitRedissonEnable() {
+    assertFalse(RedissonInstrumentation.poolValidationEnabled());
+  }
+
   /** Unset, it stays on when redisson is the only integration enabled. */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
