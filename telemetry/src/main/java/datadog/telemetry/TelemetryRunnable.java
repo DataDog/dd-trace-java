@@ -5,6 +5,7 @@ import datadog.telemetry.metric.MetricPeriodicAction;
 import datadog.trace.api.Config;
 import datadog.trace.api.ConfigCollector;
 import datadog.trace.api.ConfigSetting;
+import datadog.trace.api.telemetry.TelemetryConfig;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
 import java.util.List;
@@ -39,13 +40,14 @@ public class TelemetryRunnable implements Runnable {
     this.telemetryService = telemetryService;
     this.actions = actions;
     this.actionsAtMetricsInterval = findMetricPeriodicActions(actions);
+    TelemetryConfig config = Config.get().getTelemetryConfig();
     this.scheduler =
         new Scheduler(
             timeSource,
             sleeper,
-            (long) (Config.get().getTelemetryHeartbeatInterval() * 1000),
-            (long) (Config.get().getTelemetryMetricsInterval() * 1000),
-            Config.get().getTelemetryExtendedHeartbeatInterval() * 1000);
+            (long) (config.heartbeatInterval() * 1000),
+            (long) (config.metricsInterval() * 1000),
+            config.extendedHeartbeatInterval() * 1000);
   }
 
   private List<MetricPeriodicAction> findMetricPeriodicActions(

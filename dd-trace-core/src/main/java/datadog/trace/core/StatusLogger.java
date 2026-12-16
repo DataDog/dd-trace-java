@@ -149,7 +149,7 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("telemetry_enabled");
     writer.value(config.isTelemetryEnabled());
     writer.name("telemetry_dependency_collection_enabled");
-    writer.value(config.isTelemetryDependencyServiceEnabled());
+    writer.value(config.getTelemetryConfig().dependencyCollectionEnabled());
     writer.name("telemetry_log_collection_enabled");
     writer.value(config.isTelemetryLogCollectionEnabled());
     writer.name("dd_version");
