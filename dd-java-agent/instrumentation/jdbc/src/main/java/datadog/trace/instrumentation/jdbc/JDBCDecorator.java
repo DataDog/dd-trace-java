@@ -86,7 +86,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       Config.get().isExperimentalPropagateProcessTagsEnabled();
   // the statement hash is only computed for the captured parameters
   public static final boolean CAPTURE_QUERY_PARAMETERS =
-      InstrumenterConfig.get().isJdbcCaptureQueryParameters();
+      InstrumenterConfig.get().isCaptureQueryParameters();
   public static final boolean INJECT_COMMENT =
       DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_FULL)
           || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_STATIC)

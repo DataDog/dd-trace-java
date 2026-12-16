@@ -64,7 +64,7 @@ class DBMStatementHashInjectionForkedTest extends InjectionTest {
   @Override
   void configurePreAgent() {
     super.configurePreAgent()
-    injectSysConfig(TraceInstrumentationConfig.JDBC_CAPTURE_QUERY_PARAMETERS, "true")
+    injectSysConfig(TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS, "true")
   }
 
   // hashes from DBQueryInfoTest
