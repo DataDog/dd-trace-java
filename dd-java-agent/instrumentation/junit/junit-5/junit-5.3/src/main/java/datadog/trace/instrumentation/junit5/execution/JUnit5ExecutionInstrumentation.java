@@ -233,6 +233,10 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
             if (retryAttemptIdx == 0) {
               executionPolicy = noRetryPolicy;
               TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
+            } else {
+              TestEventsHandlerHolder.setExecutionTracker(
+                  currentDescriptor,
+                  FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
             }
           }
         }

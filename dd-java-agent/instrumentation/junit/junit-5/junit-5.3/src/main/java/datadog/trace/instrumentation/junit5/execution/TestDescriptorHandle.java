@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
+import static datadog.trace.api.civisibility.NoAutoRetry.TAG;
+
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.NoAutoRetry;
@@ -62,12 +64,12 @@ public class TestDescriptorHandle {
    * are skipped without mutating the original tag collection or polluting span tags.
    */
   public static Collection<String> withNoAutoRetryTag(Collection<String> testTags) {
-    if (testTags.contains(NoAutoRetry.TAG)) {
+    if (testTags.contains(TAG)) {
       return testTags;
     }
     List<String> degradedTags = new ArrayList<>(testTags.size() + 1);
     degradedTags.addAll(testTags);
-    degradedTags.add(NoAutoRetry.TAG);
+    degradedTags.add(TAG);
     return degradedTags;
   }
 

@@ -11,6 +11,7 @@ import datadog.environment.JavaVirtualMachine
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.api.telemetry.LogCollector
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
@@ -547,6 +548,54 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     spans.every { it.getTag("test.status") == fail }
     spans.every { it.getTag("test.final_status") == (quarantined ? pass : fail) }
     spans.every { it.getTag("test.failure_suppressed") == (quarantined ? true : null) }
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+
+    where:
+    quarantined << [false, true]
+  }
+
+  def "later-attempt retry preflight failure finalizes tracker and preserves retry metadata (#quarantined)"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingLaterRetryFactory("2.0.0", Integer.MAX_VALUE)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([id])
+    if (quarantined) {
+      givenQuarantinedTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], quarantined, engine)
+
+    then:
+    engine.executions == 2
+    listener.dynamicTests.size() == 1
+    if (quarantined) {
+      listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+      listener.testsByStatus[ABORTED].count { it.test } == 2
+    } else {
+      listener.testsByStatus[FAILED].count { it.test } == 1
+      listener.testsByStatus[FAILED].count { it.container } == 0
+      listener.testsByStatus[ABORTED].count { it.test } == 1
+    }
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == 2
+    def initialSpan = spans.find { it.getTag("test.is_retry") == null }
+    def retrySpan = spans.find { it.getTag("test.is_retry") == true }
+    initialSpan != null
+    initialSpan.getTag("test.status") == fail
+    initialSpan.getTag("test.failure_suppressed") == true
+    initialSpan.getTag("test.final_status") == null
+    retrySpan != null
+    retrySpan.getTag("test.status") == fail
+    retrySpan.getTag("test.retry_reason") == RetryReason.atr
+    retrySpan.getTag("test.failure_suppressed") == (quarantined ? true : null)
+    retrySpan.getTag("test.final_status") == (quarantined ? pass : fail)
+    retrySpan.getTag("test.has_failed_all_retries") == true
 
     cleanup:
     engine?.close()

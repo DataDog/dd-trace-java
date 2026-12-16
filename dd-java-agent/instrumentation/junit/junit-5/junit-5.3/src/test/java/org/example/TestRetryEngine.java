@@ -125,6 +125,35 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   }
 
   /**
+   * Registers a factory that succeeds for the initial snapshot and the first retry (suffix {@code
+   * 1}) but returns null for subsequent retries, exercising later-attempt preflight finalization.
+   */
+  public static TestRetryEngine withFailingLaterRetryFactory(String version, int failCount) {
+    String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
+    TestRetryEngine engine = new TestRetryEngine(engineId, version, failCount, true, 1, false);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            if (newId.equals(original.getUniqueId())
+                || "1".equals(newId.getLastSegment().getValue())) {
+              return engine.new Leaf(newId, ((Leaf) original).methodName);
+            }
+            return null;
+          }
+        });
+    return engine;
+  }
+
+  /**
    * Registers an engine with one failing-snapshot leaf followed by {@code supportedLeafCount}
    * supported leaves to verify that a first snapshot failure does not consume EFD allowances.
    */
