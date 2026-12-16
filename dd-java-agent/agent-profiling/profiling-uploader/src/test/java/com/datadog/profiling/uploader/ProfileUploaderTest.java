@@ -52,6 +52,7 @@ import datadog.trace.api.profiling.ProfilingSnapshot;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingInputStream;
 import datadog.trace.api.profiling.RecordingType;
+import datadog.trace.api.tracer.TracerInternalsConfig;
 import datadog.trace.test.util.ControllableEnvironmentVariables;
 import datadog.trace.util.PidHelper;
 import delight.fileupload.FileUpload;
@@ -172,6 +173,7 @@ public class ProfileUploaderTest {
     when(config.getFinalProfilingUrl()).thenReturn(server.url(URL_PATH).toString());
     this.profilingSettings.put("DD_PROFILING_AGENTLESS", "false");
     when(config.getMergedProfilingTags()).thenReturn(TAGS);
+    when(config.getTracerInternalsConfig()).thenReturn(mock(TracerInternalsConfig.class));
     this.profilingSettings.put(
         "DD_PROFILING_UPLOAD_TIMEOUT", String.valueOf((int) REQUEST_TIMEOUT.getSeconds()));
     this.profilingSettings.put("DD_PROFILING_UPLOAD_SUMMARY_ON_413", "true");

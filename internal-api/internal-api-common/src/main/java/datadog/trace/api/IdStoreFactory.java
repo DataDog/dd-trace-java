@@ -20,7 +20,7 @@ abstract class IdStoreFactory {
   /** The JVM's store, chosen once by the dense-store flag. */
   static final class Default {
     /** Whether the dense store is on; folds wherever it is tested. */
-    static final boolean DENSE = Config.get().isTraceDenseTagsEnabled();
+    static final boolean DENSE = Config.get().getTracerInternalsConfig().denseTagsEnabled();
 
     static final IdStoreFactory INSTANCE =
         DENSE ? DenseIdStoreFactory.INSTANCE : HashIdStoreFactory.INSTANCE;

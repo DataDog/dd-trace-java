@@ -171,7 +171,7 @@ public final class ProfileUploader {
       tagsMap.put(DDTags.PID_TAG, PidHelper.getPid());
     }
 
-    if (config.isTraceGitMetadataEnabled()) {
+    if (config.getTracerInternalsConfig().gitMetadataEnabled()) {
       GitInfo gitInfo = GitInfoProvider.INSTANCE.getGitInfo();
       tagsMap.put(Tags.GIT_REPOSITORY_URL, gitInfo.getRepositoryURL());
       tagsMap.put(Tags.GIT_COMMIT_SHA, gitInfo.getCommit().getSha());

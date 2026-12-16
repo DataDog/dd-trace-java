@@ -142,7 +142,7 @@ public class SpanPrototypeConstructionTest extends DDCoreJavaSpecification {
     CoreTracer.CoreSpanBuilder prototypeBuilder = tracer.singleSpanBuilder(prototype, null);
     prototypeBuilder.start().finish();
     CoreTracer.CoreSpanBuilder plainBuilder = tracer.singleSpanBuilder("other-instr", "plain.op");
-    if (Config.get().isSpanBuilderReuseEnabled()) {
+    if (Config.get().getTracerInternalsConfig().spanBuilderReuseEnabled()) {
       assertSame(prototypeBuilder, plainBuilder, "the prototype overload should reuse the builder");
     }
     DDSpan plain = (DDSpan) plainBuilder.start();

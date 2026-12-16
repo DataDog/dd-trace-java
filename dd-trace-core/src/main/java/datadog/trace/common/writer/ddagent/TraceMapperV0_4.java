@@ -29,13 +29,14 @@ import okhttp3.RequestBody;
 
 public final class TraceMapperV0_4 implements TraceMapper {
   static final SimpleUtf8Cache TAG_CACHE =
-      Config.get().getTagNameUtf8CacheSize() > 0
-          ? new SimpleUtf8Cache(Config.get().getTagNameUtf8CacheSize())
+      Config.get().getTracerInternalsConfig().tagNameUtf8CacheSize() > 0
+          ? new SimpleUtf8Cache(Config.get().getTracerInternalsConfig().tagNameUtf8CacheSize())
           : null;
 
   static final GenerationalUtf8Cache VALUE_CACHE =
-      Config.get().getTagValueUtf8CacheSize() > 0
-          ? new GenerationalUtf8Cache(Config.get().getTagValueUtf8CacheSize())
+      Config.get().getTracerInternalsConfig().tagValueUtf8CacheSize() > 0
+          ? new GenerationalUtf8Cache(
+              Config.get().getTracerInternalsConfig().tagValueUtf8CacheSize())
           : null;
 
   // Controls how often the UTF8 caches are recalibrated. The caches adapt to shifts in tag-value

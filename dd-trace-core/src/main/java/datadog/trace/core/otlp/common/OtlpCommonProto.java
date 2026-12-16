@@ -35,14 +35,15 @@ public final class OtlpCommonProto {
 
   // use same cache approach for attribute keys as TraceMapperV0_4
   private static final SimpleUtf8Cache KEY_CACHE =
-      Config.get().getTagNameUtf8CacheSize() > 0
-          ? new SimpleUtf8Cache(Config.get().getTagNameUtf8CacheSize())
+      Config.get().getTracerInternalsConfig().tagNameUtf8CacheSize() > 0
+          ? new SimpleUtf8Cache(Config.get().getTracerInternalsConfig().tagNameUtf8CacheSize())
           : null;
 
   // use same cache approach for attribute values as TraceMapperV0_4
   private static final GenerationalUtf8Cache VALUE_CACHE =
-      Config.get().getTagValueUtf8CacheSize() > 0
-          ? new GenerationalUtf8Cache(Config.get().getTagValueUtf8CacheSize())
+      Config.get().getTracerInternalsConfig().tagValueUtf8CacheSize() > 0
+          ? new GenerationalUtf8Cache(
+              Config.get().getTracerInternalsConfig().tagValueUtf8CacheSize())
           : null;
 
   public static void recalibrateCaches() {

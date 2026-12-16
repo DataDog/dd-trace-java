@@ -188,6 +188,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.stats.TraceStatsConfigDescriptor:rerun,"
               + "datadog.trace.api.telemetry.TelemetryConfig:rerun,"
               + "datadog.trace.api.telemetry.TelemetryConfigDescriptor:rerun,"
+              + "datadog.trace.api.tracer.TracerInternalsConfig:rerun,"
+              + "datadog.trace.api.tracer.TracerInternalsConfigDescriptor:rerun,"
               + "datadog.trace.api.writer.WriterConfig:rerun,"
               + "datadog.trace.api.writer.WriterConfigDescriptor:rerun,"
               + "datadog.trace.api.Platform:rerun,"

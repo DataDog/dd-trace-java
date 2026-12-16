@@ -15,7 +15,7 @@ public class DDTracerResolver extends TracerResolver {
 
   @Override
   protected Tracer resolve() {
-    if (Config.get().isTraceResolverEnabled()) {
+    if (Config.get().getTracerInternalsConfig().resolverEnabled()) {
       log.info("Creating DDTracer with DDTracerResolver");
       return DDTracer.builder().build();
     } else {

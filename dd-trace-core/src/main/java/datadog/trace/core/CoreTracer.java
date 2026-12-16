@@ -291,7 +291,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   // DQH - storing into a static constant, so value will constant propagate and dead code eliminate
   // the other branch in singleSpanBuilder
   private static final boolean SPAN_BUILDER_REUSE_ENABLED =
-      Config.get().isSpanBuilderReuseEnabled();
+      Config.get().getTracerInternalsConfig().spanBuilderReuseEnabled();
 
   // Instance field (not static final) so it honors per-tracer config, e.g. an embedded tracer
   // built via CoreTracerBuilder#withProperties/#config rather than the global Config.get()
@@ -714,7 +714,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     this.timeSource = timeSource == null ? SystemTimeSource.INSTANCE : timeSource;
     startTimeNano = this.timeSource.getCurrentTimeNanos();
     startNanoTicks = this.timeSource.getNanoTicks();
-    clockSyncPeriod = Math.max(1_000_000L, SECONDS.toNanos(config.getClockSyncPeriod()));
+    clockSyncPeriod =
+        Math.max(1_000_000L, SECONDS.toNanos(config.getTracerInternalsConfig().clockSyncPeriod()));
     lastSyncTicks = startNanoTicks;
 
     this.serviceName = serviceName;
@@ -792,8 +793,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     scopeManager =
         new ContinuableScopeManager(
-            config.getScopeDepthLimit(),
-            config.isScopeStrictMode(),
+            config.getTracerInternalsConfig().scopeDepthLimit(),
+            config.getTracerInternalsConfig().scopeStrictMode(),
             profilingContextIntegration,
             this.healthMetrics);
 
@@ -878,7 +879,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
     propagationTagsFactory = PropagationTags.factory(config);
 
-    builderTagsPrecedence = config.isTraceBuilderTagsPrecedenceEnabled();
+    builderTagsPrecedence = config.getTracerInternalsConfig().builderTagsPrecedenceEnabled();
 
     // Register context propagators
     HttpCodec.Extractor baseExtractor =
@@ -931,7 +932,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       }
     }
 
-    if (config.isTraceGitMetadataEnabled()) {
+    if (config.getTracerInternalsConfig().gitMetadataEnabled()) {
       addTraceInterceptor(GitMetadataTraceInterceptor.INSTANCE);
     }
 
