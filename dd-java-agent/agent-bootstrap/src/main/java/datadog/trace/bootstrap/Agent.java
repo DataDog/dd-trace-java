@@ -569,7 +569,9 @@ public class Agent {
   public static void startDatadogTracer(InitializationTelemetry initTelemetry) throws Exception {
     Class<?> scoClass =
         AGENT_CLASSLOADER.loadClass("datadog.communication.ddagent.SharedCommunicationObjects");
-    installDatadogTracer(initTelemetry, scoClass, scoClass.getConstructor().newInstance());
+    Object sco = scoClass.getConstructor().newInstance();
+    installContextManager(initTelemetry);
+    installDatadogTracer(initTelemetry, scoClass, sco);
     startJmx(); // send runtime metrics along with the traces
   }
 
@@ -853,7 +855,6 @@ public class Agent {
       final Method tracerInstallerMethod =
           tracerInstallerClass.getMethod(
               "installGlobalTracer", scoClass, ProfilingContextIntegration.class);
-      installContextManager(initTelemetry);
       tracerInstallerMethod.invoke(null, sco, createProfilingContextIntegration());
     } catch (final FatalAgentMisconfigurationError ex) {
       throw ex;

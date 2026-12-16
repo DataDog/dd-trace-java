@@ -24,6 +24,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.core.monitor.HealthMetrics;
 import java.util.Properties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,7 +42,7 @@ class ContextManagerInstallerForkedTest {
     properties.setProperty(SCOPE_DEPTH_LIMIT, "3");
     when(PROFILING.newScopeState(any())).thenReturn(Stateful.DEFAULT);
     ContextManagerInstaller.install(Config.get(properties));
-    ContextManagerInstaller.bindProfilingContextIntegration(PROFILING);
+    ContextManagerInstaller.bind(HealthMetrics.NO_OP, PROFILING);
   }
 
   @AfterEach

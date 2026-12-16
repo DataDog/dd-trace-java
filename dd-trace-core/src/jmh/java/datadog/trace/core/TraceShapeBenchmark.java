@@ -120,7 +120,7 @@ public class TraceShapeBenchmark {
     SizeRecordingWriter writer = new SizeRecordingWriter(blackhole);
     this.tracer = CoreTracer.builder().writer(writer).build();
     ContextManagerInstaller.install();
-    ContextManagerInstaller.bindHealthMetrics(tracer.getHealthMetrics());
+    ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
     AgentTracer.forceRegister(tracer);
     // the decorators' prototype chains: Base (type, component) -> Server / Client (kind, language)
     this.serverProto =

@@ -6,7 +6,6 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.core.monitor.HealthMetrics;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 /** Installs the process-wide context manager independently of tracer registration. */
 public final class ContextManagerInstaller {
@@ -16,34 +15,29 @@ public final class ContextManagerInstaller {
 
   /** Installs a manager before the first Context API operation. Repeated calls preserve it. */
   public static void install() {
-    install(Config.get());
+    // Preserve the migration's existing manager selection, including swap-based instrumentation.
+    ContextManager.register(legacyScopeManager());
   }
 
   /** Installs a manager using the embedding application's configuration. */
   public static void install(Config config) {
     CONFIGURATION.compareAndSet(null, new Configuration(config, null));
-    // Preserve the migration's existing manager selection, including swap-based instrumentation.
-    ContextManager.register(GlobalManager.ACCESS.get());
+    install();
   }
 
   /** Returns the shared manager for legacy scope operations and scope listener registration. */
   public static ContinuableScopeManager legacyScopeManager() {
-    return GlobalManager.ACCESS.get();
+    return GlobalManager.TEST_MANAGER == null
+        ? GlobalManager.INSTANCE
+        : GlobalManager.TEST_MANAGER.get();
   }
 
   /**
-   * Binds the tracer's metrics before publishing the tracer, without taking lifecycle ownership.
-   * Tests must quiesce existing tracing work before rebinding.
+   * Binds the tracer's scope services before publishing the tracer, without taking lifecycle
+   * ownership. Tests must quiesce existing tracing work before rebinding.
    */
-  public static void bindHealthMetrics(HealthMetrics metrics) {
+  public static void bind(HealthMetrics metrics, ProfilingContextIntegration integration) {
     ContinuableScopeManager.healthMetrics = metrics;
-  }
-
-  /**
-   * Binds profiling before publishing the tracer. Tests must quiesce existing tracing work before
-   * rebinding.
-   */
-  public static void bindProfilingContextIntegration(ProfilingContextIntegration integration) {
     ContinuableScopeManager.profilingContextIntegration = integration;
   }
 
@@ -62,13 +56,12 @@ public final class ContextManagerInstaller {
     }
     CONFIGURATION.compareAndSet(
         null, new Configuration(Config.get(), new AtomicReference<>(manager)));
-    AtomicReference<ContinuableScopeManager> testManager = GlobalManager.CONFIGURATION.testManager;
+    AtomicReference<ContinuableScopeManager> testManager = GlobalManager.TEST_MANAGER;
     if (testManager == null) {
       throw new IllegalStateException(
           "Testing must be configured before context manager installation");
     }
-    bindHealthMetrics(HealthMetrics.NO_OP);
-    bindProfilingContextIntegration(integration);
+    bind(HealthMetrics.NO_OP, integration);
     testManager.set(manager);
     ContextManager.register(manager);
   }
@@ -91,18 +84,19 @@ public final class ContextManagerInstaller {
   }
 
   private static final class GlobalManager {
-    static final Configuration CONFIGURATION = configuration();
-    static final ContinuableScopeManager INSTANCE = create();
-    // The production accessor captures the final instance. Only tests read a replaceable reference.
-    static final Supplier<ContinuableScopeManager> ACCESS =
-        CONFIGURATION.testManager == null ? () -> INSTANCE : CONFIGURATION.testManager::get;
+    static final AtomicReference<ContinuableScopeManager> TEST_MANAGER;
+    static final ContinuableScopeManager INSTANCE;
 
-    private static ContinuableScopeManager create() {
-      if (CONFIGURATION.testManager != null) {
-        return CONFIGURATION.testManager.get();
-      }
-      return new ContinuableScopeManager(
-          CONFIGURATION.config.getScopeDepthLimit(), CONFIGURATION.config.isScopeStrictMode());
+    static {
+      Configuration configuration = configuration();
+      TEST_MANAGER = configuration.testManager;
+      // Production keeps a final instance. Only tests read a replaceable reference.
+      INSTANCE =
+          TEST_MANAGER == null
+              ? new ContinuableScopeManager(
+                  configuration.config.getScopeDepthLimit(),
+                  configuration.config.isScopeStrictMode())
+              : null;
     }
   }
 }

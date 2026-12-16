@@ -39,12 +39,10 @@ class StandaloneCorrelationIdInjectorTest extends DDJavaSpecification {
     DDTracer tracer = DDTracer.builder().writer(new ListWriter()).build();
     try {
       CoreTracer core = (CoreTracer) AgentTracer.get();
-      assertSame(
-          core.getHealthMetrics(), ContextManagerInstaller.legacyScopeManager().healthMetrics);
+      assertSame(core.getHealthMetrics(), ContinuableScopeManager.healthMetrics);
       DDTracer unregistered = DDTracer.builder().writer(new ListWriter()).build();
       try {
-        assertSame(
-            core.getHealthMetrics(), ContextManagerInstaller.legacyScopeManager().healthMetrics);
+        assertSame(core.getHealthMetrics(), ContinuableScopeManager.healthMetrics);
       } finally {
         unregistered.close();
       }

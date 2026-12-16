@@ -56,8 +56,7 @@ class ContextManagerBindingsForkedTest {
       verify(profiling, never()).onAttach();
       verify(profiling, never()).newScopeState(any());
 
-      ContextManagerInstaller.bindHealthMetrics(metrics);
-      ContextManagerInstaller.bindProfilingContextIntegration(profiling);
+      ContextManagerInstaller.bind(metrics, profiling);
       attachAndClose(tracer);
 
       ProfilingContextIntegration otherProfiling = mock(ProfilingContextIntegration.class);
@@ -93,9 +92,8 @@ class ContextManagerBindingsForkedTest {
 
   @Test
   void replacingTheTestManagerResetsBothBindings() {
-    ContextManagerInstaller.bindHealthMetrics(mock(HealthMetrics.class));
-    ContextManagerInstaller.bindProfilingContextIntegration(
-        mock(ProfilingContextIntegration.class));
+    ContextManagerInstaller.bind(
+        mock(HealthMetrics.class), mock(ProfilingContextIntegration.class));
 
     ContextManagerInstaller.registerForTesting(new ContinuableScopeManager(0, false));
 
@@ -110,8 +108,7 @@ class ContextManagerBindingsForkedTest {
       throws ReflectiveOperationException {
     HealthMetrics metrics = mock(HealthMetrics.class);
     ProfilingContextIntegration profiling = mock(ProfilingContextIntegration.class);
-    ContextManagerInstaller.bindHealthMetrics(metrics);
-    ContextManagerInstaller.bindProfilingContextIntegration(profiling);
+    ContextManagerInstaller.bind(metrics, profiling);
     ContinuableScopeManager manager = ContextManagerInstaller.legacyScopeManager();
     ExtensionContext nestedContext = mock(ExtensionContext.class);
     ExtensionContext.Store store = mock(ExtensionContext.Store.class);

@@ -32,7 +32,7 @@ public class ScopeLifecycleBenchmark {
 
   static {
     ContextManagerInstaller.install();
-    ContextManagerInstaller.bindHealthMetrics(TRACER.getHealthMetrics());
+    ContextManagerInstaller.bind(TRACER.getHealthMetrics(), TRACER.getProfilingContext());
     AgentTracer.forceRegister(TRACER);
   }
 

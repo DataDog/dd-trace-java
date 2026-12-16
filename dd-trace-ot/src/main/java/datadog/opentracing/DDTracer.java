@@ -409,8 +409,8 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
     tracer = coreTracer;
     synchronized (AgentTracer.class) {
       if (!AgentTracer.isRegistered()) {
-        ContextManagerInstaller.bindHealthMetrics(coreTracer.getHealthMetrics());
-        ContextManagerInstaller.bindProfilingContextIntegration(coreTracer.getProfilingContext());
+        ContextManagerInstaller.bind(
+            coreTracer.getHealthMetrics(), coreTracer.getProfilingContext());
         AgentTracer.registerIfAbsent(tracer);
       }
     }

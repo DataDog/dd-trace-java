@@ -107,7 +107,7 @@ public class HeaderPathBenchmark {
   public void setup(Blackhole blackhole) {
     this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
     ContextManagerInstaller.install();
-    ContextManagerInstaller.bindHealthMetrics(tracer.getHealthMetrics());
+    ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
     AgentTracer.forceRegister(tracer);
     this.inbound = inboundHeaders(headers);
     this.serverProto =

@@ -73,8 +73,7 @@ public class TracerInstaller {
 
   public static void installGlobalTracer(final CoreTracer tracer) {
     try {
-      ContextManagerInstaller.bindHealthMetrics(tracer.getHealthMetrics());
-      ContextManagerInstaller.bindProfilingContextIntegration(tracer.getProfilingContext());
+      ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
       GlobalTracer.registerIfAbsent(tracer);
       AgentTracer.registerIfAbsent(tracer);
 
@@ -88,8 +87,7 @@ public class TracerInstaller {
     try {
       log.warn("Overriding installed global tracer.  This is not intended for production use");
 
-      ContextManagerInstaller.bindHealthMetrics(tracer.getHealthMetrics());
-      ContextManagerInstaller.bindProfilingContextIntegration(tracer.getProfilingContext());
+      ContextManagerInstaller.bind(tracer.getHealthMetrics(), tracer.getProfilingContext());
       GlobalTracer.forceRegister(tracer);
       AgentTracer.forceRegister(tracer);
 
