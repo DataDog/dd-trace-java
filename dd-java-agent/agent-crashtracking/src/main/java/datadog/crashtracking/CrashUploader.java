@@ -1,11 +1,5 @@
 package datadog.crashtracking;
 
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_PROXY_HOST;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_PROXY_PASSWORD;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_PROXY_PORT;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_PROXY_USERNAME;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_UPLOAD_TIMEOUT;
-import static datadog.trace.api.config.CrashTrackingConfig.CRASH_TRACKING_UPLOAD_TIMEOUT_DEFAULT;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.CRASHTRACKING_HTTP_DISPATCHER;
 import static datadog.trace.util.TraceUtils.normalizeServiceName;
@@ -24,8 +18,8 @@ import datadog.crashtracking.dto.OSInfo;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTags;
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.util.AgentThreadFactory;
 import datadog.trace.util.PidHelper;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
@@ -125,18 +119,28 @@ public final class CrashUploader {
   private final String tags;
   private final long timeout;
 
-  public CrashUploader(@Nonnull final ConfigManager.StoredConfig storedConfig) {
-    this(Config.get(), storedConfig);
+  /**
+   * Creates an uploader.
+   *
+   * @param crashTracking the crash tracking settings
+   * @param storedConfig the settings the crashed process stored
+   */
+  public CrashUploader(
+      @Nonnull final CrashTrackingConfig crashTracking,
+      @Nonnull final ConfigManager.StoredConfig storedConfig) {
+    this(Config.get(), crashTracking, storedConfig);
   }
 
   CrashUploader(
-      @Nonnull final Config config, @Nonnull final ConfigManager.StoredConfig storedConfig) {
+      @Nonnull final Config config,
+      @Nonnull final CrashTrackingConfig crashTracking,
+      @Nonnull final ConfigManager.StoredConfig storedConfig) {
     this.config = config;
     this.storedConfig = storedConfig;
     this.uploaderSettings = storedConfig.toCrashUploaderSettings();
     this.telemetryUrl = HttpUrl.get(config.getFinalCrashTrackingTelemetryUrl());
     this.errorTrackingUrl = HttpUrl.get(config.getFinalCrashTrackingErrorTrackingUrl());
-    this.agentless = config.isCrashTrackingAgentless();
+    this.agentless = crashTracking.agentless();
     // This is the same thing OkHttp Dispatcher is doing except thread naming and daemonization
     this.executor =
         new ThreadPoolExecutor(
@@ -161,12 +165,7 @@ public final class CrashUploader {
     }
     tags = tagsBuilder.toString();
 
-    ConfigProvider configProvider = config.configProvider();
-
-    this.timeout =
-        SECONDS.toMillis(
-            configProvider.getInteger(
-                CRASH_TRACKING_UPLOAD_TIMEOUT, CRASH_TRACKING_UPLOAD_TIMEOUT_DEFAULT));
+    this.timeout = SECONDS.toMillis(crashTracking.uploadTimeout());
 
     uploadClient =
         OkHttpUtils.buildHttpClient(
@@ -175,10 +174,10 @@ public final class CrashUploader {
             telemetryUrl, // will be overridden in each request
             true, /* retryOnConnectionFailure */
             4, /* maxRunningRequests */ // not having one request blocking the others
-            configProvider.getString(CRASH_TRACKING_PROXY_HOST),
-            configProvider.getInteger(CRASH_TRACKING_PROXY_PORT),
-            configProvider.getString(CRASH_TRACKING_PROXY_USERNAME),
-            configProvider.getString(CRASH_TRACKING_PROXY_PASSWORD),
+            crashTracking.proxyHost(),
+            crashTracking.proxyPort(),
+            crashTracking.proxyUsername(),
+            crashTracking.proxyPassword(),
             timeout);
   }
 

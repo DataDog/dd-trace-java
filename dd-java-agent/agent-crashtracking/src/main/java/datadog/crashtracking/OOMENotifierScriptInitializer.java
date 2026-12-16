@@ -12,6 +12,7 @@ import static datadog.crashtracking.Initializer.restrictScriptToOwnerOnly;
 import static datadog.crashtracking.Initializer.stripGroupAndWorldBits;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 
+import datadog.trace.api.crashtracking.CrashTrackingConfig;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.util.PidHelper;
 import java.io.File;
@@ -26,7 +27,7 @@ public final class OOMENotifierScriptInitializer {
   private OOMENotifierScriptInitializer() {}
 
   @VisibleForTesting
-  static boolean initialize(String onOutOfMemoryVal) {
+  static boolean initialize(CrashTrackingConfig config, String onOutOfMemoryVal) {
     if (onOutOfMemoryVal == null || onOutOfMemoryVal.isEmpty()) {
       LOG.debug(
           SEND_TELEMETRY,
@@ -51,7 +52,7 @@ public final class OOMENotifierScriptInitializer {
     if (!copyOOMEscript(scriptFile)) {
       return false;
     }
-    writeConfigToPath(scriptFile, "agent", agentJar);
+    writeConfigToPath(scriptFile, config, "agent", agentJar);
     return true;
   }
 
