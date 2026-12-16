@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class OtelHealthMetricsCollectionTest {
   private static final String COLLECTION = "otel.sdk.metric_reader.collection.duration";
-  private static final OtelHealthMetrics SINK = OtelHealthMetrics.INSTANCE;
+  private static final OtelHealthMetrics SINK = OtelHealthMetrics.get();
 
   @BeforeAll
   static void registerHistogramFactory() {

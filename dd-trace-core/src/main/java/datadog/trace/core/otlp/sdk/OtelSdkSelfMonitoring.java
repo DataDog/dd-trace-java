@@ -25,7 +25,7 @@ public final class OtelSdkSelfMonitoring {
       return null;
     }
     try {
-      return OtelHealthMetrics.INSTANCE;
+      return OtelHealthMetrics.get();
     } catch (Throwable e) {
       log.debug("OTel SDK self-monitoring span metrics are unavailable", e);
       return null;

@@ -17,12 +17,29 @@ final class OtlpMetricsTemporality {
   static final int TEMPORALITY_DELTA = 1;
   static final int TEMPORALITY_CUMULATIVE = 2;
 
-  private static final OtlpConfig.Temporality PREFERENCE =
-      Config.get().getOtlpMetricsTemporalityPreference();
+  /** The temporality preference, read on first use since it is a runtime setting. */
+  private static volatile OtlpConfig.Temporality preference;
 
-  static final int COUNTER_TEMPORALITY = temporality(PREFERENCE, COUNTER);
-  static final int OBSERVABLE_COUNTER_TEMPORALITY = temporality(PREFERENCE, OBSERVABLE_COUNTER);
-  static final int HISTOGRAM_TEMPORALITY = temporality(PREFERENCE, HISTOGRAM);
+  static int counterTemporality() {
+    return temporality(preference(), COUNTER);
+  }
+
+  static int observableCounterTemporality() {
+    return temporality(preference(), OBSERVABLE_COUNTER);
+  }
+
+  static int histogramTemporality() {
+    return temporality(preference(), HISTOGRAM);
+  }
+
+  private static OtlpConfig.Temporality preference() {
+    OtlpConfig.Temporality preference = OtlpMetricsTemporality.preference;
+    if (preference == null) {
+      preference = Config.get().getOtlpMetricsConfig().temporalityPreference();
+      OtlpMetricsTemporality.preference = preference;
+    }
+    return preference;
+  }
 
   static int temporality(OtlpConfig.Temporality preference, OtelInstrumentType type) {
     if (preference == DELTA) {

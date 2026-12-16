@@ -21,22 +21,22 @@ final class OtlpMetricsSenderFactory {
    */
   @Nullable
   static OtlpSender create(Config config) {
-    switch (config.getOtlpMetricsProtocol()) {
+    switch (config.getOtlpMetricsConfig().protocol()) {
       case GRPC:
         return new OtlpGrpcSender(
             config.getOtlpMetricsEndpoint(),
             "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export",
             config.getOtlpMetricsHeaders(),
-            config.getOtlpMetricsTimeout(),
-            config.getOtlpMetricsCompression());
+            config.getOtlpMetricsConfig().otlpTimeout(),
+            config.getOtlpMetricsConfig().compression());
       case HTTP_PROTOBUF:
       case HTTP_JSON:
         return new OtlpHttpSender(
             config.getOtlpMetricsEndpoint(),
             "/v1/metrics",
             config.getOtlpMetricsHeaders(),
-            config.getOtlpMetricsTimeout(),
-            config.getOtlpMetricsCompression());
+            config.getOtlpMetricsConfig().otlpTimeout(),
+            config.getOtlpMetricsConfig().compression());
       default:
         return null;
     }

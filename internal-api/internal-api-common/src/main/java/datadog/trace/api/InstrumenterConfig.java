@@ -2,10 +2,8 @@ package datadog.trace.api;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_NATIVE_METHODS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATIONS;
@@ -13,7 +11,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATION_ASYNC;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_EXECUTORS_ALL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_NATIVE_METHODS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_USM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_ENABLED;
 import static datadog.trace.api.FeatureFlaggingSource.INVALID;
@@ -33,9 +30,6 @@ import static datadog.trace.api.config.GeneralConfig.TRACE_DEBUG;
 import static datadog.trace.api.config.GeneralConfig.TRACE_TRIAGE;
 import static datadog.trace.api.config.GeneralConfig.TRIAGE_REPORT_TRIGGER;
 import static datadog.trace.api.config.IastConfig.IAST_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
-import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.RumConfig.RUM_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_EXECUTOR_TASK_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.AKKA_FORK_JOIN_POOL_NAME;
@@ -68,6 +62,9 @@ import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGI
 import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.instrumentation.InstrumentationConfig.INSTRUMENTATION_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpLogsConfig.OTLP_LOGS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpMetricsConfig.OTLP_METRICS_CONFIG_DESC;
+import static datadog.trace.api.otlp.OtlpTracesConfig.OTLP_TRACES_CONFIG_DESC;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
 import static datadog.trace.util.CollectionUtils.tryMakeImmutableList;
@@ -295,13 +292,9 @@ public class InstrumenterConfig {
     }
     // OTEL_SDK_DISABLED=true turns off every OpenTelemetry signal, whatever its Datadog setting
     final boolean otelSdkEnabled = !configProvider.isOtelSdkDisabled();
-    traceOtelEnabled =
-        configProvider.getBoolean(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED) && otelSdkEnabled;
-    metricsOtelEnabled =
-        configProvider.getBoolean(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED)
-            && otelSdkEnabled;
-    logsOtelEnabled =
-        configProvider.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED) && otelSdkEnabled;
+    traceOtelEnabled = load(OTLP_TRACES_CONFIG_DESC).configuredEnabled() && otelSdkEnabled;
+    metricsOtelEnabled = load(OTLP_METRICS_CONFIG_DESC).configuredEnabled() && otelSdkEnabled;
+    logsOtelEnabled = load(OTLP_LOGS_CONFIG_DESC).configuredEnabled() && otelSdkEnabled;
 
     final ProfilingConfig profiling = load(PROFILING_CONFIG_DESC);
     profilingEnabled = profiling.enablement();

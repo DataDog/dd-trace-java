@@ -3,11 +3,11 @@ package datadog.trace.core.otlp.metrics;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.GAUGE;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE_GAUGE;
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeDouble;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.COUNTER_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.HISTOGRAM_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.OBSERVABLE_COUNTER_TEMPORALITY;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_CUMULATIVE;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_DELTA;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.counterTemporality;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.histogramTemporality;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.observableCounterTemporality;
 
 import datadog.json.JsonWriter;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentDescriptor;
@@ -50,12 +50,12 @@ public final class OtlpMetricsJson {
         break;
       case COUNTER:
         writer.name("sum").beginObject();
-        writer.name("aggregationTemporality").value(COUNTER_TEMPORALITY);
+        writer.name("aggregationTemporality").value(counterTemporality());
         writer.name("isMonotonic").value(true);
         break;
       case OBSERVABLE_COUNTER:
         writer.name("sum").beginObject();
-        writer.name("aggregationTemporality").value(OBSERVABLE_COUNTER_TEMPORALITY);
+        writer.name("aggregationTemporality").value(observableCounterTemporality());
         writer.name("isMonotonic").value(true);
         break;
       case UP_DOWN_COUNTER:
@@ -69,7 +69,7 @@ public final class OtlpMetricsJson {
         writer.name("histogram").beginObject();
         writer
             .name("aggregationTemporality")
-            .value(forceDelta ? TEMPORALITY_DELTA : HISTOGRAM_TEMPORALITY);
+            .value(forceDelta ? TEMPORALITY_DELTA : histogramTemporality());
         break;
       default:
         throw new IllegalArgumentException("Unknown instrument type: " + descriptor.getType());

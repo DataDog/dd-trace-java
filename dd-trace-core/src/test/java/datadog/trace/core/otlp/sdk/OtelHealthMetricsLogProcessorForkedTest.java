@@ -38,7 +38,7 @@ class OtelHealthMetricsLogProcessorForkedTest {
 
   @Test
   void reportsCreatedLogRecordsAndTheProcessorQueueAndOutcomes() {
-    assertNotNull(OtelHealthMetrics.INSTANCE); // registers the instruments
+    assertNotNull(OtelHealthMetrics.get()); // registers the instruments
     addLogs(3); // the third doesn't fit in the queue
 
     OtelMetricCollector collector = collect();
@@ -48,7 +48,7 @@ class OtelHealthMetricsLogProcessorForkedTest {
     assertEquals(1L, value(collector, PROCESSED, "queue_full"));
 
     OtlpLogsProtoCollector.INSTANCE.waitForLogs(0); // hands the 2 queued records on
-    OtelLogRecordProcessor.INSTANCE.shutdown();
+    OtelLogRecordProcessor.get().shutdown();
     addLogs(2); // rejected
 
     collector = collect();
@@ -76,8 +76,8 @@ class OtelHealthMetricsLogProcessorForkedTest {
   private static void addLogs(int count) {
     OtelInstrumentationScope scope = new OtelInstrumentationScope("test", null, null);
     for (int i = 0; i < count; i++) {
-      OtelLogRecordProcessor.INSTANCE.addLog(
-          new OtlpLogRecord(scope, 1L, 1L, 9, "INFO", "log " + i, emptyMap(), null, null));
+      OtelLogRecordProcessor.get()
+          .addLog(new OtlpLogRecord(scope, 1L, 1L, 9, "INFO", "log " + i, emptyMap(), null, null));
     }
   }
 

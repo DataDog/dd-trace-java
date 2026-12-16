@@ -8,11 +8,11 @@ import static datadog.trace.core.otlp.common.OtlpCommonProto.writeInstrumentatio
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeString;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeTag;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeVarInt;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.COUNTER_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.HISTOGRAM_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.OBSERVABLE_COUNTER_TEMPORALITY;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_CUMULATIVE;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_DELTA;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.counterTemporality;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.histogramTemporality;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.observableCounterTemporality;
 
 import datadog.communication.serialization.GrowableBuffer;
 import datadog.trace.bootstrap.otel.common.OtelInstrumentationScope;
@@ -87,7 +87,7 @@ public final class OtlpMetricsProto {
         writeTag(buf, 7, LEN_WIRE_TYPE);
         writeVarInt(buf, nestedDataPointBytes + 4);
         writeTag(buf, 2, VARINT_WIRE_TYPE);
-        writeVarInt(buf, COUNTER_TEMPORALITY);
+        writeVarInt(buf, counterTemporality());
         writeTag(buf, 3, VARINT_WIRE_TYPE);
         writeVarInt(buf, 1); // monotonic
         break;
@@ -95,7 +95,7 @@ public final class OtlpMetricsProto {
         writeTag(buf, 7, LEN_WIRE_TYPE);
         writeVarInt(buf, nestedDataPointBytes + 4);
         writeTag(buf, 2, VARINT_WIRE_TYPE);
-        writeVarInt(buf, OBSERVABLE_COUNTER_TEMPORALITY);
+        writeVarInt(buf, observableCounterTemporality());
         writeTag(buf, 3, VARINT_WIRE_TYPE);
         writeVarInt(buf, 1); // monotonic
         break;
@@ -111,7 +111,7 @@ public final class OtlpMetricsProto {
         writeTag(buf, 9, LEN_WIRE_TYPE);
         writeVarInt(buf, nestedDataPointBytes + 2);
         writeTag(buf, 2, VARINT_WIRE_TYPE);
-        writeVarInt(buf, forceDelta ? TEMPORALITY_DELTA : HISTOGRAM_TEMPORALITY);
+        writeVarInt(buf, forceDelta ? TEMPORALITY_DELTA : histogramTemporality());
         break;
       default:
         throw new IllegalArgumentException("Unknown instrument type: " + descriptor.getType());

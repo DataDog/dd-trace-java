@@ -27,7 +27,7 @@ public class MetricsAggregatorFactory {
                 + "using OTLP export and ignoring native tracer metrics (the two are mutually "
                 + "exclusive).");
       }
-      if (!config.isMetricsOtlpExporterEnabled()) {
+      if (!config.getOtlpMetricsConfig().otlpExporterEnabled()) {
         log.warn(
             "OTLP trace span metrics are enabled but the OTLP metrics exporter is not enabled "
                 + "("

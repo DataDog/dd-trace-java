@@ -2,6 +2,7 @@ package datadog.trace.common.writer;
 
 import static datadog.trace.agent.test.utils.OtelMetricCollector.collect;
 import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_TEMPORALITY_PREFERENCE;
+import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_PROTOCOL;
 import static datadog.trace.api.config.OtlpConfig.Protocol.GRPC;
 import static datadog.trace.api.config.OtlpConfig.Protocol.HTTP_PROTOBUF;
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.OTLP_WRITER_TYPE;
@@ -30,6 +31,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Properties;
 import java.util.Queue;
 import okhttp3.Protocol;
 import okhttp3.mockwebserver.MockResponse;
@@ -122,8 +124,9 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
       OtlpConfig.Protocol protocol, String endpoint, HealthMetrics sink) {
     Config config = mock(Config.class);
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
-    when(config.getOtlpTracesProtocol()).thenReturn(protocol);
-    when(config.getOtlpTracesCompression()).thenReturn(OtlpConfig.Compression.NONE);
+    Properties properties = new Properties();
+    properties.setProperty(OTLP_TRACES_PROTOCOL, protocol.name());
+    when(config.getOtlpTracesConfig()).thenReturn(Config.get(properties).getOtlpTracesConfig());
     // the OTLP branch consults neither the shared communication objects nor the sampler
     return assertInstanceOf(
         OtlpWriter.class,
