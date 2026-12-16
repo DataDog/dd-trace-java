@@ -45,7 +45,7 @@ class GradleProjectConfigurator {
 
   void configureTracer(Task task, Map<String, String> propagatedSystemProperties) {
     def config = Config.get()
-    if (!config.isCiVisibilityAutoConfigurationEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().autoConfigurationEnabled()) {
       return
     }
 
@@ -56,14 +56,14 @@ class GradleProjectConfigurator {
       jvmArgs.add("-D" + e.key + '=' + e.value)
     }
 
-    def ciVisibilityDebugPort = config.ciVisibilityDebugPort
+    def ciVisibilityDebugPort = config.getCiVisibilityBuildConfig().debugPort()
     if (ciVisibilityDebugPort != null) {
       jvmArgs.add(
         "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address="
         + ciVisibilityDebugPort)
     }
 
-    String additionalArgs = config.ciVisibilityAdditionalChildProcessJvmArgs
+    String additionalArgs = config.getCiVisibilityBuildConfig().additionalChildProcessJvmArgs()
     if (additionalArgs != null) {
       def project = task.getProject()
       def projectProperties = project.getProperties()
@@ -75,7 +75,7 @@ class GradleProjectConfigurator {
     String taskPath = task.getPath()
     jvmArgs.add("-D" + ConfigStrings.propertyNameToSystemPropertyName(CiVisibilityConfig.CIVISIBILITY_MODULE_NAME) + '=' + taskPath)
 
-    jvmArgs.add("-javaagent:" + config.ciVisibilityAgentJarFile.toPath())
+    jvmArgs.add("-javaagent:" + config.getCiVisibilityBuildConfig().agentJarFile().toPath())
 
     // be sure to use setJvmArgs() and not jvmArgs()
     // as the latter will add the arguments rather than replacing them
@@ -103,7 +103,7 @@ class GradleProjectConfigurator {
 
   private void configureCompilerPlugin(Project project) {
     def config = Config.get()
-    if (!config.ciVisibilityCompilerPluginAutoConfigurationEnabled) {
+    if (!config.getCiVisibilityBuildConfig().compilerPluginAutoConfigurationEnabled()) {
       return
     }
 
@@ -125,7 +125,7 @@ class GradleProjectConfigurator {
         return
       }
 
-      String compilerPluginVersion = config.getCiVisibilityCompilerPluginVersion()
+      String compilerPluginVersion = config.getCiVisibilityBuildConfig().compilerPluginVersion()
       def ddJavacPlugin = project.configurations.detachedConfiguration(project.dependencies.create("com.datadoghq:dd-javac-plugin:$compilerPluginVersion"))
       def ddJavacPluginClient = project.configurations.detachedConfiguration(project.dependencies.create("com.datadoghq:dd-javac-plugin-client:$compilerPluginVersion"))
 
@@ -179,7 +179,7 @@ class GradleProjectConfigurator {
 
   private void configureJacoco(Project project, BuildSessionSettings sessionSettings) {
     def config = Config.get()
-    if (!config.isCiVisibilityJacocoPluginVersionProvided() && !sessionSettings.isCoverageReportUploadEnabled()) {
+    if (!config.getCiVisibilityBuildConfig().jacocoPluginVersionProvided() && !sessionSettings.isCoverageReportUploadEnabled()) {
       return
     }
 
@@ -189,7 +189,7 @@ class GradleProjectConfigurator {
     }
 
     project.apply("plugin": JACOCO_PLUGIN_ID)
-    project.jacoco.toolVersion = config.ciVisibilityJacocoPluginVersion
+    project.jacoco.toolVersion = config.getCiVisibilityBuildConfig().jacocoPluginVersion()
 
     def jacocoConfigurations = project.configurations.findAll {
       it.name == JACOCO_AGENT_CONFIGURATION_NAME || it.name == JACOCO_ANT_CONFIGURATION_NAME
@@ -217,7 +217,7 @@ class GradleProjectConfigurator {
   }
 
   private static void disableDependencyVerificationIfConfigured(Project project, def configuration) {
-    if (Config.get().ciVisibilityGradleDependencyVerificationEnabled
+    if (Config.get().getCiVisibilityBuildConfig().gradleDependencyVerificationEnabled()
       || !configuration.resolutionStrategy.respondsTo("disableDependencyVerification")) {
       return
     }

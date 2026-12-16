@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityBuildConfig;
 import datadog.trace.api.civisibility.domain.BuildSessionSettings;
 import datadog.trace.api.civisibility.domain.JavaAgent;
 import java.io.BufferedReader;
@@ -145,9 +146,11 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
 
     try {
       Config config = mock(Config.class);
-      when(config.isCiVisibilityAutoConfigurationEnabled()).thenReturn(true);
-      when(config.getCiVisibilityDebugPort()).thenReturn(null);
-      when(config.getCiVisibilityAgentJarFile())
+      CiVisibilityBuildConfig ciVisibilityBuild = mock(CiVisibilityBuildConfig.class);
+      when(config.getCiVisibilityBuildConfig()).thenReturn(ciVisibilityBuild);
+      when(ciVisibilityBuild.autoConfigurationEnabled()).thenReturn(true);
+      when(ciVisibilityBuild.debugPort()).thenReturn(null);
+      when(ciVisibilityBuild.agentJarFile())
           .thenReturn(new File(MavenUtilsTest.class.getResource("simple-agent.jar").toURI()));
       MavenProjectConfigurator.INSTANCE.configureTracer(
           session, project, mojoExecution, Collections.emptyMap(), config);
@@ -1196,14 +1199,16 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
             "-javaagent:/repo/org.jacoco.agent-0.8.12-runtime.jar=destfile=injected.exec");
 
     Config config = mock(Config.class);
-    when(config.isCiVisibilityAutoConfigurationEnabled()).thenReturn(true);
-    when(config.getCiVisibilityDebugPort()).thenReturn(null);
-    when(config.getCiVisibilityAgentJarFile())
+    CiVisibilityBuildConfig ciVisibilityBuild = mock(CiVisibilityBuildConfig.class);
+    when(config.getCiVisibilityBuildConfig()).thenReturn(ciVisibilityBuild);
+    when(ciVisibilityBuild.autoConfigurationEnabled()).thenReturn(true);
+    when(ciVisibilityBuild.debugPort()).thenReturn(null);
+    when(ciVisibilityBuild.agentJarFile())
         .thenReturn(new File(MavenUtilsTest.class.getResource("simple-agent.jar").toURI()));
 
     // When DD_CIVISIBILITY_ADDITIONAL_CHILD_PROCESS_JVM_ARGS already supplies JaCoCo, skip
     // appending the tracer-injected JaCoCo agent.
-    when(config.getCiVisibilityAdditionalChildProcessJvmArgs())
+    when(ciVisibilityBuild.additionalChildProcessJvmArgs())
         .thenReturn("-javaagent:/custom/org.jacoco.agent-0.8.12-runtime.jar=destfile=custom.exec");
     MojoExecution mojoWithCustomJacoco = new MojoExecution(new Plugin(), "test", "default-test");
     Xpp3Dom configWithCustomJacoco = new Xpp3Dom("configuration");
@@ -1230,7 +1235,7 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
     assertEquals(2, countOccurrences(updatedWithCustomJacoco, "-javaagent:"));
 
     // When additional child JVM args contain only ordinary JVM flags, still append injected JaCoCo.
-    when(config.getCiVisibilityAdditionalChildProcessJvmArgs()).thenReturn("-Xmx256m");
+    when(ciVisibilityBuild.additionalChildProcessJvmArgs()).thenReturn("-Xmx256m");
     MojoExecution mojoWithPlainArgs = new MojoExecution(new Plugin(), "test", "default-test");
     Xpp3Dom configWithPlainArgs = new Xpp3Dom("configuration");
     Xpp3Dom plainExplicitArgLine = new Xpp3Dom("argLine");
@@ -1267,9 +1272,11 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
         .thenReturn(new MavenExecutionPlan(Collections.emptyList(), null));
 
     Config config = mock(Config.class);
-    when(config.isCiVisibilityJacocoPluginVersionProvided()).thenReturn(false);
-    when(config.getCiVisibilityJacocoPluginVersion())
-        .thenReturn(Config.get().getCiVisibilityJacocoPluginVersion());
+    CiVisibilityBuildConfig ciVisibilityBuild = mock(CiVisibilityBuildConfig.class);
+    when(config.getCiVisibilityBuildConfig()).thenReturn(ciVisibilityBuild);
+    when(ciVisibilityBuild.jacocoPluginVersionProvided()).thenReturn(false);
+    when(ciVisibilityBuild.jacocoPluginVersion())
+        .thenReturn(Config.get().getCiVisibilityBuildConfig().jacocoPluginVersion());
 
     BuildSessionSettings sessionSettings =
         new BuildSessionSettings(true, Collections.emptyList(), Collections.emptyList());
@@ -1390,12 +1397,14 @@ public class MavenProjectConfiguratorTest extends AbstractMavenTest {
     PrintStream buildError = new PrintStream(stdErrBaos);
 
     Config config = mock(Config.class);
-    when(config.isCiVisibilityAutoConfigurationEnabled()).thenReturn(true);
-    when(config.getCiVisibilityDebugPort()).thenReturn(null);
-    when(config.isCiVisibilityJacocoPluginVersionProvided()).thenReturn(false);
-    when(config.getCiVisibilityJacocoPluginVersion())
-        .thenReturn(Config.get().getCiVisibilityJacocoPluginVersion());
-    when(config.getCiVisibilityAgentJarFile())
+    CiVisibilityBuildConfig ciVisibilityBuild = mock(CiVisibilityBuildConfig.class);
+    when(config.getCiVisibilityBuildConfig()).thenReturn(ciVisibilityBuild);
+    when(ciVisibilityBuild.autoConfigurationEnabled()).thenReturn(true);
+    when(ciVisibilityBuild.debugPort()).thenReturn(null);
+    when(ciVisibilityBuild.jacocoPluginVersionProvided()).thenReturn(false);
+    when(ciVisibilityBuild.jacocoPluginVersion())
+        .thenReturn(Config.get().getCiVisibilityBuildConfig().jacocoPluginVersion());
+    when(ciVisibilityBuild.agentJarFile())
         .thenReturn(new File(MavenUtilsTest.class.getResource("simple-agent.jar").toURI()));
 
     BuildSessionSettings sessionSettings =

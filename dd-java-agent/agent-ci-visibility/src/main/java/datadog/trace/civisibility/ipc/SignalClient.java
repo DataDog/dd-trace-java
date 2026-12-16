@@ -134,7 +134,7 @@ public class SignalClient implements AutoCloseable {
       }
       try {
         return new SignalClient(
-            signalServerAddress, config.getCiVisibilitySignalClientTimeoutMillis());
+            signalServerAddress, config.getCiVisibilityBuildConfig().signalClientTimeoutMillis());
       } catch (IOException e) {
         throw new RuntimeException(
             "Could not instantiate signal client. Address: " + signalServerAddress, e);

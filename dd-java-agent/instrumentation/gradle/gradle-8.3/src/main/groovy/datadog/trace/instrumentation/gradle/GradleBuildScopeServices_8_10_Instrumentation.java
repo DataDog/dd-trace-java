@@ -36,7 +36,8 @@ public class GradleBuildScopeServices_8_10_Instrumentation extends InstrumenterM
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().isCiVisibilityBuildInstrumentationEnabled();
+    return super.isEnabled()
+        && Config.get().getCiVisibilityBuildConfig().buildInstrumentationEnabled();
   }
 
   @Override
