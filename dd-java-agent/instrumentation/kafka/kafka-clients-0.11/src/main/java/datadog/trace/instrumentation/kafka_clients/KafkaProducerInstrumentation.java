@@ -87,25 +87,6 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".TextMapInjectAdapter",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".NoopTextMapInjectAdapter",
-      packageName + ".KafkaProducerCallback",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.clients.Metadata",
