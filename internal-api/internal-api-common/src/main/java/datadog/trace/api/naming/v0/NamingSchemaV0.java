@@ -7,7 +7,7 @@ import datadog.trace.api.naming.v1.PeerServiceNamingV1;
 public class NamingSchemaV0 implements NamingSchema {
 
   private final boolean allowInferredServices =
-      !Config.get().isRemoveIntegrationServiceNamesEnabled();
+      !Config.get().getNamingConfig().removeIntegrationServiceNamesEnabled();
   private final NamingSchema.ForCache cacheNaming = new CacheNamingV0(allowInferredServices);
   private final NamingSchema.ForClient clientNaming = new ClientNamingV0();
   private final NamingSchema.ForCloud cloudNaming = new CloudNamingV0(allowInferredServices);
@@ -17,7 +17,7 @@ public class NamingSchemaV0 implements NamingSchema {
       new MessagingNamingV0(allowInferredServices);
   private final NamingSchema.ForPeerService peerServiceNaming =
       Config.get().isPeerServiceDefaultsEnabled()
-          ? new PeerServiceNamingV1(Config.get().getPeerServiceComponentOverrides())
+          ? new PeerServiceNamingV1(Config.get().getNamingConfig().peerServiceComponentOverrides())
           : new PeerServiceNamingV0();
   private final NamingSchema.ForServer serverNaming = new ServerNamingV0();
 

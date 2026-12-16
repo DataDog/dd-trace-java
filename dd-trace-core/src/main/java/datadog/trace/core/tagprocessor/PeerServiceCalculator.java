@@ -21,7 +21,9 @@ public final class PeerServiceCalculator extends EagerTagsPostProcessor {
   private final boolean canRemap;
 
   public PeerServiceCalculator() {
-    this(SpanNaming.instance().namingSchema().peerService(), Config.get().getPeerServiceMapping());
+    this(
+        SpanNaming.instance().namingSchema().peerService(),
+        Config.get().getNamingConfig().peerServiceMapping());
   }
 
   @VisibleForTesting

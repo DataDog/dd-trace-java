@@ -211,7 +211,7 @@ public abstract class BaseDecorator {
       AgentSpan span, @Nullable InetAddress remoteAddress, boolean resolved) {
     if (remoteAddress != null) {
       String ip = remoteAddress.getHostAddress();
-      if (resolved && Config.get().isPeerHostNameEnabled()) {
+      if (resolved && Config.get().getNamingConfig().peerHostNameEnabled()) {
         span.setTag(KnownTags.PEER_HOSTNAME, hostName(remoteAddress, ip));
       }
       if (remoteAddress instanceof Inet4Address) {

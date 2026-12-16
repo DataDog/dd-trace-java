@@ -115,7 +115,8 @@ class PeerServiceCalculatorTest extends DDJavaSpecification {
       Map<String, Object> tags, String expected, String original) {
     PeerServiceCalculator calculator =
         new PeerServiceCalculator(
-            new NamingSchemaV0().peerService(), Config.get().getPeerServiceMapping());
+            new NamingSchemaV0().peerService(),
+            Config.get().getNamingConfig().peerServiceMapping());
 
     TagMap unsafeTags = TagMap.fromMap(tags);
     calculator.processTags(unsafeTags, null, link -> {});
@@ -135,7 +136,8 @@ class PeerServiceCalculatorTest extends DDJavaSpecification {
       Map<String, Object> tags, String expected, String source) {
     PeerServiceCalculator calculator =
         new PeerServiceCalculator(
-            new NamingSchemaV0().peerService(), Config.get().getPeerServiceComponentOverrides());
+            new NamingSchemaV0().peerService(),
+            Config.get().getNamingConfig().peerServiceComponentOverrides());
 
     TagMap unsafeTags = TagMap.fromMap(tags);
     calculator.processTags(unsafeTags, null, link -> {});

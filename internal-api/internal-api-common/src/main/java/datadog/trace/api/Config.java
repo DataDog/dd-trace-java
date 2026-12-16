@@ -304,17 +304,13 @@ import static datadog.trace.api.config.TracerConfig.TRACE_LONG_RUNNING_INITIAL_F
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_STRICT;
 import static datadog.trace.api.config.TracerConfig.TRACE_ORG_GUARD_TRUSTED_OPMS;
-import static datadog.trace.api.config.TracerConfig.TRACE_PEER_HOSTNAME_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_PEER_SERVICE_COMPONENT_OVERRIDES;
 import static datadog.trace.api.config.TracerConfig.TRACE_PEER_SERVICE_DEFAULTS_ENABLED;
-import static datadog.trace.api.config.TracerConfig.TRACE_PEER_SERVICE_MAPPING;
 import static datadog.trace.api.config.TracerConfig.TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_EXTRACT_FIRST;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_EXTRACT;
 import static datadog.trace.api.config.TracerConfig.TRACE_PROPAGATION_STYLE_INJECT;
-import static datadog.trace.api.config.TracerConfig.TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.api.config.TracerConfig.TRACE_RESOLVER_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_SERVICE_DISCOVERY_ENABLED;
@@ -339,6 +335,7 @@ import static datadog.trace.api.iast.IastConfig.IAST_CONFIG_DESC;
 import static datadog.trace.api.intake.IntakeConfig.INTAKE_CONFIG_DESC;
 import static datadog.trace.api.jmx.JmxFetchConfig.JMX_FETCH_CONFIG_DESC;
 import static datadog.trace.api.llmobs.LLMObsConfig.LLM_OBS_CONFIG_DESC;
+import static datadog.trace.api.naming.NamingConfig.NAMING_CONFIG_DESC;
 import static datadog.trace.api.otlp.OtlpLogsConfig.OTLP_LOGS_CONFIG_DESC;
 import static datadog.trace.api.otlp.OtlpMetricsConfig.OTLP_METRICS_CONFIG_DESC;
 import static datadog.trace.api.otlp.OtlpTracesConfig.OTLP_TRACES_CONFIG_DESC;
@@ -397,6 +394,7 @@ import datadog.trace.api.intake.Intake;
 import datadog.trace.api.intake.IntakeConfig;
 import datadog.trace.api.jmx.JmxFetchConfig;
 import datadog.trace.api.llmobs.LLMObsConfig;
+import datadog.trace.api.naming.NamingConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.otlp.OtlpLogsConfig;
 import datadog.trace.api.otlp.OtlpMetricsConfig;
@@ -459,7 +457,6 @@ import java.util.SortedSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -551,14 +548,11 @@ public class Config {
   private final Set<String> noProxyHosts;
   private final SamplingConfig sampling;
   private final boolean traceResolverEnabled;
+  private final NamingConfig naming;
   private final int spanAttributeSchemaVersion;
-  private final boolean peerHostNameEnabled;
   private final boolean peerServiceDefaultsEnabled;
-  private final Map<String, String> peerServiceComponentOverrides;
-  private final boolean removeIntegrationServiceNamesEnabled;
   private final boolean experimentalPropagateProcessTagsEnabled;
   private final Map<String, String> processTagsMapping;
-  private final Map<String, String> peerServiceMapping;
   private final Map<String, String> serviceMapping;
 
   /** The global tags read with the experimental {@code DD_TAGS} format, or {@code null}. */
@@ -798,7 +792,6 @@ public class Config {
   private final TelemetryConfig telemetry;
 
   private final boolean azureAppServices;
-  private final boolean azureFunctions;
   private final boolean awsServerless;
   private final String traceAgentPath;
   private final String testAgentSessionToken;
@@ -921,6 +914,9 @@ public class Config {
 
     integrationSynapseLegacyOperationName =
         configProvider.getBoolean(INTEGRATION_SYNAPSE_LEGACY_OPERATION_NAME, false);
+    // TODO(CFG-23) Read the OpenTelemetry semantics switch from a config group. The Akka and Pekko
+    //  route modules decide on it in the native image builder, which cannot read runtime keys, and
+    //  it overrides the exporter, writer, schema, peer service and HTTP client error settings.
     traceOtelSemanticsEnabled =
         configProvider.getBoolean(
             TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
@@ -1071,9 +1067,6 @@ public class Config {
 
     baggageMapping = configProvider.getMergedMapWithOptionalMappings(null, true, BAGGAGE_MAPPING);
 
-    azureFunctions =
-        getEnv("FUNCTIONS_WORKER_RUNTIME") != null && getEnv("FUNCTIONS_EXTENSION_VERSION") != null;
-
     awsServerless =
         getEnv("AWS_LAMBDA_FUNCTION_NAME") != null && !getEnv("AWS_LAMBDA_FUNCTION_NAME").isEmpty();
 
@@ -1086,7 +1079,8 @@ public class Config {
     sqsInjectDatadogAttributeEnabled =
         isInjectDatadogAttributeEnabled(DEFAULT_INJECT_DATADOG_ATTRIBUTE, "sqs");
 
-    int configuredSpanAttributeSchemaVersion = schemaVersionFromConfig();
+    this.naming = source.load(NAMING_CONFIG_DESC);
+    int configuredSpanAttributeSchemaVersion = this.naming.schemaVersion();
     if (traceOtelSemanticsEnabled) {
       if (configuredSpanAttributeSchemaVersion != SpanNaming.SCHEMA_MIN_VERSION) {
         logOtelSemanticsOverride(TRACE_SPAN_ATTRIBUTE_SCHEMA, "v" + SpanNaming.SCHEMA_MIN_VERSION);
@@ -1101,12 +1095,9 @@ public class Config {
         configProvider.getBoolean(
             TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED, DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED);
 
-    peerHostNameEnabled = configProvider.getBoolean(TRACE_PEER_HOSTNAME_ENABLED, true);
-
     // following two only used in v0.
     // in v1+ defaults are always calculated regardless this feature flag
-    boolean configuredPeerServiceDefaultsEnabled =
-        configProvider.getBoolean(TRACE_PEER_SERVICE_DEFAULTS_ENABLED, false);
+    boolean configuredPeerServiceDefaultsEnabled = this.naming.peerServiceDefaultsEnabled();
     if (traceOtelSemanticsEnabled) {
       if (configuredPeerServiceDefaultsEnabled) {
         logOtelSemanticsOverride(TRACE_PEER_SERVICE_DEFAULTS_ENABLED, false);
@@ -1116,16 +1107,9 @@ public class Config {
     } else {
       peerServiceDefaultsEnabled = configuredPeerServiceDefaultsEnabled;
     }
-    peerServiceComponentOverrides =
-        configProvider.getMergedMap(TRACE_PEER_SERVICE_COMPONENT_OVERRIDES);
-    // feature flag to remove fake services in v0
-    removeIntegrationServiceNamesEnabled =
-        configProvider.getBoolean(TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED, false);
     experimentalPropagateProcessTagsEnabled =
         configProvider.getBoolean(EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED, true);
     processTagsMapping = configProvider.getMergedMap(PROCESS_TAGS_MAPPING);
-
-    peerServiceMapping = configProvider.getMergedMap(TRACE_PEER_SERVICE_MAPPING);
 
     httpServerPathResourceNameMapping =
         configProvider.getOrderedMap(TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING);
@@ -2407,28 +2391,65 @@ public class Config {
     return this.iast.deduplicationEnabled();
   }
 
+  /**
+   * Returns the span naming settings of this config, property overrides included.
+   *
+   * @return the settings
+   */
+  public NamingConfig getNamingConfig() {
+    return this.naming;
+  }
+
   public int getSpanAttributeSchemaVersion() {
     return spanAttributeSchemaVersion;
   }
 
+  /**
+   * Tells whether the hostname of the peer is tagged when its address is resolved.
+   *
+   * @return whether the peer hostname is enabled
+   * @deprecated Use {@link NamingConfig#peerHostNameEnabled()}.
+   */
+  @Deprecated
   public boolean isPeerHostNameEnabled() {
-    return peerHostNameEnabled;
+    return this.naming.peerHostNameEnabled();
   }
 
   public boolean isPeerServiceDefaultsEnabled() {
     return peerServiceDefaultsEnabled;
   }
 
+  /**
+   * Returns the peer service names of the spans per component.
+   *
+   * @return the unmodifiable peer service names, by component name
+   * @deprecated Use {@link NamingConfig#peerServiceComponentOverrides()}.
+   */
+  @Deprecated
   public Map<String, String> getPeerServiceComponentOverrides() {
-    return peerServiceComponentOverrides;
+    return this.naming.peerServiceComponentOverrides();
   }
 
+  /**
+   * Tells whether the integrations stop setting their own service names with the v0 schema.
+   *
+   * @return whether the integration service names are removed
+   * @deprecated Use {@link NamingConfig#removeIntegrationServiceNamesEnabled()}.
+   */
+  @Deprecated
   public boolean isRemoveIntegrationServiceNamesEnabled() {
-    return removeIntegrationServiceNamesEnabled;
+    return this.naming.removeIntegrationServiceNamesEnabled();
   }
 
+  /**
+   * Returns the peer service names to rename.
+   *
+   * @return the unmodifiable new peer service names, by peer service name
+   * @deprecated Use {@link NamingConfig#peerServiceMapping()}.
+   */
+  @Deprecated
   public Map<String, String> getPeerServiceMapping() {
-    return peerServiceMapping;
+    return this.naming.peerServiceMapping();
   }
 
   public Map<String, String> getServiceMapping() {
@@ -6184,33 +6205,6 @@ public class Config {
     return aasTags;
   }
 
-  private int schemaVersionFromConfig() {
-    String defaultVersion;
-    // use v1 so Azure Functions operation name is consistent with that of other tracers
-    if (azureFunctions) {
-      defaultVersion = "v1";
-    } else {
-      defaultVersion = "v" + SpanNaming.SCHEMA_MIN_VERSION;
-    }
-    String versionStr = configProvider.getString(TRACE_SPAN_ATTRIBUTE_SCHEMA, defaultVersion);
-    Matcher matcher = Pattern.compile("^v?(0|[1-9]\\d*)$").matcher(versionStr);
-    int parsedVersion = -1;
-    if (matcher.matches()) {
-      parsedVersion = Integer.parseInt(matcher.group(1));
-    }
-    if (parsedVersion < SpanNaming.SCHEMA_MIN_VERSION
-        || parsedVersion > SpanNaming.SCHEMA_MAX_VERSION) {
-      log.warn(
-          "Invalid attribute schema version {} invalid or out of range [v{}, v{}]. Defaulting to v{}",
-          versionStr,
-          SpanNaming.SCHEMA_MIN_VERSION,
-          SpanNaming.SCHEMA_MAX_VERSION,
-          SpanNaming.SCHEMA_MIN_VERSION);
-      parsedVersion = SpanNaming.SCHEMA_MIN_VERSION;
-    }
-    return parsedVersion;
-  }
-
   public String getFinalProfilingUrl() {
     final String profilingUrl = this.profiling.url();
     if (profilingUrl != null) {
@@ -7521,14 +7515,8 @@ public class Config {
         + jaxRsExceptionAsErrorsEnabled
         + ", axisPromoteResourceName="
         + axisPromoteResourceName
-        + ", peerHostNameEnabled="
-        + peerHostNameEnabled
         + ", peerServiceDefaultsEnabled="
         + peerServiceDefaultsEnabled
-        + ", peerServiceComponentOverrides="
-        + peerServiceComponentOverrides
-        + ", removeIntegrationServiceNamesEnabled="
-        + removeIntegrationServiceNamesEnabled
         + ", spanAttributeSchemaVersion="
         + spanAttributeSchemaVersion
         + ", appSecScaCveFile="
