@@ -1,12 +1,13 @@
 package datadog.trace.instrumentation.junit5.execution;
 
+import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.NoAutoRetry;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestSourceData;
 import datadog.trace.api.civisibility.events.TestEventsHandler;
-import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
+import datadog.trace.api.civisibility.execution.TestAutomationExclusion;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
-import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +15,6 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
-import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
 
 public class TestDescriptorHandle {
 
@@ -72,32 +72,30 @@ public class TestDescriptorHandle {
   }
 
   /**
-   * Propagates a suppressed test failure when the retry loop has to exit early (e.g. unexpected
-   * mid-loop retry descriptor or task creation failure), unless the test is quarantined.
+   * Returns whether calling {@link TestEventsHandler#executionPolicy} with {@code testTags} could
+   * consume an Early Flake Detection allowance before returning.
+   *
+   * <p>{@code ExecutionStrategy#executionPriority} returns 300 for new tests and 200 for modified
+   * tests (and {@code <= 100} otherwise) with no counter side effects, matching the {@code isNew ||
+   * isModified} gate of Early Flake Detection.
    */
-  public static void rethrowSuppressedFailureIfNotQuarantined(
-      boolean suppressFailures,
-      @Nullable ThrowableCollector collector,
-      TestFrameworkInstrumentation framework,
+  public static boolean mayConsumeEarlyFlakeDetectionAllowance(
+      TestEventsHandler<TestDescriptor, TestDescriptor> handler,
       TestIdentifier testIdentifier,
       TestSourceData testSource,
       Collection<String> testTags) {
-    if (!suppressFailures || collector == null) {
-      return;
+    if (!Config.get().isCiVisibilityEarlyFlakeDetectionEnabled()) {
+      return false;
     }
-    Throwable throwable = collector.getThrowable();
-    if (throwable == null || JUnitPlatformUtils.isAssumptionFailure(throwable)) {
-      return;
+    if (TestAutomationExclusion.NO_AUTO_RETRY.isDeclared(testSource, testTags)) {
+      return false;
     }
-    TestEventsHandler<TestDescriptor, TestDescriptor> handler =
-        TestEventsHandlerHolder.HANDLERS.get(framework);
-    if (handler != null
-        && handler
-            .executionPolicy(testIdentifier, testSource, withNoAutoRetryTag(testTags))
-            .suppressFailures()) {
-      return;
+    for (String tag : testTags) {
+      if (tag != null && tag.endsWith(CIConstants.Tags.EFD_DISABLE_TAG)) {
+        return false;
+      }
     }
-    collector.assertEmpty();
+    return handler.executionPriority(testIdentifier, testSource) >= 200;
   }
 
   @Nullable

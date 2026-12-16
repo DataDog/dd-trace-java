@@ -493,29 +493,60 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     LogCollector.get().drain()
   }
 
-  def "mid-loop retry descriptor failure propagates failure unless quarantined (#quarantined)"() {
+  def "a failing snapshot on an EFD-eligible test does not consume EFD allowance for subsequent supported tests"() {
     given:
     LogCollector.get().drain()
-    def engine = TestRetryEngine.withFailingRetryFactory("2.0.0", Integer.MAX_VALUE)
-    def id = new TestFQN(TestRetryEngine.name, "test")
+    // lowerLimit=1 with knownTests=[] grants exactly 2 EFD slots; if the failing-snapshot leaf
+    // consumed a slot, the second supported leaf would exceed the threshold and skip EFD retries.
+    def engine = TestRetryEngine.withFailingSnapshotThenSupportedLeaves("2.0.0", 2)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.failingSnapshotExecutions == 1
+    engine.supportedLeafExecutions == 6
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "mid-loop retry descriptor failure reports leaf failures without aborting sibling tests (#quarantined)"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingRetryFactory("2.0.0", Integer.MAX_VALUE, 2)
+    def ids = [
+      new TestFQN(TestRetryEngine.name, "test0"),
+      new TestFQN(TestRetryEngine.name, "test1")
+    ]
     givenFlakyRetryEnabled(true)
-    givenFlakyTests([id])
+    givenFlakyTests(ids)
     if (quarantined) {
-      givenQuarantinedTests([id])
+      givenQuarantinedTests(ids)
     }
 
     when:
     def listener = runTests([TestRetryEngine], quarantined, engine)
 
     then:
-    engine.executions == 1
+    engine.executions == 2
     listener.dynamicTests.isEmpty()
     if (quarantined) {
       listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
-      listener.testsByStatus[ABORTED].count { it.test } == 1
+      listener.testsByStatus[ABORTED].count { it.test } == 2
     } else {
-      !listener.testsByStatus[FAILED].isEmpty()
+      listener.testsByStatus[FAILED].count { it.test } == 2
+      listener.testsByStatus[FAILED].count { it.container } == 0
+      listener.testsByStatus[ABORTED] == null || listener.testsByStatus[ABORTED].isEmpty()
     }
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") in ["test0", "test1"] }
+    spans.size() == 2
+    spans.every { it.getTag("test.status") == fail }
+    spans.every { it.getTag("test.final_status") == (quarantined ? pass : fail) }
+    spans.every { it.getTag("test.failure_suppressed") == (quarantined ? true : null) }
 
     cleanup:
     engine?.close()
