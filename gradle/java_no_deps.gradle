@@ -7,15 +7,13 @@ import org.gradle.api.services.BuildServiceParameters
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
-apply plugin: 'dd-trace-java.configure-tests'
 apply plugin: 'java-library'
-apply plugin: 'dd-trace-java.test-jvm-constraints'
+apply plugin: 'dd-trace-java.configure-tests'
 apply plugin: 'dd-trace-java.conventions.forbidden-apis'
 apply plugin: 'dd-trace-java.conventions.spotbugs'
 
 apply from: "$rootDir/gradle/spotless.gradle"
 apply from: "$rootDir/gradle/repositories.gradle"
-apply from: "$rootDir/gradle/test-suites.gradle"
 
 // Glue code for Groovy DSL.
 // TODO this extension need to go away once we move to convention plugins
@@ -143,11 +141,8 @@ abstract class TestcontainersLimitService implements BuildService<BuildServicePa
 }
 
 ext.testcontainersLimit = gradle.sharedServices.registerIfAbsent("testcontainersLimit", TestcontainersLimitService) {
-  maxParallelUsages = project.findProperty("testcontainersMaxParallelUsages").toInteger()
+  maxParallelUsages = project.findProperty("testcontainers.max.parallel.usages").toInteger()
 }
-
-// Every project gets a forked test task for its default 'test' source set.
-addForkedTestTask('test')
 
 // testRuntimeActivation is registered in individual module build files after this convention is
 // applied, so tasks.named() won't work here — use a lazy hook that intercepts it on registration.
@@ -213,12 +208,6 @@ tasks.withType(Javadoc).configureEach {
   options.charSet = "utf-8"
 
   options.addStringOption('Xdoclint:none', '-quiet')
-
-  doFirst {
-    if (project.ext.has("apiLinks")) {
-      options.links(*project.apiLinks)
-    }
-  }
 }
 
 tasks.named("javadoc", Javadoc) {

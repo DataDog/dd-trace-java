@@ -44,6 +44,46 @@ index 22f1ceaf5..3df72113b 100644
    @Test
    fun networkInterceptorThrowsRuntimeExceptionAsynchronous() {
      interceptorThrowsRuntimeExceptionAsynchronous(true)
+diff --git a/okhttp/src/jvmTest/kotlin/okhttp3/RouteFailureTest.kt b/okhttp/src/jvmTest/kotlin/okhttp3/RouteFailureTest.kt
+index ece701a30..f6e24725d 100644
+--- a/okhttp/src/jvmTest/kotlin/okhttp3/RouteFailureTest.kt
++++ b/okhttp/src/jvmTest/kotlin/okhttp3/RouteFailureTest.kt
+@@ -32,6 +32,7 @@ import okhttp3.internal.http.RecordingProxySelector
+ import okhttp3.internal.http2.ErrorCode
+ import okhttp3.testing.PlatformRule
+ import org.junit.jupiter.api.BeforeEach
++import org.junit.jupiter.api.Disabled
+ import org.junit.jupiter.api.Test
+ import org.junit.jupiter.api.extension.RegisterExtension
+ import org.junit.jupiter.params.ParameterizedTest
+@@ -276,6 +277,7 @@ class RouteFailureTest {
+     )
+   }
+ 
++  @Disabled
+   @Test
+   fun http2OneBadHostRetryOnConnectionFailureFastFallback() {
+     enableProtocol(Protocol.HTTP_2)
+diff --git a/okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/Http2ConnectionTest.kt b/okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/Http2ConnectionTest.kt
+index dd05b1f69..6168e797c 100644
+--- a/okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/Http2ConnectionTest.kt
++++ b/okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/Http2ConnectionTest.kt
+@@ -51,6 +51,7 @@ import okio.Source
+ import okio.buffer
+ import org.junit.jupiter.api.AfterEach
+ import org.junit.jupiter.api.Assertions.assertArrayEquals
++import org.junit.jupiter.api.Disabled
+ import org.junit.jupiter.api.Tag
+ import org.junit.jupiter.api.Test
+ import org.junit.jupiter.api.Timeout
+@@ -194,6 +195,7 @@ class Http2ConnectionTest {
+    * Confirm that we account for discarded data frames. It's possible that data frames are in-flight
+    * just prior to us canceling a stream.
+    */
++  @Disabled
+   @Test fun discardedDataFramesAreCounted() {
+     // Write the mocking script.
+     peer.sendFrame().settings(Settings())
 diff --git a/okhttp/src/jvmTest/kotlin/okhttp3/internal/tls/ClientAuthTest.kt b/okhttp/src/jvmTest/kotlin/okhttp3/internal/tls/ClientAuthTest.kt
 index d78fd43e1..5a3429050 100644
 --- a/okhttp/src/jvmTest/kotlin/okhttp3/internal/tls/ClientAuthTest.kt

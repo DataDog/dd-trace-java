@@ -33,6 +33,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.ProductActivation;
 import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.gateway.Flow;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.time.SystemTimeSource;
@@ -60,7 +61,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.StampedLock;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import org.slf4j.Logger;
@@ -98,13 +98,6 @@ public class WAFModule implements AppSecModule {
     final Collection<Address<?>> addressesOfInterest;
     final WafHandle ctx;
 
-    /**
-     * Read-held while creating a context from {@link #ctx}; write-held while closing it. Keep the
-     * protected section callback-free: StampedLock is not reentrant. This protects context creation
-     * until libddwaf-java locks and checks the handle itself.
-     */
-    final StampedLock handleLock = new StampedLock();
-
     private CtxAndAddresses(Collection<Address<?>> addressesOfInterest, WafHandle ctx) {
       this.addressesOfInterest = addressesOfInterest;
       this.ctx = ctx;
@@ -139,8 +132,10 @@ public class WAFModule implements AppSecModule {
 
   private final boolean wafMetricsEnabled =
       Config.get().isAppSecWafMetrics(); // could be static if not for tests
+
   private final AtomicReference<CtxAndAddresses> ctxAndAddresses = new AtomicReference<>();
-  private final RateLimiter rateLimiter;
+
+  @VisibleForTesting final RateLimiter rateLimiter;
 
   public WAFModule() {
     this(null);
@@ -174,7 +169,8 @@ public class WAFModule implements AppSecModule {
 
   // this function is called from one thread in the beginning that's different
   // from the RC thread that calls it later on
-  private void applyConfig(AppSecModuleConfigurer.Reconfiguration reconf)
+  @VisibleForTesting
+  void applyConfig(AppSecModuleConfigurer.Reconfiguration reconf)
       throws AppSecModuleActivationException, AbstractWafException {
     boolean success = false;
     if (init) {
@@ -216,13 +212,7 @@ public class WAFModule implements AppSecModule {
     }
 
     if (prevContextAndAddresses != null) {
-      // Context creation must finish acquiring native ruleset ownership before retiring the handle.
-      long stamp = prevContextAndAddresses.handleLock.writeLock();
-      try {
-        prevContextAndAddresses.ctx.close();
-      } finally {
-        prevContextAndAddresses.handleLock.unlockWrite(stamp);
-      }
+      prevContextAndAddresses.ctx.close();
     }
 
     reconf.reloadSubscriptions();
@@ -585,25 +575,21 @@ public class WAFModule implements AppSecModule {
       // Existing contexts own their native ruleset, so using one needs no lock.
       WafContext wafContext = reqCtx.getWafContextIfReady(wafMetricsEnabled, gwCtx.isRasp);
       if (wafContext == null) {
+        ctxAndAddr = ctxAndAddresses.get();
         for (; ; ) {
-          long stamp = ctxAndAddr.handleLock.tryReadLock();
-          if (stamp == 0L) {
-            // Avoid waiting for destruction of a retired handle; retry with the current snapshot.
-            ctxAndAddr = ctxAndAddresses.get();
-            continue;
-          }
           try {
-            // A callback may have captured this snapshot before remote config replaced it; never
-            // create a context from a retired handle.
-            if (ctxAndAddr == ctxAndAddresses.get()) {
-              wafContext =
-                  reqCtx.getOrCreateWafContext(ctxAndAddr.ctx, wafMetricsEnabled, gwCtx.isRasp);
-              break;
+            wafContext =
+                reqCtx.getOrCreateWafContext(ctxAndAddr.ctx, wafMetricsEnabled, gwCtx.isRasp);
+            break;
+          } catch (IllegalStateException e) {
+            // libddwaf-java uses this exception for both closing and closed handles.
+            CtxAndAddresses current = ctxAndAddresses.get();
+            if (current == ctxAndAddr
+                || !"This WafHandle is no longer online".equals(e.getMessage())) {
+              throw e;
             }
-          } finally {
-            ctxAndAddr.handleLock.unlockRead(stamp);
+            ctxAndAddr = current;
           }
-          ctxAndAddr = ctxAndAddresses.get();
         }
       }
       if (wafContext == null) {
@@ -651,7 +637,8 @@ public class WAFModule implements AppSecModule {
         new DataBundleMapWrapper(ctxAndAddr.addressesOfInterest, newData), LIMITS, metrics);
   }
 
-  private Collection<AppSecEvent> buildEvents(
+  @VisibleForTesting
+  Collection<AppSecEvent> buildEvents(
       Waf.ResultWithData actionWithData, String securityResponseId) {
     if (actionWithData.data == null) {
       // Since ruleset 1.14.1, fingerprint processors evaluate unconditionally, so the WAF
@@ -702,12 +689,12 @@ public class WAFModule implements AppSecModule {
         .build();
   }
 
-  private static final class DataBundleMapWrapper implements Map<String, Object> {
+  @VisibleForTesting
+  static final class DataBundleMapWrapper implements Map<String, Object> {
     private final Collection<Address<?>> addressesOfInterest;
     private final DataBundle dataBundle;
 
-    private DataBundleMapWrapper(
-        Collection<Address<?>> addressesOfInterest, DataBundle dataBundle) {
+    DataBundleMapWrapper(Collection<Address<?>> addressesOfInterest, DataBundle dataBundle) {
       this.addressesOfInterest = addressesOfInterest;
       this.dataBundle = dataBundle;
     }

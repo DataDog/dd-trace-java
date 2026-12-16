@@ -28,6 +28,8 @@ import reactor.core.publisher.Mono
 import static datadog.trace.agent.test.base.HttpServerTest.websocketCloseSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketReceiveSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketSendSpan
+import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG
+import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_RECEIVE_TIME
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 classes = [SpringWebFluxTestApplication, ForceNettyAutoConfiguration],
@@ -89,6 +91,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -171,6 +174,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -372,6 +376,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/echo"
+            "$NORMALIZED_ROUTE_TAG" "/echo"
             defaultTags(true)
           }
         }
@@ -439,6 +444,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -530,6 +536,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/double-greet-redirect"
+            "$NORMALIZED_ROUTE_TAG" "/double-greet-redirect"
             defaultTags(true)
           }
         }
@@ -576,6 +583,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/double-greet"
+            "$NORMALIZED_ROUTE_TAG" "/double-greet"
             defaultTags(true)
           }
         }
@@ -636,6 +644,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
               "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
               "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
               "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+              "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
               defaultTags(true)
             }
           }
@@ -714,6 +723,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/websocket"
+            "$NORMALIZED_ROUTE_TAG" "/websocket"
             defaultTags()
           }
         }
@@ -732,7 +742,7 @@ class SpringWebfluxTest extends InstrumentationSpecification {
       }
       trace(2) {
         sortSpansByStart()
-        websocketReceiveSpan(it, handshake, msgType, size, chunks)
+        websocketReceiveSpan(it, handshake, msgType, size, chunks, [(WEBSOCKET_MESSAGE_RECEIVE_TIME): Number])
         websocketSendSpan(it, handshake, msgType, size, chunks)
       }
       trace(1) {

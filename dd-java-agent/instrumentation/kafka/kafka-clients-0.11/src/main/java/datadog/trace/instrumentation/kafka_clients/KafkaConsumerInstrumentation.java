@@ -51,34 +51,13 @@ public final class KafkaConsumerInstrumentation extends InstrumenterModule.Traci
         "org.apache.kafka.clients.Metadata",
         "datadog.trace.instrumentation.kafka_common.MetadataState");
     contextStores.put(
-        "org.apache.kafka.clients.consumer.ConsumerRecords", KafkaConsumerInfo.class.getName());
+        "org.apache.kafka.clients.consumer.ConsumerRecords", packageName + ".KafkaConsumerInfo");
     return contextStores;
   }
 
   @Override
   public String instrumentedType() {
     return "org.apache.kafka.clients.consumer.ConsumerRecords";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".KafkaConsumerInfo",
-      packageName + ".KafkaConsumerInstrumentationHelper",
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".TracingIterableDelegator",
-      packageName + ".TracingIterable",
-      packageName + ".TracingIterator",
-      packageName + ".TracingList",
-      packageName + ".TracingListIterator",
-      packageName + ".TextMapInjectAdapter",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
   }
 
   @Override

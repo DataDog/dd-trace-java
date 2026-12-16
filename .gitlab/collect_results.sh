@@ -2,6 +2,7 @@
 
 # Save all important reports and artifacts into (project-root)/results
 # This folder will be saved by gitlab and available after test runs.
+# Use --counts to also write test counts, or --count-only to summarize existing reports.
 
 set -euo pipefail
 

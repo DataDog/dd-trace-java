@@ -31,10 +31,6 @@ class HttpProxyTest extends InstrumentationSpecification {
 
   @AutoCleanup
   @Shared
-  def proxy = new HttpProxy()
-
-  @AutoCleanup
-  @Shared
   def server = httpServer {
     handlers {
       get("/get") {
@@ -48,6 +44,10 @@ class HttpProxyTest extends InstrumentationSpecification {
       }
     }
   }
+
+  @AutoCleanup
+  @Shared
+  def proxy = new HttpProxy(server.secureAddress)
 
   @Shared
   OkHttpClient client = OkHttpUtils.client(server, new ProxySelector() {
@@ -65,6 +65,18 @@ class HttpProxyTest extends InstrumentationSpecification {
 
   def request(String path) {
     return new Request.Builder().url(server.secureAddress.resolve(path).toURL())
+  }
+
+  def "proxy rejects a different port on the fixture"() {
+    given:
+    def url = new URI("https://localhost:${server.address.port}/get").toURL()
+
+    when:
+    client.newCall(new Request.Builder().url(url).build()).execute().close()
+
+    then:
+    def failure = thrown(IOException)
+    failure.message == "Unexpected response code for CONNECT: 403"
   }
 
   def "test proxy with #method call"() {

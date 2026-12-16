@@ -18,12 +18,15 @@ import org.eclipse.aether.spi.connector.RepositoryConnectorFactory
 import org.eclipse.aether.spi.connector.transport.TransporterFactory
 import org.eclipse.aether.transport.file.FileTransporterFactory
 import org.eclipse.aether.transport.http.HttpTransporterFactory
+import org.eclipse.aether.util.version.GenericVersionScheme
 import org.eclipse.aether.version.Version
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
 import java.nio.file.Files
 
 internal object MuzzleMavenRepoUtils {
+  const val ALL_VERSIONS = "[,)"
+
   private val log = Logging.getLogger(MuzzleMavenRepoUtils::class.java)
   private val backoffDelaysSeconds = listOf(5L, 10L, 30L)
 
@@ -88,7 +91,7 @@ internal object MuzzleMavenRepoUtils {
       muzzleDirective.group,
       muzzleDirective.module,
       "jar",
-      "[,)"
+      ALL_VERSIONS
     )
     val repos = muzzleDirective.getRepositories(defaultRepos)
     val allRangeRequest = VersionRangeRequest().apply {
@@ -109,23 +112,21 @@ internal object MuzzleMavenRepoUtils {
     }
     val rangeResult = system.resolveVersionRange(session, rangeRequest)
 
-    val rangeResultVersions = rangeResult.versions.toSet()
-    allRangeResult.versions.removeAll(rangeResultVersions)
+    return inverseOf(muzzleDirective, allRangeResult, rangeResult)
+  }
+
+  /** Applies inverse filtering and sampling to resolved versions. */
+  fun inverseOf(
+    muzzleDirective: MuzzleDirective,
+    allRangeResult: VersionRangeResult,
+    rangeResult: VersionRangeResult
+  ): Set<MuzzleDirective> {
+    allRangeResult.versions.removeAll(rangeResult.versions.toSet())
     return MuzzleVersionUtils.filterAndLimitVersions(
       allRangeResult,
       muzzleDirective.skipVersions,
       muzzleDirective.includeSnapshots
-    ).map { version ->
-      MuzzleDirective().apply {
-        name = muzzleDirective.name
-        group = muzzleDirective.group
-        module = muzzleDirective.module
-        versions = version.toString()
-        assertPass = !muzzleDirective.assertPass
-        excludedDependencies = muzzleDirective.excludedDependencies
-        includeSnapshots = muzzleDirective.includeSnapshots
-      }
-    }.toSet()
+    ).map { version -> muzzleDirective.inverse(version.toString()) }.toSet()
   }
 
   /**
@@ -133,13 +134,15 @@ internal object MuzzleMavenRepoUtils {
    * Equivalent to the Groovy implementation in MuzzlePlugin.
    *
    * @param enableBackoffRetries if true, waits 5s, 10s, and 30s after the first three immediate retries
+   * @param fetchAllVersions if true, returns the full version list once it contains a version in the requested range
    */
   fun resolveVersionRange(
     muzzleDirective: MuzzleDirective,
     system: RepositorySystem,
     session: RepositorySystemSession,
     defaultRepos: List<RemoteRepository> = defaultMuzzleRepos(),
-    enableBackoffRetries: Boolean = true
+    enableBackoffRetries: Boolean = true,
+    fetchAllVersions: Boolean = false
   ): VersionRangeResult {
     val directiveArtifact: Artifact = DefaultArtifact(
       muzzleDirective.group,
@@ -148,9 +151,14 @@ internal object MuzzleMavenRepoUtils {
       "jar",
       muzzleDirective.versions
     )
+    val requiredRange = if (fetchAllVersions && directiveArtifact.version != ALL_VERSIONS) {
+      GenericVersionScheme().parseVersionConstraint(directiveArtifact.version)
+    } else {
+      null
+    }
     val rangeRequest = VersionRangeRequest().apply {
       repositories = muzzleDirective.getRepositories(defaultRepos)
-      artifact = directiveArtifact
+      artifact = if (requiredRange == null) directiveArtifact else directiveArtifact.setVersion(ALL_VERSIONS)
     }
 
     // In rare cases, the version resolution range silently failed with the maven proxy,
@@ -183,7 +191,9 @@ internal object MuzzleMavenRepoUtils {
       if (result.exceptions.isNotEmpty()) {
         resultExceptions += attemptCount to result.exceptions.toList()
       }
-      return result.takeIf { failure == null && it.hasBounds() }
+      return result.takeIf {
+        failure == null && it.hasBounds() && (requiredRange == null || it.versions.any(requiredRange::containsVersion))
+      }
     }
 
     repeat(4) {

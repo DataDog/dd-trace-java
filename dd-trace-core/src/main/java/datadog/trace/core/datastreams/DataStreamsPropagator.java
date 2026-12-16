@@ -1,6 +1,5 @@
 package datadog.trace.core.datastreams;
 
-import static datadog.context.Context.root;
 import static datadog.trace.api.DDTags.PATHWAY_HASH;
 import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromSpanContext;
@@ -42,10 +41,11 @@ public class DataStreamsPropagator implements Propagator {
     AgentSpan span;
     PathwayContext pathwayContext;
     DataStreamsContext dsmContext;
-    if ((span = AgentSpan.fromContext(context)) == null
+    // Live DSM check first, so injection is skipped while DSM is off
+    if (!traceConfig().isDataStreamsEnabled()
+        || (span = AgentSpan.fromContext(context)) == null
         || (pathwayContext = span.spanContext().getPathwayContext()) == null
-        || (dsmContext = DataStreamsContext.fromContext(context)) == null
-        || !traceConfig().isDataStreamsEnabled()) {
+        || (dsmContext = DataStreamsContext.fromContext(context)) == null) {
       return;
     }
 
@@ -85,7 +85,7 @@ public class DataStreamsPropagator implements Propagator {
       if (spanContext == null) {
         spanContext = new TagContext();
         AgentSpan span = fromSpanContext(spanContext);
-        context = root().with(span);
+        context = context.with(span);
       }
       // Store pathway context into span context
       spanContext.withPathwayContext(pathwayContext);

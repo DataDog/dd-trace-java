@@ -30,6 +30,7 @@ dependencies {
   testImplementation group: 'org.eclipse.jetty', name: 'jetty-servlet', version: '9.3.0.v20150612'
   testImplementation group: 'org.eclipse.jetty', name: 'jetty-continuation', version: '9.3.0.v20150612'
   testImplementation project(':dd-java-agent:appsec:appsec-test-fixtures')
+  testImplementation testFixtures(project(':dd-java-agent:instrumentation:jetty:jetty-common'))
   testImplementation testFixtures(project(":dd-java-agent:instrumentation:jetty:jetty-server:jetty-server-9.0"))
   testImplementation testFixtures(project(':dd-java-agent:instrumentation:servlet:javax-servlet:javax-servlet-3.0'))
 
