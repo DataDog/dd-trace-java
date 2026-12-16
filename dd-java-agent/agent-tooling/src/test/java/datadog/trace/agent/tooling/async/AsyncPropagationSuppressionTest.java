@@ -2,9 +2,11 @@ package datadog.trace.agent.tooling.async;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.TRACING;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
+import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.isTypeInitializer;
 import static net.bytebuddy.matcher.ElementMatchers.namedOneOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,19 +107,16 @@ class AsyncPropagationSuppressionTest {
 
   @Test
   @WithConfig(key = TRACE_ENABLED, value = "false")
-  @WithConfig(key = "trace.java_concurrent.enabled", value = "true")
   void staysApplicableWhenTracingIsDisabled() {
     TestSuppression suppression = new TestSuppression();
     Set<TargetSystem> enabledSystems = AgentInstaller.getEnabledSystems();
     assertFalse(enabledSystems.contains(TRACING));
     assertTrue(suppression.isApplicable(enabledSystems));
-    assertTrue(suppression.isEnabled());
   }
 
   @Test
-  @WithConfig(key = "trace.java_concurrent.enabled", value = "false")
-  void honorsJavaConcurrentDisablement() {
-    assertFalse(new TestSuppression().isEnabled());
+  void isToggledByJavaConcurrent() {
+    assertIterableEquals(singletonList("java_concurrent"), new TestSuppression().names());
   }
 
   private static Class<?> instrument() throws ClassNotFoundException {
