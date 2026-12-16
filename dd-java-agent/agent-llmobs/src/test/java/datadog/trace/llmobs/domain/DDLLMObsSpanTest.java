@@ -30,6 +30,7 @@ import datadog.trace.api.DDTraceApiInfo;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObs;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.api.llmobs.LLMObsSpan;
 import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.api.telemetry.LLMObsMetricCollector;
@@ -1103,6 +1104,15 @@ class DDLLMObsSpanTest extends DDJavaSpecification {
   private static LLMObsSpan llmObsSpan(String kind, String name, String sessionId) {
     WellKnownTags tags =
         new WellKnownTags("test-runtime-1", "host-1", "test-env", "test-svc", "v1", "java");
-    return new DDLLMObsSpan(kind, name, "test-ml-app", sessionId, "test-svc", tags);
+    return new DDLLMObsSpan(
+        kind,
+        name,
+        "test-ml-app",
+        sessionId,
+        "test-svc",
+        tags,
+        null,
+        "test-svc",
+        new LLMObsSampler(1.0));
   }
 }

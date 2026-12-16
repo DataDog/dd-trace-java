@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.llmobs.LLMObs;
+import datadog.trace.api.llmobs.LLMObsSampler;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
@@ -52,7 +53,15 @@ class DDLLMObsSpanMetadataTest {
     WellKnownTags tags =
         new WellKnownTags("runtime-id", "hostname", "test", "service", "version", "java");
     return new DDLLMObsSpan(
-        Tags.LLMOBS_AGENT_SPAN_KIND, name, "test-ml-app", null, "service", tags);
+        Tags.LLMOBS_AGENT_SPAN_KIND,
+        name,
+        "test-ml-app",
+        null,
+        "service",
+        tags,
+        null,
+        "service",
+        new LLMObsSampler(1.0));
   }
 
   @SuppressWarnings("unchecked")

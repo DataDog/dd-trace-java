@@ -124,6 +124,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.instrumentation.InstrumentationConfigDescriptor:rerun,"
               + "datadog.trace.api.intake.IntakeConfig:rerun,"
               + "datadog.trace.api.intake.IntakeConfigDescriptor:rerun,"
+              + "datadog.trace.api.llmobs.LLMObsConfig:rerun,"
+              + "datadog.trace.api.llmobs.LLMObsConfigDescriptor:rerun,"
               + "datadog.trace.api.profiling.DatadogProfilerConfig:rerun,"
               + "datadog.trace.api.profiling.DatadogProfilerConfigDescriptor:rerun,"
               + "datadog.trace.api.profiling.JfrProfilerConfig:rerun,"

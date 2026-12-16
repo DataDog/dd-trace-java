@@ -3445,7 +3445,7 @@ class ConfigTest {
     properties.setProperty(LLMOBS_AGENTLESS_ENABLED, "false");
     properties.setProperty(LLMOBS_ML_APP, "test-ml-app");
 
-    Config config = newConfig(withPropertiesOverride(properties));
+    Config config = newConfig(properties);
 
     assertTrue(config.isLlmObsEnabled());
     assertFalse(config.isLlmObsAgentlessEnabled());
@@ -3472,8 +3472,7 @@ class ConfigTest {
     properties.setProperty(LLMOBS_AGENTLESS_ENABLED, "true");
     properties.setProperty(LLMOBS_ML_APP, "test-ml-app");
 
-    assertThrows(
-        FatalAgentMisconfigurationError.class, () -> newConfig(withPropertiesOverride(properties)));
+    assertThrows(FatalAgentMisconfigurationError.class, () -> newConfig(properties));
   }
 
   @Test
