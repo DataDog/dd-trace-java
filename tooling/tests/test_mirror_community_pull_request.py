@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "mirror-community-pull-request.sh"
@@ -23,6 +24,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.state_dir = self.root / "gh-state"
         self.bin_dir.mkdir()
         self.state_dir.mkdir()
+        self.git_config_global = self.root / "gitconfig"
+        self.git_config_global.write_text("", encoding="utf-8")
 
         # Bare origin repo with master and release/v1.42.x
         self._git(["init", "--bare", "--initial-branch=master", str(self.origin)])
@@ -73,7 +76,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
 
     def _git(self, args, cwd=None, env=None):
         full_env = os.environ.copy()
-        full_env.setdefault("GIT_CONFIG_NOSYSTEM", "1")
+        full_env["GIT_CONFIG_NOSYSTEM"] = "1"
+        full_env["GIT_CONFIG_GLOBAL"] = str(self.git_config_global)
         if env:
             full_env.update(env)
         result = subprocess.run(
@@ -279,7 +283,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
 
     def _run_script(self, args: list[str], stdin_text: str | None = None, extra_env: dict[str, str] | None = None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("BASH_FUNC_")}
-        env.setdefault("GIT_CONFIG_NOSYSTEM", "1")
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["GIT_CONFIG_GLOBAL"] = str(self.git_config_global)
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         if extra_env:
             env.update(extra_env)
@@ -1597,6 +1602,124 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
         self.assertTrue(created_file.exists(), "retry without an existing PR should proceed to gh pr create")
         self.assertEqual(self._git(["rev-parse", "refs/heads/community-pr-14024"], cwd=self.origin), pushed_sha)
+
+    def test_replays_merge_history_with_skewed_committer_dates_in_topological_order(self):
+        # Build a merge DAG where default `git rev-list --reverse` (sorted by committer date)
+        # places child C1 (editing feature.txt) before its parent P1 (creating feature.txt):
+        #   master -> P1 (t=1700000200, adds feature.txt)
+        #               ├── C1 (t=1700000150, edits feature.txt)
+        #               └── S1 (t=1700000300, adds side.txt)
+        #             merge MG (t=1700000400, parents C1 + S1)
+        master_sha = self._git(["rev-parse", "origin/master"], cwd=self.work)
+        contrib_env = {
+            "GIT_AUTHOR_NAME": "External Contributor",
+            "GIT_AUTHOR_EMAIL": "contrib@example.com",
+            "GIT_COMMITTER_NAME": "External Contributor",
+            "GIT_COMMITTER_EMAIL": "contrib@example.com",
+        }
+
+        self._git(["checkout", "-b", "tmp-topo-main", "origin/master"], cwd=self.work)
+        (self.work / "feature.txt").write_text("line 1\n", encoding="utf-8")
+        self._git(["add", "feature.txt"], cwd=self.work)
+        self._git(
+            ["commit", "-m", "Add feature.txt"],
+            cwd=self.work,
+            env={**contrib_env, "GIT_AUTHOR_DATE": "1700000200 +0000", "GIT_COMMITTER_DATE": "1700000200 +0000"},
+        )
+        p1_sha = self._git(["rev-parse", "HEAD"], cwd=self.work)
+
+        # Side branch off P1 with a newer committer timestamp
+        self._git(["checkout", "-b", "tmp-topo-side", p1_sha], cwd=self.work)
+        (self.work / "side.txt").write_text("side\n", encoding="utf-8")
+        self._git(["add", "side.txt"], cwd=self.work)
+        self._git(
+            ["commit", "-m", "Add side.txt"],
+            cwd=self.work,
+            env={**contrib_env, "GIT_AUTHOR_DATE": "1700000300 +0000", "GIT_COMMITTER_DATE": "1700000300 +0000"},
+        )
+
+        # Child commit on main PR branch editing feature.txt with an OLDER committer timestamp than P1
+        self._git(["checkout", "tmp-topo-main"], cwd=self.work)
+        (self.work / "feature.txt").write_text("line 1\nline 2\n", encoding="utf-8")
+        self._git(["add", "feature.txt"], cwd=self.work)
+        self._git(
+            ["commit", "-m", "Edit feature.txt"],
+            cwd=self.work,
+            env={**contrib_env, "GIT_AUTHOR_DATE": "1700000150 +0000", "GIT_COMMITTER_DATE": "1700000150 +0000"},
+        )
+        c1_sha = self._git(["rev-parse", "HEAD"], cwd=self.work)
+
+        # Clean merge combining C1 and S1
+        self._git(
+            ["merge", "--no-ff", "-m", "Merge side branch", "tmp-topo-side"],
+            cwd=self.work,
+            env={**contrib_env, "GIT_AUTHOR_DATE": "1700000400 +0000", "GIT_COMMITTER_DATE": "1700000400 +0000"},
+        )
+        merge_sha = self._git(["rev-parse", "HEAD"], cwd=self.work)
+        expected_tree = self._git(["rev-parse", "HEAD^{tree}"], cwd=self.work)
+
+        # Sanity-check that plain `git rev-list --reverse` really puts C1 before its parent P1
+        date_order_commits = self._git(
+            ["rev-list", "--reverse", f"{master_sha}..{merge_sha}"], cwd=self.work
+        ).splitlines()
+        self.assertLess(
+            date_order_commits.index(c1_sha),
+            date_order_commits.index(p1_sha),
+            f"fixture must reproduce date-skewed child-before-parent order, got: {date_order_commits}",
+        )
+
+        self._git(["push", "--force", "origin", "HEAD:refs/pull/14025/head"], cwd=self.work)
+        self._git(["checkout", "master"], cwd=self.work)
+        self._git(["branch", "-D", "tmp-topo-main", "tmp-topo-side"], cwd=self.work)
+
+        self._write_pr_metadata(14025, merge_sha, base_branch="master")
+        res = self._run_script(["--sha", merge_sha, "--source-base", "master", "14025"])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("contains merge commit(s)", res.stdout)
+
+        mirrored_sha = self._git(["rev-parse", "refs/heads/community-pr-14025"], cwd=self.origin)
+        mirrored_tree = self._git(["rev-parse", f"{mirrored_sha}^{{tree}}"], cwd=self.origin)
+        self.assertEqual(mirrored_tree, expected_tree)
+        self.assertEqual(self._git(["show", f"{mirrored_sha}:feature.txt"], cwd=self.origin), "line 1\nline 2")
+        self.assertEqual(self._git(["show", f"{mirrored_sha}:side.txt"], cwd=self.origin), "side")
+
+    def test_fixture_isolates_git_and_script_from_global_ssh_signing_config(self):
+        hostile_home = self.root / "hostile-home"
+        hostile_home.mkdir()
+        hostile_gitconfig = hostile_home / ".gitconfig"
+        hostile_gitconfig.write_text(
+            textwrap.dedent(
+                """\
+                [commit]
+                    gpgsign = true
+                [gpg]
+                    format = ssh
+                [gpg "ssh"]
+                    program = /nonexistent/ssh-keygen
+                [user]
+                    signingkey = /nonexistent/key.pub
+                """
+            ),
+            encoding="utf-8",
+        )
+        with mock.patch.dict(
+            os.environ,
+            {
+                "HOME": str(hostile_home),
+                "GIT_CONFIG_GLOBAL": str(hostile_gitconfig),
+            },
+        ):
+            head_sha = self._create_pr_commits(
+                14026,
+                "master",
+                [{"files": {"isolated.txt": "ok\n"}, "message": "Isolated commit"}],
+            )
+            self._write_pr_metadata(14026, head_sha, base_branch="master")
+            res = self._run_script(["--sha", head_sha, "--source-base", "master", "14026"])
+
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue(self.gpg_log.exists(), "expected fixture fake-gpg stub to be used for signing")
+        self.assertEqual(self._git(["show", "refs/heads/community-pr-14026:isolated.txt"], cwd=self.origin), "ok")
 
 
 if __name__ == "__main__":

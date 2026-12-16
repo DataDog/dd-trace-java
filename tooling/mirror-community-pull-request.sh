@@ -609,7 +609,7 @@ MERGE_COMMITS=$(git rev-list --merges "$SOURCE_BASE_SHA..$FETCHED_HEAD_SHA")
 if [ -n "$MERGE_COMMITS" ]; then
     echo "⚠️  PR #$PR_NUMBER contains merge commit(s). Prefer rebasing the contributor branch onto $SOURCE_BASE_BRANCH if cherry-picking conflicts."
 fi
-PR_COMMITS=$(git rev-list --reverse "$SOURCE_BASE_SHA..$FETCHED_HEAD_SHA")
+PR_COMMITS=$(git rev-list --topo-order --reverse "$SOURCE_BASE_SHA..$FETCHED_HEAD_SHA")
 if [ -z "$PR_COMMITS" ]; then
     echo "❌ No commits found in PR #$PR_NUMBER relative to $SOURCE_BASE_SHA"
     exit 1
