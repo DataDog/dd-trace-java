@@ -70,7 +70,7 @@ public class TestNGInstrumentation extends InstrumenterModule.CiVisibility
       TestNGSuiteListener suiteListener = new TestNGSuiteListener(tracingListener);
       testNG.addListener((ITestNGListener) suiteListener);
 
-      if (Config.get().isCiVisibilityExecutionPoliciesEnabled()) {
+      if (Config.get().getCiVisibilityExecutionConfig().executionPoliciesEnabled()) {
         final RetryAnnotationTransformer transformer =
             new RetryAnnotationTransformer(testNG.getAnnotationTransformer());
         testNG.addListener(transformer);

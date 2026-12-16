@@ -42,8 +42,8 @@ public class JUnit5SpockSkipInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public boolean isEnabled() {
     return super.isEnabled()
-        && (Config.get().isCiVisibilityTestSkippingEnabled()
-            || Config.get().isCiVisibilityTestManagementEnabled());
+        && (Config.get().getCiVisibilityExecutionConfig().testSkippingEnabled()
+            || Config.get().getCiVisibilityExecutionConfig().testManagementEnabled());
   }
 
   @Override

@@ -124,6 +124,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.civisibility.CiVisibilityConfigDescriptor:rerun,"
               + "datadog.trace.api.civisibility.CiVisibilityCoverageConfig:rerun,"
               + "datadog.trace.api.civisibility.CiVisibilityCoverageConfigDescriptor:rerun,"
+              + "datadog.trace.api.civisibility.CiVisibilityExecutionConfig:rerun,"
+              + "datadog.trace.api.civisibility.CiVisibilityExecutionConfigDescriptor:rerun,"
               + "datadog.trace.api.civisibility.CiVisibilityGitConfig:rerun,"
               + "datadog.trace.api.civisibility.CiVisibilityGitConfigDescriptor:rerun,"
               + "datadog.trace.api.crashtracking.CrashTrackingConfig:rerun,"

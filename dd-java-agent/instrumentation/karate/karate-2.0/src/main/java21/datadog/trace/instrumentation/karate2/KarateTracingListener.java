@@ -210,8 +210,8 @@ public class KarateTracingListener implements RunListener {
     ExecutionContext context = scenarioContext.get(scenario);
     TestExecutionTracker executionTracker = context != null ? context.getExecutionPolicy() : null;
 
-    if (Config.get().isCiVisibilityTestSkippingEnabled()
-        || Config.get().isCiVisibilityTestManagementEnabled()) {
+    if (Config.get().getCiVisibilityExecutionConfig().testSkippingEnabled()
+        || Config.get().getCiVisibilityExecutionConfig().testManagementEnabled()) {
       TestIdentifier skippableTest = KarateUtils.toTestIdentifier(scenario);
       SkipReason skipReason =
           TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(

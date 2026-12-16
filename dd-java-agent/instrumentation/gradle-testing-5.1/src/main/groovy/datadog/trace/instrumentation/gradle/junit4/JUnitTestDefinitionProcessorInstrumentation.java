@@ -22,7 +22,7 @@ public class JUnitTestDefinitionProcessorInstrumentation extends InstrumenterMod
 
   @Override
   public boolean isEnabled() {
-    return super.isEnabled() && Config.get().getCiVisibilityTestOrder() != null;
+    return super.isEnabled() && Config.get().getCiVisibilityExecutionConfig().testOrder() != null;
   }
 
   @Override
@@ -49,7 +49,7 @@ public class JUnitTestDefinitionProcessorInstrumentation extends InstrumenterMod
     @Advice.OnMethodExit
     public static void onTestExecutorCreation(
         @Advice.Return(readOnly = false) TestDefinitionConsumer<ClassTestDefinition> executor) {
-      String testOrder = Config.get().getCiVisibilityTestOrder();
+      String testOrder = Config.get().getCiVisibilityExecutionConfig().testOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);
       }

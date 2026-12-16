@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.civisibility.CiVisibilityExecutionConfig;
 import datadog.trace.api.civisibility.config.TestFQN;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestMetadata;
@@ -109,9 +110,11 @@ class ExecutionStrategyTest {
       Class<?> expectedPolicy) {
     // setup
     Config config = mock(Config.class, RETURNS_MOCKS);
-    when(config.isCiVisibilityFlakyRetryOnlyKnownFlakes()).thenReturn(retryOnlyKnownFlakes);
-    when(config.getCiVisibilityFlakyRetryCount()).thenReturn(5);
-    when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(100);
+    CiVisibilityExecutionConfig ciVisibilityExecution = mock(CiVisibilityExecutionConfig.class);
+    when(config.getCiVisibilityExecutionConfig()).thenReturn(ciVisibilityExecution);
+    when(ciVisibilityExecution.flakyRetryOnlyKnownFlakes()).thenReturn(retryOnlyKnownFlakes);
+    when(ciVisibilityExecution.flakyRetryCount()).thenReturn(5);
+    when(ciVisibilityExecution.totalFlakyRetryCount()).thenReturn(100);
 
     ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
     when(executionSettings.getTestManagementSettings()).thenReturn(TestManagementSettings.DEFAULT);
@@ -185,7 +188,9 @@ class ExecutionStrategyTest {
     when(executionSettings.getDynamicAutoTestRetrySettings()).thenReturn(dynamicAtrSettings);
 
     Config config = mock(Config.class, RETURNS_MOCKS);
-    when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(1000);
+    CiVisibilityExecutionConfig ciVisibilityExecution = mock(CiVisibilityExecutionConfig.class);
+    when(config.getCiVisibilityExecutionConfig()).thenReturn(ciVisibilityExecution);
+    when(ciVisibilityExecution.totalFlakyRetryCount()).thenReturn(1000);
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
 
     // expect
