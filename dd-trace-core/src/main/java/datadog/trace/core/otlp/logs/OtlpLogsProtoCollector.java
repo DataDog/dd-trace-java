@@ -3,7 +3,7 @@ package datadog.trace.core.otlp.logs;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.LEN_WIRE_TYPE;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeAttribute;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeTag;
-import static datadog.trace.core.otlp.common.OtlpResourceProto.RESOURCE_MESSAGE;
+import static datadog.trace.core.otlp.common.OtlpResourceProto.resourceMessage;
 import static datadog.trace.core.otlp.logs.OtlpLogsProto.recordLogRecordMessage;
 import static datadog.trace.core.otlp.logs.OtlpLogsProto.recordScopedLogsMessage;
 
@@ -119,7 +119,7 @@ public final class OtlpLogsProtoCollector extends OtlpLogsCollector
     }
 
     // prepend the canned resource chunk
-    payloadBytes += protobuf.recordMessage(RESOURCE_MESSAGE);
+    payloadBytes += protobuf.recordMessage(resourceMessage());
 
     // finally prepend the total length of all collected chunks
     protobuf.recordMessage(buf, 1, payloadBytes);

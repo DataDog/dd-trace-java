@@ -15,33 +15,64 @@ import datadog.trace.api.Config;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 
 /** Provides a canned message for OpenTelemetry's "resource.proto" wire protocol. */
 public final class OtlpResourceProto {
   private OtlpResourceProto() {}
 
-  /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP metric export. */
-  public static final byte[] RESOURCE_MESSAGE =
-      buildResourceMessage(Config.get(), Collections.emptyMap());
+  // Built on first use rather than at class initialization, which a native image can run at build
+  // time, before the service identity is known
+  @Nullable private static volatile byte[] resourceMessage;
+  @Nullable private static volatile byte[] resourceMessageWithDatadogAttrs;
+  @Nullable private static volatile Map<String, Object> traceAttributes;
 
   /**
-   * Resource that additionally carries {@code datadog.runtime_id} and process tags (each prefixed
-   * {@code datadog.}). Used by the SDK trace-metrics export.
+   * Returns the vendor-neutral resource (no {@code datadog.*}), used by the OTLP metric export.
+   *
+   * @return the encoded resource
    */
-  public static final byte[] RESOURCE_MESSAGE_WITH_DATADOG_ATTRS =
-      buildResourceMessage(Config.get(), datadogResourceAttributes(Config.get()));
+  public static byte[] resourceMessage() {
+    byte[] message = resourceMessage;
+    if (message == null) {
+      message = buildResourceMessage(Config.get(), Collections.emptyMap());
+      resourceMessage = message;
+    }
+    return message;
+  }
 
-  private static final Map<String, Object> TRACE_RESOURCE_ATTRIBUTES =
-      traceResourceAttributes(Config.get());
+  /**
+   * Returns the resource that additionally carries {@code datadog.runtime_id} and process tags
+   * (each prefixed {@code datadog.}), used by the SDK trace-metrics export.
+   *
+   * @return the encoded resource
+   */
+  public static byte[] resourceMessageWithDatadogAttrs() {
+    byte[] message = resourceMessageWithDatadogAttrs;
+    if (message == null) {
+      message = buildResourceMessage(Config.get(), datadogResourceAttributes(Config.get()));
+      resourceMessageWithDatadogAttrs = message;
+    }
+    return message;
+  }
+
+  private static Map<String, Object> traceAttributes() {
+    Map<String, Object> attributes = traceAttributes;
+    if (attributes == null) {
+      attributes = traceResourceAttributes(Config.get());
+      traceAttributes = attributes;
+    }
+    return attributes;
+  }
 
   /**
    * Builds the resource used by the OTLP trace export, carrying the trace's {@code globalTags}.
-   * Like {@link #RESOURCE_MESSAGE} but adds the {@code _dd.stats_computed} marker when the SDK is
+   * Like {@link #resourceMessage()} but adds the {@code _dd.stats_computed} marker when the SDK is
    * computing OTLP span metrics, so a downstream Agent does not recompute them from the exported
    * spans.
    */
   public static byte[] buildTraceResourceMessage(Map<String, ?> globalTags) {
-    return buildResourceMessage(Config.get(), globalTags, TRACE_RESOURCE_ATTRIBUTES);
+    return buildResourceMessage(Config.get(), globalTags, traceAttributes());
   }
 
   static byte[] buildResourceMessage(Config config, Map<String, Object> extraAttributes) {

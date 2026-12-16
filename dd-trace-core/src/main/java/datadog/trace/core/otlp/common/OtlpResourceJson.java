@@ -12,27 +12,58 @@ import datadog.trace.api.Config;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 
 /** Provides a canned JSON fragment for OpenTelemetry's "resource.proto" JSON encoding. */
 public final class OtlpResourceJson {
   private OtlpResourceJson() {}
 
-  /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP metric export. */
-  public static final String RESOURCE_FRAGMENT =
-      buildResourceFragment(Config.get(), Collections.emptyMap());
+  // Built on first use rather than at class initialization, which a native image can run at build
+  // time, before the service identity is known
+  @Nullable private static volatile String resourceFragment;
+  @Nullable private static volatile String resourceFragmentWithDatadogAttrs;
+  @Nullable private static volatile Map<String, Object> traceAttributes;
 
   /**
-   * Resource that additionally carries {@code datadog.runtime_id} and process tags (each prefixed
-   * {@code datadog.}). Used by the SDK trace-metrics export.
+   * Returns the vendor-neutral resource (no {@code datadog.*}), used by the OTLP metric export.
+   *
+   * @return the JSON fragment of the resource
    */
-  public static final String RESOURCE_FRAGMENT_WITH_DATADOG_ATTRS =
-      buildResourceFragment(Config.get(), datadogResourceAttributes(Config.get()));
+  public static String resourceFragment() {
+    String fragment = resourceFragment;
+    if (fragment == null) {
+      fragment = buildResourceFragment(Config.get(), Collections.emptyMap());
+      resourceFragment = fragment;
+    }
+    return fragment;
+  }
 
-  private static final Map<String, Object> TRACE_RESOURCE_ATTRIBUTES =
-      traceResourceAttributes(Config.get());
+  /**
+   * Returns the resource that additionally carries {@code datadog.runtime_id} and process tags
+   * (each prefixed {@code datadog.}), used by the SDK trace-metrics export.
+   *
+   * @return the JSON fragment of the resource
+   */
+  public static String resourceFragmentWithDatadogAttrs() {
+    String fragment = resourceFragmentWithDatadogAttrs;
+    if (fragment == null) {
+      fragment = buildResourceFragment(Config.get(), datadogResourceAttributes(Config.get()));
+      resourceFragmentWithDatadogAttrs = fragment;
+    }
+    return fragment;
+  }
+
+  private static Map<String, Object> traceAttributes() {
+    Map<String, Object> attributes = traceAttributes;
+    if (attributes == null) {
+      attributes = traceResourceAttributes(Config.get());
+      traceAttributes = attributes;
+    }
+    return attributes;
+  }
 
   public static String buildTraceResourceFragment(Map<String, ?> globalTags) {
-    return buildResourceFragment(Config.get(), globalTags, TRACE_RESOURCE_ATTRIBUTES);
+    return buildResourceFragment(Config.get(), globalTags, traceAttributes());
   }
 
   static String buildResourceFragment(Config config, Map<String, Object> extraAttributes) {
