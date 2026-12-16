@@ -12,7 +12,6 @@ import datadog.config.internal.GroupDescriptor;
 import datadog.config.internal.KeySpec;
 import datadog.config.source.ConfigSource;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -184,12 +183,7 @@ public final class Config {
     if (!this.buildTime) {
       throw new IllegalStateException("Only a build-time Config can be frozen");
     }
-    List<KeySpec<?>> specs = new ArrayList<>(this.bindings.values());
-    Set<String> names = new HashSet<>();
-    for (KeySpec<?> spec : specs) {
-      names.add(spec.name());
-    }
-    return new FrozenConfig(this.resolver.snapshot(specs), names);
+    return new FrozenConfig(this.resolver.resolvedValues(), this.resolver.resolvedNames());
   }
 
   /** Builds a {@link Config}. */

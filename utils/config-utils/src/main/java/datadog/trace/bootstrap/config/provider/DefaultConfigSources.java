@@ -48,6 +48,9 @@ import javax.annotation.Nullable;
  *
  * <p>Each source is a snapshot taken when the chain is created, and looks keys up by declaration
  * name, such as {@code DD_SERVICE}.
+ *
+ * <p>The sources report the ambiguous spellings of the system properties and of the properties file
+ * to their diagnostics.
  */
 public final class DefaultConfigSources {
   private static final List<String> REFUSED_SYSTEM_PROPERTIES =
@@ -224,8 +227,10 @@ public final class DefaultConfigSources {
    * @return the source over the mapped settings
    */
   private static ConfigSource otelEnvironment(@Nullable Properties datadogConfigFile) {
+    // Quiet: ConfigProvider also reads these settings and reports their problems and metrics.
+    // TODO(CFG-15) Report from here once ConfigProvider is removed.
     OtelEnvironmentConfigSource otelEnvironment =
-        new OtelEnvironmentConfigSource(datadogConfigFile);
+        new OtelEnvironmentConfigSource(datadogConfigFile, false);
     return new MapConfigSource(
         byDeclarationName(otelEnvironment.getDatadogSettings()), otelEnvironment.origin());
   }
