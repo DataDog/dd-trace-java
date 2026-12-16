@@ -3,6 +3,7 @@ package com.datadog.featureflag;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
 import static datadog.trace.api.featureflag.FeatureFlaggingConfig.FEATURE_FLAGGING_CONFIG_DESC;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -213,7 +214,12 @@ class FeatureFlagsBackendTest {
     final ConfigurationPoller poller = mock(ConfigurationPoller.class);
     when(this.sco.configurationPoller(this.config)).thenReturn(poller);
     when(this.config.getFeatureFlaggingConfigurationSource()).thenReturn(source);
-    when(this.config.isRemoteConfigEnabled()).thenReturn(rcEnabled);
+    when(this.sco.remoteConfig())
+        .thenReturn(
+            TestConfigs.create(
+                REMOTE_CONFIG_CONFIG_DESC,
+                "DD_REMOTE_CONFIGURATION_ENABLED",
+                Boolean.toString(rcEnabled)));
 
     this.backend.start();
 

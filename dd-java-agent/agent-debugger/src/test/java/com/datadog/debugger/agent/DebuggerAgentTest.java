@@ -119,15 +119,9 @@ public class DebuggerAgentTest {
   @EnabledOnJre({JAVA_8, JAVA_11})
   public void runEnabledWithDatadogAgent() throws InterruptedException, IOException {
     when(config.isDynamicInstrumentationEnabled()).thenReturn(true);
-    when(config.isRemoteConfigEnabled()).thenReturn(true);
     when(config.getAgentUrl()).thenReturn(url.toString());
     when(config.getDynamicInstrumentationUploadBatchSize()).thenReturn(100);
-    when(config.getRemoteConfigTargetsKeyId())
-        .thenReturn(Config.get().getRemoteConfigTargetsKeyId());
-    when(config.getRemoteConfigTargetsKey()).thenReturn(Config.get().getRemoteConfigTargetsKey());
     when(config.getFinalDebuggerSymDBUrl()).thenReturn("http://localhost:8126/symdb/v1/input");
-    when(config.getRemoteConfigMaxPayloadSizeBytes())
-        .thenReturn(Config.get().getRemoteConfigMaxPayloadSizeBytes());
     assertTrue(config.isDynamicInstrumentationEnabled());
     setFieldInContainerInfo(ContainerInfo.get(), "containerId", "");
     String infoContent =

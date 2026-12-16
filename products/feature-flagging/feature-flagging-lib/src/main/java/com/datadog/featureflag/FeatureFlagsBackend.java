@@ -176,7 +176,7 @@ public final class FeatureFlagsBackend implements FeatureFlaggingGateway.Backend
 
   @Override
   public boolean isRemoteConfigAvailable() {
-    return this.config.isRemoteConfigEnabled();
+    return this.sco.remoteConfig().enabled();
   }
 
   @Override

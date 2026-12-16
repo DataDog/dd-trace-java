@@ -3,6 +3,7 @@ package datadog.trace.agent.tooling.nativeimage;
 import static datadog.trace.api.profiling.DatadogProfilerConfig.DATADOG_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.JfrProfilerConfig.JFR_PROFILER_CONFIG_DESC;
 import static datadog.trace.api.profiling.ProfilingConfig.PROFILING_CONFIG_DESC;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 
 import com.datadog.profiling.controller.openjdk.JFREventContextIntegration;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -36,7 +37,7 @@ public final class TracerActivation {
               GlobalConfig.load(DATADOG_PROFILER_CONFIG_DESC),
               GlobalConfig.load(JFR_PROFILER_CONFIG_DESC));
       TracerInstaller.installGlobalTracer(
-          new SharedCommunicationObjects(),
+          new SharedCommunicationObjects(false, GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC)),
           withProfiler
               ? new JFREventContextIntegration(profiling)
               : ProfilingContextIntegration.NoOp.INSTANCE);

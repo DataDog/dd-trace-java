@@ -1,6 +1,7 @@
 package datadog.communication.ddagent;
 
 import static datadog.communication.ddagent.TracerVersion.TRACER_VERSION;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.util.AgentThreadFactory.AGENT_THREAD_GROUP;
 
 import datadog.common.container.ContainerInfo;
@@ -10,7 +11,9 @@ import datadog.metrics.api.Monitoring;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.DefaultConfigurationPoller;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.api.civisibility.config.BazelMode;
+import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.util.AgentTaskScheduler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.security.Security;
@@ -56,6 +59,7 @@ public class SharedCommunicationObjects {
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public Monitoring monitoring;
 
+  private final RemoteConfigConfig remoteConfig;
   private volatile DDAgentFeaturesDiscovery featuresDiscovery;
   private ConfigurationPoller configurationPoller;
 
@@ -64,7 +68,26 @@ public class SharedCommunicationObjects {
   }
 
   public SharedCommunicationObjects(boolean paused) {
+    // TODO(CFG-12) Have the creators pass the Remote Configuration settings
+    this(paused, GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC));
+  }
+
+  /**
+   * @param paused whether remote I/O waits until {@link #resume()} is called
+   * @param remoteConfig the Remote Configuration settings
+   */
+  public SharedCommunicationObjects(boolean paused, RemoteConfigConfig remoteConfig) {
     this.paused = paused;
+    this.remoteConfig = remoteConfig;
+  }
+
+  /**
+   * Returns the Remote Configuration settings of the {@linkplain #configurationPoller poller}.
+   *
+   * @return the settings
+   */
+  public RemoteConfigConfig remoteConfig() {
+    return this.remoteConfig;
   }
 
   public void createRemaining(Config config) {
@@ -156,7 +179,7 @@ public class SharedCommunicationObjects {
   }
 
   public ConfigurationPoller configurationPoller(Config config) {
-    if (configurationPoller == null && config.isRemoteConfigEnabled()) {
+    if (configurationPoller == null && this.remoteConfig.enabled()) {
       configurationPoller = createPoller(config);
     }
     return configurationPoller;
@@ -166,7 +189,7 @@ public class SharedCommunicationObjects {
     String containerId = ContainerInfo.get().getContainerId();
     String entityId = ContainerInfo.getEntityId();
     Supplier<String> configUrlSupplier;
-    String remoteConfigUrl = config.getFinalRemoteConfigUrl();
+    String remoteConfigUrl = this.remoteConfig.url();
     if (remoteConfigUrl != null) {
       configUrlSupplier = new FixedConfigUrlSupplier(remoteConfigUrl);
     } else {
@@ -174,7 +197,13 @@ public class SharedCommunicationObjects {
       configUrlSupplier = new RetryConfigUrlSupplier(this, config);
     }
     return new DefaultConfigurationPoller(
-        config, TRACER_VERSION, containerId, entityId, configUrlSupplier, agentHttpClient);
+        config,
+        this.remoteConfig,
+        TRACER_VERSION,
+        containerId,
+        entityId,
+        configUrlSupplier,
+        agentHttpClient);
   }
 
   // for testing

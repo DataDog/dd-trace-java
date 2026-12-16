@@ -10,6 +10,7 @@ import com.squareup.moshi.JsonWriter;
 import com.squareup.moshi.Moshi;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProductActivation;
+import datadog.trace.api.remoteconfig.RemoteConfigConfig;
 import datadog.trace.common.sampling.Sampler;
 import datadog.trace.logging.LoggingSettingsDescription;
 import datadog.trace.util.AgentTaskScheduler;
@@ -28,14 +29,27 @@ public final class StatusLogger extends JsonAdapter<Config>
     implements AgentTaskScheduler.Task<Config>, JsonAdapter.Factory {
 
   private final Sampler sampler;
+  private final RemoteConfigConfig remoteConfig;
 
-  /** {@code sampler} is the root sampler of the tracer, described by the OpenTelemetry settings. */
-  StatusLogger(Sampler sampler) {
+  /**
+   * @param sampler the root sampler of the tracer, described by the OpenTelemetry settings
+   * @param remoteConfig the Remote Configuration settings
+   */
+  StatusLogger(Sampler sampler, RemoteConfigConfig remoteConfig) {
     this.sampler = sampler;
+    this.remoteConfig = remoteConfig;
   }
 
-  public static void logStatus(Config config, Sampler sampler) {
-    AgentTaskScheduler.get().schedule(new StatusLogger(sampler), config, 500, MILLISECONDS);
+  /**
+   * Schedules the startup log of the tracer configuration.
+   *
+   * @param config the tracer configuration
+   * @param sampler the root sampler of the tracer
+   * @param remoteConfig the Remote Configuration settings
+   */
+  public static void logStatus(Config config, Sampler sampler, RemoteConfigConfig remoteConfig) {
+    AgentTaskScheduler.get()
+        .schedule(new StatusLogger(sampler, remoteConfig), config, 500, MILLISECONDS);
   }
 
   @Override
@@ -117,7 +131,7 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("profiling_enabled");
     writer.value(config.isProfilingEnabled());
     writer.name("remote_config_enabled");
-    writer.value(config.isRemoteConfigEnabled());
+    writer.value(this.remoteConfig.enabled());
     writer.name("debugger_enabled");
     writer.value(config.isDynamicInstrumentationEnabled());
     writer.name("debugger_exception_enabled");

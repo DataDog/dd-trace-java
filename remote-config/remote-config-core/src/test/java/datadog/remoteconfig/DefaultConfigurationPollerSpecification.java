@@ -1,6 +1,7 @@
 package datadog.remoteconfig;
 
 import static datadog.remoteconfig.tuf.RemoteConfigRequest.ClientInfo.ClientState.ConfigState.APPLY_STATE_ERROR;
+import static datadog.trace.api.remoteconfig.RemoteConfigConfig.REMOTE_CONFIG_CONFIG_DESC;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -30,6 +31,7 @@ import cafe.cryptography.ed25519.Ed25519Signature;
 import com.squareup.moshi.Moshi;
 import datadog.remoteconfig.state.ProductListener;
 import datadog.trace.api.Config;
+import datadog.trace.api.GlobalConfig;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.AgentTaskScheduler;
@@ -113,7 +115,14 @@ class DefaultConfigurationPollerSpecification extends DDJavaSpecification {
     injectSysConfig("dd.rc.targets.key", new BigInteger(1, PUBLIC_KEY.toByteArray()).toString(16));
     poller =
         new DefaultConfigurationPoller(
-            Config.get(), "0.0.0", "", "", () -> configUrlSupplier.get(), okHttpClient, scheduler);
+            Config.get(),
+            GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC),
+            "0.0.0",
+            "",
+            "",
+            () -> configUrlSupplier.get(),
+            okHttpClient,
+            scheduler);
   }
 
   // ----- Tests -----
@@ -961,7 +970,9 @@ class DefaultConfigurationPollerSpecification extends DDJavaSpecification {
                 "path",
                 "foo/bar",
                 "raw",
-                repeat("a", (int) Config.get().getRemoteConfigMaxPayloadSizeBytes())));
+                repeat(
+                    "a",
+                    (int) GlobalConfig.load(REMOTE_CONFIG_CONFIG_DESC).maxPayloadSizeBytes())));
 
     stubHttp(buildOKResponse(toJson(oversized)));
     task.run(poller);
