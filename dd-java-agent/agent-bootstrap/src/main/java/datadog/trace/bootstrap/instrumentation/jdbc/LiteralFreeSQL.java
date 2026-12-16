@@ -15,6 +15,8 @@ package datadog.trace.bootstrap.instrumentation.jdbc;
  *   <li>in every database: a backslash in quoted text (an escape in MySQL and in Postgres {@code
  *       E'...'} strings, but not in standard SQL), an unterminated quote or comment, or an Oracle
  *       {@code q'...'} string;
+ *   <li>in another database than MySQL and Postgres: a carriage return without a line feed after it
+ *       in a line comment (MySQL ends these comments at a line feed only, Postgres at either);
  *   <li>in MySQL: a comment starting with {@code /*!} or {@code /*M!}, whose content runs, and a
  *       {@code [}, which quotes an identifier in the MSSQL mode of MariaDB;
  *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
@@ -119,13 +121,15 @@ public final class LiteralFreeSQL {
           return null;
         }
         out.append(sql, i, end);
-      } else if (c == '-' && next == '-' && isLineComment(sql, i + 2, dialect)) {
-        end = endOfLine(sql, i);
+      } else if ((c == '-' && next == '-' && isLineComment(sql, i + 2, dialect))
+          || (c == '#' && dialect == Dialect.MYSQL)) {
+        end = endOfLineComment(sql, i, dialect);
+        if (end < 0) {
+          return null;
+        }
       } else if (c == '-' && next == '-' && dialect == Dialect.OTHER) {
         // a comment, or two minus signs in MySQL
         return null;
-      } else if (c == '#' && dialect == Dialect.MYSQL) {
-        end = endOfLine(sql, i);
       } else if (c == '#' && dialect == Dialect.OTHER) {
         // a comment in MySQL, an identifier or operator elsewhere
         return null;
@@ -298,10 +302,24 @@ public final class LiteralFreeSQL {
     return i;
   }
 
-  private static int endOfLine(String sql, int start) {
+  /**
+   * The index of the line break that ends the line comment at {@code start}, or -1 when it isn't
+   * known where the database ends it.
+   */
+  private static int endOfLineComment(String sql, int start, Dialect dialect) {
+    if (dialect == Dialect.MYSQL) {
+      final int lineFeed = sql.indexOf('\n', start);
+      return lineFeed < 0 ? sql.length() : lineFeed;
+    }
     int i = start;
     while (i < sql.length() && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') {
       i++;
+    }
+    if (dialect != Dialect.POSTGRES
+        && i + 1 < sql.length()
+        && sql.charAt(i) == '\r'
+        && sql.charAt(i + 1) != '\n') {
+      return -1;
     }
     return i;
   }

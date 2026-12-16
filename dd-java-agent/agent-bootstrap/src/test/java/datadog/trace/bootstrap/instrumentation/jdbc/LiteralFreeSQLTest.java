@@ -68,6 +68,16 @@ class LiteralFreeSQLTest {
             "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
             "SELECT   <l> \nFROM t"),
         arguments(
+            "carriage return in a MySQL -- comment",
+            "mysql",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            "SELECT ? \n, <l> \n"),
+        arguments(
+            "carriage return in a MySQL # comment",
+            "mysql",
+            "SELECT ? # \r'\n, 'ACTIVE' # '\n",
+            "SELECT ? \n, <l> \n"),
+        arguments(
             "optimizer hint", "oracle", "SELECT /*+ INDEX(t i) */ a FROM t", "SELECT   a FROM t"),
         arguments(
             "quoted identifiers",
@@ -141,7 +151,22 @@ class LiteralFreeSQLTest {
         arguments("-- without a space in another database", null, "SELECT a--1 FROM t", null),
         arguments("nested comment in another database", null, "SELECT /* a /* b */ 'x' */ 1", null),
         arguments("quote in brackets in another database", null, "SELECT [it's] FROM t", null),
-        arguments("escaped ] in another database", null, "SELECT [a]]'b] FROM t", null));
+        arguments("escaped ] in another database", null, "SELECT [a]]'b] FROM t", null),
+        arguments(
+            "carriage return in a SQL Server comment",
+            "sqlserver",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null),
+        arguments(
+            "carriage return in an Oracle comment",
+            "oracle",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null),
+        arguments(
+            "carriage return in a comment in another database",
+            null,
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null));
   }
 
   @ParameterizedTest(name = "{0}")
