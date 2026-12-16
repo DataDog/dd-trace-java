@@ -37,8 +37,8 @@ public class BaggagePropagator implements Propagator {
     this(
         config.isBaggageInject(),
         config.isBaggageExtract(),
-        config.getTraceBaggageMaxItems(),
-        config.getTraceBaggageMaxBytes());
+        config.getPropagationConfig().baggageMaxItems(),
+        config.getPropagationConfig().baggageMaxBytes());
   }
 
   // use primarily for testing purposes

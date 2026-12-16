@@ -904,7 +904,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       }
     }
     if (config.isBaggagePropagationEnabled()
-        && config.getTracePropagationBehaviorExtract() != IGNORE) {
+        && config.getPropagationConfig().behaviorExtract() != IGNORE) {
       Propagators.register(BAGGAGE_CONCERN, new BaggagePropagator(config));
     }
     if (config.isInferredProxyPropagationEnabled()) {
@@ -2020,7 +2020,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
             builderRequestContextDataIast = tc.getRequestContextDataIast();
           }
         }
-        switch (Config.get().getTracePropagationBehaviorExtract()) {
+        switch (Config.get().getPropagationConfig().behaviorExtract()) {
           case RESTART:
             links = addParentSpanLink(links, parentSpanContext);
             parentSpanContext = null;

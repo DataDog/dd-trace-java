@@ -96,7 +96,7 @@ public abstract class PropagationTags {
   }
 
   public static PropagationTags.Factory factory(Config config) {
-    return factory(config.getxDatadogTagsMaxLength());
+    return factory(config.getPropagationConfig().xDatadogTagsMaxLength());
   }
 
   public static PropagationTags.Factory factory(int datadogTagsLimit) {

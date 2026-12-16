@@ -17,6 +17,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.api.propagation.PropagationConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.core.TraceCollector;
@@ -147,15 +148,17 @@ class OrgGuardEndToEndTest {
   private TracingPropagator buildPropagator(
       boolean enabled, boolean strict, Set<String> trusted, Supplier<String> localOpmSupplier) {
     Config config = mock(Config.class, RETURNS_DEFAULTS);
-    when(config.getxDatadogTagsMaxLength()).thenReturn(512);
+    PropagationConfig propagation = mock(PropagationConfig.class);
+    when(config.getPropagationConfig()).thenReturn(propagation);
+    when(propagation.xDatadogTagsMaxLength()).thenReturn(512);
     when(config.getTracePropagationStylesToExtract())
         .thenReturn(EnumSet.of(TracePropagationStyle.DATADOG, TracePropagationStyle.TRACECONTEXT));
     when(config.getTracePropagationStylesToInject())
         .thenReturn(EnumSet.of(TracePropagationStyle.DATADOG, TracePropagationStyle.TRACECONTEXT));
-    when(config.isTracePropagationExtractFirst()).thenReturn(false);
+    when(propagation.extractFirst()).thenReturn(false);
     when(config.isAwsPropagationEnabled()).thenReturn(false);
     when(config.getBaggageMapping()).thenReturn(Collections.emptyMap());
-    when(config.isTracePropagationStyleB3PaddingEnabled()).thenReturn(false);
+    when(propagation.b3PaddingEnabled()).thenReturn(false);
     when(config.isApmTracingEnabled()).thenReturn(true);
     when(config.isTraceOrgGuardEnabled()).thenReturn(enabled);
     when(config.isTraceOrgGuardStrict()).thenReturn(strict);

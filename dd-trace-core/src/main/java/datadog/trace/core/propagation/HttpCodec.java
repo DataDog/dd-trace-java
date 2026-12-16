@@ -106,12 +106,12 @@ public class HttpCodec {
         case B3SINGLE:
           result.put(
               style,
-              B3HttpCodec.newSingleInjector(config.isTracePropagationStyleB3PaddingEnabled()));
+              B3HttpCodec.newSingleInjector(config.getPropagationConfig().b3PaddingEnabled()));
           break;
         case B3MULTI:
           result.put(
               style,
-              B3HttpCodec.newMultiInjector(config.isTracePropagationStyleB3PaddingEnabled()));
+              B3HttpCodec.newMultiInjector(config.getPropagationConfig().b3PaddingEnabled()));
           break;
         case HAYSTACK:
           result.put(style, HaystackHttpCodec.newInjector(reverseBaggageMapping));
@@ -174,7 +174,7 @@ public class HttpCodec {
       case 1:
         return extractors.get(0);
       default:
-        return new CompoundExtractor(extractors, config.isTracePropagationExtractFirst());
+        return new CompoundExtractor(extractors, config.getPropagationConfig().extractFirst());
     }
   }
 

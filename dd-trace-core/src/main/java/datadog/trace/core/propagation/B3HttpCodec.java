@@ -165,7 +165,8 @@ class B3HttpCodec {
     final List<HttpCodec.Extractor> extractors = new ArrayList<>(2);
     extractors.add(newSingleExtractor(config, traceConfigSupplier));
     extractors.add(newMultiExtractor(config, traceConfigSupplier));
-    return new HttpCodec.CompoundExtractor(extractors, config.isTracePropagationExtractFirst());
+    return new HttpCodec.CompoundExtractor(
+        extractors, config.getPropagationConfig().extractFirst());
   }
 
   public static HttpCodec.Extractor newMultiExtractor(
@@ -261,7 +262,7 @@ class B3HttpCodec {
       if (null == key || key.isEmpty() || null == value || value.isEmpty()) {
         return true;
       }
-      if (LOG_EXTRACT_HEADER_NAMES) {
+      if (this.logExtractHeaderNames) {
         log.debug("Header: {}", key);
       }
       try {
@@ -319,7 +320,7 @@ class B3HttpCodec {
         if (null == key || key.isEmpty() || null == value || value.isEmpty()) {
           return true;
         }
-        if (LOG_EXTRACT_HEADER_NAMES) {
+        if (this.logExtractHeaderNames) {
           log.debug("Header: {}", key);
         }
         if (B3_KEY.equalsIgnoreCase(key)) {

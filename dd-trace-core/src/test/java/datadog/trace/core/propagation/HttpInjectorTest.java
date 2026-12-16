@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.api.propagation.PropagationConfig;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.test.junit.utils.converter.PrioritySamplingConverter;
 import java.util.HashMap;
@@ -216,7 +217,9 @@ class HttpInjectorTest extends AbstractHttpInjectorTest {
       LinkedHashSet<TracePropagationStyle> orderedSet = new LinkedHashSet<>(overriddenStyles);
       when(config.getTracePropagationStylesToInject()).thenReturn(orderedSet);
     }
-    when(config.isTracePropagationStyleB3PaddingEnabled()).thenReturn(tracePropagationB3Padding());
+    PropagationConfig propagation = mock(PropagationConfig.class);
+    when(config.getPropagationConfig()).thenReturn(propagation);
+    when(propagation.b3PaddingEnabled()).thenReturn(tracePropagationB3Padding());
     return HttpCodec.createInjector(
         config, config.getTracePropagationStylesToInject(), invertedBaggageMapping);
   }
