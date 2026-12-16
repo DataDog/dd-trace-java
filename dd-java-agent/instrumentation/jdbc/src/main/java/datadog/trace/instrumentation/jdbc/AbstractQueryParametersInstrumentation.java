@@ -43,7 +43,7 @@ public abstract class AbstractQueryParametersInstrumentation extends Instrumente
   public boolean isEnabled() {
     // Like CodeOriginInstrumentation, rather than defaultEnabled(): enabling the jdbc integration
     // explicitly must not turn the capture on.
-    return super.isEnabled() && InstrumenterConfig.get().isJdbcCaptureQueryParameters();
+    return super.isEnabled() && InstrumenterConfig.get().isCaptureQueryParameters();
   }
 
   @Override

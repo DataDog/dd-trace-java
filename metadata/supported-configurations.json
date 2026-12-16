@@ -5316,6 +5316,14 @@
         ]
       }
     ],
+    "DD_TRACE_CAPTURE_QUERY_PARAMETERS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_CASSANDRA_ANALYTICS_ENABLED": [
       {
         "version": "A",
@@ -7554,14 +7562,6 @@
         "type": "decimal",
         "default": "1.0",
         "aliases": ["DD_JDBC_ANALYTICS_SAMPLE_RATE"]
-      }
-    ],
-    "DD_TRACE_JDBC_CAPTURE_QUERY_PARAMETERS": [
-      {
-        "version": "A",
-        "type": "boolean",
-        "default": "false",
-        "aliases": []
       }
     ],
     "DD_TRACE_JDBC_CONNECTION_CLASS_NAME": [

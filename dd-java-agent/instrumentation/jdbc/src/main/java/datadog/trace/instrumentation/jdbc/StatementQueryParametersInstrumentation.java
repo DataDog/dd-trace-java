@@ -37,7 +37,7 @@ public final class StatementQueryParametersInstrumentation extends InstrumenterM
   @Override
   public boolean isEnabled() {
     // see AbstractQueryParametersInstrumentation
-    return super.isEnabled() && InstrumenterConfig.get().isJdbcCaptureQueryParameters();
+    return super.isEnabled() && InstrumenterConfig.get().isCaptureQueryParameters();
   }
 
   @Override

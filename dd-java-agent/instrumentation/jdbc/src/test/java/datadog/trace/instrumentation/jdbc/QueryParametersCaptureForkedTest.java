@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
-import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CAPTURE_QUERY_PARAMETERS;
+import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,7 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.util.PGobject;
 
-@WithConfig(key = JDBC_CAPTURE_QUERY_PARAMETERS, value = "true")
+@WithConfig(key = TRACE_CAPTURE_QUERY_PARAMETERS, value = "true")
 class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
   private Connection derby;
