@@ -605,6 +605,64 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     quarantined << [false, true]
   }
 
+  def "non-suppressing policy (#policy) retry preflight failure finalizes tracker on #stage attempt (failing=#failing)"() {
+    given:
+    LogCollector.get().drain()
+    def failCount = failing ? Integer.MAX_VALUE : 0
+    def engine = stage == "initial"
+    ? TestRetryEngine.withFailingRetryFactory("2.0.0", failCount)
+    : TestRetryEngine.withFailingLaterRetryFactory("2.0.0", failCount)
+    def id = new TestFQN(TestRetryEngine.name, "test")
+    if (policy == "early flake detection") {
+      givenEarlyFlakinessDetectionEnabled(true)
+      givenKnownTests([])
+    } else if (policy == "attempt to fix") {
+      givenAttemptToFixTests([id])
+    }
+
+    when:
+    def listener = runTests([TestRetryEngine], !failing, engine)
+
+    then:
+    def expectedExecutions = stage == "initial" ? 1 : 2
+    def expectedStatus = failing ? fail : pass
+    engine.executions == expectedExecutions
+    listener.dynamicTests.size() == expectedExecutions - 1
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == expectedExecutions
+    if (stage == "initial") {
+      spans[0].getTag("test.status") == expectedStatus
+      spans[0].getTag("test.final_status") == expectedStatus
+      spans[0].getTag("test.is_retry") == null
+      spans[0].getTag("test.test_management.attempt_to_fix_passed") == null
+    } else {
+      def initialSpan = spans.find { it.getTag("test.is_retry") == null }
+      def retrySpan = spans.find { it.getTag("test.is_retry") == true }
+      initialSpan != null
+      initialSpan.getTag("test.status") == expectedStatus
+      initialSpan.getTag("test.final_status") == null
+      retrySpan != null
+      retrySpan.getTag("test.status") == expectedStatus
+      retrySpan.getTag("test.retry_reason") == expectedReason
+      retrySpan.getTag("test.final_status") == expectedStatus
+      retrySpan.getTag("test.has_failed_all_retries") == (failing ? true : null)
+      retrySpan.getTag("test.test_management.attempt_to_fix_passed") == null
+    }
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+
+    where:
+    policy                  | stage     | failing | expectedReason
+    "early flake detection" | "initial" | false   | null
+    "early flake detection" | "initial" | true    | null
+    "early flake detection" | "later"   | false   | RetryReason.efd
+    "early flake detection" | "later"   | true    | RetryReason.efd
+    "attempt to fix"        | "initial" | false   | null
+    "attempt to fix"        | "later"   | false   | RetryReason.attemptToFix
+  }
+
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {
     given:
     LogCollector.get().drain()

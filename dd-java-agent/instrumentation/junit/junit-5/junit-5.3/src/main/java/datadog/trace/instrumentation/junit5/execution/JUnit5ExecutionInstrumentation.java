@@ -206,12 +206,14 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         HierarchicalTestExecutorService.TestTask nextRetryTask = null;
         boolean preflightFailed = false;
 
-        if (suppressFailures && descriptorHandle != null) {
+        if (descriptorHandle != null) {
           /*
-           * Preflight the next retry before suppressing failures on the current attempt:
-           * if retry construction fails, only keep suppressing failures when the test is
-           * quarantined, so a non-quarantined failure is reported normally within this leaf task's
-           * lifecycle instead of throwing across the task boundary and aborting sibling tests.
+           * Preflight the next retry before executing the current attempt so that if retry
+           * construction fails:
+           * - non-quarantined failures are reported normally within this leaf task's lifecycle
+           *   instead of being suppressed across the task boundary, and
+           * - both suppressing and non-suppressing policies (such as EFD and Attempt to Fix)
+           *   finalize the tracker before onTestFinish() records the last executed attempt.
            */
           Map<String, Object> suffix =
               singletonMap(
@@ -226,14 +228,23 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
                 engineId, nextRetryDescriptor != null, nextRetryDescriptor == null);
             nextRetryDescriptor = null;
             preflightFailed = true;
-            TestExecutionPolicy noRetryPolicy =
-                handler.executionPolicy(
-                    testIdentifier, testSource, TestDescriptorHandle.withNoAutoRetryTag(testTags));
-            suppressFailures = noRetryPolicy.suppressFailures();
             if (retryAttemptIdx == 0) {
-              executionPolicy = noRetryPolicy;
+              executionPolicy =
+                  handler.executionPolicy(
+                      testIdentifier,
+                      testSource,
+                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
+              suppressFailures = executionPolicy.suppressFailures();
               TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
             } else {
+              if (suppressFailures) {
+                TestExecutionPolicy noRetryPolicy =
+                    handler.executionPolicy(
+                        testIdentifier,
+                        testSource,
+                        TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                suppressFailures = noRetryPolicy.suppressFailures();
+              }
               TestEventsHandlerHolder.setExecutionTracker(
                   currentDescriptor,
                   FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
@@ -254,36 +265,14 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
           factory.clearCollector();
         }
 
-        if (preflightFailed || !executionPolicy.applicable() || descriptorHandle == null) {
+        if (preflightFailed
+            || !executionPolicy.applicable()
+            || nextRetryDescriptor == null
+            || nextRetryTask == null) {
           break;
         }
 
         retryAttemptIdx++;
-        if (nextRetryTask == null) {
-          /*
-           * Some event listeners (notably the one used by Gradle)
-           * require every test execution to have a distinct unique ID.
-           * Rerunning a test with the ID that was executed previously will cause errors.
-           */
-          Map<String, Object> suffix =
-              singletonMap(
-                  JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(retryAttemptIdx));
-
-          nextRetryDescriptor = descriptorHandle.withIdSuffix(suffix);
-          if (nextRetryDescriptor == null) {
-            RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
-            break;
-          }
-
-          // build a fresh task for the retry and reuse the original parent context, since execution
-          // overwrites it with null
-          nextRetryTask = taskHandle.createRetryTask(nextRetryDescriptor, parentContext);
-          if (nextRetryTask == null) {
-            RetrySupportTelemetry.reportUnsupportedRetries(engineId, true, false);
-            break;
-          }
-        }
-
         taskHandle.getListener().dynamicTestRegistered(nextRetryDescriptor);
         TestEventsHandlerHolder.setExecutionTracker(nextRetryDescriptor, executionPolicy);
         currentDescriptor = nextRetryDescriptor;
