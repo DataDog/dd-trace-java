@@ -10,7 +10,6 @@ import static datadog.trace.api.ConfigSetting.ABSENT_SEQ_ID;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DEBUG_PORT;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_GRADLE_SOURCE_SETS;
-import static datadog.trace.api.config.GeneralConfig.APPLICATION_KEY;
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL;
 import static datadog.trace.api.config.IastConfig.IAST_TELEMETRY_VERBOSITY;
 import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
@@ -149,7 +148,7 @@ class ConfigCollectorTest {
   @ParameterizedTest(name = "{0}")
   @ValueSource(
       strings = {
-        APPLICATION_KEY,
+        "DD_APPLICATION_KEY",
         RESOLVER_USE_URL_CACHES,
         JMX_FETCH_CHECK_PERIOD,
         CIVISIBILITY_DEBUG_PORT,
