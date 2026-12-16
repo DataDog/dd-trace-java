@@ -8,11 +8,13 @@ import com.linecorp.armeria.server.Server
 import com.linecorp.armeria.server.ServerBuilder
 import com.linecorp.armeria.server.grpc.GrpcService
 import com.linecorp.armeria.testing.junit4.server.ServerRule
+import datadog.appsec.api.blocking.BlockingContentType
 import datadog.context.Context
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.appsec.AppSecContext
 import datadog.trace.api.function.TriConsumer
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
@@ -39,6 +41,7 @@ import spock.lang.Shared
 import java.time.Duration
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.function.BiFunction
 import java.util.function.Function
@@ -57,6 +60,8 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
   boolean appSecHeaderDone = false
   def collectedAppSecServerMethods = []
   def collectedAppSecReqMsgs = []
+  final RecordingAppSecContext appSecContext = new RecordingAppSecContext()
+  volatile Flow<Void> grpcServerRequestMessageFlow = Flow.ResultFlow.empty()
 
   final Duration timeoutDuration() {
     return Duration.ofSeconds(5)
@@ -99,7 +104,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
   }
 
   def setup() {
-    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(new Object()) } as Supplier<Flow>)
+    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(appSecContext) } as Supplier<Flow>)
     ig.registerCallback(EVENTS.requestHeader(), { reqCtx, name, value ->
       collectedAppSecHeaders[name] = value
     } as TriConsumer<RequestContext, String, String>)
@@ -109,7 +114,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     } as Function<RequestContext, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerRequestMessage(), { reqCtx, obj ->
       collectedAppSecReqMsgs << obj
-      Flow.ResultFlow.empty()
+      grpcServerRequestMessageFlow
     } as BiFunction<RequestContext, Object, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerMethod(), { reqCtx, method ->
       collectedAppSecServerMethods << method
@@ -256,6 +261,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     collectedAppSecReqMsgs.first().name == name
     collectedAppSecServerMethods.size() == 1
     collectedAppSecServerMethods.first() == 'example.Greeter/SayHello'
+    appSecContext.blockFailures.get() == 0
 
     and:
     if (isDataStreamsEnabled()) {
@@ -342,6 +348,58 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     response.message == "Hello whatever"
     handlerBaggage.get() == ["user.id": "abc123", "jtbd": "checkout"]
     downstreamBaggage.get()?.split(",") as Set == ["user.id=abc123", "jtbd=checkout"] as Set
+
+    cleanup:
+    serverRule.stop().get()
+  }
+
+  def "test blocking AppSec action on request message is reported as block failure"() {
+    setup:
+    grpcServerRequestMessageFlow = new Flow<Void>() {
+        @Override
+        Flow.Action getAction() {
+          new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO)
+        }
+
+        @Override
+        Void getResult() {
+          null
+        }
+      }
+    def receivedNames = []
+    ServerRule serverRule = new ServerRule() {
+        @Override
+        protected void configure(ServerBuilder sb) throws Exception {
+          sb.service(GrpcService.builder().addService(new GreeterGrpc.GreeterImplBase() {
+              @Override
+              void sayHello(
+                final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
+                receivedNames << req.name
+                responseObserver.onNext(Helloworld.Response.newBuilder().setMessage("Hello $req.name").build())
+                responseObserver.onCompleted()
+              }
+            }).build())
+        }
+      }
+    serverRule.configure(Server.builder().requestTimeout(timeoutDuration()))
+    serverRule.start()
+
+    GreeterGrpc.GreeterBlockingStub client = Clients.builder(serverRule.uri(SessionProtocol.HTTP, GrpcSerializationFormats.PROTO))
+      .writeTimeout(timeoutDuration())
+      .responseTimeout(timeoutDuration())
+      .build(GreeterGrpc.GreeterBlockingStub)
+
+    when:
+    def response = client.sayHello(Helloworld.Request.newBuilder().setName("blocked").build())
+    TEST_WRITER.waitForTraces(2)
+
+    then: 'gRPC is monitoring-only: the message reaches the service and the client gets the normal reply'
+    response.message == "Hello blocked"
+    receivedNames == ["blocked"]
+    collectedAppSecReqMsgs.size() == 1
+
+    and: 'the ignored block action is reported as a block failure'
+    appSecContext.blockFailures.get() >= 1
 
     cleanup:
     serverRule.stop().get()
@@ -846,5 +904,20 @@ class ArmeriaGrpcDataStreamsDisabledForkedTest extends ArmeriaGrpcTest {
   @Override
   protected String serverOperation() {
     return "grpc.server"
+  }
+}
+
+/** Records block failures reported by the instrumentation through the AppSec context. */
+class RecordingAppSecContext implements AppSecContext {
+  final AtomicInteger blockFailures = new AtomicInteger()
+
+  @Override
+  boolean isManuallyKept() {
+    false
+  }
+
+  @Override
+  void reportBlockFailure() {
+    blockFailures.incrementAndGet()
   }
 }
