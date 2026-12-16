@@ -25,6 +25,7 @@ import datadog.trace.api.TraceConfig;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
+import datadog.trace.api.propagation.PropagationConfig;
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
@@ -75,8 +76,8 @@ public abstract class ContextInterpreter implements AgentPropagation.KeyClassifi
   private final int baggageMaxItems;
   private final int baggageMaxBytes;
   private final boolean apmTracingEnabled;
+  protected final boolean logExtractHeaderNames;
 
-  protected static final boolean LOG_EXTRACT_HEADER_NAMES = Config.get().isLogExtractHeaderNames();
   private static final DDCache<String, String> CACHE = DDCaches.newFixedSizeCache(64);
 
   protected static String toLowerCase(String key) {
@@ -91,8 +92,10 @@ public abstract class ContextInterpreter implements AgentPropagation.KeyClassifi
     this.otelSemanticsEnabled = config.isTraceOtelSemanticsEnabled();
     this.propagationTagsFactory = PropagationTags.factory(config);
     this.requestHeaderTagsCommaAllowed = config.isRequestHeaderTagsCommaAllowed();
-    this.baggageMaxItems = config.getTraceBaggageMaxItems();
-    this.baggageMaxBytes = config.getTraceBaggageMaxBytes();
+    PropagationConfig propagation = config.getPropagationConfig();
+    this.baggageMaxItems = propagation.baggageMaxItems();
+    this.baggageMaxBytes = propagation.baggageMaxBytes();
+    this.logExtractHeaderNames = propagation.logExtractHeaderNamesEnabled();
     this.apmTracingEnabled = config.isApmTracingEnabled();
   }
 

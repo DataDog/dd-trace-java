@@ -20,6 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
+import datadog.trace.api.propagation.PropagationConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.core.CoreTracer;
@@ -90,7 +91,9 @@ class W3COtelTraceStateContinuationTest extends DDCoreJavaSpecification {
     Config config = mock(Config.class);
     when(config.getTracePropagationStylesToExtract())
         .thenReturn(new LinkedHashSet<>(asList(DATADOG, TRACECONTEXT)));
-    when(config.getxDatadogTagsMaxLength()).thenReturn(DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH);
+    PropagationConfig propagation = mock(PropagationConfig.class);
+    when(config.getPropagationConfig()).thenReturn(propagation);
+    when(propagation.xDatadogTagsMaxLength()).thenReturn(DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH);
     when(config.isApmTracingEnabled()).thenReturn(true);
 
     CoreTracer tracer = tracerBuilder().build();
@@ -134,7 +137,9 @@ class W3COtelTraceStateContinuationTest extends DDCoreJavaSpecification {
     Config config = mock(Config.class);
     when(config.getTracePropagationStylesToExtract())
         .thenReturn(new LinkedHashSet<>(asList(DATADOG, TRACECONTEXT)));
-    when(config.getxDatadogTagsMaxLength()).thenReturn(DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH);
+    PropagationConfig propagation = mock(PropagationConfig.class);
+    when(config.getPropagationConfig()).thenReturn(propagation);
+    when(propagation.xDatadogTagsMaxLength()).thenReturn(DEFAULT_TRACE_X_DATADOG_TAGS_MAX_LENGTH);
     when(config.isApmTracingEnabled()).thenReturn(true);
 
     CoreTracer tracer = tracerBuilder().build();

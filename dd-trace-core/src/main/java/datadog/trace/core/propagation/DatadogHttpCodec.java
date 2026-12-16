@@ -135,7 +135,7 @@ class DatadogHttpCodec {
       if (null == key || key.isEmpty()) {
         return true;
       }
-      if (LOG_EXTRACT_HEADER_NAMES) {
+      if (this.logExtractHeaderNames) {
         log.debug("Header: {}", key);
       }
       String lowerCaseKey = null;

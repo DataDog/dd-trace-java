@@ -20,6 +20,7 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.DynamicConfig;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.api.propagation.PropagationConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -224,7 +225,9 @@ class HttpExtractorTest extends DDJavaSpecification {
       List<TracePropagationStyle> styles, boolean extractFirst, Map<String, String> headerTags) {
     Config config = mock(Config.class);
     when(config.getTracePropagationStylesToExtract()).thenReturn(orderedSetOf(styles));
-    when(config.isTracePropagationExtractFirst()).thenReturn(extractFirst);
+    PropagationConfig propagation = mock(PropagationConfig.class);
+    when(config.getPropagationConfig()).thenReturn(propagation);
+    when(propagation.extractFirst()).thenReturn(extractFirst);
     DynamicConfig<DynamicConfig.Snapshot> dynamicConfig =
         DynamicConfig.create().setHeaderTags(headerTags).setBaggageMapping(emptyMap()).apply();
     return HttpCodec.createExtractor(config, dynamicConfig::captureTraceConfig);

@@ -185,7 +185,7 @@ final class OtelStartupLogSettingsWriter {
   @Nullable
   static String propagators(Config config) {
     Set<TracePropagationStyle> inject = config.getTracePropagationStylesToInject();
-    if (config.getTracePropagationBehaviorExtract() == TracePropagationBehaviorExtract.IGNORE
+    if (config.getPropagationConfig().behaviorExtract() == TracePropagationBehaviorExtract.IGNORE
         || !new ArrayList<>(inject)
             .equals(new ArrayList<>(config.getTracePropagationStylesToExtract()))) {
       return null;

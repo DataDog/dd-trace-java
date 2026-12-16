@@ -27,7 +27,7 @@ public class NoneCodec {
       if (null == key || key.isEmpty()) {
         return true;
       }
-      if (LOG_EXTRACT_HEADER_NAMES) {
+      if (this.logExtractHeaderNames) {
         log.debug("Header: {}", key);
       }
       char first = Character.toLowerCase(key.charAt(0));

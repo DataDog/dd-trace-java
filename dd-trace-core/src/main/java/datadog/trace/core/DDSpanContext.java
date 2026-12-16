@@ -2069,7 +2069,7 @@ public class DDSpanContext
   }
 
   void injectW3CBaggageTags(Map<String, String> baggageItemsWithPropagationTags) {
-    List<String> baggageTagKeys = Config.get().getTraceBaggageTagKeys();
+    List<String> baggageTagKeys = Config.get().getPropagationConfig().baggageTagKeys();
     if (baggageTagKeys.isEmpty()) {
       return;
     }
