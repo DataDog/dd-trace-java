@@ -12,3 +12,9 @@ kotlin {
     jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
   }
 }
+
+dependencies {
+  // Only for the option names of the config group processor, compile-time constants that the
+  // Kotlin compiler inlines, so the processor stays off the plugin classpath.
+  compileOnly(project(":config-processor"))
+}

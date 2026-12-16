@@ -10,8 +10,10 @@ import static java.util.Collections.unmodifiableSet;
 import static javax.tools.Diagnostic.Kind.ERROR;
 
 import java.io.IOException;
+import java.io.Writer;
 import java.nio.file.Paths;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.RoundEnvironment;
@@ -19,10 +21,14 @@ import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.util.Elements;
 
 /**
- * Checks each {@code @ConfigGroup} class against the declaration file that the {@value
- * #DECLARATIONS_OPTION} option names, and reports the binding annotations outside groups.
+ * Generates the descriptor and the two implementations of each {@code @ConfigGroup} class, after
+ * checking it against the declaration file that the {@value #DECLARATIONS_OPTION} option names.
+ *
+ * <p>Each generated class depends on its group only, so the processor is isolating for Gradle
+ * incremental compilation.
  */
 public final class ConfigGroupProcessor extends AbstractProcessor {
   /** The processor option naming the declaration file. */
@@ -33,6 +39,7 @@ public final class ConfigGroupProcessor extends AbstractProcessor {
 
   private final Set<String> processed = new HashSet<>();
   private GroupAnalyzer analyzer;
+  private GroupWriter writer;
   private boolean unavailable;
 
   @Override
@@ -76,8 +83,15 @@ public final class ConfigGroupProcessor extends AbstractProcessor {
   }
 
   private void process(TypeElement type) {
-    if (analyzer() != null) {
-      this.analyzer.analyze(type);
+    if (analyzer() == null) {
+      return;
+    }
+    Group group = this.analyzer.analyze(type);
+    if (group == null) {
+      return;
+    }
+    for (Map.Entry<String, String> source : this.writer.write(group).entrySet()) {
+      write(source.getKey(), source.getValue(), type);
     }
   }
 
@@ -90,7 +104,8 @@ public final class ConfigGroupProcessor extends AbstractProcessor {
     if (path == null) {
       this.unavailable = true;
       error(
-          "The option -A%s is not set: pass the path of the declaration file.",
+          "The option -A%s is not set: apply the dd-trace-java.config-groups plugin, or pass the"
+              + " path of the declaration file.",
           DECLARATIONS_OPTION);
       return null;
     }
@@ -102,13 +117,23 @@ public final class ConfigGroupProcessor extends AbstractProcessor {
       error("Cannot read the declaration file %s: %s", path, e.getMessage());
       return null;
     }
+    Elements elements = this.processingEnv.getElementUtils();
     this.analyzer =
         new GroupAnalyzer(
-            this.processingEnv.getElementUtils(),
+            elements,
             this.processingEnv.getTypeUtils(),
             this.processingEnv.getMessager(),
             declarations);
+    this.writer = new GroupWriter(elements);
     return this.analyzer;
+  }
+
+  private void write(String name, String source, TypeElement group) {
+    try (Writer out = this.processingEnv.getFiler().createSourceFile(name, group).openWriter()) {
+      out.write(source);
+    } catch (IOException e) {
+      error("Cannot write %s: %s", name, e.getMessage());
+    }
   }
 
   private void error(String format, Object... args) {

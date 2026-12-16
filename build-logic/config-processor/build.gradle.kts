@@ -3,6 +3,9 @@ plugins {
   `jvm-test-suite`
 }
 
+// The main build substitutes this project for the dependency that the
+// dd-trace-java.config-groups convention adds, which matches these coordinates.
+group = "datadog.buildlogic"
 description = "Annotation processor that generates the config group implementations"
 
 // javac loads the processor in the JDK of each compile task, which is JDK 8 for some modules.
