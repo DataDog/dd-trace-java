@@ -30,8 +30,9 @@ import java.util.Locale;
  *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
  *       taken for a string: also these MySQL comments, a {@code #}, a {@code --} without a space
  *       after it, a nested comment, a quote or comment in {@code [...]} (an identifier in SQL
- *       Server), and a {@code $tag$} right after a {@code @} or a character above ASCII, which can
- *       be part of an identifier.
+ *       Server), a {@code $tag$} right after a {@code @} or a character above ASCII, which can be
+ *       part of an identifier, and a backtick (an identifier quote in MySQL, an operator character
+ *       in Postgres).
  * </ul>
  */
 public final class LiteralFreeSQL {
@@ -51,7 +52,10 @@ public final class LiteralFreeSQL {
           + " TRAILING UNTIL USING VALUE VALUES WHEN WHERE WHILE WITH XOR ";
 
   enum Dialect {
-    /** MySQL and MariaDB: {@code "..."} is a string and {@code #} starts a comment. */
+    /**
+     * MySQL and MariaDB: {@code "..."} is a string, {@code `...`} an identifier, and {@code #}
+     * starts a comment.
+     */
     MYSQL,
     /** {@code "..."} is an identifier, {@code $tag$...$tag$} a string, comments nest. */
     POSTGRES,
@@ -129,7 +133,7 @@ public final class LiteralFreeSQL {
       int end;
       // whether the token is a value or ends like one, unless it is a space or comment
       boolean value = true;
-      if (c == '\'' || c == '"' || c == '`') {
+      if (c == '\'' || c == '"' || (c == '`' && dialect == Dialect.MYSQL)) {
         end = endOfQuoted(sql, i);
         if (end < 0) {
           return null;
@@ -144,6 +148,9 @@ public final class LiteralFreeSQL {
         } else {
           out.append(sql, i, end);
         }
+      } else if (c == '`' && dialect == Dialect.OTHER) {
+        // an identifier quote in MySQL, an operator character in Postgres
+        return null;
       } else if (c == '[' && dialect == Dialect.SQLSERVER) {
         end = endOfBracketed(sql, i);
         if (end < 0) {

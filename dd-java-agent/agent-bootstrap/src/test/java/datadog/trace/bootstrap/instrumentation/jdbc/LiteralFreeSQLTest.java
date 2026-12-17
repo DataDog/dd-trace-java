@@ -126,10 +126,27 @@ class LiteralFreeSQLTest {
         arguments(
             "optimizer hint", "oracle", "SELECT /*+ INDEX(t i) */ a FROM t", "SELECT   a FROM t"),
         arguments(
-            "quoted identifiers",
+            "quoted identifier",
             "postgresql",
-            "SELECT \"it's\", `a'b` FROM t WHERE x = 'y'",
-            "SELECT \"it's\", `a'b` FROM t WHERE x = <l>"),
+            "SELECT \"it's\" FROM t WHERE x = 'y'",
+            "SELECT \"it's\" FROM t WHERE x = <l>"),
+        arguments(
+            "backtick-quoted identifier in MySQL",
+            "mysql",
+            "SELECT `a'b` FROM t WHERE x = 'y'",
+            "SELECT `a'b` FROM t WHERE x = <l>"),
+        arguments(
+            "backtick operator in Postgres",
+            "postgresql",
+            "SELECT '' ` 'ACTIVE' ` ?",
+            "SELECT <l> ` <l> ` ?"),
+        arguments(
+            "backtick in SQL Server",
+            "sqlserver",
+            "SELECT '' ` 'ACTIVE' ` ?",
+            "SELECT <l> ` <l> ` ?"),
+        arguments(
+            "backtick in Oracle", "oracle", "SELECT '' ` 'ACTIVE' ` ?", "SELECT <l> ` <l> ` ?"),
         arguments(
             "double-quoted strings in MySQL",
             "mysql",
@@ -214,6 +231,7 @@ class LiteralFreeSQLTest {
             "SELECT a\u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
             null),
         arguments("$tag$ after @ in another database", null, "SELECT x@$t$secret$t$ FROM t", null),
+        arguments("backtick in another database", null, "SELECT '' ` 'ACTIVE' ` ?", null),
         arguments(
             "carriage return in a comment in another database",
             null,
