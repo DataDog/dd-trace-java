@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.civisibility.JavaModuleUtils;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,6 +15,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.gradle.api.Project;
@@ -49,7 +54,9 @@ class JavaCompilerPluginArgumentsProviderTest {
             compileJava.getSource().matching(p -> p.include("**/module-info.java")),
             compileJava.getClasspath(),
             compileJava.getModularity().getInferModulePath(),
-            compileJava.getOptions());
+            compileJava.getOptions(),
+            compileJava.getJavaCompiler(),
+            compileJava.getTargetCompatibility());
     compileJava.getOptions().getCompilerArgumentProviders().add(mainProvider);
 
     assertEquals(
@@ -65,7 +72,9 @@ class JavaCompilerPluginArgumentsProviderTest {
             compileTestJava.getSource().matching(p -> p.include("**/module-info.java")),
             compileTestJava.getClasspath(),
             compileTestJava.getModularity().getInferModulePath(),
-            compileTestJava.getOptions());
+            compileTestJava.getOptions(),
+            compileTestJava.getJavaCompiler(),
+            compileTestJava.getTargetCompatibility());
     compileTestJava.getOptions().getCompilerArgumentProviders().add(testProvider);
 
     assertEquals(
@@ -126,10 +135,88 @@ class JavaCompilerPluginArgumentsProviderTest {
         toList(testProvider.asArguments()));
   }
 
+  @Test
+  void argumentsProviderRespectsCompilerReleaseForMultiReleaseJarAndLimitModules()
+      throws IOException {
+    Project project = ProjectBuilder.builder().withProjectDir(tempDir.toFile()).build();
+    project.getPluginManager().apply("java");
+
+    JavaCompile compileTask = (JavaCompile) project.getTasks().getByName("compileTestJava");
+    compileTask.getOptions().getRelease().set(17);
+
+    // Multi-release JAR whose only module-info.class is under META-INF/versions/99/ (newer than 17)
+    Path compiledFuture = compileModule("example.future", "future", "FutureLib");
+    Path mrJar = tempDir.resolve("example-lib.jar");
+    Manifest manifest = new Manifest();
+    manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+    manifest.getMainAttributes().putValue("Multi-Release", "true");
+    try (JarOutputStream jos =
+        new JarOutputStream(new FileOutputStream(mrJar.toFile()), manifest)) {
+      jos.putNextEntry(new JarEntry("future/FutureLib.class"));
+      jos.write(Files.readAllBytes(compiledFuture.resolve("future/FutureLib.class")));
+      jos.closeEntry();
+      jos.putNextEntry(new JarEntry("META-INF/versions/99/module-info.class"));
+      jos.write(Files.readAllBytes(compiledFuture.resolve("module-info.class")));
+      jos.closeEntry();
+    }
+
+    compileTask
+        .getOptions()
+        .setCompilerArgs(
+            Arrays.asList(
+                "--module-path",
+                mrJar.toAbsolutePath().toString(),
+                "--add-modules",
+                "ALL-MODULE-PATH"));
+
+    JavaCompilerPluginArgumentsProvider provider =
+        new JavaCompilerPluginArgumentsProvider(
+            compileTask.getSource().matching(p -> p.include("**/module-info.java")),
+            compileTask.getClasspath(),
+            compileTask.getModularity().getInferModulePath(),
+            compileTask.getOptions(),
+            compileTask.getJavaCompiler(),
+            compileTask.getTargetCompatibility());
+
+    assertEquals(
+        Arrays.asList("-Xplugin:DatadogCompilerPlugin", "-Xlint:-processing"),
+        toList(provider.asArguments()));
+
+    // --limit-modules restricts ALL-MODULE-PATH to observable modules (dep + transitive, not other)
+    Path modDir = tempDir.resolve("exploded-modules");
+    Path depDir = compileModuleInto(modDir.resolve("example.dep"), "example.dep", "dep", "Dep");
+    compileModuleInto(modDir.resolve("example.other"), "example.other", "other", "Other");
+    assertTrue(Files.isRegularFile(depDir.resolve("module-info.class")));
+
+    compileTask
+        .getOptions()
+        .setCompilerArgs(
+            Arrays.asList(
+                "--module-path",
+                modDir.toAbsolutePath().toString(),
+                "--add-modules",
+                "ALL-MODULE-PATH",
+                "--limit-modules",
+                "java.base,example.dep",
+                "-Werror"));
+
+    assertEquals(
+        Arrays.asList(
+            "-Xplugin:DatadogCompilerPlugin",
+            "-Xlint:-processing",
+            "--add-reads",
+            "example.dep=ALL-UNNAMED"),
+        toList(provider.asArguments()));
+  }
+
   private Path compileModule(String moduleName, String pkg, String className) throws IOException {
+    return compileModuleInto(tempDir.resolve("out-" + moduleName), moduleName, pkg, className);
+  }
+
+  private Path compileModuleInto(Path outDir, String moduleName, String pkg, String className)
+      throws IOException {
     Path srcDir = tempDir.resolve("src-" + moduleName);
     Path pkgDir = srcDir.resolve(pkg);
-    Path outDir = tempDir.resolve("out-" + moduleName);
     Files.createDirectories(pkgDir);
     Files.createDirectories(outDir);
 

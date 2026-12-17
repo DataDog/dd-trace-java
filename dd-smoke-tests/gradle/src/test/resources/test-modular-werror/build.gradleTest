@@ -24,6 +24,7 @@ sourceSets {
     compileClasspath += sourceSets.main.output
   }
   addModulesTest {}
+  limitModulesTest {}
   test {
     compileClasspath += sourceSets.common.output
     runtimeClasspath += sourceSets.common.output
@@ -89,7 +90,33 @@ tasks.named('compileAddModulesTestJava', JavaCompile) {
   options.compilerArgumentProviders.add(new AddModulesArgs(mainClasses))
 }
 
+class LimitModulesArgs implements CommandLineArgumentProvider {
+  @org.gradle.api.tasks.Internal
+  final FileCollection moduleClasses
+
+  LimitModulesArgs(FileCollection moduleClasses) {
+    this.moduleClasses = moduleClasses
+  }
+
+  @Override
+  Iterable<String> asArguments() {
+    return [
+      '--module-path', moduleClasses.asPath,
+      '--add-modules', 'ALL-MODULE-PATH',
+      '--limit-modules', 'java.base,datadog.smoke.main'
+    ]
+  }
+}
+
+tasks.named('compileLimitModulesTestJava', JavaCompile) {
+  dependsOn tasks.named('compileJava'), tasks.named('compileCommonJava')
+  def moduleClasses = sourceSets.main.output.classesDirs + sourceSets.common.output.classesDirs
+  options.compilerArgumentProviders.add(new LimitModulesArgs(moduleClasses))
+}
+
 tasks.named('test', Test) {
-  dependsOn tasks.named('compileWhiteboxTestJava'), tasks.named('compileAddModulesTestJava')
+  dependsOn tasks.named('compileWhiteboxTestJava'),
+      tasks.named('compileAddModulesTestJava'),
+      tasks.named('compileLimitModulesTestJava')
   useJUnitPlatform()
 }

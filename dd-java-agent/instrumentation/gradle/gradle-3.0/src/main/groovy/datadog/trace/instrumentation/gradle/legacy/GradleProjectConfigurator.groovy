@@ -190,14 +190,47 @@ class GradleProjectConfigurator {
       }
 
       Iterable<File> classpathFiles = originalClasspath != null ? originalClasspath.files : Collections.emptyList()
+      int compilerJavaVersion = resolveCompilerJavaVersion(task)
       Set<String> modules = JavaModuleUtils.resolveModulesRequiringUnnamedRead(
-        moduleInfoFiles, classpathFiles, inferModulePath, existingArgs)
+        moduleInfoFiles, classpathFiles, inferModulePath, existingArgs, compilerJavaVersion)
       for (String moduleName : modules) {
         task.options.compilerArgs += ['--add-reads', moduleName + '=ALL-UNNAMED']
       }
     } catch (Exception e) {
       task.project.logger.debug("Could not resolve JPMS modules for compiler plugin arguments", e)
     }
+  }
+
+  private static int resolveCompilerJavaVersion(def task) {
+    int jdkVersion = -1
+    try {
+      if (task.hasProperty('javaCompiler') && task.javaCompiler != null && task.javaCompiler.present) {
+        jdkVersion = task.javaCompiler.get().metadata.languageVersion.asInt()
+      }
+    } catch (Exception ignored) {
+      // fall back to forkOptions.javaHome / current JVM
+    }
+    if (jdkVersion <= 0 && task.options.hasProperty('fork') && task.options.fork
+      && task.options.hasProperty('forkOptions') && task.options.forkOptions?.javaHome != null) {
+      jdkVersion = JavaModuleUtils.readJavaMajorVersionFromJavaHome(task.options.forkOptions.javaHome)
+    }
+
+    int taskTargetVersion = -1
+    try {
+      if (task.options.hasProperty('release') && task.options.release != null && task.options.release.present) {
+        def release = task.options.release.getOrNull()
+        if (release != null) {
+          taskTargetVersion = ((Number) release).intValue()
+        }
+      }
+    } catch (Exception ignored) {
+      // fall back to targetCompatibility
+    }
+    if (taskTargetVersion <= 0 && task.hasProperty('targetCompatibility') && task.targetCompatibility != null) {
+      taskTargetVersion = JavaModuleUtils.parseJavaMajorVersion(task.targetCompatibility.toString())
+    }
+
+    return JavaModuleUtils.resolveEffectiveJavaVersion(jdkVersion, taskTargetVersion)
   }
 
   private void configureJacoco(Project project, BuildSessionSettings sessionSettings) {

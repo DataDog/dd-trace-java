@@ -42,6 +42,8 @@ public final class JavaModuleUtils {
   private static final String MODULE_INFO_CLASS = "module-info.class";
   private static final String VERSIONS_PREFIX = "META-INF/versions/";
   private static final String MODULE_INFO_SUFFIX = "/module-info.class";
+  private static final int CURRENT_JAVA_VERSION =
+      parseJavaMajorVersion(System.getProperty("java.specification.version"));
   // Constant-pool payload sizes by tag (0 = unsupported, -1 = Utf8, -2 = Module, 8 = Long/Double)
   private static final int[] CP_SIZES = {
     0, -1, 0, 4, 4, 8, 8, 2, 2, 4, 4, 4, 4, 0, 0, 3, 2, 4, 4, -2, 2
@@ -63,8 +65,11 @@ public final class JavaModuleUtils {
     public final Set<String> patchedModules = new LinkedHashSet<>();
     public final List<File> explicitModulePath = new ArrayList<>();
     public final Set<String> addedModules = new LinkedHashSet<>();
+    public final Set<String> limitModules = new LinkedHashSet<>();
     public final Set<String> existingAllUnnamedReads = new HashSet<>();
     public boolean addAllModulePath;
+    public int releaseVersion = -1;
+    public int targetVersion = -1;
   }
 
   /**
@@ -81,6 +86,16 @@ public final class JavaModuleUtils {
       Iterable<File> classpathFiles,
       boolean inferModulePath,
       Iterable<String> existingCompilerArgs) {
+    return resolveModulesRequiringUnnamedRead(
+        moduleInfoSourceFiles, classpathFiles, inferModulePath, existingCompilerArgs, -1);
+  }
+
+  public static Set<String> resolveModulesRequiringUnnamedRead(
+      Iterable<File> moduleInfoSourceFiles,
+      Iterable<File> classpathFiles,
+      boolean inferModulePath,
+      Iterable<String> existingCompilerArgs,
+      int compilerJavaVersion) {
     Set<String> modulesToRead = new LinkedHashSet<>();
     Queue<String> pendingRequires = new ArrayDeque<>();
     boolean hasModuleInfoSource = false;
@@ -106,27 +121,36 @@ public final class JavaModuleUtils {
     }
 
     if (!pendingRequires.isEmpty() || !parsed.patchedModules.isEmpty() || hasAddedModules) {
-      Map<String, ModuleInfo> available =
+      int targetJavaVersion =
+          effectiveJavaVersion(compilerJavaVersion, parsed.releaseVersion, parsed.targetVersion);
+      Map<String, ModuleInfo> allAvailable =
           collectExplicitModules(
               parsed.explicitModulePath,
-              hasModuleInfoSource && inferModulePath ? classpathFiles : null);
+              hasModuleInfoSource && inferModulePath ? classpathFiles : null,
+              targetJavaVersion);
+      Map<String, ModuleInfo> observable =
+          parsed.limitModules.isEmpty()
+              ? allAvailable
+              : restrictToObservableModules(allAvailable, parsed.limitModules);
       for (String patched : parsed.patchedModules) {
-        ModuleInfo info = available.get(patched);
+        ModuleInfo info = allAvailable.get(patched);
         if (info != null) {
           pendingRequires.addAll(info.requires);
         }
       }
       if (parsed.addAllModulePath) {
-        pendingRequires.addAll(available.keySet());
+        pendingRequires.addAll(observable.keySet());
       }
       for (String added : parsed.addedModules) {
-        if (available.containsKey(added)) {
-          pendingRequires.add(added);
+        ModuleInfo info = allAvailable.get(added);
+        if (info != null) {
+          modulesToRead.add(added);
+          pendingRequires.addAll(info.requires);
         }
       }
       while (!pendingRequires.isEmpty()) {
         String req = pendingRequires.poll();
-        ModuleInfo dep = modulesToRead.contains(req) ? null : available.get(req);
+        ModuleInfo dep = modulesToRead.contains(req) ? null : observable.get(req);
         if (dep != null) {
           modulesToRead.add(req);
           pendingRequires.addAll(dep.requires);
@@ -183,6 +207,36 @@ public final class JavaModuleUtils {
         i += arg.indexOf('=') < 0 ? 1 : 0;
         continue;
       }
+      val = nextValue(list, i, "--limit-modules", null);
+      if (val != null) {
+        parsed.limitModules.clear();
+        for (String raw : COMMA.split(val)) {
+          String name = raw.trim();
+          if (!name.isEmpty()) {
+            parsed.limitModules.add(name);
+          }
+        }
+        i += arg.indexOf('=') < 0 ? 1 : 0;
+        continue;
+      }
+      val = nextValue(list, i, "--release", null);
+      if (val != null) {
+        int ver = parseJavaMajorVersion(val);
+        if (ver > 0) {
+          parsed.releaseVersion = ver;
+        }
+        i += arg.indexOf('=') < 0 ? 1 : 0;
+        continue;
+      }
+      val = nextValue(list, i, "--target", "-target");
+      if (val != null) {
+        int ver = parseJavaMajorVersion(val);
+        if (ver > 0) {
+          parsed.targetVersion = ver;
+        }
+        i += arg.indexOf('=') < 0 ? 1 : 0;
+        continue;
+      }
       val = nextValue(list, i, "--add-reads", null);
       if (val != null) {
         int eq = val.indexOf('=');
@@ -211,24 +265,113 @@ public final class JavaModuleUtils {
     return arg.startsWith(prefix) ? arg.substring(prefix.length()) : null;
   }
 
+  public static int parseJavaMajorVersion(String version) {
+    if (version == null) {
+      return -1;
+    }
+    String s = version.trim();
+    if (s.startsWith("1.")) {
+      s = s.substring(2);
+    }
+    int end = 0;
+    while (end < s.length() && s.charAt(end) >= '0' && s.charAt(end) <= '9') {
+      end++;
+    }
+    if (end == 0) {
+      return -1;
+    }
+    try {
+      int major = Integer.parseInt(s.substring(0, end));
+      return major > 0 ? major : -1;
+    } catch (NumberFormatException e) {
+      return -1;
+    }
+  }
+
+  public static int readJavaMajorVersionFromJavaHome(File javaHome) {
+    Path releaseFile = javaHome != null ? new File(javaHome, "release").toPath() : null;
+    if (releaseFile == null || !Files.isRegularFile(releaseFile)) {
+      return -1;
+    }
+    try {
+      for (String line : Files.readAllLines(releaseFile, StandardCharsets.UTF_8)) {
+        if (line.startsWith("JAVA_VERSION=")) {
+          return parseJavaMajorVersion(
+              line.substring("JAVA_VERSION=".length()).trim().replace("\"", ""));
+        }
+      }
+    } catch (IOException e) {
+      LOGGER.debug("Could not read Java version from {}", releaseFile, e);
+    }
+    return -1;
+  }
+
+  public static int resolveEffectiveJavaVersion(int compilerJdkVersion, int taskTargetVersion) {
+    int jdk = compilerJdkVersion > 0 ? compilerJdkVersion : CURRENT_JAVA_VERSION;
+    if (taskTargetVersion > 0) {
+      return jdk > 0 ? Math.min(jdk, taskTargetVersion) : taskTargetVersion;
+    }
+    return jdk;
+  }
+
+  private static int effectiveJavaVersion(
+      int compilerJavaVersion, int argsReleaseVersion, int argsTargetVersion) {
+    int argVersion = argsReleaseVersion > 0 ? argsReleaseVersion : argsTargetVersion;
+    if (argVersion > 0) {
+      return argVersion;
+    }
+    return compilerJavaVersion > 0 ? compilerJavaVersion : CURRENT_JAVA_VERSION;
+  }
+
+  private static Map<String, ModuleInfo> restrictToObservableModules(
+      Map<String, ModuleInfo> available, Set<String> limitModules) {
+    Set<String> observable = new HashSet<>();
+    Queue<String> queue = new ArrayDeque<>();
+    for (String root : limitModules) {
+      if (available.containsKey(root) && observable.add(root)) {
+        queue.add(root);
+      }
+    }
+    while (!queue.isEmpty()) {
+      for (String req : available.get(queue.poll()).requires) {
+        if (available.containsKey(req) && observable.add(req)) {
+          queue.add(req);
+        }
+      }
+    }
+    if (observable.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    Map<String, ModuleInfo> restricted = new LinkedHashMap<>();
+    for (Map.Entry<String, ModuleInfo> entry : available.entrySet()) {
+      if (observable.contains(entry.getKey())) {
+        restricted.put(entry.getKey(), entry.getValue());
+      }
+    }
+    return restricted;
+  }
+
   private static Map<String, ModuleInfo> collectExplicitModules(
-      List<File> explicitModulePath, Iterable<File> inferredClasspath) {
+      List<File> explicitModulePath, Iterable<File> inferredClasspath, int targetJavaVersion) {
     Map<String, ModuleInfo> modules = new LinkedHashMap<>();
     if (explicitModulePath != null) {
       for (File entry : explicitModulePath) {
-        collectEntry(entry, true, modules);
+        collectEntry(entry, true, targetJavaVersion, modules);
       }
     }
     if (inferredClasspath != null) {
       for (File entry : inferredClasspath) {
-        collectEntry(entry, false, modules);
+        collectEntry(entry, false, targetJavaVersion, modules);
       }
     }
     return modules;
   }
 
   private static void collectEntry(
-      File entry, boolean allowDirContainer, Map<String, ModuleInfo> target) {
+      File entry,
+      boolean allowDirContainer,
+      int targetJavaVersion,
+      Map<String, ModuleInfo> target) {
     if (entry == null || !entry.exists()) {
       return;
     }
@@ -244,12 +387,12 @@ public final class JavaModuleUtils {
         if (children != null) {
           Arrays.sort(children);
           for (File child : children) {
-            collectEntry(child, false, target);
+            collectEntry(child, false, targetJavaVersion, target);
           }
         }
       }
     } else if (entry.isFile() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-      ModuleInfo info = readModuleInfoFromJar(entry);
+      ModuleInfo info = readModuleInfoFromJar(entry, targetJavaVersion);
       if (info != null) {
         target.putIfAbsent(info.name, info);
       }
@@ -423,11 +566,12 @@ public final class JavaModuleUtils {
     }
   }
 
-  public static ModuleInfo readModuleInfoFromJar(File jarFile) {
+  public static ModuleInfo readModuleInfoFromJar(File jarFile, int targetJavaVersion) {
+    int effectiveVersion = targetJavaVersion > 0 ? targetJavaVersion : CURRENT_JAVA_VERSION;
     try (ZipFile zip = new ZipFile(jarFile)) {
-      ZipEntry entry = zip.getEntry(MODULE_INFO_CLASS);
+      ZipEntry entry = findMultiReleaseModuleInfo(zip, effectiveVersion);
       if (entry == null) {
-        entry = findMultiReleaseModuleInfo(zip);
+        entry = zip.getEntry(MODULE_INFO_CLASS);
       }
       if (entry == null) {
         return null;
@@ -441,7 +585,11 @@ public final class JavaModuleUtils {
     }
   }
 
-  private static ZipEntry findMultiReleaseModuleInfo(ZipFile zip) throws IOException {
+  private static ZipEntry findMultiReleaseModuleInfo(ZipFile zip, int targetJavaVersion)
+      throws IOException {
+    if (targetJavaVersion < 9) {
+      return null;
+    }
     ZipEntry mf = zip.getEntry("META-INF/MANIFEST.MF");
     if (mf == null) {
       return null;
@@ -458,21 +606,33 @@ public final class JavaModuleUtils {
       ZipEntry cand = e.nextElement();
       String name = cand.getName();
       if (name.startsWith(VERSIONS_PREFIX) && name.endsWith(MODULE_INFO_SUFFIX)) {
-        try {
-          int ver =
-              Integer.parseInt(
-                  name.substring(
-                      VERSIONS_PREFIX.length(), name.length() - MODULE_INFO_SUFFIX.length()));
-          if (ver > bestVer) {
-            bestVer = ver;
-            best = cand;
-          }
-        } catch (NumberFormatException ignored) {
-          // ignore non-numeric entries under META-INF/versions/
+        String verStr =
+            name.substring(VERSIONS_PREFIX.length(), name.length() - MODULE_INFO_SUFFIX.length());
+        int ver = parseMultiReleaseDirVersion(verStr);
+        if (ver >= 9 && ver <= targetJavaVersion && ver > bestVer) {
+          bestVer = ver;
+          best = cand;
         }
       }
     }
     return best;
+  }
+
+  private static int parseMultiReleaseDirVersion(String verStr) {
+    if (verStr.isEmpty() || verStr.charAt(0) == '0') {
+      return -1;
+    }
+    for (int i = 0; i < verStr.length(); i++) {
+      char c = verStr.charAt(i);
+      if (c < '0' || c > '9') {
+        return -1;
+      }
+    }
+    try {
+      return Integer.parseInt(verStr);
+    } catch (NumberFormatException e) {
+      return -1;
+    }
   }
 
   /**

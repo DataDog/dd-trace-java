@@ -171,36 +171,117 @@ class JavaModuleUtilsTest {
             tempDir.resolve("regular.jar").toFile(),
             false,
             Collections.singletonMap("module-info.class", regularBytes));
-    JavaModuleUtils.ModuleInfo regularInfo = JavaModuleUtils.readModuleInfoFromJar(regularJar);
+    JavaModuleUtils.ModuleInfo regularInfo = JavaModuleUtils.readModuleInfoFromJar(regularJar, 17);
     assertNotNull(regularInfo);
     assertEquals("mod.regular", regularInfo.name);
 
-    byte[] v9Bytes =
-        buildModuleInfoClassBytes(53, "mod.v9", Collections.singletonList("java.base"));
+    // Multi-release JAR with root + v11 + v17 + v21 selects highest eligible <= compiler version
+    byte[] rootBytes =
+        buildModuleInfoClassBytes(53, "mod.root", Collections.singletonList("java.base"));
+    byte[] v11Bytes =
+        buildModuleInfoClassBytes(55, "mod.v11", Collections.singletonList("java.base"));
     byte[] v17Bytes =
-        buildModuleInfoClassBytes(61, "mod.multirelease", Collections.singletonList("java.base"));
+        buildModuleInfoClassBytes(61, "mod.v17", Collections.singletonList("java.base"));
+    byte[] v21Bytes =
+        buildModuleInfoClassBytes(65, "mod.v21", Collections.singletonList("java.base"));
     Map<String, byte[]> mrEntries = new LinkedHashMap<>();
-    mrEntries.put("META-INF/versions/9/module-info.class", v9Bytes);
-    mrEntries.put("META-INF/versions/notanumber/module-info.class", v9Bytes);
+    mrEntries.put("module-info.class", rootBytes);
+    mrEntries.put("META-INF/versions/8/module-info.class", rootBytes);
+    mrEntries.put("META-INF/versions/09/module-info.class", v11Bytes);
+    mrEntries.put("META-INF/versions/11/module-info.class", v11Bytes);
+    mrEntries.put("META-INF/versions/notanumber/module-info.class", v11Bytes);
+    mrEntries.put("META-INF/versions/999999999999999/module-info.class", v11Bytes);
     mrEntries.put("META-INF/versions/17/module-info.class", v17Bytes);
+    mrEntries.put("META-INF/versions/21/module-info.class", v21Bytes);
     File mrJar = createJar(tempDir.resolve("mr.jar").toFile(), true, mrEntries);
-    JavaModuleUtils.ModuleInfo mrInfo = JavaModuleUtils.readModuleInfoFromJar(mrJar);
-    assertNotNull(mrInfo);
-    assertEquals("mod.multirelease", mrInfo.name);
+
+    JavaModuleUtils.ModuleInfo mrFor21 = JavaModuleUtils.readModuleInfoFromJar(mrJar, 21);
+    assertNotNull(mrFor21);
+    assertEquals("mod.v21", mrFor21.name);
+
+    JavaModuleUtils.ModuleInfo mrFor17 = JavaModuleUtils.readModuleInfoFromJar(mrJar, 17);
+    assertNotNull(mrFor17);
+    assertEquals("mod.v17", mrFor17.name);
+
+    // Falls back to root entry when no versioned descriptor is eligible
+    JavaModuleUtils.ModuleInfo mrFor10 = JavaModuleUtils.readModuleInfoFromJar(mrJar, 10);
+    assertNotNull(mrFor10);
+    assertEquals("mod.root", mrFor10.name);
+
+    JavaModuleUtils.ModuleInfo mrFor8 = JavaModuleUtils.readModuleInfoFromJar(mrJar, 8);
+    assertNotNull(mrFor8);
+    assertEquals("mod.root", mrFor8.name);
+
+    // Multi-release JAR whose only descriptor is newer than the compiler is invisible (automatic)
+    File futureOnlyJar =
+        createJar(
+            tempDir.resolve("future-only.jar").toFile(),
+            true,
+            Collections.singletonMap("META-INF/versions/21/module-info.class", v21Bytes));
+    assertNull(JavaModuleUtils.readModuleInfoFromJar(futureOnlyJar, 17));
+    JavaModuleUtils.ModuleInfo futureAt21 =
+        JavaModuleUtils.readModuleInfoFromJar(futureOnlyJar, 21);
+    assertNotNull(futureAt21);
+    assertEquals("mod.v21", futureAt21.name);
 
     // Multi-release entries are ignored when Multi-Release manifest attribute is not true
-    File nonMrFlagJar = createJar(tempDir.resolve("non-mr-flag.jar").toFile(), false, mrEntries);
-    assertNull(JavaModuleUtils.readModuleInfoFromJar(nonMrFlagJar));
+    File nonMrFlagJar =
+        createJar(
+            tempDir.resolve("non-mr-flag.jar").toFile(),
+            false,
+            Collections.singletonMap("META-INF/versions/17/module-info.class", v17Bytes));
+    assertNull(JavaModuleUtils.readModuleInfoFromJar(nonMrFlagJar, 17));
 
     File nonModularJar =
         createJar(
             tempDir.resolve("plain.jar").toFile(),
             false,
             Collections.singletonMap("dummy.txt", "hello".getBytes(StandardCharsets.UTF_8)));
-    assertNull(JavaModuleUtils.readModuleInfoFromJar(nonModularJar));
+    assertNull(JavaModuleUtils.readModuleInfoFromJar(nonModularJar, 17));
 
-    // Missing / invalid JAR returns null
-    assertNull(JavaModuleUtils.readModuleInfoFromJar(tempDir.resolve("missing.jar").toFile()));
+    // Missing / invalid JAR returns null (and <= 0 falls back to current JVM version)
+    assertNull(JavaModuleUtils.readModuleInfoFromJar(tempDir.resolve("missing.jar").toFile(), -1));
+  }
+
+  @Test
+  void parseJavaVersionAndJavaHomeReleaseHelpers() throws IOException {
+    assertEquals(-1, JavaModuleUtils.parseJavaMajorVersion(null));
+    assertEquals(-1, JavaModuleUtils.parseJavaMajorVersion(""));
+    assertEquals(-1, JavaModuleUtils.parseJavaMajorVersion("abc"));
+    assertEquals(-1, JavaModuleUtils.parseJavaMajorVersion("0"));
+    assertEquals(-1, JavaModuleUtils.parseJavaMajorVersion("99999999999999999999"));
+    assertEquals(8, JavaModuleUtils.parseJavaMajorVersion("1.8"));
+    assertEquals(8, JavaModuleUtils.parseJavaMajorVersion("1.8.0_402"));
+    assertEquals(11, JavaModuleUtils.parseJavaMajorVersion(" 11 "));
+    assertEquals(17, JavaModuleUtils.parseJavaMajorVersion("17.0.21"));
+    assertEquals(21, JavaModuleUtils.parseJavaMajorVersion("21-ea"));
+
+    assertEquals(-1, JavaModuleUtils.readJavaMajorVersionFromJavaHome(null));
+    assertEquals(
+        -1, JavaModuleUtils.readJavaMajorVersionFromJavaHome(tempDir.resolve("no-jdk").toFile()));
+    Path fakeJdk = tempDir.resolve("fake-jdk17");
+    Files.createDirectories(fakeJdk);
+    Files.write(
+        fakeJdk.resolve("release"),
+        "IMPLEMENTOR=\"Test\"\nJAVA_VERSION=\"17.0.21\"\n".getBytes(StandardCharsets.UTF_8));
+    assertEquals(17, JavaModuleUtils.readJavaMajorVersionFromJavaHome(fakeJdk.toFile()));
+
+    Path unquotedJdk = tempDir.resolve("fake-jdk21");
+    Files.createDirectories(unquotedJdk);
+    Files.write(
+        unquotedJdk.resolve("release"), "JAVA_VERSION=21\n".getBytes(StandardCharsets.UTF_8));
+    assertEquals(21, JavaModuleUtils.readJavaMajorVersionFromJavaHome(unquotedJdk.toFile()));
+
+    Path noVersionJdk = tempDir.resolve("fake-jdk-empty");
+    Files.createDirectories(noVersionJdk);
+    Files.write(
+        noVersionJdk.resolve("release"), "IMPLEMENTOR=\"Test\"\n".getBytes(StandardCharsets.UTF_8));
+    assertEquals(-1, JavaModuleUtils.readJavaMajorVersionFromJavaHome(noVersionJdk.toFile()));
+
+    assertEquals(17, JavaModuleUtils.resolveEffectiveJavaVersion(21, 17));
+    assertEquals(17, JavaModuleUtils.resolveEffectiveJavaVersion(17, 21));
+    assertEquals(21, JavaModuleUtils.resolveEffectiveJavaVersion(21, -1));
+    assertTrue(JavaModuleUtils.resolveEffectiveJavaVersion(-1, -1) > 0);
   }
 
   @Test
@@ -209,8 +290,11 @@ class JavaModuleUtilsTest {
     assertTrue(empty.patchedModules.isEmpty());
     assertTrue(empty.explicitModulePath.isEmpty());
     assertTrue(empty.addedModules.isEmpty());
+    assertTrue(empty.limitModules.isEmpty());
     assertTrue(empty.existingAllUnnamedReads.isEmpty());
     assertFalse(empty.addAllModulePath);
+    assertEquals(-1, empty.releaseVersion);
+    assertEquals(-1, empty.targetVersion);
 
     JavaModuleUtils.ParsedCompilerArgs parsed =
         JavaModuleUtils.parseCompilerArgs(
@@ -228,6 +312,14 @@ class JavaModuleUtilsTest {
                 "--add-modules",
                 "mod.x, ALL-SYSTEM, mod.y",
                 "--add-modules=ALL-MODULE-PATH",
+                "--limit-modules",
+                "java.base,mod.old",
+                "--limit-modules=java.base, mod.keep",
+                "--release",
+                "17",
+                "-target",
+                "11",
+                "--target=21",
                 "--add-reads",
                 "mod.a=ALL-UNNAMED",
                 "--add-reads=mod.b=mod.other,ALL-UNNAMED",
@@ -239,7 +331,10 @@ class JavaModuleUtilsTest {
     assertEquals(new LinkedHashSet<>(Arrays.asList("mod.a", "mod.b")), parsed.patchedModules);
     assertEquals(4, parsed.explicitModulePath.size());
     assertEquals(new LinkedHashSet<>(Arrays.asList("mod.x", "mod.y")), parsed.addedModules);
+    assertEquals(new LinkedHashSet<>(Arrays.asList("java.base", "mod.keep")), parsed.limitModules);
     assertTrue(parsed.addAllModulePath);
+    assertEquals(17, parsed.releaseVersion);
+    assertEquals(21, parsed.targetVersion);
     assertEquals(
         new LinkedHashSet<>(Arrays.asList("mod.a", "mod.b")), parsed.existingAllUnnamedReads);
   }
@@ -416,6 +511,129 @@ class JavaModuleUtilsTest {
     JavaModuleUtils.addStringArguments(
         collected, Arrays.asList(new StringBuilder("--patch-module"), null, "mod.a=src"));
     assertEquals(Arrays.asList("--patch-module", "mod.a=src"), collected);
+  }
+
+  @Test
+  void resolveRespectsMultiReleaseCompilerVersionAndLimitModules() throws IOException {
+    // 1. Multi-release JAR with descriptor newer than compiler (META-INF/versions/21/)
+    byte[] v21Bytes =
+        buildModuleInfoClassBytes(65, "example.future", Collections.singletonList("java.base"));
+    File futureJar =
+        createJar(
+            tempDir.resolve("example-lib.jar").toFile(),
+            true,
+            Collections.singletonMap("META-INF/versions/21/module-info.class", v21Bytes));
+
+    assertEquals(
+        Collections.emptySet(),
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path", futureJar.getAbsolutePath(), "--add-modules", "ALL-MODULE-PATH"),
+            17));
+
+    assertEquals(
+        Collections.singleton("example.future"),
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path", futureJar.getAbsolutePath(), "--add-modules", "ALL-MODULE-PATH"),
+            21));
+
+    // --release and -target in compiler args override compilerJavaVersion
+    assertEquals(
+        Collections.emptySet(),
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--release",
+                "17",
+                "--module-path",
+                futureJar.getAbsolutePath(),
+                "--add-modules",
+                "ALL-MODULE-PATH"),
+            21));
+    assertEquals(
+        Collections.emptySet(),
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "-target",
+                "17",
+                "--module-path",
+                futureJar.getAbsolutePath(),
+                "--add-modules",
+                "ALL-MODULE-PATH"),
+            21));
+
+    // 2. --limit-modules restricts ALL-MODULE-PATH to limit roots + their transitive deps
+    Path modTrans = writeCompiledModule("example.trans");
+    Path modDep = writeCompiledModule("example.dep", "example.trans");
+    Path modOtherTrans = writeCompiledModule("example.other.trans");
+    Path modOther = writeCompiledModule("example.other", "example.other.trans");
+    String modulePath =
+        modDep.toAbsolutePath()
+            + File.pathSeparator
+            + modTrans.toAbsolutePath()
+            + File.pathSeparator
+            + modOther.toAbsolutePath()
+            + File.pathSeparator
+            + modOtherTrans.toAbsolutePath();
+
+    Set<String> limitedAll =
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path",
+                modulePath,
+                "--add-modules",
+                "ALL-MODULE-PATH",
+                "--limit-modules",
+                "java.base,example.dep"),
+            17);
+    assertEquals(new LinkedHashSet<>(Arrays.asList("example.dep", "example.trans")), limitedAll);
+
+    // --limit-modules java.base hides all module-path modules from ALL-MODULE-PATH
+    assertEquals(
+        Collections.emptySet(),
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path",
+                modulePath,
+                "--add-modules",
+                "ALL-MODULE-PATH",
+                "--limit-modules",
+                "java.base"),
+            17));
+
+    // Explicit --add-modules root outside --limit-modules is included, without unobservable deps
+    Set<String> limitedWithExplicitRoot =
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.emptyList(),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path",
+                modulePath,
+                "--add-modules",
+                "example.other",
+                "--limit-modules",
+                "java.base,example.dep"),
+            17);
+    assertEquals(Collections.singleton("example.other"), limitedWithExplicitRoot);
   }
 
   private Path writeCompiledModule(String moduleName, String... requires) throws IOException {

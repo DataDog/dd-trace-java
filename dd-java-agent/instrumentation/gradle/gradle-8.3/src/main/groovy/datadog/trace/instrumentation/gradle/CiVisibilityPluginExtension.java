@@ -99,7 +99,12 @@ public abstract class CiVisibilityPluginExtension {
         javaCompile.getSource().matching(new PatternSet().include("**/module-info.java"));
     CommandLineArgumentProvider argumentProvider =
         new JavaCompilerPluginArgumentsProvider(
-            moduleInfoFiles, classpath, javaCompile.getModularity().getInferModulePath(), options);
+            moduleInfoFiles,
+            classpath,
+            javaCompile.getModularity().getInferModulePath(),
+            options,
+            javaCompile.getJavaCompiler(),
+            javaCompile.getTargetCompatibility());
     options.getCompilerArgumentProviders().add(argumentProvider);
   }
 

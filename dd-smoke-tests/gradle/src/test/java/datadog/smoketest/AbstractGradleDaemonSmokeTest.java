@@ -206,12 +206,15 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       assertNotNull(buildResult.task(":compileCommonJava"));
       assertNotNull(buildResult.task(":compileWhiteboxTestJava"));
       assertNotNull(buildResult.task(":compileAddModulesTestJava"));
+      assertNotNull(buildResult.task(":compileLimitModulesTestJava"));
       assertNotNull(buildResult.task(":compileTestJava"));
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileJava").getOutcome());
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileCommonJava").getOutcome());
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileWhiteboxTestJava").getOutcome());
       assertEquals(
           TaskOutcome.SUCCESS, buildResult.task(":compileAddModulesTestJava").getOutcome());
+      assertEquals(
+          TaskOutcome.SUCCESS, buildResult.task(":compileLimitModulesTestJava").getOutcome());
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileTestJava").getOutcome());
       assertTrue(
           buildResult.getOutput().contains("DatadogCompilerPlugin initialized"),
