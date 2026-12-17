@@ -40,6 +40,8 @@ public class TestProfilingContextIntegration implements ProfilingContextIntegrat
   private final ConcurrentMap<Thread, AtomicLong> lastUnblockingSpanIdByThread =
       new ConcurrentHashMap<>();
   private final Set<Thread> parkExitThreads = ConcurrentHashMap.newKeySet();
+  private final ConcurrentMap<Thread, StackTraceElement[]> lastParkExitStackByThread =
+      new ConcurrentHashMap<>();
   private final BlockingDeque<Timing> closedTimings = new LinkedBlockingDeque<>();
   private final Logger logger = LoggerFactory.getLogger(TestProfilingContextIntegration.class);
   private volatile boolean acceptParkEntries = true;
@@ -70,6 +72,7 @@ public class TestProfilingContextIntegration implements ProfilingContextIntegrat
     lastUnblockingSpanId.set(0);
     lastUnblockingSpanIdByThread.clear();
     parkExitThreads.clear();
+    lastParkExitStackByThread.clear();
     acceptParkEntries = true;
     unparkAttributionEnabled = true;
     virtualParkEnabled = true;
@@ -107,6 +110,7 @@ public class TestProfilingContextIntegration implements ProfilingContextIntegrat
           .set(unblockingSpanId);
     }
     parkExitThreads.add(Thread.currentThread());
+    lastParkExitStackByThread.put(Thread.currentThread(), new Throwable().getStackTrace());
   }
 
   @Override
@@ -226,6 +230,11 @@ public class TestProfilingContextIntegration implements ProfilingContextIntegrat
   public int getParkEnterCalls(Thread thread) {
     AtomicInteger calls = parkEnterCallsByThread.get(thread);
     return calls == null ? 0 : calls.get();
+  }
+
+  /** Stack of the latest {@link #parkExit} call on {@code thread}, or {@code null}. */
+  public StackTraceElement[] getLastParkExitStack(Thread thread) {
+    return lastParkExitStackByThread.get(thread);
   }
 
   public int getParkExitCalls(Thread thread) {

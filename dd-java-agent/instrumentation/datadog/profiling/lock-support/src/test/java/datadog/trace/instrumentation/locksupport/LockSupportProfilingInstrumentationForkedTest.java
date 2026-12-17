@@ -8,11 +8,13 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILE
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.LockSupportHelper;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -52,6 +54,41 @@ class LockSupportProfilingInstrumentationForkedTest extends AbstractInstrumentat
     assertEquals(
         Integer.toUnsignedLong(System.identityHashCode(blocker)),
         testProfilingContextIntegration.getLastParkBlocker().get());
+  }
+
+  /**
+   * ddprof calibrates park exit stacks with {@code ddprofExitStackMarker}: it starts them at the
+   * marker's depth and requires the frame above it to be the one the probe saw.
+   */
+  @Test
+  void exitStackCalibrationProbeMatchesTheTransformedParkExit() {
+    Thread callingThread = Thread.currentThread();
+    LockSupport.parkNanos(new Object(), TimeUnit.MILLISECONDS.toNanos(1));
+    StackTraceElement[] park = testProfilingContextIntegration.getLastParkExitStack(callingThread);
+
+    LockSupportHelper.ddprofExitStackMarker(testProfilingContextIntegration);
+    StackTraceElement[] probe = testProfilingContextIntegration.getLastParkExitStack(callingThread);
+
+    assertNotNull(park);
+    assertNotNull(probe);
+    int parkSite = indexOf(park, LockSupport.class.getName(), "parkNanos");
+    int probeSite = indexOf(probe, LockSupportHelper.class.getName(), "ddprofExitStackMarker");
+    assertEquals(parkSite, probeSite, "exit stack depth");
+    assertEquals(frame(park[parkSite - 1]), frame(probe[probeSite - 1]), "anchor frame");
+  }
+
+  private static int indexOf(StackTraceElement[] stack, String className, String method) {
+    for (int i = 1; i < stack.length; i++) {
+      if (stack[i].getClassName().equals(className) && stack[i].getMethodName().equals(method)) {
+        return i;
+      }
+    }
+    throw new AssertionError("no frame " + className + "." + method);
+  }
+
+  /** The line tells overloads of the same name apart. */
+  private static String frame(StackTraceElement element) {
+    return element.getClassName() + "." + element.getMethodName() + ":" + element.getLineNumber();
   }
 
   @Test

@@ -229,10 +229,11 @@ public final class LockSupportHelper {
 
   /**
    * Stands for the advice inlined in {@code LockSupport.park*}: ddprof starts park stacks at this
-   * frame. It calls the advice's entry, so the probe's frames match a real exit's.
+   * frame. It calls the advice's entry as a platform park does, so the probe's frames match a real
+   * exit's.
    */
   public static void ddprofExitStackMarker(ProfilingContextIntegration profiling) {
-    parkExit(profiling, EXIT_CALIBRATION_BLOCKER);
+    parkExit(profiling, EXIT_CALIBRATION_BLOCKER, 0L, null);
   }
 
   /**

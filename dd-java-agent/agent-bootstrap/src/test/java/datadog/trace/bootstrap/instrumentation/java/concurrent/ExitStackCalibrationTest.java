@@ -205,8 +205,9 @@ class ExitStackCalibrationTest {
     assertDoesNotThrow(() -> ExitStackCalibration.calibrate(recorder.integration));
   }
 
+  /** Calls the helper the way the LockSupport advice does after a platform park. */
   private void parkSite() {
-    LockSupportHelper.parkExit(recorder.integration, 42L);
+    LockSupportHelper.parkExit(recorder.integration, 42L, 0L, null);
   }
 
   private void sleepMillisSite() throws InterruptedException {
