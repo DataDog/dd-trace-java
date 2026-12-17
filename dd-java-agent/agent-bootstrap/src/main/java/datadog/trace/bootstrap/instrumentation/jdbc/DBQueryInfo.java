@@ -8,8 +8,12 @@ import datadog.trace.util.FNV64Hash;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class DBQueryInfo {
+
+  private static final Logger log = LoggerFactory.getLogger(DBQueryInfo.class);
 
   private static final int COMBINED_SQL_LIMIT = 2 * 1024 * 1024; // characters
 
@@ -85,10 +89,17 @@ public class DBQueryInfo {
   }
 
   private static String statementHash(String sql, LiteralFreeSQL.Dialect dialect) {
-    final String literalFree = LiteralFreeSQL.of(sql, dialect);
-    return null == literalFree
-        ? null
-        : Long.toString(FNV64Hash.generateHash(literalFree, FNV64Hash.Version.v1A));
+    try {
+      final String literalFree = LiteralFreeSQL.of(sql, dialect);
+      return null == literalFree
+          ? null
+          : Long.toString(FNV64Hash.generateHash(literalFree, FNV64Hash.Version.v1A));
+    } catch (Throwable t) {
+      // no hash rather than a failed prepare advice, which would leave the call depth set and turn
+      // off comment injection on the thread; cached like any SQL without a hash, so logged once
+      log.debug("Failed to compute the statement hash of a prepared statement", t);
+      return null;
+    }
   }
 
   private final UTF8BytesString operation;
