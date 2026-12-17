@@ -57,11 +57,15 @@ public class AkkaSchedulerInstrumentation extends InstrumenterModule.ContextTrac
   public static final class Schedule {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static State schedule(@Advice.Argument(value = 1, readOnly = false) Runnable runnable) {
-      Context context = currentContext();
-      if (runnable == null || !shouldCapture(context)) {
+      if (runnable == null) {
         return null;
       }
-      runnable = RunnableWrapper.wrapIfNeeded(runnable);
+      // Each scheduled occurrence owns its state, even when the application reuses a Runnable.
+      runnable = new RunnableWrapper(runnable);
+      Context context = currentContext();
+      if (!shouldCapture(context)) {
+        return null;
+      }
       State state =
           InstrumentationContext.get(Runnable.class, State.class)
               .getOrCreate(runnable, State.FACTORY);

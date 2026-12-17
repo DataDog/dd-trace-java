@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.akka.concurrent;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
+import static datadog.trace.agent.test.assertions.TraceAssertions.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_ANCESTRY;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_AKKA_SCHEDULER_ENABLED;
@@ -104,6 +105,53 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
     } finally {
       if (schedule != null) {
         schedule.cancel();
+      }
+      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+    }
+  }
+
+  @Test
+  void cancellingReusedRunnableDoesNotReleaseAnotherSchedule() {
+    ActorSystem system = ActorSystem.create("scheduler-reuse-test");
+    Runnable task =
+        new Runnable() {
+          @Override
+          public void run() {
+            fail("Cancelled task ran");
+          }
+        };
+    Cancellable first = null;
+    Cancellable second = null;
+    try {
+      AgentSpan firstParent = startSpan("test", "first-parent");
+      try (ContextScope ignored = activateSpan(firstParent)) {
+        first =
+            system.scheduler().scheduleOnce(Duration.create(1, DAYS), task, system.dispatcher());
+      } finally {
+        firstParent.finish();
+      }
+      AgentSpan secondParent = startSpan("test", "second-parent");
+      try (ContextScope ignored = activateSpan(secondParent)) {
+        second =
+            system.scheduler().scheduleOnce(Duration.create(1, DAYS), task, system.dispatcher());
+      } finally {
+        secondParent.finish();
+      }
+      assertTrue(second.cancel());
+      if (propagationEnabled()) {
+        assertTraces(trace(span().operationName("second-parent").root()));
+      }
+      assertTrue(first.cancel());
+      assertTraces(
+          SORT_BY_START_TIME,
+          trace(span().operationName("first-parent").root()),
+          trace(span().operationName("second-parent").root()));
+    } finally {
+      if (first != null) {
+        first.cancel();
+      }
+      if (second != null) {
+        second.cancel();
       }
       TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
     }
