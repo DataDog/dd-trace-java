@@ -1,21 +1,35 @@
 package datadog.trace.instrumentation.jdbc;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionUrlParser;
+import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.CoreTracer;
 import java.util.HashMap;
 import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-class JDBCDecoratorRdsEndpointTest extends AbstractInstrumentationTest {
+class JDBCDecoratorRdsEndpointTest {
+
+  private static CoreTracer tracer;
+
+  @BeforeAll
+  static void createTracer() {
+    tracer = CoreTracer.builder().writer(new ListWriter()).build();
+  }
+
+  @AfterAll
+  static void closeTracer() {
+    tracer.close();
+  }
 
   @TableTest({
     "scenario       | url                                                                                  | identifierTag        | identifier | endpointType   | region   ",
@@ -52,7 +66,7 @@ class JDBCDecoratorRdsEndpointTest extends AbstractInstrumentationTest {
 
   private static Map<String, Object> decorate(String url) {
     DBInfo info = JDBCConnectionUrlParser.extractDBInfo(url, null);
-    AgentSpan span = startSpan("test", "jdbc.query");
+    AgentSpan span = tracer.startSpan("test", "jdbc.query", null);
     try {
       DECORATE.onConnection(span, new JDBCConnectionContext(info));
     } finally {
