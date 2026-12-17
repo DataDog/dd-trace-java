@@ -35,6 +35,9 @@ publish-ci-builder-image:
   extends: .ci-builder-image
   needs: [ build-ci-builder-image ]
   tags: [ "arch:amd64" ]
+  variables:
+    # Registry metadata and ddsign's gRPC require direct connections.
+    KUBERNETES_POD_ANNOTATIONS_REGISTRY_NO_PROXY: "beta.fabric.datadoghq.com/no-proxy-additions=auth.docker.io,registry-1.docker.io,ghcr.io,pkg-containers.githubusercontent.com,image-integrity-signer.us1.ddbuild.io"
   # One publisher at a time, so concurrent pipelines for the same key keep the
   # first complete tag set instead of overwriting it.
   resource_group: java-ci-builder-publish
