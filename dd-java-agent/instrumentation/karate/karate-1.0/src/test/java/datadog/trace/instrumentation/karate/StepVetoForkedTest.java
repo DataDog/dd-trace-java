@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.karate;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static org.example.KarateReports.OUTPUT_DIRECTORY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,7 +24,6 @@ import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.civisibility.events.NoOpTestEventsHandler;
-import datadog.trace.civisibility.utils.StrongMapContextStore;
 import datadog.trace.core.DDSpan;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,8 +52,9 @@ class StepVetoForkedTest extends StepContextRestorationTest {
     Context.setCaptureEnabled(false);
     Feature feature = Feature.read("classpath:org/example/test_vetoed_steps.feature");
     ContextStore<ScenarioRuntime, KarateTracingHook.StepContext> steps =
-        new StrongMapContextStore<>();
-    KarateTracingHook hook = new KarateTracingHook(new StrongMapContextStore<>(), steps);
+        testContextStore(ScenarioRuntime.class, KarateTracingHook.StepContext.class);
+    KarateTracingHook hook =
+        new KarateTracingHook(testContextStore(FeatureRuntime.class, FeatureSuite.class), steps);
     List<DDSpan> stepSpans = new ArrayList<>();
     AtomicInteger testEnds = new AtomicInteger();
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER =

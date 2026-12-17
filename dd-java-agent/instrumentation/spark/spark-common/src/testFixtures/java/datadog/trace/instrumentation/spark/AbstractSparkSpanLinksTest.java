@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.spark;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -13,9 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.InstanceStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -24,6 +28,8 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -43,14 +49,19 @@ import org.apache.spark.scheduler.SparkListenerJobEnd;
 import org.apache.spark.scheduler.SparkListenerJobStart;
 import org.apache.spark.scheduler.StageInfo;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.execution.QueryExecution;
+import org.apache.spark.sql.execution.SQLExecution$;
 import org.apache.spark.sql.execution.SparkPlanInfo;
 import org.apache.spark.sql.execution.metric.SQLMetricInfo;
+import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd;
 import org.apache.spark.util.AccumulatorV2;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import scala.Function0;
+import scala.Option;
 
 /** Versioned behavior coverage for independent Spark application traces. */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
@@ -236,26 +247,125 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
 
   @Test
   @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void dedicatedFlagTurnsDatabricksTaskRunsIntoLinkedApplicationTraces() throws Exception {
+    assertSequentialDatabricksTaskRuns();
+  }
+
+  @Test
   @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
-  void databricksKeepsLegacyTopologyWhenSpanLinksAreEnabled() throws Exception {
-    SparkSession spark = newSession("databricks-legacy-topology", true, true);
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void experimentalFlagTurnsDatabricksTaskRunsIntoLinkedApplicationTraces() throws Exception {
+    assertSequentialDatabricksTaskRuns();
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, value = "true")
+  void databricksForwardsTheOpenLineageParentTraceId() throws Exception {
+    SparkSession spark = newSession("databricks-openlineage-identity", true, true);
     assertEquals(
         OpenlineageParentContext.from(spark.sparkContext().getConf())
             .orElseThrow(AssertionError::new)
             .getTraceId(),
         AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage());
+    stopCurrentSession();
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void keepsDatabricksSqlJobsInsideTheTaskRunTrace() throws Exception {
+    SparkSession spark = newSession("databricks-sql-topology", true, false);
     setDatabricksTask(spark, "1234", "5678", "9012");
-    TestSparkComputation.generateTestSparkComputation(spark);
+    spark.range(0, 10).coalesce(1).count();
     stopCurrentSession();
 
-    List<DDSpan> trace = waitForSingleTrace();
-    DDSpan job = onlySpan(trace, "spark.job");
-    DatabricksParentContext external = new DatabricksParentContext("1234", "5678", "9012", 0);
+    // [spark.sql, spark.job, spark.stage...], then [spark.application]
+    writer.waitForTraces(2);
+    assertEquals(2, writer.size());
+    List<DDSpan> allSpans = allReportedSpans();
+    DDSpan application = assertTaskRunApplication(allSpans, "9012");
+    DDSpan sql = onlySpan(allSpans, "spark.sql");
+    DDSpan job = onlySpan(allSpans, "spark.job");
+
+    // A successful SQL execution ends with an empty error message from Spark 3.4
+    assertFalse(application.isError());
+
+    assertEquals(application.getTraceId(), sql.getTraceId());
+    assertEquals(application.getSpanId(), sql.getParentId());
+    assertEquals(application.getTraceId(), job.getTraceId());
+    assertEquals(sql.getSpanId(), job.getParentId());
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void analysisFailureAloneEmitsNoTaskRunApplication() throws Exception {
+    SparkSession spark = newSession("databricks-analysis-failure", true, false);
+    setDatabricksTask(spark, "1234", "5678", "9012");
+    try {
+      spark.sql("select * from missing_table");
+      fail("expected an analysis failure");
+    } catch (Exception expected) {
+      // No job runs, so no task run opens
+    }
+    stopCurrentSession();
 
     assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
-    assertEquals(external.getTraceId(), job.getTraceId());
-    assertEquals(external.getSpanId(), job.getParentId());
-    assertTrue(allReportedSpans().stream().allMatch(span -> span.getLinks().isEmpty()));
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void sqlExecutionFailingAfterItsJobErrorsTheTaskRunApplication() throws Exception {
+    assumeSqlExecutionEndHasErrorMessage();
+    SparkSession spark = newSession("databricks-sql-end-failure", true, false);
+    setDatabricksTask(spark, "1234", "5678", "9012");
+    runSqlExecutionFailingAfterItsJob(spark, "Delta commit conflict");
+    stopCurrentSession();
+
+    writer.waitForTraces(2);
+    DDSpan application = assertTaskRunApplication(allReportedSpans(), "9012");
+    assertTrue(application.isError());
+    assertEquals("Spark SQL Failed", application.getTag(DDTags.ERROR_TYPE));
+    String message = String.valueOf(application.getTag(DDTags.ERROR_MSG));
+    assertTrue(message.contains("Delta commit conflict"), message);
+    assertFalse(message.contains("\tat "), message);
+    assertTrue(String.valueOf(application.getTag(DDTags.ERROR_STACK)).contains("\tat "));
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void cancelledSqlExecutionDoesNotErrorTheTaskRunApplication() throws Exception {
+    assumeSqlExecutionEndHasErrorMessage();
+    SparkSession spark = newSession("databricks-sql-end-cancelled", true, false);
+    setDatabricksTask(spark, "1234", "5678", "9012");
+    runSqlExecutionFailingAfterItsJob(spark, "Query cancelled by the user");
+    stopCurrentSession();
+
+    writer.waitForTraces(2);
+    DDSpan application = assertTaskRunApplication(allReportedSpans(), "9012");
+    assertFalse(application.isError());
+    assertNull(application.getTag(DDTags.ERROR_TYPE));
+  }
+
+  @Test
+  @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void laterSuccessfulJobClearsTheSqlExecutionFailure() throws Exception {
+    assumeSqlExecutionEndHasErrorMessage();
+    SparkSession spark = newSession("databricks-sql-end-recovered", true, false);
+    setDatabricksTask(spark, "1234", "5678", "9012");
+    runSqlExecutionFailingAfterItsJob(spark, "Delta commit conflict");
+    spark.range(0, 10).coalesce(1).count();
+    stopCurrentSession();
+
+    writer.waitForTraces(3);
+    DDSpan application = assertTaskRunApplication(allReportedSpans(), "9012");
+    assertFalse(application.isError());
+    assertNull(application.getTag(DDTags.ERROR_TYPE));
   }
 
   @Test
@@ -276,6 +386,54 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     DDSpan job = onlySpan(trace, "spark.job");
     assertEquals(application.getSpanId(), job.getParentId());
     assertEquals(2, trace.size());
+  }
+
+  private void assertSequentialDatabricksTaskRuns() throws Exception {
+    SparkSession spark = newSession("databricks-task-runs", true, false);
+    setDatabricksTask(spark, "1234", "5678", "9012");
+    TestSparkComputation.generateTestSparkComputation(spark);
+    setDatabricksTask(spark, "1234", "5678", "9013");
+    TestSparkComputation.generateTestSparkComputation(spark);
+    stopCurrentSession();
+
+    // Each run reports [spark.job, spark.stage...], then [spark.application]
+    writer.waitForTraces(4);
+    assertEquals(4, writer.size());
+    List<DDSpan> allSpans = allReportedSpans();
+    assertEquals(2, spans(allSpans, "spark.application").size());
+    assertEquals(2, spans(allSpans, "spark.job").size());
+    for (String taskRunId : Arrays.asList("9012", "9013")) {
+      DDSpan application = assertTaskRunApplication(allSpans, taskRunId);
+      List<DDSpan> trace =
+          allSpans.stream()
+              .filter(span -> span.getTraceId().equals(application.getTraceId()))
+              .collect(Collectors.toList());
+      DDSpan job = onlySpan(trace, "spark.job");
+      List<DDSpan> stages = spans(trace, "spark.stage");
+
+      assertEquals(application.getSpanId(), job.getParentId());
+      assertFalse(stages.isEmpty());
+      assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));
+    }
+  }
+
+  /** Asserts the shape of the one task-run application span reported for {@code taskRunId}. */
+  private static DDSpan assertTaskRunApplication(List<DDSpan> spans, String taskRunId) {
+    List<DDSpan> matches =
+        spans(spans, "spark.application").stream()
+            .filter(span -> taskRunId.equals(String.valueOf(span.getTag("databricks_task_run_id"))))
+            .collect(Collectors.toList());
+    assertEquals(1, matches.size(), "expected exactly one spark.application span for " + taskRunId);
+    DDSpan application = matches.get(0);
+    DatabricksParentContext task = new DatabricksParentContext("1234", "5678", taskRunId, 0);
+
+    assertEquals(0, application.getParentId());
+    assertNotEquals(task.getTraceId(), application.getTraceId());
+    assertLink(application, task.getTraceId(), task.getSpanId());
+    assertEquals(
+        "databricks_task_run", String.valueOf(application.getTag("_dd.spark.application_scope")));
+    assertEquals("shutdown", String.valueOf(application.getTag("_dd.spark.run_close_reason")));
+    return application;
   }
 
   private void assertOpenLineageMode(boolean enabled) throws Exception {
@@ -374,6 +532,40 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     spark.sparkContext().setLocalProperty("spark.databricks.job.id", jobId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", jobRunId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.runId", taskRunId);
+  }
+
+  /** {@code SparkListenerSQLExecutionEnd.errorMessage} exists from Spark 3.4. */
+  private static void assumeSqlExecutionEndHasErrorMessage() {
+    assumeTrue(
+        Arrays.stream(SparkListenerSQLExecutionEnd.class.getConstructors())
+            .anyMatch(constructor -> constructor.getParameterCount() >= 3),
+        "SparkListenerSQLExecutionEnd has no errorMessage before Spark 3.4");
+  }
+
+  /**
+   * Runs a job inside an SQL execution, then fails on the driver as a commit would, so the
+   * execution ends with an error after its job succeeded.
+   */
+  private static void runSqlExecutionFailingAfterItsJob(SparkSession spark, String failure)
+      throws Exception {
+    QueryExecution queryExecution = spark.range(0, 10).coalesce(1).queryExecution();
+    Function0<Object> body =
+        () -> {
+          queryExecution.toRdd().count();
+          throw new IllegalStateException(failure);
+        };
+    // The signature differs on the Spark 2.4 compile classpath
+    Method withNewExecutionId =
+        SQLExecution$.MODULE$
+            .getClass()
+            .getMethod("withNewExecutionId", QueryExecution.class, Option.class, Function0.class);
+    try {
+      withNewExecutionId.invoke(
+          SQLExecution$.MODULE$, queryExecution, Option.apply("driver-failure"), body);
+      fail("expected the SQL execution to fail");
+    } catch (InvocationTargetException e) {
+      assertEquals(failure, e.getCause().getMessage());
+    }
   }
 
   private static SparkListenerJobStart jobStart(int jobId) {

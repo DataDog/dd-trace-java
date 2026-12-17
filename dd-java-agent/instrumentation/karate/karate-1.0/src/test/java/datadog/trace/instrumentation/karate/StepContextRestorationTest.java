@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.karate;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -17,7 +18,6 @@ import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.civisibility.utils.StrongMapContextStore;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
@@ -65,8 +65,9 @@ class StepContextRestorationTest extends DDJavaSpecification {
     ScenarioRuntime runtime = new ScenarioRuntime(FeatureRuntime.of(feature), scenario);
     Step step = scenario.getSteps().get(0);
     ContextStore<ScenarioRuntime, KarateTracingHook.StepContext> steps =
-        new StrongMapContextStore<>();
-    KarateTracingHook hook = new KarateTracingHook(new StrongMapContextStore<>(), steps);
+        testContextStore(ScenarioRuntime.class, KarateTracingHook.StepContext.class);
+    KarateTracingHook hook =
+        new KarateTracingHook(testContextStore(FeatureRuntime.class, FeatureSuite.class), steps);
     hook.beforeStep(step, runtime);
     DDSpan stepSpan = (DDSpan) AgentTracer.activeSpan();
     DDSpan applicationSpan = (DDSpan) tracer.startSpan("test", "application");
