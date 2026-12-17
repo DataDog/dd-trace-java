@@ -22,7 +22,7 @@ public final class FeatureFlaggingConfig {
 
   /**
    * Lets the {@code dd_evaluation_telemetry_opt_out} evaluation context attribute opt subjects out
-   * of evaluation telemetry. Default: disabled. Maps to {@code
+   * of identifiable evaluation telemetry. Default: disabled. Maps to {@code
    * DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED}.
    */
   public static final String FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED =

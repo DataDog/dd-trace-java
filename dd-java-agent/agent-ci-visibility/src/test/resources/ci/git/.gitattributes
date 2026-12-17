@@ -1,0 +1,4 @@
+# The Git parser and test assertions depend on the fixtures line endings.
+/complex_commit_object.txt -text
+/with_pack_commit_message.txt -text
+/pack/content_5b6f3a6dab5972d73a56dff737bd08d995255c08.txt -text

@@ -6,6 +6,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,6 +95,33 @@ class JMXFetchTest {
       // cleanup
       process.destroy();
     }
+  }
+
+  @Test
+  void dogStatsDUrlSocketIsHiddenInDebugLogs() throws Exception {
+    ByteArrayOutputStream testOutput = new ByteArrayOutputStream();
+    int returnCode;
+    try (PrintStream output = new PrintStream(testOutput)) {
+      returnCode =
+          runOnSeparateJvm(
+              JmxStartedChecker.class.getName(),
+              asList(
+                  "-Ddd.jmxfetch.enabled=true",
+                  "-Ddd.jmxfetch.start-delay=0",
+                  "-Ddd.dogstatsd.start-delay=0",
+                  "-Ddd.trace.debug=true",
+                  "-Ddd.writer.type=DDAgentWriter"),
+              emptyList(),
+              singletonMap("DD_DOGSTATSD_URL", "unix:///tmp/private-dogstatsd%20socket"),
+              output);
+    }
+
+    String logs = testOutput.toString("UTF-8");
+    assertEquals(0, returnCode);
+    assertTrue(logs.contains("JMXFetch config:"));
+    assertTrue(logs.contains("statsd:<hidden>"));
+    assertTrue(logs.contains("jmxFetchStatsdHost='<hidden>'"));
+    assertFalse(logs.contains("private-dogstatsd"));
   }
 
   @Test

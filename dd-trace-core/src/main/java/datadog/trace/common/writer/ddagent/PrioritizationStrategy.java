@@ -28,7 +28,23 @@ public interface PrioritizationStrategy {
      * a stats-only loss: the trace's spans were candidates to be individually kept by single span
      * sampling, so losing them can mean losing spans that would otherwise have reached the UI.
      */
-    DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN
+    DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN,
+    /**
+     * A trace that sampling decided to keep was refused by the writer's span budget: the writer
+     * already holds too many spans, though its queue may have room. The trace is lost and will be
+     * missing from the UI.
+     */
+    DROPPED_SPAN_BUDGET,
+    /**
+     * A trace that sampling already decided to drop was refused by the writer's span budget. As
+     * with {@link #DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT}, no kept trace is lost.
+     */
+    DROPPED_SPAN_BUDGET_SAMPLED_OUT,
+    /**
+     * A single span sampling candidate was refused by the writer's span budget. As with {@link
+     * #DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN}, spans that would have reached the UI can be lost.
+     */
+    DROPPED_SPAN_BUDGET_SINGLE_SPAN
   }
 
   <T extends CoreSpan<T>> PublishResult publish(T root, int priority, List<T> trace);

@@ -29,21 +29,6 @@ public class GraphQLJavaInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.graphqljava.GraphQLDecorator",
-      "datadog.trace.instrumentation.graphqljava.ParsingInstrumentationContext",
-      "datadog.trace.instrumentation.graphqljava.ExecutionInstrumentationContext",
-      "datadog.trace.instrumentation.graphqljava.ValidationInstrumentationContext",
-      "datadog.trace.instrumentation.graphqljava.State",
-      packageName + ".GraphQLInstrumentation",
-      "datadog.trace.instrumentation.graphqljava.GraphQLQuerySanitizer",
-      "datadog.trace.instrumentation.graphqljava.InstrumentedDataFetcher",
-      "datadog.trace.instrumentation.graphqljava.AsyncExceptionUnwrapper"
-    };
-  }
-
-  @Override
   public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
     // introduced in 20.0
     return not(hasClassNamed("graphql.execution.instrumentation.SimplePerformantInstrumentation"));

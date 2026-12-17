@@ -6,6 +6,8 @@ import javax.annotation.Nullable;
 
 /** {@link ContextManager} that uses a {@link ThreadLocal} to track context per thread. */
 final class ThreadLocalContextManager implements ContextManager {
+  private static final ContextListener[] DEFAULT_LISTENERS = {};
+
   static final ThreadLocalContextManager INSTANCE = new ThreadLocalContextManager();
 
   private static final ThreadLocal<ContextHolder> CONTEXT_HOLDER =
@@ -14,8 +16,14 @@ final class ThreadLocalContextManager implements ContextManager {
   private static final NoopContextContinuation ROOT_CONTINUATION =
       new NoopContextContinuation(Context.root());
 
+  @SuppressWarnings("unused")
+  // ensure these helpers are preloaded along with ThreadLocalContextManager
+  private static final Class<?>[] PRELOAD_HELPERS = {ContextCheckpoint.class};
+
+  private static final byte SUPPRESS_CAPTURE = 1;
+
   private final Object listenersWriteLock = new Object();
-  volatile ContextListener[] listeners = {};
+  volatile ContextListener[] listeners = DEFAULT_LISTENERS;
 
   @Override
   public Context current() {
@@ -24,10 +32,16 @@ final class ThreadLocalContextManager implements ContextManager {
 
   @Override
   public ContextScope attach(Context context) {
-    return doAttach(context, null);
+    return doAttach(context, null, false);
   }
 
-  ContextScope doAttach(Context context, @Nullable ContextContinuationImpl continuation) {
+  @Override
+  public ContextScope manualAttach(Context context) {
+    return doAttach(context, null, true);
+  }
+
+  ContextScope doAttach(
+      Context context, @Nullable ContextContinuationImpl continuation, boolean manual) {
     ContextHolder holder = CONTEXT_HOLDER.get();
 
     Context beforeAttach = holder.current;
@@ -40,30 +54,69 @@ final class ThreadLocalContextManager implements ContextManager {
       return context.asScope(); // convert to scope without attaching
     }
 
+    byte flags = holder.flags;
     holder.current = context;
+    holder.flags = manual ? flags : 0; // manual attach inherits flags
     notifyUpdate(listeners, beforeAttach, context);
     return continuation == null
-        ? new ContextScopeImpl(context, beforeAttach)
-        : new ResumedScopeImpl(context, beforeAttach, continuation);
+        ? new ContextScopeImpl(context, beforeAttach, flags, manual)
+        : new ResumedScopeImpl(context, beforeAttach, flags, continuation);
   }
 
   @Override
-  public Context swap(Context context) {
-    ContextHolder holder = CONTEXT_HOLDER.get();
+  public ContextHandle checkpoint(Context context) {
+    return checkpoint(context, CONTEXT_HOLDER.get().flags);
+  }
 
-    Context beforeSwap = holder.current;
-    if (context == beforeSwap) {
-      return beforeSwap;
+  @Override
+  public ContextHandle swap(ContextHandle handle) {
+    byte seedFlags = 0;
+    Context context;
+    if (handle instanceof Context) {
+      context = (Context) handle;
+    } else {
+      seedFlags = ((ContextCheckpoint) handle).flags;
+      context = ((ContextCheckpoint) handle).context;
     }
 
-    holder.current = context;
-    notifyUpdate(listeners, beforeSwap, context);
-    return beforeSwap;
+    ContextHolder holder = CONTEXT_HOLDER.get();
+    Context beforeSwap = holder.current;
+    byte flags = holder.flags;
+
+    // Keep the current flags when the context is unchanged.
+    if (context != beforeSwap) {
+      holder.flags = seedFlags;
+      holder.current = context;
+      notifyUpdate(listeners, beforeSwap, context);
+    }
+
+    return checkpoint(beforeSwap, flags);
+  }
+
+  private static ContextHandle checkpoint(Context context, byte flags) {
+    return flags == 0 ? context : new ContextCheckpoint(context, flags);
   }
 
   @Override
   public ContextContinuation capture(Context context) {
-    return context == Context.root() ? ROOT_CONTINUATION : new ContextContinuationImpl(context);
+    return context == Context.root() || !isCaptureEnabled()
+        ? ROOT_CONTINUATION
+        : new ContextContinuationImpl(context);
+  }
+
+  @Override
+  public boolean isCaptureEnabled() {
+    return (CONTEXT_HOLDER.get().flags & SUPPRESS_CAPTURE) == 0;
+  }
+
+  @Override
+  public void setCaptureEnabled(boolean enabled) {
+    ContextHolder holder = CONTEXT_HOLDER.get();
+    if (enabled) {
+      holder.flags &= ~SUPPRESS_CAPTURE;
+    } else {
+      holder.flags |= SUPPRESS_CAPTURE;
+    }
   }
 
   @Override
@@ -83,7 +136,7 @@ final class ThreadLocalContextManager implements ContextManager {
 
   void clearListeners() {
     synchronized (listenersWriteLock) {
-      listeners = new ContextListener[] {};
+      listeners = DEFAULT_LISTENERS;
     }
   }
 
@@ -93,6 +146,21 @@ final class ThreadLocalContextManager implements ContextManager {
         l.onUpdate(before, after);
       } catch (Throwable ignore) {
       }
+    }
+  }
+
+  static void notifyCloseError(
+      ContextListener[] listeners, Context expected, Context actual, boolean manual) {
+    boolean shouldThrow = false;
+    for (ContextListener l : listeners) {
+      try {
+        shouldThrow |= l.onCloseError(expected, actual, manual);
+      } catch (Throwable ignore) {
+      }
+    }
+    if (shouldThrow) {
+      throw new RuntimeException(
+          "Tried to close " + expected + " scope when " + actual + " was current");
     }
   }
 
@@ -119,11 +187,16 @@ final class ThreadLocalContextManager implements ContextManager {
   private static class ContextScopeImpl implements ContextScope {
     private final Context context;
     private final Context beforeAttach;
+    private final byte flags;
+    private final boolean manual;
+
     private boolean closed;
 
-    ContextScopeImpl(Context context, Context beforeAttach) {
+    ContextScopeImpl(Context context, Context beforeAttach, byte flags, boolean manual) {
       this.context = context;
       this.beforeAttach = beforeAttach;
+      this.flags = flags;
+      this.manual = manual;
     }
 
     @Override
@@ -138,8 +211,11 @@ final class ThreadLocalContextManager implements ContextManager {
         // check for out-of-order close to avoid corrupting the current state
         if (context == holder.current) {
           holder.current = beforeAttach;
+          holder.flags = flags;
           notifyUpdate(INSTANCE.listeners, context, beforeAttach);
           closed = true;
+        } else {
+          notifyCloseError(INSTANCE.listeners, context, holder.current, manual);
         }
       }
     }
@@ -149,8 +225,11 @@ final class ThreadLocalContextManager implements ContextManager {
     @Nullable private ContextContinuationImpl continuation;
 
     ResumedScopeImpl(
-        Context context, Context beforeAttach, @Nullable ContextContinuationImpl continuation) {
-      super(context, beforeAttach);
+        Context context,
+        Context beforeAttach,
+        byte flags,
+        @Nullable ContextContinuationImpl continuation) {
+      super(context, beforeAttach, flags, false);
       this.continuation = continuation;
     }
 
@@ -217,7 +296,7 @@ final class ThreadLocalContextManager implements ContextManager {
     public ContextScope resume() {
       if (COUNT.incrementAndGet(this) > 0) {
         // speculative update succeeded, continuation can be resumed
-        return INSTANCE.doAttach(context, this);
+        return INSTANCE.doAttach(context, this, false);
       } else {
         // continuation released or too many resumes; rollback count
         COUNT.decrementAndGet(this);
@@ -259,5 +338,6 @@ final class ThreadLocalContextManager implements ContextManager {
 
   private static final class ContextHolder {
     Context current = Context.root();
+    byte flags; // execution-unit flags
   }
 }

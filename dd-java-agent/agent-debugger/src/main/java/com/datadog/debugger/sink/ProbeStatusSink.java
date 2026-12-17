@@ -9,6 +9,7 @@ import com.datadog.debugger.agent.ProbeStatus.Status;
 import com.datadog.debugger.uploader.BatchUploader;
 import com.datadog.debugger.util.ExceptionHelper;
 import com.datadog.debugger.util.MoshiHelper;
+import com.datadog.debugger.util.ProbeBudget;
 import com.squareup.moshi.JsonAdapter;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.Config;
@@ -39,10 +40,20 @@ public class ProbeStatusSink {
   private final BatchUploader diagnosticUploader;
   private final Builder messageBuilder;
   private final Map<String, TimedMessage> probeStatuses = new ConcurrentHashMap<>();
+
+  /**
+   * Budgets that have been exceeded at least once, polled on flush so that status transitions are
+   * reported without traffic. Kept until the probe is removed: a recovered budget can have a
+   * throttled exhaustion pending, which only polling would deliver.
+   */
+  private final Map<String, ProbeBudget> polledBudgets = new ConcurrentHashMap<>();
+
   private final ArrayBlockingQueue<ProbeStatus> queue;
   private final Duration interval;
   private final int batchSize;
   private final RatelimitedLogger ratelimitedLogger =
+      new RatelimitedLogger(LOGGER, MINUTES_BETWEEN_ERROR_LOG, TimeUnit.MINUTES);
+  private final RatelimitedLogger flushErrorLogger =
       new RatelimitedLogger(LOGGER, MINUTES_BETWEEN_ERROR_LOG, TimeUnit.MINUTES);
   private final boolean isInstrumentTheWorld;
   private final boolean useMultiPart;
@@ -81,13 +92,50 @@ public class ProbeStatusSink {
   }
 
   public void addEmitting(String encodedProbeId) {
-    TimedMessage timedMessage = probeStatuses.get(encodedProbeId);
-    if (timedMessage != null
-        && timedMessage.getMessage().getDiagnostics().getStatus() == Status.EMITTING) {
-      // if we already have a message for this probe, don't build the message again
+    // lock-free fast path: called for every emitted snapshot, the status rarely changes
+    if (keepsStatusOnEmitting(probeStatuses.get(encodedProbeId))) {
       return;
     }
-    addDiagnostics(messageBuilder.emittingMessage(encodedProbeId));
+    if (isInstrumentTheWorld) {
+      // drop diagnostic messages in Instrument-The-World mode
+      return;
+    }
+    // check and replace atomically: a concurrent BUDGET_EXCEEDED must not be overwritten
+    probeStatuses.compute(
+        encodedProbeId,
+        (key, current) -> {
+          if (keepsStatusOnEmitting(current)) {
+            return current;
+          }
+          TimedMessage next = new TimedMessage(messageBuilder.emittingMessage(key));
+          enqueueTimedMessage(next, Instant.now(Clock.systemUTC()));
+          return next;
+        });
+  }
+
+  /**
+   * An EMITTING status is not built again, and a BUDGET_EXCEEDED status is only replaced by the
+   * probe budget (see {@link #addBudgetEmitting}): otherwise each event let through by the rolling
+   * window would flip it.
+   */
+  private static boolean keepsStatusOnEmitting(TimedMessage timedMessage) {
+    if (timedMessage == null) {
+      return false;
+    }
+    Status status = timedMessage.getMessage().getDiagnostics().getStatus();
+    return status == Status.EMITTING || status == Status.BUDGET_EXCEEDED;
+  }
+
+  /** Reports that the budget of the probe is exhausted and events are dropped. */
+  public void addBudgetExceeded(ProbeId probeId, ProbeBudget budget) {
+    polledBudgets.put(probeId.getEncodedId(), budget);
+    addDiagnostics(
+        messageBuilder.budgetExceededMessage(probeId, budget.limit(), budget.unit().name()));
+  }
+
+  /** Reports that the budget of the probe has capacity again and the probe is emitting. */
+  public void addBudgetEmitting(ProbeId probeId) {
+    addDiagnostics(messageBuilder.emittingMessage(probeId.getEncodedId()));
   }
 
   public void addBlocked(ProbeId probeId) {
@@ -103,16 +151,23 @@ public class ProbeStatusSink {
   }
 
   public void flush(String tags) {
-    List<String> serializedDiagnostics = getSerializedDiagnostics();
-    List<byte[]> batches = IntakeBatchHelper.createBatches(serializedDiagnostics);
-    for (byte[] batch : batches) {
-      if (useMultiPart) {
-        diagnosticUploader.uploadAsMultipart(
-            tags,
-            new BatchUploader.MultiPartContent(batch, "event", "event.json", APPLICATION_JSON));
-      } else {
-        diagnosticUploader.upload(batch, tags);
+    try {
+      refreshPolledBudgets();
+      List<String> serializedDiagnostics = getSerializedDiagnostics();
+      if (!serializedDiagnostics.isEmpty()) {
+        List<byte[]> batches = IntakeBatchHelper.createBatches(serializedDiagnostics);
+        for (byte[] batch : batches) {
+          if (useMultiPart) {
+            diagnosticUploader.uploadAsMultipart(
+                tags,
+                new BatchUploader.MultiPartContent(batch, "event", "event.json", APPLICATION_JSON));
+          } else {
+            diagnosticUploader.upload(batch, tags);
+          }
+        }
       }
+    } catch (Exception e) {
+      flushErrorLogger.warn("Error during probe status flush", e);
     }
   }
 
@@ -146,7 +201,7 @@ public class ProbeStatusSink {
   }
 
   List<ProbeStatus> getDiagnostics() {
-    return getDiagnostics(Clock.systemDefaultZone());
+    return getDiagnostics(Clock.systemUTC());
   }
 
   List<ProbeStatus> getDiagnostics(Clock clock) {
@@ -164,10 +219,15 @@ public class ProbeStatusSink {
   }
 
   private int enqueueAllProbesStatusIfNeeded(Clock clock) {
+    if (probeStatuses.isEmpty()) {
+      return 0;
+    }
     Instant now = Instant.now(clock);
+    // messages last emitted strictly before this threshold are due to be emitted again
+    Instant emitThreshold = now.minus(interval);
     int missingCapacity = 0;
     for (TimedMessage entry : probeStatuses.values()) {
-      if (shouldEmitAgain(now, entry.getLastEmit())) {
+      if (entry.getLastEmit().isBefore(emitThreshold)) {
         if (!enqueueTimedMessage(entry, now)) {
           missingCapacity++;
         }
@@ -176,7 +236,18 @@ public class ProbeStatusSink {
     return missingCapacity;
   }
 
+  /**
+   * Lets budgets report a transition that no probe hit would report because traffic stopped after
+   * the flip was throttled: a recovery, or an exhaustion right after a recovery.
+   */
+  private void refreshPolledBudgets() {
+    for (ProbeBudget budget : polledBudgets.values()) {
+      budget.refreshStatus();
+    }
+  }
+
   public void removeDiagnostics(ProbeId probeId) {
+    polledBudgets.remove(probeId.getEncodedId());
     probeStatuses.remove(probeId.getEncodedId());
   }
 
@@ -190,7 +261,7 @@ public class ProbeStatusSink {
     if (current == null || shouldOverwrite(current.getMessage(), message)) {
       TimedMessage newMessage = new TimedMessage(message);
       probeStatuses.put(probeId.getEncodedId(), newMessage);
-      enqueueTimedMessage(newMessage, Instant.now(Clock.systemDefaultZone()));
+      enqueueTimedMessage(newMessage, Instant.now(Clock.systemUTC()));
     }
   }
 
@@ -218,10 +289,6 @@ public class ProbeStatusSink {
         || (current.getDiagnostics().getStatus() != next.getDiagnostics().getStatus())
         || (current.getDiagnostics().getProbeId().getVersion()
             < next.getDiagnostics().getProbeId().getVersion());
-  }
-
-  private boolean shouldEmitAgain(Instant now, Instant lastEmit) {
-    return Duration.between(lastEmit, now).compareTo(interval) >= 1;
   }
 
   private static class TimedMessage {
