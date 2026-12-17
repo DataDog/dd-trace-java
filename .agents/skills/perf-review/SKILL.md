@@ -106,9 +106,14 @@ DataDog remote's `master` to one commit, extract the lookup from it, and stay in
 checkout so the lookup scans it:
 
 ```bash
-TRUSTED_REMOTE=$(git remote -v | awk 'tolower($2) ~ /[:\/]datadog\/dd-trace-java(\.git)?$/ { print $1; exit }')
-TRUSTED=$([ -n "$TRUSTED_REMOTE" ] &&
-  git rev-parse --verify -q "refs/remotes/$TRUSTED_REMOTE/master^{commit}")
+# the first GitHub DataDog/dd-trace-java fetch remote that has a master tracking ref
+TRUSTED=$(
+  while IFS= read -r remote; do
+    oid=$(git show-ref --verify --hash "refs/remotes/$remote/master" 2>/dev/null) || continue
+    git rev-parse --verify -q "$oid^{commit}" && break
+  done < <(git remote -v | awk '$3 == "(fetch)" &&
+    tolower($2) ~ /^(https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)datadog\/dd-trace-java(\.git)?$/ { print $1 }')
+)
 LOOKUP=$(mktemp -d)
 [ -n "$TRUSTED" ] &&
   git show "$TRUSTED:tooling/contract-lookup/contract-lookup" > "$LOOKUP/contract-lookup" &&
@@ -125,8 +130,8 @@ base, or with `--paths` for a direct review of files:
 "$LOOKUP/contract-lookup" --paths <file> ...
 ```
 
-If the setup doesn't print `contract lookup ready` (no DataDog remote, or its `master` doesn't
-have the lookup yet), don't fall back to the branch's copy; say in **Scope reviewed** that the
+If the setup doesn't print `contract lookup ready` (no GitHub DataDog remote with a `master`, or
+its `master` doesn't have the lookup yet), don't fall back to the branch's copy; say in **Scope reviewed** that the
 contract checks ran without it.
 
 The script runs the lookup as a Java source launcher, with no build step, and finds a JDK 17 or
