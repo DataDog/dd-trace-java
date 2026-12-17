@@ -90,13 +90,35 @@ class UniversalFlagConfigParserTest {
   }
 
   @Test
-  void readsVariantNumbersAsDoubles() throws Exception {
+  void readsNumericVariantNumbersAsDoubles() throws Exception {
     final ServerConfiguration config =
         deserialize(
-            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"INTEGER\","
+            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"NUMERIC\","
                 + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":3}}}}}");
 
     assertEquals(3.0, config.flags.get("f").variations.get("v").value);
+  }
+
+  @Test
+  void readsIntegerVariantNumbersAsExactIntegersAndLongs() throws Exception {
+    final ServerConfiguration config =
+        deserialize(
+            "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"INTEGER\","
+                + "\"variations\":{"
+                + "\"small\":{\"key\":\"small\",\"value\":3},"
+                + "\"overInt\":{\"key\":\"overInt\",\"value\":4096000000},"
+                + "\"overDoubleExact\":{\"key\":\"overDoubleExact\",\"value\":9007199254740993},"
+                + "\"maxLong\":{\"key\":\"maxLong\",\"value\":9223372036854775807},"
+                + "\"minLong\":{\"key\":\"minLong\",\"value\":-9223372036854775808},"
+                + "\"overLong\":{\"key\":\"overLong\",\"value\":9223372036854775808}"
+                + "}}}}");
+
+    assertEquals(3, config.flags.get("f").variations.get("small").value);
+    assertEquals(4096000000L, config.flags.get("f").variations.get("overInt").value);
+    assertEquals(9007199254740993L, config.flags.get("f").variations.get("overDoubleExact").value);
+    assertEquals(Long.MAX_VALUE, config.flags.get("f").variations.get("maxLong").value);
+    assertEquals(Long.MIN_VALUE, config.flags.get("f").variations.get("minLong").value);
+    assertEquals(9.223372036854776E18, config.flags.get("f").variations.get("overLong").value);
   }
 
   @Test
