@@ -137,6 +137,7 @@ public final class DatadogProfiler {
   private final AtomicBoolean recordingFlag = new AtomicBoolean(false);
   private final JavaProfiler profiler;
   private final TaskBlockBridge taskBlockBridge;
+  private final boolean virtualParkEnabled;
 
   /** Replaced by {@link #reconfigure}, read once per recording start. */
   private volatile RecordingSettings settings;
@@ -372,6 +373,8 @@ public final class DatadogProfiler {
     this.profiler = DdprofLibraryLoader.javaProfiler().getComponent();
     this.taskBlockBridge =
         new TaskBlockBridge(profiler, reason -> warnTaskBlockUnsupported(log, reason));
+    this.virtualParkEnabled =
+        TaskBlockInstrumentationConfig.isVirtualParkEnabled(Config.get(), configProvider);
     this.detailedDebugLogging =
         configProvider.getBoolean(
             PROFILING_DETAILED_DEBUG_LOGGING, PROFILING_DETAILED_DEBUG_LOGGING_DEFAULT);
@@ -1023,6 +1026,16 @@ public final class DatadogProfiler {
 
   void parkExit(long blocker, long unblockingSpanId) {
     taskBlockBridge.parkExit(blocker, unblockingSpanId);
+  }
+
+  boolean isVirtualParkEnabled() {
+    return virtualParkEnabled && recordingActive && taskBlockBridge.hasVirtualParkSupport();
+  }
+
+  boolean virtualParkExit(long elapsedNanos, long blocker, long unblockingSpanId) {
+    return virtualParkEnabled
+        && recordingActive
+        && taskBlockBridge.virtualParkExit(elapsedNanos, blocker, unblockingSpanId);
   }
 
   long beginTaskBlock() {
