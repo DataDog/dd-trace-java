@@ -1,6 +1,6 @@
 variables:
   # "master" follows upstream branch updates on each pipeline.
-  # A full commit SHA, e.g. "3f96d8ca0c8fd4198a9822129dd5ffc3a94441fb",
+  # A full commit SHA, e.g. "303a7cc15775a4d587c8bbf07dd213b538aade1a",
   # always selects that commit. Release branches can pin a commit this way.
   # TODO: switch to master once the naming and cooldown commands merge upstream.
   CI_BUILDER_SOURCE_REF: "bdu/overridable-image-name"
