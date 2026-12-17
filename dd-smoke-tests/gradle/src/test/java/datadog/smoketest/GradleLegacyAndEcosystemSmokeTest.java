@@ -56,6 +56,14 @@ class GradleLegacyAndEcosystemSmokeTest extends AbstractGradleDaemonSmokeTest {
   }
 
   @TableTest({
+    "scenario              | gradleVersion",
+    "modular-werror-legacy | 7.6.4        "
+  })
+  void testModularWerror(String gradleVersion) throws IOException {
+    runModularWerrorTest(gradleVersion, false);
+  }
+
+  @TableTest({
     "scenario       | gradleVersion | verificationEnabled",
     "legacy-default | 7.6.4         | false              ",
     "legacy-enabled | 7.6.4         | true               "

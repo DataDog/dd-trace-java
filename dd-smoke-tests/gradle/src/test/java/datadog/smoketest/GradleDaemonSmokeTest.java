@@ -87,6 +87,14 @@ class GradleDaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
   }
 
   @TableTest({
+    "scenario              | gradleVersion | configurationCache",
+    "modular-werror-latest | latest        | {false, true}     "
+  })
+  void testModularWerror(String gradleVersion, boolean configurationCache) throws IOException {
+    runModularWerrorTest(gradleVersion, configurationCache);
+  }
+
+  @TableTest({
     "scenario                  | testsSkipping | expectedReport",
     "duplicate-classes         | false         | no-skipping   ",
     "duplicate-classes-skipped | true          | skipping      "
