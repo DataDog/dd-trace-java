@@ -109,6 +109,11 @@ class LiteralFreeSQLTest {
             "UPDATE t SET a = a - ?, b = -?, c = + ?",
             "UPDATE t SET a = a - ?, b = -?, c = + ?"),
         arguments(
+            "signs before a bind marker in parentheses",
+            "postgresql",
+            "UPDATE t SET a = a - (?), b = -( ? + 5)",
+            "UPDATE t SET a = a - (?), b = -( ? + <l>)"),
+        arguments(
             "carriage return in a MySQL -- comment",
             "mysql",
             "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
@@ -237,7 +242,11 @@ class LiteralFreeSQLTest {
         arguments("SELECT-1", "SELECT+1", false),
         // no value follows the sign of a bind marker
         arguments("UPDATE t SET balance = balance + ?", "UPDATE t SET balance = balance - ?", true),
-        arguments("SELECT * FROM t WHERE x = -?", "SELECT * FROM t WHERE x = ?", true));
+        arguments("SELECT * FROM t WHERE x = -?", "SELECT * FROM t WHERE x = ?", true),
+        arguments("SELECT a + (?) FROM t", "SELECT a - (?) FROM t", true),
+        arguments("SELECT a + ( ( ? ) ) FROM t", "SELECT a - ( ( ? ) ) FROM t", true),
+        // a value in the parentheses: its sign is still dropped
+        arguments("SELECT * FROM t WHERE x = -(5)", "SELECT * FROM t WHERE x = (5)", false));
   }
 
   @ParameterizedTest(name = "{0} | {1}")

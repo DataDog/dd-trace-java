@@ -253,9 +253,12 @@ public final class LiteralFreeSQL {
         " " + sql.substring(start, end).toUpperCase(Locale.ROOT) + " ");
   }
 
+  /**
+   * Whether a bind marker follows, possibly in parentheses: {@code ?}, {@code (?)}, {@code ( ? )}.
+   */
   private static boolean isBeforeBindMarker(String sql, int start) {
     int i = start;
-    while (i < sql.length() && Character.isWhitespace(sql.charAt(i))) {
+    while (i < sql.length() && (Character.isWhitespace(sql.charAt(i)) || sql.charAt(i) == '(')) {
       i++;
     }
     return i < sql.length() && sql.charAt(i) == '?';
