@@ -127,4 +127,4 @@ org.spockframework:spock-core:2.4-groovy-3.0=latestDepTestCompileClasspath,lates
 org.tabletest:tabletest-junit:1.2.2=latestDepTestCompileClasspath,latestDepTestRuntimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.tabletest:tabletest-parser:1.2.1=latestDepTestCompileClasspath,latestDepTestRuntimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.xmlresolver:xmlresolver:5.3.3=spotbugs
-empty=spotbugsPlugins
+empty=memoryFootprintAnnotationProcessor,memoryFootprintCompileClasspath,spotbugsPlugins

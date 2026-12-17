@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Java agent memory footprint</title>
+  <link rel="stylesheet" href="calculator.css">
+  <script defer src="model.js"></script>
+  <script defer src="calculator.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>Java agent memory footprint</h1>
+      <p>Estimate the heap and metaspace added by a captured agent configuration.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="catalogue" aria-labelledby="catalogue-title">
+      <div>
+        <h2 id="catalogue-title">Capture catalogue</h2>
+        <p id="status" role="status">Choose a catalogue.json from the Gradle build.</p>
+        <p id="profile" hidden></p>
+      </div>
+      <input id="file" type="file" accept=".json,application/json" aria-labelledby="catalogue-title">
+    </section>
+    <div class="workspace" id="workspace" hidden>
+      <aside class="controls" aria-label="Configuration">
+        <h2>Configuration</h2>
+        <p class="configuration-note">Agent infrastructure is always included.</p>
+        <div id="selection-actions">
+          <button type="button" id="clear-selections">Clear selections</button>
+          <button type="button" id="restore-defaults">Restore defaults</button>
+        </div>
+        <fieldset id="products"><legend>Products</legend></fieldset>
+        <fieldset>
+          <legend>Instrumentations</legend>
+          <p class="configuration-note">Enabled integrations apply when the application loads matching libraries.</p>
+          <label for="search">Find by name, dependency or ID</label>
+          <input id="search" type="search" placeholder="e.g. H2">
+          <div id="integrations">
+            <div class="integration-group" id="default-integrations"></div>
+            <div class="integration-group" id="opt-in-integrations"></div>
+          </div>
+          <p id="no-matches" hidden>No matching instrumentation.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Traffic</legend>
+          <label for="requests" id="request-label">Concurrent live requests</label>
+          <input id="requests" type="number" min="0" step="1" aria-describedby="request-note">
+          <p id="request-note"></p>
+          <div id="message-input">
+            <label for="messages" id="message-label">Concurrent in-flight messages</label>
+            <input id="messages" type="number" min="0" step="2" aria-describedby="message-note">
+            <p id="message-note" class="traffic-note"></p>
+          </div>
+          <details class="traffic-calculator">
+            <summary>Calculate in-flight traffic</summary>
+            <div>
+              <label for="rate-target">Apply to</label>
+              <select id="rate-target">
+                <option value="requests">Requests</option>
+                <option value="messages">Messages</option>
+              </select>
+            </div>
+            <label id="rate-label" for="traffic-rate">Requests per second</label>
+            <input id="traffic-rate" type="number" min="0" step="any" inputmode="decimal" value="100">
+            <label for="traffic-time">Average time in flight (ms)</label>
+            <input id="traffic-time" type="number" min="0" step="any" inputmode="decimal" value="40">
+            <p id="traffic-result" role="status"></p>
+            <button type="button" id="apply-traffic">Use rounded count</button>
+          </details>
+        </fieldset>
+      </aside>
+      <div class="results">
+        <section aria-labelledby="estimate-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="estimate-title">Footprint by phase</h2>
+              <p>Each phase is a separate snapshot of the agent.</p>
+            </div>
+            <label for="metric">Metric
+              <select id="metric">
+                <option value="heapGraphBytes">Bounded heap graph</option>
+                <option value="metaspaceUsedBytes">Metaspace used</option>
+                <option value="metaspaceCommittedBytes">Metaspace committed</option>
+              </select>
+            </label>
+          </div>
+          <details id="selection-coverage" class="coverage-details" hidden>
+            <summary id="coverage-summary"></summary>
+            <ul id="unmeasured-integrations"></ul>
+          </details>
+          <div id="phases" class="phases" aria-label="Phase to inspect"></div>
+        </section>
+        <section class="details" aria-labelledby="detail-title">
+          <h2 id="detail-title">Contributions</h2>
+          <p id="phase-note"></p>
+          <div class="table-scroll">
+            <table aria-labelledby="detail-title">
+              <thead>
+                <tr>
+                  <th scope="col">Component</th>
+                  <th scope="col">Lifetime</th>
+                  <th scope="col">Unit cost <span class="column-help"><button type="button" aria-label="About unit cost" aria-describedby="unit-tip">?</button><span id="unit-tip" role="tooltip">Bytes per unit. A signed adjustment is the fitted footprint of a group minus the prediction from its smaller groups. Fixed adjustments count once.</span></span></th>
+                  <th scope="col">Count <span class="column-help"><button type="button" aria-label="About count" aria-describedby="count-tip">?</button><span id="count-tip" role="tooltip">Fixed costs count once. Traffic costs use the number of requests or messages in flight.</span></span></th>
+                  <th scope="col">Footprint <span class="column-help"><button type="button" aria-label="About footprint" aria-describedby="footprint-tip">?</button><span id="footprint-tip" role="tooltip">Unit cost multiplied by count. The total sums the terms within this phase and metric.</span></span></th>
+                </tr>
+              </thead>
+              <tbody id="contributions"></tbody>
+              <tfoot id="total"></tfoot>
+            </table>
+          </div>
+          <div id="evidence" class="evidence" aria-live="polite"></div>
+        </section>
+        <details>
+          <summary>Measurement scope</summary>
+          <p id="scope"></p>
+        </details>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
