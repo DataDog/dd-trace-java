@@ -1,0 +1,69 @@
+[
+  {
+    "id": "__test_query_block",
+    "name": "test rule to block on a query string marker",
+    "tags": {
+      "type": "test",
+      "category": "test",
+      "confidence": "1"
+    },
+    "conditions": [
+      {
+        "parameters": {
+          "inputs": [{"address": "server.request.query"}],
+          "regex": "dd-test-query-block"
+        },
+        "operator": "match_regex"
+      }
+    ],
+    "transformers": [],
+    "on_match": ["block"]
+  },
+  {
+    "id": "__test_nfd_probe_block",
+    "name": "test rule to block on a 404 response for the probe paths",
+    "tags": {
+      "type": "test",
+      "category": "test",
+      "confidence": "1"
+    },
+    "conditions": [
+      {
+        "parameters": {
+          "inputs": [{"address": "server.response.status"}],
+          "regex": "^404$"
+        },
+        "operator": "match_regex"
+      },
+      {
+        "parameters": {
+          "inputs": [{"address": "server.request.uri.raw"}],
+          "regex": "nfd-probe"
+        },
+        "operator": "match_regex"
+      }
+    ],
+    "transformers": [],
+    "on_match": ["block"]
+  },
+  {
+    "id": "__test_status_418_block",
+    "name": "test rule to block on a 418 response",
+    "tags": {
+      "type": "test",
+      "category": "test",
+      "confidence": "1"
+    },
+    "conditions": [
+      {
+        "parameters": {
+          "inputs": [{"address": "server.response.status"}],
+          "regex": "^418$"
+        },
+        "operator": "match_regex"
+      }
+    ],
+    "transformers": [],
+    "on_match": ["block"]
+  }
+]

@@ -79,6 +79,7 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_DB_DBM_PROPAGATION_ORACLE_ACTION_ONLY_ENABLED = false;
   static final boolean DEFAULT_DB_DBM_TRACE_PREPARED_STATEMENTS = false;
   static final boolean DEFAULT_DB_DBM_ALWAYS_APPEND_SQL_COMMENT = false;
+  static final boolean DEFAULT_TRACE_CAPTURE_QUERY_PARAMETERS = false;
   // Default value is set to 0, it disables the latency trace interceptor
   static final int DEFAULT_TRACE_KEEP_LATENCY_THRESHOLD_MS = 0;
   static final int DEFAULT_SCOPE_DEPTH_LIMIT = 100;
@@ -181,15 +182,40 @@ public final class ConfigDefaults {
   public static final int DEFAULT_IAST_VULNERABILITIES_PER_REQUEST = 2;
   public static final int DEFAULT_IAST_REQUEST_SAMPLING = 33;
   static final Set<String> DEFAULT_IAST_WEAK_HASH_ALGORITHMS =
-      new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4"));
+      new HashSet<>(
+          asList(
+              "SHA1",
+              "SHA-1",
+              "SHA",
+              "MD2",
+              "MD5",
+              "RIPEMD128",
+              "MD4",
+              "1.3.14.3.2.26",
+              "OID.1.3.14.3.2.26",
+              "1.2.840.113549.2.5",
+              "OID.1.2.840.113549.2.5",
+              "1.2.840.113549.2.2",
+              "OID.1.2.840.113549.2.2"));
 
   /**
-   * Default weak cipher pattern. The Triple DES alternatives account for the JCA cipher parser's
-   * use of {@link String#trim()} on the algorithm name.
+   * Default weak cipher pattern. For a {@code Cipher} transformation the module strips what the JCA
+   * ignores (leading '/' before JDK 21, surrounding whitespace) and uppercases it before matching.
+   * The Triple DES and PBE branches allow whitespace before '/' because {@code Cipher} trims each
+   * transformation part, and the tail is DOTALL because a line terminator inside a part is accepted
+   * too.
    */
   static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
       "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
-          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)).*$";
+          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)"
+          // SunJCE alias of ARCFOUR
+          + "|RC4"
+          // JCA alias of PBEWithMD5AndDES, matched exactly (never PBE.*)
+          + "|PBE[\\x00-\\x20]*(?:/|$)"
+          // OIDs of ARCFOUR, PBEWithMD5AndDES and the PKCS#12 PBEWithSHA1And* ciphers; the
+          // lookahead requires the end of the algorithm, so a longer OID is not a prefix match
+          + "|(?:OID\\.)?1\\.2\\.840\\.113549\\.(?:3\\.4|1\\.5\\.3|1\\.12\\.1\\.[1-6])(?=[\\x00-\\x20]*(?:/|$))"
+          + ")(?s:.*)$";
 
   static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
   public static final String DEFAULT_IAST_REDACTION_NAME_PATTERN =
