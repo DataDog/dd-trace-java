@@ -112,7 +112,7 @@ TRUSTED=$(
     oid=$(git show-ref --verify --hash "refs/remotes/$remote/master" 2>/dev/null) || continue
     git rev-parse --verify -q "$oid^{commit}" && break
   done < <(git remote -v | awk '$3 == "(fetch)" &&
-    tolower($2) ~ /^(https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)datadog\/dd-trace-java(\.git)?$/ { print $1 }')
+    tolower($2) ~ /^(https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:|ssh:\/\/git@ssh\.github\.com:443\/)datadog\/dd-trace-java(\.git)?$/ { print $1 }')
 )
 LOOKUP=$(mktemp -d)
 [ -n "$TRUSTED" ] &&
