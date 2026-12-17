@@ -19,7 +19,11 @@ public final class AkkaSchedulerContext {
       state = State.FACTORY.create();
       state.captureAndSetContinuation(context);
     }
-    Submission submission = new Submission(PENDING.get(), state);
+    Submission previous = PENDING.get();
+    if (state == null && previous == null) {
+      return null;
+    }
+    Submission submission = new Submission(previous, state);
     PENDING.set(submission);
     return submission;
   }
