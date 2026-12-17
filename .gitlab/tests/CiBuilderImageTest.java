@@ -178,6 +178,19 @@ public class CiBuilderImageTest {
   }
 
   @Test
+  void cooldownFailureStopsTagsAndOnlyExplicitOverrideBypassesIt() throws Exception {
+    buildBoth();
+    Files.createFile(work.resolve("cooldown-error"));
+    assertNotEquals(0, run("publish").code());
+    assertFalse(Files.exists(work.resolve(".ci-builder/image.env")));
+    assertFalse(Files.exists(work.resolve("tags/base")));
+    assertFalse(calls().contains("upstream --merge"));
+    assertNotEquals(0, run(Map.of("CI_BUILDER_SKIP_COOLDOWN", "1"), "publish").code());
+    assertEquals(0, run(Map.of("CI_BUILDER_SKIP_COOLDOWN", "true"), "publish").code());
+    assertEquals(expectedIdentity(), identity());
+  }
+
+  @Test
   void consumerConfigurationPreservesDependenciesAndStageOrdering() throws Exception {
     var ci = yaml(ROOT.resolve(".gitlab-ci.yml"));
     assertEquals("ci-images", value(ci, "maven-central-pre-release-check", "stage"));

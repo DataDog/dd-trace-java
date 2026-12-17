@@ -4,6 +4,8 @@ variables:
   # always selects that commit. Release branches can pin a commit this way.
   # TODO: switch to master once the naming and cooldown commands merge upstream.
   CI_BUILDER_SOURCE_REF: "bdu/overridable-image-name"
+  # Explicit override for the upstream 48h external-image cooldown.
+  CI_BUILDER_SKIP_COOLDOWN: "false"
 
 # Every pipeline resolves the builder images; the jobs only build on a miss.
 # Publication must finish creating and signing the tag set.

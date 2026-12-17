@@ -141,6 +141,9 @@ publish() {
   if ! all_tags_exist; then
     compgen -G "$digests_dir/*.json" > /dev/null ||
       fail "Some $key tags are missing and this pipeline built no images; start a new pipeline to rerun both build jobs"
+    if [[ ${CI_BUILDER_SKIP_COOLDOWN:-false} != true ]]; then
+      upstream_build --check-cooldown
+    fi
     upstream_build --merge
     all_tags_exist || fail "Some $key tags are missing after merging the images"
   fi
