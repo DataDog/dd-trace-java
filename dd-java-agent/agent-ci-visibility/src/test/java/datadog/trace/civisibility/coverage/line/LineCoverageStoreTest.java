@@ -28,6 +28,8 @@ import java.io.InputStream;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
+import org.jacoco.core.analysis.IClassCoverage;
 import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.data.ExecutionDataStore;
 import org.jacoco.core.instr.Instrumenter;
@@ -155,6 +157,118 @@ class LineCoverageStoreTest {
         "Filtered line coverage should exclude constructor/initializer lines");
   }
 
+  @Test
+  void excludeConstructorsPreservesCoverageForJacocoFilteredEnumValues() throws Exception {
+    CiVisibilityMetricCollector metrics = mock(CiVisibilityMetricCollector.class);
+    SourcePathResolver sourcePathResolver = mock(SourcePathResolver.class);
+    when(sourcePathResolver.getSourcePaths(SampleEnum.class))
+        .thenReturn(singletonList("src/test/java/SampleEnum.java"));
+
+    LineCoverageStore.Factory factory =
+        new LineCoverageStore.Factory(metrics, sourcePathResolver, true);
+
+    // 1. Calling SampleEnum.values() on first load activates <clinit>/<init> AND values().
+    // JaCoCo's EnumFilter strips values() from IClassCoverage, but unfiltered probe ownership must
+    // still preserve the file entry.
+    JacocoExecution firstLoadValues =
+        runWithJacocoAction(
+            SampleEnum.class,
+            false,
+            loaded -> {
+              try {
+                loaded.getDeclaredMethod("values").invoke(null);
+              } catch (Exception e) {
+                throw new RuntimeException(e);
+              }
+            });
+    CoverageStore firstLoadStore = recordExecution(factory, SampleEnum.class, firstLoadValues);
+    assertTrue(firstLoadStore.report(DDTraceId.ONE, 1L, 10L));
+    TestReport firstLoadReport = firstLoadStore.getReport();
+    assertNotNull(firstLoadReport);
+    assertEquals(1, firstLoadReport.getTestReportFileEntries().size());
+    TestReportFileEntry firstLoadEntry =
+        firstLoadReport.getTestReportFileEntries().iterator().next();
+    assertEquals("src/test/java/SampleEnum.java", firstLoadEntry.getSourceFileName());
+    assertTrue(firstLoadEntry.getCoveredLines().isEmpty());
+
+    // 2. Calling SampleEnum.values() after the enum is already initialized activates only values().
+    JacocoExecution valuesOnly =
+        runWithJacocoAction(
+            SampleEnum.class,
+            true,
+            loaded -> {
+              try {
+                loaded.getDeclaredMethod("values").invoke(null);
+              } catch (Exception e) {
+                throw new RuntimeException(e);
+              }
+            });
+    CoverageStore valuesOnlyStore = recordExecution(factory, SampleEnum.class, valuesOnly);
+    assertTrue(valuesOnlyStore.report(DDTraceId.ONE, 1L, 11L));
+    TestReport valuesOnlyReport = valuesOnlyStore.getReport();
+    assertNotNull(valuesOnlyReport);
+    assertEquals(1, valuesOnlyReport.getTestReportFileEntries().size());
+    assertEquals(
+        "src/test/java/SampleEnum.java",
+        valuesOnlyReport.getTestReportFileEntries().iterator().next().getSourceFileName());
+
+    // 3. Instantiating a class whose only executed method is a private empty no-arg constructor
+    // (filtered out by JaCoCo's PrivateEmptyNoArgConstructorFilter) must still be excluded.
+    JacocoExecution privateEmptyCtor =
+        runWithJacocoAction(
+            PrivateEmptyCtorSample.class,
+            false,
+            loaded -> {
+              try {
+                java.lang.reflect.Constructor<?> ctor = loaded.getDeclaredConstructor();
+                ctor.setAccessible(true);
+                ctor.newInstance();
+              } catch (Exception e) {
+                throw new RuntimeException(e);
+              }
+            });
+    when(sourcePathResolver.getSourcePaths(PrivateEmptyCtorSample.class))
+        .thenReturn(singletonList("src/test/java/PrivateEmptyCtorSample.java"));
+    CoverageStore privateCtorStore =
+        recordExecution(factory, PrivateEmptyCtorSample.class, privateEmptyCtor);
+    assertFalse(privateCtorStore.report(DDTraceId.ONE, 1L, 12L));
+    assertNull(privateCtorStore.getReport());
+  }
+
+  @Test
+  void excludeConstructorsPreservesCoverageWhenClassBytesAreUnmatched() throws Exception {
+    // 1. Direct SourceAnalyzer check for isNoMatch().
+    IClassCoverage unmatchedCoverage = mock(IClassCoverage.class);
+    when(unmatchedCoverage.isNoMatch()).thenReturn(true);
+    BitSet lines = new BitSet();
+    SourceAnalyzer analyzer = new SourceAnalyzer(lines, true);
+    analyzer.visitCoverage(unmatchedCoverage);
+    assertTrue(analyzer.hasCoveredMethods());
+    assertTrue(lines.isEmpty());
+
+    // 2. End-to-end LineCoverageStore check when recorded classId does not match class resource.
+    JacocoExecution exec = runWithJacoco(JavaLineSample.class, true);
+    JacocoExecution unmatchedExec =
+        new JacocoExecution(exec.internalClassName, exec.classId ^ 1L, exec.probes);
+
+    CiVisibilityMetricCollector metrics = mock(CiVisibilityMetricCollector.class);
+    SourcePathResolver sourcePathResolver = mock(SourcePathResolver.class);
+    when(sourcePathResolver.getSourcePaths(JavaLineSample.class))
+        .thenReturn(singletonList("src/test/java/JavaLineSample.java"));
+
+    LineCoverageStore.Factory factory =
+        new LineCoverageStore.Factory(metrics, sourcePathResolver, true);
+    CoverageStore store = recordExecution(factory, JavaLineSample.class, unmatchedExec);
+
+    assertTrue(store.report(DDTraceId.ONE, 1L, 20L));
+    TestReport report = store.getReport();
+    assertNotNull(report);
+    assertEquals(1, report.getTestReportFileEntries().size());
+    TestReportFileEntry entry = report.getTestReportFileEntries().iterator().next();
+    assertEquals("src/test/java/JavaLineSample.java", entry.getSourceFileName());
+    assertTrue(entry.getCoveredLines().isEmpty());
+  }
+
   private static CoverageStore recordExecution(
       LineCoverageStore.Factory factory, Class<?> clazz, JacocoExecution exec) {
     factory.setTotalProbeCount(exec.internalClassName, exec.probes.length);
@@ -168,6 +282,24 @@ class LineCoverageStoreTest {
   }
 
   private static JacocoExecution runWithJacoco(Class<?> targetClass, boolean invokeMethod)
+      throws Exception {
+    return runWithJacocoAction(
+        targetClass,
+        false,
+        loaded -> {
+          try {
+            Object instance = loaded.getDeclaredConstructor().newInstance();
+            if (invokeMethod) {
+              loaded.getDeclaredMethod("compute").invoke(instance);
+            }
+          } catch (Exception e) {
+            throw new RuntimeException(e);
+          }
+        });
+  }
+
+  private static JacocoExecution runWithJacocoAction(
+      Class<?> targetClass, boolean resetAfterClassInit, Consumer<Class<?>> action)
       throws Exception {
     IRuntime runtime = new LoggerRuntime();
     Instrumenter instrumenter = new Instrumenter(runtime);
@@ -207,10 +339,11 @@ class LineCoverageStoreTest {
           };
 
       Class<?> loaded = loader.loadClass(targetClass.getName());
-      Object instance = loaded.getDeclaredConstructor().newInstance();
-      if (invokeMethod) {
-        loaded.getDeclaredMethod("compute").invoke(instance);
+      if (resetAfterClassInit) {
+        Class.forName(targetClass.getName(), true, loader);
+        data.reset();
       }
+      action.accept(loaded);
 
       ExecutionDataStore executionDataStore = new ExecutionDataStore();
       data.collect(executionDataStore, new org.jacoco.core.data.SessionInfoStore(), false);
@@ -265,6 +398,19 @@ class LineCoverageStoreTest {
 
     public int compute() {
       return BASE + offset;
+    }
+  }
+
+  public enum SampleEnum {
+    ALPHA,
+    BETA
+  }
+
+  public static final class PrivateEmptyCtorSample {
+    private PrivateEmptyCtorSample() {}
+
+    public static int helper() {
+      return 1;
     }
   }
 }

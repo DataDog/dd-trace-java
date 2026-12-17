@@ -29,6 +29,8 @@ public class SourceAnalyzer implements ICoverageVisitor {
   @Override
   public void visitCoverage(IClassCoverage coverage) {
     if (coverage.isNoMatch()) {
+      // Preserve file coverage when recorded probes cannot be matched to class bytes.
+      hasCoveredMethods = true;
       return;
     }
 
