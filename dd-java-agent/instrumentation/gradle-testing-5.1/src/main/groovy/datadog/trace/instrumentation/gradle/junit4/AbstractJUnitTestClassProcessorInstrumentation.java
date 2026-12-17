@@ -7,7 +7,6 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIConstants;
-import datadog.trace.instrumentation.junit4.JUnit4Instrumentation;
 import net.bytebuddy.asm.Advice;
 import org.gradle.api.Action;
 import org.gradle.internal.actor.Actor;
@@ -27,18 +26,6 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
   @Override
   public String instrumentedType() {
     return "org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUnit4Instrumentation.class.getPackage().getName() + ".SkippedByDatadog",
-      JUnit4Instrumentation.class.getPackage().getName() + ".JUnit4Utils",
-      JUnit4Instrumentation.class.getPackage().getName() + ".TestEventsHandlerHolder",
-      JUnit4Instrumentation.class.getPackage().getName() + ".TracingListener",
-      JUnit4Instrumentation.class.getPackage().getName() + ".order.JUnit4FailFastClassOrderer",
-      packageName + ".DDCollectAllTestClassesExecutor",
-    };
   }
 
   @Override

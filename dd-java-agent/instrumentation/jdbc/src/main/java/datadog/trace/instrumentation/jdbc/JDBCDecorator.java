@@ -185,6 +185,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       setTagIfPresent(span, DB_WAREHOUSE, dbInfo.getWarehouse());
       setTagIfPresent(span, DB_SCHEMA, dbInfo.getSchema());
       setTagIfPresent(span, DB_POOL_NAME, connectionContext.getPoolName());
+      span.setTagsFrom(dbInfo.getRdsEndpoint());
     }
     super.onConnection(span, dbInfo);
   }
@@ -283,6 +284,11 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
   public void onPreparedStatement(AgentSpan span, DBQueryInfo dbQueryInfo) {
     withQueryInfo(span, dbQueryInfo, JDBC_PREPARED_STATEMENT);
+  }
+
+  /** Whether the span was started for a prepared statement execution. */
+  public static boolean isPreparedStatementSpan(AgentSpan span) {
+    return JDBC_PREPARED_STATEMENT.equals(span.spanContext().getIntegrationName());
   }
 
   /**

@@ -1,11 +1,16 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
+  id 'java-test-fixtures'
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
 
 dependencies {
   compileOnly group: 'org.eclipse.jetty', name: 'jetty-server', version: '7.0.0.v20091005'
+
+  testFixturesApi project(':dd-java-agent:instrumentation-testing')
+  testFixturesCompileOnly 'org.eclipse.jetty:jetty-server:9.4.21.v20190926'
+  testFixturesImplementation libs.junit.jupiter
 
   testImplementation project(':dd-java-agent:instrumentation-testing'), {
     exclude group: 'org.eclipse.jetty'

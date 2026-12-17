@@ -13,16 +13,19 @@ import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.execution.ExecutionEvent;
@@ -30,15 +33,13 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.PlexusContainer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class MavenUtilsTest extends AbstractMavenTest {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(MavenUtilsTest.class);
 
   private static final Configuration FREEMARKER = new Configuration(Configuration.VERSION_2_3_30);
 
@@ -63,10 +64,6 @@ public class MavenUtilsTest extends AbstractMavenTest {
         Arguments.of(
             new ComparableVersion(getLatestMavenSurefireVersion()),
             new ComparableVersion("3.6.3")));
-  }
-
-  private ComparableVersion getCurrentMavenVersion() {
-    return new ComparableVersion(MavenSession.class.getPackage().getImplementationVersion());
   }
 
   @ParameterizedTest
@@ -228,6 +225,113 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertTrue(jacocoAgent.getPath().endsWith("org.jacoco.agent-0.8.11-runtime.jar"));
     assertNotNull(jacocoAgent.getArguments());
     return true;
+  }
+
+  @Test
+  public void testGetJacocoAgentFallsBackToDedicatedJacocoProperty() throws Exception {
+    executeMaven(
+        executionEvent -> {
+          MojoExecution mojoExecution = executionEvent.getMojoExecution();
+          if (!MavenUtils.isTestExecution(mojoExecution)) {
+            return false;
+          }
+          MavenSession session = executionEvent.getSession();
+          MavenProject project = executionEvent.getProject();
+
+          assertNull(MavenUtils.getJacocoAgent(session, project, mojoExecution));
+
+          // A non-JaCoCo -javaagent without '=' must not mask the dedicated JaCoCo property
+          mojoExecution.setConfiguration(
+              MavenUtils.setXmlConfigurationValue(
+                  "-javaagent:/tmp/other-agent.jar -Dfoo=bar",
+                  mojoExecution.getConfiguration(),
+                  "argLine"));
+          project
+              .getProperties()
+              .setProperty(
+                  MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+                  "-javaagent:/tmp/org.jacoco.agent-0.8.16-runtime.jar=destfile=/tmp/jacoco.exec");
+
+          JavaAgent jacocoAgent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+          assertNotNull(jacocoAgent);
+          assertEquals("/tmp/org.jacoco.agent-0.8.16-runtime.jar", jacocoAgent.getPath());
+          assertEquals("destfile=/tmp/jacoco.exec", jacocoAgent.getArguments());
+          return true;
+        },
+        "sampleProjectSurefireArgLine/pom.xml",
+        "test");
+  }
+
+  @Test
+  public void testParseAndExtractJacocoAgentHandlesQuotesWhitespaceAndOtherAgents() {
+    assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar -Dfoo=bar"));
+    assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar=opt=jacoco"));
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar -Dfoo=1"));
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar=opt=1"));
+
+    JavaAgent optionless =
+        MavenUtils.parseJacocoAgent("-Dfoo=bar\n\t-javaagent:/tmp/org.jacoco.agent-runtime.jar");
+    assertNotNull(optionless);
+    assertEquals("/tmp/org.jacoco.agent-runtime.jar", optionless.getPath());
+    assertNull(optionless.getArguments());
+
+    String quotedArgLine =
+        "\"-javaagent:/my path/org.jacoco.agent-0.8.16-runtime.jar=destfile=/my path/jacoco.exec\" -Dother=1";
+    assertEquals(
+        "\"-javaagent:/my path/org.jacoco.agent-0.8.16-runtime.jar=destfile=/my path/jacoco.exec\"",
+        MavenUtils.extractJacocoAgentArg(quotedArgLine));
+    JavaAgent quoted = MavenUtils.parseJacocoAgent(quotedArgLine);
+    assertNotNull(quoted);
+    assertEquals("/my path/org.jacoco.agent-0.8.16-runtime.jar", quoted.getPath());
+    assertEquals("destfile=/my path/jacoco.exec", quoted.getArguments());
+  }
+
+  @Test
+  public void testParseJacocoAgentVerifiesExistingJarManifest(@TempDir Path tempDir)
+      throws Exception {
+    Path jacocoDir = tempDir.resolve("jacoco-demo/tools");
+    Files.createDirectories(jacocoDir);
+
+    Path unrelatedNamedJacoco =
+        createAgentJar(jacocoDir.resolve("jacoco-helper.jar"), "com.example.HelperAgent");
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedNamedJacoco.toAbsolutePath()),
+        "Non-JaCoCo JAR on disk must not match even if its filename contains jacoco");
+
+    Path unrelatedInJacocoDir =
+        createAgentJar(jacocoDir.resolve("other-agent.jar"), "com.example.OtherAgent");
+    assertNull(
+        MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedInJacocoDir.toAbsolutePath()),
+        "Unrelated JAR in a jacoco* directory must not match");
+
+    Path renamedJacoco =
+        createAgentJar(
+            tempDir.resolve("custom-coverage.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    JavaAgent detectedAbsolute =
+        MavenUtils.parseJacocoAgent("-javaagent:" + renamedJacoco.toAbsolutePath());
+    assertNotNull(detectedAbsolute, "Renamed JaCoCo JAR on disk should be detected via manifest");
+    assertEquals(renamedJacoco.toAbsolutePath().toString(), detectedAbsolute.getPath());
+    assertNull(detectedAbsolute.getArguments());
+
+    JavaAgent detectedRelative =
+        MavenUtils.parseJacocoAgent(
+            "-javaagent:custom-coverage.jar=destfile=jacoco.exec", tempDir.toFile());
+    assertNotNull(detectedRelative, "Relative renamed JaCoCo JAR should be resolved via baseDir");
+    assertEquals("custom-coverage.jar", detectedRelative.getPath());
+    assertEquals("destfile=jacoco.exec", detectedRelative.getArguments());
+  }
+
+  private static Path createAgentJar(Path jarPath, String premainClass) throws IOException {
+    Manifest manifest = new Manifest();
+    manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+    manifest.getMainAttributes().putValue("Premain-Class", premainClass);
+    try (JarOutputStream jos =
+        new JarOutputStream(new FileOutputStream(jarPath.toFile()), manifest)) {
+      jos.flush();
+    }
+    return jarPath;
   }
 
   @ParameterizedTest
@@ -473,30 +577,5 @@ public class MavenUtilsTest extends AbstractMavenTest {
     PlexusContainer container = MavenUtils.getContainer(session);
     assertNotNull(container);
     return true;
-  }
-
-  private static String getLatestMavenSurefireVersion() {
-    // The pinned value is bumped on a schedule by the update-smoke-test-latest-versions workflow.
-    // See latest-tool-versions.properties.
-    String version = loadLatestToolVersions().getProperty("maven-surefire.latest");
-    LOGGER.info("Will run the 'latest' tests with Maven Surefire version {}", version);
-    return version;
-  }
-
-  private static Properties loadLatestToolVersions() {
-    Properties properties = new Properties();
-    try (InputStream stream =
-        MavenUtilsTest.class
-            .getClassLoader()
-            .getResourceAsStream("latest-tool-versions.properties")) {
-      if (stream == null) {
-        throw new IllegalStateException(
-            "Could not find latest-tool-versions.properties on classpath");
-      }
-      properties.load(stream);
-    } catch (IOException e) {
-      throw new RuntimeException(e);
-    }
-    return properties;
   }
 }

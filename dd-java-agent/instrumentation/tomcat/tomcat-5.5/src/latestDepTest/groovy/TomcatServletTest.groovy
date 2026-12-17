@@ -83,6 +83,8 @@ class TomcatServletTest extends AbstractServletTest<Tomcat, Context> {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig("trace.okhttp.enabled", "false")
     injectSysConfig(EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED, "${testProcessTags()}")
     ProcessTags.reset()
   }

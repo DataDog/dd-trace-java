@@ -47,7 +47,10 @@ import scala.util.Try;
  * Verifies that completing the handler Future with the request context active does not propagate
  * that context to the Future exposed to Pekko. Blocking the simulated Pekko callback makes trace
  * retention deterministic.
+ *
+ * <p>Keep OkHttp pool-task suppression active without adding client spans.
  */
+@WithConfig(key = "trace.okhttp.enabled", value = "false")
 abstract class AbstractPekkoHttpAsyncHandlerWrapperTest extends AbstractInstrumentationTest {
 
   /**

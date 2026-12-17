@@ -51,6 +51,9 @@ public final class ServerRequestContext {
 
   /** Returns the server request context for the current inbound request. */
   public static ServerRequestContext currentRequest(final AttributeMap attributes) {
+    if (!attributes.hasAttr(SERVER_REQUEST_CONTEXTS_ATTRIBUTE_KEY)) {
+      return null;
+    }
     final Deque<ServerRequestContext> contexts =
         attributes.attr(SERVER_REQUEST_CONTEXTS_ATTRIBUTE_KEY).get();
     return contexts == null || isPoisoned(contexts) ? null : contexts.peekLast();

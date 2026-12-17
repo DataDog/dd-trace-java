@@ -68,6 +68,7 @@ public final class TraceInstrumentationConfig {
   public static final String DB_METADATA_FETCHING_ON_QUERY = "trace.db.metadata.fetching.on.query";
   public static final String DB_METADATA_FETCHING_ON_CONNECT =
       "trace.db.metadata.fetching.on.connect";
+  public static final String RDS_TAGS_ENABLED = "trace.rds.tags.enabled";
 
   public static final String JDBC_PREPARED_STATEMENT_CLASS_NAME =
       "trace.jdbc.prepared.statement.class.name";
@@ -80,6 +81,9 @@ public final class TraceInstrumentationConfig {
   public static final String DB_DBM_ALWAYS_APPEND_SQL_COMMENT = "dbm.always_append_sql_comment";
 
   public static final String JDBC_CONNECTION_CLASS_NAME = "trace.jdbc.connection.class.name";
+
+  /** Puts the values bound to prepared and callable statements on the database span. */
+  public static final String TRACE_CAPTURE_QUERY_PARAMETERS = "trace.capture.query.parameters";
 
   public static final String JDBC_POOL_WAITING_ENABLED =
       "trace.experimental.jdbc.pool.waiting.enabled";

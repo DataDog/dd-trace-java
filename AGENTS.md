@@ -65,6 +65,7 @@ docs/                     Developer documentation (see below)
 
 ## PR conventions
 
+- Changing agent guidance? Add or update and run the [matching eval](.llm-validation/README.md#changing-agent-guidance).
 - Follow the [contribution guidelines](CONTRIBUTING.md#pull-request-guidelines) and [PR template](.github/pull_request_template.md) for titles, descriptions, size, labels, and draft status.
 - Dependency changes: when adding, updating, or removing dependencies, regenerate all affected `gradle.lockfile` files
   and include them in the same PR. See [lockfile updates](docs/how_to_work_with_gradle.md#updating-lock-files).
@@ -79,7 +80,9 @@ docs/                     Developer documentation (see below)
 
 ### Core performance rules
 
-These rules are strict for shipped runtime code in `dd-trace-core/src/main/` and `internal-api/src/main/`. Elsewhere, including those modules' tests, benchmarks and build files, treat them as advice.
+Apply these rules to shipped runtime code in `dd-trace-core/src/main/`, the `src/main/`
+tree of every subproject under `internal-api/`, and `components/{collections,function,strings}/src/main/`.
+Treat them as advice elsewhere, including tests, benchmarks and build files.
 
 - **Measure performance claims.** Both sides of a before/after use the same JDK, JVM flags, benchmark settings and workload (the same `@Param` values, for example), and name both commit SHAs. Match the rest of the evidence to the claim:
   - *Allocates less*: a JMH `-Pjmh.profilers=gc` before/after. One run of each is enough, since `gc.alloc.rate.norm` is stable when both runs measure the same work.
