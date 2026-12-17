@@ -6,10 +6,11 @@ import datadog.trace.agent.test.utils.OkHttpUtils
 import datadog.trace.api.DDSpanTypes.HTTP_SERVER
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.test.junit.utils.assertions.Matchers.{is, isNonNull, matches}
-import okhttp3.{OkHttpClient, Request}
+import okhttp3.{OkHttpClient, Protocol, Request}
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.{AfterAll, BeforeAll, Test, TestInstance}
 
+import java.util.Collections
 import java.util.regex.Pattern
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -21,11 +22,15 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
   private var server: PekkoHttp2TestWebServer = _
   private var client: OkHttpClient            = _
 
+  protected def expectedProtocol: Protocol = Protocol.HTTP_1_1
+
+  protected def createClient(): OkHttpClient = OkHttpUtils.client()
+
   @BeforeAll
   def startServer(): Unit = {
     server = new PekkoHttp2TestWebServer(binder)
     server.start()
-    client = OkHttpUtils.client()
+    client = createClient()
   }
 
   @AfterAll
@@ -45,6 +50,7 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
 
     val response = client.newCall(request).execute()
     try {
+      assertEquals(expectedProtocol, response.protocol())
       assertEquals(200, response.code())
       assertEquals("success", response.body().string())
     } finally {
@@ -82,6 +88,7 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
 
     val response = client.newCall(request).execute()
     try {
+      assertEquals(expectedProtocol, response.protocol())
       assertEquals(500, response.code())
     } finally {
       response.close()
@@ -119,6 +126,7 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
 
     val response = client.newCall(request).execute()
     try {
+      assertEquals(expectedProtocol, response.protocol())
       assertEquals(500, response.code())
     } finally {
       response.close()
@@ -156,6 +164,7 @@ abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2Tes
 
     val response = client.newCall(request).execute()
     try {
+      assertEquals(expectedProtocol, response.protocol())
       assertEquals(200, response.code())
       assertEquals("pong 42 -> 123456", response.body().string())
     } finally {
@@ -199,4 +208,14 @@ class PekkoHttp2ServerInstrumentationBindSyncTest
 class PekkoHttp2ServerInstrumentationBindAsyncHttp2Test
     extends AbstractPekkoHttp2ServerInstrumentationTest(
       PekkoHttp2TestWebServer.ServerBuilderBindHttp2
-    )
+    ) {
+
+  override protected def expectedProtocol: Protocol = Protocol.H2_PRIOR_KNOWLEDGE
+
+  override protected def createClient(): OkHttpClient =
+    OkHttpUtils
+      .clientBuilder()
+      .followRedirects(false)
+      .protocols(Collections.singletonList(Protocol.H2_PRIOR_KNOWLEDGE))
+      .build()
+}

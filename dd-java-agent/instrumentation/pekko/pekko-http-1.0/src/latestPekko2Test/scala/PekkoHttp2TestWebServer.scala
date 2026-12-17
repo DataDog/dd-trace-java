@@ -17,24 +17,40 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.language.postfixOps
 
 class PekkoHttp2TestWebServer(binder: PekkoHttp2TestWebServer.Binder) extends HttpServer {
-  implicit val system: ActorSystem               = ActorSystem(binder.name)
-  implicit val materializer: Materializer        = Materializer(system)
-  private var port: Int                          = 0
-  private var portBinding: Future[ServerBinding] = _
+  implicit val system: ActorSystem        = ActorSystem(binder.name)
+  implicit val materializer: Materializer = Materializer(system)
+  private var port: Int                   = 0
+  private var binding: ServerBinding      = _
 
   override def start(): Unit = {
-    portBinding = Await.ready(binder.bind(0), 10 seconds)
-    port = portBinding.value.get.get.localAddress.getPort
+    binding = Await.result(binder.bind(0), 10 seconds)
+    port = binding.localAddress.getPort
   }
 
   override def stop(): Unit = {
-    import materializer.executionContext
-    Await.ready(
-      portBinding
-        .flatMap(_.unbind())
-        .flatMap(_ => system.terminate()),
-      10 seconds
-    )
+    val activeBinding = binding
+    binding = null
+    var unbindError: Throwable = null
+    try {
+      if (activeBinding != null) {
+        Await.result(activeBinding.unbind(), 10 seconds)
+      }
+    } catch {
+      case t: Throwable =>
+        unbindError = t
+        throw t
+    } finally {
+      try {
+        Await.result(system.terminate(), 10 seconds)
+      } catch {
+        case terminateError: Throwable =>
+          if (unbindError != null) {
+            unbindError.addSuppressed(terminateError)
+          } else {
+            throw terminateError
+          }
+      }
+    }
   }
 
   override def address(): URI = new URI("http://localhost:" + port + "/")
