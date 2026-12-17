@@ -5998,7 +5998,7 @@
     ],
     "DD_TRACE_EXPERIMENTAL_DENSE_TAGS_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
         "default": "true",
         "aliases": []
