@@ -4,6 +4,7 @@ plugins {
 
 muzzle {
   pass {
+    name = "async-propagation-suppression"
     coreJdk('11')
   }
 }

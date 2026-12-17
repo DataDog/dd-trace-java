@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit4.execution;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -43,18 +42,6 @@ public class MUnitExecutionInstrumentation extends InstrumenterModule.CiVisibili
   @Override
   public String instrumentedType() {
     return "munit.MUnitRunner";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT4_INST_PACKAGE + ".MUnitUtils",
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".FailureSuppressingNotifier"
-    };
   }
 
   @Override

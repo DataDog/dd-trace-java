@@ -23,6 +23,11 @@ final class TestContextManager implements ContextManager {
   }
 
   @Override
+  public ContextScope manualAttach(Context context) {
+    return delegate().manualAttach(context);
+  }
+
+  @Override
   public ContextHandle checkpoint(Context context) {
     return delegate().checkpoint(context);
   }
