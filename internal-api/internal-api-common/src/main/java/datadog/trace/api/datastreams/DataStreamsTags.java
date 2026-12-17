@@ -2,6 +2,7 @@ package datadog.trace.api.datastreams;
 
 import datadog.trace.api.BaseHash;
 import datadog.trace.util.FNV64Hash;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
 
 public class DataStreamsTags {
@@ -354,6 +355,11 @@ public class DataStreamsTags {
     this.serviceNameOverrideValue = serviceNameOverride;
   }
 
+  @SuppressFBWarnings(
+      value = {"AT_NONATOMIC_64BIT_PRIMITIVE", "AT_STALE_THREAD_WRITE_OF_PRIMITIVE"},
+      justification =
+          "The fields are written before the volatile hashed flag, so a reader that sees the flag sees"
+              + " them whole; racing threads write identical values.")
   private void ensureHashed() {
     if (hashed) {
       return;
