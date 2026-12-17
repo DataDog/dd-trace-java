@@ -1,8 +1,11 @@
 package datadog.trace.instrumentation.apachehttpclient5;
 
 import static datadog.trace.instrumentation.apachehttpclient5.TraceContinuedFutureCallback.extractHttpResponse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.trace.bootstrap.ContextStore;
@@ -84,13 +87,49 @@ class TraceContinuedFutureCallbackTest {
 
   /** After a retry, the head from the attempt that completes the exchange is the one reported. */
   @Test
-  void theLastResponseHeadWins() {
+  void aRetrysHeadReplacesTheFailedAttempts() {
     TraceContinuedFutureCallback<Object> callback = callback();
-    HttpResponse retried = new BasicHttpResponse(200);
-    callback.onResponseReceived(new BasicHttpResponse(404));
-    callback.onResponseReceived(retried);
+    consume(callback, new BasicHttpResponse(404));
+    consume(callback, new BasicHttpResponse(200));
 
-    assertSame(retried, callback.receivedResponse());
+    assertEquals(200, callback.receivedResponse().getCode());
+  }
+
+  /** A consumer passing a replacement head to super leaves the server's head in place. */
+  @Test
+  void aNestedCallKeepsTheServersHead() {
+    TraceContinuedFutureCallback<Object> callback = callback();
+    assertTrue(callback.beginConsume(new BasicHttpResponse(404)));
+    assertFalse(callback.beginConsume(new BasicHttpResponse(200))); // the nested super call
+    callback.endConsume();
+
+    assertEquals(404, callback.receivedResponse().getCode());
+  }
+
+  /** A consumer that rewrites the head it received, in buildResult, doesn't change the span's. */
+  @Test
+  void theSnapshotIgnoresLaterChangesToTheHead() {
+    TraceContinuedFutureCallback<Object> callback = callback();
+    HttpResponse head = new BasicHttpResponse(404);
+    head.setHeader("X-Request-Id", "server");
+    consume(callback, head);
+
+    head.setCode(200);
+    head.setHeader("X-Request-Id", "rewritten");
+
+    assertEquals(404, callback.receivedResponse().getCode());
+    assertEquals("server", callback.receivedResponse().getFirstHeader("X-Request-Id").getValue());
+  }
+
+  @Test
+  void theSnapshotIsClearedWhenTheExchangeEnds() {
+    TraceContinuedFutureCallback<Object> callback = callback();
+    consume(callback, new BasicHttpResponse(404));
+
+    callback.completed("body");
+    consume(callback, new BasicHttpResponse(500)); // a late delivery
+
+    assertNull(callback.receivedResponse());
   }
 
   /** Heads from a consumer shared by overlapping exchanges can't be told apart, so none counts. */
@@ -103,58 +142,34 @@ class TraceContinuedFutureCallbackTest {
     first.attachTo(store, consumer);
     second.attachTo(store, consumer);
 
-    store
-        .get(consumer)
-        .onResponseReceived(new BasicHttpResponse(404)); // as the consumer advice does
+    consume(store.get(consumer), new BasicHttpResponse(404)); // as the consumer advice does
 
-    assertSame(TraceContinuedFutureCallback.SHARED_CONSUMER, store.get(consumer));
+    assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
     assertNull(first.receivedResponse());
     assertNull(second.receivedResponse());
-    assertNull(TraceContinuedFutureCallback.SHARED_CONSUMER.receivedResponse());
   }
 
+  /**
+   * A consumer stays marked after the first exchange ends, so a late head can't reach a new one.
+   */
   @Test
-  void detachingReleasesTheConsumer() {
-    MapStore store = new MapStore();
-    AsyncResponseConsumer<?> consumer = consumer();
-    TraceContinuedFutureCallback<Object> callback = callback();
-    callback.attachTo(store, consumer);
-
-    callback.detachFromConsumer();
-
-    assertNull(store.get(consumer));
-  }
-
-  @Test
-  void detachingLeavesAnotherExchangesAssociation() {
-    MapStore store = new MapStore();
-    AsyncResponseConsumer<?> consumer = consumer();
-    TraceContinuedFutureCallback<Object> finished = callback();
-    finished.attachTo(store, consumer);
-    finished.detachFromConsumer();
-    TraceContinuedFutureCallback<Object> next = callback();
-    next.attachTo(store, consumer);
-
-    finished.detachFromConsumer(); // a second end, e.g. a sync error after a callback
-
-    assertSame(next, store.get(consumer));
-  }
-
-  @Test
-  void theSharedMarkerIsClearedWhenAnExchangeEnds() {
+  void aConsumerReusedAfterItsExchangeEndsRecordsNoHead() {
     MapStore store = new MapStore();
     AsyncResponseConsumer<?> consumer = consumer();
     TraceContinuedFutureCallback<Object> first = callback();
     first.attachTo(store, consumer);
-    callback().attachTo(store, consumer);
+    first.cancelled();
+    TraceContinuedFutureCallback<Object> next = callback();
+    next.attachTo(store, consumer);
 
-    first.detachFromConsumer();
+    consume(store.get(consumer), new BasicHttpResponse(404)); // e.g. the cancelled one's late head
 
-    assertNull(store.get(consumer));
+    assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
+    assertNull(next.receivedResponse());
   }
 
   @Test
-  void completingTheExchangeReleasesTheConsumer() {
+  void endingTheExchangeRetiresTheConsumer() {
     MapStore store = new MapStore();
     AsyncResponseConsumer<?> consumer = consumer();
     TraceContinuedFutureCallback<Object> callback = callback();
@@ -162,7 +177,14 @@ class TraceContinuedFutureCallbackTest {
 
     callback.completed(new BasicHttpResponse(200));
 
-    assertNull(store.get(consumer));
+    assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
+  }
+
+  /** As the consumer advice does: record on entry, and end the call on exit. */
+  private static void consume(TraceContinuedFutureCallback<?> callback, HttpResponse head) {
+    if (callback.beginConsume(head)) {
+      callback.endConsume();
+    }
   }
 
   private static TraceContinuedFutureCallback<Object> callback() {

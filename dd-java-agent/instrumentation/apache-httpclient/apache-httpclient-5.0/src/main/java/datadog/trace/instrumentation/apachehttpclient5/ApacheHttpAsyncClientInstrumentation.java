@@ -161,7 +161,7 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
       final AgentSpan span = spanFromScope(scope);
       if (throwable != null) {
         if (localCallback != null) {
-          localCallback.detachFromConsumer(); // the exchange never started
+          localCallback.endExchange(); // the exchange never started
         }
         DECORATE.onError(span, throwable);
         DECORATE.beforeFinish(span);

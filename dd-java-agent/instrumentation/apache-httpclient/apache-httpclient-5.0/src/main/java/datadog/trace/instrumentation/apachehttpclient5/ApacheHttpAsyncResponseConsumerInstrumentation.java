@@ -64,15 +64,23 @@ public class ApacheHttpAsyncResponseConsumerInstrumentation extends Instrumenter
 
   public static class ConsumeResponseAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void onEnter(
+    public static TraceContinuedFutureCallback<?> onEnter(
         @Advice.This final AsyncResponseConsumer<?> consumer,
         @Advice.Argument(0) final HttpResponse response) {
       final TraceContinuedFutureCallback<?> callback =
           InstrumentationContext.get(
                   AsyncResponseConsumer.class, TraceContinuedFutureCallback.class)
               .get(consumer);
-      if (callback != null && response != null) {
-        callback.onResponseReceived(response);
+      if (callback != null && response != null && callback.beginConsume(response)) {
+        return callback;
+      }
+      return null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.Enter final TraceContinuedFutureCallback<?> callback) {
+      if (callback != null) {
+        callback.endConsume();
       }
     }
   }

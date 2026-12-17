@@ -59,6 +59,37 @@ class AsyncReceivedResponseTest extends AbstractInstrumentationTest {
     public void informationResponse(HttpResponse response, HttpContext context) {}
   }
 
+  /** A consumer that rewrites the head it received and returns only the body. */
+  private static final class MutatingConsumer
+      extends AbstractAsyncResponseConsumer<String, String> {
+    MutatingConsumer() {
+      super(new StringAsyncEntityConsumer());
+    }
+
+    @Override
+    protected String buildResult(HttpResponse response, String entity, ContentType type) {
+      response.setCode(200);
+      return entity;
+    }
+
+    @Override
+    public void informationResponse(HttpResponse response, HttpContext context) {}
+  }
+
+  @Test
+  void aConsumerRewritingTheHeadDoesNotHideTheServersStatus() throws Exception {
+    URI uri = server.getAddress().resolve("/missing");
+    client
+        .execute(
+            SimpleRequestProducer.create(SimpleHttpRequests.get(uri)), new MutatingConsumer(), null)
+        .get(10, TimeUnit.SECONDS);
+
+    blockUntilTracesMatch(traces -> clientSpan() != null);
+    DDSpan span = clientSpan();
+    assertNotNull(span);
+    assertEquals(404, ((Number) span.getTag("http.status_code")).intValue());
+  }
+
   @Test
   void aSynthesizedResultDoesNotHideTheServersStatus() throws Exception {
     URI uri = server.getAddress().resolve("/missing");

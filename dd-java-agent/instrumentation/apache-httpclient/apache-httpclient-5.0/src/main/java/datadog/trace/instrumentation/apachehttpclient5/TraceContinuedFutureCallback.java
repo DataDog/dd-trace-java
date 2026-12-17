@@ -7,21 +7,23 @@ import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import java.lang.ref.WeakReference;
 import javax.annotation.Nullable;
 import org.apache.hc.core5.concurrent.FutureCallback;
 import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.Message;
+import org.apache.hc.core5.http.message.BasicHttpResponse;
 import org.apache.hc.core5.http.nio.AsyncResponseConsumer;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.http.protocol.HttpCoreContext;
 
 public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   /**
-   * Stands in for the callbacks of overlapping exchanges that share one consumer. Response heads
-   * from that consumer can't be told apart, so none is recorded and each span falls back to its
-   * result or context.
+   * Marks a consumer that more than one exchange has used, at the same time or one after another.
+   * Its response heads can't be tied to one exchange, so none is recorded and each span falls back
+   * to its result or context. The mark stays for the consumer's lifetime.
    */
-  public static final TraceContinuedFutureCallback<Object> SHARED_CONSUMER =
+  public static final TraceContinuedFutureCallback<Object> REUSED_CONSUMER =
       new TraceContinuedFutureCallback<>(null, null, null, null);
 
   private final ContextContinuation parentContinuation;
@@ -30,16 +32,24 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   private final FutureCallback<T> delegate;
 
   /**
-   * The response head as the server sent it, recorded when the exchange's consumer receives it;
-   * null until then, or if the consumer isn't instrumented.
+   * A snapshot of the response head the exchange's consumer received: the server's status and
+   * headers, detached from the live response a consumer may later rewrite. Null until then, after
+   * the exchange ends, or if the consumer isn't instrumented or is reused.
    */
   private volatile HttpResponse receivedResponse;
 
-  /** Where this exchange's consumer is associated with it, until the exchange ends; or null. */
+  /** Set while this exchange's consumer is in {@code consumeResponse}, to skip nested calls. */
+  private volatile boolean consuming;
+
+  /** Set when the exchange ends; heads delivered after that are ignored. */
+  private volatile boolean ended;
+
+  /** Where this exchange owns its consumer, until it ends; or null. */
   @SuppressWarnings("rawtypes")
   private volatile ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> consumerStore;
 
-  private volatile AsyncResponseConsumer<?> consumer;
+  /** Weak, so an exchange dropped without a terminal callback doesn't keep its consumer alive. */
+  private volatile WeakReference<AsyncResponseConsumer<?>> consumer;
 
   public TraceContinuedFutureCallback(
       final ContextContinuation parentContinuation,
@@ -55,7 +65,7 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
 
   @Override
   public void completed(final T result) {
-    detachFromConsumer();
+    endExchange();
     DECORATE.onResponse(clientSpan, extractHttpResponse(result));
     DECORATE.beforeFinish(clientSpan);
     clientSpan.finish(); // Finish span before calling delegate
@@ -71,7 +81,7 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
 
   @Override
   public void failed(final Exception ex) {
-    detachFromConsumer();
+    endExchange();
     DECORATE.onResponse(clientSpan, extractHttpResponse(null));
     DECORATE.onError(clientSpan, ex);
     DECORATE.beforeFinish(clientSpan);
@@ -88,7 +98,7 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
 
   @Override
   public void cancelled() {
-    detachFromConsumer();
+    endExchange();
     DECORATE.onResponse(clientSpan, extractHttpResponse(null));
     DECORATE.beforeFinish(clientSpan);
     clientSpan.finish(); // Finish span before calling delegate
@@ -103,22 +113,40 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
   }
 
   /**
-   * Records the response head the exchange's consumer received. A consumer may build its result
-   * from it, even replace it (a custom consumer returning a synthesized response), so the span
-   * prefers this head: it is the server's own answer to this exchange.
+   * Records a snapshot of the response head the exchange's consumer received, if this is the
+   * outermost {@code consumeResponse} call; returns whether it did, so the caller pairs it with
+   * {@link #endConsume()}. A nested call (a consumer passing a replacement head to {@code super})
+   * leaves the server's head in place; a later call, from a retry, replaces it.
    */
   // public: called from advice inlined into the library's consumer classes, in other packages
-  public void onResponseReceived(final HttpResponse response) {
-    if (this != SHARED_CONSUMER) {
-      // the last head wins: after a retry, it's from the attempt that completes the exchange
-      receivedResponse = response;
+  public boolean beginConsume(final HttpResponse response) {
+    if (this == REUSED_CONSUMER || ended || consuming) {
+      return false;
     }
+    consuming = true;
+    receivedResponse = snapshot(response);
+    return true;
+  }
+
+  // public: called from advice inlined into the library's consumer classes, in other packages
+  public void endConsume() {
+    consuming = false;
   }
 
   /**
-   * Associates {@code consumer} with this exchange, so the head it receives is recorded here. If
-   * another exchange using the same consumer is still in flight, the consumer is marked {@link
-   * #SHARED_CONSUMER} instead.
+   * The status and headers of {@code response}, detached from it. Headers are immutable, and
+   * setting one replaces the object, so sharing them keeps the snapshot intact.
+   */
+  static HttpResponse snapshot(final HttpResponse response) {
+    final BasicHttpResponse snapshot =
+        new BasicHttpResponse(response.getCode(), response.getReasonPhrase());
+    snapshot.setHeaders(response.getHeaders());
+    return snapshot;
+  }
+
+  /**
+   * Associates {@code consumer} with this exchange, so the head it receives is recorded here. A
+   * consumer another exchange has already used is marked {@link #REUSED_CONSUMER} instead.
    */
   // public: called from advice inlined into the library's client classes, in other packages
   @SuppressWarnings({"rawtypes", "unchecked"})
@@ -127,30 +155,28 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
       final AsyncResponseConsumer<?> consumer) {
     final TraceContinuedFutureCallback owner = store.getOrPut(consumer, this);
     if (owner != this) {
-      store.put(consumer, SHARED_CONSUMER);
+      store.put(consumer, REUSED_CONSUMER);
+      return;
     }
-    this.consumer = consumer;
+    this.consumer = new WeakReference<AsyncResponseConsumer<?>>(consumer);
     this.consumerStore = store;
   }
 
   /**
-   * Releases the consumer's association when the exchange ends, so a long-lived consumer doesn't
-   * keep the finished exchange's span and callbacks. Clears the shared marker too: the exchanges
-   * that saw it record nothing from the consumer anyway.
+   * Ends the exchange's capture: later heads are ignored, and the consumer is marked {@link
+   * #REUSED_CONSUMER}, so no later exchange that uses it records a head from it.
    */
   // public: called from advice inlined into the library's client classes, in other packages
-  @SuppressWarnings("rawtypes")
-  public void detachFromConsumer() {
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  public void endExchange() {
+    ended = true;
     final ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> store = consumerStore;
-    final AsyncResponseConsumer<?> attached = consumer;
-    if (store == null || attached == null) {
-      return;
-    }
+    final WeakReference<AsyncResponseConsumer<?>> ref = consumer;
     consumerStore = null;
     consumer = null;
-    final TraceContinuedFutureCallback current = store.get(attached);
-    if (current == this || current == SHARED_CONSUMER) {
-      store.remove(attached);
+    final AsyncResponseConsumer<?> attached = ref == null ? null : ref.get();
+    if (store != null && attached != null) {
+      store.put(attached, REUSED_CONSUMER);
     }
   }
 
@@ -178,9 +204,12 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
     }
   }
 
+  /** Selects this exchange's response, and clears the snapshot: it's needed only once. */
   @Nullable
   private HttpResponse extractHttpResponse(@Nullable Object futureResult) {
-    return extractHttpResponse(receivedResponse, futureResult, context);
+    final HttpResponse received = receivedResponse;
+    receivedResponse = null;
+    return extractHttpResponse(received, futureResult, context);
   }
 
   /**
