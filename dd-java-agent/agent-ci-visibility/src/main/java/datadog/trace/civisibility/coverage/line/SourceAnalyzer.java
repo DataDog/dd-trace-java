@@ -36,38 +36,26 @@ public class SourceAnalyzer implements ICoverageVisitor {
 
     if (!excludeConstructors) {
       hasCoveredMethods = true;
-      int firstLine = coverage.getFirstLine();
-      if (firstLine == -1) {
-        return;
-      }
-
-      int lastLine = coverage.getLastLine();
-
-      for (int line = firstLine; line <= lastLine; line++) {
-        if (coverage.getLine(line).getStatus() >= ICounter.FULLY_COVERED) {
-          coveredLines.set(line);
+    } else {
+      for (IMethodCoverage method : coverage.getMethods()) {
+        if (!CoverageUtils.isConstructorOrInitializer(method.getName())
+            && method.getInstructionCounter().getCoveredCount() > 0) {
+          hasCoveredMethods = true;
+          break;
         }
       }
+    }
+
+    int firstLine = coverage.getFirstLine();
+    if (firstLine == -1) {
       return;
     }
 
-    for (IMethodCoverage method : coverage.getMethods()) {
-      if (CoverageUtils.isConstructorOrInitializer(method.getName())) {
-        continue;
-      }
-      if (method.getInstructionCounter().getCoveredCount() == 0) {
-        continue;
-      }
-      hasCoveredMethods = true;
-      int firstLine = method.getFirstLine();
-      if (firstLine == -1) {
-        continue;
-      }
-      int lastLine = method.getLastLine();
-      for (int line = firstLine; line <= lastLine; line++) {
-        if (method.getLine(line).getStatus() >= ICounter.FULLY_COVERED) {
-          coveredLines.set(line);
-        }
+    int lastLine = coverage.getLastLine();
+
+    for (int line = firstLine; line <= lastLine; line++) {
+      if (coverage.getLine(line).getStatus() >= ICounter.FULLY_COVERED) {
+        coveredLines.set(line);
       }
     }
   }

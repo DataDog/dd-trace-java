@@ -1,5 +1,6 @@
 package datadog.trace.civisibility.coverage.line;
 
+import datadog.communication.util.IOUtils;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
@@ -14,7 +15,6 @@ import datadog.trace.civisibility.coverage.file.instrumentation.CoverageUtils;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import datadog.trace.civisibility.source.Utils;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -157,7 +157,7 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
       }
     }
 
-    if (fileEntries.isEmpty()) {
+    if (excludeConstructors && fileEntries.isEmpty()) {
       return null;
     }
 
@@ -191,7 +191,9 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
     }
 
     try (InputStream is = Utils.getClassStream(clazz)) {
-      byte[] classBytes = readAllBytes(is);
+      ByteArrayOutputStream classBytesOut = new ByteArrayOutputStream();
+      IOUtils.readFully(is, classBytesOut);
+      byte[] classBytes = classBytesOut.toByteArray();
       BitSet coveredLines = new BitSet();
       ExecutionDataStore store = new ExecutionDataStore();
       store.put(
@@ -279,16 +281,6 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
         };
     reader.accept(adapter, 0);
     return nonConstructorCovered[0];
-  }
-
-  private static byte[] readAllBytes(InputStream is) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buf = new byte[4096];
-    int n;
-    while ((n = is.read(buf)) != -1) {
-      out.write(buf, 0, n);
-    }
-    return out.toByteArray();
   }
 
   /**

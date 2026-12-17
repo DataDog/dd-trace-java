@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.communication.util.IOUtils;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.CoverageProbes;
 import java.io.ByteArrayOutputStream;
@@ -107,6 +108,18 @@ class CoverageClassTransformerTest {
     assertTrue(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
         "External field access from a regular method must still record coverage");
+
+    // Reading another class's field from inside a constructor must still record the field owner
+    // (without recording the constructor's own class).
+    probes.recordedClassNames.clear();
+    Class<?> fieldReaderCtorClass = loader.loadClass(JavaFieldReadingConstructor.class.getName());
+    fieldReaderCtorClass.getDeclaredConstructor().newInstance();
+    assertFalse(
+        probes.recordedClassNames.contains(JavaFieldReadingConstructor.class.getName()),
+        "Constructor's own class must not be recorded when excluded");
+    assertTrue(
+        probes.recordedClassNames.contains(JavaSampleService.class.getName()),
+        "External field read from inside a constructor must still record the field owner");
   }
 
   @Test
@@ -204,6 +217,19 @@ class CoverageClassTransformerTest {
     assertTrue(
         probes.recordedClassNames.contains(serviceName),
         "Method exercised inside an anonymous fixture constructor must still be recorded");
+
+    // 9. ScalaTest fixture-context constructor reading a field owned by another class still
+    // records the field owner (so TIA does not skip the test when the field owner changes).
+    probes.recordedClassNames.clear();
+    Method readFieldInFixture =
+        runnerClass.getDeclaredMethod("readExternalFieldInsideAnonymousConstructor");
+    readFieldInFixture.invoke(runner);
+    assertTrue(
+        probes.recordedClassNames.contains(JavaSampleService.class.getName()),
+        "External field read inside an anonymous fixture constructor must record the field owner");
+    assertFalse(
+        probes.recordedClassNames.stream().anyMatch(name -> name.contains("$anon$")),
+        "Anonymous fixture constructor class itself must not be recorded when excluded");
   }
 
   private static TransformingClassLoader newLoader(boolean excludeConstructors) {
@@ -236,6 +262,14 @@ class CoverageClassTransformerTest {
   public static class JavaSampleCaller {
     public static Object readStaticToken() {
       return JavaSampleService.STATIC_TOKEN;
+    }
+  }
+
+  public static class JavaFieldReadingConstructor {
+    public final Object capturedToken;
+
+    public JavaFieldReadingConstructor() {
+      this.capturedToken = JavaSampleService.STATIC_TOKEN;
     }
   }
 
@@ -295,11 +329,7 @@ class CoverageClassTransformerTest {
           throw new ClassNotFoundException(internalName);
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[4096];
-        int n;
-        while ((n = is.read(buf)) != -1) {
-          out.write(buf, 0, n);
-        }
+        IOUtils.readFully(is, out);
         return out.toByteArray();
       } catch (IOException e) {
         throw new ClassNotFoundException(internalName, e);

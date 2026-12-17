@@ -38,9 +38,11 @@ public class CoverageClassVisitor extends ClassVisitor {
   public MethodVisitor visitMethod(
       int access, String name, String descriptor, String signature, String[] exceptions) {
     MethodVisitor mv = cv.visitMethod(access, name, descriptor, signature, exceptions);
-    if (excludeConstructors && CoverageUtils.isConstructorOrInitializer(name)) {
-      return mv;
+    if (mv == null) {
+      return null;
     }
-    return new CoverageMethodVisitor(mv, className, instrumentationFilter);
+    boolean recordMethodEntry =
+        !(excludeConstructors && CoverageUtils.isConstructorOrInitializer(name));
+    return new CoverageMethodVisitor(mv, className, instrumentationFilter, recordMethodEntry);
   }
 }

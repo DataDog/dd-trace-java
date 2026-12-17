@@ -12,18 +12,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.communication.util.IOUtils;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
 import datadog.trace.api.civisibility.coverage.TestReport;
 import datadog.trace.api.civisibility.coverage.TestReportFileEntry;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
+import datadog.trace.api.civisibility.telemetry.CiVisibilityDistributionMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.civisibility.telemetry.tag.CoverageErrorType;
 import datadog.trace.civisibility.coverage.line.LineCoverageStore.AnalysisCacheKey;
 import datadog.trace.civisibility.source.BestEffortSourcePathResolver;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -58,6 +59,23 @@ class LineCoverageStoreTest {
         "known.feature",
         store.getReport().getTestReportFileEntries().iterator().next().getSourceFileName());
     verify(metrics).add(CiVisibilityCountMetric.CODE_COVERAGE_ERRORS, 1, CoverageErrorType.PATH);
+  }
+
+  @Test
+  void defaultModeRecordsZeroFileSampleWhenAllPathsFailToResolve() {
+    CiVisibilityMetricCollector metrics = mock(CiVisibilityMetricCollector.class);
+    SourcePathResolver delegate = mock(SourcePathResolver.class);
+    when(delegate.getResourcePaths("/repo/missing.feature")).thenReturn(emptyList());
+    CoverageStore store =
+        new LineCoverageStore.Factory(metrics, new BestEffortSourcePathResolver(delegate), false)
+            .create(null);
+    store.getProbes().recordNonCodeResource("/repo/missing.feature");
+
+    assertFalse(store.report(DDTraceId.ONE, 1L, 1L));
+    assertNotNull(store.getReport());
+    assertTrue(store.getReport().getTestReportFileEntries().isEmpty());
+    verify(metrics).add(CiVisibilityCountMetric.CODE_COVERAGE_ERRORS, 1, CoverageErrorType.PATH);
+    verify(metrics).add(CiVisibilityDistributionMetric.CODE_COVERAGE_FILES, 0);
   }
 
   @Test
@@ -111,7 +129,7 @@ class LineCoverageStoreTest {
   }
 
   @Test
-  void excludeConstructorsSkipsConstructorOnlyCoverageAndExcludesConstructorLinesWhenMethodRuns()
+  void excludeConstructorsSkipsConstructorOnlyCoverageAndPreservesLinesWhenMethodRuns()
       throws Exception {
     JacocoExecution ctorOnly = runWithJacoco(JavaLineSample.class, false);
     JacocoExecution ctorAndMethod = runWithJacoco(JavaLineSample.class, true);
@@ -134,8 +152,9 @@ class LineCoverageStoreTest {
     assertFalse(ctorOnlyCachedStore.report(DDTraceId.ONE, 1L, 2L));
     assertNull(ctorOnlyCachedStore.getReport());
 
-    // 2. Constructor + regular method: file is reported with regular method lines only (strictly
-    // fewer lines than default mode, which includes constructor and static initializer lines).
+    // 2. Constructor + regular method: file is reported with all executed lines (including
+    // constructor/initializer lines) so ITR coverage backfill retains constructor lines for
+    // exercised classes when this test is skipped.
     LineCoverageStore.Factory defaultFactory =
         new LineCoverageStore.Factory(metrics, sourcePathResolver, false);
     CoverageStore defaultStore =
@@ -151,10 +170,10 @@ class LineCoverageStoreTest {
     assertEquals(1, filteredReport.getTestReportFileEntries().size());
     BitSet filteredLines =
         filteredReport.getTestReportFileEntries().iterator().next().getCoveredLines();
-    assertFalse(filteredLines.isEmpty());
-    assertTrue(
-        filteredLines.cardinality() < defaultLines.cardinality(),
-        "Filtered line coverage should exclude constructor/initializer lines");
+    assertEquals(
+        defaultLines,
+        filteredLines,
+        "Exercised class should retain all covered lines (including constructor lines) for ITR backfill");
   }
 
   @Test
@@ -189,7 +208,7 @@ class LineCoverageStoreTest {
     TestReportFileEntry firstLoadEntry =
         firstLoadReport.getTestReportFileEntries().iterator().next();
     assertEquals("src/test/java/SampleEnum.java", firstLoadEntry.getSourceFileName());
-    assertTrue(firstLoadEntry.getCoveredLines().isEmpty());
+    assertFalse(firstLoadEntry.getCoveredLines().isEmpty());
 
     // 2. Calling SampleEnum.values() after the enum is already initialized activates only values().
     JacocoExecution valuesOnly =
@@ -208,9 +227,10 @@ class LineCoverageStoreTest {
     TestReport valuesOnlyReport = valuesOnlyStore.getReport();
     assertNotNull(valuesOnlyReport);
     assertEquals(1, valuesOnlyReport.getTestReportFileEntries().size());
-    assertEquals(
-        "src/test/java/SampleEnum.java",
-        valuesOnlyReport.getTestReportFileEntries().iterator().next().getSourceFileName());
+    TestReportFileEntry valuesOnlyEntry =
+        valuesOnlyReport.getTestReportFileEntries().iterator().next();
+    assertEquals("src/test/java/SampleEnum.java", valuesOnlyEntry.getSourceFileName());
+    assertTrue(valuesOnlyEntry.getCoveredLines().isEmpty());
 
     // 3. Instantiating a class whose only executed method is a private empty no-arg constructor
     // (filtered out by JaCoCo's PrivateEmptyNoArgConstructorFilter) must still be excluded.
@@ -308,7 +328,9 @@ class LineCoverageStoreTest {
     try (InputStream is =
         targetClass.getClassLoader().getResourceAsStream(internalName + ".class")) {
       assertNotNull(is);
-      instrumented = instrumenter.instrument(readAllBytes(is), targetClass.getName());
+      ByteArrayOutputStream classBytesOut = new ByteArrayOutputStream();
+      IOUtils.readFully(is, classBytesOut);
+      instrumented = instrumenter.instrument(classBytesOut.toByteArray(), targetClass.getName());
     }
 
     RuntimeData data = new RuntimeData();
@@ -359,16 +381,6 @@ class LineCoverageStoreTest {
     } finally {
       runtime.shutdown();
     }
-  }
-
-  private static byte[] readAllBytes(InputStream is) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buf = new byte[4096];
-    int n;
-    while ((n = is.read(buf)) != -1) {
-      out.write(buf, 0, n);
-    }
-    return out.toByteArray();
   }
 
   private static final class JacocoExecution {

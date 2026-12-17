@@ -38,4 +38,12 @@ class ScalaFixtureRunner {
     }
     result
   }
+
+  def readExternalFieldInsideAnonymousConstructor(): Object = {
+    var result: Object = null
+    new Fixture {
+      result = CoverageClassTransformerTest.JavaSampleService.STATIC_TOKEN
+    }
+    result
+  }
 }
