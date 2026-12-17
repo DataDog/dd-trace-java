@@ -143,11 +143,11 @@ class ReactorNettyHttp2ClientTest extends InstrumentationSpecification {
             "$Tags.COMPONENT" "netty"
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_PORT" Integer
-            "$Tags.PEER_HOST_IPV4" { String }
-            "$Tags.HTTP_CLIENT_IP" { String }
-            "$Tags.NETWORK_CLIENT_IP" { String }
+            "$Tags.PEER_HOST_IPV4" String
+            "$Tags.HTTP_CLIENT_IP" String
+            "$Tags.NETWORK_CLIENT_IP" String
 
-            "$Tags.HTTP_HOSTNAME" { String }
+            "$Tags.HTTP_HOSTNAME" String
             "$Tags.HTTP_URL" "http://localhost:${server.port()}/firstUrl"
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 200
@@ -166,11 +166,11 @@ class ReactorNettyHttp2ClientTest extends InstrumentationSpecification {
               "$Tags.COMPONENT" "netty"
               "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
               "$Tags.PEER_PORT" Integer
-              "$Tags.PEER_HOST_IPV4" { String }
-              "$Tags.HTTP_CLIENT_IP" { String }
-              "$Tags.NETWORK_CLIENT_IP" { String }
+              "$Tags.PEER_HOST_IPV4" String
+              "$Tags.HTTP_CLIENT_IP" String
+              "$Tags.NETWORK_CLIENT_IP" String
 
-              "$Tags.HTTP_HOSTNAME" { String }
+              "$Tags.HTTP_HOSTNAME" String
               "$Tags.HTTP_URL" "http://localhost:${server.port()}/"
               "$Tags.HTTP_METHOD" "GET"
               "$Tags.HTTP_STATUS" 200

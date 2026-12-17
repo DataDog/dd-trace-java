@@ -39,6 +39,7 @@ dependencies {
   testImplementation group: 'org.apache.activemq.tooling', name: 'activemq-junit', version: '5.14.5'
   testImplementation group: 'org.apache.activemq', name: 'activemq-pool', version: '5.14.5'
   testImplementation group: 'org.apache.activemq', name: 'activemq-broker', version: '5.14.5'
+  testRuntimeOnly project(':dd-java-agent:instrumentation:activemq-broker-5.14')
 
   // required for Java 11+ .  Latest version that runs on Java 7
   testImplementation group: 'javax.annotation', name: 'javax.annotation-api', version: '1.2'

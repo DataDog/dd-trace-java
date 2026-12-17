@@ -4,13 +4,13 @@ import static datadog.communication.http.OkHttpUtils.buildHttp2Client;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
-import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static datadog.trace.util.Strings.percentDecode;
 
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -83,7 +83,7 @@ public final class OtlpGrpcSender implements OtlpSender {
             "OTLP export to {} failed with {}", request.url(), grpcError.getMessage());
         return failed(grpcError);
       }
-      return success(response.code());
+      return OtlpPartialSuccess.successResponse(response, Format.GRPC);
     } catch (IOException e) {
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} failed with exception: {}", request.url(), e.toString());
@@ -110,6 +110,9 @@ public final class OtlpGrpcSender implements OtlpSender {
 
     // add configured headers to the request
     headers.forEach(requestBuilder::addHeader);
+    // after the configured headers, replacing any Accept-Encoding: stops OkHttp's transparent
+    // gunzip, whose gzip header parsing the body cap doesn't bound
+    requestBuilder.header("Accept-Encoding", "identity");
 
     return requestBuilder.post(new OtlpGrpcRequestBody(payload, gzip)).build();
   }
