@@ -1,9 +1,11 @@
 package com.datadog.debugger.sink;
 
+import static com.datadog.debugger.sink.SymbolSink.MAX_ENQUEUE_RETRIES;
 import static com.datadog.debugger.sink.SymbolSink.MAX_SYMDB_UPLOAD_SIZE;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -20,6 +22,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 import okhttp3.MediaType;
 import okio.Okio;
@@ -193,6 +200,112 @@ class SymbolSinkTest {
     assertEquals("class1", classScopes.get(0).get("source_file"));
     assertEquals("CLASS", classScopes.get(0).get("scope_type"));
     assertEquals(1, symbolSink.getStats().getTotalClassScopes());
+  }
+
+  @Test
+  public void statsCountFilteredClasses() {
+    SymbolSink.Stats stats = new SymbolSink.Stats();
+    stats.updateFilteredClasses(1);
+    stats.updateFilteredClasses(2);
+    assertEquals(3, stats.getTotalFilteredClasses());
+    assertEquals(
+        "Stats{totalClassScopes=0, totalSize=0, totalFilteredClasses=3}", stats.toString());
+  }
+
+  @Test
+  public void statsConcurrentUpdates() throws Exception {
+    SymbolSink.Stats stats = new SymbolSink.Stats();
+    int threads = 8;
+    int iterations = 10_000;
+    ExecutorService executor = Executors.newFixedThreadPool(threads);
+    CountDownLatch start = new CountDownLatch(1);
+    try {
+      for (int i = 0; i < threads; i++) {
+        executor.submit(() -> {
+          start.await();
+          for (int j = 0; j < iterations; j++) {
+            stats.updateClassScopes(1);
+            stats.updateSize(2);
+            stats.updateFilteredClasses(1);
+          }
+          return null;
+        });
+      }
+      start.countDown();
+      executor.shutdown();
+      assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
+    } finally {
+      executor.shutdownNow();
+    }
+    assertEquals((long) threads * iterations, stats.getTotalClassScopes());
+    assertEquals(2L * threads * iterations, stats.getTotalSize());
+    assertEquals((long) threads * iterations, stats.getTotalFilteredClasses());
+  }
+
+  @Test
+  public void enqueueFailsAfterMaxRetries() {
+    AtomicInteger flushCount = new AtomicInteger();
+    SymbolSink symbolSink =
+        new SymbolSink(mockConfig(), new SymbolUploaderMock(), MAX_SYMDB_UPLOAD_SIZE) {
+          @Override
+          public void flush() {
+            flushCount.incrementAndGet();
+          }
+        };
+    fillQueue(symbolSink);
+    long classScopesBefore = symbolSink.getStats().getTotalClassScopes();
+    flushCount.set(0);
+    IllegalStateException ex =
+        assertThrows(IllegalStateException.class, () -> symbolSink.addScope(jarScopeWithClass()));
+    assertTrue(ex.getMessage().contains(MAX_ENQUEUE_RETRIES + " retries"));
+    assertEquals(MAX_ENQUEUE_RETRIES, flushCount.get());
+    // dropped scope is not counted
+    assertEquals(classScopesBefore, symbolSink.getStats().getTotalClassScopes());
+  }
+
+  @Test
+  public void enqueueSucceedsOnLastRetry() {
+    AtomicInteger flushCount = new AtomicInteger();
+    AtomicInteger drainOnFlush = new AtomicInteger(Integer.MAX_VALUE);
+    SymbolSink symbolSink =
+        new SymbolSink(mockConfig(), new SymbolUploaderMock(), MAX_SYMDB_UPLOAD_SIZE) {
+          @Override
+          public void flush() {
+            if (flushCount.incrementAndGet() == drainOnFlush.get()) {
+              super.flush();
+            }
+          }
+        };
+    fillQueue(symbolSink);
+    long classScopesBefore = symbolSink.getStats().getTotalClassScopes();
+    flushCount.set(0);
+    drainOnFlush.set(MAX_ENQUEUE_RETRIES);
+    assertDoesNotThrow(() -> symbolSink.addScope(jarScopeWithClass()));
+    assertEquals(MAX_ENQUEUE_RETRIES, flushCount.get());
+    assertEquals(classScopesBefore + 1, symbolSink.getStats().getTotalClassScopes());
+  }
+
+  private static Config mockConfig() {
+    Config config = mock(Config.class);
+    when(config.getServiceName()).thenReturn("service1");
+    when(config.getVersion()).thenReturn("1.0.0");
+    when(config.getRuntimeId()).thenReturn("test-runtime");
+    when(config.isSymbolDatabaseCompressed()).thenReturn(false);
+    return config;
+  }
+
+  private static Scope jarScopeWithClass() {
+    return Scope.builder(ScopeType.JAR, "jar.jar", 0, 0)
+        .name("jar.jar")
+        .scopes(
+            new ArrayList<>(singletonList(Scope.builder(ScopeType.CLASS, "class1", 0, 0).build())))
+        .build();
+  }
+
+  private static void fillQueue(SymbolSink symbolSink) {
+    for (int i = 0; i < SymbolSink.CAPACITY; i++) {
+      symbolSink.addScope(jarScopeWithClass());
+    }
   }
 
   @Test

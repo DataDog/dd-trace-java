@@ -116,12 +116,14 @@ public class DefaultPathwayContext implements PathwayContext {
       log.debug("Started {}", this);
     }
 
+    // resolve the tags under the service this checkpoint is reported under
+    DataStreamsTags tags = context.tagsForService(serviceNameOverride);
     // generate node hash
-    long nodeHash = context.tags().getHash();
+    long nodeHash = tags.getHash();
     // loop protection - a node should not be chosen as parent
     // for a sequential node with the same direction, as this
     // will cause a `cardinality explosion` for hash / parentHash tag values
-    DataStreamsTags.Direction direction = context.tags().getDirectionValue();
+    DataStreamsTags.Direction direction = tags.getDirectionValue();
     if (direction == previousDirection && previousDirection != null) {
       hash = closestOppositeDirectionHash;
     } else {
@@ -132,16 +134,14 @@ public class DefaultPathwayContext implements PathwayContext {
     long newHash = generatePathwayHash(nodeHash, hash);
     long aggregationHash =
         FNV64Hash.continueHash(
-            context.tags().getAggregationHash(),
-            DataStreamsTags.longToBytes(newHash),
-            FNV64Hash.Version.v1);
+            tags.getAggregationHash(), DataStreamsTags.longToBytes(newHash), FNV64Hash.Version.v1);
 
-    long pathwayLatencyNano = nanoTicks - pathwayStartNanoTicks;
-    long edgeLatencyNano = nanoTicks - edgeStartNanoTicks;
+    long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
+    long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
 
     StatsPoint point =
         new StatsPoint(
-            context.tags(),
+            tags,
             newHash,
             hash,
             aggregationHash,

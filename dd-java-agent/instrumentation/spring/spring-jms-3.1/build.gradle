@@ -9,6 +9,14 @@ muzzle {
     versions = "[3.1.0.RELEASE,]"
     extraDependency 'javax.jms:jms-api:1.1-rev-1'
   }
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'org.springframework'
+    module = 'spring-jms'
+    versions = '4.3.21.RELEASE'
+    extraDependency 'javax.jms:jms-api:1.1-rev-1'
+  }
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
@@ -26,6 +34,7 @@ dependencies {
   testImplementation group: 'org.apache.activemq.tooling', name: 'activemq-junit', version: '5.14.5'
   testImplementation group: 'org.apache.activemq', name: 'activemq-pool', version: '5.14.5'
   testImplementation group: 'org.apache.activemq', name: 'activemq-broker', version: '5.14.5'
+  testRuntimeOnly project(':dd-java-agent:instrumentation:activemq-broker-5.14')
 
   // For this module Groovy 3 needs `org.junit.rules.ExternalResource` from JUnit4.
   testImplementation(libs.junit4)
