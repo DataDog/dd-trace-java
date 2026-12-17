@@ -9,14 +9,13 @@ variables:
   CI_BUILDER_SKIP_COOLDOWN: "false"
 
 # Every pipeline resolves the builder images; the jobs only build on a miss.
-# Publication must finish creating and signing the tag set.
 .ci-builder-image:
   stage: ci-images
   image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
-  interruptible: false
 
 build-ci-builder-image:
   extends: .ci-builder-image
+  # Builds push untagged digests, so newer pipelines can cancel them safely.
   interruptible: true
   needs: []
   tags: [ "docker-in-docker:$ARCH" ]
@@ -34,6 +33,8 @@ build-ci-builder-image:
 
 publish-ci-builder-image:
   extends: .ci-builder-image
+  # Let tag creation and signing finish when a newer pipeline starts.
+  interruptible: false
   needs: [ build-ci-builder-image ]
   tags: [ "arch:amd64" ]
   variables:
