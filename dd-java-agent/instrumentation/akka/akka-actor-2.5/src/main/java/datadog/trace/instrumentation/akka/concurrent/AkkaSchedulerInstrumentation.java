@@ -1,16 +1,19 @@
 package datadog.trace.instrumentation.akka.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.capture;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.shouldCapture;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.nameEndsWith;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.InstrumentationContext;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.RunnableWrapper;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Collections;
 import java.util.Map;
@@ -53,8 +56,23 @@ public class AkkaSchedulerInstrumentation extends InstrumenterModule.ContextTrac
 
   public static final class Schedule {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void schedule(@Advice.Argument(1) Runnable runnable) {
-      capture(InstrumentationContext.get(Runnable.class, State.class), runnable);
+    public static State schedule(@Advice.Argument(value = 1, readOnly = false) Runnable runnable) {
+      Context context = currentContext();
+      if (runnable == null || !shouldCapture(context)) {
+        return null;
+      }
+      runnable = RunnableWrapper.wrapIfNeeded(runnable);
+      State state =
+          InstrumentationContext.get(Runnable.class, State.class)
+              .getOrCreate(runnable, State.FACTORY);
+      return state.captureAndSetContinuation(context) ? state : null;
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void exit(@Advice.Enter State state, @Advice.Thrown Throwable throwable) {
+      if (state != null && throwable != null) {
+        state.closeContinuation();
+      }
     }
   }
 }

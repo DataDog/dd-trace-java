@@ -6,10 +6,14 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_AKKA_SCHEDULER_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static java.util.concurrent.TimeUnit.DAYS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import akka.actor.ActorSystem;
 import akka.actor.Cancellable;
@@ -19,8 +23,13 @@ import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import scala.concurrent.ExecutionContext;
 import scala.concurrent.duration.Duration;
 
 @WithConfig(key = TRACE_AKKA_SCHEDULER_ENABLED, value = "false")
@@ -60,6 +69,105 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
             trace(span().operationName("parent").root()),
             trace(span().operationName("child").root()));
       }
+    } finally {
+      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void cancelledPendingTaskDoesNotKeepTraceOpen(boolean repeating) {
+    ActorSystem system = ActorSystem.create("scheduler-cancel-test");
+    Cancellable schedule = null;
+    try {
+      AgentSpan parent = startSpan("test", "parent");
+      try (ContextScope ignored = activateSpan(parent)) {
+        Runnable task = () -> fail("Cancelled task ran");
+        schedule =
+            repeating
+                ? system
+                    .scheduler()
+                    .schedule(
+                        Duration.create(1, DAYS),
+                        Duration.create(1, DAYS),
+                        task,
+                        system.dispatcher())
+                : system
+                    .scheduler()
+                    .scheduleOnce(Duration.create(1, DAYS), task, system.dispatcher());
+      } finally {
+        parent.finish();
+      }
+      assertTrue(schedule.cancel());
+      assertTrue(schedule.isCancelled());
+      assertTraces(trace(span().operationName("parent").root()));
+    } finally {
+      if (schedule != null) {
+        schedule.cancel();
+      }
+      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+    }
+  }
+
+  @Test
+  void rejectedScheduleDoesNotKeepTraceOpen() {
+    ActorSystem system = ActorSystem.create("scheduler-stopped-test");
+    TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+    AgentSpan parent = startSpan("test", "parent");
+    try (ContextScope ignored = activateSpan(parent)) {
+      assertThrows(
+          IllegalStateException.class,
+          () ->
+              system
+                  .scheduler()
+                  .scheduleOnce(
+                      Duration.create(1, SECONDS),
+                      () -> fail("Rejected task ran"),
+                      system.dispatcher()));
+    } finally {
+      parent.finish();
+    }
+    assertTraces(trace(span().operationName("parent").root()));
+  }
+
+  @Test
+  void rejectedExecutionDoesNotKeepTraceOpen() throws Exception {
+    ActorSystem system = ActorSystem.create("scheduler-executor-reject-test");
+    CountDownLatch rejected = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    ExecutionContext executionContext =
+        new ExecutionContext() {
+          @Override
+          public void execute(Runnable task) {
+            throw new RejectedExecutionException("Test executor is stopped");
+          }
+
+          @Override
+          public void reportFailure(Throwable throwable) {
+            failure.set(throwable);
+            rejected.countDown();
+          }
+
+          @Override
+          public ExecutionContext prepare() {
+            return this;
+          }
+        };
+    try {
+      AgentSpan parent = startSpan("test", "parent");
+      try (ContextScope ignored = activateSpan(parent)) {
+        system
+            .scheduler()
+            .scheduleOnce(
+                Duration.create(100, MILLISECONDS),
+                () -> fail("Rejected task ran"),
+                executionContext);
+      } finally {
+        parent.finish();
+      }
+      assertTrue(rejected.await(10, SECONDS));
+      assertInstanceOf(RejectedExecutionException.class, failure.get());
+      assertTraces(trace(span().operationName("parent").root()));
     } finally {
       TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
     }
