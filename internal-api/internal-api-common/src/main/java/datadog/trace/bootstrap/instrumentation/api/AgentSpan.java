@@ -466,7 +466,8 @@ public interface AgentSpan
    * @return a scope to be closed when the combined context is invalid.
    */
   default ContextScope attachWithContext() {
-    return storeInto(Context.current()).attach();
+    Context context = Context.current(), merged = storeInto(context);
+    return merged != context ? merged.attach() : context.asScope();
   }
 
   /**
