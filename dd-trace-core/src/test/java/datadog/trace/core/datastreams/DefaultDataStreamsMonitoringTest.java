@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -172,6 +173,17 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams = unstartedDataStreams(traceConfig);
     dataStreams.reportSchemaRegistryUsage("topic", "cluster", 1, true, false, "serialize");
     assertEquals(!queued, isInboxEmpty(dataStreams), "schema registry usage");
+  }
+
+  /** The inbox thread also processes checkpoints and flushes, so the caller hashes the backlog. */
+  @Test
+  void aBacklogIsHashedBeforeItsQueued() {
+    DefaultDataStreamsMonitoring dataStreams = unstartedDataStreams(stubTraceConfig(true));
+    HashRecordingTags tags = new HashRecordingTags("kafka_commit", null, null);
+
+    dataStreams.trackBacklog(tags, 1);
+
+    assertSame(Thread.currentThread(), tags.firstHashThread);
   }
 
   /** Not started, so nothing drains what's queued. */
