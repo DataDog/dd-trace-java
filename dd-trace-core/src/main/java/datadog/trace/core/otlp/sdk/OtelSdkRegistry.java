@@ -1,6 +1,5 @@
 package datadog.trace.core.otlp.sdk;
 
-import datadog.trace.bootstrap.otel.api.common.Attributes;
 import datadog.trace.bootstrap.otel.common.OtelInstrumentationScope;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentBuilder;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentDescriptor;
@@ -14,14 +13,6 @@ final class OtelSdkRegistry {
   /** Instrumentation scope of every {@code otel.sdk.*} metric */
   static final OtelInstrumentationScope SCOPE =
       new OtelInstrumentationScope("datadog.trace.sdk", null, null);
-
-  static {
-    OtelMetricStorage.registerAttributeReader(
-        Attributes.class.getClassLoader(),
-        (attributes, visitor) ->
-            ((Attributes) attributes)
-                .forEach((a, v) -> visitor.visitAttribute(a.getType().ordinal(), a.getKey(), v)));
-  }
 
   private OtelSdkRegistry() {}
 

@@ -122,6 +122,13 @@ Bugs, races, unhandled edge cases, and tests that pass when they shouldn't.
 - Flag: a parameterized row or migrated test whose input no longer exercises the branch it names (an "out of range" id set to `MAX - 1`, a "fallback" case the code never takes), with no assertion on an observable effect (log output, tag, counter) that proves the branch ran.
 - Also flag: a fix to a shared parser or code path that is tested for only one of its inputs (one URL scheme), or a smoke test narrowed to a single case.
 
+## 7. Bits Code environment
+
+### COR-7.1: Keep the Bits Code environment compatible with repository changes
+- When reviewing changes to build/toolchain requirements, Gradle tasks or tests, repository resources/submodules, dependencies/proxies, or snapshot refresh inputs, inspect [setup.sh](../../../../tooling/bits-code/setup.sh), [update.sh](../../../../tooling/bits-code/update.sh) and [their environment requirements](../../../../tooling/bits-code/README.md).
+- Flag: a change breaks a script path, required tool, focused test or snapshot refresh condition without updating the affected scripts; or requires external settings changes without documenting the required updates and sandbox validation.
+- Not when: the existing scripts and documented environment requirements already support the change.
+
 ## Don't flag
 - A missing null check on `AgentSpan.fromContext(...)` when the context was captured from a span and is known to contain one.
 - `catch (Throwable)` around reflection or decorator hooks; it is the established exception-barrier idiom in `BaseDecorator`/`HttpServerDecorator`.

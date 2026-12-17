@@ -1,4 +1,4 @@
-class HierarchyMatcherGrpcStreamingTest extends GrpcStreamingTest {
+class HierarchyMatcherGrpcStreamingTest extends NativeGrpcStreamingTest {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
