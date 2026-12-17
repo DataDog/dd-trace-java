@@ -53,7 +53,7 @@ Settings are read from the Datadog Java agent configuration when attached, then 
 | `DD_FLAGGING_EVALUATION_COUNTS_ENABLED` | `true` | Sends aggregated flag evaluation counts. |
 | `DD_FEATURE_FLAGS_EXPOSURES_DATADOG_LOGGING_ENABLED` | `true` | Sends exposures to Datadog. See [Stop sending exposures to Datadog](#stop-sending-exposures-to-datadog). |
 | `DD_FEATURE_FLAGS_EXPERIMENTATION_OPT_OUT_MODE` | `disabled` | Controls per-subject experimentation opt-out: `disabled`, `immediate`, or `future_experiments_only`. See [Per-subject experimentation opt-out](#per-subject-experimentation-opt-out). |
-| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
+| `DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED` | `false` | Lets the `dd_evaluation_telemetry_opt_out` context attribute opt subjects out of identifiable evaluation telemetry. See [Per-subject evaluation telemetry opt-out](#per-subject-evaluation-telemetry-opt-out). |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_SPAN_ENRICHMENT_ENABLED` | `false` | Adds flag evaluations to the local root span. Requires `dd-java-agent`. |
 | `DD_API_KEY`, `DD_SITE`, `DD_ENV`, `DD_SERVICE`, `DD_VERSION` | | Credentials and event context. |
 | `DD_EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED` | | Deprecated: `true` selects `remote_config`, `false` disables Feature Flags. An explicit source wins. |
@@ -224,7 +224,7 @@ boolean enabled = api.getClient().getBooleanValue("new-checkout", false,
 ```
 
 In immediate mode, a valid timestamp string excludes the subject from allocations with `doLog=true`.
-This includes completed-experiment winners that still log exposures; omitted, null, and false `doLog` retain Java's ordinary-allocation behavior.
+This includes completed-experiment winners that still log exposures; allocations with `doLog=false` keep the ordinary-allocation behavior.
 Evaluation continues through ordinary feature allocations. If none match, the provider returns the application's default.
 A future timestamp also takes effect immediately. It does not schedule exclusion.
 
@@ -279,8 +279,10 @@ Both enabled modes reject invalid subject timestamps.
 Malformed activation metadata on any allocation, including an ordinary, unreachable, or disabled flag's allocation,
 returns `PARSE_ERROR` for the affected flag only in future mode with a valid subject timestamp.
 Disabled mode, immediate mode, and evaluations without a subject timestamp preserve ordinary evaluation.
-Invalid regex patterns and unconvertible numeric variant values are configuration errors regardless of opt-out:
-the parser rejects only the affected flag, including when the malformed allocation would be skipped.
+Invalid regex patterns, unconvertible numeric variant values, and allocations without a boolean `doLog` are
+configuration errors regardless of opt-out:
+the provider rejects only the affected flag and returns the application's default with `PARSE_ERROR`,
+even when an earlier allocation matches or the malformed allocation would be skipped.
 Java's existing regex syntax and numeric coercions remain supported.
 Comparisons retain nanosecond precision and account for timezone offsets.
 The cutoff does not depend on the SDK clock. It is not a scheduled change or proof of prior enrollment.
@@ -294,8 +296,8 @@ reporting is enabled. Existing reporting controls and consent settings still app
 
 ## Per-subject evaluation telemetry opt-out
 
-Applications can keep flag evaluation enabled while excluding selected subjects from evaluation
-telemetry. Configure the provider once, then pass the decision with each evaluation:
+Applications can keep flag evaluation enabled while excluding selected subjects from identifiable
+evaluation telemetry. Configure the provider once, then pass the decision with each evaluation:
 
 ```java
 import com.datadog.openfeature.Provider;
@@ -329,25 +331,29 @@ DD_FEATURE_FLAGS_EVALUATION_TELEMETRY_PER_SUBJECT_OPT_OUT_ENABLED=true
 The equivalent JVM property is `-Ddd.feature.flags.evaluation.telemetry.per.subject.opt.out.enabled=true`.
 The provider reads the normal Datadog configuration sources at construction. The default is `false`.
 An explicit provider option overrides these sources, including an explicit `false`.
-This setting only enables support for the subject attribute. It does not suppress telemetry for all subjects.
+This setting only enables support for the subject attribute. It does not suppress identifiable
+telemetry for all subjects.
 
-Only boolean `true` suppresses telemetry. Missing, false, null, and other types preserve telemetry.
-The provider suppresses telemetry only when the option is enabled before provider construction.
+Only boolean `true` suppresses identifiable telemetry. Missing, false, null, and other types
+preserve telemetry. The provider suppresses identifiable telemetry only when the option is enabled
+before provider construction.
 
 The attribute remains available for targeting and exposure reporting with either activation setting.
 Existing privacy and reporting settings apply. Targeting rules can use the attribute to select
 assignments. Normal exposure deduplication applies when its value changes.
 
-Opt-out suppresses new evaluation EVP events and counts, OpenTelemetry evaluation metrics, and
-automatic flag-related span enrichment. It does not change flag values, evaluation details,
-application defaults, experiment assignment, or exposure logging. Application hooks and unrelated
-tracing remain active. Previously recorded or queued data is not removed.
+Opt-out suppresses new evaluation EVP events and automatic flag-related span enrichment. The
+aggregate `feature_flag.evaluations` OpenTelemetry metric remains active and uses the normal
+OpenTelemetry context and exemplar behavior. Opt-out does not change flag values, evaluation
+details, application defaults, experiment assignment, or exposure logging. Application hooks and
+unrelated tracing remain active. Previously recorded or queued data is not removed.
 
 ## Migrating from earlier versions
 
 * The provider moved to `com.datadog.openfeature.Provider`, and the exposure hook to `com.datadog.openfeature.ExposureHook`. `datadog.trace.api.openfeature.Provider` and `datadog.trace.api.openfeature.ExposureHook` are kept as deprecated aliases.
 * The SDK no longer requires `dd-java-agent` and no longer links against agent classes.
 * `dd-openfeature` releases before 1.69.0 link to agent classes that `dd-java-agent` 1.69.0 removes: with `dd-java-agent` 1.69.0 or later, they return the caller default values. Upgrade `dd-openfeature` to 1.69.0 or later together with `dd-java-agent`.
+* Integers in JSON flag values are now `Integer` or `Long` (for example `5`, not `5.0`), and integers in the `Long` range keep their exact value. This also applies to `Value.asObject()` and `Value.equals`. OpenFeature SDK 1.22.0 and older cannot read back a `Long`, so with them an integer outside the `Integer` range stays a `Double`. Integers outside the `Long` range, and numbers with a decimal point or an exponent such as `5.0` or `1e3`, are always `Double`. To read a number as a double, use `Value.asDouble()` or `((Number) map.get("n")).doubleValue()`. `asInteger()` on a value outside the `Integer` range now returns its low 32 bits; use `asLong()`, or `Math.toIntExact(value.asLong())` for a checked conversion.
 
 ## Design notes for contributors
 

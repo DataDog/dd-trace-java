@@ -1,0 +1,23 @@
+tree c52914110869ff3999bca4837410511f17787e87
+parent 98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c
+author Tony Redondo <tony.redondo@datadoghq.com> 1614364333 +0100
+committer GitHub <noreply@github.com> 1614364333 +0100
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ wsBcBAABCAAQBQJgOT6tCRBK7hj4Ov3rIwAAdHIIAJblx5QSlwh1Z/dd2kk1WCZd
+ /4JV1ktMFWJHnJPa3L5AR6A0Aatbp0LMaaQfrLztAthn3JjPgHwm4MdHIj8cxhYP
+ Z/I+z1yZfCe1UTBmefgodEpNKjwTWxyOPSabj/MaUTS1Scry/8E7qdY/Z68Vv4WG
+ CsTKxAOHgHBNpkWPdRwxmmJeUr137HX/fZ3jFccoHLR+AMTpP/2tooAY0VYB2mLl
+ 5crYrisdAyulXzkBH+dbAuDC2r1z/OcYrM7+WCDCfG9bOZkn/iSnNHBzgubUXlCH
+ 3CuZfvUaVuoxeLou/PTXLK8T9d6DXqYUi8VhsPFxkoGbshfShfjPdPQBXcbFJ18=
+ =Xwne
+ -----END PGP SIGNATURE-----
+ 
+
+Adding Git information to test spans (#1242)
+
+* Initial basic GitInfo implementation.
+
+* Adds Author, Committer and Message git parser.
+
+* Changes based on the review.
