@@ -5,6 +5,8 @@ public class LLMObsTags {
   public static final String ML_APP = "ml_app";
   public static final String SESSION_ID = "session_id";
   public static final String AGENT_VERSION = "agent_version";
+  public static final String NAME = "name";
+  public static final String INTENT = "intent";
 
   // meta
   public static final String METADATA = "metadata";

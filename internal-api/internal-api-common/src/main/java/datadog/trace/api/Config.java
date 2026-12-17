@@ -125,6 +125,9 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_QUEUE_SIZE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_TIMEOUT;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_MCP_CAPTURE_INTENT;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_MCP_DISTRIBUTED_TRACING;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_MCP_ENRICHMENT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_CARDINALITY_LIMIT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_INTERVAL;
@@ -501,6 +504,9 @@ import static datadog.trace.api.config.JmxFetchConfig.JMX_TAGS;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_AGENTLESS_ENABLED;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ML_APP;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_SAMPLE_RATE;
+import static datadog.trace.api.config.LlmObsConfig.MCP_CAPTURE_INTENT;
+import static datadog.trace.api.config.LlmObsConfig.MCP_DISTRIBUTED_TRACING;
+import static datadog.trace.api.config.LlmObsConfig.MCP_ENRICHMENT_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_BATCH_SIZE;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_INTERVAL;
@@ -1218,6 +1224,9 @@ public class Config {
   private final String llmObsAgentlessUrl;
   private final String llmObsMlApp;
   private final double llmObsSampleRate;
+  private final boolean mcpDistributedTracingEnabled;
+  private final boolean mcpEnrichmentEnabled;
+  private final boolean mcpCaptureIntentEnabled;
 
   private final boolean ciVisibilityTraceSanitationEnabled;
   private final boolean ciVisibilityAgentlessEnabled;
@@ -2901,6 +2910,13 @@ public class Config {
     } else {
       llmObsAgentlessUrl = null;
     }
+    mcpDistributedTracingEnabled =
+        configProvider.getBoolean(MCP_DISTRIBUTED_TRACING, DEFAULT_MCP_DISTRIBUTED_TRACING);
+    mcpEnrichmentEnabled =
+        configProvider.getBoolean(MCP_ENRICHMENT_ENABLED, DEFAULT_MCP_ENRICHMENT_ENABLED);
+    mcpCaptureIntentEnabled =
+        mcpEnrichmentEnabled
+            && configProvider.getBoolean(MCP_CAPTURE_INTENT, DEFAULT_MCP_CAPTURE_INTENT);
 
     ciVisibilityTraceSanitationEnabled =
         configProvider.getBoolean(CIVISIBILITY_TRACE_SANITATION_ENABLED, true);
@@ -4833,6 +4849,18 @@ public class Config {
    */
   public double getLlmObsSampleRate() {
     return llmObsSampleRate;
+  }
+
+  public boolean isMcpDistributedTracingEnabled() {
+    return mcpDistributedTracingEnabled;
+  }
+
+  public boolean isMcpEnrichmentEnabled() {
+    return mcpEnrichmentEnabled;
+  }
+
+  public boolean isMcpCaptureIntentEnabled() {
+    return mcpCaptureIntentEnabled;
   }
 
   public boolean isCiVisibilityEnabled() {

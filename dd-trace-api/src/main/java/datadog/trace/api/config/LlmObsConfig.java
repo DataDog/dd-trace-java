@@ -14,5 +14,11 @@ public final class LlmObsConfig {
 
   public static final String LLMOBS_SAMPLE_RATE = "llmobs.sample.rate";
 
+  public static final String MCP_DISTRIBUTED_TRACING = "mcp.distributed.tracing";
+
+  public static final String MCP_ENRICHMENT_ENABLED = "mcp.enrichment.enabled";
+
+  public static final String MCP_CAPTURE_INTENT = "mcp.capture.intent";
+
   private LlmObsConfig() {}
 }

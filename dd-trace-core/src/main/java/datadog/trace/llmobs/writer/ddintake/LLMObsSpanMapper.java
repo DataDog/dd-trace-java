@@ -115,6 +115,8 @@ public class LLMObsSpanMapper implements RemoteMapper {
   private static final String PARENT_ID_TAG_INTERNAL_FULL = LLMOBS_TAG_PREFIX + "parent_id";
   private static final String SESSION_ID_TAG_INTERNAL_FULL =
       LLMOBS_TAG_PREFIX + LLMObsTags.SESSION_ID;
+  private static final String NAME_TAG_INTERNAL_FULL = LLMOBS_TAG_PREFIX + LLMObsTags.NAME;
+  private static final String INTENT_TAG_INTERNAL_FULL = LLMOBS_TAG_PREFIX + LLMObsTags.INTENT;
   private static final String SAMPLE_RATE_TAG_INTERNAL_FULL = LLMOBS_TAG_PREFIX + "sample_rate";
   private static final String SAMPLING_DECISION_TAG_INTERNAL_FULL =
       LLMOBS_TAG_PREFIX + "sampling_decision";
@@ -141,6 +143,7 @@ public class LLMObsSpanMapper implements RemoteMapper {
               Arrays.asList(
                   TRACE_ID_TAG_INTERNAL_FULL,
                   PARENT_ID_TAG_INTERNAL_FULL,
+                  NAME_TAG_INTERNAL_FULL,
                   SAMPLING_DECISION_TAG_INTERNAL_FULL,
                   SAMPLE_RATE_TAG_INTERNAL_FULL,
                   SPAN_KIND_TAG_KEY)));
@@ -358,6 +361,10 @@ public class LLMObsSpanMapper implements RemoteMapper {
   }
 
   private CharSequence llmObsSpanName(CoreSpan<?> span) {
+    Object explicitName = span.getTag(NAME_TAG_INTERNAL_FULL);
+    if (explicitName instanceof CharSequence && ((CharSequence) explicitName).length() > 0) {
+      return (CharSequence) explicitName;
+    }
     CharSequence operationName = span.getOperationName();
     if ("openai.request".contentEquals(operationName)) {
       return "OpenAI." + span.getResourceName();
@@ -445,6 +452,13 @@ public class LLMObsSpanMapper implements RemoteMapper {
           spanKind = String.valueOf(tag.getValue());
         } else if (TAGS_WRITTEN_AS_TOP_LEVEL_FIELDS.contains(key)) {
           // Already written as a dedicated field; not counted here so it stays out of the array.
+        } else if (key.equals(INTENT_TAG_INTERNAL_FULL)) {
+          if (tag.getValue() != null) {
+            String intentValue = String.valueOf(tag.getValue());
+            if (!intentValue.isEmpty()) {
+              tagsToRemapToMeta.put(key, intentValue);
+            }
+          }
         } else if (TAGS_FOR_REMAPPING.contains(key)) {
           tagsToRemapToMeta.put(key, tag.getValue());
         } else if (key.startsWith(LLMOBS_METRIC_PREFIX) && tag.getValue() instanceof Number) {
@@ -504,6 +518,7 @@ public class LLMObsSpanMapper implements RemoteMapper {
         Object value = tag.getValue();
         if (!tagsToRemapToMeta.containsKey(key)
             && !TAGS_WRITTEN_AS_TOP_LEVEL_FIELDS.contains(key)
+            && !key.equals(INTENT_TAG_INTERNAL_FULL)
             && key.startsWith(LLMOBS_TAG_PREFIX)) {
           writable.writeObject(key.substring(LLMOBS_TAG_PREFIX.length()) + ":" + value, null);
         }

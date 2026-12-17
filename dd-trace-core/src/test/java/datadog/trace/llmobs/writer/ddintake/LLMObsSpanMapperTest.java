@@ -1229,6 +1229,56 @@ public class LLMObsSpanMapperTest extends DDCoreJavaSpecification {
     tracer.close();
   }
 
+  @Test
+  void testIntentAndExplicitNameSerialization() throws Exception {
+    LLMObsSpanMapper mapper = new LLMObsSpanMapper();
+    CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+
+    AgentSpan span =
+        tracer
+            .buildSpan("datadog", "mcp.tools/call")
+            .withTag("_ml_obs_tag.span.kind", Tags.LLMOBS_TOOL_SPAN_KIND)
+            .withTag("_ml_obs_tag.name", "calculator")
+            .withTag("_ml_obs_tag.intent", "Add two numbers for the user")
+            .withTag("_ml_obs_tag.mcp_tool_kind", "server")
+            .start();
+    span.setSpanType(InternalSpanTypes.LLMOBS);
+    span.finish();
+
+    Map<String, Object> serialized =
+        mapWithRetryFlag(mapper, Collections.singletonList((DDSpan) span), false);
+
+    assertEquals("calculator", serialized.get("name"));
+    Map<String, Object> meta = (Map<String, Object>) serialized.get("meta");
+    assertEquals("tool", meta.get("span.kind"));
+    assertEquals("Add two numbers for the user", meta.get("intent"));
+    List<String> tags = (List<String>) serialized.get("tags");
+    assertTrue(tags.contains("mcp_tool_kind:server"));
+    assertFalse(tags.stream().anyMatch(t -> t.startsWith("name:")));
+    assertFalse(tags.stream().anyMatch(t -> t.startsWith("intent:")));
+
+    mapper.reset();
+    AgentSpan emptyIntentSpan =
+        tracer
+            .buildSpan("datadog", "mcp.tools/call")
+            .withTag("_ml_obs_tag.span.kind", Tags.LLMOBS_TOOL_SPAN_KIND)
+            .withTag("_ml_obs_tag.intent", "")
+            .start();
+    emptyIntentSpan.setSpanType(InternalSpanTypes.LLMOBS);
+    emptyIntentSpan.finish();
+
+    Map<String, Object> serializedEmpty =
+        mapWithRetryFlag(mapper, Collections.singletonList((DDSpan) emptyIntentSpan), false);
+
+    assertEquals("mcp.tools/call", serializedEmpty.get("name"));
+    Map<String, Object> emptyMeta = (Map<String, Object>) serializedEmpty.get("meta");
+    assertFalse(emptyMeta.containsKey("intent"));
+    List<String> emptyTags = (List<String>) serializedEmpty.get("tags");
+    assertFalse(emptyTags.stream().anyMatch(t -> t.startsWith("intent:")));
+
+    tracer.close();
+  }
+
   /**
    * Invokes {@link LLMObsSpanMapper#map(List, datadog.communication.serialization.Writable,
    * boolean)} directly, bypassing {@code MsgPackWriter.format} so the retry flag can be set

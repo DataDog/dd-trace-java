@@ -80,6 +80,9 @@ import static datadog.trace.api.config.JmxFetchConfig.JMX_TAGS;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_AGENTLESS_ENABLED;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ENABLED;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ML_APP;
+import static datadog.trace.api.config.LlmObsConfig.MCP_CAPTURE_INTENT;
+import static datadog.trace.api.config.LlmObsConfig.MCP_DISTRIBUTED_TRACING;
+import static datadog.trace.api.config.LlmObsConfig.MCP_ENRICHMENT_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPERIMENTAL_ENABLED;
@@ -3569,6 +3572,29 @@ class ConfigTest {
     assertTrue(config.isLlmObsEnabled());
     assertTrue(config.isLlmObsAgentlessEnabled());
     assertEquals("a", config.getLlmObsMlApp());
+  }
+
+  @Test
+  void mcpConfigDefaultsAndOverrides() throws Exception {
+    Config defaults = newConfig();
+    assertTrue(defaults.isMcpDistributedTracingEnabled());
+    assertTrue(defaults.isMcpEnrichmentEnabled());
+    assertTrue(defaults.isMcpCaptureIntentEnabled());
+
+    Properties enrichmentOff = new Properties();
+    enrichmentOff.setProperty(MCP_ENRICHMENT_ENABLED, "false");
+    enrichmentOff.setProperty(MCP_CAPTURE_INTENT, "true");
+    Config enrichmentOffConfig = newConfig(withPropertiesOverride(enrichmentOff));
+    assertFalse(enrichmentOffConfig.isMcpEnrichmentEnabled());
+    assertFalse(enrichmentOffConfig.isMcpCaptureIntentEnabled());
+
+    Properties overrides = new Properties();
+    overrides.setProperty(MCP_DISTRIBUTED_TRACING, "false");
+    overrides.setProperty(MCP_CAPTURE_INTENT, "false");
+    Config overrideConfig = newConfig(withPropertiesOverride(overrides));
+    assertFalse(overrideConfig.isMcpDistributedTracingEnabled());
+    assertTrue(overrideConfig.isMcpEnrichmentEnabled());
+    assertFalse(overrideConfig.isMcpCaptureIntentEnabled());
   }
 
   @Test
