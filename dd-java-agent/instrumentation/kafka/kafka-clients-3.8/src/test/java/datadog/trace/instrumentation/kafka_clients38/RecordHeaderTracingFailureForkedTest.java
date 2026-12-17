@@ -14,6 +14,7 @@ import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -22,30 +23,21 @@ import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.record.TimestampType;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 @WithConfig(key = TRACE_PROPAGATION_STYLE_EXTRACT, value = "datadog")
 class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
-  @ParameterizedTest
-  @ValueSource(classes = {LinkageError.class, NoClassDefFoundError.class, AssertionError.class})
+  @TableTest({
+    "scenario                 | failureType                   ",
+    "getter linkage failure   | java.lang.LinkageError        ",
+    "missing helper class     | java.lang.NoClassDefFoundError",
+    "helper assertion failure | java.lang.AssertionError      "
+  })
   void returnsRecordsAndResumesTracingAfterExtractionErrors(Class<? extends Error> failureType)
       throws Exception {
     Error failure = failureType.getConstructor().newInstance();
     AtomicInteger extractions = new AtomicInteger();
-    Header failingHeader =
-        new Header() {
-          @Override
-          public String key() {
-            extractions.incrementAndGet();
-            throw failure;
-          }
-
-          @Override
-          public byte[] value() {
-            return new byte[] {'a'};
-          }
-        };
+    Header failingHeader = failingHeader(failure, extractions::incrementAndGet);
     ConsumerRecord<?, ?> first = record(0, new RecordHeaders().add(failingHeader));
     ConsumerRecord<?, ?> second = record(1, new RecordHeaders().add(failingHeader));
     ConsumerRecord<?, ?> healthy =
@@ -70,6 +62,22 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
     assertEquals(456L, span.getParentId());
   }
 
+  @TableTest({
+    "scenario             | failureType                 ",
+    "heap exhausted       | java.lang.OutOfMemoryError  ",
+    "stack exhausted      | java.lang.StackOverflowError",
+    "internal JVM failure | java.lang.InternalError     "
+  })
+  void propagatesVirtualMachineErrors(Class<? extends VirtualMachineError> failureType)
+      throws Exception {
+    VirtualMachineError failure = failureType.getConstructor().newInstance();
+    Header failingHeader = failingHeader(failure, () -> {});
+    List<ConsumerRecord<?, ?>> records = asList(record(0, new RecordHeaders().add(failingHeader)));
+    TracingIterator iterator = tracingIterator(records.iterator());
+
+    assertSame(failure, assertThrows(failureType, iterator::next));
+  }
+
   @Test
   void propagatesErrorsFromTheDelegateIterator() {
     LinkageError failure = new LinkageError("Delegate iteration failed");
@@ -88,6 +96,22 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
             });
 
     assertSame(failure, assertThrows(LinkageError.class, iterator::next));
+  }
+
+  /** A header whose {@code key()} runs {@code onKey} and then throws {@code failure}. */
+  private static Header failingHeader(Error failure, Runnable onKey) {
+    return new Header() {
+      @Override
+      public String key() {
+        onKey.run();
+        throw failure;
+      }
+
+      @Override
+      public byte[] value() {
+        return new byte[] {'a'};
+      }
+    };
   }
 
   private static TracingIterator tracingIterator(Iterator<ConsumerRecord<?, ?>> delegate) {

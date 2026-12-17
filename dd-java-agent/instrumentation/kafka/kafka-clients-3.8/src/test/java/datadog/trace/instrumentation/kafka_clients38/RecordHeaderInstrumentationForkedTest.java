@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -225,7 +225,7 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
                 seen.add(key + "=" + value);
                 return false;
               });
-      assertEquals(Arrays.asList("first=a"), seen);
+      assertEquals(singletonList("first=a"), seen);
     }
 
     private static Map<String, String> extract(Header header) {

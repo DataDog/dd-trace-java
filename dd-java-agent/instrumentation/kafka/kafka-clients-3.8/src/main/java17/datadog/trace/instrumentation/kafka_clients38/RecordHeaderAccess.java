@@ -96,7 +96,7 @@ public final class RecordHeaderAccess {
   }
 
   /**
-   * The header's key: the decoded key if there is one, a known name's constant if the key bytes
+   * The header's key: the decoded String if there is one, a known name's constant if the key bytes
    * spell one, otherwise {@link Header#key()}.
    */
   String key(RecordHeader header) {
@@ -106,14 +106,14 @@ public final class RecordHeaderAccess {
         return key;
       }
       ByteBuffer buffer = (ByteBuffer) KEY_BUFFER_GETTER.invokeExact(header);
-      // Kafka 4.4 adds support for concurrent header reads. Use key() for direct/read-only buffers
-      // so Kafka's synchronization protects their temporary position changes during decoding.
       if (buffer != null && buffer.hasArray()) {
         String known = knownKey(buffer);
         if (known != null) {
           return known;
         }
       }
+      // No accessible array, no known key, or key() moved the buffer: use key() so Kafka 4.4's
+      // synchronization publishes the decoded key and protects direct/read-only decoding.
       return header.key();
     } catch (RuntimeException | Error e) {
       throw e;
@@ -124,23 +124,21 @@ public final class RecordHeaderAccess {
 
   /**
    * The header's value decoded as UTF-8, or null if the header has no value. Decodes from the
-   * copied array if there is one, otherwise from the buffer's backing array; a buffer without an
-   * accessible array goes through {@link Header#value()}.
+   * copied array if there is one, otherwise from the buffer's backing array; anything else goes
+   * through {@link Header#value()}.
    */
   String utf8Value(RecordHeader header) {
     try {
       byte[] value = (byte[]) VALUE_GETTER.invokeExact(header);
       if (value == null) {
         ByteBuffer buffer = (ByteBuffer) VALUE_BUFFER_GETTER.invokeExact(header);
-        if (buffer == null) {
-          // no value, or value() ran in between and moved the buffer into the array
-          value = (byte[]) VALUE_GETTER.invokeExact(header);
-        } else if (buffer.hasArray()) {
+        if (buffer != null && buffer.hasArray()) {
           return new String(
               buffer.array(), buffer.arrayOffset() + buffer.position(), buffer.remaining(), UTF_8);
-        } else {
-          value = header.value();
         }
+        // No accessible array, or value() moved the buffer: use value() so Kafka 4.4's
+        // synchronization publishes the decoded value and protects direct/read-only decoding.
+        value = header.value();
       }
       return value == null ? null : new String(value, UTF_8);
     } catch (RuntimeException | Error e) {

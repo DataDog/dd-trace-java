@@ -20,12 +20,16 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.apache.kafka.common.header.internals.RecordHeaders;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.tabletest.junit.TableTest;
 
 public class RecordHeaderInitializationFailureForkedTest {
-  @ParameterizedTest
-  @ValueSource(strings = {"key", "keyBuffer", "value", "valueBuffer"})
+  @TableTest({
+    "scenario                   | field      ",
+    "decoded key getter fails   | key        ",
+    "key buffer getter fails    | keyBuffer  ",
+    "decoded value getter fails | value      ",
+    "value buffer getter fails  | valueBuffer"
+  })
   void usesKafkaAccessorsAfterGetterLinkageFails(String field) throws Exception {
     FailingSetup.field = field;
     int failures = FailingSetup.failures;
