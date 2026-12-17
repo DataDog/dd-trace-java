@@ -476,4 +476,94 @@ class FlagEvaluatorTest {
     assertNull(result.getErrorCode());
     assertEquals(Integer.valueOf(1), result.getValue());
   }
+
+  @TableTest({
+    "scenario               | jsonValue              | expected            ",
+    "zero                   | 0                      | 0                   ",
+    "int range              | 42                     | 42                  ",
+    "negative int           | -42                    | -42                 ",
+    "over int max           | 4096000000             | 4096000000          ",
+    "large 64-bit           | 16384000000            | 16384000000         ",
+    "negative over int min  | -4096000000            | -4096000000         ",
+    "above double precision | 9007199254740993       | 9007199254740993    ",
+    "long max               | 9223372036854775807    | 9223372036854775807 ",
+    "long min               | -9223372036854775808   | -9223372036854775808",
+    "numeric string         | '\"9007199254740993\"' | 9007199254740993    ",
+    "fractional string      | '\"3.14\"'             | 3                   "
+  })
+  void evaluatesLongOnIntegerFlag(final String jsonValue, final long expected) throws IOException {
+    final ServerConfiguration config =
+        UniversalFlagConfigParser.parse(
+            ("{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"INTEGER\","
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":"
+                    + jsonValue
+                    + "}},\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}}}")
+                .getBytes(UTF_8));
+
+    final ProviderEvaluation<Long> result =
+        new FlagEvaluator(false, notExposed())
+            .evaluate(config, Long.class, "f", -1L, new MutableContext("user"));
+
+    assertNull(result.getErrorCode());
+    assertEquals(Long.valueOf(expected), result.getValue());
+    assertEquals("v", result.getVariant());
+  }
+
+  @TableTest({
+    "scenario | variationType | jsonValue   ",
+    "string   | STRING        | '\"42\"'    ",
+    "boolean  | BOOLEAN       | true        ",
+    "numeric  | NUMERIC       | 42.5        ",
+    "json     | JSON          | '{\"n\":42}'"
+  })
+  void rejectsLongEvaluationOnNonIntegerFlag(final String variationType, final String jsonValue)
+      throws IOException {
+    final ServerConfiguration config =
+        UniversalFlagConfigParser.parse(
+            ("{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\""
+                    + variationType
+                    + "\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":"
+                    + jsonValue
+                    + "}},\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}}}")
+                .getBytes(UTF_8));
+
+    final ProviderEvaluation<Long> result =
+        new FlagEvaluator(false, notExposed())
+            .evaluate(config, Long.class, "f", -1L, new MutableContext("user"));
+
+    assertEquals(ErrorCode.TYPE_MISMATCH, result.getErrorCode());
+    assertEquals(Reason.ERROR.name(), result.getReason());
+    assertEquals(Long.valueOf(-1L), result.getValue());
+  }
+
+  @Test
+  void evaluatesLongFromDoubleVariantAndHandlesUnparseableString() {
+    final FlagEvaluator evaluator = new FlagEvaluator(false, notExposed());
+
+    assertEquals(Long.valueOf(42L), FlagEvaluator.mapValue(Long.class, 42.9));
+    assertEquals(Long.valueOf(42L), FlagEvaluator.mapValue(Long.class, 42));
+    assertEquals(Long.valueOf(4096000000L), FlagEvaluator.mapValue(Long.class, 4096000000L));
+
+    final Map<String, Variant> variations = new HashMap<>();
+    variations.put("bad", new Variant("bad", "not-a-number"));
+    final Split split = new Split(emptyList(), "bad", emptyMap(), null, null);
+    final Allocation allocation =
+        new Allocation("allocation", emptyList(), null, null, singletonList(split), false);
+    final Map<String, Flag> flags = new HashMap<>();
+    flags.put(
+        "flag", new Flag("flag", true, ValueType.INTEGER, variations, singletonList(allocation)));
+
+    final ProviderEvaluation<Long> result =
+        evaluator.evaluate(
+            new ServerConfiguration("", "", true, null, flags),
+            Long.class,
+            "flag",
+            -1L,
+            new MutableContext("user"));
+
+    assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode());
+    assertEquals(Long.valueOf(-1L), result.getValue());
+  }
 }
