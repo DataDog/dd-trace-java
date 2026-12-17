@@ -4,6 +4,19 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.applicationStart;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.executorAdded;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.jobFailed;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.jobStart;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.jobSucceeded;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.stageCompleted;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.stageSubmitted;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.taskEnd;
+import static datadog.trace.instrumentation.spark.SparkTestEvents.withSql;
+import static datadog.trace.instrumentation.spark.SparkTestSpans.allReportedSpans;
+import static datadog.trace.instrumentation.spark.SparkTestSpans.metric;
+import static datadog.trace.instrumentation.spark.SparkTestSpans.onlySpan;
+import static datadog.trace.instrumentation.spark.SparkTestSpans.spans;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.time.ControllableTimeSource;
-import datadog.trace.api.time.TimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
@@ -24,35 +36,14 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.apache.spark.SparkConf;
-import org.apache.spark.Success$;
-import org.apache.spark.TaskState;
-import org.apache.spark.executor.TaskMetrics;
 import org.apache.spark.scheduler.AccumulableInfo;
-import org.apache.spark.scheduler.JobFailed;
-import org.apache.spark.scheduler.JobSucceeded$;
-import org.apache.spark.scheduler.SparkListenerApplicationStart;
-import org.apache.spark.scheduler.SparkListenerExecutorAdded;
 import org.apache.spark.scheduler.SparkListenerExecutorMetricsUpdate;
-import org.apache.spark.scheduler.SparkListenerJobEnd;
-import org.apache.spark.scheduler.SparkListenerJobStart;
-import org.apache.spark.scheduler.SparkListenerStageCompleted;
-import org.apache.spark.scheduler.SparkListenerStageSubmitted;
-import org.apache.spark.scheduler.SparkListenerTaskEnd;
-import org.apache.spark.scheduler.StageInfo;
-import org.apache.spark.scheduler.TaskInfo;
-import org.apache.spark.scheduler.TaskLocality;
-import org.apache.spark.scheduler.cluster.ExecutorInfo;
-import org.apache.spark.sql.execution.SQLExecution;
-import org.apache.spark.sql.execution.SparkPlanInfo;
-import org.apache.spark.sql.execution.metric.SQLMetricInfo;
 import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd;
 import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionStart;
 import org.apache.spark.sql.streaming.SinkProgress;
@@ -60,10 +51,7 @@ import org.apache.spark.sql.streaming.SourceProgress;
 import org.apache.spark.sql.streaming.StateOperatorProgress;
 import org.apache.spark.sql.streaming.StreamingQueryListener;
 import org.apache.spark.sql.streaming.StreamingQueryProgress;
-import org.apache.spark.storage.RDDInfo;
-import org.apache.spark.util.AccumulatorV2;
 import org.junit.jupiter.api.Test;
-import scala.Option;
 import scala.Tuple4;
 import scala.collection.JavaConverters;
 import scala.collection.Seq;
@@ -86,7 +74,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void taskRunApplicationIsLinkedRootOfSqlAndJobSpans() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 1L);
 
     sqlStart(listener, 1L, 100_000);
@@ -102,7 +90,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_500 + TIMEOUT_MS);
     writer.waitForTraces(2);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan app = onlySpan(all, "spark.application");
     DDSpan sql = onlySpan(all, "spark.sql");
@@ -136,7 +124,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
             .set("spark.databricks.sparkContextId", "ctx")
             .set("spark.master", "local[2]")
             .set("spark.my.password", "hunter2");
-    TestListener listener = new TestListener(conf, clock.source);
+    TestSparkListener listener = new TestSparkListener(conf, clock.source);
     listener.onApplicationStart(applicationStart("databricks-app"));
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "1"));
     runJob(listener, 2, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "2"));
@@ -144,7 +132,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
     writer.waitForTraces(4);
 
-    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
     assertEquals(2, apps.size());
     for (DDSpan app : apps) {
       Object taskRun = app.getTag("databricks_task_run_id");
@@ -159,7 +147,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void applicationTagsPickUpAnApplicationStartAfterTheFirstRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "1"));
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
 
@@ -168,7 +156,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(201_000 + TIMEOUT_MS);
     writer.waitForTraces(4);
 
-    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
     assertEquals(2, apps.size());
     for (DDSpan app : apps) {
       Object expected = "2".equals(app.getTag("databricks_task_run_id")) ? "late-start" : null;
@@ -184,7 +172,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void applicationIsBuiltAtCloseAndSpansFirstToLastActivity() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 7L);
 
     // The SQL execution starts before its first job, so it is the first activity.
@@ -193,13 +181,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     sqlEnd(listener, 7L, 102_000);
 
     writer.waitForTraces(1);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
-    assertFalse(spans(allReportedSpans(), "spark.job").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
+    assertFalse(spans(allReportedSpans(writer), "spark.job").isEmpty());
 
     listener.sweepIdleDatabricksTaskRuns(102_000 + TIMEOUT_MS);
     writer.waitForTraces(2);
 
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals(MILLISECONDS.toNanos(99_000), app.getStartTime());
     assertEquals(MILLISECONDS.toNanos(102_000 - 99_000), app.getDurationNano());
 
@@ -212,17 +200,17 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void closesExactlyAtIdleTimeout() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS - 1);
     assertEquals(1, writer.size());
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
     writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
@@ -232,7 +220,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void heartbeatsSweepAtMostOncePerThrottleInterval() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     // onJobEnd sweeps at 101_000.
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
@@ -244,13 +232,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     at(131_000);
     listener.onExecutorMetricsUpdate(heartbeat());
     assertEquals(1, writer.size());
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
 
     // 7.5s after the last sweep: sweeps and closes.
     at(132_500);
     listener.onExecutorMetricsUpdate(heartbeat());
     writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
 
@@ -263,22 +251,22 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void openSqlExecutionKeepsRunOpen() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 3L);
     sqlStart(listener, 3L, 100_000);
     runJob(listener, 1, 100_000, 101_000, props);
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + 2 * TIMEOUT_MS);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
 
     sqlEnd(listener, 3L, 162_000);
     writer.waitForTraces(1);
     listener.sweepIdleDatabricksTaskRuns(162_000 + TIMEOUT_MS - 1);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
 
     listener.sweepIdleDatabricksTaskRuns(162_000 + TIMEOUT_MS);
     writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
     assertEquals(MILLISECONDS.toNanos(62_000), app.getDurationNano());
@@ -292,18 +280,18 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void unattributedSqlStartDoesNotHoldTheRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
     // No job yet maps this execution to a run.
     sqlStart(listener, 9L, 101_000);
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS - 1);
-    assertTrue(spans(allReportedSpans(), "spark.application").isEmpty());
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
     writer.waitForTraces(2);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
 
@@ -312,7 +300,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void runningStreamingSqlExecutionDoesNotHoldTheRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
     // A micro-batch of a stream on the same driver, still running
@@ -335,7 +323,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void jobAfterCloseUsesLegacyParentAndIsTaggedLate() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     runJob(listener, 1, 100_000, 101_000, props);
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
@@ -346,7 +334,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan late =
-        spans(allReportedSpans(), "spark.job").stream()
+        spans(allReportedSpans(writer), "spark.job").stream()
             .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(200_000))
             .findFirst()
             .orElseThrow(AssertionError::new);
@@ -361,9 +349,9 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     sqlEnd(listener, 2L, 203_500);
     writer.waitForTraces(4);
 
-    DDSpan sql = onlySpan(allReportedSpans(), "spark.sql");
+    DDSpan sql = onlySpan(allReportedSpans(writer), "spark.sql");
     DDSpan sqlJob =
-        spans(allReportedSpans(), "spark.job").stream()
+        spans(allReportedSpans(writer), "spark.job").stream()
             .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(202_000))
             .findFirst()
             .orElseThrow(AssertionError::new);
@@ -374,7 +362,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(Boolean.TRUE, sqlJob.getTag("_dd.spark.late_to_task_run"));
 
     listener.finishApplication(300_000, null, 0, null);
-    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+    assertEquals(1, spans(allReportedSpans(writer), "spark.application").size());
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -383,13 +371,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void eachTaskRunGetsItsOwnLinkedApplication() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, "9012"));
     runJob(listener, 2, 102_000, 103_000, taskProps(JOB_ID, JOB_RUN_ID, "9013"));
     listener.sweepIdleDatabricksTaskRuns(103_000 + TIMEOUT_MS);
     writer.waitForTraces(4);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     List<DDSpan> apps = spans(all, "spark.application");
     assertEquals(2, apps.size());
     DDSpan first = appForTaskRun(apps, "9012");
@@ -418,7 +406,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void failedJobErrorsTheRunApplication() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     at(100_000);
     listener.onJobStart(jobStart(1, 100_000, props));
@@ -435,7 +423,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void cancelledJobDoesNotErrorTheRunApplication() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     at(100_000);
     listener.onJobStart(jobStart(1, 100_000, props));
@@ -451,7 +439,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void laterSuccessClearsTheRunFailure() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     at(100_000);
     listener.onJobStart(jobStart(1, 100_000, props));
@@ -468,7 +456,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void maxExecutorCountCoversOnlyTheOpenRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     at(90_000);
     listener.onExecutorAdded(executorAdded(90_000, "1", 4));
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
@@ -484,13 +472,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     // Executors added after the close do not reach the closed run.
     listener.onExecutorAdded(executorAdded(140_000, "3", 4));
     listener.finishApplication(300_000, null, 0, null);
-    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+    assertEquals(1, spans(allReportedSpans(writer), "spark.application").size());
     assertEquals(2L, metric(app, "spark.max_executor_count"));
   }
 
   @Test
   void taskMetricsReachTheRunApplication() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     at(100_000);
     listener.onJobStart(jobStart(1, 100_000, props, 1));
@@ -511,7 +499,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void sharedStageMetricsFollowTheRunThatParentedItsSpan() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties propsA = taskProps(JOB_ID, JOB_RUN_ID, "9012");
     Properties propsB = taskProps(JOB_ID, JOB_RUN_ID, "9013");
     at(100_000);
@@ -530,7 +518,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_000 + TIMEOUT_MS);
     writer.waitForTraces(4);
 
-    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
     assertEquals(2, apps.size());
     DDSpan a = appForTaskRun(apps, "9012");
     DDSpan b = appForTaskRun(apps, "9013");
@@ -544,7 +532,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void sharedStageMetricsGoToTheHoldingJobsRunWhenTheOwnerClosedFirst() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties propsA = taskProps(JOB_ID, JOB_RUN_ID, "9012");
     Properties propsB = taskProps(JOB_ID, JOB_RUN_ID, "9013");
     at(100_000);
@@ -568,7 +556,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(later + TIMEOUT_MS);
     writer.waitForTraces(4);
 
-    List<DDSpan> apps = spans(allReportedSpans(), "spark.application");
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
     assertEquals(2, apps.size());
     DDSpan a = appForTaskRun(apps, "9012");
     DDSpan b = appForTaskRun(apps, "9013");
@@ -587,14 +575,14 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void shutdownClosesOpenRunsAtLastActivity() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
 
     listener.finishApplication(105_000, null, 0, null);
     writer.waitForTraces(2);
 
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("shutdown", app.getTag("_dd.spark.run_close_reason"));
     assertEquals("databricks_task_run", app.getTag("_dd.spark.application_scope"));
     assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
@@ -603,13 +591,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void jobAfterFinishApplicationKeepsLegacyParent() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     listener.finishApplication(100_000, null, 0, null);
 
     runJob(listener, 1, 101_000, 102_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     assertTrue(spans(all, "spark.application").isEmpty());
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan job = onlySpan(all, "spark.job");
@@ -620,7 +608,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void jobOfARunClosedAtShutdownIsTaggedLate() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
     listener.finishApplication(102_000, null, 0, null);
@@ -631,14 +619,14 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan late =
-        spans(allReportedSpans(), "spark.job").stream()
+        spans(allReportedSpans(writer), "spark.job").stream()
             .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(103_000))
             .findFirst()
             .orElseThrow(AssertionError::new);
     assertEquals(task.getTraceId(), late.getTraceId());
     assertEquals(task.getSpanId(), late.getParentId());
     assertEquals(Boolean.TRUE, late.getTag("_dd.spark.late_to_task_run"));
-    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+    assertEquals(1, spans(allReportedSpans(writer), "spark.application").size());
   }
 
   @Test
@@ -646,7 +634,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     SpansWrittenBeforeClose ownWriter = new SpansWrittenBeforeClose();
     CoreTracer ownTracer = CoreTracer.builder().writer(ownWriter).strictTraceWrites(true).build();
     AgentTracer.TracerAPI sharedTracer = AgentTracer.get();
-    TestListener listener;
+    TestSparkListener listener;
     AgentTracer.forceRegister(ownTracer);
     try {
       listener = databricksListener(clock);
@@ -668,7 +656,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void runWithLostJobEndClosesAsStale() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     at(100_000);
     listener.onJobStart(jobStart(1, 100_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID)));
 
@@ -678,18 +666,18 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
     listener.sweepIdleDatabricksTaskRuns(100_000 + staleAfter);
     writer.waitForTraces(1);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
     assertEquals(MILLISECONDS.toNanos(100_000), app.getStartTime());
     assertEquals(1, app.getDurationNano());
 
     listener.finishApplication(100_000 + staleAfter + 1, null, 0, null);
-    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+    assertEquals(1, spans(allReportedSpans(writer), "spark.application").size());
   }
 
   @Test
   void lateJobInAnOpenSqlExecutionOfAStaleRunKeepsItsSqlParentAndIsTaggedLate() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 4L);
     sqlStart(listener, 4L, 100_000);
     runJob(listener, 1, 100_000, 101_000, props);
@@ -698,7 +686,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     long staleAfter = Math.max(4 * TIMEOUT_MS, 3_600_000L);
     listener.sweepIdleDatabricksTaskRuns(101_000 + staleAfter);
     writer.waitForTraces(1);
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
 
     long lateStart = 101_000 + staleAfter + 1_000;
@@ -706,9 +694,9 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     sqlEnd(listener, 4L, lateStart + 2_000);
     writer.waitForTraces(2);
 
-    DDSpan sql = onlySpan(allReportedSpans(), "spark.sql");
+    DDSpan sql = onlySpan(allReportedSpans(writer), "spark.sql");
     DDSpan late =
-        spans(allReportedSpans(), "spark.job").stream()
+        spans(allReportedSpans(writer), "spark.job").stream()
             .filter(j -> j.getStartTime() == MILLISECONDS.toNanos(lateStart))
             .findFirst()
             .orElseThrow(AssertionError::new);
@@ -718,7 +706,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals(Boolean.TRUE, late.getTag("_dd.spark.late_to_task_run"));
 
     listener.finishApplication(lateStart + 3_000, null, 0, null);
-    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+    assertEquals(1, spans(allReportedSpans(writer), "spark.application").size());
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -727,7 +715,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void oldestRunIsEvictedAndFinishedWhenTheCapIsReached() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     at(100_000);
     // Jobs are left open so no job chunk is written; only the evicted run's span reaches the
     // writer.
@@ -736,7 +724,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     }
     writer.waitForTraces(1);
 
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     DatabricksParentContext task = taskContext("task-0");
     assertEquals("evicted", app.getTag("_dd.spark.run_close_reason"));
     assertEquals("task-0", app.getTag("databricks_task_run_id"));
@@ -749,7 +737,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void jobOverTheJobSpanCapOpensNoRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     at(100_000);
     // Jobs are left open so jobSpans exceeds its cap of 5000.
     for (int i = 0; i <= 5000; i++) {
@@ -760,13 +748,13 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(105_000, null, 0, null);
     writer.waitForTraces(1);
 
-    DDSpan app = onlySpan(allReportedSpans(), "spark.application");
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
     assertEquals(TASK_RUN_ID, app.getTag("databricks_task_run_id"));
   }
 
   @Test
   void sqlExecutionsWithLostEndsAreBoundedOldestFirst() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     int lost = 5100;
     // Each execution's job ends but its SQLExecutionEnd is never delivered; the run stays active.
     for (int i = 0; i < lost; i++) {
@@ -817,7 +805,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void streamingJobsOpenNoRun() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     UUID queryId = UUID.randomUUID();
     Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
     props.setProperty("sql.streaming.queryId", queryId.toString());
@@ -841,7 +829,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
     listener.finishApplication(300_000, null, 0, null);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     assertTrue(spans(all, "spark.application").isEmpty());
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan batch = onlySpan(all, "spark.streaming_batch");
@@ -858,7 +846,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @Test
   void incompleteIdsKeepLegacyShape() throws Exception {
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     Properties props = new Properties();
     props.setProperty("spark.databricks.job.parentRunId", JOB_RUN_ID);
     runJob(listener, 1, 100_000, 101_000, props);
@@ -867,7 +855,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
     listener.finishApplication(300_000, null, 0, null);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     assertTrue(spans(all, "spark.application").isEmpty());
     DDSpan job = onlySpan(all, "spark.job");
     assertEquals(0, job.getParentId());
@@ -884,14 +872,14 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   void withoutFlagsDatabricksJobsKeepLegacyParent() throws Exception {
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "false");
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
     writer.waitForTraces(1);
 
     listener.sweepIdleDatabricksTaskRuns(101_000 + 4 * TIMEOUT_MS);
     listener.finishApplication(300_000, null, 0, null);
 
-    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> all = allReportedSpans(writer);
     assertTrue(spans(all, "spark.application").isEmpty());
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
     DDSpan job = onlySpan(all, "spark.job");
@@ -904,12 +892,12 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   void experimentalFlagAloneEnablesTaskRunApplications() throws Exception {
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "false");
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "true");
-    TestListener listener = databricksListener(clock);
+    TestSparkListener listener = databricksListener(clock);
     runJob(listener, 1, 100_000, 101_000, taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID));
 
     DDSpan app = closeAndGetApplication(listener, 101_000, 1);
     DatabricksParentContext task = taskContext(TASK_RUN_ID);
-    DDSpan job = onlySpan(allReportedSpans(), "spark.job");
+    DDSpan job = onlySpan(allReportedSpans(writer), "spark.job");
     assertEquals(0, app.getParentId());
     assertLink(app, task);
     assertEquals(app.getSpanId(), job.getParentId());
@@ -924,7 +912,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   /** Runs one single-stage job from {@code startMs} to {@code endMs}, keeping wall = event time. */
   private void runJob(
-      TestListener listener, int jobId, long startMs, long endMs, Properties props) {
+      TestSparkListener listener, int jobId, long startMs, long endMs, Properties props) {
     int stageId = jobId * 10;
     at(startMs);
     listener.onJobStart(jobStart(jobId, startMs, props, stageId));
@@ -938,20 +926,20 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
    * Closes the run idle at {@code lastActivityMs + timeout}, waits for its {@code jobCount} job
    * chunks plus the application chunk, and returns the application span.
    */
-  private DDSpan closeAndGetApplication(TestListener listener, long lastActivityMs, int jobCount)
-      throws Exception {
+  private DDSpan closeAndGetApplication(
+      TestSparkListener listener, long lastActivityMs, int jobCount) throws Exception {
     listener.sweepIdleDatabricksTaskRuns(lastActivityMs + TIMEOUT_MS);
     writer.waitForTraces(jobCount + 1);
-    return onlySpan(allReportedSpans(), "spark.application");
+    return onlySpan(allReportedSpans(writer), "spark.application");
   }
 
-  private void sqlStart(TestListener listener, long executionId, long timeMs) {
+  private void sqlStart(TestSparkListener listener, long executionId, long timeMs) {
     at(timeMs);
     listener.onOtherEvent(
         new SparkListenerSQLExecutionStart(executionId, "desc", "details", "plan", null, timeMs));
   }
 
-  private void sqlEnd(TestListener listener, long executionId, long timeMs) {
+  private void sqlEnd(TestSparkListener listener, long executionId, long timeMs) {
     at(timeMs);
     listener.onOtherEvent(new SparkListenerSQLExecutionEnd(executionId, timeMs));
   }
@@ -960,16 +948,10 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     clock.source.set(MILLISECONDS.toNanos(wallMs));
   }
 
-  private static TestListener databricksListener(TestClock clock) {
+  private static TestSparkListener databricksListener(TestClock clock) {
     // `false`: do not load spark.* system properties
     SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
-    return new TestListener(conf, clock.source);
-  }
-
-  /** The Spark 2.4 constructor: spark-common compiles its tests against Spark 2.4. */
-  private static SparkListenerApplicationStart applicationStart(String appName) {
-    return new SparkListenerApplicationStart(
-        appName, Option.apply("app-id"), 50_000L, "some_user", Option.empty(), Option.empty());
+    return new TestSparkListener(conf, clock.source);
   }
 
   private static final String[] SQL_EXECUTION_MAPS = {
@@ -1009,28 +991,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
         .orElseThrow(AssertionError::new);
   }
 
-  private static long metric(DDSpan span, String name) {
-    Object value = span.getTag(name);
-    assertTrue(value instanceof Number, name + " should be a metric, was " + value);
-    return ((Number) value).longValue();
-  }
-
-  private List<DDSpan> allReportedSpans() {
-    return writer.stream().flatMap(List::stream).collect(Collectors.toList());
-  }
-
-  private static List<DDSpan> spans(List<DDSpan> all, String operationName) {
-    return all.stream()
-        .filter(span -> operationName.contentEquals(span.getOperationName()))
-        .collect(Collectors.toList());
-  }
-
-  private static DDSpan onlySpan(List<DDSpan> all, String operationName) {
-    List<DDSpan> matching = spans(all, operationName);
-    assertEquals(1, matching.size(), "expected exactly one " + operationName);
-    return matching.get(0);
-  }
-
   private static void assertLink(DDSpan span, DatabricksParentContext expected) {
     assertEquals(1, span.getLinks().size());
     AgentSpanLink link = span.getLinks().get(0);
@@ -1053,122 +1013,11 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     return p;
   }
 
-  private static Properties withSql(Properties p, long executionId) {
-    p.setProperty(SQLExecution.EXECUTION_ID_KEY(), Long.toString(executionId));
-    return p;
-  }
-
-  private static StageInfo stageInfo(int stageId) {
-    return new StageInfo(
-        stageId,
-        0,
-        "stage",
-        1,
-        JavaConverters.asScalaBuffer(Collections.<RDDInfo>emptyList()),
-        JavaConverters.asScalaBuffer(Collections.<Object>emptyList()),
-        "details",
-        null,
-        null);
-  }
-
-  private static SparkListenerJobStart jobStart(
-      int jobId, long timeMs, Properties props, int... stageIds) {
-    List<StageInfo> infos = new ArrayList<>();
-    for (int id : stageIds) {
-      infos.add(stageInfo(id));
-    }
-    return new SparkListenerJobStart(jobId, timeMs, JavaConverters.asScalaBuffer(infos), props);
-  }
-
-  private static SparkListenerJobEnd jobSucceeded(int jobId, long timeMs) {
-    return new SparkListenerJobEnd(jobId, timeMs, JobSucceeded$.MODULE$);
-  }
-
-  private static SparkListenerJobEnd jobFailed(int jobId, long timeMs, String message) {
-    return new SparkListenerJobEnd(jobId, timeMs, new JobFailed(new RuntimeException(message)));
-  }
-
-  private static SparkListenerStageSubmitted stageSubmitted(
-      int stageId, long timeMs, Properties props) {
-    StageInfo s = stageInfo(stageId);
-    s.submissionTime_$eq(Option.<Object>apply(timeMs));
-    return new SparkListenerStageSubmitted(s, props);
-  }
-
-  private static SparkListenerStageCompleted stageCompleted(int stageId, long timeMs) {
-    StageInfo s = stageInfo(stageId);
-    s.completionTime_$eq(Option.<Object>apply(timeMs));
-    return new SparkListenerStageCompleted(s);
-  }
-
-  private static SparkListenerTaskEnd taskEnd(
-      int stageId, long launchMs, long finishMs, long runTimeMs) {
-    TaskInfo info =
-        new TaskInfo(0L, 0, 0, launchMs, "exec-1", "host", TaskLocality.PROCESS_LOCAL(), false);
-    info.markFinished(TaskState.FINISHED(), finishMs);
-    TaskMetrics metrics = new TaskMetrics();
-    metrics.setExecutorRunTime(runTimeMs);
-    return new SparkListenerTaskEnd(stageId, 0, "ResultTask", Success$.MODULE$, info, metrics);
-  }
-
-  private static SparkListenerExecutorAdded executorAdded(long timeMs, String id, int cores) {
-    return new SparkListenerExecutorAdded(
-        timeMs,
-        id,
-        new ExecutorInfo("host", cores, new scala.collection.immutable.HashMap<String, String>()));
-  }
-
   private static SparkListenerExecutorMetricsUpdate heartbeat() {
     return new SparkListenerExecutorMetricsUpdate(
         "driver",
         JavaConverters.asScalaBuffer(
             Collections.<Tuple4<Object, Object, Object, Seq<AccumulableInfo>>>emptyList()));
-  }
-
-  /** Concrete Scala 2.12 listener with real stage handling and an injected clock. */
-  private static final class TestListener extends AbstractDatadogSparkListener {
-    TestListener(SparkConf conf, TimeSource clock) {
-      super(conf, "app-id", "2.4.0", clock);
-    }
-
-    @Override
-    protected String getSparkJobName(SparkListenerJobStart jobStart) {
-      return "job";
-    }
-
-    @Override
-    protected ArrayList<Integer> getSparkJobStageIds(SparkListenerJobStart jobStart) {
-      ArrayList<Integer> ids = new ArrayList<>();
-      for (StageInfo s : JavaConverters.seqAsJavaList(jobStart.stageInfos())) {
-        ids.add(s.stageId());
-      }
-      return ids;
-    }
-
-    @Override
-    protected int getStageCount(SparkListenerJobStart jobStart) {
-      return jobStart.stageInfos().length();
-    }
-
-    @Override
-    protected Collection<SparkPlanInfo> getPlanInfoChildren(SparkPlanInfo info) {
-      return Collections.emptyList();
-    }
-
-    @Override
-    protected List<SQLMetricInfo> getPlanInfoMetrics(SparkPlanInfo info) {
-      return Collections.emptyList();
-    }
-
-    @Override
-    protected int[] getStageParentIds(StageInfo info) {
-      return new int[0];
-    }
-
-    @Override
-    protected List<AccumulatorV2> getExternalAccumulators(TaskMetrics metrics) {
-      return Collections.emptyList();
-    }
   }
 
   /** Keeps what was written before {@link #close()}, which clears a {@link ListWriter}. */
