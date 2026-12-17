@@ -5,7 +5,7 @@ variables:
   CI_BUILDER_SOURCE_REF: "bdu/overridable-image-name"
 
 # Every pipeline resolves the builder images; the jobs only build on a miss.
-# Do not cancel them while they push or sign images.
+# Publication must finish creating and signing the tag set.
 .ci-builder-image:
   stage: ci-images
   image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
@@ -13,6 +13,7 @@ variables:
 
 build-ci-builder-image:
   extends: .ci-builder-image
+  interruptible: true
   needs: []
   tags: [ "docker-in-docker:$ARCH" ]
   parallel:
