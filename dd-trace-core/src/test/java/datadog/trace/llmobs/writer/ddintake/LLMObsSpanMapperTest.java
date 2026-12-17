@@ -1,5 +1,6 @@
 package datadog.trace.llmobs.writer.ddintake;
 
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -1245,8 +1246,7 @@ public class LLMObsSpanMapperTest extends DDCoreJavaSpecification {
     span.setSpanType(InternalSpanTypes.LLMOBS);
     span.finish();
 
-    Map<String, Object> serialized =
-        mapWithRetryFlag(mapper, Collections.singletonList((DDSpan) span), false);
+    Map<String, Object> serialized = mapWithRetryFlag(mapper, singletonList((DDSpan) span), false);
 
     assertEquals("calculator", serialized.get("name"));
     Map<String, Object> meta = (Map<String, Object>) serialized.get("meta");
@@ -1268,7 +1268,7 @@ public class LLMObsSpanMapperTest extends DDCoreJavaSpecification {
     emptyIntentSpan.finish();
 
     Map<String, Object> serializedEmpty =
-        mapWithRetryFlag(mapper, Collections.singletonList((DDSpan) emptyIntentSpan), false);
+        mapWithRetryFlag(mapper, singletonList((DDSpan) emptyIntentSpan), false);
 
     assertEquals("mcp.tools/call", serializedEmpty.get("name"));
     Map<String, Object> emptyMeta = (Map<String, Object>) serializedEmpty.get("meta");

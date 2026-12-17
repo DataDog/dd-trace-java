@@ -2558,6 +2558,30 @@
         "aliases": []
       }
     ],
+    "DD_MCP_CAPTURE_INTENT": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
+    "DD_MCP_DISTRIBUTED_TRACING": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": []
+      }
+    ],
+    "DD_MCP_ENRICHMENT_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_MEASURE_METHODS": [
       {
         "version": "A",

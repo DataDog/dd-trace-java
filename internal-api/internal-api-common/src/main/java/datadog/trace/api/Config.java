@@ -7685,6 +7685,12 @@ public class Config {
         + snsInjectDatadogAttributeEnabled
         + ", lambdaStripInjectedContextEnabled="
         + lambdaStripInjectedContextEnabled
+        + ", mcpDistributedTracingEnabled="
+        + mcpDistributedTracingEnabled
+        + ", mcpEnrichmentEnabled="
+        + mcpEnrichmentEnabled
+        + ", mcpCaptureIntentEnabled="
+        + mcpCaptureIntentEnabled
         + '}';
   }
 }
