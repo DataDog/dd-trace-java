@@ -55,6 +55,14 @@ class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
   }
 
   @TableTest({
+    "scenario           | gradleVersion | configurationCache",
+    "modular-werror-8.3 | 8.3           | {false, true}     "
+  })
+  void testModularWerror(String gradleVersion, boolean configurationCache) throws IOException {
+    runModularWerrorTest(gradleVersion, configurationCache);
+  }
+
+  @TableTest({
     "scenario       | gradleVersion | verificationEnabled",
     "modern-default | 8.3           | false              ",
     "modern-enabled | 8.3           | true               "

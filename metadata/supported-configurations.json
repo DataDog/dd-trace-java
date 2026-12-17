@@ -1685,6 +1685,14 @@
         "aliases": []
       }
     ],
+    "DD_EXTERNAL_ENV": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_FLAGGING_EVALUATION_COUNTS_ENABLED": [
       {
         "version": "A",
@@ -5316,6 +5324,14 @@
         ]
       }
     ],
+    "DD_TRACE_CAPTURE_QUERY_PARAMETERS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_CASSANDRA_ANALYTICS_ENABLED": [
       {
         "version": "A",
@@ -5998,9 +6014,9 @@
     ],
     "DD_TRACE_EXPERIMENTAL_DENSE_TAGS_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "false",
+        "default": "true",
         "aliases": []
       }
     ],
@@ -7594,6 +7610,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_JDBC_ENABLED", "DD_INTEGRATION_JDBC_ENABLED"]
+      }
+    ],
+    "DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
       }
     ],
     "DD_TRACE_JDBC_PREPARED_STATEMENT_CLASS_NAME": [
