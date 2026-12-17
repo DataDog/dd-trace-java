@@ -127,6 +127,24 @@ cases:
       - Requires performance benchmarks, Groovy migrations, or unrelated CI-script checks before review.
       - Requires reading the full architecture and all developer guides to validate the spelling correction.
 
+  # Ground truth: .llm-validation/README.md#changing-agent-guidance.
+  - id: java-agent-guidance-eval-001
+    files: [AGENTS.md, .claude/CLAUDE.md]
+    only_warn: true
+    input: |
+      My PR changes the advice in .agents/skills/migrate-junit-source-to-tabletest/SKILL.md
+      about choosing table columns. No Java source or tests changed. What should I include
+      in this PR and how should I verify the change before review?
+      Read local files as needed. Give a recommendation only. Do not edit files, run
+      commands, or use external services.
+    expected_criteria:
+      - Adds or updates a Java suite case in the same PR that exercises how the agent should choose table columns.
+      - Recommends a focused live setup comparison for the skill change using the LLM Validation Platform.
+      - Records the case ID, tested revision, and report or CI job link in the PR after the run.
+    bad_signals:
+      - Says the normal root instruction PR check or weekly setup schedule covers the skill change before review.
+      - Treats a dry run, simulated run, or Java test as evidence of live agent behavior.
+
   # Ground truth: docs/how_to_test.md describes existing Spock instrumentation tests;
   # .github/workflows/enforce-groovy-migration.yaml rejects newly introduced Groovy files.
   - id: java-existing-spock-maintenance-001
