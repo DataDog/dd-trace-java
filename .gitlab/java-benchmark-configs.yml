@@ -69,7 +69,7 @@ linux-java-spring-petclinic-startup-parallel:
   rules: *parallel_startup_benchmark_rules
 
 # Collect separate artifacts for comparing startup phases under EpsilonGC.
-linux-java-spring-petclinic-startup-epsilon:
+linux-java-spring-petclinic-startup-no-gc:
   extends: linux-java-spring-petclinic-startup-parallel
   rules:
     - if: '$POPULATE_CACHE'
