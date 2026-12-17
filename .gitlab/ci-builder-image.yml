@@ -1,4 +1,5 @@
 variables:
+  # Branch or full commit SHA of DataDog/dd-trace-java-docker-build to build.
   # "master" follows upstream branch updates on each pipeline.
   # A full commit SHA, e.g. "303a7cc15775a4d587c8bbf07dd213b538aade1a",
   # always selects that commit. Release branches can pin a commit this way.
