@@ -13,10 +13,11 @@ unconditional and needed is decided the same way as everywhere else (`../posture
   through the config (for example `isIntegrationEnabled(...)`), so follow that, not just the
   `Config.get()` call.
 - **Confidence / level:** flag-with-confidence. Level as for #2 in `repeat-work.md`.
-- **Fix:** hoist to a `static final` field or compute it once in the constructor. For a feature
-  flag, use `@Advice.SkipOn(OnDefaultValue.class)`: compute a `static final boolean` once, return it
-  from `@Advice.OnMethodEnter`, and skip the exit advice when disabled. The remaining cost is one
-  field read per call, which the JIT can hoist.
+- **Fix:** as in #2 in `repeat-work.md`: hoist a setting that can't change for the holder's lifetime
+  to a `static final` field or compute it once in the constructor, and keep the live lookup for one
+  that can. For a fixed feature flag, use `@Advice.SkipOn(OnDefaultValue.class)`: compute a `static
+  final boolean` once, return it from `@Advice.OnMethodEnter`, and skip the exit advice when
+  disabled. The remaining cost is one field read per call, which the JIT can hoist.
 - **Why:** this is the most common finding in calibration.
 
 ## `@Advice.AllArguments()`
