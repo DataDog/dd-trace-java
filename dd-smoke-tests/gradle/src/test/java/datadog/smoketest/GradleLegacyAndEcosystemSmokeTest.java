@@ -56,6 +56,17 @@ class GradleLegacyAndEcosystemSmokeTest extends AbstractGradleDaemonSmokeTest {
   }
 
   @TableTest({
+    "scenario              | gradleVersion",
+    "modular-werror-legacy | 7.6.4        "
+  })
+  void testModularWerror(String gradleVersion) throws IOException {
+    // Jacoco plugin does not work with OpenJ9 in older Gradle versions; still run the test
+    // to verify JPMS modular -Werror compilation, compiler-plugin initialization, and test
+    // metadata.
+    runModularWerrorTest(gradleVersion, false, !JavaVirtualMachine.isJ9());
+  }
+
+  @TableTest({
     "scenario       | gradleVersion | verificationEnabled",
     "legacy-default | 7.6.4         | false              ",
     "legacy-enabled | 7.6.4         | true               "

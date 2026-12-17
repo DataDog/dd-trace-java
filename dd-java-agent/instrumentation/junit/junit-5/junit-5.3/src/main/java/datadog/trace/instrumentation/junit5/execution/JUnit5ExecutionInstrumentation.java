@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
@@ -13,6 +14,7 @@ import datadog.trace.agent.tooling.muzzle.ReferenceProvider;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestSourceData;
+import datadog.trace.api.civisibility.events.TestEventsHandler;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -22,7 +24,6 @@ import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -57,7 +58,6 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public Reference[] additionalMuzzleReferences() {
     List<Reference> additionalReferences = new ArrayList<>();
-    additionalReferences.addAll(TestDescriptorHandle.MuzzleHelper.compileReferences());
     additionalReferences.addAll(TestTaskHandle.MuzzleHelper.compileReferences());
     additionalReferences.add(
         new Reference.Builder("org.junit.platform.engine.support.hierarchical.NodeTestTask")
@@ -75,7 +75,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
                 takesArgument(
                     3,
                     named(
-                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector.Factory"))),
+                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector$Factory"))),
         JUnit5ExecutionInstrumentation.class.getName() + "$BeforeTaskConstructor");
     transformer.applyAdvice(
         named("execute").and(takesNoArguments()),
@@ -83,15 +83,18 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   public static class BeforeTaskConstructor {
-    @Advice.OnMethodEnter
+    @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void replaceThrowableCollectorFactory(
         @Advice.Argument(value = 3, readOnly = false)
             ThrowableCollector.Factory throwableCollectorFactory) {
-      throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      if (!(throwableCollectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
+      }
     }
   }
 
   public static class ExecutionAdvice {
+    // This advice runs the original task. Suppressing exceptions here could execute it twice.
     @SuppressFBWarnings("NP_BOOLEAN_RETURN_NULL")
     @Advice.OnMethodEnter(skipOn = Boolean.class)
     public static Boolean execute(@Advice.This HierarchicalTestExecutorService.TestTask testTask) {
@@ -121,60 +124,159 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       String engineId = JUnitPlatformUtils.getEngineId(testDescriptor);
       TestFrameworkInstrumentation framework = JUnitPlatformUtils.engineIdToFramework(engineId);
 
-      if (TestEventsHandlerHolder.HANDLERS.get(framework) == null) {
+      TestEventsHandler<TestDescriptor, TestDescriptor> handler =
+          TestEventsHandlerHolder.HANDLERS.get(framework);
+      if (handler == null) {
         // is possible when running tracer's instrumentation tests
         return null;
+      }
+
+      ThrowableCollector.Factory collectorFactory = taskHandle.getThrowableCollectorFactory();
+      if (!(collectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
+        return null;
+      }
+      ThrowableCollectorFactoryWrapper factory =
+          (ThrowableCollectorFactoryWrapper) collectorFactory;
+
+      boolean descriptorRetriesSupported =
+          !TestEventsHandlerHolder.isDescriptorSnapshotFailed(testDescriptor.getClass())
+              && TestDescriptorHandle.canCopy(testDescriptor);
+      boolean taskRetriesSupported = taskHandle.canCreateRetryTask();
+      boolean retriesSupported = descriptorRetriesSupported && taskRetriesSupported;
+      if (!retriesSupported) {
+        RetrySupportTelemetry.reportUnsupportedRetries(
+            engineId, descriptorRetriesSupported, taskRetriesSupported);
       }
 
       TestIdentifier testIdentifier = TestDataFactory.createTestIdentifier(testDescriptor);
       TestSourceData testSource = TestDataFactory.createTestSourceData(testDescriptor);
       Collection<String> testTags = JUnitPlatformUtils.getTags(testDescriptor);
+
+      TestDescriptorHandle descriptorHandle = null;
+      if (retriesSupported
+          && TestDescriptorHandle.mayConsumeEarlyFlakeDetectionAllowance(
+              handler, testIdentifier, testSource, testTags)) {
+        // Validate the snapshot before executionPolicy() for new/modified tests so a failing
+        // snapshot degrades with NoAutoRetry without consuming an EFD allowance, while ordinary
+        // known unmodified tests skip snapshot allocation entirely when Regular applies.
+        descriptorHandle = new TestDescriptorHandle(testDescriptor);
+        if (!descriptorHandle.isValid()) {
+          descriptorHandle = null;
+          retriesSupported = false;
+          TestEventsHandlerHolder.markDescriptorSnapshotFailed(testDescriptor.getClass());
+          RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
+        }
+      }
+
+      Collection<String> policyTags =
+          retriesSupported ? testTags : TestDescriptorHandle.withNoAutoRetryTag(testTags);
       TestExecutionPolicy executionPolicy =
-          TestEventsHandlerHolder.HANDLERS
-              .get(framework)
-              .executionPolicy(testIdentifier, testSource, testTags);
+          handler.executionPolicy(testIdentifier, testSource, policyTags);
       if (!executionPolicy.applicable()) {
         return null;
       }
 
+      if (retriesSupported && descriptorHandle == null) {
+        // Defer snapshot creation until a policy actually applies so Regular tests avoid
+        // per-test reflective descriptor construction / proxy allocation.
+        descriptorHandle = new TestDescriptorHandle(testDescriptor);
+        if (!descriptorHandle.isValid()) {
+          descriptorHandle = null;
+          TestEventsHandlerHolder.markDescriptorSnapshotFailed(testDescriptor.getClass());
+          RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
+          executionPolicy =
+              handler.executionPolicy(
+                  testIdentifier, testSource, TestDescriptorHandle.withNoAutoRetryTag(testTags));
+          if (!executionPolicy.applicable()) {
+            return null;
+          }
+        }
+      }
+
       TestEventsHandlerHolder.setExecutionTracker(testDescriptor, executionPolicy);
 
-      ThrowableCollectorFactoryWrapper factory =
-          (ThrowableCollectorFactoryWrapper) taskHandle.getThrowableCollectorFactory();
       EngineExecutionContext parentContext = taskHandle.getParentContext();
-      TestDescriptorHandle descriptorHandle = new TestDescriptorHandle(testDescriptor);
 
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
+      TestDescriptor currentDescriptor = testDescriptor;
       int retryAttemptIdx = 0;
       while (true) {
-        factory.setSuppressFailures(executionPolicy.suppressFailures());
+        boolean suppressFailures = executionPolicy.suppressFailures();
+        TestDescriptor nextRetryDescriptor = null;
+        HierarchicalTestExecutorService.TestTask nextRetryTask = null;
+        boolean preflightFailed = false;
+
+        if (descriptorHandle != null) {
+          /*
+           * Preflight the next retry before executing the current attempt so that if retry
+           * construction fails:
+           * - non-quarantined failures are reported normally within this leaf task's lifecycle
+           *   instead of being suppressed across the task boundary, and
+           * - both suppressing and non-suppressing policies (such as EFD and Attempt to Fix)
+           *   finalize the tracker before onTestFinish() records the last executed attempt.
+           */
+          Map<String, Object> suffix =
+              singletonMap(
+                  JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX,
+                  String.valueOf(retryAttemptIdx + 1));
+          nextRetryDescriptor = descriptorHandle.withIdSuffix(suffix);
+          if (nextRetryDescriptor != null) {
+            nextRetryTask = taskHandle.createRetryTask(nextRetryDescriptor, parentContext);
+          }
+          if (nextRetryTask == null) {
+            RetrySupportTelemetry.reportUnsupportedRetries(
+                engineId, nextRetryDescriptor != null, nextRetryDescriptor == null);
+            nextRetryDescriptor = null;
+            preflightFailed = true;
+            if (retryAttemptIdx == 0) {
+              executionPolicy =
+                  handler.executionPolicy(
+                      testIdentifier,
+                      testSource,
+                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
+              suppressFailures = executionPolicy.suppressFailures();
+              TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
+            } else {
+              if (suppressFailures) {
+                TestExecutionPolicy noRetryPolicy =
+                    handler.executionPolicy(
+                        testIdentifier,
+                        testSource,
+                        TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                suppressFailures = noRetryPolicy.suppressFailures();
+              }
+              TestEventsHandlerHolder.setExecutionTracker(
+                  currentDescriptor,
+                  FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
+            }
+          }
+        }
+
+        factory.setSuppressFailures(suppressFailures);
+        factory.clearCollector();
 
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
-        currentTask.execute();
-        CallDepthThreadLocalMap.decrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
+        try {
+          currentTask.execute();
+        } finally {
+          CallDepthThreadLocalMap.decrementCallDepth(
+              HierarchicalTestExecutorService.TestTask.class);
+          factory.setSuppressFailures(false); // restore default behavior
+          factory.clearCollector();
+        }
 
-        factory.setSuppressFailures(false); // restore default behavior
-
-        if (!executionPolicy.applicable()) {
+        if (preflightFailed
+            || !executionPolicy.applicable()
+            || nextRetryDescriptor == null
+            || nextRetryTask == null) {
           break;
         }
 
-        /*
-         * Some event listeners (notably the one used by Gradle)
-         * require every test execution to have a distinct unique ID.
-         * Rerunning a test with the ID that was executed previously will cause errors.
-         */
-        Map<String, Object> suffix =
-            Collections.singletonMap(
-                JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(++retryAttemptIdx));
-
-        TestDescriptor retryDescriptor = descriptorHandle.withIdSuffix(suffix);
-        taskHandle.getListener().dynamicTestRegistered(retryDescriptor);
-        TestEventsHandlerHolder.setExecutionTracker(retryDescriptor, executionPolicy);
-
-        // build a fresh task for the retry and reuse the original parent context, since execution
-        // overwrites it with null
-        currentTask = taskHandle.createRetryTask(retryDescriptor, parentContext);
+        retryAttemptIdx++;
+        taskHandle.getListener().dynamicTestRegistered(nextRetryDescriptor);
+        TestEventsHandlerHolder.setExecutionTracker(nextRetryDescriptor, executionPolicy);
+        currentDescriptor = nextRetryDescriptor;
+        currentTask = nextRetryTask;
       }
       return Boolean.TRUE; // skip original method execution
     }

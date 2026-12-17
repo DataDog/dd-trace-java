@@ -69,7 +69,7 @@ abstract class KafkaBaggageTest extends AbstractInstrumentationTest {
 
   @BeforeAll
   static void startBroker() throws Exception {
-    broker = new KafkaEmbedded(1, true, 1, TOPIC);
+    broker = new EphemeralPortKafkaEmbedded(1, true, 1, TOPIC);
     broker.before();
   }
 

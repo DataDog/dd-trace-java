@@ -15,6 +15,7 @@ import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.GRPC
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
+import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.function.TriConsumer;
@@ -340,7 +341,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     }
 
     InetSocketAddress inetSockAddr = (InetSocketAddress) socketAddress;
-    cb.apply(ctx, inetSockAddr.getHostString(), inetSockAddr.getPort());
+    reportIgnoredBlock(ctx, cb.apply(ctx, inetSockAddr.getHostString(), inetSockAddr.getPort()));
   }
 
   private static void callIGCallbackHeaders(
@@ -359,7 +360,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       }
     }
 
-    headerEndCb.apply(reqCtx);
+    reportIgnoredBlock(reqCtx, headerEndCb.apply(reqCtx));
   }
 
   private static void callIGCallbackRequestEnded(@Nonnull final AgentSpan span) {
@@ -384,7 +385,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     if (method == null || cb == null) {
       return;
     }
-    cb.apply(ctx, method);
+    reportIgnoredBlock(ctx, cb.apply(ctx, method));
   }
 
   private static void callIGCallbackGrpcMessage(@Nonnull final AgentSpan span, Object obj) {
@@ -405,7 +406,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       BiFunction<RequestContext, Object, Flow<Void>> callback =
           cbpAppsec.getCallback(EVENTS.grpcServerRequestMessage());
       if (callback != null) {
-        callback.apply(requestContext, obj);
+        reportIgnoredBlock(requestContext, callback.apply(requestContext, obj));
       }
     }
 
@@ -415,6 +416,26 @@ public class TracingServerInterceptor implements ServerInterceptor {
       if (callback != null) {
         callback.apply(requestContext, obj);
       }
+    }
+  }
+
+  /**
+   * Reports a blocking AppSec decision as a block failure. gRPC instrumentation is monitoring-only
+   * by design: AppSec block actions are not enforced (the call is always forwarded to the
+   * delegate), so they are reported via {@link AppSecContext#reportBlockFailure()} for the {@code
+   * block_failure} telemetry to reflect that the request was not blocked.
+   */
+  private static void reportIgnoredBlock(final RequestContext reqCtx, final Flow<?> flow) {
+    if (flow == null) {
+      return;
+    }
+    Flow.Action action = flow.getAction();
+    if (action == null || !action.isBlocking()) {
+      return;
+    }
+    Object appSecCtx = reqCtx.getData(RequestContextSlot.APPSEC);
+    if (appSecCtx instanceof AppSecContext) {
+      ((AppSecContext) appSecCtx).reportBlockFailure();
     }
   }
 }

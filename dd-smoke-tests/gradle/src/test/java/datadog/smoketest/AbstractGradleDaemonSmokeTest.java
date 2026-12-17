@@ -179,6 +179,78 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     }
   }
 
+  protected void runModularWerrorTest(String gradleVersion, boolean configurationCache)
+      throws IOException {
+    runModularWerrorTest(gradleVersion, configurationCache, true);
+  }
+
+  protected void runModularWerrorTest(
+      String gradleVersion, boolean configurationCache, boolean expectCoverage) throws IOException {
+    Assumptions.assumeTrue(
+        JavaVirtualMachine.isJavaVersionAtLeast(11),
+        "JPMS modular compilation smoke test requires Java 11+");
+    gradleVersion = resolveVersion(gradleVersion);
+    givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
+    givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
+    givenConfigurationCacheIsCompatibleWithCurrentPlatform(configurationCache);
+    givenGradleProjectFiles("test-modular-werror");
+    givenGradleProjectProperties();
+    ensureDependenciesDownloaded(gradleVersion);
+
+    List<String> arguments =
+        new ArrayList<>(Arrays.asList("test", "--stacktrace", "--rerun-tasks"));
+    if (configurationCache) {
+      arguments.add("--configuration-cache");
+    }
+
+    for (int run = 0; run < (configurationCache ? 2 : 1); run++) {
+      mockBackend.reset();
+      BuildResult buildResult = runGradle(gradleVersion, arguments, true);
+      assertBuildSuccessful(buildResult);
+      assertNotNull(buildResult.task(":compileJava"));
+      assertNotNull(buildResult.task(":compileCommonJava"));
+      assertNotNull(buildResult.task(":compileWhiteboxTestJava"));
+      assertNotNull(buildResult.task(":compileAddModulesTestJava"));
+      assertNotNull(buildResult.task(":compileLimitModulesTestJava"));
+      assertNotNull(buildResult.task(":compileTestJava"));
+      assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileJava").getOutcome());
+      assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileCommonJava").getOutcome());
+      assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileWhiteboxTestJava").getOutcome());
+      assertEquals(
+          TaskOutcome.SUCCESS, buildResult.task(":compileAddModulesTestJava").getOutcome());
+      assertEquals(
+          TaskOutcome.SUCCESS, buildResult.task(":compileLimitModulesTestJava").getOutcome());
+      assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileTestJava").getOutcome());
+      assertTrue(
+          buildResult.getOutput().contains("DatadogCompilerPlugin initialized"),
+          "Expected DatadogCompilerPlugin to initialize during modular compilation");
+
+      List<? extends Map<?, ?>> events = mockBackend.waitForEvents(4);
+      Map<?, ?> testEvent =
+          events.stream()
+              .filter(event -> "test".equals(event.get("type")))
+              .findFirst()
+              .orElse(null);
+      assertNotNull(testEvent, "Expected a reported test event");
+      Map<?, ?> content = (Map<?, ?>) testEvent.get("content");
+      Map<?, ?> meta = (Map<?, ?>) content.get("meta");
+      Map<?, ?> metrics = (Map<?, ?>) content.get("metrics");
+      assertEquals("pass", meta.get(Tags.TEST_STATUS));
+      assertEquals("src/test/java/datadog/smoke/TestSucceed.java", meta.get(Tags.TEST_SOURCE_FILE));
+      assertNotNull(metrics.get(Tags.TEST_SOURCE_START));
+      assertNotNull(metrics.get(Tags.TEST_SOURCE_END));
+
+      if (expectCoverage) {
+        List<? extends Map<?, ?>> coverages = mockBackend.waitForCoverages(1);
+        assertEquals(1, coverages.size());
+      }
+
+      if (configurationCache && run == 1) {
+        assertTrue(buildResult.getOutput().contains("Reusing configuration cache."));
+      }
+    }
+  }
+
   protected void runInjectedDependencyVerification(
       String gradleVersion, boolean verificationEnabled) throws IOException {
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
