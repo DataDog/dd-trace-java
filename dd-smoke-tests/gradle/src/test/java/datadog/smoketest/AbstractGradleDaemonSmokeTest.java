@@ -181,6 +181,11 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
 
   protected void runModularWerrorTest(String gradleVersion, boolean configurationCache)
       throws IOException {
+    runModularWerrorTest(gradleVersion, configurationCache, true);
+  }
+
+  protected void runModularWerrorTest(
+      String gradleVersion, boolean configurationCache, boolean expectCoverage) throws IOException {
     Assumptions.assumeTrue(
         JavaVirtualMachine.isJavaVersionAtLeast(11),
         "JPMS modular compilation smoke test requires Java 11+");
@@ -235,8 +240,10 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       assertNotNull(metrics.get(Tags.TEST_SOURCE_START));
       assertNotNull(metrics.get(Tags.TEST_SOURCE_END));
 
-      List<? extends Map<?, ?>> coverages = mockBackend.waitForCoverages(1);
-      assertEquals(1, coverages.size());
+      if (expectCoverage) {
+        List<? extends Map<?, ?>> coverages = mockBackend.waitForCoverages(1);
+        assertEquals(1, coverages.size());
+      }
 
       if (configurationCache && run == 1) {
         assertTrue(buildResult.getOutput().contains("Reusing configuration cache."));
