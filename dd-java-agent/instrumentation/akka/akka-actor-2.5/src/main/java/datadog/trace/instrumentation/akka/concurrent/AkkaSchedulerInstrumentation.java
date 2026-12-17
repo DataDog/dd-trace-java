@@ -1,19 +1,19 @@
 package datadog.trace.instrumentation.akka.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
-import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.shouldCapture;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.endTaskScope;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.startTaskScope;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.nameEndsWith;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
-import datadog.context.Context;
+import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.InstrumentationContext;
-import datadog.trace.bootstrap.instrumentation.java.concurrent.RunnableWrapper;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Collections;
 import java.util.Map;
@@ -35,7 +35,8 @@ public class AkkaSchedulerInstrumentation extends InstrumenterModule.ContextTrac
 
   @Override
   public Map<String, String> contextStore() {
-    return Collections.singletonMap(Runnable.class.getName(), State.class.getName());
+    return Collections.singletonMap(
+        "akka.actor.LightArrayRevolverScheduler$TaskHolder", State.class.getName());
   }
 
   @Override
@@ -52,31 +53,42 @@ public class AkkaSchedulerInstrumentation extends InstrumenterModule.ContextTrac
             .and(takesArgument(1, Runnable.class))
             .and(takesArgument(2, named("scala.concurrent.duration.FiniteDuration"))),
         getClass().getName() + "$Schedule");
+    // Akka 2.6 runs TaskRunOnClose directly instead of calling TaskHolder.run().
+    transformer.applyAdvice(
+        isMethod()
+            .and(nameEndsWith("close$1"))
+            .and(takesArgument(1, named("akka.actor.LightArrayRevolverScheduler$TimerTask")))
+            .and(takesArguments(2)),
+        getClass().getName() + "$RunOnClose");
   }
 
   public static final class Schedule {
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static State schedule(@Advice.Argument(value = 1, readOnly = false) Runnable runnable) {
-      if (runnable == null) {
-        return null;
-      }
-      // Each scheduled occurrence owns its state, even when the application reuses a Runnable.
-      runnable = new RunnableWrapper(runnable);
-      Context context = currentContext();
-      if (!shouldCapture(context)) {
-        return null;
-      }
-      State state =
-          InstrumentationContext.get(Runnable.class, State.class)
-              .getOrCreate(runnable, State.FACTORY);
-      return state.captureAndSetContinuation(context) ? state : null;
+    public static AkkaSchedulerContext.Submission enter() {
+      return AkkaSchedulerContext.enter();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void exit(@Advice.Enter State state, @Advice.Thrown Throwable throwable) {
-      if (state != null && throwable != null) {
-        state.closeContinuation();
-      }
+    public static void exit(
+        @Advice.Enter AkkaSchedulerContext.Submission submission,
+        @Advice.Thrown Throwable throwable) {
+      AkkaSchedulerContext.exit(submission, throwable);
+    }
+  }
+
+  public static final class RunOnClose {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static ContextScope enter(@Advice.Argument(1) Object task) {
+      return startTaskScope(
+          InstrumentationContext.<Object, State>get(
+              "akka.actor.LightArrayRevolverScheduler$TaskHolder",
+              "datadog.trace.bootstrap.instrumentation.java.concurrent.State"),
+          task);
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void exit(@Advice.Enter ContextScope scope) {
+      endTaskScope(scope);
     }
   }
 }

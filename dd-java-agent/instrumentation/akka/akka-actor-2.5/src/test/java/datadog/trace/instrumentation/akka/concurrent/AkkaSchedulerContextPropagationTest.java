@@ -35,6 +35,8 @@ import scala.concurrent.duration.Duration;
 
 @WithConfig(key = TRACE_AKKA_SCHEDULER_ENABLED, value = "false")
 class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
+  private static final int TEST_TIMEOUT_SECONDS = 10;
+
   boolean propagationEnabled() {
     return false;
   }
@@ -58,7 +60,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       } finally {
         parent.finish();
       }
-      assertTrue(finished.await(10, SECONDS));
+      assertTrue(finished.await(TEST_TIMEOUT_SECONDS, SECONDS));
       if (propagationEnabled()) {
         assertTraces(
             trace(
@@ -71,7 +73,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
             trace(span().operationName("child").root()));
       }
     } finally {
-      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -106,7 +108,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       if (schedule != null) {
         schedule.cancel();
       }
-      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -153,14 +155,14 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       if (second != null) {
         second.cancel();
       }
-      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
   @Test
   void rejectedScheduleDoesNotKeepTraceOpen() {
     ActorSystem system = ActorSystem.create("scheduler-stopped-test");
-    TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+    TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope ignored = activateSpan(parent)) {
       assertThrows(
@@ -213,11 +215,11 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       } finally {
         parent.finish();
       }
-      assertTrue(rejected.await(10, SECONDS));
+      assertTrue(rejected.await(TEST_TIMEOUT_SECONDS, SECONDS));
       assertInstanceOf(RejectedExecutionException.class, failure.get());
       assertTraces(trace(span().operationName("parent").root()));
     } finally {
-      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -243,7 +245,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
                       runsFinished.countDown();
                       if (run == 3) {
                         try {
-                          if (!releaseLastRun.await(10, SECONDS)) {
+                          if (!releaseLastRun.await(TEST_TIMEOUT_SECONDS, SECONDS)) {
                             throw new IllegalStateException("Timed out waiting to cancel schedule");
                           }
                         } catch (InterruptedException e) {
@@ -256,7 +258,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       } finally {
         parent.finish();
       }
-      assertTrue(runsFinished.await(10, SECONDS));
+      assertTrue(runsFinished.await(TEST_TIMEOUT_SECONDS, SECONDS));
       assertTrue(schedule.cancel());
       assertTrue(schedule.isCancelled());
       releaseLastRun.countDown();
@@ -281,7 +283,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
         schedule.cancel();
       }
       releaseLastRun.countDown();
-      TestKit.shutdownActorSystem(system, Duration.create(10, SECONDS), true);
+      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 }
