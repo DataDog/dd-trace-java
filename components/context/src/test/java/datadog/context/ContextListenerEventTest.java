@@ -52,7 +52,7 @@ class ContextListenerEventTest extends ContextTestBase {
     try (ContextScope outer = context.attach()) {
       listener.assertNewEvents("update:{root}->same");
       try (ContextScope noop = context.attach()) {
-        assertEquals(context, current());
+        assertSame(context, current());
         listener.assertNoNewEvents(); // no new events on same-context attach
       }
       listener.assertNoNewEvents(); // noop close fires no events either
@@ -136,8 +136,10 @@ class ContextListenerEventTest extends ContextTestBase {
       }
       assertSame(outer, current());
     }
-    assertEquals(singletonList(outer), expectedContexts);
-    assertEquals(singletonList(inner), actualContexts);
+    assertEquals(1, expectedContexts.size());
+    assertSame(outer, expectedContexts.get(0));
+    assertEquals(1, actualContexts.size());
+    assertSame(inner, actualContexts.get(0));
     assertEquals(singletonList(attachment == Attachment.MANUAL), sources);
   }
 
