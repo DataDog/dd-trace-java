@@ -497,6 +497,9 @@ public final class ObjectIntrospection {
 
     private Object getField(final Object node, final String name) throws Throwable {
       fieldValue = fieldValue == null ? handles.method(jsonNode, "get", String.class) : fieldValue;
+      if (fieldValue == null) {
+        throw new IllegalStateException("Could not resolve " + jsonNode.getName() + ".get(String)");
+      }
       return fieldValue.invoke(node, name);
     }
 

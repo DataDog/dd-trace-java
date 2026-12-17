@@ -8,6 +8,7 @@ import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.registerIfAbsent
 import org.gradle.kotlin.dsl.withType
 import java.io.File
 
@@ -40,32 +41,48 @@ class TestcontainersPlugin : Plugin<Project> {
       },
     )
 
-    val resolver =
-      project.gradle.sharedServices.registerIfAbsent(
-        "testContainerImageResolver",
-        ImageResolver::class.java,
-      ) {}
+    val resolver = project.gradle.sharedServices.registerIfAbsent(
+      "testContainerImageResolver",
+      ImageResolver::class,
+    )
+    val dockerContext = project.gradle.sharedServices.registerIfAbsent(
+      "testDockerContext",
+      DockerContext::class,
+    ) {
+      parameters.executable.set(project.providers.gradleProperty("testcontainers.docker.executable").orElse("docker"))
+    }
 
     project.pluginManager.withPlugin("java") {
       val sourceSets = project.extensions.getByType<SourceSetContainer>()
 
       project.tasks.withType<Test>().configureEach {
+        // Test inherits its environment when configured, including on configuration-cache reuse.
+        // Refresh that snapshot when a Gradle invocation changes Docker settings.
+        project.providers.environmentVariablesPrefixedBy("DOCKER_").get()
+        project.providers.environmentVariable("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE").orNull
+        usesService(dockerContext)
+        doFirst { dockerContext.get().configure(this as Test) }
+
         // ProviderFactory.provider snapshots project-local configuration for the configuration cache.
         // Keep registry access in the nested input getter, so every build refreshes moving tags.
         val containers =
           project.providers.provider {
             val testClasses = testClassesDirs.files
-            val implementationNames =
-              sourceSets
-                .filter { suite ->
-                  suite.output.classesDirs.files
-                    .any(testClasses::contains)
-                }.map { it.implementationConfigurationName }
-                .ifEmpty { listOf("${name}Implementation") }
-            val hierarchy = implementationNames.flatMap { configurations.findByName(it)?.hierarchy.orEmpty() }
-            val imageConfigurationNames =
-              setOf("${name}ContainerImage") +
-                hierarchy.map { "${it.name.removeSuffix("Implementation")}ContainerImage" }
+
+            val implementationNames = sourceSets.filter { suite ->
+              suite.output.classesDirs.files.any(testClasses::contains)
+            }.map {
+              it.implementationConfigurationName
+            }.ifEmpty {
+              listOf("${name}Implementation")
+            }
+
+            val hierarchy = implementationNames.flatMap {
+              configurations.findByName(it)?.hierarchy.orEmpty()
+            }
+            val imageConfigurationNames = setOf("${name}ContainerImage") + hierarchy.map {
+              "${it.name.removeSuffix("Implementation")}ContainerImage"
+            }
 
             val images = linkedMapOf<String, String>()
             imageConfigurationNames.mapNotNull(configurations::findByName).forEach { configuration ->
@@ -83,10 +100,9 @@ class TestcontainersPlugin : Plugin<Project> {
             }
 
             if (images.isNotEmpty()) {
-              val configurationFiles =
-                listOf(File(System.getProperty("user.home"), ".testcontainers.properties")) +
-                  // Keep output directories that processResources has not created yet.
-                  classpath.files.map { File(it, "testcontainers.properties") }.sortedBy { it.toURI().toString() }
+              val configurationFiles = listOf(File(System.getProperty("user.home"), ".testcontainers.properties")) +
+                // Keep output directories that processResources has not created yet.
+                classpath.files.map { File(it, "testcontainers.properties") }.sortedBy { it.toURI().toString() }
 
               // Track inherited values for configuration-cache invalidation, but use the task's
               // effective environment below so explicit overrides and removals are respected.
@@ -94,7 +110,8 @@ class TestcontainersPlugin : Plugin<Project> {
               val imageEnvironment =
                 environment
                   .filterKeys {
-                    it == "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX" || it == "TESTCONTAINERS_IMAGE_SUBSTITUTOR" ||
+                    it == "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX" ||
+                      it == "TESTCONTAINERS_IMAGE_SUBSTITUTOR" ||
                       (it.startsWith("TESTCONTAINERS_") && it.endsWith("_CONTAINER_IMAGE"))
                   }.mapValues { it.value.toString() }
 

@@ -14,6 +14,11 @@ class JDK9StackWalkerTest {
   private final JDK9StackWalker walker = new JDK9StackWalker();
 
   @Test
+  void factorySelectsJdk9Walker() {
+    assertEquals(JDK9StackWalker.class, StackWalkerFactory.INSTANCE.getClass());
+  }
+
+  @Test
   void stackWalkerEnabled() {
     // when
     boolean enabled = walker.isEnabled();

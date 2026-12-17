@@ -1,0 +1,33 @@
+[
+  {
+    "id": "valid-probe",
+    "version": 0,
+    "language": "java",
+    "type": "LOG_PROBE",
+    "where": {
+      "typeName": "java.lang.Object",
+      "methodName": "toString"
+    }
+  },
+  {
+    "id": "invalid-budget-probe",
+    "version": 0,
+    "language": "java",
+    "type": "LOG_PROBE",
+    "where": {
+      "typeName": "java.lang.Object",
+      "methodName": "hashCode"
+    },
+    "budget": { "limit": 0, "unit": "HOUR" }
+  },
+  {
+    "id": "other-valid-probe",
+    "version": 0,
+    "language": "java",
+    "type": "LOG_PROBE",
+    "where": {
+      "typeName": "java.lang.Object",
+      "methodName": "equals"
+    }
+  }
+]

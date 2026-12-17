@@ -53,7 +53,7 @@ class TelemetryClientTest {
     HttpRetryPolicy.Factory httpRetryPolicy = new HttpRetryPolicy.Factory(2, 50, 1.5, true);
     HttpUrl httpUrl = HttpUrl.get("https://intake.example.com");
     TelemetryClient intakeClient =
-        new TelemetryClient(httpClient, httpRetryPolicy, httpUrl, "dummy-api-key");
+        new TelemetryClient(httpClient, httpRetryPolicy, httpUrl, "dummy-api-key", false);
 
     doAnswer(
             invocation -> {

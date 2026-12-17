@@ -1,7 +1,11 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_BUFFER_OVERFLOW;
+import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.DROPPED_SPAN_BUDGET;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.ENQUEUED_FOR_SERIALIZATION;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.ENQUEUED_FOR_SINGLE_SPAN_SAMPLING;
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.ALREADY_SHUTDOWN;
+import static datadog.trace.core.monitor.HealthMetrics.ProcessorDropReason.QUEUE_FULL;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -147,10 +151,14 @@ class DDAgentWriterTest extends DDCoreJavaSpecification {
   }
 
   @TableTest({
-    "scenario                      | publishResult                      ",
-    "buffer overflow               | DROPPED_BUFFER_OVERFLOW            ",
-    "buffer overflow (sampled out) | DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT",
-    "dropped by policy             | DROPPED_BY_POLICY                  "
+    "scenario                       | publishResult                      ",
+    "buffer overflow                | DROPPED_BUFFER_OVERFLOW            ",
+    "buffer overflow (sampled out)  | DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT",
+    "dropped by policy              | DROPPED_BY_POLICY                  ",
+    "single span candidate overflow | DROPPED_BUFFER_OVERFLOW_SINGLE_SPAN",
+    "span budget                    | DROPPED_SPAN_BUDGET                ",
+    "span budget (sampled out)      | DROPPED_SPAN_BUDGET_SAMPLED_OUT    ",
+    "span budget single span        | DROPPED_SPAN_BUDGET_SINGLE_SPAN    "
   })
   void testWriterWritePublishFails(PublishResult publishResult) {
     List<DDSpan> trace =
@@ -164,6 +172,9 @@ class DDAgentWriterTest extends DDCoreJavaSpecification {
     // monitor is notified of unsuccessful publication
     verify(worker).publish(any(), anyInt(), eq(trace));
     verify(monitor).onFailedPublish(anyInt(), anyInt());
+    if (publishResult == DROPPED_BUFFER_OVERFLOW || publishResult == DROPPED_SPAN_BUDGET) {
+      verify(monitor).onProcessorSpans(1, QUEUE_FULL);
+    }
     verifyNoMoreInteractions(monitor, worker, discovery, api);
   }
 
@@ -188,6 +199,7 @@ class DDAgentWriterTest extends DDCoreJavaSpecification {
     writer.write(trace);
 
     verify(monitor).onFailedPublish(anyInt(), anyInt());
+    verify(monitor).onProcessorSpans(1, ALREADY_SHUTDOWN);
     verifyNoMoreInteractions(monitor, worker, discovery, api);
   }
 

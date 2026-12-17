@@ -10,7 +10,6 @@ import datadog.trace.api.Config;
 import datadog.trace.instrumentation.testng.TestNGUtils;
 import datadog.trace.instrumentation.testng.TracingListener;
 import datadog.trace.instrumentation.testng.execution.RetryAnalyzer;
-import datadog.trace.util.Strings;
 import java.util.Collections;
 import net.bytebuddy.asm.Advice;
 import org.testng.IRetryAnalyzer;
@@ -22,8 +21,6 @@ import org.testng.internal.TestListenerHelper;
 @AutoService(InstrumenterModule.class)
 public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
-  private final String commonPackageName = Strings.getPackageName(TestNGUtils.class.getName());
 
   public TestNGExecutionInstrumentation() {
     super("ci-visibility", "testng", "test-retry");
@@ -48,17 +45,6 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
     transformer.applyAdvice(
         named("runTestResultListener").and(takesArgument(0, named("org.testng.ITestResult"))),
         TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusAdvice");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      commonPackageName + ".TestNGUtils",
-      commonPackageName + ".TestEventsHandlerHolder",
-      commonPackageName + ".TestNGClassListener",
-      commonPackageName + ".execution.RetryAnalyzer",
-      commonPackageName + ".TracingListener",
-    };
   }
 
   public static class ExecutionAdvice {

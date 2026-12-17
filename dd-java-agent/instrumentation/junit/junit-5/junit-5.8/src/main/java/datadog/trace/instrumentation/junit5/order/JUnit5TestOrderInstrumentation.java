@@ -10,9 +10,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
-import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
-import datadog.trace.util.Strings;
 import java.util.Optional;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
@@ -24,9 +22,6 @@ import org.junit.jupiter.engine.config.JupiterConfiguration;
 @AutoService(InstrumenterModule.class)
 public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
-  private final String parentPackageName =
-      Strings.getPackageName(JUnitPlatformUtils.class.getName());
 
   public JUnit5TestOrderInstrumentation() {
     super("ci-visibility", "junit-5", "test-order");
@@ -45,18 +40,6 @@ public class JUnit5TestOrderInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return implementsInterface(named(hierarchyMarkerType()));
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      parentPackageName + ".JUnitPlatformUtils",
-      parentPackageName + ".TestDataFactory",
-      parentPackageName + ".TestEventsHandlerHolder",
-      packageName + ".JUnit5OrderUtils",
-      packageName + ".FailFastClassOrderer",
-      packageName + ".FailFastMethodOrderer",
-    };
   }
 
   @Override
