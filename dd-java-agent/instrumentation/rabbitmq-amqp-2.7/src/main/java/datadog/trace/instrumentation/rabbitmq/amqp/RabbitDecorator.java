@@ -1,16 +1,17 @@
 package datadog.trace.instrumentation.rabbitmq.amqp;
 
 import static datadog.context.propagation.Propagators.defaultPropagator;
+import static datadog.trace.api.KnownTags.AMQP_COMMAND;
+import static datadog.trace.api.KnownTags.AMQP_EXCHANGE;
+import static datadog.trace.api.KnownTags.AMQP_QUEUE;
+import static datadog.trace.api.KnownTags.AMQP_ROUTING_KEY;
+import static datadog.trace.api.KnownTags.MESSAGE_SIZE;
+import static datadog.trace.api.KnownTags.RECORD_QUEUE_TIME_MS;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_COMMAND;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_EXCHANGE;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_QUEUE;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.AMQP_ROUTING_KEY;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.RECORD_QUEUE_TIME_MS;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.bootstrap.instrumentation.api.ServiceNameSources.MESSAGE_BROKER_SPLIT_BY_DESTINATION;
 
@@ -166,7 +167,7 @@ public class RabbitDecorator extends MessagingClientDecorator {
     }
     span.setResourceName("amqp.deliver " + normalizedQueueName);
     if (null != body) {
-      span.setTag("message.size", body.length);
+      span.setTag(MESSAGE_SIZE, body.length);
     }
     span.setTag(AMQP_QUEUE, queue);
   }
@@ -245,7 +246,7 @@ public class RabbitDecorator extends MessagingClientDecorator {
             RABBITMQ_AMQP.toString(), OPERATION_AMQP_INBOUND, parentSpanContext, spanStartMicros);
 
     if (null != body) {
-      span.setTag("message.size", body.length);
+      span.setTag(MESSAGE_SIZE, body.length);
     }
     // TODO - do we still need both?
     long produceMillis = 0;
