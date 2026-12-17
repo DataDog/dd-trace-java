@@ -24,6 +24,7 @@ import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.TracePropagationStyle.TRACECONTEXT;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED;
+import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_BUCKETS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
@@ -3650,6 +3651,20 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_DYNAMIC_ATR_BUCKETS, "5,4,3,2,1");
 
     assertNull(newConfig(withPropertiesOverride(properties)).getCiVisibilityDynamicAtrBuckets());
+  }
+
+  @Test
+  void codeCoverageExcludeConstructorsDefaultsToFalseAndCanBeEnabled() throws Exception {
+    assertFalse(newConfig().isCiVisibilityCodeCoverageExcludeConstructors());
+
+    Properties properties = new Properties();
+    properties.setProperty(CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS, "true");
+    assertTrue(
+        newConfig(withPropertiesOverride(properties))
+            .isCiVisibilityCodeCoverageExcludeConstructors());
+
+    setEnv("DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS", "true");
+    assertTrue(newConfig().isCiVisibilityCodeCoverageExcludeConstructors());
   }
 
   public static class ClassThrowsExceptionForValueOfMethod {
