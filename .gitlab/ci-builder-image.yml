@@ -31,7 +31,7 @@ build-ci-builder-image:
 publish-ci-builder-image:
   extends: .ci-builder-image
   needs: [ build-ci-builder-image ]
-  tags: [ "docker-in-docker:amd64" ]
+  tags: [ "arch:amd64" ]
   # One publisher at a time, so concurrent pipelines for the same key keep the
   # first complete tag set instead of overwriting it.
   resource_group: java-ci-builder-publish
