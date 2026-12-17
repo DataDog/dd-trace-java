@@ -20,6 +20,8 @@ readonly image_env=$work/image.env
 key=
 # Set by load_variants from the upstream build script.
 variants=()
+# Manifest digests resolved by all_tags_exist, indexed by variant.
+declare -A tag_digests=()
 
 fail() {
   printf '%s\n' "$*" >&2
@@ -51,7 +53,6 @@ checkout_source() {
 builder_key() {
   { echo "$1"; cat "${BASH_SOURCE[0]}"; } | sha256sum | cut -d' ' -f1
 }
-
 
 # Run the upstream build script with this repository's image names.
 upstream_build() {
@@ -85,10 +86,11 @@ registry_digest() {
 }
 
 all_tags_exist() {
-  local variant digest
+  local variant
+  tag_digests=()
   for variant in "${variants[@]}"; do
-    digest=$(registry_digest "$repository:$key-$variant") || exit
-    [[ -n $digest ]] || return 1
+    tag_digests[$variant]=$(registry_digest "$repository:$key-$variant") || exit
+    [[ -n ${tag_digests[$variant]} ]] || return 1
   done
 }
 
@@ -127,7 +129,7 @@ build() {
 # Runs under a resource group, so the tag check below sees the result of any
 # concurrent publisher for the same key and keeps its tags.
 publish() {
-  local sha variant digest
+  local sha variant digest identity
   local -A checked=()
   sha=$(< "$work/source-sha-amd64")
   [[ $(< "$work/source-sha-arm64") == "$sha" ]] ||
@@ -140,13 +142,13 @@ publish() {
     compgen -G "$digests_dir/*.json" > /dev/null ||
       fail "Some $key tags are missing and this pipeline built no images; start a new pipeline to rerun both build jobs"
     upstream_build --merge
+    all_tags_exist || fail "Some $key tags are missing after merging the images"
   fi
 
   # Sign the images merged above, and any left unsigned by a publish job that
   # failed after its merge. The aliases of base (8, 11, ...) share its digest.
   for variant in "${variants[@]}"; do
-    digest=$(registry_digest "$repository:$key-$variant")
-    [[ -n $digest ]] || fail "Missing image: $repository:$key-$variant"
+    digest=${tag_digests[$variant]}
     [[ -z ${checked[$digest]:-} ]] || continue
     checked[$digest]=1
     if ! ddsign verify --roles=ci "$repository@$digest"; then
@@ -155,10 +157,17 @@ publish() {
     fi
   done
 
+  # A rebuild can change the manifests without changing the source key.
+  identity=$(
+    for variant in "${variants[@]}"; do
+      printf '%s=%s\n' "$variant" "${tag_digests[$variant]}"
+    done | LC_ALL=C sort | sha256sum | cut -d' ' -f1
+  )
+
   cat > "$image_env" <<EOT
 JAVA_CI_BUILDER_REPO=$repository
 JAVA_CI_BUILDER_PREFIX=$key-
-ORG_GRADLE_PROJECT_ciBuilderImage=$repository:$key-
+ORG_GRADLE_PROJECT_ciBuilderImage=$identity
 EOT
 }
 
