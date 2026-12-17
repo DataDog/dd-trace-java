@@ -51,7 +51,6 @@ class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
     RecordHeaders publicHeaders = headers(style, queue, true);
     RecordHeaders bufferedHeaders = headers(style, queue, false);
     consume(publicHeaders, tombstone);
-    KafkaMetadataTestHelper.update();
     assertNotNull(RecordHeaderAccess.get());
     consume(bufferedHeaders, tombstone);
     writer.waitForTraces(2);

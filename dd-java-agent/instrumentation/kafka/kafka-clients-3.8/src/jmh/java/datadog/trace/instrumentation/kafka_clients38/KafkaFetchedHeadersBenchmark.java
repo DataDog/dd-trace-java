@@ -13,9 +13,6 @@ import datadog.trace.common.writer.Writer;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import java.io.ByteArrayOutputStream;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -58,11 +55,9 @@ import org.openjdk.jmh.infra.Blackhole;
  * measure the cache instead. That construction is in every arm and costs the same in each.
  *
  * <ul>
- *   <li>{@code headerShape}: {@code fetched} uses Kafka's lazy accessors; {@code fetchedLookup}
- *       reads the same fetched headers through this branch's getter handles; {@code built} uses
- *       predecoded headers. Each parameter runs in its own fork. Setup supplies a private lookup
- *       instead of installing the agent. Lookup setup normally runs on a metadata update; its cost
- *       is not included here.
+ *   <li>{@code headerShape}: {@code fetched} reads fetched headers through this branch's getter
+ *       handles; {@code built} uses predecoded headers. Each parameter runs in its own fork. Getter
+ *       initialization runs during setup; its cost is not included here.
  *   <li>{@code appHeaders}: how many application headers each record carries besides the trace
  *       headers (a content type, a schema id, a correlation id), which no propagator reads.
  * </ul>
@@ -98,7 +93,7 @@ public class KafkaFetchedHeadersBenchmark {
     {"correlation-id", "6f1c2a9e-3b7d-4c55-9a1e-0d8f2b4c7e13"},
   };
 
-  @Param({"fetched", "fetchedLookup", "built"})
+  @Param({"fetched", "built"})
   String headerShape;
 
   @Param({"0", "3"})
@@ -119,24 +114,16 @@ public class KafkaFetchedHeadersBenchmark {
   byte[] recordValue;
   long timestamp;
   private static final int FETCHED = 0;
-  private static final int FETCHED_LOOKUP = 1;
-  private static final int BUILT = 2;
+  private static final int BUILT = 1;
 
   int shape;
 
   @Setup
-  public void setup(Blackhole blackhole) throws ReflectiveOperationException {
-    if ("fetchedLookup".equals(headerShape)) {
-      RecordHeaderAccess.initialize(privateLookup(RecordHeader.class));
-      if (RecordHeaderAccess.get() == null) {
-        throw new IllegalStateException(
-            "RecordHeader getters unavailable; arm would measure fetched");
-      }
+  public void setup(Blackhole blackhole) {
+    if (RecordHeaderAccess.get() == null) {
+      throw new IllegalStateException("RecordHeader getters unavailable");
     }
-    shape =
-        "fetched".equals(headerShape)
-            ? FETCHED
-            : "fetchedLookup".equals(headerShape) ? FETCHED_LOOKUP : BUILT;
+    shape = "fetched".equals(headerShape) ? FETCHED : BUILT;
     tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
     AgentTracer.forceRegister(tracer);
 
@@ -185,29 +172,6 @@ public class KafkaFetchedHeadersBenchmark {
     }
   }
 
-  /**
-   * A full-privilege lookup in {@code target}, as metadata update advice obtains under the agent.
-   * Uses {@code privateLookupIn} on JDK 9+, and {@code Lookup}'s private constructor on JDK 8.
-   */
-  private static MethodHandles.Lookup privateLookup(Class<?> target)
-      throws ReflectiveOperationException {
-    try {
-      Method privateLookupIn =
-          MethodHandles.class.getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class);
-      return (MethodHandles.Lookup) privateLookupIn.invoke(null, target, MethodHandles.lookup());
-    } catch (Throwable unavailable) {
-      Constructor<MethodHandles.Lookup> constructor =
-          MethodHandles.Lookup.class.getDeclaredConstructor(Class.class, int.class);
-      constructor.setAccessible(true);
-      int allModes =
-          MethodHandles.Lookup.PUBLIC
-              | MethodHandles.Lookup.PRIVATE
-              | MethodHandles.Lookup.PROTECTED
-              | MethodHandles.Lookup.PACKAGE;
-      return constructor.newInstance(target, allModes);
-    }
-  }
-
   /** A slice, as Kafka's record reader makes for each header field. */
   private static ByteBuffer slice(byte[] batch, int start, int length) {
     ByteBuffer buffer = ByteBuffer.wrap(batch);
@@ -248,7 +212,6 @@ public class KafkaFetchedHeadersBenchmark {
     for (int h = 0; h < n; h++) {
       switch (shape) {
         case FETCHED:
-        case FETCHED_LOOKUP:
           headers[h] = new RecordHeader(keyBuffers[i][h], valueBuffers[i][h]);
           break;
         default:

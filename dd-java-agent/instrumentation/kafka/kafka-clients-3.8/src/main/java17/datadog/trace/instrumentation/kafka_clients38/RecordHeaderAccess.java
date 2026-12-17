@@ -1,27 +1,18 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import static java.lang.invoke.MethodType.methodType;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import datadog.trace.api.datastreams.PathwayContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MutableCallSite;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
-import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
 
-/**
- * Reads live Kafka header fields through getter handles supplied by metadata update advice. The
- * helper and Kafka's {@code RecordHeader} are loaded together in the application class loader.
- */
+/** Reads live Kafka header fields when the helper's module has private access to Kafka. */
 public final class RecordHeaderAccess {
-  private static final Object INIT_LOCK = new Object();
-  private static final RecordHeaderAccess AVAILABLE = new RecordHeaderAccess();
-  private static final RecordHeaderAccess UNAVAILABLE = new RecordHeaderAccess();
-  private static volatile RecordHeaderAccess access;
+  private static final RecordHeaderAccess ACCESS;
 
   /**
    * Header names the tracer reads on extraction, as written by tracers on inject. Only a fast path:
@@ -41,110 +32,51 @@ public final class RecordHeaderAccess {
     KafkaDecorator.KAFKA_PRODUCED_KEY,
   };
 
-  /**
-   * Call sites whose targets {@link #initialize} sets to the field getters. They and their invokers
-   * are {@code static final}, allowing the JIT to inline the getter targets. Extraction uses
-   * Kafka's accessors until initialization publishes all four getters.
-   */
-  private static final MutableCallSite KEY;
-
-  private static final MutableCallSite KEY_BUFFER;
-  private static final MutableCallSite VALUE;
-  private static final MutableCallSite VALUE_BUFFER;
-
   private static final MethodHandle KEY_GETTER;
   private static final MethodHandle KEY_BUFFER_GETTER;
   private static final MethodHandle VALUE_GETTER;
   private static final MethodHandle VALUE_BUFFER_GETTER;
 
   static {
-    MutableCallSite key;
-    MutableCallSite keyBuffer;
-    MutableCallSite value;
-    MutableCallSite valueBuffer;
-    MethodHandle keyGetter;
-    MethodHandle keyBufferGetter;
-    MethodHandle valueGetter;
-    MethodHandle valueBufferGetter;
+    RecordHeaderAccess access;
+    MethodHandle key;
+    MethodHandle keyBuffer;
+    MethodHandle value;
+    MethodHandle valueBuffer;
     try {
-      key = getterCallSite(String.class);
-      keyBuffer = getterCallSite(ByteBuffer.class);
-      value = getterCallSite(byte[].class);
-      valueBuffer = getterCallSite(ByteBuffer.class);
-      keyGetter = key.dynamicInvoker();
-      keyBufferGetter = keyBuffer.dynamicInvoker();
-      valueGetter = value.dynamicInvoker();
-      valueBufferGetter = valueBuffer.dynamicInvoker();
-    } catch (Throwable ignored) {
-      // Keep the helper usable if call-site construction or invoker linkage fails.
+      MethodHandles.Lookup lookup = MethodHandles.lookup();
+      try {
+        // Helpers share Kafka's class loader, but live in its unnamed module. Classpath Kafka
+        // and automatic/open modules allow this; a closed named module uses public accessors.
+        lookup =
+            (MethodHandles.Lookup)
+                MethodHandles.class
+                    .getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class)
+                    .invoke(null, RecordHeader.class, lookup);
+      } catch (NoSuchMethodException java8) {
+        // Java 8 has no modules; getter() uses accessible fields instead.
+      }
+      key = getter(lookup, "key", String.class);
+      keyBuffer = getter(lookup, "keyBuffer", ByteBuffer.class);
+      value = getter(lookup, "value", byte[].class);
+      valueBuffer = getter(lookup, "valueBuffer", ByteBuffer.class);
+      access = new RecordHeaderAccess();
+    } catch (Throwable unavailable) {
+      // Contain access, layout and linkage failures so extraction can keep using Kafka's API.
       key = null;
       keyBuffer = null;
       value = null;
       valueBuffer = null;
-      keyGetter = null;
-      keyBufferGetter = null;
-      valueGetter = null;
-      valueBufferGetter = null;
-      access = UNAVAILABLE;
+      access = null;
     }
-    KEY = key;
-    KEY_BUFFER = keyBuffer;
-    VALUE = value;
-    VALUE_BUFFER = valueBuffer;
-    KEY_GETTER = keyGetter;
-    KEY_BUFFER_GETTER = keyBufferGetter;
-    VALUE_GETTER = valueGetter;
-    VALUE_BUFFER_GETTER = valueBufferGetter;
-  }
-
-  private static MutableCallSite getterCallSite(Class<?> type) {
-    return new MutableCallSite(methodType(type, RecordHeader.class));
+    KEY_GETTER = key;
+    KEY_BUFFER_GETTER = keyBuffer;
+    VALUE_GETTER = value;
+    VALUE_BUFFER_GETTER = valueBuffer;
+    ACCESS = access;
   }
 
   private RecordHeaderAccess() {}
-
-  public static boolean needsInitialization() {
-    return access == null;
-  }
-
-  /** Resolves the field layout once, leaving extraction on Kafka's API if it is unsupported. */
-  public static void initialize(MethodHandles.Lookup lookup) {
-    synchronized (INIT_LOCK) {
-      if (!needsInitialization()
-          || (lookup.lookupClass() != RecordHeader.class && lookup.lookupClass() != Metadata.class)
-          || (lookup.lookupModes() & MethodHandles.Lookup.PRIVATE) == 0) {
-        return;
-      }
-      try {
-        Class<RecordHeader> owner = RecordHeader.class;
-        if (lookup.lookupClass() != owner) {
-          try {
-            // Both Kafka classes share a module, so no package opens to the agent are needed.
-            lookup =
-                (MethodHandles.Lookup)
-                    MethodHandles.class
-                        .getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class)
-                        .invoke(null, owner, lookup);
-          } catch (Throwable unavailable) {
-            // If lookup transfer is unavailable, getter() tries accessible fields instead.
-          }
-        }
-        MethodHandle key = getter(lookup, "key", String.class);
-        MethodHandle keyBuffer = getter(lookup, "keyBuffer", ByteBuffer.class);
-        MethodHandle value = getter(lookup, "value", byte[].class);
-        MethodHandle valueBuffer = getter(lookup, "valueBuffer", ByteBuffer.class);
-        KEY.setTarget(key);
-        KEY_BUFFER.setTarget(keyBuffer);
-        VALUE.setTarget(value);
-        VALUE_BUFFER.setTarget(valueBuffer);
-        // Make all getter targets visible before publishing AVAILABLE to extraction threads.
-        MutableCallSite.syncAll(new MutableCallSite[] {KEY, KEY_BUFFER, VALUE, VALUE_BUFFER});
-        access = AVAILABLE;
-      } catch (Throwable e) {
-        access = UNAVAILABLE;
-      }
-    }
-  }
 
   private static MethodHandle getter(MethodHandles.Lookup lookup, String name, Class<?> type)
       throws ReflectiveOperationException {
@@ -160,8 +92,7 @@ public final class RecordHeaderAccess {
   }
 
   static RecordHeaderAccess get() {
-    RecordHeaderAccess current = access;
-    return current == UNAVAILABLE ? null : current;
+    return ACCESS;
   }
 
   /**

@@ -56,10 +56,6 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
 
   // Keep first use of RecordHeader after the forked test installs the agent.
   private static final class UnderAgent {
-    static {
-      KafkaMetadataTestHelper.update();
-    }
-
     static void checkFetched() {
       byte[] keyBytes = "_traceparent_".getBytes(UTF_8);
       ByteBuffer key = ByteBuffer.wrap(keyBytes, 1, keyBytes.length - 2);

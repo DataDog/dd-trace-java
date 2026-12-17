@@ -25,7 +25,6 @@ class RecordHeaderConcurrentReadForkedTest extends AbstractInstrumentationTest {
 
   private static final class UnderAgent {
     static void check() throws Exception {
-      KafkaMetadataTestHelper.update();
       RecordHeaderAccess access = RecordHeaderAccess.get();
       assertNotNull(access);
       RecordHeader[] headers = new RecordHeader[512];
