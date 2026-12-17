@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.kafka_clients38;
 import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
 import datadog.trace.bootstrap.ContextStore;
@@ -79,7 +80,8 @@ class KafkaConsumerInstrumentationHelperTest {
 
   @Test
   void extractClusterIdReturnsClusterIdWhenStatePresent() {
-    Metadata metadata = mock(Metadata.class);
+    // Let context-store accessors execute when Metadata has been instrumented by another test.
+    Metadata metadata = mock(Metadata.class, CALLS_REAL_METHODS);
     KafkaConsumerInfo kafkaConsumerInfo =
         new KafkaConsumerInfo("test-group", metadata, "localhost:9092");
     MetadataState state = new MetadataState();
