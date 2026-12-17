@@ -634,6 +634,52 @@ class JavaModuleUtilsTest {
                 "java.base,example.dep"),
             17);
     assertEquals(Collections.singleton("example.other"), limitedWithExplicitRoot);
+
+    // 3. --limit-modules naming the module compiled from source keeps its required closure
+    Path appSource = tempDir.resolve("src-example-app/module-info.java");
+    Files.createDirectories(appSource.getParent());
+    Files.write(
+        appSource,
+        "module example.app { requires example.dep; }\n".getBytes(StandardCharsets.UTF_8));
+
+    Set<String> limitedSourceRoot =
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.singletonList(appSource.toFile()),
+            Arrays.asList(
+                modDep.toFile(), modTrans.toFile(), modOther.toFile(), modOtherTrans.toFile()),
+            true,
+            Arrays.asList("--limit-modules", "java.base,example.app"),
+            17);
+    assertEquals(
+        new LinkedHashSet<>(Arrays.asList("example.app", "example.dep", "example.trans")),
+        limitedSourceRoot);
+
+    // Source descriptor takes precedence over a stale precompiled module of the same name
+    Path staleApp = writeCompiledModule("example.app");
+    Set<String> limitedSourceOverridesPrecompiled =
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.singletonList(appSource.toFile()),
+            Collections.emptyList(),
+            false,
+            Arrays.asList(
+                "--module-path",
+                staleApp.toAbsolutePath() + File.pathSeparator + modulePath,
+                "--limit-modules",
+                "java.base,example.app"),
+            17);
+    assertEquals(
+        new LinkedHashSet<>(Arrays.asList("example.app", "example.dep", "example.trans")),
+        limitedSourceOverridesPrecompiled);
+
+    // When --limit-modules excludes both the source module and its dependencies, deps are omitted
+    Set<String> limitedExcludingSourceRoot =
+        JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+            Collections.singletonList(appSource.toFile()),
+            Arrays.asList(modDep.toFile(), modTrans.toFile()),
+            true,
+            Arrays.asList("--limit-modules", "java.base"),
+            17);
+    assertEquals(Collections.singleton("example.app"), limitedExcludingSourceRoot);
   }
 
   private Path writeCompiledModule(String moduleName, String... requires) throws IOException {

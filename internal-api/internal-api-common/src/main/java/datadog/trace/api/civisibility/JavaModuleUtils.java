@@ -98,14 +98,14 @@ public final class JavaModuleUtils {
       int compilerJavaVersion) {
     Set<String> modulesToRead = new LinkedHashSet<>();
     Queue<String> pendingRequires = new ArrayDeque<>();
-    boolean hasModuleInfoSource = false;
+    Map<String, ModuleInfo> sourceModules = new LinkedHashMap<>();
 
     if (moduleInfoSourceFiles != null) {
       for (File f : moduleInfoSourceFiles) {
         if (f != null && f.isFile()) {
           ModuleInfo info = readModuleInfoFromSource(f.toPath());
           if (info != null) {
-            hasModuleInfoSource = true;
+            sourceModules.put(info.name, info);
             modulesToRead.add(info.name);
             pendingRequires.addAll(info.requires);
           }
@@ -126,8 +126,9 @@ public final class JavaModuleUtils {
       Map<String, ModuleInfo> allAvailable =
           collectExplicitModules(
               parsed.explicitModulePath,
-              hasModuleInfoSource && inferModulePath ? classpathFiles : null,
+              !sourceModules.isEmpty() && inferModulePath ? classpathFiles : null,
               targetJavaVersion);
+      allAvailable.putAll(sourceModules);
       Map<String, ModuleInfo> observable =
           parsed.limitModules.isEmpty()
               ? allAvailable
