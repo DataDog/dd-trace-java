@@ -1,10 +1,13 @@
 package com.datadog.iast.sink
 
+import com.datadog.iast.Dependencies
 import com.datadog.iast.IastModuleImplTestBase
 import com.datadog.iast.Reporter
 import com.datadog.iast.model.Evidence
 import com.datadog.iast.model.Vulnerability
 import com.datadog.iast.model.VulnerabilityType
+import com.datadog.iast.overhead.OverheadController
+import datadog.trace.api.Config
 import datadog.trace.api.iast.sink.WeakCipherModule
 
 class WeakCipherModuleTest extends IastModuleImplTestBase {
@@ -12,7 +15,8 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
   private WeakCipherModule module
 
   def setup() {
-    module = new WeakCipherModuleImpl(dependencies)
+    // Cipher.getInstance behavior before JDK 21, where leading '/' delimiters are skipped
+    module = new WeakCipherModuleImpl(dependencies, true)
   }
 
   @Override
@@ -22,7 +26,7 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
 
   void 'iast module vulnerable cipher algorithm'(final String algorithm){
     when:
-    module.onCipherAlgorithm(algorithm)
+    module.onCipherTransformation(algorithm)
 
     then:
     1 * reporter.report(_, _) >> { args ->
@@ -102,7 +106,7 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
 
   void 'iast module not blocklisted cipher algorithm'(final String algorithm){
     when:
-    module.onCipherAlgorithm(algorithm)
+    module.onCipherTransformation(algorithm)
 
     then:
     0 * _
@@ -126,7 +130,63 @@ class WeakCipherModuleTest extends IastModuleImplTestBase {
       "1.2.840.113549.1.5.31",
       "PBEX",
       "/AES/GCM/NoPadding",
-      "AES/GCM\n/NoPadding"
+      "AES/GCM\n/NoPadding",
+      "1.2.840.113549.3.4.1",
+      "OID.1.2.840.113549.1.12.1.1.5",
+      " /DES"
     ]
+  }
+
+  void 'leading slash is not stripped on JDK 21+ where Cipher rejects it'(final String algorithm, final boolean vulnerable){
+    setup:
+    final jdk21Module = new WeakCipherModuleImpl(dependencies, false)
+
+    when:
+    jdk21Module.onCipherTransformation(algorithm)
+
+    then:
+    (vulnerable ? 1 : 0) * reporter.report(_, _)
+    0 * _
+
+    where:
+    algorithm               | vulnerable
+    "/DES"                  | false
+    "//RC4/ECB/NoPadding"   | false
+    " DES/CBC/PKCS5Padding" | true
+    "DES"                   | true
+  }
+
+  void 'key factory algorithm is matched as is'(final String algorithm){
+    when:
+    module.onCipherAlgorithm(algorithm)
+
+    then:
+    1 * reporter.report(_, _) >> { args ->
+      Vulnerability vuln = args[1] as Vulnerability
+      assert vuln.getType() == VulnerabilityType.WEAK_CIPHER
+      assert vuln.getEvidence() == new Evidence(algorithm)
+    }
+    0 * _
+
+    where:
+    algorithm << ["DES", "rc4", "1.2.840.113549.3.4", "PBEWithMD5AndDES"]
+  }
+
+  void 'rejected key factory name does not consume the finding quota'(final String algorithm){
+    setup:
+    final quota = Mock(OverheadController)
+    final keyModule = new WeakCipherModuleImpl(
+      new Dependencies(Config.get(), reporter, quota, stackWalker, contextProvider), true)
+
+    when:
+    keyModule.onCipherAlgorithm(algorithm)
+
+    then:
+    0 * quota._
+    0 * reporter._
+
+    where:
+    // KeyGenerator and SecretKeyFactory throw for these names, so they must not be reported
+    algorithm << [" DES", "/DES", "\tRC4"]
   }
 }

@@ -198,10 +198,11 @@ public final class ConfigDefaults {
               "OID.1.2.840.113549.2.2"));
 
   /**
-   * Default weak cipher pattern. The module strips leading whitespace and '/', trims and uppercases
-   * the algorithm before matching. The Triple DES and PBE branches allow whitespace before '/'
-   * because {@code Cipher} trims each transformation part, and the tail is DOTALL because a line
-   * terminator inside a part is accepted too.
+   * Default weak cipher pattern. For a {@code Cipher} transformation the module strips what the JCA
+   * ignores (leading '/' before JDK 21, surrounding whitespace) and uppercases it before matching.
+   * The Triple DES and PBE branches allow whitespace before '/' because {@code Cipher} trims each
+   * transformation part, and the tail is DOTALL because a line terminator inside a part is accepted
+   * too.
    */
   static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
       "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
@@ -210,9 +211,9 @@ public final class ConfigDefaults {
           + "|RC4"
           // JCA alias of PBEWithMD5AndDES, matched exactly (never PBE.*)
           + "|PBE[\\x00-\\x20]*(?:/|$)"
-          // OIDs of ARCFOUR, PBEWithMD5AndDES and the PKCS#12 PBEWithSHA1And* ciphers; the digit
-          // lookahead stops the trailing .*$ from turning an OID into a prefix match
-          + "|(?:OID\\.)?1\\.2\\.840\\.113549\\.(?:3\\.4|1\\.5\\.3|1\\.12\\.1\\.[1-6])(?![0-9])"
+          // OIDs of ARCFOUR, PBEWithMD5AndDES and the PKCS#12 PBEWithSHA1And* ciphers; the
+          // lookahead requires the end of the algorithm, so a longer OID is not a prefix match
+          + "|(?:OID\\.)?1\\.2\\.840\\.113549\\.(?:3\\.4|1\\.5\\.3|1\\.12\\.1\\.[1-6])(?=[\\x00-\\x20]*(?:/|$))"
           + ")(?s:.*)$";
 
   static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
