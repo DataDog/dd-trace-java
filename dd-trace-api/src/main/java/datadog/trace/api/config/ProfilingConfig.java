@@ -34,8 +34,8 @@ public final class ProfilingConfig {
   public static final String PROFILING_UPLOAD_TIMEOUT = "profiling.upload.timeout";
   public static final int PROFILING_UPLOAD_TIMEOUT_DEFAULT = 30;
 
-  // When set to false, ddprof skips preloading jmethodIDs for eligible system classes to reduce
-  // native memory usage. Default is true to preserve current behavior (force preloading).
+  // true: ddprof skips preloading jmethodIDs for eligible system classes (fjmethodid=false).
+  // false: ddprof preloads all jmethodIDs (fjmethodid=true). Unset: ddprof selects its default.
   public static final String PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED =
       "profiling.experimental.ddprof.jmethodid_optim.enabled";
   public static final boolean PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT = false;
