@@ -1,0 +1,11 @@
+_v: 1
+name: mcp-java
+display_name: Model Context Protocol Java SDK
+description: Instruments Model Context Protocol Java SDK client and server operations, including distributed trace propagation, LLM Observability spans, and tool enrichment.
+packages:
+- name: io.modelcontextprotocol.sdk:mcp-core
+category:
+- gen_ai
+systems:
+- mcp
+creation_date: '2026-12-17'

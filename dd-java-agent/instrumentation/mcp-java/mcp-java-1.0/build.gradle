@@ -1,0 +1,69 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+def minVer = '1.0.0'
+
+muzzle {
+  pass {
+    group = 'io.modelcontextprotocol.sdk'
+    module = 'mcp-core'
+    versions = "[$minVer,2.0.0)"
+    javaVersion = '17'
+  }
+  fail {
+    group = 'io.modelcontextprotocol.sdk'
+    module = 'mcp-core'
+    versions = '[2.0.0,)'
+    javaVersion = '17'
+  }
+}
+
+tracerJava {
+  addSourceSetFor(JavaVersion.VERSION_17)
+}
+
+addTestSuiteForDir('latestDepTest', 'test')
+
+['compileTestJava', 'compileLatestDepTestJava'].each {
+  tasks.named(it, JavaCompile) {
+    configureCompiler(it, JavaVersion.VERSION_17)
+  }
+}
+
+['test', 'latestDepTest'].each {
+  tasks.named(it, Test) {
+    testJvmConstraints {
+      minJavaVersion = JavaVersion.VERSION_17
+    }
+  }
+}
+
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
+}
+
+dependencies {
+  implementation project(':internal-api')
+  implementation project(':dd-java-agent:instrumentation:mcp-java:mcp-java-common')
+  main_java17Implementation project(':internal-api')
+  main_java17Implementation project(':dd-java-agent:instrumentation:mcp-java:mcp-java-common')
+  main_java17CompileOnly group: 'io.modelcontextprotocol.sdk', name: 'mcp-core', version: minVer
+
+  testImplementation libs.junit.jupiter
+  testImplementation group: 'io.modelcontextprotocol.sdk', name: 'mcp-core', version: minVer
+  testImplementation group: 'io.modelcontextprotocol.sdk', name: 'mcp-json-jackson2', version: minVer
+  testRuntimeOnly project(':dd-java-agent:instrumentation:reactor-core-3.1')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:reactive-streams-1.0')
+
+  latestDepTestImplementation group: 'io.modelcontextprotocol.sdk', name: 'mcp-core', version: '1.+'
+  latestDepTestImplementation group: 'io.modelcontextprotocol.sdk', name: 'mcp-json-jackson2', version: '1.+'
+}

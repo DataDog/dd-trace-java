@@ -8396,6 +8396,54 @@
         "aliases": ["DD_TRACE_INTEGRATION_MAVEN_ENABLED", "DD_INTEGRATION_MAVEN_ENABLED"]
       }
     ],
+    "DD_TRACE_MCP_ANALYTICS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": ["DD_MCP_ANALYTICS_ENABLED"]
+      }
+    ],
+    "DD_TRACE_MCP_ANALYTICS_SAMPLE_RATE": [
+      {
+        "version": "A",
+        "type": "decimal",
+        "default": "1.0",
+        "aliases": ["DD_MCP_ANALYTICS_SAMPLE_RATE"]
+      }
+    ],
+    "DD_TRACE_MCP_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_MCP_ENABLED", "DD_INTEGRATION_MCP_ENABLED"]
+      }
+    ],
+    "DD_TRACE_MCP_JAVA_ANALYTICS_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": ["DD_MCP_JAVA_ANALYTICS_ENABLED"]
+      }
+    ],
+    "DD_TRACE_MCP_JAVA_ANALYTICS_SAMPLE_RATE": [
+      {
+        "version": "A",
+        "type": "decimal",
+        "default": "1.0",
+        "aliases": ["DD_MCP_JAVA_ANALYTICS_SAMPLE_RATE"]
+      }
+    ],
+    "DD_TRACE_MCP_JAVA_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_MCP_JAVA_ENABLED", "DD_INTEGRATION_MCP_JAVA_ENABLED"]
+      }
+    ],
     "DD_TRACE_METHODS": [
       {
         "version": "A",
