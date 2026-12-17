@@ -365,7 +365,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     addApplicationTags(builder);
 
     Optional<OpenlineageParentContext> openlineageParentContext =
-        spanLinksEnabled ? validOpenlineageLinkContext() : OpenlineageParentContext.from(sparkConf);
+        openlineageParent(OpenlineageParentContext.from(sparkConf));
     if (openlineageParentContext.isPresent()) {
       captureOpenlineageContextIfPresent(builder, openlineageParentContext.get());
     } else if (!spanLinksEnabled) {
@@ -445,29 +445,24 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   /**
-   * Returns a complete, nonzero OpenLineage context suitable for an external link.
+   * Returns the OpenLineage parent to use for an application span. With span links enabled, only a
+   * complete, nonzero context suitable for an external link is kept.
    *
    * <p>The legacy parent factory intentionally keeps its historical validation behavior. The
    * enabled topology is stricter because a partial external context must never prevent the local
    * application root from being emitted or produce a zero-id link.
    */
-  private Optional<OpenlineageParentContext> validOpenlineageLinkContext() {
-    if (!sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAMESPACE)
-        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAME)
-        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_PARENT_RUN_ID)
-        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE)
-        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAME)
-        || !sparkConf.contains(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_RUN_ID)) {
-      return Optional.empty();
+  private Optional<OpenlineageParentContext> openlineageParent(
+      Optional<OpenlineageParentContext> context) {
+    if (!spanLinksEnabled) {
+      return context;
     }
-
-    Optional<OpenlineageParentContext> context = OpenlineageParentContext.from(sparkConf);
-    if (!context.isPresent()
-        || context.get().getTraceId() == DDTraceId.ZERO
-        || context.get().getSpanId() == 0) {
-      return Optional.empty();
-    }
-    return context;
+    // The factory already requires the other four keys
+    return context.filter(c ->
+        c.getRootParentJobNamespace() != null
+            && c.getRootParentJobName() != null
+            && c.getTraceId() != DDTraceId.ZERO
+            && c.getSpanId() != 0);
   }
 
   /**
@@ -1291,10 +1286,16 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       return null;
     }
     if (!session.isOpen()) {
+      // Spark copies a session's spark.* settings into its jobs' properties, so a session that
+      // sets the OpenLineage parent keys before its first query joins that parent's trace
+      OpenlineageParentContext openlineageParent =
+          openlineageParent(OpenlineageParentContext.from(properties)).orElse(null);
+      DDTraceId traceId =
+          openlineageParent != null && !spanLinksEnabled
+              ? openlineageParent.getTraceId()
+              : idGenerationStrategy.generateTraceId();
       session.open(
-          idGenerationStrategy.generateTraceId(),
-          idGenerationStrategy.generateSpanId(),
-          currentExecutorCount);
+          traceId, idGenerationStrategy.generateSpanId(), openlineageParent, currentExecutorCount);
     }
     session.retainCommonTags(getRuntimeTags(properties));
     return session;
@@ -1309,10 +1310,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     log.debug("Closing Spark Connect session {} ({})", session.sessionId, reason);
     AgentTracer.SpanBuilder builder =
         buildSparkSpan("spark.application", null)
-            // span ID 0: a root with the pre-allocated trace ID, whatever span is active
-            .asChildOf(new PredeterminedTraceIdContext(session.spanContext().getTraceId()))
             .withSpanId(session.spanContext().getSpanId())
             .withStartTimestamp(session.startTimeMs * 1000);
+    OpenlineageParentContext openlineageParent = session.openlineageParent();
+    if (openlineageParent == null || spanLinksEnabled) {
+      // span ID 0: a root with the pre-allocated trace ID, whatever span is active
+      builder.asChildOf(new PredeterminedTraceIdContext(session.spanContext().getTraceId()));
+    }
+    if (openlineageParent != null) {
+      // A child of the parent, whose trace ID the session reserved, or a link to it
+      captureOpenlineageContextIfPresent(builder, openlineageParent);
+    }
     addApplicationTags(builder);
     builder.withTag("spark_connect.session_id", session.sessionId);
     if (session.userId != null) {

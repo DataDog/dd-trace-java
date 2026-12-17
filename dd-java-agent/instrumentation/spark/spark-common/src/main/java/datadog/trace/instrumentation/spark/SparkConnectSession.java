@@ -41,6 +41,9 @@ final class SparkConnectSession {
   /** Synthetic parent for the session's spans; null until the session's first job. */
   private PredeterminedTraceIdContext spanContext;
 
+  /** OpenLineage parent read from the session's first job, or null. */
+  private OpenlineageParentContext openlineageParent;
+
   /** {@code spark.datadog.tags.*} values shared by every job of the session so far. */
   private Map<String, String> commonTags;
 
@@ -51,8 +54,13 @@ final class SparkConnectSession {
   }
 
   /** Reserves the session span's identity at the session's first job. */
-  void open(DDTraceId traceId, long spanId, int currentExecutorCount) {
+  void open(
+      DDTraceId traceId,
+      long spanId,
+      OpenlineageParentContext openlineageParent,
+      int currentExecutorCount) {
     spanContext = new PredeterminedTraceIdContext(traceId, spanId);
+    this.openlineageParent = openlineageParent;
     rollup.observeExecutorCount(currentExecutorCount);
   }
 
@@ -63,6 +71,10 @@ final class SparkConnectSession {
 
   PredeterminedTraceIdContext spanContext() {
     return spanContext;
+  }
+
+  OpenlineageParentContext openlineageParent() {
+    return openlineageParent;
   }
 
   /** Keeps only the tags that this job shares, with the same value, with every earlier job. */
