@@ -14,7 +14,7 @@ import com.datadog.debugger.sink.ProbeStatusSink;
 import com.datadog.debugger.sink.SnapshotSink;
 import com.datadog.debugger.sink.SymbolSink;
 import com.datadog.debugger.symbol.AvroFilter;
-import com.datadog.debugger.symbol.JythonFilter;
+import com.datadog.debugger.symbol.GeneratedClassFilter;
 import com.datadog.debugger.symbol.ProtoFilter;
 import com.datadog.debugger.symbol.ScopeFilter;
 import com.datadog.debugger.symbol.SymDBEnablement;
@@ -36,7 +36,9 @@ import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.bootstrap.debugger.DebuggerContext;
 import datadog.trace.bootstrap.debugger.DebuggerContext.ClassNameFilter;
+import datadog.trace.bootstrap.debugger.util.PauseDetector;
 import datadog.trace.bootstrap.debugger.util.Redaction;
+import datadog.trace.bootstrap.debugger.util.TimeoutChecker;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDTraceCoreInfo;
 import datadog.trace.util.TagsHelper;
@@ -156,6 +158,14 @@ public class DebuggerAgent {
       snapshotSerializer = new JsonSnapshotSerializer();
       DebuggerContext.initValueSerializer(snapshotSerializer);
       DebuggerContext.initTracer(new DebuggerTracer(debuggerSink.getProbeStatusSink()));
+      // started here, on an agent thread, so the detector does not inherit app thread locals.
+      // It starts suspended and only runs while probes using timeouts are installed.
+      TimeoutChecker.startPauseDetectorIfEnabled(config);
+      PauseDetector pauseDetector = PauseDetector.get();
+      if (pauseDetector != null) {
+        configurationUpdater.addProbeConfigurationListener(
+            new PauseDetectorProbeListener(pauseDetector));
+      }
       return true;
     } catch (Exception ex) {
       LOGGER.debug("Failed to init common component for debugger agent", ex);
@@ -185,7 +195,9 @@ public class DebuggerAgent {
       Path probeFilePath = Paths.get(probeFileLocation);
       Configuration configuration =
           ConfigurationFileLoader.from(
-              probeFilePath, config.getDynamicInstrumentationMaxPayloadSize());
+              probeFilePath,
+              config.getDynamicInstrumentationMaxPayloadSize(),
+              (probeId, ex) -> sink.getProbeStatusSink().addError(probeId, ex));
       if (configuration != null) {
         LOGGER.debug("Probe definitions loaded from file {}", probeFilePath);
         configurationUpdater.accept(
@@ -234,7 +246,8 @@ public class DebuggerAgent {
     }
     initClassNameFilter();
     List<ScopeFilter> scopeFilters =
-        Arrays.asList(new AvroFilter(), new ProtoFilter(), new WireFilter(), new JythonFilter());
+        Arrays.asList(
+            new AvroFilter(), new ProtoFilter(), new WireFilter(), new GeneratedClassFilter());
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(
             classNameFilter,

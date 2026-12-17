@@ -56,11 +56,4 @@ public final class MicronautInstrumentation extends InstrumenterModule.Tracing
             .and(takesArgument(1, named("java.lang.Throwable"))),
         packageName + ".CreateDefaultErrorResponseAdvice");
   }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.micronaut.MicronautDecorator",
-    };
-  }
 }

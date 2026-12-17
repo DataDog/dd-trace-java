@@ -41,8 +41,10 @@ import datadog.trace.api.DDTraceId;
 import datadog.trace.api.DynamicConfig;
 import datadog.trace.api.EndpointTracker;
 import datadog.trace.api.IdGenerationStrategy;
+import datadog.trace.api.IdStore;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.Pair;
+import datadog.trace.api.SizingHint;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.civisibility.config.BazelMode;
@@ -80,6 +82,7 @@ import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.bootstrap.instrumentation.api.TagDerivations;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.bootstrap.otel.logs.data.OtelLogRecordProcessor;
 import datadog.trace.civisibility.interceptor.CiVisibilityApmProtocolInterceptor;
 import datadog.trace.civisibility.interceptor.CiVisibilityTelemetryInterceptor;
 import datadog.trace.civisibility.interceptor.CiVisibilityTraceInterceptor;
@@ -150,6 +153,7 @@ import org.slf4j.LoggerFactory;
  * reporting, and propagating traces
  */
 public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
+
   private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
 
   public static CoreTracerBuilder builder() {
@@ -243,6 +247,16 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   private final IdGenerationStrategy idGenerationStrategy;
   private final TraceCollector.Factory traceCollectorFactory;
   private final DataStreamsMonitoring dataStreamsMonitoring;
+
+  /** Orders a remote config DSM enable against the constructor registering the DSM propagator. */
+  private final Object dataStreamsPropagatorLock = new Object();
+
+  /** Set once the DSM propagator can be registered; guarded by dataStreamsPropagatorLock. */
+  private DataStreamsMonitoring dataStreamsPropagatorSource;
+
+  /** Remote config enabled DSM; guarded by dataStreamsPropagatorLock. */
+  private boolean dataStreamsPropagatorRequested;
+
   private final ExternalAgentLauncher externalAgentLauncher;
   private final boolean disableSamplingMechanismValidation;
   private final TimeSource timeSource;
@@ -930,8 +944,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         new TracingPropagator(config.isApmTracingEnabled(), tracingInjector, tracingExtractor);
     Propagators.register(TRACING_CONCERN, tracingPropagator);
     Propagators.register(XRAY_TRACING_CONCERN, new XRayPropagator(config), false);
-    if (config.isDataStreamsEnabled()) {
-      Propagators.register(DSM_CONCERN, this.dataStreamsMonitoring.propagator());
+    synchronized (dataStreamsPropagatorLock) {
+      dataStreamsPropagatorSource = this.dataStreamsMonitoring;
+      // Remote config may have enabled DSM before this point
+      if (config.isDataStreamsEnabled() || dataStreamsPropagatorRequested) {
+        Propagators.register(DSM_CONCERN, this.dataStreamsMonitoring.propagator());
+      }
     }
     if (config.isBaggagePropagationEnabled()
         && config.getTracePropagationBehaviorExtract() != IGNORE) {
@@ -1037,13 +1055,13 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         .scheduleWithJitter(MetricsAggregator::start, metricsAggregator, 1, SECONDS);
 
     if (config.isMetricsOtlpExporterEnabled()) {
-      OtlpMetricsService.INSTANCE.start();
+      OtlpMetricsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
   private void maybeStartLogsExport(Config config) {
     if (config.isLogsOtlpExporterEnabled()) {
-      OtlpLogsService.INSTANCE.start();
+      OtlpLogsService.INSTANCE.start(this.healthMetrics);
     }
   }
 
@@ -1176,8 +1194,27 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     if (operationName == null) {
       operationName = prototype.operationName();
     }
-    CoreSpanBuilder builder =
-        createMultiSpanBuilder(prototype.instrumentationName(), operationName);
+    return seedFrom(
+        createMultiSpanBuilder(prototype.instrumentationName(), operationName), prototype);
+  }
+
+  /**
+   * Like {@link #buildSpan(SpanPrototype, CharSequence)}, for one span only. With span builder
+   * reuse enabled (the default), the thread's reusable builder carries the prototype and drops it
+   * when reset for the next span; with it disabled, this builds a fresh multi-span builder, as
+   * {@link #singleSpanBuilder(String, CharSequence)} does.
+   */
+  @Override
+  public CoreSpanBuilder singleSpanBuilder(
+      @Nonnull final SpanPrototype prototype, CharSequence operationName) {
+    if (operationName == null) {
+      operationName = prototype.operationName();
+    }
+    return seedFrom(singleSpanBuilder(prototype.instrumentationName(), operationName), prototype);
+  }
+
+  /** Seeds {@code builder}'s prototype and span type; its tags are seeded when the span starts. */
+  private static CoreSpanBuilder seedFrom(CoreSpanBuilder builder, SpanPrototype prototype) {
     builder.spanPrototype = prototype;
     if (prototype.spanType() != null) {
       builder.spanType = prototype.spanType();
@@ -1318,16 +1355,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public boolean isAsyncPropagationEnabled() {
-    return scopeManager.isAsyncPropagationEnabled();
-  }
-
-  @Override
-  public void setAsyncPropagationEnabled(boolean asyncPropagationEnabled) {
-    scopeManager.setAsyncPropagationEnabled(asyncPropagationEnabled);
-  }
-
-  @Override
   public void closePrevious(boolean finishSpan) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
@@ -1337,12 +1364,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateNext(AgentSpan span) {
+  public ContextScope activateNext(Context context) {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       throw new IllegalStateException(
           "activateNext must not be called when context swap based logic is enabled");
     }
-    return scopeManager.activateNext(span);
+    return scopeManager.activateNext(context);
   }
 
   public TagInterceptor getTagInterceptor() {
@@ -1385,11 +1412,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId) {
+  public AgentSpanContext notifyLambdaRequestStart(Object event) {
     maybeResyncClockForLambdaInvocation();
+    return LambdaAppSecHandler.processRequestStart(event);
+  }
 
-    // Get context from AppSec
-    AgentSpanContext appSecContext = LambdaAppSecHandler.processRequestStart(event);
+  @Override
+  public AgentSpanContext notifyLambdaStart(Object event, String lambdaRequestId) {
+    AgentSpanContext appSecContext = notifyLambdaRequestStart(event);
 
     // Get context from extension
     AgentSpanContext extensionContext = LambdaHandler.notifyStartInvocation(event, lambdaRequestId);
@@ -1458,8 +1488,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
           writtenTrace.get(i).setTag(APM_ENABLED, 0);
         }
       }
+      // Record before handing off: the writer may drop the trace unserialized (client-side stats
+      // drops sampled-out traces by policy, a full queue drops anything), and an operation whose
+      // traces are always dropped would otherwise never tune its hint. Serialization records again,
+      // with the tags it adds.
+      recordDenseSizes(writtenTrace);
       writer.write(writtenTrace);
     } else {
+      recordDenseSizes(writtenTrace);
       // with span streaming this won't work - it needs to be changed
       // to track an effective sampling rate instead, however, tests
       // checking that a hard reference on a continuation prevents
@@ -1468,6 +1504,22 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
     if (null != rootSpan) {
       onRootSpanFinished(rootSpan, rootSpan.getEndpointTracker());
+    }
+  }
+
+  /**
+   * Tunes each span's per-operation sizing hint for every trace, written or dropped; written spans
+   * are recorded again when they're serialized, with every tag present. Done here rather than at
+   * span finish: the early post-processors and the root's sampling decision add tags after a span
+   * finishes, and a hint that missed them would leave every later span of the operation growing its
+   * store. A no-op with the dense store off.
+   */
+  private static void recordDenseSizes(List<DDSpan> trace) {
+    if (!IdStore.recordsSizes()) {
+      return;
+    }
+    for (int i = 0; i < trace.size(); i++) {
+      trace.get(i).spanContext().recordDenseSize();
     }
   }
 
@@ -1642,6 +1694,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       OtlpMetricsService.INSTANCE.shutdown();
     }
     if (initialConfig.isLogsOtlpExporterEnabled()) {
+      // reject new records first, so they count as already_shutdown rather than silently queued
+      OtelLogRecordProcessor.INSTANCE.shutdown();
       OtlpLogsService.INSTANCE.shutdown();
     }
     dataStreamsMonitoring.close();
@@ -2396,6 +2450,17 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         parentOrigin = DDSpanContext.PARENT_ORIGIN_LOCAL;
       }
 
+      // Per-operation dense-store sizing: an entry (local-root) span carries tags a child doesn't,
+      // so the lane is chosen by whether there's a local parent. A span using its prototype's own
+      // operation name gets the hint cached on the prototype; any other span (including NONE's,
+      // which has no operation name) gets its operation's hint from the table. Skipped with the
+      // dense store off: the flag test folds, so the default path does no name comparison either.
+      final SizingHint sizingHint =
+          IdStore.recordsSizes()
+              ? spanPrototype.sizingHint(
+                  !(resolvedParentSpanContext instanceof DDSpanContext), operationName)
+              : null;
+
       // some attributes are inherited from the parent
       context =
           new DDSpanContext(
@@ -2424,7 +2489,8 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               tracer.injectBaggageAsTags,
               tracer.injectLinksAsTags,
               mergedTracerTagsNeedsIntercept ? null : mergedTracerTags,
-              parentOrigin);
+              parentOrigin,
+              sizingHint);
 
       // By setting the tags on the context we apply decorators to any tags that have been set via
       // the builder. The `mergedTracerTags` are always applied first (the precedence floor:
@@ -2656,6 +2722,20 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     }
   }
 
+  /**
+   * Registers the DSM propagator, or defers it to the constructor when remote config enables DSM
+   * before the propagators are registered.
+   */
+  private void requestDataStreamsPropagator() {
+    synchronized (dataStreamsPropagatorLock) {
+      dataStreamsPropagatorRequested = true;
+      if (null != dataStreamsPropagatorSource) {
+        // Kept after a later disable: the default propagator stays a composite even without baggage
+        Propagators.register(DSM_CONCERN, dataStreamsPropagatorSource.propagator());
+      }
+    }
+  }
+
   protected class ConfigSnapshot extends DynamicConfig.Snapshot {
     final Sampler sampler;
 
@@ -2694,6 +2774,12 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       } else {
         // Reuse the agent sampler: registration for agent rates happens once, at construction.
         sampler = Sampler.Builder.forConfig(CoreTracer.this.initialConfig, this, agentSampler);
+      }
+
+      // Registered lazily so DSM costs nothing until enabled.
+      // Runs before this snapshot is published.
+      if (null != oldSnapshot && isDataStreamsEnabled() && !oldSnapshot.isDataStreamsEnabled()) {
+        requestDataStreamsPropagator();
       }
 
       if (null != oldSnapshot
@@ -2793,6 +2879,16 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
+  public boolean isCaptureEnabled() {
+    return scopeManager.isCaptureEnabled();
+  }
+
+  @Override
+  public void setCaptureEnabled(boolean enabled) {
+    scopeManager.setCaptureEnabled(enabled);
+  }
+
+  @Override
   public Context currentContext() {
     return scopeManager.currentContext();
   }
@@ -2800,6 +2896,11 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   @Override
   public ContextScope attach(Context context) {
     return scopeManager.attach(context);
+  }
+
+  @Override
+  public ContextScope manualAttach(Context context) {
+    return scopeManager.manualAttach(context);
   }
 
   @Override

@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.trace.core.CoreSpan.OWN_PROPAGATION_TAGS;
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -14,6 +15,7 @@ import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.TagsFormula;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import java.util.List;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -27,6 +29,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.BenchmarkParams;
 import org.openjdk.jmh.infra.Blackhole;
 
 /**
@@ -56,7 +59,8 @@ import org.openjdk.jmh.infra.Blackhole;
  * outside {@code Integer}'s box cache, so primitive boxing shows up.
  *
  * <p>This copy: 1.68 snapshot (decorators apply a prototype in {@code afterStart}, #12037; peer
- * tags by id, #12715).
+ * tags by id, #12715), with the dense store's per-operation sizing hints, which the writer feeds as
+ * serialization would.
  */
 @State(Scope.Benchmark)
 @Warmup(iterations = 5)
@@ -139,13 +143,13 @@ public class TraceShapeBenchmark {
   SpanPrototype traceProto;
 
   @Setup
-  public void setup(Blackhole blackhole) {
+  public void setup(Blackhole blackhole, BenchmarkParams params) {
+    // drop: train sizing hints during setup, then just drop traces; process: tag-process them all
+    SizeRecordingWriter sizeRecording =
+        "process".equals(writer) ? null : new SizeRecordingWriter(blackhole);
     CoreTracer.CoreTracerBuilder builder =
         CoreTracer.builder()
-            .writer(
-                "process".equals(writer)
-                    ? new ProcessingWriter(blackhole)
-                    : new DropWriter(blackhole));
+            .writer(sizeRecording != null ? sizeRecording : new ProcessingWriter(blackhole));
     if ("on".equals(stats)) {
       SharedCommunicationObjects sco = new SharedCommunicationObjects();
       sco.setFeaturesDiscovery(new StatsOnFeaturesDiscovery());
@@ -192,6 +196,39 @@ public class TraceShapeBenchmark {
             .initOperationName(TRACE_OPERATION)
             .initComponentAndIntegration(TRACE_COMPONENT)
             .build();
+
+    // Train the sizing hints on the tags a published span ends up with: serialization adds some
+    // (such as _dd.integration), and recording only before it would presize every span too small.
+    // Train only the arm this fork measures: the arms share operation names, so another arm's tags
+    // would otherwise presize this one. The process writer tag-processes every trace, so it needs
+    // no
+    // separate training mode.
+    Runnable arm = armFor(params);
+    if (sizeRecording != null) {
+      sizeRecording.training = true;
+    }
+    for (int i = 0; i < 4; i++) {
+      arm.run();
+    }
+    if (sizeRecording != null) {
+      sizeRecording.training = false;
+    }
+  }
+
+  /** The benchmark method this fork runs, by the name JMH reports for it. */
+  private Runnable armFor(BenchmarkParams params) {
+    String benchmark = params.getBenchmark();
+    String method = benchmark.substring(benchmark.lastIndexOf('.') + 1);
+    switch (method) {
+      case "legacy":
+        return this::legacy;
+      case "normal":
+        return this::normal;
+      case "newApi":
+        return this::newApi;
+      default:
+        throw new IllegalStateException("no training arm for " + benchmark);
+    }
   }
 
   @TearDown
@@ -332,6 +369,31 @@ public class TraceShapeBenchmark {
     }
     server.setHttpStatusCode(STATUS);
     server.finish();
+  }
+
+  /**
+   * {@link DropWriter}, except that while {@link #training} it runs each span's serialization-time
+   * tag processing, which records the span's full dense-store size, as publishing a trace does.
+   * {@code CoreTracer.write} records sizes before the writer too, but without the tags that
+   * serialization adds; training first keeps the measured traces off the serialization path.
+   */
+  static final class SizeRecordingWriter extends DropWriter {
+    /** Set during setup only; the measured iterations just drop their traces. */
+    volatile boolean training;
+
+    SizeRecordingWriter(Blackhole blackhole) {
+      super(blackhole);
+    }
+
+    @Override
+    public void write(List<DDSpan> trace) {
+      if (training) {
+        for (DDSpan span : trace) {
+          span.processTagsAndBaggage(MetadataConsumer.NO_OP, OWN_PROPAGATION_TAGS);
+        }
+      }
+      super.write(trace);
+    }
   }
 
   /** The advice's exit: activate around the call, then close and finish. */

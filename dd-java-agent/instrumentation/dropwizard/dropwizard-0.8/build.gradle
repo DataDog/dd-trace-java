@@ -7,6 +7,8 @@ plugins {
 dependencies {
   testImplementation project(':dd-java-agent:instrumentation:rs:jax-rs:jax-rs-annotations:jax-rs-annotations-2.0')
   testImplementation project(':dd-java-agent:instrumentation:servlet:javax-servlet:javax-servlet-3.0')
+  // Captures the Jersey request match for _dd.appsec.normalized_route
+  testImplementation project(':dd-java-agent:instrumentation:jersey:jersey-appsec:jersey-appsec-2.0')
   // Dropwizard 0.8 transitively depends on Jetty 9.2.9, so load the jetty-server
   // instrumentation modules whose muzzle ranges cover that version, matching the
   // production classpath:
@@ -16,6 +18,7 @@ dependencies {
   // Without these, the server span is owned by Servlet3Decorator.
   testImplementation project(':dd-java-agent:instrumentation:jetty:jetty-server:jetty-server-9.0')
   testImplementation project(':dd-java-agent:instrumentation:jetty:jetty-server:jetty-server-9.0.4')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:hk2-locator-2.1')
 
   // First version with DropwizardTestSupport:
   testImplementation group: 'io.dropwizard', name: 'dropwizard-testing', version: '0.8.0'
