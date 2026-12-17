@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.akka.concurrent;
 
+import static akka.testkit.TestKit.shutdownActorSystem;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceAssertions.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_ANCESTRY;
@@ -18,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import akka.actor.ActorSystem;
 import akka.actor.Cancellable;
-import akka.testkit.TestKit;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -73,7 +73,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
             trace(span().operationName("child").root()));
       }
     } finally {
-      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+      shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -108,7 +108,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       if (schedule != null) {
         schedule.cancel();
       }
-      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+      shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -155,14 +155,14 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       if (second != null) {
         second.cancel();
       }
-      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+      shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
   @Test
   void rejectedScheduleDoesNotKeepTraceOpen() {
     ActorSystem system = ActorSystem.create("scheduler-stopped-test");
-    TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+    shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope ignored = activateSpan(parent)) {
       assertThrows(
@@ -219,7 +219,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
       assertInstanceOf(RejectedExecutionException.class, failure.get());
       assertTraces(trace(span().operationName("parent").root()));
     } finally {
-      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+      shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 
@@ -283,7 +283,7 @@ class AkkaSchedulerContextPropagationTest extends AbstractInstrumentationTest {
         schedule.cancel();
       }
       releaseLastRun.countDown();
-      TestKit.shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
+      shutdownActorSystem(system, Duration.create(TEST_TIMEOUT_SECONDS, SECONDS), true);
     }
   }
 }
