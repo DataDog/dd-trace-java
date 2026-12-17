@@ -10,6 +10,7 @@ import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResourceAttributes;
+import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.protobuf.WireFormat;
 import datadog.json.JsonMapper;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
@@ -40,6 +42,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * to keep the proto and JSON encoders in parity.
  */
 class OtlpResourceJsonTest {
+
+  private static final String POD_UID = "2b308a1a-ce47-4c71-a201-5e6f637107c4";
 
   // ── test data ─────────────────────────────────────────────────────────────
 
@@ -283,11 +287,46 @@ class OtlpResourceJsonTest {
   }
 
   @Test
+  void metricsResourceAttributesCarryPodUidAndContainerIdentity() throws IOException {
+    Config config = Config.get(props(SERVICE_NAME, "my-service"));
+
+    Map<String, Object> attributes =
+        parseResourceAttributes(
+            OtlpResourceJson.buildResourceFragment(
+                config,
+                metricsResourceAttributes(config.getGlobalTags(), POD_UID, "app", null, 19971L)));
+
+    assertEquals(POD_UID, attributes.get("k8s.pod.uid"));
+    assertEquals("app", attributes.get("k8s.container.name"));
+    assertEquals(19971L, attributes.get("datadog.container.cgroup_inode"));
+    assertFalse(attributes.containsKey("container.id"));
+  }
+
+  /** The logs resource stays vendor-neutral: no Kubernetes or container identity is added. */
+  @Test
+  void logsResourceCarriesNoContainerIdentity() throws IOException {
+    Map<String, Object> logs = parseResourceAttributes(OtlpResourceJson.RESOURCE_FRAGMENT);
+
+    // built without extra attributes, whatever the host
+    assertEquals(
+        parseResourceAttributes(
+            OtlpResourceJson.buildResourceFragment(Config.get(), Collections.emptyMap())),
+        logs);
+    assertFalse(logs.containsKey("k8s.pod.uid"));
+    assertFalse(logs.containsKey("k8s.container.name"));
+    assertFalse(logs.containsKey("container.id"));
+    assertFalse(logs.containsKey("datadog.container.cgroup_inode"));
+  }
+
+  @Test
   void cannedFragmentsMatchTheirProtoCounterparts() throws IOException {
     Map<String, String> globalTags = singletonMap("team", "checkout");
     assertEquals(
         parseResourceAttributesFromProto(OtlpResourceProto.RESOURCE_MESSAGE),
         parseResourceAttributes(OtlpResourceJson.RESOURCE_FRAGMENT));
+    assertEquals(
+        parseResourceAttributesFromProto(OtlpResourceProto.metricsResourceMessage()),
+        parseResourceAttributes(OtlpResourceJson.metricsResourceFragment()));
     assertEquals(
         parseResourceAttributesFromProto(OtlpResourceProto.RESOURCE_MESSAGE_WITH_DATADOG_ATTRS),
         parseResourceAttributes(OtlpResourceJson.RESOURCE_FRAGMENT_WITH_DATADOG_ATTRS));
@@ -325,6 +364,10 @@ class OtlpResourceJsonTest {
       }
       return strings;
     }
+    if (value.containsKey("intValue")) {
+      // int64 values are encoded as decimal strings, per the OTLP JSON encoding spec
+      return Long.parseLong((String) value.get("intValue"));
+    }
     return value.get("stringValue");
   }
 
@@ -351,7 +394,7 @@ class OtlpResourceJsonTest {
   private static Object readAnyValueFromProto(com.google.protobuf.CodedInputStream av)
       throws IOException {
     int tag = av.readTag();
-    if (com.google.protobuf.WireFormat.getTagFieldNumber(tag) == 5) { // array_value
+    if (WireFormat.getTagFieldNumber(tag) == 5) { // array_value
       com.google.protobuf.CodedInputStream arrayValue = av.readBytes().newCodedInput();
       List<String> values = new ArrayList<>();
       while (!arrayValue.isAtEnd()) {
@@ -359,6 +402,9 @@ class OtlpResourceJsonTest {
         values.add((String) readAnyValueFromProto(arrayValue.readBytes().newCodedInput()));
       }
       return values;
+    }
+    if (WireFormat.getTagFieldNumber(tag) == 3) { // int_value
+      return av.readInt64();
     }
     return av.readString(); // string_value (field 1)
   }

@@ -1517,6 +1517,14 @@
         "aliases": []
       }
     ],
+    "DD_ENTITY_ID": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_ENV": [
       {
         "version": "A",
@@ -1590,6 +1598,14 @@
       }
     ],
     "DD_EXPERIMENTAL_DEFER_INTEGRATIONS_UNTIL": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
+    "DD_EXTERNAL_ENV": [
       {
         "version": "A",
         "type": "string",

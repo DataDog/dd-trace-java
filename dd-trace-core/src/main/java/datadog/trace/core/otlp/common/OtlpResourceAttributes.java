@@ -2,9 +2,13 @@ package datadog.trace.core.otlp.common;
 
 import static datadog.communication.ddagent.TracerVersion.TRACER_VERSION;
 import static datadog.trace.api.DDTags.SDK_OTLP_EXPORT;
+import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.LONG_ATTRIBUTE;
+import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ARRAY_ATTRIBUTE;
+import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 
+import datadog.common.container.ContainerInfo;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.TagMap;
@@ -15,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import javax.annotation.Nullable;
 
 /** Enumerates the resource attributes shared by the proto and JSON "resource.proto" encoders. */
 public final class OtlpResourceAttributes {
@@ -42,6 +47,13 @@ public final class OtlpResourceAttributes {
 
   private static final String SDK_SEMANTICS_KEY = "datadog.sdk.semantics";
 
+  static final String K8S_POD_UID_KEY = "k8s.pod.uid";
+  static final String K8S_CONTAINER_NAME_KEY = "k8s.container.name";
+  static final String CONTAINER_ID_KEY = "container.id";
+
+  /** The cgroup inode the Agent maps back to the container when its ID is unknown (cgroup v2). */
+  static final String CGROUP_INODE_KEY = DATADOG_PREFIX + "container.cgroup_inode";
+
   private static final Set<String> IGNORED_GLOBAL_TAGS =
       new HashSet<>(
           asList(
@@ -58,7 +70,22 @@ public final class OtlpResourceAttributes {
               SDK_OTLP_EXPORT));
 
   /**
-   * {@code value} is a {@link String}, except {@code datadog.process_tags}: a {@code List<String>}.
+   * Returns the OTLP attribute type of a resource attribute {@code value}: a {@link String}, except
+   * {@code datadog.process_tags}, a {@code List<String>}, and {@code
+   * datadog.container.cgroup_inode}, a {@link Long}.
+   */
+  static int attributeType(Object value) {
+    if (value instanceof List) {
+      return STRING_ARRAY_ATTRIBUTE;
+    }
+    if (value instanceof Long) {
+      return LONG_ATTRIBUTE;
+    }
+    return STRING_ATTRIBUTE;
+  }
+
+  /**
+   * Visits each resource attribute; see {@link #attributeType(Object)} for the value types.
    *
    * <p>{@code globalTags} (none when null) are the trace's from its config snapshot, so the trace
    * resource follows remote config tag changes, or {@code config.getGlobalTags()} for the others. A
@@ -108,6 +135,13 @@ public final class OtlpResourceAttributes {
     extraAttributes.forEach(visitor);
   }
 
+  /**
+   * Visits a global tag unless it is one of the canonical attributes above (compared ignoring case)
+   * or one of the {@code extraAttributes} (compared exactly), which win over global tags. The
+   * metrics extras from {@link #metricsResourceAttributes(Map, String, String, String, long)} are
+   * the exception: they are built without any key the user already set as a global tag, so there
+   * the user's value wins.
+   */
   private static void visitGlobalTag(
       String key,
       String value,
@@ -138,6 +172,58 @@ public final class OtlpResourceAttributes {
       attributes.put(STATS_COMPUTED_KEY, "true");
     }
     return attributes;
+  }
+
+  /**
+   * Builds the extra resource attributes for the OTLP metrics export: the Kubernetes pod UID and
+   * the container identity, so the Agent can add the pod and container tags. See {@link
+   * #metricsResourceAttributes(Map, String, String, String, long)}.
+   */
+  static Map<String, Object> metricsResourceAttributes(Config config) {
+    return metricsResourceAttributes(
+        config.getGlobalTags(),
+        ContainerInfo.getPodUid(),
+        ContainerInfo.getContainerName(),
+        ContainerInfo.get().getContainerId(),
+        ContainerInfo.getFallbackCgroupInode());
+  }
+
+  /**
+   * Builds {@code k8s.pod.uid}, {@code k8s.container.name} and {@code container.id}, or {@code
+   * datadog.container.cgroup_inode} when the container ID is unknown. An attribute the user already
+   * set as a global tag is left to the user's value.
+   */
+  static Map<String, Object> metricsResourceAttributes(
+      Map<String, ?> globalTags,
+      @Nullable String podUid,
+      @Nullable String containerName,
+      @Nullable String containerId,
+      long cgroupInode) {
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    putUnlessUserSet(attributes, globalTags, K8S_POD_UID_KEY, podUid);
+    putUnlessUserSet(attributes, globalTags, K8S_CONTAINER_NAME_KEY, containerName);
+    if (hasText(containerId)) {
+      putUnlessUserSet(attributes, globalTags, CONTAINER_ID_KEY, containerId);
+    } else if (cgroupInode > 0
+        && !globalTags.containsKey(CONTAINER_ID_KEY)
+        && !globalTags.containsKey(CGROUP_INODE_KEY)) {
+      attributes.put(CGROUP_INODE_KEY, cgroupInode);
+    }
+    return attributes;
+  }
+
+  private static void putUnlessUserSet(
+      Map<String, Object> attributes,
+      Map<String, ?> globalTags,
+      String key,
+      @Nullable String value) {
+    if (hasText(value) && !globalTags.containsKey(key)) {
+      attributes.put(key, value);
+    }
+  }
+
+  private static boolean hasText(@Nullable String value) {
+    return value != null && !value.isEmpty();
   }
 
   static Map<String, Object> datadogResourceAttributes(Config config) {

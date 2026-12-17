@@ -171,6 +171,7 @@ public class TestSecurityManager extends CustomSecurityManager {
 
       // ContainerInfo
       case "/proc/self/cgroup":
+      case "/proc/self/mountinfo":
         return true;
     }
 

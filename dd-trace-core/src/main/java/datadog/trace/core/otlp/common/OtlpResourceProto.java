@@ -1,11 +1,11 @@
 package datadog.trace.core.otlp.common;
 
-import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ARRAY_ATTRIBUTE;
-import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.LEN_WIRE_TYPE;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeAttribute;
 import static datadog.trace.core.otlp.common.OtlpCommonProto.writeTag;
+import static datadog.trace.core.otlp.common.OtlpResourceAttributes.attributeType;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResourceAttributes;
+import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.visitResourceAttributes;
 
@@ -13,20 +13,35 @@ import datadog.communication.serialization.GrowableBuffer;
 import datadog.communication.serialization.StreamingBuffer;
 import datadog.trace.api.Config;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 
 /** Provides a canned message for OpenTelemetry's "resource.proto" wire protocol. */
 public final class OtlpResourceProto {
   private OtlpResourceProto() {}
 
-  /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP metric export. */
+  /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP logs export. */
   public static final byte[] RESOURCE_MESSAGE =
       buildResourceMessage(Config.get(), Collections.emptyMap());
 
   /**
-   * Resource that additionally carries {@code datadog.runtime_id} and process tags (each prefixed
-   * {@code datadog.}). Used by the SDK trace-metrics export.
+   * Returns the resource used by the OTLP metric export. Adds the Kubernetes pod UID and the
+   * container identity (only {@code datadog.*} attribute: the cgroup inode, when the container ID
+   * is unknown), so the Agent can add the pod and container tags.
+   */
+  public static byte[] metricsResourceMessage() {
+    return MetricsResource.MESSAGE;
+  }
+
+  /** Built on first use, so only the OTLP metric export looks up the pod identity. */
+  private static final class MetricsResource {
+    static final byte[] MESSAGE =
+        buildResourceMessage(Config.get(), metricsResourceAttributes(Config.get()));
+  }
+
+  /**
+   * Resource carrying the shared attributes plus {@code datadog.runtime_id} and process tags (each
+   * prefixed {@code datadog.}), without the Kubernetes and container identity. Used by the SDK
+   * trace-metrics export.
    */
   public static final byte[] RESOURCE_MESSAGE_WITH_DATADOG_ATTRS =
       buildResourceMessage(Config.get(), datadogResourceAttributes(Config.get()));
@@ -35,10 +50,11 @@ public final class OtlpResourceProto {
       traceResourceAttributes(Config.get());
 
   /**
-   * Builds the resource used by the OTLP trace export, carrying the trace's {@code globalTags}.
-   * Like {@link #RESOURCE_MESSAGE} but adds the {@code _dd.stats_computed} marker when the SDK is
-   * computing OTLP span metrics, so a downstream Agent does not recompute them from the exported
-   * spans.
+   * Builds the resource used by the OTLP trace export: the shared attributes and the trace's {@code
+   * globalTags}, plus {@code datadog.sdk.semantics}, {@code _dd.sdk.otlp_export} and, when the SDK
+   * is computing OTLP span metrics, the {@code _dd.stats_computed} marker, so a downstream Agent
+   * does not recompute them from the exported spans. It doesn't carry the Kubernetes and container
+   * identity of {@link #metricsResourceMessage()}.
    */
   public static byte[] buildTraceResourceMessage(Map<String, ?> globalTags) {
     return buildResourceMessage(Config.get(), globalTags, TRACE_RESOURCE_ATTRIBUTES);
@@ -66,15 +82,8 @@ public final class OtlpResourceProto {
     return resourceMessage;
   }
 
-  /**
-   * {@code value} is a {@link String}, except {@code datadog.process_tags}: a {@code List<String>}.
-   */
   private static void writeResourceAttribute(StreamingBuffer buf, String key, Object value) {
     writeTag(buf, 1, LEN_WIRE_TYPE);
-    if (value instanceof List) {
-      writeAttribute(buf, STRING_ARRAY_ATTRIBUTE, key, value);
-    } else {
-      writeAttribute(buf, STRING_ATTRIBUTE, key, value);
-    }
+    writeAttribute(buf, attributeType(value), key, value);
   }
 }
