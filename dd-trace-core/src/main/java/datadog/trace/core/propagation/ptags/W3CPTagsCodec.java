@@ -207,9 +207,10 @@ public class W3CPTagsCodec extends PTagsCodec {
           if (!tagKey.equals(UPSTREAM_SERVICES_DEPRECATED_TAG)) {
             if (!validateTagValue(tagKey, tagValue)) {
               log.warn(
-                  "Invalid datadog tags header value: '{}' invalid tag value at {}",
+                  "Invalid datadog tags header value: '{}' invalid tag value at {} for tag '{}'",
                   value,
-                  tagValuePos);
+                  tagValuePos,
+                  tagKey.forType(Encoding.W3C));
               if (tagKey.equals(TRACE_ID_TAG)) {
                 return result.invalid(PROPAGATION_ERROR_MALFORMED_TID + tagValue);
               }
