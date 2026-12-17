@@ -46,16 +46,56 @@ public final class RecordHeaderAccess {
    * are {@code static final}, allowing the JIT to inline the getter targets. Extraction uses
    * Kafka's accessors until initialization publishes all four getters.
    */
-  private static final MutableCallSite KEY = getterCallSite(String.class);
+  private static final MutableCallSite KEY;
 
-  private static final MutableCallSite KEY_BUFFER = getterCallSite(ByteBuffer.class);
-  private static final MutableCallSite VALUE = getterCallSite(byte[].class);
-  private static final MutableCallSite VALUE_BUFFER = getterCallSite(ByteBuffer.class);
+  private static final MutableCallSite KEY_BUFFER;
+  private static final MutableCallSite VALUE;
+  private static final MutableCallSite VALUE_BUFFER;
 
-  private static final MethodHandle KEY_GETTER = KEY.dynamicInvoker();
-  private static final MethodHandle KEY_BUFFER_GETTER = KEY_BUFFER.dynamicInvoker();
-  private static final MethodHandle VALUE_GETTER = VALUE.dynamicInvoker();
-  private static final MethodHandle VALUE_BUFFER_GETTER = VALUE_BUFFER.dynamicInvoker();
+  private static final MethodHandle KEY_GETTER;
+  private static final MethodHandle KEY_BUFFER_GETTER;
+  private static final MethodHandle VALUE_GETTER;
+  private static final MethodHandle VALUE_BUFFER_GETTER;
+
+  static {
+    MutableCallSite key;
+    MutableCallSite keyBuffer;
+    MutableCallSite value;
+    MutableCallSite valueBuffer;
+    MethodHandle keyGetter;
+    MethodHandle keyBufferGetter;
+    MethodHandle valueGetter;
+    MethodHandle valueBufferGetter;
+    try {
+      key = getterCallSite(String.class);
+      keyBuffer = getterCallSite(ByteBuffer.class);
+      value = getterCallSite(byte[].class);
+      valueBuffer = getterCallSite(ByteBuffer.class);
+      keyGetter = key.dynamicInvoker();
+      keyBufferGetter = keyBuffer.dynamicInvoker();
+      valueGetter = value.dynamicInvoker();
+      valueBufferGetter = valueBuffer.dynamicInvoker();
+    } catch (Throwable ignored) {
+      // Keep the helper usable if call-site construction or invoker linkage fails.
+      key = null;
+      keyBuffer = null;
+      value = null;
+      valueBuffer = null;
+      keyGetter = null;
+      keyBufferGetter = null;
+      valueGetter = null;
+      valueBufferGetter = null;
+      access = UNAVAILABLE;
+    }
+    KEY = key;
+    KEY_BUFFER = keyBuffer;
+    VALUE = value;
+    VALUE_BUFFER = valueBuffer;
+    KEY_GETTER = keyGetter;
+    KEY_BUFFER_GETTER = keyBufferGetter;
+    VALUE_GETTER = valueGetter;
+    VALUE_BUFFER_GETTER = valueBufferGetter;
+  }
 
   private static MutableCallSite getterCallSite(Class<?> type) {
     return new MutableCallSite(methodType(type, RecordHeader.class));
