@@ -3,7 +3,7 @@ package datadog.context;
 import static datadog.context.Context.root;
 import static datadog.context.ContextTest.STRING_KEY;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +25,7 @@ class ContextProvidersTest {
     Context context = root().with(STRING_KEY, "value");
 
     try (ContextScope ignored = context.attach()) {
-      assertNotEquals(root(), Context.current());
+      assertNotSame(root(), Context.current());
     }
 
     // cannot change manager at this late stage

@@ -4,7 +4,7 @@ import static datadog.context.Context.root;
 import static datadog.context.ContextTest.STRING_KEY;
 import static datadog.context.ContextTestBase.trackingListener;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,7 +17,7 @@ class ContextProvidersForkedTest {
     assertTrue(ContextBinder.allowTesting());
 
     Context context = root().with(STRING_KEY, "value");
-    assertNotEquals(root(), context);
+    assertNotSame(root(), context);
 
     Object carrier = new Object();
 
@@ -58,14 +58,14 @@ class ContextProvidersForkedTest {
     assertTrue(ContextManager.allowTesting());
 
     Context context = root().with(STRING_KEY, "value");
-    assertNotEquals(root(), context);
+    assertNotSame(root(), context);
 
     // should delegate flag changes and suppression to the default manager
     ContextManager manager = ContextProviders.manager();
     assertTrue(manager.isCaptureEnabled());
     manager.setCaptureEnabled(false);
     assertFalse(manager.isCaptureEnabled());
-    assertNotEquals(context, context.checkpoint());
+    assertNotSame(context, context.checkpoint());
     assertSame(root().capture(), context.capture());
     manager.setCaptureEnabled(true);
     assertTrue(manager.isCaptureEnabled());

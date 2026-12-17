@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -114,7 +115,7 @@ class ContextHelpersTest {
 
   @Test
   void testCurrent() {
-    assertEquals(root(), current(), "Current context is already set");
+    assertSame(root(), current(), "Current context is already set");
     Context context = root().with(STRING_KEY, VALUE_1);
     try (ContextScope ignored = context.attach()) {
       assertEquals(
@@ -124,7 +125,7 @@ class ContextHelpersTest {
           findAll(STRING_KEY, CURRENT),
           "Failed to get value from current context");
     }
-    assertEquals(root(), current(), "Current context stayed attached");
+    assertSame(root(), current(), "Current context stayed attached");
   }
 
   @Test

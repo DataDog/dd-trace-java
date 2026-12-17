@@ -151,7 +151,7 @@ public final class ContinuableScopeManager {
     ScopeStack scopeStack = scopeStack();
 
     final ContinuableScope top = scopeStack.top;
-    if (top != null && top.context.equals(context)) {
+    if (top != null && top.context == context) {
       top.incrementReferences();
       return top;
     }
@@ -192,7 +192,7 @@ public final class ContinuableScopeManager {
     // optimization: if the top scope is already keeping the same span alive
     // then re-use that scope (avoids allocation) and cancel the continuation
     final ContinuableScope top = scopeStack.top;
-    if (top != null && top.context.equals(context)) {
+    if (top != null && top.context == context) {
       top.incrementReferences();
       if (continuation != null) {
         continuation.cancelFromContinuedScopeClose();
