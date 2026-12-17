@@ -68,6 +68,18 @@ linux-java-spring-petclinic-startup-parallel:
       artifacts: true
   rules: *parallel_startup_benchmark_rules
 
+# Collect separate artifacts for comparing startup phases under EpsilonGC.
+linux-java-spring-petclinic-startup-epsilon:
+  extends: linux-java-spring-petclinic-startup-parallel
+  rules:
+    - if: '$POPULATE_CACHE'
+      when: never
+    - when: manual
+      interruptible: true
+      allow_failure: true
+  variables:
+    JAVA_OPTS: "-Xmx2g -Xms1g -XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC"
+
 linux-java-dacapo-parallel-1:
   needs:
     - job: publish-artifacts-to-s3
