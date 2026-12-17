@@ -4,7 +4,9 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.endTaskScope;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.startTaskScope;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
+import static net.bytebuddy.matcher.ElementMatchers.isSynthetic;
 import static net.bytebuddy.matcher.ElementMatchers.nameEndsWith;
+import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
@@ -18,6 +20,8 @@ import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Collections;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.matcher.ElementMatcher;
 
 /** Active span capturing and continuation for Akka's async scheduled tasks. */
 @AutoService(InstrumenterModule.class)
@@ -42,6 +46,11 @@ public class AkkaSchedulerInstrumentation extends InstrumenterModule.ContextTrac
   @Override
   public String instrumentedType() {
     return "akka.actor.LightArrayRevolverScheduler";
+  }
+
+  @Override
+  public ElementMatcher<? super MethodDescription> methodIgnoreMatcher() {
+    return isSynthetic().and(not(nameEndsWith("close$1")));
   }
 
   @Override
