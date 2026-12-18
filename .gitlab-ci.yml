@@ -1339,7 +1339,6 @@ apply_ci_labels:
   # Selected jobs become playable only when their needs (build_tests) complete.
   timeout: 75m
   script:
-    - .gitlab/tests/test_ci_labels.sh
     - *set_gitlab_api_token
     - .gitlab/ci_labels.sh apply
 

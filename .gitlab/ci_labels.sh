@@ -60,10 +60,6 @@ JQ_SELECTION='
       end;
 '
 
-# Prints the options of PR_CI_LABELS as a JSON array.
-parse_options() {
-  jq -cnR --arg value "${PR_CI_LABELS:-}" '$value | split(",") | map(gsub("^\\s+|\\s+$"; "") | select(. != ""))'
-}
 
 # Applies a jq filter, with the selection definitions, to the jobs read from stdin.
 # @param $1 the jq filter
@@ -71,34 +67,33 @@ select_jobs() {
   jq -r --argjson options "$OPTIONS" "$JQ_SELECTION $1"
 }
 
-# Sends a GitLab API request for the current project, printing the response body. Overridden by the tests.
-# Writes the next page number of paginated responses to $NEXT_PAGE_FILE.
+# Sends a GitLab API request for the current project, printing the response body.
 # @param $1 the HTTP method
 # @param $2 the path relative to the project API URL
+# @param $@ extra curl arguments
 gitlab_api() {
-  local headers
-  headers=$(mktemp)
+  local method=$1 path=$2
+  shift 2
   # --globoff, as curl would read the brackets of scope[] as a URL range.
-  curl -fsS --globoff --retry 3 --retry-delay 2 --max-time 60 -X "$1" -H "PRIVATE-TOKEN: $GITLAB_API_TOKEN" \
-    -D "$headers" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/$2"
-  local status=$?
-  grep -i '^x-next-page:' "$headers" | tr -dc '0-9' >"$NEXT_PAGE_FILE"
-  rm -f "$headers"
-  return $status
+  curl -fsS --globoff --retry 3 --retry-delay 2 --max-time 60 -X "$method" -H "PRIVATE-TOKEN: $GITLAB_API_TOKEN" \
+    "$@" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/$path"
 }
 
 # Prints the latest attempt of each pipeline job as a JSON array.
 # @param $@ the job statuses to list, or every status if none
 list_jobs() {
-  local scopes="" scope page=1 pages=()
+  local scopes="" scope page=1 headers pages
   for scope in "$@"; do
     scopes+="&scope[]=$scope"
   done
+  headers=$(mktemp)
+  pages=$(mktemp)
   while [ -n "$page" ]; do
-    pages+=("$(gitlab_api GET "pipelines/$CI_PIPELINE_ID/jobs?per_page=100&page=$page$scopes")") || return 1
-    page=$(cat "$NEXT_PAGE_FILE")
+    gitlab_api GET "pipelines/$CI_PIPELINE_ID/jobs?per_page=100&page=$page$scopes" -D "$headers" >>"$pages" || return 1
+    page=$(grep -i '^x-next-page:' "$headers" | tr -dc '0-9')
   done
-  printf '%s\n' "${pages[@]}" | jq -cs 'add // []'
+  jq -cs 'add // []' "$pages"
+  rm -f "$headers" "$pages"
 }
 
 # Writes the PR labels to ci_labels.env, as `ci: <area> <value>` becomes `<area>:<value>`.
@@ -123,12 +118,12 @@ fetch() {
 # Cancels the pipeline or starts the selected manual jobs. Selected jobs stay "created" until their needs complete,
 # so they are polled until they become "manual" (then played) or reach any other status (already running, skipped).
 apply() {
-  if jq -e 'index("skip")' <<<"$OPTIONS" >/dev/null; then
+  if [[ ",$PR_CI_LABELS," == *",skip,"* ]]; then
     echo "ci: skip - canceling the pipeline"
     gitlab_api POST "pipelines/$CI_PIPELINE_ID/cancel" >/dev/null
     return
   fi
-  local deadline=$((SECONDS + POLL_TIMEOUT_SECONDS)) played=" " started=0 errors=0 jobs id name waiting
+  local deadline=$((SECONDS + POLL_TIMEOUT_SECONDS)) played=" " errors=0 jobs id name waiting
   # Only the first poll lists every job, to warn about labels matching none.
   jobs=$(list_jobs) || return 1
   select_jobs '
@@ -140,7 +135,6 @@ apply() {
       played+="$id "
       if gitlab_api POST "jobs/$id/play" >/dev/null; then
         echo "Started $name"
-        started=$((started + 1))
       else
         echo "ERROR: could not start $name"
         errors=$((errors + 1))
@@ -156,7 +150,6 @@ apply() {
     sleep "$POLL_INTERVAL_SECONDS"
     jobs=$(list_jobs created manual) || return 1
   done
-  echo "Started $started jobs"
   [ "$errors" -eq 0 ]
 }
 
@@ -173,35 +166,25 @@ verify() {
   return 1
 }
 
-main() {
-  case "${1:-}" in
-    fetch)
-      fetch
-      return 0
-      ;;
-    apply | verify) ;;
-    *)
-      sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
-      return 2
-      ;;
-  esac
-  OPTIONS=$(parse_options) || return 1
-  if [ "$OPTIONS" = "[]" ]; then
-    echo "No ci label"
-    return 0
-  fi
-  echo "ci labels: $(jq -r 'sort | join(", ")' <<<"$OPTIONS")"
-  if [ -z "${GITLAB_API_TOKEN:-}" ]; then
-    echo "GITLAB_API_TOKEN is required to apply ci labels"
-    return 1
-  fi
-  NEXT_PAGE_FILE=$(mktemp)
-  "$1"
-  local status=$?
-  rm -f "$NEXT_PAGE_FILE"
-  return $status
-}
-
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  main "$@"
+case "${1:-}" in
+  fetch)
+    fetch
+    exit 0
+    ;;
+  apply | verify) ;;
+  *)
+    echo "Usage: $0 fetch|apply|verify"
+    exit 2
+    ;;
+esac
+OPTIONS=$(jq -cn --arg value "${PR_CI_LABELS:-}" '$value | split(",") | map(gsub("^\\s+|\\s+$"; "") | select(. != ""))')
+if [ "$OPTIONS" = "[]" ]; then
+  echo "No ci label"
+  exit 0
 fi
+echo "ci labels: $PR_CI_LABELS"
+if [ -z "${GITLAB_API_TOKEN:-}" ]; then
+  echo "GITLAB_API_TOKEN is required to apply ci labels"
+  exit 1
+fi
+"$1"
