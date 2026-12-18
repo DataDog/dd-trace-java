@@ -371,25 +371,39 @@ option to the Gradle task:
 * `-PtestJvm=X` like `-PtestJvm=8`, `-PtestJvm=25` to run with a specific JDK version,
 * `-PtestJvm=/path/to/jdk` to run with a given JDK,
 
-To also run CI tests on the additional vendor and pre-release JVMs, include the case-sensitive
-`[ci: NON_DEFAULT_JVMS]` option in the commit message. By default, CI runs amd64 tests only.
+By default, CI runs amd64 tests only, on the default JVMs.
 
-On pull requests, arm64 tests are manual jobs. To run them on CI, include one of the following case-sensitive
-texts in the commit message:
+On pull requests, the tests on the additional vendor and pre-release JVMs, the arm64 tests, and the flaky tests are
+manual jobs. To run them on CI, add pull request labels:
 
-* `[ci: ARM64]` to run them on the default arm64 JVMs.
-* `[ci: ARM64, NON_DEFAULT_JVMS]` to run them on all eligible JVMs.
-* `[ci: ARM64, JAVA11]` to add Java 11 to the default arm64 JVMs.
-* `[ci: ARM64, NON_DEFAULT_JVMS, JAVA11]` to also include Java 11 vendor JVMs (Zulu and Semeru).
+* `ci: jvm all` to add all the JVMs.
+* `ci: jvm <jvm>`, like `ci: jvm zulu8` or `ci: jvm semeru17`, to add a JVM, named as in the CI `testJvm` matrix.
+* `ci: arch arm64` to also run the arm64 tests, on the default arm64 JVMs and the added ones.
+  Java 11 JVMs are excluded from `ci: jvm all` on arm64 as they are very slow; add `ci: jvm 11` to include them.
+* `ci: tests flaky` to run the flaky tests, like the `RUN_FLAKY_TESTS=true` CI variable.
+* `ci: tests rerun` to [rerun the full test shards](#rerunning-tests-on-ci).
+* `ci: cache skip` to [force fresh task execution](how_to_work_with_gradle.md#forcing-fresh-ci-task-execution).
+* `ci: logs debug` to [forward the test logs to Datadog](#forwarding-ci-test-logs-to-datadog).
+* `ci: skip` to save CI resources by canceling the pipeline of every push while the label is set. The canceled jobs
+  report as failed on the pull request, so it can't be merged until the label is removed. To skip a single commit
+  without any check, use `[skip ci]` in its message instead.
+
+Labels combine: `ci: arch arm64` and `ci: jvm zulu11` run the default JVMs and Zulu 11 on both amd64 and arm64.
+
+The `fetch_ci_labels` job reads the labels when the pipeline starts, and `apply_ci_labels` starts the selected jobs.
+If you change the labels after that, push a new commit, or retry `fetch_ci_labels`, then `apply_ci_labels`.
+Started amd64 jobs are allowed to fail individually, and the `verify_ci_labels` job fails the pipeline if any of them
+failed. arm64 jobs stay non-blocking. `verify_ci_labels` only checks the jobs once: after retrying jobs, retry it once
+they finish to update the pipeline status.
 
 ### Rerunning Tests on CI
 
 On master, CI runs every eligible test task in each shard, even when its inputs match a
 previous run. By default, pull requests select test tasks affected by the diff and reuse
 up-to-date and cached test results. To use master's test selection and execution within
-each scheduled shard, include the case-sensitive `[ci: RERUN_TESTS]` option in the commit
-message, or set the GitLab CI variable `RERUN_TESTS=true` when starting a pipeline.
-Combine it with other CI options as needed, for example `[ci: ARM64, RERUN_TESTS]`.
+each scheduled shard, add the `ci: tests rerun` pull request label, or set the GitLab CI variable
+`RERUN_TESTS=true` when starting a pipeline. Combine it with other `ci:` labels as needed, for example
+`ci: cache skip`.
 
 The option skips affected-project filtering for test preparation, test execution, and
 Gradle check jobs such as `check_base` and `check_inst`. Those check jobs still use
@@ -399,7 +413,7 @@ The job matrix, shard assignments, and per-task skip rules still apply. Test tas
 without result reuse, while compilation and other tasks can use the build cache.
 Successful test results are still stored in it. Use this to compare test durations or
 collect flaky-test signals. To also bypass cache reuse for compilation and other tasks, use
-[`SKIP_BUILD_CACHE`](how_to_work_with_gradle.md#forcing-fresh-ci-task-execution).
+[`ci: cache skip`](how_to_work_with_gradle.md#forcing-fresh-ci-task-execution).
 
 Locally, omit `-PgitBaseRef` for full-shard selection and pass `-Prerun.tests` to run the
 selected tests fresh. Use `-Prerun.tests.<project-name>` to force fresh test execution for
@@ -434,9 +448,8 @@ Read more about [the APM Test Agent](https://github.com/datadog/dd-apm-test-agen
 
 ### Forwarding CI Test Logs to Datadog
 
-Test output remains available in GitLab job artifacts. To also forward JUnit-captured output to Datadog, include the
-case-sensitive `[ci: DEBUG_LOGS]` option in the commit message or set the GitLab CI variable
-`DD_CIVISIBILITY_LOGS_ENABLED=true`.
-You can combine it with other CI options, for example `[ci: ARM64, DEBUG_LOGS]`.
+Test output remains available in GitLab job artifacts. To also forward JUnit-captured output to Datadog, add the
+`ci: logs debug` pull request label or set the GitLab CI variable `DD_CIVISIBILITY_LOGS_ENABLED=true`.
+You can combine it with other `ci:` labels, for example `ci: tests rerun`.
 
 The opt-in forwards all JUnit-captured output, not only DEBUG messages.
