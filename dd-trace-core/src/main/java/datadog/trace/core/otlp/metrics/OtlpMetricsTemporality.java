@@ -5,6 +5,8 @@ import static datadog.trace.api.config.OtlpConfig.Temporality.LOWMEMORY;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE_COUNTER;
+import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE_UP_DOWN_COUNTER;
+import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
@@ -37,5 +39,23 @@ final class OtlpMetricsTemporality {
       }
     }
     return TEMPORALITY_CUMULATIVE;
+  }
+
+  /**
+   * Returns {@code true} if data points of the given instrument type are exported with CUMULATIVE
+   * temporality, using the configured preference. Gauges have no temporality, so return {@code
+   * false}. When {@code forceHistogramDelta} is {@code true}, histograms are always DELTA.
+   */
+  static boolean isCumulative(OtelInstrumentType type, boolean forceHistogramDelta) {
+    if (type == COUNTER) {
+      return COUNTER_TEMPORALITY == TEMPORALITY_CUMULATIVE;
+    } else if (type == OBSERVABLE_COUNTER) {
+      return OBSERVABLE_COUNTER_TEMPORALITY == TEMPORALITY_CUMULATIVE;
+    } else if (type == HISTOGRAM) {
+      return !forceHistogramDelta && HISTOGRAM_TEMPORALITY == TEMPORALITY_CUMULATIVE;
+    } else {
+      // up/down counters are always cumulative
+      return type == UP_DOWN_COUNTER || type == OBSERVABLE_UP_DOWN_COUNTER;
+    }
   }
 }
