@@ -225,8 +225,7 @@ public class TraceProcessingWorker implements AutoCloseable {
     private final boolean doTimeFlush;
     private final PayloadDispatcher payloadDispatcher;
     private final SpanBudget spanBudget;
-    // set before the serializer thread starts, which publishes it to that thread
-    private boolean countsProcessorSpans = true;
+    private volatile boolean countsProcessorSpans = true;
     private long lastTicks;
 
     public TraceSerializingHandler(

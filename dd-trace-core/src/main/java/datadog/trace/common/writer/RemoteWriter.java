@@ -42,8 +42,8 @@ public abstract class RemoteWriter implements Writer {
   private final TimeUnit flushTimeoutUnit;
 
   private volatile boolean closed;
-  // set by a MultiWriter before the writer starts or is shared
-  private boolean countsProcessorSpans = true;
+  // cleared by a MultiWriter whose other writer reports the span processor
+  private volatile boolean countsProcessorSpans = true;
   public final HealthMetrics healthMetrics;
 
   protected RemoteWriter(

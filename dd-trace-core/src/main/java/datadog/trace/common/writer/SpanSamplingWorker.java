@@ -73,8 +73,7 @@ public interface SpanSamplingWorker extends AutoCloseable {
 
     private final DroppingPolicy droppingPolicy;
     private final SpanBudget spanBudget;
-    // set before the sampling thread starts, which publishes it to that thread
-    private boolean countsProcessorSpans = true;
+    private volatile boolean countsProcessorSpans = true;
 
     protected DefaultSpanSamplingWorker(
         int capacity,
