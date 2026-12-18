@@ -922,7 +922,7 @@ muzzle-dep-report:
   variables:
     TEST_JVM_ARGS: "-Xshare:off"
   # On branches, every arm64 job is manual: the `ci: arch arm64` PR label starts the default JVMs (see
-  # ARM64_DEFAULT_JVMS in .gitlab/ci_labels.py) and the ones added by `ci: jvm` labels.
+  # arm64_default_jvms in .gitlab/ci_labels.sh) and the ones added by `ci: jvm` labels.
   rules:
     # Java 8 is excluded from the arm64 test matrix for all distributions.
     # Java 8 JVMs are very slow on AARCH64.
@@ -1305,7 +1305,7 @@ test_smoke_semeru8_debugger:
       BTI_AUTH_HEADER=$(/tmp/authanywhere --audience rapid-devex-ci)
       export GITLAB_API_TOKEN=$(curl -fsS --retry 5 --retry-delay 2 --retry-connrefused -H "$BTI_AUTH_HEADER" \
         "https://bti-ci-api.us1.ddbuild.io/internal/ci/gitlab/token?owner=DataDog&repository=dd-trace-java" \
-        | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+        | jq -r .token)
     fi
 
 fetch_ci_labels:
@@ -1320,7 +1320,7 @@ fetch_ci_labels:
     - dd-octo-sts token --scope DataDog/dd-trace-java --policy self.gitlab.github-access.read > github-token.txt
     - gh auth login --with-token < github-token.txt
   script:
-    - .gitlab/ci_labels.sh
+    - .gitlab/ci_labels.sh fetch
   after_script:
     - dd-octo-sts revoke -t $(cat github-token.txt) || true
   artifacts:
@@ -1339,9 +1339,9 @@ apply_ci_labels:
   # Selected jobs become playable only when their needs (build_tests) complete.
   timeout: 75m
   script:
-    - python3 -m unittest discover -s .gitlab/tests -p 'test_ci_labels.py'
+    - .gitlab/tests/test_ci_labels.sh
     - *set_gitlab_api_token
-    - python3 .gitlab/ci_labels.py apply
+    - .gitlab/ci_labels.sh apply
 
 verify_ci_labels:
   image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
@@ -1355,7 +1355,7 @@ verify_ci_labels:
       when: always
   script:
     - *set_gitlab_api_token
-    - python3 .gitlab/ci_labels.py verify
+    - .gitlab/ci_labels.sh verify
 
 aggregate_test_counts:
   image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
