@@ -20,6 +20,12 @@ import org.openjdk.jmh.annotations.Warmup;
  * custom name, an OpenTelemetry name ({@code server.address}, which the core treats as a custom
  * name), and misses. {@code getTag} takes the span's tag lock; {@code unsafeGetTag} reads without
  * it, as the tracer's internal readers do.
+ *
+ * <p>The {@code *_getTagById} arms read the same tags with {@code getTag(long)}, by {@code
+ * KnownTags} id, and pair with the name arm of the same prefix. {@code span.kind} and {@code
+ * http.status_code} are served from fields rather than the store, by either path; their id arms
+ * show the intercepted-bit checks, which fold away for a constant id. {@code
+ * knownTag_getTagByNonConstantId} keeps the id opaque to the JIT, so those checks stay.
  */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 1)
@@ -44,10 +50,17 @@ public class GetTagBenchmark {
     KnownTags.HTTP_STATUS_CODE_NAME
   };
 
+  /** {@link #KNOWN_HELD} by id, in the same order. */
+  private static final long[] KNOWN_HELD_IDS = {
+    KnownTags.SPAN_KIND, KnownTags.HTTP_ROUTE, KnownTags.PEER_HOSTNAME, KnownTags.HTTP_STATUS_CODE
+  };
+
   private int next;
+  private long nonConstantTagId;
 
   @Setup
   public void setup() {
+    nonConstantTagId = KnownTags.HTTP_ROUTE;
     span = (DDSpan) TRACER.startSpan("benchmark", "get.tag");
     span.setTag(KnownTags.SPAN_KIND_NAME, "client");
     span.setTag(KnownTags.HTTP_ROUTE_NAME, "/users/{id}");
@@ -112,5 +125,55 @@ public class GetTagBenchmark {
   @Benchmark
   public Object customTag_unsafeGetTag() {
     return span.unsafeGetTag("my.custom.tag");
+  }
+
+  @Benchmark
+  public Object knownTag_getTagById() {
+    return span.getTag(KnownTags.HTTP_ROUTE);
+  }
+
+  @Benchmark
+  public Object knownTag_getTagByNonConstantId() {
+    return span.getTag(nonConstantTagId);
+  }
+
+  /**
+   * The id for {@code server.address} on this client span: {@code peer.hostname}. The name path
+   * resolves it by span kind after a miss; the id names the tag directly.
+   */
+  @Benchmark
+  public Object aliasName_getTagById() {
+    return span.getTag(KnownTags.Outbound.SERVER_ADDRESS);
+  }
+
+  @Benchmark
+  public Object missingKnownTag_getTagById() {
+    return span.getTag(KnownTags.HTTP_METHOD);
+  }
+
+  @Benchmark
+  public Object spanKind_getTag() {
+    return span.getTag(KnownTags.SPAN_KIND_NAME);
+  }
+
+  @Benchmark
+  public Object spanKind_getTagById() {
+    return span.getTag(KnownTags.SPAN_KIND);
+  }
+
+  @Benchmark
+  public Object httpStatusCode_getTag() {
+    return span.getTag(KnownTags.HTTP_STATUS_CODE_NAME);
+  }
+
+  @Benchmark
+  public Object httpStatusCode_getTagById() {
+    return span.getTag(KnownTags.HTTP_STATUS_CODE);
+  }
+
+  /** {@link #knownTags_cycle_getTag} by id; the ids come from an array, so none is constant. */
+  @Benchmark
+  public Object knownTags_cycle_getTagById() {
+    return span.getTag(KNOWN_HELD_IDS[next++ & (KNOWN_HELD_IDS.length - 1)]);
   }
 }
