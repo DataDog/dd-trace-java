@@ -39,7 +39,10 @@ import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.Config;
+import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow.Action.RequestBlockingAction;
+import datadog.trace.api.gateway.RequestContext;
+import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.api.telemetry.RaspBlockOutcome;
 import datadog.trace.api.telemetry.RuleType;
@@ -1078,6 +1081,81 @@ class AppSecRequestContextTest {
     }
 
     @Test
+    void commitInProgressIsNotDrainedByCloseAndIsResolvedByTheLaterReport() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+
+      context.reportBlockCommitStarted(action);
+      // A synchronous commit can end the request, and close the context, before it returns.
+      context.close();
+      context.close();
+
+      verifyNoInteractions(collector);
+
+      context.reportBlockOutcome(action, true);
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.SUCCESS);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void commitStartedAfterCloseDoesNotRevertTheFailure() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.SQL_INJECTION);
+      context.close();
+
+      context.reportBlockCommitStarted(action);
+      context.reportBlockOutcome(action, true);
+
+      verify(collector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+    }
+
+    /**
+     * End to end through the real default {@code BlockResponseFunction} overload: the commit writes
+     * the response synchronously and the request end closes the AppSec context before the commit
+     * returns, as Netty 4.1 does through {@code GatewayBridge.onRequestEnded}.
+     */
+    @Test
+    void synchronousCommitThatClosesTheContextBeforeReturningIsReportedAsSuccess() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+      BlockResponseFunction brf =
+          (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+            context.close();
+            return true;
+          };
+
+      assertTrue(brf.tryCommitBlockingResponse(requestContext(), action));
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.SUCCESS);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void commitThatThrowsIsReportedAsFailureAndTheExceptionPropagates() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+      IllegalStateException failure = new IllegalStateException("commit");
+      BlockResponseFunction brf =
+          (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+            context.close();
+            throw failure;
+          };
+
+      assertSame(
+          failure,
+          assertThrows(
+              IllegalStateException.class,
+              () -> brf.tryCommitBlockingResponse(requestContext(), action)));
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
     void closeWithNothingPendingEmitsNoRaspRuleMatch() {
       context.close();
       context.close();
@@ -1087,6 +1165,13 @@ class AppSecRequestContextTest {
 
     private RequestBlockingAction blockingAction() {
       return new RequestBlockingAction(403, BlockingContentType.AUTO);
+    }
+
+    private RequestContext requestContext() {
+      RequestContext requestContext = mock(RequestContext.class);
+      when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(context);
+      when(requestContext.getTraceSegment()).thenReturn(TraceSegment.NoOp.INSTANCE);
+      return requestContext;
     }
   }
 

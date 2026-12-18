@@ -218,7 +218,8 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
    * Flow.Action.RequestBlockingAction} has no equals/hashCode). Created lazily on the first
    * registration because RASP blocks are rare; never exposed outside this class.
    */
-  private volatile ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pendingRaspBlocks;
+  private volatile ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock>
+      pendingRaspBlocks;
 
   /**
    * Set by {@link #drainPendingRaspBlocks()}: a RASP block registered after the drain is reported
@@ -324,16 +325,17 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
   /**
    * Registers a RASP blocking action whose {@code rasp.rule.match} outcome is not known yet. The
    * outcome is resolved by {@link #reportBlockOutcome} when a sink tries to commit the blocking
-   * response, or reported as failure by {@link #close()} if no commit attempt was ever reported
-   * (see {@link #drainPendingRaspBlocks()}). A registration after that drain is reported as failure
-   * right away. Null arguments are ignored.
+   * response, or reported as failure by {@link #close()} if no commit attempt has started by then
+   * (see {@link #reportBlockCommitStarted} and {@link #drainPendingRaspBlocks()}). A registration
+   * after that drain is reported as failure right away. Null arguments are ignored.
    */
   public void registerPendingRaspBlock(
       Flow.Action.RequestBlockingAction action, RuleType ruleType) {
     if (action == null || ruleType == null) {
       return;
     }
-    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
     if (pending == null) {
       synchronized (this) {
         pending = pendingRaspBlocks;
@@ -343,29 +345,51 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
         }
       }
     }
-    pending.put(action, ruleType);
+    PendingRaspBlock block = new PendingRaspBlock(ruleType);
+    pending.put(action, block);
     // Re-check after the put: a drain that ran concurrently may have missed this entry. Whoever
     // removes the entry (this thread, the drain or reportBlockOutcome) emits it, exactly once.
-    if (raspBlocksDrained && pending.remove(action) != null) {
-      WafMetricCollector.get().raspRuleMatch(ruleType, RaspBlockOutcome.FAILURE);
+    if (raspBlocksDrained) {
+      abandon(pending, action, block);
+    }
+  }
+
+  /**
+   * Marks the commit of a pending RASP blocking action as in progress: from now on {@link #close()}
+   * leaves it to {@link #reportBlockOutcome}, which the caller always invokes afterwards. Ignored
+   * if the action was never registered or was already abandoned by {@link #close()}.
+   */
+  @Override
+  public void reportBlockCommitStarted(Flow.Action.RequestBlockingAction action) {
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
+    if (pending == null || action == null) {
+      return;
+    }
+    PendingRaspBlock block = pending.get(action);
+    if (block != null) {
+      block.compareAndSet(false, true);
     }
   }
 
   /**
    * Resolves the {@code rasp.rule.match} outcome of a pending RASP blocking action: success when
-   * committed (optimistic for asynchronous BlockResponseFunctions), failure otherwise. Actions that
+   * committed (optimistic for asynchronous BlockResponseFunctions), failure otherwise. This also
+   * works after {@link #close()} for a commit that was in progress during the drain. Actions that
    * were never registered (non-RASP blocks) or were already resolved are ignored.
    */
   @Override
   public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
-    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
     if (pending == null || action == null) {
       return;
     }
-    RuleType ruleType = pending.remove(action);
-    if (ruleType != null) {
+    PendingRaspBlock block = pending.remove(action);
+    if (block != null) {
       WafMetricCollector.get()
-          .raspRuleMatch(ruleType, committed ? RaspBlockOutcome.SUCCESS : RaspBlockOutcome.FAILURE);
+          .raspRuleMatch(
+              block.ruleType, committed ? RaspBlockOutcome.SUCCESS : RaspBlockOutcome.FAILURE);
     }
   }
 
@@ -879,25 +903,54 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
   }
 
   /**
-   * Reports every RASP blocking action still pending as failure. These are blocks whose commit
-   * outcome never reached {@link #reportBlockOutcome}: the sink had no BlockResponseFunction, the
-   * sink swallowed an exception thrown by the commit, or the APPSEC slot was missing on the request
-   * context. No blocking response was committed, so failure is the outcome by design. Known
-   * divergence: on these paths the sink never calls {@link #reportBlockFailure()}, so {@code
-   * waf.requests} {@code block_failure} stays unset while {@code rasp.rule.match} reports failure
-   * (see APPSEC-72550). Entries are removed, so a second close() emits nothing.
+   * Reports every RASP blocking action still pending, and whose commit is not in progress, as
+   * failure. These are blocks whose commit was never attempted through the default {@code
+   * BlockResponseFunction} overload: the sink had no BlockResponseFunction, or the APPSEC slot was
+   * missing on the request context. A commit in progress (for instance, a synchronous commit whose
+   * response completion ends the request and calls close() before it returns) is skipped: the
+   * overload always reports its outcome afterwards. No blocking response was committed, so failure
+   * is the outcome by design. Known divergence: on these paths the sink never calls {@link
+   * #reportBlockFailure()}, so {@code waf.requests} {@code block_failure} stays unset while {@code
+   * rasp.rule.match} reports failure (see APPSEC-72550). Entries are removed, so a second close()
+   * emits nothing.
    */
   private void drainPendingRaspBlocks() {
     raspBlocksDrained = true;
-    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
     if (pending == null) {
       return;
     }
-    for (Flow.Action.RequestBlockingAction action : pending.keySet()) {
-      RuleType ruleType = pending.remove(action);
-      if (ruleType != null) {
-        WafMetricCollector.get().raspRuleMatch(ruleType, RaspBlockOutcome.FAILURE);
-      }
+    for (Map.Entry<Flow.Action.RequestBlockingAction, PendingRaspBlock> entry :
+        pending.entrySet()) {
+      abandon(pending, entry.getKey(), entry.getValue());
+    }
+  }
+
+  /**
+   * Reports a pending RASP block as failure unless its commit is in progress. The claim on the
+   * entry and its removal make the outcome exactly-once against a concurrent commit start or {@link
+   * #reportBlockOutcome}.
+   */
+  private static void abandon(
+      ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending,
+      Flow.Action.RequestBlockingAction action,
+      PendingRaspBlock block) {
+    if (block.compareAndSet(false, true) && pending.remove(action, block)) {
+      WafMetricCollector.get().raspRuleMatch(block.ruleType, RaspBlockOutcome.FAILURE);
+    }
+  }
+
+  /**
+   * Outcome state of a pending RASP block. The flag is the claim: set either by the commit start
+   * (the commit is in progress and {@link #reportBlockOutcome} resolves it) or by the drain (the
+   * block was abandoned and is reported as failure), whichever comes first.
+   */
+  private static final class PendingRaspBlock extends AtomicBoolean {
+    final RuleType ruleType;
+
+    PendingRaspBlock(RuleType ruleType) {
+      this.ruleType = ruleType;
     }
   }
 

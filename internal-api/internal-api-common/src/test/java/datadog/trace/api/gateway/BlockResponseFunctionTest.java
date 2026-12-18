@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.appsec.api.blocking.BlockingContentType;
@@ -25,7 +26,9 @@ import org.junit.jupiter.api.Test;
  * the action to the abstract parameter-based method, and {@code
  * tryCommitBlockingResponse(RequestContext, RequestBlockingAction)}, which reports a block failure
  * to {@link AppSecContext#reportBlockFailure()} when the blocking response cannot be committed,
- * reports every commit attempt to {@link
+ * announces every commit attempt to {@link
+ * AppSecContext#reportBlockCommitStarted(Flow.Action.RequestBlockingAction)} and reports its
+ * outcome (not committed if the commit throws) to {@link
  * AppSecContext#reportBlockOutcome(Flow.Action.RequestBlockingAction, boolean)} and leaves {@link
  * TraceSegment#effectivelyBlocked()} to the implementation.
  */
@@ -98,6 +101,70 @@ class BlockResponseFunctionTest {
     assertEquals(1, appSecCtx.blockOutcomes.size());
     assertSame(RBA, appSecCtx.blockOutcomes.get(0).action);
     assertTrue(appSecCtx.blockOutcomes.get(0).committed);
+  }
+
+  /**
+   * The commit start is reported before the commit runs, so the AppSec context can tell a commit in
+   * progress apart from an abandoned block when the commit itself ends the request.
+   */
+  @Test
+  void reportsCommitStartedBeforeTheCommitRuns() {
+    CountingAppSecContext appSecCtx = new CountingAppSecContext();
+    TestRequestContext ctx = new TestRequestContext(appSecCtx);
+    List<Flow.Action.RequestBlockingAction> startedDuringCommit = new ArrayList<>();
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          startedDuringCommit.addAll(appSecCtx.commitsStarted);
+          assertTrue(appSecCtx.blockOutcomes.isEmpty());
+          return true;
+        };
+
+    assertTrue(brf.tryCommitBlockingResponse(ctx, RBA));
+
+    assertEquals(1, startedDuringCommit.size());
+    assertSame(RBA, startedDuringCommit.get(0));
+    assertEquals(1, appSecCtx.blockOutcomes.size());
+    assertTrue(appSecCtx.blockOutcomes.get(0).committed);
+  }
+
+  /**
+   * A commit that throws still resolves the outcome as not committed, so a started commit never
+   * stays in progress, and the exception propagates unchanged. {@link
+   * AppSecContext#reportBlockFailure()} keeps being reserved for a commit that returned false.
+   */
+  @Test
+  void reportsNotCommittedOutcomeAndPropagatesExceptionWhenCommitThrows() {
+    CountingAppSecContext appSecCtx = new CountingAppSecContext();
+    TestRequestContext ctx = new TestRequestContext(appSecCtx);
+    IllegalStateException failure = new IllegalStateException("commit");
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw failure;
+        };
+
+    assertSame(
+        failure,
+        assertThrows(IllegalStateException.class, () -> brf.tryCommitBlockingResponse(ctx, RBA)));
+
+    assertEquals(1, appSecCtx.commitsStarted.size());
+    assertEquals(0, appSecCtx.blockFailures);
+    assertEquals(1, appSecCtx.blockOutcomes.size());
+    assertSame(RBA, appSecCtx.blockOutcomes.get(0).action);
+    assertFalse(appSecCtx.blockOutcomes.get(0).committed);
+  }
+
+  @Test
+  void propagatesCommitExceptionWhenAppSecReportingAlsoThrows() {
+    IllegalStateException failure = new IllegalStateException("commit");
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw failure;
+        };
+    TestRequestContext ctx = new TestRequestContext(new ThrowingAppSecContext());
+
+    assertSame(
+        failure,
+        assertThrows(IllegalStateException.class, () -> brf.tryCommitBlockingResponse(ctx, RBA)));
   }
 
   @Test
@@ -272,7 +339,13 @@ class BlockResponseFunctionTest {
 
   private static final class CountingAppSecContext implements AppSecContext {
     private int blockFailures;
+    private final List<Flow.Action.RequestBlockingAction> commitsStarted = new ArrayList<>();
     private final List<BlockOutcome> blockOutcomes = new ArrayList<>();
+
+    @Override
+    public void reportBlockCommitStarted(Flow.Action.RequestBlockingAction action) {
+      commitsStarted.add(action);
+    }
 
     @Override
     public boolean isManuallyKept() {
@@ -299,6 +372,11 @@ class BlockResponseFunctionTest {
     @Override
     public void reportBlockFailure() {
       throw new IllegalStateException("reportBlockFailure");
+    }
+
+    @Override
+    public void reportBlockCommitStarted(Flow.Action.RequestBlockingAction action) {
+      throw new IllegalStateException("reportBlockCommitStarted");
     }
 
     @Override

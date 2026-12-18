@@ -6,9 +6,10 @@ package datadog.trace.api.telemetry;
  *
  * <p>{@link #IRRELEVANT} and the parse-failure {@link #FAILURE} are decided in {@code WAFModule} at
  * match time. For a blocking match, {@link #SUCCESS} or {@link #FAILURE} comes from the commit
- * attempt of the {@code BlockResponseFunction}; if no commit attempt was reported by the time the
- * request context closes (no {@code BlockResponseFunction}, or the sink swallowed an exception
- * thrown by the commit), the outcome is {@link #FAILURE}.
+ * attempt of the {@code BlockResponseFunction} (a commit that throws is a {@link #FAILURE}), even
+ * when the commit itself ends the request and closes its context before returning. If no commit
+ * attempt has started by the time the request context closes (no {@code BlockResponseFunction}),
+ * the outcome is {@link #FAILURE}.
  */
 public enum RaspBlockOutcome {
   /**
