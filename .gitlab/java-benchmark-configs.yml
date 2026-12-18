@@ -26,6 +26,18 @@
     interruptible: true
     allow_failure: true
 
+# TODO: RE-ENABLE BENCHMARK ALERTS AFTER SLOS HAVE BEEN RESET
+.parallel-notify-slo-breaches:
+  before_script:
+    - |
+      postmessage() {
+        if [ "$1" = "apm-java-ops-bot" ]; then
+          echo "Skipping benchmark notification to #$1 while SLOs are being reset."
+          return 0
+        fi
+        command postmessage "$@"
+      }
+
 # Wait for tracer publication and receive the matching app image dotenv artifact.
 linux-java-spring-petclinic-parallel:
   needs:
