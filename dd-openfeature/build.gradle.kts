@@ -3,6 +3,11 @@ import datadog.gradle.configureCompiler
 import datadog.gradle.plugin.jardiff.JardiffTask
 import datadog.gradle.plugin.testJvmConstraints.TestJvmConstraintsExtension
 import me.champeau.gradle.japicmp.JapicmpTask
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.FieldVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 import java.util.zip.ZipFile
 
 plugins {
@@ -72,7 +77,7 @@ java {
   }
 }
 
-val toolbox by configurations.creating {
+val shaded by configurations.creating {
   isCanBeConsumed = false
   isCanBeResolved = true
 }
@@ -82,12 +87,12 @@ dependencies {
   implementation("io.opentelemetry:opentelemetry-api:1.66.0")
   api(libs.jackson.core)
 
-  // Baked into the published jar (see toolboxJar below), so it never appears in the POM.
-  // The toolbox's runtime modules; :components:function comes with collections, and the
-  // class-retention annotations stay compile-only, so they aren't shaded.
+  // Baked into the published jar (see shadedJar below), so they never appear in the POM.
+  // :components:function comes with collections, and the class-retention annotations stay
+  // compile-only, so they aren't shaded.
   for (module in listOf(":components:collections", ":components:strings")) {
     compileOnly(project(module))
-    toolbox(project(module))
+    shaded(project(module))
     testImplementation(project(module))
     "jmhImplementation"(project(module))
   }
@@ -116,22 +121,27 @@ tasks.named<Jar>("jar") {
   }
 }
 
-// The SDK has no dependencies of its own: the toolbox primitives it uses are relocated into its
-// own package, so they never collide with the attached agent's copy, and only the classes the
-// SDK reaches are kept. The Shadow plugin is not applied, so the publication and its POM stay
-// those of the java component; only the jar it publishes is replaced.
-val toolboxRelocationPrefix = "com.datadog.openfeature.internal.shaded"
-// The toolbox packages: relocated below, and checked for leaks by checkToolboxRelocation.
-val toolboxPackages = listOf("datadog.trace.util", "datadog.trace.api.function", "datadog.contract")
-val toolboxJar = tasks.register<ShadowJar>("toolboxJar") {
-  description = "Builds the published jar, with the toolbox classes it uses relocated into it."
+// The SDK depends on no agent module: the internal components it uses are relocated into its own
+// package, so they never collide with the attached agent's copy, and only the classes the SDK
+// reaches are kept. The Shadow plugin is not applied, so the publication and its POM stay those of
+// the java component; only the jar it publishes is replaced.
+val shadedPrefix = "com.datadog.openfeature.internal.shaded"
+val shadedPackages = listOf("datadog.trace.util", "datadog.trace.api.function", "datadog.contract")
+// The jar holds only the SDK's own packages: anything else, such as a package a bundled component
+// gains later, is unrelocated and would be shared with whatever agent version is attached.
+val allowedEntries = listOf("com/datadog/openfeature/", "datadog/trace/api/openfeature/", "META-INF/", "dd-openfeature.version")
+// The agent compiles its side of the bridge SPI against the unrelocated classes, and applications
+// see the public API: neither may expose a shaded type, as the two sides would not link.
+val exportedPackages = Regex("(com/datadog/openfeature|datadog/trace/api/openfeature)/[^/]+\\.class|com/datadog/openfeature/internal/bridge/.+\\.class")
+val shadedJar = tasks.register<ShadowJar>("shadedJar") {
+  description = "Builds the published jar, with the internal components it uses relocated into it."
   group = "build"
   archiveBaseName = openFeatureArtifactId
   archiveClassifier = ""
   destinationDirectory = layout.buildDirectory.dir("libs")
   from(sourceSets.main.map { it.output })
-  configurations.set(listOf(toolbox))
-  toolboxPackages.forEach { relocate(it, "$toolboxRelocationPrefix.$it") }
+  configurations.set(listOf(shaded))
+  shadedPackages.forEach { relocate(it, "$shadedPrefix.$it") }
   minimize()
   // Minimizing reads the class directories of every source set by default, which would compile
   // the test and JMH sources whenever the SDK jar is packaged (CI packages with -PskipTests).
@@ -141,45 +151,65 @@ val toolboxJar = tasks.register<ShadowJar>("toolboxJar") {
     from(tasks.jar.get().manifest)
   }
   duplicatesStrategy = DuplicatesStrategy.FAIL
+  // Checked here, so the check is cached with the jar.
+  val shadedPath = shadedPrefix.replace('.', '/') + "/"
+  doLast {
+    ZipFile(archiveFile.get().asFile).use { zip ->
+      val entries = zip.entries().asSequence().toList()
+      val foreign = entries.map { it.name }.filterNot { name ->
+        allowedEntries.any { name.startsWith(it) || (name.endsWith("/") && it.startsWith(name)) }
+      }
+      check(foreign.isEmpty()) { "Entries outside the SDK's packages in ${archiveFile.get().asFile.name}: $foreign" }
+      val exposed = entries.filter { exportedPackages.matches(it.name) }.flatMap { entry ->
+        exposedTypes(zip.getInputStream(entry).use { it.readBytes() }).filter { it.contains(shadedPath) }
+          .map { "${entry.name.removeSuffix(".class")}: $it" }
+      }
+      check(exposed.isEmpty()) { "Shaded types in the bridge SPI or public API: $exposed" }
+    }
+  }
 }
 // The reproducible-build check (jardiff) compares the published jar: the shaded one, not the
 // unbundled plain jar it would pick without the Shadow plugin.
 tasks.named<JardiffTask>("compareToReferenceJar") {
-  candidateJar.set(toolboxJar.flatMap { it.archiveFile })
+  candidateJar.set(shadedJar.flatMap { it.archiveFile })
 }
 listOf("apiElements", "runtimeElements").forEach { name ->
   configurations.named(name) {
     outgoing.artifacts.clear()
-    outgoing.artifact(toolboxJar)
+    outgoing.artifact(shadedJar)
   }
 }
 tasks.named("assemble") {
-  dependsOn(toolboxJar)
+  dependsOn(shadedJar)
 }
 // CI builds the published jars with `jar` and collects them from build/libs.
 tasks.named("jar") {
-  finalizedBy(toolboxJar)
+  finalizedBy(shadedJar)
 }
 
-// Every toolbox class in the published jar must be relocated: an unrelocated one would be shared
-// with whatever agent version is attached and break the SDK's forward-compatibility contract.
-val checkToolboxRelocation = tasks.register("checkToolboxRelocation") {
-  description = "Checks that the published jar holds no unrelocated toolbox classes."
-  group = "verification"
-  val archive = toolboxJar.flatMap { it.archiveFile }
-  val toolboxPaths = toolboxPackages.map { it.replace('.', '/') + "/" }
-  inputs.file(archive)
-  doLast {
-    val leaked = ZipFile(archive.get().asFile).use { zip ->
-      zip.entries().asSequence().map { it.name }
-        .filter { name -> toolboxPaths.any { name.startsWith(it) } }
-        .toList()
-    }
-    check(leaked.isEmpty()) { "Unrelocated toolbox classes in ${archive.get().asFile.name}: $leaked" }
-  }
-}
-tasks.named("check") {
-  dependsOn(checkToolboxRelocation)
+/** The types a class exposes: its supertypes and the signatures of its public and protected members. */
+fun exposedTypes(classFile: ByteArray): List<String> {
+  val types = mutableListOf<String>()
+  val exported = Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED
+  ClassReader(classFile).accept(
+    object : ClassVisitor(Opcodes.ASM9) {
+      override fun visit(version: Int, access: Int, name: String, signature: String?, superName: String?, interfaces: Array<String>?) {
+        types += listOfNotNull(signature, superName) + interfaces.orEmpty()
+      }
+
+      override fun visitField(access: Int, name: String, descriptor: String, signature: String?, value: Any?): FieldVisitor? {
+        if (access and exported != 0) types += listOfNotNull(descriptor, signature)
+        return null
+      }
+
+      override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<String>?): MethodVisitor? {
+        if (access and exported != 0) types += listOfNotNull(descriptor, signature) + exceptions.orEmpty()
+        return null
+      }
+    },
+    ClassReader.SKIP_CODE
+  )
+  return types
 }
 
 // The agent bridge SPI versions, with the first SDK release shipping each of them. A released
@@ -194,7 +224,7 @@ bridgeSpiBaselines.forEach { (spi, baseline) ->
       description = "Checks the agent bridge SPI $spi stays compatible with dd-openfeature $baseline."
       oldArchives.from(configurations.detachedConfiguration(dependencies.create("$baselineSdk@jar")))
       oldClasspath.from(configurations.detachedConfiguration(dependencies.create(baselineSdk)))
-      newArchives.from(toolboxJar)
+      newArchives.from(shadedJar)
       newClasspath.from(configurations.named("runtimeClasspath"))
       packageIncludes.add("com.datadog.openfeature.internal.bridge.$spi")
       // The agent implements the SPI: an abstract method added to an interface breaks it.
@@ -217,7 +247,7 @@ val japicmpPublicApi = tasks.register<JapicmpTask>("japicmpPublicApi") {
   val baselineSdk = "com.datadoghq:dd-openfeature:$publicApiBaseline"
   oldArchives.from(configurations.detachedConfiguration(dependencies.create("$baselineSdk@jar")))
   oldClasspath.from(configurations.detachedConfiguration(dependencies.create(baselineSdk)))
-  newArchives.from(toolboxJar)
+  newArchives.from(shadedJar)
   newClasspath.from(configurations.named("runtimeClasspath"))
   packageIncludes.addAll("com.datadog.openfeature", "datadog.trace.api.openfeature")
   failOnModification.set(true)
