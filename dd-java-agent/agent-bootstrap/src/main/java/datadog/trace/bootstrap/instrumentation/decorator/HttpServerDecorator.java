@@ -698,6 +698,7 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
   protected void doBeforeFinish(@Nonnull Context context) {
     AgentSpan span = fromContext(context);
     if (span != null) {
+      tracer().getDataStreamsMonitoring().submitHttpServerCheckpoint(span);
       onRequestEndForInstrumentationGateway(span);
     }
 

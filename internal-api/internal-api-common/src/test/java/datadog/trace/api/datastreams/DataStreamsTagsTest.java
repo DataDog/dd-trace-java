@@ -203,19 +203,22 @@ class DataStreamsTagsTest {
     assertEquals("subscription:subscription0", tags.tagByIndex(5));
     assertEquals("kafka_cluster_id:kafka_cluster_id0", tags.tagByIndex(6));
 
-    // Aggregation tags (7-11): datasetName, datasetNamespace, isManual, group, consumerGroup
+    // Aggregation tags (7-12): datasetName, datasetNamespace, isManual, group, consumerGroup,
+    // httpRoute
     assertEquals("ds.name:dataset_name0", tags.tagByIndex(7));
     assertEquals("ds.namespace:dataset_namespace0", tags.tagByIndex(8));
     assertEquals("manual_checkpoint:true", tags.tagByIndex(9));
     assertEquals("group:group0", tags.tagByIndex(10));
     assertEquals("consumer_group:consumer_group0", tags.tagByIndex(11));
+    assertNull(tags.tagByIndex(12));
+    assertEquals("http_route:GET /a/{id}", tags.withHttpRoute("GET /a/{id}").tagByIndex(12));
 
-    // Values (12-13): partition, hasRoutingKey
-    assertEquals("partition:partition0", tags.tagByIndex(12));
-    assertEquals("has_routing_key:true", tags.tagByIndex(13));
+    // Values (13-14): partition, hasRoutingKey
+    assertEquals("partition:partition0", tags.tagByIndex(13));
+    assertEquals("has_routing_key:true", tags.tagByIndex(14));
 
     // Out of bounds returns null
-    assertNull(tags.tagByIndex(14));
+    assertNull(tags.tagByIndex(15));
     assertNull(tags.tagByIndex(-1));
   }
 
@@ -497,5 +500,87 @@ class DataStreamsTagsTest {
         base.getAggregationHash(),
         withPartition.getAggregationHash()); // aggregation hash unchanged
     assertNotEquals(base, withPartition); // but complete hash changed
+  }
+
+  @Test
+  void testExistingTagSetsHashAsBeforeHttpRouteWasAdded() {
+    long savedBaseHash = BaseHash.getBaseHash();
+    BaseHash.updateBaseHash(42);
+    try {
+      assertHashes(
+          DataStreamsTags.create("kafka", OUTBOUND, "orders", null, "cluster1"),
+          3507461544739664711L,
+          3507461544739664711L,
+          1025635062,
+          4);
+      assertHashes(
+          DataStreamsTags.create("kafka", Direction.INBOUND, "orders", "group1", "cluster1"),
+          -2303188255886580702L,
+          -3283835621559968159L,
+          1179231879,
+          5);
+      assertHashes(
+          DataStreamsTags.createWithPartition("kafka_commit", "orders", "0", "cluster1", "group1"),
+          -1178307115887965048L,
+          -7876261211959824104L,
+          1228371504,
+          5);
+      assertHashes(
+          DataStreamsTags.create("http", Direction.INBOUND),
+          8670900747668372354L,
+          8670900747668372354L,
+          1529086408,
+          2);
+    } finally {
+      BaseHash.updateBaseHash(savedBaseHash);
+    }
+  }
+
+  private static void assertHashes(
+      DataStreamsTags tags, long hash, long aggregationHash, int hashCode, int nonNullSize) {
+    assertEquals(hash, tags.getHash());
+    assertEquals(aggregationHash, tags.getAggregationHash());
+    assertEquals(hashCode, tags.hashCode());
+    assertEquals(nonNullSize, tags.nonNullSize());
+    assertNull(tags.getHttpRoute());
+  }
+
+  @Test
+  void testHttpRouteIsAnAggregationTag() {
+    DataStreamsTags server = DataStreamsTags.create("http", Direction.INBOUND);
+    DataStreamsTags orders = server.withHttpRoute("GET /orders/{id}");
+    DataStreamsTags users = server.withHttpRoute("GET /users/{id}");
+
+    assertEquals("http_route:GET /orders/{id}", orders.getHttpRoute());
+    assertEquals(server.getHash(), orders.getHash());
+    assertEquals(server.getHash(), users.getHash());
+    assertNotEquals(server.getAggregationHash(), orders.getAggregationHash());
+    assertNotEquals(orders.getAggregationHash(), users.getAggregationHash());
+    assertNotEquals(server, orders);
+    assertEquals(orders, server.withHttpRoute("GET /orders/{id}"));
+    assertEquals(3, orders.nonNullSize());
+    assertTrue(
+        orders.hasAllTags(
+            new String[] {"type:http", "direction:in", "http_route:GET /orders/{id}"}));
+    assertEquals(server, orders.withHttpRoute(null));
+    assertEquals(server.getAggregationHash(), orders.withHttpRoute(null).getAggregationHash());
+  }
+
+  @Test
+  void testHttpRouteKeepsServiceNameOverrideAndBaseHash() {
+    long savedBaseHash = BaseHash.getBaseHash();
+    DataStreamsTags overridden;
+    try {
+      BaseHash.updateBaseHash(7);
+      ThreadLocal<String> serviceName = new ThreadLocal<>();
+      serviceName.set("other-service");
+      DataStreamsTags.setServiceNameOverride(serviceName);
+      overridden = DataStreamsTags.create("http", Direction.INBOUND);
+    } finally {
+      DataStreamsTags.setServiceNameOverride(null);
+      BaseHash.updateBaseHash(savedBaseHash);
+    }
+
+    assertEquals(overridden.getHash(), overridden.withHttpRoute("GET /a").getHash());
   }
 }

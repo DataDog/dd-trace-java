@@ -70,6 +70,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   private final Map<Long, Map<String, StatsBucket>> timeToBucket = new HashMap<>();
   private final MessagePassingQueue<InboxItem> inbox = Queues.mpscArrayQueue(1024);
+  private final HttpRouteTags httpRoutes = new HttpRouteTags(HttpRouteTags.MAX_ROUTES);
   private final DatastreamsPayloadWriter payloadWriter;
   private final DDAgentFeaturesDiscovery features;
   private final TimeSource timeSource;
@@ -329,12 +330,59 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   public void setCheckpoint(AgentSpan span, DataStreamsContext context) {
     PathwayContext pathwayContext = span.spanContext().getPathwayContext();
     if (pathwayContext != null) {
-      pathwayContext.setCheckpoint(context, this::add);
+      if (context.awaitsHttpRoute()) {
+        long spanId = span.getSpanId();
+        pathwayContext.setCheckpoint(context, point -> hold(pathwayContext, point, spanId));
+      } else {
+        pathwayContext.setCheckpoint(context, this::add);
+      }
       long pathwayHash = pathwayContext.getHash();
       if (pathwayHash != 0) {
         span.setTag(PATHWAY_HASH, Long.toUnsignedString(pathwayHash));
       }
     }
+  }
+
+  private void hold(PathwayContext pathwayContext, StatsPoint point, long spanId) {
+    StatsPoint displaced = pathwayContext.holdPoint(point, spanId);
+    if (displaced != null) {
+      add(displaced);
+    }
+  }
+
+  @Override
+  public void submitHttpServerCheckpoint(AgentSpan span) {
+    PathwayContext pathwayContext = span.spanContext().getPathwayContext();
+    if (pathwayContext == null) {
+      return;
+    }
+    StatsPoint held = pathwayContext.takeHeldPoint(span.getSpanId());
+    if (held == null) {
+      return;
+    }
+    CharSequence route = tagAsCharSequence(span, Tags.HTTP_ROUTE);
+    if (route == null || route.length() == 0) {
+      add(held);
+      return;
+    }
+    CharSequence method = tagAsCharSequence(span, Tags.HTTP_METHOD);
+    DataStreamsTags tags = httpRoutes.tags(held.getTags(), httpRoutes.value(method, route));
+    add(
+        new StatsPoint(
+            tags,
+            held.getHash(),
+            held.getParentHash(),
+            DefaultPathwayContext.aggregationHash(tags, held.getHash()),
+            held.getTimestampNanos(),
+            held.getPathwayLatencyNano(),
+            held.getEdgeLatencyNano(),
+            held.getPayloadSizeBytes(),
+            held.getServiceNameOverride()));
+  }
+
+  private static CharSequence tagAsCharSequence(AgentSpan span, String tag) {
+    Object value = span.getTag(tag);
+    return value instanceof CharSequence ? (CharSequence) value : null;
   }
 
   @Override

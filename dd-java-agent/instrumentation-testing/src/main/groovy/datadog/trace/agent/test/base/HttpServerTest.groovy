@@ -489,6 +489,15 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
     null
   }
 
+  /** Whether the DSM server checkpoint is expected to carry the server span's route */
+  boolean testDataStreamsHttpRoute() {
+    false
+  }
+
+  protected String expectedDsmHttpRoute(ServerEndpoint endpoint, String method) {
+    testDataStreamsHttpRoute() ? "${DataStreamsTags.HTTP_ROUTE_TAG}:$method ${expectedServerSpanRoute(endpoint)}" : null
+  }
+
   boolean testMultipleHeader() {
     true
   }
@@ -751,7 +760,8 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
+        !testDataStreamsHttpRoute() || tags.httpRoute == expectedDsmHttpRoute(SUCCESS, method)
       }
     }
 
@@ -796,7 +806,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -843,7 +853,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -888,7 +898,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -954,7 +964,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1004,7 +1014,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1048,7 +1058,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -1104,7 +1114,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -1153,7 +1163,8 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
+        !testDataStreamsHttpRoute() || tags.httpRoute == expectedDsmHttpRoute(PATH_PARAM, 'GET')
       }
     }
   }
@@ -1185,7 +1196,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1230,7 +1241,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -1279,7 +1290,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1323,7 +1334,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1369,7 +1380,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1413,7 +1424,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1456,7 +1467,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1498,7 +1509,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1558,7 +1569,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -1606,7 +1617,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1640,7 +1651,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1674,7 +1685,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1709,7 +1720,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1890,7 +1901,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -1942,7 +1953,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
@@ -1989,7 +2000,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -2029,7 +2040,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -2068,7 +2079,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -2130,7 +2141,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
   }
@@ -2228,7 +2239,7 @@ abstract class HttpServerTest<SERVER> extends WithHttpServer<SERVER> {
         it.parentHash == 0
       }
       verifyAll(first) {
-        tags == dsmEdgeTags()
+        tags.withHttpRoute(null) == dsmEdgeTags()
       }
     }
 
