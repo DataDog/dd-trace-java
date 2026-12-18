@@ -2,22 +2,28 @@ plugins {
   id 'dd-trace-java.module.instrumentation'
 }
 
+def restletRepository = 'https://repo.osgeo.org/repository/release/'
+
 muzzle {
-  extraRepository("restlet", "https://maven.restlet.talend.com/")
+  extraRepository('osgeo-restlet', restletRepository)
 
   pass {
     group = "org.restlet.jse"
     module = "org.restlet"
     versions = "[2.2.0,)"
     assertInverse = false
+    // OSGeo lists these JSE releases in its metadata but cannot serve their POMs or JARs.
+    skipVersions += ['2.3.1', '2.3.2', '2.3.3', '2.3.11', '2.4.4']
   }
 }
 
 repositories {
   maven {
-    // only place that has 'org.restlet.jse:org.restlet' publicly accessible
-    name = 'talend-restlet'
-    url = 'https://maven.restlet.talend.com/'
+    name = 'osgeo-restlet'
+    url = restletRepository
+    content {
+      includeGroup 'org.restlet.jse'
+    }
   }
 }
 
@@ -38,6 +44,11 @@ dependencies {
 
   baseForkedTestImplementation sourceSets.test.output
 
-  latestDepTestImplementation group: 'org.restlet.jse', name: 'org.restlet', version: '2.4+'
+  latestDepTestImplementation('org.restlet.jse:org.restlet:2.4+') {
+    version {
+      reject '2.4.4'
+    }
+    because 'OSGeo lists Restlet JSE 2.4.4 but does not serve its artifacts'
+  }
   latestDepTestImplementation sourceSets.test.output
 }
