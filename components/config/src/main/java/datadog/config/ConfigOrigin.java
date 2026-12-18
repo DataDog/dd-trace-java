@@ -1,7 +1,8 @@
-package datadog.trace.api;
+package datadog.config;
 
 // https://github.com/DataDog/instrumentation-telemetry-api-docs/blob/main/
 // GeneratedDocumentation/ApiDocs/v2/SchemaDocumentation/Schemas/conf_key_value.md
+/** Where a configuration value comes from, as reported to configuration telemetry. */
 public enum ConfigOrigin {
   /** configurations that are set through environment variables */
   ENV("env_var"),
@@ -24,6 +25,7 @@ public enum ConfigOrigin {
   /** set when the user has not set any configuration for the key (defaults to a value) */
   DEFAULT("default");
 
+  /** The origin name sent to telemetry. */
   public final String value;
 
   ConfigOrigin(String value) {

@@ -11,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import datadog.config.ConfigOrigin;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

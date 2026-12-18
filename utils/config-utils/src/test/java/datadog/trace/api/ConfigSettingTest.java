@@ -3,6 +3,7 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import datadog.config.ConfigOrigin;
 import datadog.trace.test.junit.utils.tabletest.BoxedValueConverter;
 import datadog.trace.test.junit.utils.tabletest.ConfigValueConverter;
 import org.junit.jupiter.params.converter.ConvertWith;

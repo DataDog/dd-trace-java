@@ -1,6 +1,6 @@
 package datadog.trace.bootstrap.config.provider;
 
-import datadog.trace.api.ConfigOrigin;
+import datadog.config.ConfigOrigin;
 import datadog.trace.api.env.CapturedEnvironment;
 
 public final class CapturedEnvironmentConfigSource extends ConfigProvider.Source {
