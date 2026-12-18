@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
@@ -16,14 +15,25 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.dbm.SharedDBCommenter;
+import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class SQLCommenterTest extends AbstractInstrumentationTest {
+@ExtendWith({
+  WithConfigExtension.class,
+  AllowContextTestingExtension.class,
+  LegacyContextTestingExtension.class
+})
+class SQLCommenterTest {
 
   private static final String TRACE_PARENT =
       "00-00000000000000007fffffffffffffff-000000024cb016ea-00";
@@ -1164,25 +1174,30 @@ class SQLCommenterTest extends AbstractInstrumentationTest {
     injectSysConfig("version", "TestVersion");
     SharedDBCommenter.resetStaticPrefixForTesting();
 
-    // when
-    String sqlWithComment =
-        runUnderTrace(
-            "testTrace",
-            () -> {
-              AgentSpan currSpan = AgentTracer.activeSpan();
-              currSpan.setTag(Tags.PEER_SERVICE, peerService);
-              return SQLCommenter.inject(
-                  "SELECT * FROM foo",
-                  "my-service",
-                  dbType,
-                  "h",
-                  "n",
-                  "00-00000000000000007fffffffffffffff-000000024cb016ea-00",
-                  true);
-            });
-
-    // then
-    assertEquals(expected, sqlWithComment);
+    AgentTracer.TracerAPI previousTracer = AgentTracer.get();
+    CoreTracer tracer = CoreTracer.builder().writer(new ListWriter()).build();
+    AgentTracer.forceRegister(tracer);
+    try {
+      String sqlWithComment =
+          runUnderTrace(
+              "testTrace",
+              () -> {
+                AgentSpan currSpan = AgentTracer.activeSpan();
+                currSpan.setTag(Tags.PEER_SERVICE, peerService);
+                return SQLCommenter.inject(
+                    "SELECT * FROM foo",
+                    "my-service",
+                    dbType,
+                    "h",
+                    "n",
+                    "00-00000000000000007fffffffffffffff-000000024cb016ea-00",
+                    true);
+              });
+      assertEquals(expected, sqlWithComment);
+    } finally {
+      AgentTracer.forceRegister(previousTracer);
+      tracer.close();
+    }
   }
 
   static Stream<Arguments> testEncodeSqlCommentWithPeerServiceArguments() {
