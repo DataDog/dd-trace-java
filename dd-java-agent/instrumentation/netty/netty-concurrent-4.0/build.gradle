@@ -9,6 +9,13 @@ muzzle {
     versions = "[4.0.0.Final,)"
     assertInverse = true
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "io.netty"
+    module = "netty-common"
+    versions = "4.0.0.Final"
+  }
 }
 
 // These executor tests require Netty 4.1 APIs.

@@ -1,6 +1,7 @@
 package datadog.trace.core.monitor;
 
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
@@ -40,6 +41,20 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onStart(final int queueCapacity) {
     for (HealthMetrics delegate : delegates) {
       delegate.onStart(queueCapacity);
+    }
+  }
+
+  @Override
+  public void onSpanBudget(final SpanBudget spanBudget) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onSpanBudget(spanBudget);
+    }
+  }
+
+  @Override
+  public void onSpanBudgetClosed(final SpanBudget spanBudget) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onSpanBudgetClosed(spanBudget);
     }
   }
 
@@ -124,6 +139,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onCreateSpan(final DDSpan span) {
     for (HealthMetrics delegate : delegates) {
       delegate.onCreateSpan(span);
+    }
+  }
+
+  @Override
+  public void onEndSpan() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onEndSpan();
     }
   }
 
@@ -214,6 +236,50 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public boolean recordsExports() {
+    for (HealthMetrics delegate : delegates) {
+      if (delegate.recordsExports()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public void onExportStart(final OtelExporterId exporter, final long itemCount) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportStart(exporter, itemCount);
+    }
+  }
+
+  @Override
+  public void onExportEnd(
+      final OtelExporterId exporter,
+      final long itemCount,
+      final long durationNanos,
+      final RemoteApi.Response response,
+      final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onExportEnd(exporter, itemCount, durationNanos, response, error);
+    }
+  }
+
+  @Override
+  public void onMetricCollection(
+      final OtelComponentId reader, final long durationNanos, final Throwable error) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onMetricCollection(reader, durationNanos, error);
+    }
+  }
+
+  @Override
+  public void onProcessorSpans(final int spanCount, final ProcessorDropReason dropReason) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onProcessorSpans(spanCount, dropReason);
+    }
+  }
+
+  @Override
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {
     for (HealthMetrics delegate : delegates) {
       delegate.onLongRunningUpdate(dropped, write, expired);
@@ -246,6 +312,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   public void onClientStatDowngraded() {
     for (HealthMetrics delegate : delegates) {
       delegate.onClientStatDowngraded();
+    }
+  }
+
+  @Override
+  public void onClientStatPayloadDropped() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onClientStatPayloadDropped();
     }
   }
 

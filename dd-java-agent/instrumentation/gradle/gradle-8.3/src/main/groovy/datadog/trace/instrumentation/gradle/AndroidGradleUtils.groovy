@@ -10,6 +10,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
 
 class AndroidGradleUtils {
@@ -24,7 +25,7 @@ class AndroidGradleUtils {
       }
 
       LOGGER.debug("Found Android plugin variant: {} for task {}", variant.name, task.path)
-      def sources = getSources(variant)
+      def sources = getSources(variant, project)
       def destinations = getDestinations(variant, project)
       return new BuildModuleLayout(Collections.singletonList(new SourceSet(SourceSet.Type.CODE, sources, destinations)))
     } catch (Exception e) {
@@ -56,11 +57,114 @@ class AndroidGradleUtils {
   }
 
   static Collection<File> getSources(variant) {
-    List<File> sources = []
-    for (def srcs : variant.sourceSets.java.srcDirs) {
-      sources.addAll(srcs)
+    return getSources(variant, null)
+  }
+
+  static Collection<File> getSources(variant, project) {
+    Path buildDir = getBuildDir(project)
+    def kotlinSourceSets = getKotlinSourceSets(project)
+    Set<File> sources = new LinkedHashSet<>()
+    for (def sourceSet : variant.sourceSets) {
+      addCheckedInDirs(sources, getSrcDirs(sourceSet, 'java'), buildDir)
+      addCheckedInDirs(sources, getSrcDirs(sourceSet, 'kotlin'), buildDir)
+      if (kotlinSourceSets != null) {
+        def sourceSetName = getPropertyValue(sourceSet, 'name')
+        if (sourceSetName != null) {
+          def kotlinSourceSet = findSourceSetByName(kotlinSourceSets, sourceSetName.toString())
+          addCheckedInDirs(sources, getSrcDirs(kotlinSourceSet, 'kotlin'), buildDir)
+        }
+      }
     }
     return sources
+  }
+
+  private static Path getBuildDir(project) {
+    if (project == null) {
+      return null
+    }
+    try {
+      def buildDir = getPropertyValue(project, 'buildDir')
+      if (buildDir instanceof File) {
+        return buildDir.toPath().toAbsolutePath().normalize()
+      }
+    } catch (Exception e) {
+      LOGGER.debug("Could not read buildDir from project {}", project, e)
+    }
+    return null
+  }
+
+  private static getKotlinSourceSets(project) {
+    if (project == null) {
+      return null
+    }
+    try {
+      def extensions = getPropertyValue(project, 'extensions')
+      if (extensions == null) {
+        return null
+      }
+      def kotlinExt = extensions.findByName('kotlin')
+      return getPropertyValue(kotlinExt, 'sourceSets')
+    } catch (Exception e) {
+      LOGGER.debug("Could not read kotlin extension sourceSets from project {}", project, e)
+      return null
+    }
+  }
+
+  private static findSourceSetByName(sourceSets, String name) {
+    try {
+      if (sourceSets.metaClass.respondsTo(sourceSets, 'findByName', String)) {
+        return sourceSets.findByName(name)
+      }
+    } catch (Exception e) {
+      LOGGER.debug("Could not look up Kotlin sourceSet {}", name, e)
+    }
+    return null
+  }
+
+  private static Collection<File> getSrcDirs(obj, String propertyName) {
+    if (obj == null) {
+      return Collections.emptyList()
+    }
+    try {
+      def dirSet = getPropertyValue(obj, propertyName)
+      if (dirSet == null && obj.metaClass.respondsTo(obj, 'getExtensions')) {
+        dirSet = obj.extensions?.findByName(propertyName)
+      }
+      def dirs = getPropertyValue(dirSet, 'srcDirs')
+      if (dirs instanceof Collection) {
+        return (Collection<File>) dirs
+      }
+    } catch (Exception e) {
+      LOGGER.debug("Could not read {}.srcDirs from {}", propertyName, obj, e)
+    }
+    return Collections.emptyList()
+  }
+
+  private static getPropertyValue(obj, String propertyName) {
+    if (obj == null) {
+      return null
+    }
+    if (obj instanceof Map) {
+      return obj.get(propertyName)
+    }
+    if (obj.hasProperty(propertyName)) {
+      return obj."${propertyName}"
+    }
+    return null
+  }
+
+  private static void addCheckedInDirs(Set<File> target, Collection<File> dirs, Path buildDir) {
+    if (dirs == null) {
+      return
+    }
+    for (File dir : dirs) {
+      if (dir == null) {
+        continue
+      }
+      if (buildDir == null || !dir.toPath().toAbsolutePath().normalize().startsWith(buildDir)) {
+        target.add(dir)
+      }
+    }
   }
 
   private static final EXCLUDES = [
