@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import datadog.context.propagation.CarrierKeys;
 import datadog.trace.api.datastreams.PathwayContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -115,6 +116,39 @@ public final class RecordHeaderAccess {
       // No accessible array, no known key, or key() moved the buffer: use key() so Kafka 4.4's
       // synchronization publishes the decoded key and protects direct/read-only decoding.
       return header.key();
+    } catch (RuntimeException | Error e) {
+      throw e;
+    } catch (Throwable e) {
+      throw new AssertionError("Kafka key getter threw a checked exception", e);
+    }
+  }
+
+  /**
+   * The header's key if {@code keys} contains it, otherwise null. An undecoded key is matched from
+   * its bytes: a declared name comes back as that name's (lower-cased) constant, a prefix match is
+   * decoded, and anything else is skipped without decoding it.
+   */
+  String key(RecordHeader header, CarrierKeys keys) {
+    if (keys.isAll()) {
+      return key(header);
+    }
+    try {
+      String key = (String) KEY_GETTER.invokeExact(header);
+      if (key == null) {
+        ByteBuffer buffer = (ByteBuffer) KEY_BUFFER_GETTER.invokeExact(header);
+        if (buffer != null && buffer.hasArray()) {
+          String name = keys.nameAscii(buffer);
+          if (name != null) {
+            return name;
+          }
+          if (!keys.hasPrefixAscii(buffer)) {
+            return null;
+          }
+        }
+        // A prefix match, or no accessible array: decode through key(), as key(RecordHeader) does.
+        key = header.key();
+      }
+      return keys.contains(key) ? key : null;
     } catch (RuntimeException | Error e) {
       throw e;
     } catch (Throwable e) {
