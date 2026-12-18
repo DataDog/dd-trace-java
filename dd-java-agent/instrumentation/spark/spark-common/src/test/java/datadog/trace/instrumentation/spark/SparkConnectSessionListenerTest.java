@@ -3,6 +3,7 @@ package datadog.trace.instrumentation.spark;
 import static datadog.trace.api.DDTags.ERROR_MSG;
 import static datadog.trace.api.DDTags.ERROR_TYPE;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.applicationStart;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.executorAdded;
@@ -17,6 +18,7 @@ import static datadog.trace.instrumentation.spark.SparkTestSpans.allReportedSpan
 import static datadog.trace.instrumentation.spark.SparkTestSpans.metric;
 import static datadog.trace.instrumentation.spark.SparkTestSpans.onlySpan;
 import static datadog.trace.instrumentation.spark.SparkTestSpans.spans;
+import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -330,6 +332,65 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
     assertNull(SparkConnectSession.sessionIdFromJobProperties(null));
   }
 
+  @Test
+  void aSessionJoinsTheOpenLineageParentTraceSetInItsOwnSettings() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_B, "bob", 2_000));
+    Properties props = withOpenlineageParent(sessionJobProps("alice", SESSION_A));
+    listener.onJobStart(jobStart(1, 3_000, props));
+    listener.onJobEnd(jobSucceeded(1, 3_500));
+    listener.onJobStart(jobStart(2, 3_600, sessionJobProps("bob", SESSION_B)));
+    listener.onJobEnd(jobSucceeded(2, 4_000));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_B, "bob", 5_000));
+    writer.waitForTraces(4);
+
+    List<DDSpan> all = allReportedSpans(writer);
+    List<DDSpan> apps = spans(all, "spark.application");
+    DDSpan appA = appForSession(apps, SESSION_A);
+    OpenlineageParentContext parent = OpenlineageParentContext.from(props).get();
+    // The trace ID that a batch application with the same SparkConf keys derives
+    assertEquals("13959090542865903119", appA.getTraceId().toString());
+    assertEquals(parent.getSpanId(), appA.getParentId());
+    assertEquals(appA.getTraceId(), jobSpan(all, 1).getTraceId());
+    assertEquals(appA.getSpanId(), jobSpan(all, 1).getParentId());
+    assertEquals("ad3b6baa-8d88-3b38-8dbe-f06232249a84", appA.getTag("openlineage_parent_run_id"));
+    assertEquals("dag-push-to-s3-spark", appA.getTag("openlineage_root_parent_job_name"));
+
+    DDSpan appB = appForSession(apps, SESSION_B);
+    assertEquals(0, appB.getParentId());
+    assertNotEquals(appA.getTraceId(), appB.getTraceId());
+    assertNull(appB.getTag("openlineage_parent_run_id"));
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void withSpanLinksASessionLinksToItsOpenLineageParent() throws Exception {
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "true");
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    Properties props = withOpenlineageParent(sessionJobProps("alice", SESSION_A));
+    listener.onJobStart(jobStart(1, 3_000, props));
+    listener.onJobEnd(jobSucceeded(1, 3_500));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    writer.waitForTraces(2);
+
+    List<DDSpan> all = allReportedSpans(writer);
+    DDSpan app = onlySpan(all, "spark.application");
+    OpenlineageParentContext parent = OpenlineageParentContext.from(props).get();
+    assertEquals(0, app.getParentId());
+    assertNotEquals(parent.getTraceId(), app.getTraceId());
+    assertEquals(1, app.getLinks().size());
+    assertEquals(parent.getTraceId(), app.getLinks().get(0).traceId());
+    assertEquals(parent.getSpanId(), app.getLinks().get(0).spanId());
+    assertEquals(app.getTraceId(), jobSpan(all, 1).getTraceId());
+    assertEquals(app.getSpanId(), jobSpan(all, 1).getParentId());
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
   // Helpers
 
   private static TestSparkListener connectListener() {
@@ -349,6 +410,17 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   private static Properties sessionJobProps(String userId, String sessionId) {
     Properties props = new Properties();
     props.setProperty("spark.job.tags", "client_tag," + operationTag(userId, sessionId));
+    return props;
+  }
+
+  /** The six keys the Airflow OpenLineage provider sets, here on a Connect session. */
+  private static Properties withOpenlineageParent(Properties props) {
+    props.setProperty("spark.openlineage.parentRunId", "ad3b6baa-8d88-3b38-8dbe-f06232249a84");
+    props.setProperty("spark.openlineage.parentJobNamespace", "default");
+    props.setProperty("spark.openlineage.parentJobName", "dag-push-to-s3-spark.upload_to_s3");
+    props.setProperty("spark.openlineage.rootParentRunId", "01964820-5280-7674-b04e-82fbed085f39");
+    props.setProperty("spark.openlineage.rootParentJobNamespace", "default");
+    props.setProperty("spark.openlineage.rootParentJobName", "dag-push-to-s3-spark");
     return props;
   }
 
