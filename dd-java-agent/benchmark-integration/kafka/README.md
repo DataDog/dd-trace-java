@@ -30,6 +30,43 @@ child produce span that injects headers for the next service.
   is large here only because the consumer does so little; the absolute cost carries over to consumers
   that do real work per message.
 
+## Quick start: one command, in containers
+
+`run.sh` runs the consumer (or, with `WORKLOAD=enricher`, a consume-transform-produce enricher)
+against a NoAgent baseline on Docker or Podman. There's no broker, Kafka install or prefill to
+manage. It works on a laptop and on a Bits worker.
+
+```shell
+./run.sh                          # NoAgent vs this checkout (builds the shadow jar)
+./run.sh current 1.69.1           # ... and a release
+./run.sh base=a.jar head=b.jar    # two jars, named
+WORKLOAD=enricher REPS=5 ./run.sh current
+```
+
+It prints median records/s and the tracer's cost in µs per record for each variant. These numbers
+compare variants on one machine; they are not comparable across machines.
+
+The workload is Speedlab's [`java/kafka-records`](https://github.com/DataDog/speedlab/tree/main/images/java/kafka-records)
+leaf, fetched at the revision pinned in `run.sh` (needs read access to DataDog/speedlab).
+Each run starts a fresh broker and fills it without an agent. Every record carries the trace headers
+dd-java-agent injects, and they are identical in every run. The variant then consumes the records
+against an agent stub that serves a real Agent's `/info`. Speedlab runs the same leaf on dedicated
+hosts for release-over-release tracking. `SPEEDLAB_LEAF_DIR` runs a local checkout of the leaf
+instead, for trying a workload change before it lands in Speedlab. The leaf is fetched through the remote of a
+speedlab checkout near this one (`../speedlab`, or `../repos/*speedlab*` as Bits lays them out), if
+there is one, then from GitHub over https, then ssh.
+On a Bits worker, git reaches GitHub only through a repository proxy that admits the repositories
+attached to the session, so **attach DataDog/speedlab to the channel**. Approving network access to
+`github.com` doesn't help, because the proxy is a separate check. If the attached checkout is somewhere
+else, set `SPEEDLAB_REPO` to its remote (`git -C <that checkout> remote get-url origin`). The shadow jar build takes about
+17 minutes there, so pass a prebuilt jar where you have one.
+
+Knobs: `MESSAGES` (3000000), `REPS` (3), `JAVA_HEAP` (256m), `HEADER_PROFILE` (`rule-0.1`, 10% of
+traces kept upstream, or `keep-all`), `CONTAINER_ENGINE`. Results go to
+`build/results/containerized-<timestamp>/`.
+
+The scripts below run the same kind of measurement directly on the host, with a broker you manage.
+
 ## Usage
 
 Requires JDK 17+ (`BENCH_JAVA_HOME`, `JAVA_17_HOME` or `JAVA_HOME`), `curl` and `shasum`.
