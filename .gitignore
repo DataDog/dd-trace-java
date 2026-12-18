@@ -95,3 +95,6 @@ mise*.local.toml
 
 # Exclude kotlin build files
 .kotlin
+
+# Exclude Python bytecode caches
+__pycache__/
