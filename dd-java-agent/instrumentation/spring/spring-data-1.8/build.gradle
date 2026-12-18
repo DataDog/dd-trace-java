@@ -24,12 +24,38 @@ muzzle {
   }
 }
 
-testJvmConstraints {
-  // TODO Java 17: This version of spring-data doesn't support Java 17
-  maxJavaVersion = JavaVersion.VERSION_15
+addTestSuiteForDir('data2LatestDepTest', 'test')
+
+// Spring Data 3+ requires Java 17 and Jakarta Persistence: the suite reuses the Spock spec from src/test
+// with a jakarta copy of the JPA classes from src/latestDepTest
+addTestSuite('latestDepTest')
+sourceSets.named('latestDepTest') {
+  groovy.srcDirs = ['src/test/groovy']
 }
 
-addTestSuiteForDir('latestDepTest', 'test')
+configurations.matching { it.name.startsWith('latestDepTest') }.configureEach {
+  // javax.persistence based artifacts inherited from the test suite
+  exclude group: 'org.hibernate', module: 'hibernate-entitymanager'
+  exclude group: 'org.hibernate.javax.persistence'
+  exclude group: 'com.mysema.querydsl'
+}
+
+['compileLatestDepTestJava', 'compileLatestDepTestGroovy'].each {
+  tasks.named(it, AbstractCompile) {
+    configureCompiler(it, JavaVersion.VERSION_17)
+  }
+}
+
+tasks.withType(Test).configureEach { task ->
+  testJvmConstraints {
+    if (task.name.startsWith('latestDep')) {
+      minJavaVersion = JavaVersion.VERSION_17
+    } else {
+      // TODO Java 17: This version of spring-data doesn't support Java 17
+      maxJavaVersion = JavaVersion.VERSION_15
+    }
+  }
+}
 
 // DQH - API changes that impact instrumentation occurred in spring-data-commons in March 2014.
 // For now, that limits support to spring-data-commons 1.9.0 (maybe 1.8.0).
@@ -50,10 +76,29 @@ dependencies {
 
   testImplementation(libs.spock.spring)
 
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-test', version: '5.+'
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '5.+'
+  data2LatestDepTestImplementation group: 'org.springframework', name: 'spring-test', version: '5.+'
+  data2LatestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '5.+'
 
-  latestDepTestImplementation group: 'org.springframework.data', name: 'spring-data-commons', version: '2.+'
-  latestDepTestImplementation group: 'org.springframework.data', name: 'spring-data-jpa', version: '2.3.+'
+  data2LatestDepTestImplementation group: 'org.springframework.data', name: 'spring-data-commons', version: '2.+'
+  data2LatestDepTestImplementation group: 'org.springframework.data', name: 'spring-data-jpa', version: '2.3.+'
+
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-test', version: '7.+'
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '7.+'
+  latestDepTestImplementation group: 'org.springframework.data', name: 'spring-data-jpa', version: '4.+'
+  latestDepTestImplementation group: 'org.hibernate.orm', name: 'hibernate-core', version: '7.+'
+  latestDepTestImplementation group: 'org.hsqldb', name: 'hsqldb', version: '2.7.+'
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta|CR)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
 }
 
