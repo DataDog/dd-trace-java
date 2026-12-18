@@ -22,6 +22,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_SERIALVERSIONUID_FIELD_IN
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATIONS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATION_ASYNC;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_CAPTURE_QUERY_PARAMETERS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_EXECUTORS_ALL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_METHODS;
@@ -71,6 +72,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATIO
 import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JAX_RS_ADDITIONAL_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CONNECTION_CLASS_NAME;
+import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_POOL_REPORT_VALIDATION_SPANS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_POOL_WAITING_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_PREPARED_STATEMENT_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
@@ -88,6 +90,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEX
 import static datadog.trace.api.config.TraceInstrumentationConfig.SERIALVERSIONUID_FIELD_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATION_ASYNC;
+import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSES_EXCLUDE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSES_EXCLUDE_FILE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CLASSLOADERS_DEFER;
@@ -195,6 +198,8 @@ public class InstrumenterConfig {
   private final String jdbcPreparedStatementClassName;
   private final String jdbcConnectionClassName;
   private final boolean jdbcPoolWaitingEnabled;
+  private final boolean jdbcPoolReportValidationSpans;
+  private final boolean captureQueryParameters;
 
   private final String httpURLConnectionClassName;
   private final String axisTransportClassName;
@@ -355,6 +360,11 @@ public class InstrumenterConfig {
         configProvider.getString(JDBC_PREPARED_STATEMENT_CLASS_NAME, "");
     jdbcConnectionClassName = configProvider.getString(JDBC_CONNECTION_CLASS_NAME, "");
     jdbcPoolWaitingEnabled = configProvider.getBoolean(JDBC_POOL_WAITING_ENABLED, false);
+    jdbcPoolReportValidationSpans =
+        configProvider.getBoolean(JDBC_POOL_REPORT_VALIDATION_SPANS, false);
+    captureQueryParameters =
+        configProvider.getBoolean(
+            TRACE_CAPTURE_QUERY_PARAMETERS, DEFAULT_TRACE_CAPTURE_QUERY_PARAMETERS);
 
     httpURLConnectionClassName = configProvider.getString(HTTP_URL_CONNECTION_CLASS_NAME, "");
     axisTransportClassName = configProvider.getString(AXIS_TRANSPORT_CLASS_NAME, "");
@@ -625,6 +635,15 @@ public class InstrumenterConfig {
     return jdbcPoolWaitingEnabled;
   }
 
+  /** Whether connection pools' liveness checks keep their spans; they're muted by default. */
+  public boolean isJdbcPoolReportValidationSpans() {
+    return jdbcPoolReportValidationSpans;
+  }
+
+  public boolean isCaptureQueryParameters() {
+    return captureQueryParameters;
+  }
+
   public String getHttpURLConnectionClassName() {
     return httpURLConnectionClassName;
   }
@@ -891,6 +910,10 @@ public class InstrumenterConfig {
         + '\''
         + ", jdbcPoolWaitingEnabled="
         + jdbcPoolWaitingEnabled
+        + ", jdbcPoolReportValidationSpans="
+        + jdbcPoolReportValidationSpans
+        + ", captureQueryParameters="
+        + captureQueryParameters
         + ", httpURLConnectionClassName='"
         + httpURLConnectionClassName
         + '\''
