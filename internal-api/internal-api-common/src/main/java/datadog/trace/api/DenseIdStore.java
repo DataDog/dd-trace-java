@@ -376,7 +376,7 @@ final class DenseIdStore extends IdStore {
    */
   @Override
   @Nullable
-  public String[] loadStrings(TagLookup lookup, @Nullable String[] out) {
+  public <T> T[] load(TagLookup lookup, TagType<T> type, @Nullable T[] out) {
     if (!this.mayHoldAny(lookup)) {
       return out;
     }
@@ -385,7 +385,7 @@ final class DenseIdStore extends IdStore {
       entries += level.used;
     }
     if (lookup.scanBeats(entries)) {
-      return this.scanStrings(lookup, out);
+      return this.scan(lookup, type, out);
     }
     long[] ids = lookup.ids;
     char[] serials = lookup.serials;
@@ -403,9 +403,9 @@ final class DenseIdStore extends IdStore {
       Object value = this.getVisible(serials[i], bit, level);
       if (value != null) {
         if (out == null) {
-          out = new String[ids.length];
+          out = type.newArray(ids.length);
         }
-        out[i] = value.toString();
+        out[i] = type.asType(value);
       }
     }
     return out;
@@ -418,7 +418,7 @@ final class DenseIdStore extends IdStore {
    * level (a value, or a tombstone hiding an inherited one) isn't overridden by an ancestor, as
    * {@link #getVisible} would have it.
    */
-  private String[] scanStrings(TagLookup lookup, @Nullable String[] out) {
+  private <T> T[] scan(TagLookup lookup, TagType<T> type, @Nullable T[] out) {
     short[] indexBySerial = lookup.indexBySerial;
     int n = lookup.size();
     long resolved = 0L;
@@ -435,12 +435,12 @@ final class DenseIdStore extends IdStore {
         Object value = values[e];
         if (value != TOMBSTONE) {
           if (out == null) {
-            out = new String[n];
+            out = type.newArray(n);
           }
-          String string = value.toString();
+          T converted = type.asType(value);
           // every name with this id: a repeated name, or another spelling of the same tag
           for (int k = i; k >= 0; k = lookup.nextSameId[k]) {
-            out[k] = string;
+            out[k] = converted;
           }
         }
       }

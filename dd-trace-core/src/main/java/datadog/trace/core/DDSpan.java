@@ -21,6 +21,7 @@ import datadog.trace.api.EndpointTracker;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
+import datadog.trace.api.TagType;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.debugger.DebuggerConfigBridge;
 import datadog.trace.api.gateway.Flow;
@@ -626,7 +627,17 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
 
   @Override
   public String[] unsafeGetTagStrings(TagLookup lookup) {
-    return context.unsafeGetTagStrings(lookup);
+    return context.unsafeGetTags(lookup, TagType.STRING);
+  }
+
+  @Override
+  public Object[] getTags(TagLookup lookup) {
+    return context.getTags(lookup, TagType.OBJECT);
+  }
+
+  @Override
+  public String[] getTagStrings(TagLookup lookup) {
+    return context.getTags(lookup, TagType.STRING);
   }
 
   @Override

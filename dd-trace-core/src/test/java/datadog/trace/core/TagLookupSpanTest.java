@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagLookup;
+import datadog.trace.api.TagType;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import org.junit.jupiter.api.AfterEach;
@@ -67,7 +69,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
         expectedFound++;
       }
     }
-    String[] actual = context.unsafeGetTagStrings(LOOKUP);
+    String[] actual = context.unsafeGetTags(LOOKUP, TagType.STRING);
     assertArrayEquals(expectedFound == 0 ? null : expected, actual);
     span.finish();
   }
@@ -98,7 +100,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
       span.setTag("http.status_code", 200);
       span.setTag("http.url", "http://localhost:8080/owners?lastName=");
     }
-    assertNull(((DDSpanContext) span.spanContext()).unsafeGetTagStrings(LOOKUP));
+    assertNull(((DDSpanContext) span.spanContext()).unsafeGetTags(LOOKUP, TagType.STRING));
     span.finish();
   }
 
@@ -127,10 +129,77 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
     span.setTag("http.method", "GET");
     DDSpanContext context = (DDSpanContext) span.spanContext();
 
-    String[] actual = context.unsafeGetTagStrings(lookup);
+    String[] actual = context.unsafeGetTags(lookup, TagType.STRING);
     assertEquals("GET", context.unsafeGetTag("http.request.method"));
     assertEquals("GET", actual[0]);
     assertEquals("GET", actual[1]);
+    span.finish();
+  }
+
+  /**
+   * The locked bulk read agrees with reading each name through getTag, including the tags getTag
+   * serves from fields (status code, span kind, thread id and name) and http.url's string form.
+   */
+  @TableTest({
+    "scenario    | kind   | status",
+    "server, 200 | server | 200   ",
+    "client, 0   | client | 0     ",
+    "no kind     |        | 404   "
+  })
+  void lockedBulkReadMatchesGetTag(String kind, int status) {
+    TagLookup lookup =
+        TagLookup.of(
+            "http.status_code",
+            "http.response.status_code",
+            "span.kind",
+            "thread.id",
+            "thread.name",
+            "http.url",
+            "peer.service",
+            "server.address",
+            "my.custom.tag",
+            "absent.custom.tag");
+    AgentSpan span =
+        kind == null
+            ? tracer.buildSpan("datadog", "op").start()
+            : tracer.buildSpan("datadog", "op").withTag(SPAN_KIND, kind).start();
+    if (status != 0) {
+      span.setHttpStatusCode(status);
+    }
+    span.setTag("http.url", "http://localhost/owners");
+    span.setTag("peer.service", "billing");
+    span.setTag("peer.hostname", "example.com");
+    span.setTag("my.custom.tag", "custom-value");
+
+    String[] expected = new String[lookup.size()];
+    for (int i = 0; i < lookup.size(); i++) {
+      Object value = span.getTag(lookup.name(i));
+      expected[i] = value == null ? null : value.toString();
+    }
+    assertArrayEquals(expected, span.getTagStrings(lookup));
+
+    Object[] expectedObjects = new Object[lookup.size()];
+    for (int i = 0; i < lookup.size(); i++) {
+      expectedObjects[i] = span.getTag(lookup.name(i));
+    }
+    assertArrayEquals(expectedObjects, span.getTags(lookup));
+    span.finish();
+  }
+
+  /** A lookup built from ids reads the same as one built from their names. */
+  @Test
+  void lookupOfIdsReadsLikeLookupOfNames() {
+    AgentSpan span = tracer.buildSpan("datadog", "op").withTag(SPAN_KIND, "client").start();
+    span.setTag("peer.service", "billing");
+    span.setTag("db.instance", "orders");
+
+    TagLookup byId =
+        TagLookup.of(KnownTags.PEER_SERVICE, KnownTags.DB_INSTANCE, KnownTags.SPAN_KIND);
+    TagLookup byName =
+        TagLookup.of(
+            KnownTags.PEER_SERVICE_NAME, KnownTags.DB_INSTANCE_NAME, KnownTags.SPAN_KIND_NAME);
+    assertArrayEquals(span.getTagStrings(byName), span.getTagStrings(byId));
+    assertArrayEquals(new String[] {"billing", "orders", "client"}, span.getTagStrings(byId));
     span.finish();
   }
 }

@@ -555,6 +555,14 @@
         "aliases": []
       }
     ],
+    "DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES": [
       {
         "version": "A",

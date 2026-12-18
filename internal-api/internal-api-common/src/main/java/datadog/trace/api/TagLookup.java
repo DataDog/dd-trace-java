@@ -54,6 +54,9 @@ public final class TagLookup {
   /** The id each name falls back to on an outbound span when the plain lookup misses, or 0. */
   final long[] outboundIds;
 
+  /** Whether any name is an intercepted known tag, which a span may serve from a field. */
+  final boolean hasIntercepted;
+
   /** Whether any name falls back to a direction-scoped id. */
   final boolean hasDirectional;
 
@@ -75,6 +78,7 @@ public final class TagLookup {
     int[] custom = new int[n];
     int customCount = 0;
     boolean directional = false;
+    boolean intercepted = false;
     long span = 0L;
     long trace = 0L;
     for (int i = 0; i < n; i++) {
@@ -82,6 +86,8 @@ public final class TagLookup {
       ids[i] = id;
       if (id == 0) {
         custom[customCount++] = i;
+      } else {
+        intercepted |= KnownTagCodec.isIntercepted(id);
       }
       inbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_INBOUND);
       outbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_OUTBOUND);
@@ -128,6 +134,7 @@ public final class TagLookup {
     this.inboundIds = directional ? inbound : NO_IDS;
     this.outboundIds = directional ? outbound : NO_IDS;
     this.hasDirectional = directional;
+    this.hasIntercepted = intercepted;
     int[] directionalIndexes = NO_INDEXES;
     if (directional) {
       int count = 0;
@@ -161,6 +168,47 @@ public final class TagLookup {
   /** A lookup over {@code names}, read in this order. */
   public static TagLookup of(String... names) {
     return new TagLookup(names.clone());
+  }
+
+  /**
+   * A lookup over the known tags {@code tagIds}, read in this order: each id reads as its
+   * Datadog-namespace name. A directional id ({@code KnownTags.Outbound.SERVER_ADDRESS}) already
+   * names the tag for its direction, so it gets no direction-scoped fallback.
+   *
+   * @throws IllegalArgumentException if an id is not a known tag
+   */
+  public static TagLookup of(long... tagIds) {
+    String[] names = new String[tagIds.length];
+    for (int i = 0; i < tagIds.length; i++) {
+      String name = KnownTagCodec.nameOf(tagIds[i]);
+      if (name == null) {
+        throw new IllegalArgumentException("not a known tag id: " + tagIds[i]);
+      }
+      names[i] = name;
+    }
+    return new TagLookup(names);
+  }
+
+  /**
+   * The first index whose name is the known tag {@code tagId}, or -1; {@link #nextIndexOfSameTag}
+   * gives the rest.
+   */
+  public int indexOf(long tagId) {
+    if (!KnownTagCodec.isKnown(tagId)) {
+      return -1;
+    }
+    int serial = KnownTagCodec.serialNum(tagId);
+    return serial < indexBySerial.length ? indexBySerial[serial] : -1;
+  }
+
+  /** The next index after {@code i} whose name is the same known tag, or -1. */
+  public int nextIndexOfSameTag(int i) {
+    return nextSameId[i];
+  }
+
+  /** Whether any name is an intercepted known tag (see {@link KnownTagCodec#isIntercepted}). */
+  public boolean hasIntercepted() {
+    return hasIntercepted;
   }
 
   /** The number of names. */

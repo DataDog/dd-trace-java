@@ -24,6 +24,7 @@ import datadog.trace.api.SizingHint;
 import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TagStore;
+import datadog.trace.api.TagType;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.config.TracerConfig;
@@ -1779,26 +1780,82 @@ public class DDSpanContext
   }
 
   /**
-   * Bulk {@link #unsafeGetTag} over a prebuilt {@link TagLookup}: the string form of each of its
-   * tags this span holds, in an array parallel to the lookup's names, or null when it holds none of
-   * them -- the array is allocated on the first hit, so a span holding none of the tags costs no
+   * Bulk {@link #getTag(String)}: {@link #unsafeGetTags} under the tag lock, taken once for the
+   * whole lookup, with {@code getTag}'s field-backed tags ({@code http.status_code}, {@code
+   * span.kind}, {@code thread.id}, {@code thread.name}) read from their fields and {@code http.url}
+   * read as a String.
+   */
+  @Nullable
+  public <T> T[] getTags(TagLookup lookup, TagType<T> type) {
+    T[] out;
+    synchronized (knownTags) {
+      out = unsafeGetTags(lookup, type);
+    }
+    if (lookup.hasIntercepted()) {
+      for (int i = lookup.indexOf(KnownTags.HTTP_STATUS_CODE);
+          i >= 0;
+          i = lookup.nextIndexOfSameTag(i)) {
+        short code = httpStatusCode;
+        out = fill(out, lookup, type, i, 0 == code ? null : type.asType((Object) (int) code));
+      }
+      for (int i = lookup.indexOf(KnownTags.SPAN_KIND); i >= 0; i = lookup.nextIndexOfSameTag(i)) {
+        String kind = getSpanKindString();
+        out = fill(out, lookup, type, i, kind == null ? null : type.asType((Object) kind));
+      }
+    }
+    if (out != null) {
+      for (int i = lookup.indexOf(KnownTags.HTTP_URL); i >= 0; i = lookup.nextIndexOfSameTag(i)) {
+        T url = out[i];
+        if (url != null && !(url instanceof String)) {
+          out[i] = type.asType((Object) url.toString());
+        }
+      }
+    }
+    if (lookup.hasCustom()) {
+      for (int k = 0, customs = lookup.customCount(); k < customs; k++) {
+        int i = lookup.customIndex(k);
+        String name = lookup.name(i);
+        if (DDTags.THREAD_ID.equals(name)) {
+          out = fill(out, lookup, type, i, type.asType((Object) threadId));
+        } else if (DDTags.THREAD_NAME.equals(name)) {
+          out = fill(out, lookup, type, i, type.asType((Object) threadName.toString()));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Sets {@code out[i]} to {@code value}, allocating {@code out} only to hold a non-null value. */
+  @Nullable
+  private static <T> T[] fill(
+      @Nullable T[] out, TagLookup lookup, TagType<T> type, int i, @Nullable T value) {
+    if (out == null) {
+      if (value == null) {
+        return null;
+      }
+      out = type.newArray(lookup.size());
+    }
+    out[i] = value;
+    return out;
+  }
+
+  /**
+   * Bulk {@link #unsafeGetTag} over a prebuilt {@link TagLookup}: each of its tags this span holds,
+   * in {@code type}'s form, in an array parallel to the lookup's names, or null when it holds none
+   * of them -- the array is allocated on the first hit, so a span holding none of the tags costs no
    * allocation. Same resolution as {@code unsafeGetTag}: known tags by id, custom tags by name,
    * then the direction-scoped fallback for this span's kind. Unlocked, like {@code unsafeGetTag}.
    */
   @Nullable
-  public String[] unsafeGetTagStrings(TagLookup lookup) {
-    int n = lookup.size();
-    String[] out = knownTags.loadStrings(lookup, null);
+  public <T> T[] unsafeGetTags(TagLookup lookup, TagType<T> type) {
+    T[] out = knownTags.load(lookup, type, null);
     HashStore custom = customTags;
     if (custom != null && lookup.hasCustom()) {
       for (int k = 0, customs = lookup.customCount(); k < customs; k++) {
         int i = lookup.customIndex(k);
         TagMap.Entry entry = custom.getEntry(lookup.name(i));
         if (entry != null) {
-          if (out == null) {
-            out = new String[n];
-          }
-          out[i] = entry.stringValue();
+          out = fill(out, lookup, type, i, type.asType(entry));
         }
       }
     }
@@ -1812,10 +1869,7 @@ public class DDSpanContext
             if (tagId != 0) {
               Object value = knownTags.load(tagId);
               if (value != null) {
-                if (out == null) {
-                  out = new String[n];
-                }
-                out[i] = value.toString();
+                out = fill(out, lookup, type, i, type.asType(value));
               }
             }
           }
