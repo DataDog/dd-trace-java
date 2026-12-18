@@ -50,6 +50,12 @@ public interface SpanSamplingWorker extends AutoCloseable {
 
   Queue<Object> getSpanSamplingQueue();
 
+  /**
+   * Stops reporting dropped spans to the span processor metrics, for a {@link MultiWriter} writer
+   * whose traces another writer reports. Call before the worker starts.
+   */
+  void stopCountingProcessorSpans();
+
   @Override
   void close();
 
@@ -67,6 +73,7 @@ public interface SpanSamplingWorker extends AutoCloseable {
 
     private final DroppingPolicy droppingPolicy;
     private final SpanBudget spanBudget;
+    private volatile boolean countsProcessorSpans = true;
 
     protected DefaultSpanSamplingWorker(
         int capacity,
@@ -104,6 +111,11 @@ public interface SpanSamplingWorker extends AutoCloseable {
     @Override
     public Queue<Object> getSpanSamplingQueue() {
       return spanSamplingQueue;
+    }
+
+    @Override
+    public void stopCountingProcessorSpans() {
+      countsProcessorSpans = false;
     }
 
     protected void afterOnEvent() {
@@ -168,7 +180,9 @@ public interface SpanSamplingWorker extends AutoCloseable {
             spanBudget.release(trace.size());
             healthMetrics.onFailedPublish(samplingPriority, trace.size());
             // the span processor only lost the sampled spans: the rest were sampling drops
-            healthMetrics.onProcessorSpans(sampledSpans.size(), QUEUE_FULL);
+            if (countsProcessorSpans) {
+              healthMetrics.onProcessorSpans(sampledSpans.size(), QUEUE_FULL);
+            }
             log.debug(
                 "Sampled spans written to overfilled buffer after single span sampling. Counted but dropping trace: {}",
                 trace);
@@ -210,6 +224,9 @@ public interface SpanSamplingWorker extends AutoCloseable {
     public Queue<Object> getSpanSamplingQueue() {
       return null;
     }
+
+    @Override
+    public void stopCountingProcessorSpans() {}
 
     @Override
     public void close() {}
