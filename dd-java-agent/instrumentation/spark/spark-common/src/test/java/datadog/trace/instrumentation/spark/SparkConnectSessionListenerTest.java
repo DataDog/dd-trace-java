@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import org.apache.spark.SparkConf;
+import org.apache.spark.scheduler.SparkListenerExecutorRemoved;
 import org.apache.spark.sql.connect.service.SparkListenerConnectOperationFailed;
 import org.apache.spark.sql.connect.service.SparkListenerConnectSessionClosed;
 import org.apache.spark.sql.connect.service.SparkListenerConnectSessionStarted;
@@ -249,6 +250,69 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
     assertEquals(1L, metric(app, "spark.task_completed_count"));
 
     listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void sessionMaxExecutorCountIncludesExecutorsLiveAtSessionStart() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onExecutorAdded(executorAdded(1_000, "1", 4));
+    listener.onExecutorAdded(executorAdded(1_000, "2", 4));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onExecutorRemoved(new SparkListenerExecutorRemoved(2_500, "2", "idle"));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals(2L, metric(app, "spark.max_executor_count"));
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void sessionAnalysisFailureDoesNotFailTheServerApplication() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onApplicationStart(applicationStart("connect-server"));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    // A job outside any session creates the server-wide application span.
+    listener.onJobStart(jobStart(1, 2_500, new Properties()));
+    listener.onJobEnd(jobSucceeded(1, 2_600));
+    // A session query fails analysis, then the session recovers.
+    listener.onSqlFailure(new RuntimeException("[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onOtherEvent(
+        new SparkListenerConnectOperationFailed(
+            operationTag("alice", SESSION_A), 3_000, "[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onJobStart(jobStart(2, 3_100, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(2, 3_200));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    listener.finishApplication(9_000, null, 0, null);
+    writer.waitForTraces(3);
+
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
+    assertEquals(2, apps.size());
+    DDSpan session = appForSession(apps, SESSION_A);
+    DDSpan server =
+        apps.stream().filter(a -> a != session).findFirst().orElseThrow(AssertionError::new);
+    assertFalse(session.isError());
+    assertFalse(server.isError());
+  }
+
+  @Test
+  void aSessionJobAfterTheApplicationEndsDoesNotOpenASession() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onApplicationStart(applicationStart("connect-server"));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.finishApplication(3_000, null, 0, null);
+    // Still queued on the listener bus when the application finished
+    listener.onJobStart(jobStart(1, 3_100, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 3_200));
+    writer.waitForTraces(2);
+
+    List<DDSpan> all = allReportedSpans(writer);
+    DDSpan server = onlySpan(all, "spark.application");
+    assertNull(server.getTag("spark_connect.session_id"));
+    assertEquals(server.getSpanId(), jobSpan(all, 1).getParentId());
   }
 
   @Test

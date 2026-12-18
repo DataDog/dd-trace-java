@@ -36,7 +36,7 @@ final class SparkConnectSession {
 
   final long startTimeMs;
 
-  final SparkApplicationRollup rollup = new SparkApplicationRollup(0);
+  final SparkApplicationRollup rollup;
 
   /** Synthetic parent for the session's spans; null until the session's first job. */
   private PredeterminedTraceIdContext spanContext;
@@ -47,21 +47,17 @@ final class SparkConnectSession {
   /** {@code spark.datadog.tags.*} values shared by every job of the session so far. */
   private Map<String, String> commonTags;
 
-  SparkConnectSession(String sessionId, String userId, long startTimeMs) {
+  SparkConnectSession(String sessionId, String userId, long startTimeMs, int currentExecutorCount) {
     this.sessionId = sessionId;
     this.userId = userId;
     this.startTimeMs = startTimeMs;
+    this.rollup = new SparkApplicationRollup(currentExecutorCount);
   }
 
   /** Reserves the session span's identity at the session's first job. */
-  void open(
-      DDTraceId traceId,
-      long spanId,
-      OpenlineageParentContext openlineageParent,
-      int currentExecutorCount) {
+  void open(DDTraceId traceId, long spanId, OpenlineageParentContext openlineageParent) {
     spanContext = new PredeterminedTraceIdContext(traceId, spanId);
     this.openlineageParent = openlineageParent;
-    rollup.observeExecutorCount(currentExecutorCount);
   }
 
   /** True once the session has run a job; sessions that never do emit no span. */

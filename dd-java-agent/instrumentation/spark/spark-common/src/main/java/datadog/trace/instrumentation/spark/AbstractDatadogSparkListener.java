@@ -206,6 +206,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Open Spark job ID to its Connect session. */
   private final HashMap<Integer, SparkConnectSession> jobToConnectSession = new HashMap<>();
 
+  /** True once a Spark Connect event has been seen, i.e. this is a Connect server. */
+  private boolean connectServer;
+
+  /** True once the open-session cap has been reported. */
+  private boolean connectSessionCapLogged;
+
   // Listener-bus thread only
   private long lastSweepMs;
 
@@ -471,7 +477,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
    * has an error signal even when no job/stage/task events fire.
    */
   public synchronized void onSqlFailure(Throwable throwable) {
-    if (applicationEnded) {
+    // On a Connect server the failure belongs to a client session, which records it from
+    // SparkListenerConnectOperationFailed; session jobs would never clear it from the server rollup
+    if (applicationEnded || connectServer) {
       return;
     }
     applicationRollup.sqlFailed(throwable.getMessage(), stackTraceToString(throwable));
@@ -717,7 +725,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       }
     }
     SparkConnectSession connectSession = null;
-    if (!isRunningOnDatabricks && batchKey == null) {
+    // After finishApplication a session opened here would never be emitted
+    if (!isRunningOnDatabricks && batchKey == null && !applicationEnded) {
       connectSession = getConnectSession(props, jobStart.time());
       if (connectSession != null) {
         jobToConnectSession.put(jobStart.jobId(), connectSession);
@@ -1219,6 +1228,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private synchronized void onConnectEvent(SparkListenerEvent event) {
+    connectServer = true;
     String eventName = event.getClass().getName();
     if (SparkConnectSession.SESSION_STARTED_EVENT.equals(eventName)) {
       String sessionId = readEventField(event, "sessionId");
@@ -1248,10 +1258,22 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private SparkConnectSession getOrAddConnectSession(
       String sessionId, String userId, long startTimeMs) {
     SparkConnectSession session = connectSessions.get(sessionId);
-    if (session == null && connectSessions.size() < MAX_COLLECTION_SIZE) {
-      session = new SparkConnectSession(sessionId, userId, startTimeMs);
-      connectSessions.put(sessionId, session);
+    if (session != null) {
+      return session;
     }
+    if (connectSessions.size() >= MAX_COLLECTION_SIZE) {
+      if (!connectSessionCapLogged) {
+        connectSessionCapLogged = true;
+        log.warn(
+            "{} Spark Connect sessions are open; jobs of new sessions are reported under the"
+                + " server-wide spark.application span",
+            MAX_COLLECTION_SIZE);
+      }
+      return null;
+    }
+    // Executors added later are observed by onExecutorAdded
+    session = new SparkConnectSession(sessionId, userId, startTimeMs, currentExecutorCount);
+    connectSessions.put(sessionId, session);
     return session;
   }
 
@@ -1294,8 +1316,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           openlineageParent != null && !spanLinksEnabled
               ? openlineageParent.getTraceId()
               : idGenerationStrategy.generateTraceId();
-      session.open(
-          traceId, idGenerationStrategy.generateSpanId(), openlineageParent, currentExecutorCount);
+      session.open(traceId, idGenerationStrategy.generateSpanId(), openlineageParent);
     }
     session.retainCommonTags(getRuntimeTags(properties));
     return session;
