@@ -80,9 +80,11 @@ public class ChannelPipelineAdviceUtil {
                 new WebSocketServerResponseTracingHandler(contextStore));
           }
         }
+        // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
       } else
       // Client pipeline handlers
       if (handler instanceof HttpClientCodec) {
+        // spotless:on
         pipeline.addLast(
             HttpClientTracingHandler.class.getName(), new HttpClientTracingHandler(contextStore));
       } else if (handler instanceof HttpRequestEncoder) {

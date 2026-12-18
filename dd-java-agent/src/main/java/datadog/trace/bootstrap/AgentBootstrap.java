@@ -285,7 +285,9 @@ public final class AgentBootstrap {
         switch (moduleMain) {
           case "openj9.dtfj": // jextract, jpackcore
           case "openj9.dtfjview": // jdmpview
+          // spotless:off - Keep the case label on one line with Prince 2.4.1.
           case "openj9.traceformat": // traceformat
+            // spotless:on
             return true;
         }
       }
@@ -358,7 +360,9 @@ public final class AgentBootstrap {
         // backport, July 2020)
         case "sun.jvm.hotspot.jdi.SADebugServer": // jsadebugd
         case "sun.jvm.hotspot.HSDB": // hsdb (HotSpot SA GUI debugger, JDK 8)
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case "sun.jvm.hotspot.CLHSDB": // clhsdb (HotSpot SA command-line debugger, JDK 8)
+          // spotless:on
           return true;
       }
     }

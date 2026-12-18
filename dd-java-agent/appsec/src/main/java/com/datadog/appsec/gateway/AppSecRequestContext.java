@@ -905,9 +905,11 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
                   literalValue,
                   literalValue.getClass().getSimpleName());
             }
+            // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
           }
           // Check if it's a request data schema
           else if (config.containsKey("address")) {
+            // spotless:on
             String address = (String) config.get("address");
             @SuppressWarnings("unchecked")
             List<String> keyPath = (List<String>) config.get("key_path");

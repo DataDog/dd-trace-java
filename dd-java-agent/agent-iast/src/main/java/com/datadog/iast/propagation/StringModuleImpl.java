@@ -381,8 +381,10 @@ public class StringModuleImpl implements StringModule {
     }
     if (result.length() >= self.length()) {
       taintedObjects.taint(result, rangesSelf);
+      // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
     } // Pathological case where the string's length actually becomes smaller
     else {
+      // spotless:on
       stringCaseChangedWithReducedSize(rangesSelf, taintedObjects, result);
     }
   }

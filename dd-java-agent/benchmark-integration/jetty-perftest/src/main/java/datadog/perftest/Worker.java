@@ -7,9 +7,11 @@ import java.util.concurrent.TimeUnit;
 
 public class Worker {
 
+  // spotless:off - Keep Javadoc before declaration modifiers with Prince 2.4.1.
   @Trace
   /** Simulate work for the give number of milliseconds. */
   public static void doWork(final long workTimeMS) {
+    // spotless:on
     final Span span = GlobalTracer.get().activeSpan();
     if (span != null) {
       span.setTag("work-time", workTimeMS);
