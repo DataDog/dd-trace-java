@@ -10,6 +10,8 @@ The local Dockerfile copies Datadog's internal CAs from `CI_BUILDER_CA_IMAGE`
 and adds them to Ubuntu and every installed JDK. It preserves the JDKs' existing
 roots, truststore formats, environment and default user. The certificate source
 and installation follow the [Image Integrity User Guide](https://datadoghq.atlassian.net/wiki/spaces/SECENG/pages/2744681107/Image+Integrity+User+Guide).
+Certificate files can contain bundles. The installer deduplicates their roots
+and imports missing certificates in one keytool invocation per JDK truststore.
 
 `build-ci-builder-image` runs on native amd64 and arm64 runners. Each job resolves
 and verifies the same set of input images, records their digests, and checks for
