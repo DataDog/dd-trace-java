@@ -5,6 +5,7 @@ import static datadog.trace.api.ProtocolVersion.V1_0;
 import static datadog.trace.core.CoreSpan.ROOT_PROPAGATION_TAGS;
 import static datadog.trace.core.CoreSpan.STRUCTURED_EVENTS;
 import static datadog.trace.core.CoreSpan.STRUCTURED_LINKS;
+import static datadog.trace.util.Strings.replaceUnpairedSurrogates;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 
@@ -524,23 +525,40 @@ public final class TraceMapperV1 implements TraceMapper {
   /**
    * Writes a string-table reference or a new string, treating null as empty.
    *
-   * <p>String keys let equal text share an index across value types. On a miss, preserve a {@link
-   * UTF8BytesString} to reuse its cached encoding; other values reuse the String computed for
-   * lookup.
+   * <p>The table holds valid UTF-16 keys, so only a miss can require normalization. Replace
+   * unpaired surrogates with U+FFFD before adding a key so that equal wire strings share an index.
+   * A {@link UTF8BytesString} whose text needs no replacement can use its cached encoding.
+   *
+   * <p>A string with unpaired surrogates never matches the first lookup, so each repeat of it
+   * normalizes again before finding its index. That is deliberate: such strings are rare, and the
+   * first lookup must stay on the raw string to keep the common path allocation-free. Never add the
+   * raw string as a key; it would map two different keys to the same wire bytes.
    */
   private void writeStreamingString(Writable writable, Object value) {
     String str = value == null ? "" : value.toString();
     Integer index = stringTable.get(str);
     if (index != null) {
       writable.writeInt(index);
-    } else {
-      if (value instanceof UTF8BytesString) {
-        writable.writeUTF8((UTF8BytesString) value);
-      } else {
-        writable.writeString(str, null);
-      }
-      stringTable.add(str);
+      return;
     }
+
+    String normalized = replaceUnpairedSurrogates(str);
+    boolean replaced = normalized != str;
+    if (replaced) {
+      index = stringTable.get(normalized);
+      if (index != null) {
+        writable.writeInt(index);
+        return;
+      }
+    }
+
+    if (!replaced && value instanceof UTF8BytesString) {
+      writable.writeUTF8((UTF8BytesString) value);
+    } else {
+      writable.writeString(normalized, null);
+    }
+
+    stringTable.add(normalized);
   }
 
   /** Converts a span kind string to its OTEL uint32 value. */

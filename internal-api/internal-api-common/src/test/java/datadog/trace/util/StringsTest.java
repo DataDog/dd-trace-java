@@ -2,8 +2,10 @@ package datadog.trace.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -149,6 +151,60 @@ class StringsTest {
     } else {
       assertEquals(expected, Strings.truncate(input, limit));
     }
+  }
+
+  @Test
+  void truncateDoesNotSplitSurrogatePairs() {
+    // Cut lands between the two halves of an emoji: drop the dangling high surrogate.
+    assertEquals("ab", Strings.truncate("ab😀", 3));
+    assertEquals("ab", Strings.truncate(UTF8BytesString.create("ab😀"), 3).toString());
+    // Cut lands after a complete pair: keep it.
+    assertEquals("a😀", Strings.truncate("a😀b", 3));
+    // Already-unpaired high surrogate at the cut is kept as is.
+    assertEquals("ab\uD800", Strings.truncate("ab\uD800c", 3));
+    // Zero limit never looks before the start.
+    assertEquals("", Strings.truncate("😀", 0));
+  }
+
+  @Test
+  void replaceUnpairedSurrogatesReturnsValidStringsUnchanged() {
+    String[] validStrings = {"", "plain-ascii", "é 東京 ퟿  �", "𐀀", "😀", "􏿿"};
+    for (String valid : validStrings) {
+      assertSame(valid, Strings.replaceUnpairedSurrogates(valid));
+    }
+  }
+
+  @TableTest({
+    "scenario                | input                                 | expected                             ",
+    "lone high               | '\\uD800'                             | '\\uFFFD'                            ",
+    "lone max high           | '\\uDBFF'                             | '\\uFFFD'                            ",
+    "lone low                | '\\uDC00'                             | '\\uFFFD'                            ",
+    "lone max low            | '\\uDFFF'                             | '\\uFFFD'                            ",
+    "reversed pair           | '\\uDC00\\uD800'                      | '\\uFFFD\\uFFFD'                     ",
+    "two highs               | '\\uD800\\uDBFF'                      | '\\uFFFD\\uFFFD'                     ",
+    "two lows                | '\\uDC00\\uDFFF'                      | '\\uFFFD\\uFFFD'                     ",
+    "lone high before pair   | '\\uD800\\uD83D\\uDE00'               | '\\uFFFD\\uD83D\\uDE00'              ",
+    "lone low after pair     | '\\uD83D\\uDE00\\uDC00'               | '\\uD83D\\uDE00\\uFFFD'              ",
+    "lone high after pair    | '\\uD83D\\uDE00\\uD800'               | '\\uD83D\\uDE00\\uFFFD'              ",
+    "mixed with text         | 'a\\uD800b\\uDC00c'                   | 'a\\uFFFDb\\uFFFDc'                  ",
+    "lone high between pairs | '\\uD83D\\uDE00\\uD800\\uD83C\\uDF89' | '\\uD83D\\uDE00\\uFFFD\\uD83C\\uDF89'"
+  })
+  void replaceUnpairedSurrogates(String input, String expected) {
+    assertEquals(unescape(expected), Strings.replaceUnpairedSurrogates(unescape(input)));
+  }
+
+  /** Expands {@code \\uXXXX} escapes, since table cells cannot hold lone surrogates as text. */
+  private static String unescape(String escaped) {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < escaped.length(); i++) {
+      if (escaped.startsWith("\\u", i)) {
+        sb.append((char) Integer.parseInt(escaped.substring(i + 2, i + 6), 16));
+        i += 5;
+      } else {
+        sb.append(escaped.charAt(i));
+      }
+    }
+    return sb.toString();
   }
 
   @ParameterizedTest(name = "{index}: {0}")

@@ -115,23 +115,64 @@ public final class Strings {
     return (String) truncate((CharSequence) input, limit);
   }
 
+  /**
+   * Truncates to at most {@code limit} chars. Drops a trailing high surrogate rather than splitting
+   * a surrogate pair, so the result is one char shorter than {@code limit} in that case.
+   */
   public static CharSequence truncate(CharSequence input, int limit) {
     if (input == null || input.length() <= limit) {
       return input;
     }
-    return input.subSequence(0, limit);
+    return input.subSequence(0, surrogateSafeLimit(input, limit));
   }
 
   /**
    * Truncates a pre-encoded {@link UTF8BytesString}. Returns the same instance when within the
    * limit, so callers writing it back out keep the zero-copy fast path; only the rare over-limit
-   * case re-encodes the truncated value.
+   * case re-encodes the truncated value. Like {@link #truncate(CharSequence, int)}, never splits a
+   * surrogate pair.
    */
   public static UTF8BytesString truncate(UTF8BytesString input, int limit) {
     if (input == null || input.length() <= limit) {
       return input;
     }
-    return UTF8BytesString.create(input.subSequence(0, limit));
+    return UTF8BytesString.create(input.subSequence(0, surrogateSafeLimit(input, limit)));
+  }
+
+  /** Moves a cut point back by one char when it would split a surrogate pair. */
+  private static int surrogateSafeLimit(CharSequence input, int limit) {
+    if (limit > 0
+        && Character.isHighSurrogate(input.charAt(limit - 1))
+        && Character.isLowSurrogate(input.charAt(limit))) {
+      return limit - 1;
+    }
+    return limit;
+  }
+
+  /**
+   * Replaces unpaired UTF-16 surrogates with U+FFFD, as a UTF-8 encoder would otherwise replace
+   * each with {@code '?'}. Returns {@code str} itself when no replacement is needed.
+   */
+  public static String replaceUnpairedSurrogates(String str) {
+    char[] replaced = null;
+    int length = str.length();
+    for (int i = 0; i < length; i++) {
+      char c = str.charAt(i);
+      if (!Character.isSurrogate(c)) {
+        continue;
+      }
+      if (Character.isHighSurrogate(c)
+          && i + 1 < length
+          && Character.isLowSurrogate(str.charAt(i + 1))) {
+        i++;
+        continue;
+      }
+      if (replaced == null) {
+        replaced = str.toCharArray();
+      }
+      replaced[i] = '�';
+    }
+    return replaced == null ? str : new String(replaced);
   }
 
   /**
