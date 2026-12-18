@@ -222,6 +222,22 @@ class BlockResponseFunctionTest {
     assertEquals(1, failing.invocations);
   }
 
+  /**
+   * An {@link AppSecContext} that only implements the abstract methods keeps the default no-op
+   * {@code reportBlockCommitStarted} and {@code reportBlockOutcome}: the commit result and the
+   * block failure report are unchanged.
+   */
+  @Test
+  void appSecContextWithoutOutcomeReportingKeepsTheCommitResult() {
+    FailureOnlyAppSecContext appSecCtx = new FailureOnlyAppSecContext();
+    TestRequestContext ctx = new TestRequestContext(appSecCtx);
+
+    assertTrue(new TestBlockResponseFunction(true).tryCommitBlockingResponse(ctx, RBA));
+    assertFalse(new TestBlockResponseFunction(false).tryCommitBlockingResponse(ctx, RBA));
+
+    assertEquals(1, appSecCtx.blockFailures);
+  }
+
   @Test
   void doesNotThrowWhenAppSecSlotDoesNotHoldAnAppSecContext() {
     TestBlockResponseFunction brf = new TestBlockResponseFunction(false);
@@ -360,6 +376,21 @@ class BlockResponseFunctionTest {
     @Override
     public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
       blockOutcomes.add(new BlockOutcome(action, committed));
+    }
+  }
+
+  /** Implements only the abstract methods, so the default outcome reporting methods run. */
+  private static final class FailureOnlyAppSecContext implements AppSecContext {
+    int blockFailures;
+
+    @Override
+    public boolean isManuallyKept() {
+      return false;
+    }
+
+    @Override
+    public void reportBlockFailure() {
+      blockFailures++;
     }
   }
 
