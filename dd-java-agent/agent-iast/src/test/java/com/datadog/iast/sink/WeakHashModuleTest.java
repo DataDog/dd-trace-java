@@ -13,7 +13,6 @@ import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.iast.sink.WeakHashModule;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -28,7 +27,24 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"MD2", "MD5", "md2", "md5", "RIPEMD128", "MD4"})
+  @ValueSource(
+      strings = {
+        "MD2",
+        "MD5",
+        "md2",
+        "md5",
+        "RIPEMD128",
+        "MD4",
+        "SHA",
+        "sha",
+        "1.3.14.3.2.26",
+        "OID.1.3.14.3.2.26",
+        "oid.1.3.14.3.2.26",
+        "1.2.840.113549.2.5",
+        "OID.1.2.840.113549.2.5",
+        "1.2.840.113549.2.2",
+        "OID.1.2.840.113549.2.2"
+      })
   void iastModuleVulnerableHashAlgorithm(String algorithm) {
     // when
     module.onHashingAlgorithm(algorithm);
@@ -44,10 +60,13 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
     verifyNoMoreInteractions(reporter);
   }
 
-  @Test
-  void iastModuleSecureHashAlgorithm() {
+  // RIPEMD160 is out of scope of the default; " MD5" is not trimmed because MessageDigest rejects
+  // it
+  @ParameterizedTest
+  @ValueSource(strings = {"SHA-256", "SHA-384", "SHA-512", "SHA3-256", "RIPEMD160", " MD5"})
+  void iastModuleSecureHashAlgorithm(String algorithm) {
     // when
-    module.onHashingAlgorithm("SHA-256");
+    module.onHashingAlgorithm(algorithm);
 
     // then
     verifyNoInteractions(reporter);
