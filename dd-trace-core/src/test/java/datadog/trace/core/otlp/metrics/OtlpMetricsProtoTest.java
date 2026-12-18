@@ -11,14 +11,11 @@ import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.BOOLEAN_A
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.DOUBLE_ATTRIBUTE;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.LONG_ATTRIBUTE;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.ONE_POINT_PER_TYPE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.protoStartTimes;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.CodedInputStream;
@@ -41,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -637,53 +633,6 @@ class OtlpMetricsProtoTest {
         verifyMetric(CodedInputStream.newInstance(metricBlob), metricSpec);
       }
     }
-  }
-
-  // ── start times ───────────────────────────────────────────────────────────
-
-  @Test
-  void deltaPointsSlideWhileCumulativePointsKeepTheirStartTime() throws IOException {
-    // default temporality preference is delta: counters and histograms are DELTA, up/down
-    // counters stay CUMULATIVE
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(START_EPOCH_NS); // captured in constructor
-    OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource);
-
-    long firstCollection = START_EPOCH_NS + TimeUnit.SECONDS.toNanos(10);
-    timeSource.set(firstCollection);
-    Map<String, Long> first = protoStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
-
-    timeSource.set(firstCollection + TimeUnit.SECONDS.toNanos(10));
-    Map<String, Long> second = protoStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
-
-    for (Map<String, Long> startTimes : asList(first, second)) {
-      assertEquals(START_EPOCH_NS, startTimes.get("UP_DOWN_COUNTER"));
-      assertEquals(START_EPOCH_NS, startTimes.get("OBSERVABLE_UP_DOWN_COUNTER"));
-      assertTrue(startTimes.containsKey("GAUGE"));
-      assertNull(startTimes.get("GAUGE"), "gauges have no start time");
-    }
-    assertEquals(START_EPOCH_NS, first.get("COUNTER"));
-    assertEquals(START_EPOCH_NS, first.get("OBSERVABLE_COUNTER"));
-    assertEquals(START_EPOCH_NS, first.get("HISTOGRAM"));
-    assertEquals(firstCollection, second.get("COUNTER"));
-    assertEquals(firstCollection, second.get("OBSERVABLE_COUNTER"));
-    assertEquals(firstCollection, second.get("HISTOGRAM"));
-  }
-
-  @Test
-  void explicitWindowOnlyAppliesToDeltaPoints() throws IOException {
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(START_EPOCH_NS); // captured in constructor
-    OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource);
-
-    long windowStart = START_EPOCH_NS + TimeUnit.MINUTES.toNanos(5);
-    Map<String, Long> startTimes =
-        protoStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE, windowStart, END_EPOCH_NS));
-
-    assertEquals(windowStart, startTimes.get("COUNTER"));
-    assertEquals(windowStart, startTimes.get("HISTOGRAM"));
-    assertEquals(START_EPOCH_NS, startTimes.get("UP_DOWN_COUNTER"));
-    assertEquals(START_EPOCH_NS, startTimes.get("OBSERVABLE_UP_DOWN_COUNTER"));
   }
 
   // ── verification helpers ──────────────────────────────────────────────────

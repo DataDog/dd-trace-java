@@ -12,6 +12,8 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_CUMULATIVE;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_DELTA;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_UNSPECIFIED;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.aggregationTemporality;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.isCumulative;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.temporality;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,5 +62,23 @@ class OtlpMetricsTemporalityTest {
     // gauges have no temporality
     assertFalse(isCumulative(GAUGE, false));
     assertFalse(isCumulative(OBSERVABLE_GAUGE, false));
+  }
+
+  @Test
+  void aggregationTemporalityFollowsTheDefaultDeltaPreference() {
+    assertEquals(TEMPORALITY_DELTA, aggregationTemporality(COUNTER, false));
+    assertEquals(TEMPORALITY_DELTA, aggregationTemporality(OBSERVABLE_COUNTER, false));
+    assertEquals(TEMPORALITY_DELTA, aggregationTemporality(HISTOGRAM, false));
+    assertEquals(TEMPORALITY_CUMULATIVE, aggregationTemporality(UP_DOWN_COUNTER, false));
+    assertEquals(TEMPORALITY_CUMULATIVE, aggregationTemporality(OBSERVABLE_UP_DOWN_COUNTER, false));
+    assertEquals(TEMPORALITY_UNSPECIFIED, aggregationTemporality(GAUGE, false));
+    assertEquals(TEMPORALITY_UNSPECIFIED, aggregationTemporality(OBSERVABLE_GAUGE, false));
+  }
+
+  @Test
+  void forcedHistogramDeltaOnlyAffectsHistograms() {
+    assertEquals(TEMPORALITY_DELTA, aggregationTemporality(HISTOGRAM, true));
+    assertEquals(TEMPORALITY_CUMULATIVE, aggregationTemporality(UP_DOWN_COUNTER, true));
+    assertEquals(TEMPORALITY_UNSPECIFIED, aggregationTemporality(GAUGE, true));
   }
 }

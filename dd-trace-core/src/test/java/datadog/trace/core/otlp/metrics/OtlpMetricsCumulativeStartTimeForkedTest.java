@@ -1,23 +1,28 @@
 package datadog.trace.core.otlp.metrics;
 
 import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_TEMPORALITY_PREFERENCE;
+import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
+import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.GAUGE;
+import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.COUNTER_TEMPORALITY;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.HISTOGRAM_TEMPORALITY;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.OBSERVABLE_COUNTER_TEMPORALITY;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_CUMULATIVE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.ONE_POINT_PER_TYPE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.jsonStartTimes;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.protoStartTimes;
+import static datadog.trace.core.otlp.metrics.OtlpStartTimes.TYPES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.api.time.ControllableTimeSource;
-import datadog.trace.core.otlp.common.OtlpPayload;
+import datadog.trace.bootstrap.otel.metrics.OtelInstrumentType;
+import datadog.trace.core.otlp.metrics.OtlpStartTimes.Encoding;
+import datadog.trace.core.otlp.metrics.OtlpStartTimes.StartTimesCollector;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Checks the start time of data points with the {@code cumulative} temporality preference. All the
@@ -40,89 +45,53 @@ class OtlpMetricsCumulativeStartTimeForkedTest {
     assertEquals(TEMPORALITY_CUMULATIVE, HISTOGRAM_TEMPORALITY);
   }
 
-  @Test
-  void protoCumulativePointsKeepTheirStartTimeAcrossCollections() throws IOException {
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
+  void cumulativePointsKeepTheirStartTimeAcrossCollections(Encoding encoding) throws IOException {
     ControllableTimeSource timeSource = new ControllableTimeSource();
     timeSource.set(CREATED);
-    OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource);
+    StartTimesCollector collector = encoding.newCollector(timeSource, false);
 
     for (long now : new long[] {FIRST_COLLECTION, SECOND_COLLECTION}) {
       timeSource.set(now);
-      assertAllCumulativeStartAt(
-          CREATED, protoStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE)));
+      assertAllCumulativeStartAt(CREATED, collector.collect());
     }
   }
 
-  @Test
-  void jsonCumulativePointsKeepTheirStartTimeAcrossCollections() throws IOException {
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
+  void forcedDeltaHistogramKeepsTheSlidingWindow(Encoding encoding) throws IOException {
     ControllableTimeSource timeSource = new ControllableTimeSource();
     timeSource.set(CREATED);
-    OtlpMetricsJsonCollector collector = new OtlpMetricsJsonCollector(timeSource);
-
-    for (long now : new long[] {FIRST_COLLECTION, SECOND_COLLECTION}) {
-      timeSource.set(now);
-      assertAllCumulativeStartAt(
-          CREATED, jsonStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE)));
-    }
-  }
-
-  @Test
-  void protoForcedDeltaHistogramKeepsTheSlidingWindow() throws IOException {
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(CREATED);
-    OtlpMetricsProtoCollector collector = new OtlpMetricsProtoCollector(timeSource, true);
+    StartTimesCollector collector = encoding.newCollector(timeSource, true);
 
     timeSource.set(FIRST_COLLECTION);
-    collector.collectMetrics(ONE_POINT_PER_TYPE);
+    collector.collect();
     timeSource.set(SECOND_COLLECTION);
-    Map<String, Long> startTimes = protoStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
+    Map<OtelInstrumentType, Long> startTimes = collector.collect();
 
-    assertEquals(FIRST_COLLECTION, startTimes.get("HISTOGRAM"));
-    assertEquals(CREATED, startTimes.get("COUNTER"));
+    assertEquals(FIRST_COLLECTION, startTimes.get(HISTOGRAM));
+    assertEquals(CREATED, startTimes.get(COUNTER));
   }
 
-  @Test
-  void jsonForcedDeltaHistogramKeepsTheSlidingWindow() throws IOException {
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
+  void explicitWindowDoesNotMoveCumulativeStartTime(Encoding encoding) throws IOException {
     ControllableTimeSource timeSource = new ControllableTimeSource();
     timeSource.set(CREATED);
-    OtlpMetricsJsonCollector collector = new OtlpMetricsJsonCollector(timeSource, true);
+    StartTimesCollector collector = encoding.newCollector(timeSource, false);
 
-    timeSource.set(FIRST_COLLECTION);
-    collector.collectMetrics(ONE_POINT_PER_TYPE);
-    timeSource.set(SECOND_COLLECTION);
-    Map<String, Long> startTimes = jsonStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
-
-    assertEquals(FIRST_COLLECTION, startTimes.get("HISTOGRAM"));
-    assertEquals(CREATED, startTimes.get("COUNTER"));
+    assertAllCumulativeStartAt(CREATED, collector.collect(FIRST_COLLECTION, SECOND_COLLECTION));
   }
 
-  @Test
-  void explicitWindowDoesNotMoveCumulativeStartTime() throws IOException {
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(CREATED);
-    OtlpMetricsProtoCollector proto = new OtlpMetricsProtoCollector(timeSource);
-    OtlpMetricsJsonCollector json = new OtlpMetricsJsonCollector(timeSource);
-
-    OtlpPayload protoPayload =
-        proto.collectMetrics(ONE_POINT_PER_TYPE, FIRST_COLLECTION, SECOND_COLLECTION);
-    OtlpPayload jsonPayload =
-        json.collectMetrics(ONE_POINT_PER_TYPE, FIRST_COLLECTION, SECOND_COLLECTION);
-
-    assertAllCumulativeStartAt(CREATED, protoStartTimes(protoPayload));
-    assertAllCumulativeStartAt(CREATED, jsonStartTimes(jsonPayload));
-  }
-
-  private static void assertAllCumulativeStartAt(long expected, Map<String, Long> startTimes) {
-    for (String name :
-        new String[] {
-          "COUNTER",
-          "OBSERVABLE_COUNTER",
-          "HISTOGRAM",
-          "UP_DOWN_COUNTER",
-          "OBSERVABLE_UP_DOWN_COUNTER"
-        }) {
-      assertEquals(expected, startTimes.get(name), "start_time_unix_nano of " + name);
+  private static void assertAllCumulativeStartAt(
+      long expected, Map<OtelInstrumentType, Long> startTimes) {
+    for (OtelInstrumentType type : TYPES) {
+      if (type == GAUGE) {
+        assertNull(startTimes.get(type), "gauges have no start time");
+      } else {
+        assertEquals(expected, startTimes.get(type), "start_time_unix_nano of " + type);
+      }
     }
-    assertNull(startTimes.get("GAUGE"), "gauges have no start time");
   }
 }

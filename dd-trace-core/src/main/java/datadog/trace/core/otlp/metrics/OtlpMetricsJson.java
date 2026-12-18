@@ -3,11 +3,7 @@ package datadog.trace.core.otlp.metrics;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.GAUGE;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE_GAUGE;
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeDouble;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.COUNTER_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.HISTOGRAM_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.OBSERVABLE_COUNTER_TEMPORALITY;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_CUMULATIVE;
-import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.TEMPORALITY_DELTA;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.aggregationTemporality;
 
 import datadog.json.JsonWriter;
 import datadog.trace.bootstrap.otel.metrics.OtelInstrumentDescriptor;
@@ -42,6 +38,7 @@ public final class OtlpMetricsJson {
       writer.name("unit").value(descriptor.getUnit().toString());
     }
 
+    int temporality = aggregationTemporality(descriptor.getType(), forceDelta);
     switch (descriptor.getType()) {
       case GAUGE:
       case OBSERVABLE_GAUGE:
@@ -50,26 +47,23 @@ public final class OtlpMetricsJson {
         break;
       case COUNTER:
         writer.name("sum").beginObject();
-        writer.name("aggregationTemporality").value(COUNTER_TEMPORALITY);
+        writer.name("aggregationTemporality").value(temporality);
         writer.name("isMonotonic").value(true);
         break;
       case OBSERVABLE_COUNTER:
         writer.name("sum").beginObject();
-        writer.name("aggregationTemporality").value(OBSERVABLE_COUNTER_TEMPORALITY);
+        writer.name("aggregationTemporality").value(temporality);
         writer.name("isMonotonic").value(true);
         break;
       case UP_DOWN_COUNTER:
       case OBSERVABLE_UP_DOWN_COUNTER:
         writer.name("sum").beginObject();
-        // up/down counters are always cumulative
-        writer.name("aggregationTemporality").value(TEMPORALITY_CUMULATIVE);
+        writer.name("aggregationTemporality").value(temporality);
         writer.name("isMonotonic").value(false);
         break;
       case HISTOGRAM:
         writer.name("histogram").beginObject();
-        writer
-            .name("aggregationTemporality")
-            .value(forceDelta ? TEMPORALITY_DELTA : HISTOGRAM_TEMPORALITY);
+        writer.name("aggregationTemporality").value(temporality);
         break;
       default:
         throw new IllegalArgumentException("Unknown instrument type: " + descriptor.getType());

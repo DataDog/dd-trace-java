@@ -4,11 +4,8 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.GAUGE;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.ONE_POINT_PER_TYPE;
-import static datadog.trace.core.otlp.metrics.OtlpStartTimes.jsonStartTimes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.json.JsonMapper;
@@ -226,51 +223,6 @@ class OtlpMetricsJsonCollectorTest {
 
     List<Object> counts = (List<Object>) point.get("bucketCounts");
     assertEquals(Arrays.asList("3", "5", "0"), counts, "extra zero count appended, no overflow");
-  }
-
-  @Test
-  void deltaPointsSlideWhileCumulativePointsKeepTheirStartTime() throws IOException {
-    // default temporality preference is delta: counters and histograms are DELTA, up/down
-    // counters stay CUMULATIVE
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(START_EPOCH_NS); // captured in constructor
-    OtlpMetricsJsonCollector collector = new OtlpMetricsJsonCollector(timeSource);
-
-    long firstCollection = START_EPOCH_NS + TimeUnit.SECONDS.toNanos(10);
-    timeSource.set(firstCollection);
-    Map<String, Long> first = jsonStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
-
-    timeSource.set(firstCollection + TimeUnit.SECONDS.toNanos(10));
-    Map<String, Long> second = jsonStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE));
-
-    for (Map<String, Long> startTimes : Arrays.asList(first, second)) {
-      assertEquals(START_EPOCH_NS, startTimes.get("UP_DOWN_COUNTER"));
-      assertEquals(START_EPOCH_NS, startTimes.get("OBSERVABLE_UP_DOWN_COUNTER"));
-      assertTrue(startTimes.containsKey("GAUGE"));
-      assertNull(startTimes.get("GAUGE"), "gauges have no start time");
-    }
-    assertEquals(START_EPOCH_NS, first.get("COUNTER"));
-    assertEquals(START_EPOCH_NS, first.get("OBSERVABLE_COUNTER"));
-    assertEquals(START_EPOCH_NS, first.get("HISTOGRAM"));
-    assertEquals(firstCollection, second.get("COUNTER"));
-    assertEquals(firstCollection, second.get("OBSERVABLE_COUNTER"));
-    assertEquals(firstCollection, second.get("HISTOGRAM"));
-  }
-
-  @Test
-  void explicitWindowOnlyAppliesToDeltaPoints() throws IOException {
-    ControllableTimeSource timeSource = new ControllableTimeSource();
-    timeSource.set(START_EPOCH_NS); // captured in constructor
-    OtlpMetricsJsonCollector collector = new OtlpMetricsJsonCollector(timeSource);
-
-    long windowStart = START_EPOCH_NS + TimeUnit.MINUTES.toNanos(5);
-    Map<String, Long> startTimes =
-        jsonStartTimes(collector.collectMetrics(ONE_POINT_PER_TYPE, windowStart, END_EPOCH_NS));
-
-    assertEquals(windowStart, startTimes.get("COUNTER"));
-    assertEquals(windowStart, startTimes.get("HISTOGRAM"));
-    assertEquals(START_EPOCH_NS, startTimes.get("UP_DOWN_COUNTER"));
-    assertEquals(START_EPOCH_NS, startTimes.get("OBSERVABLE_UP_DOWN_COUNTER"));
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
