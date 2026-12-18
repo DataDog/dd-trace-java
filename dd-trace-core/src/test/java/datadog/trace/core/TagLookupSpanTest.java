@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagLookup;
-import datadog.trace.api.TagType;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import org.junit.jupiter.api.AfterEach;
@@ -69,7 +68,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
         expectedFound++;
       }
     }
-    String[] actual = context.unsafeGetTags(LOOKUP, TagType.STRING);
+    String[] actual = context.unsafeGetTagsAsStrings(LOOKUP);
     assertArrayEquals(expectedFound == 0 ? null : expected, actual);
     span.finish();
   }
@@ -100,7 +99,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
       span.setTag("http.status_code", 200);
       span.setTag("http.url", "http://localhost:8080/owners?lastName=");
     }
-    assertNull(((DDSpanContext) span.spanContext()).unsafeGetTags(LOOKUP, TagType.STRING));
+    assertNull(((DDSpanContext) span.spanContext()).unsafeGetTagsAsStrings(LOOKUP));
     span.finish();
   }
 
@@ -129,7 +128,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
     span.setTag("http.method", "GET");
     DDSpanContext context = (DDSpanContext) span.spanContext();
 
-    String[] actual = context.unsafeGetTags(lookup, TagType.STRING);
+    String[] actual = context.unsafeGetTagsAsStrings(lookup);
     assertEquals("GET", context.unsafeGetTag("http.request.method"));
     assertEquals("GET", actual[0]);
     assertEquals("GET", actual[1]);
@@ -176,7 +175,7 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
       Object value = span.getTag(lookup.name(i));
       expected[i] = value == null ? null : value.toString();
     }
-    assertArrayEquals(expected, span.getTagStrings(lookup));
+    assertArrayEquals(expected, span.getTagsAsStrings(lookup));
 
     Object[] expectedObjects = new Object[lookup.size()];
     for (int i = 0; i < lookup.size(); i++) {
@@ -198,8 +197,8 @@ class TagLookupSpanTest extends DDCoreJavaSpecification {
     TagLookup byName =
         TagLookup.of(
             KnownTags.PEER_SERVICE_NAME, KnownTags.DB_INSTANCE_NAME, KnownTags.SPAN_KIND_NAME);
-    assertArrayEquals(span.getTagStrings(byName), span.getTagStrings(byId));
-    assertArrayEquals(new String[] {"billing", "orders", "client"}, span.getTagStrings(byId));
+    assertArrayEquals(span.getTagsAsStrings(byName), span.getTagsAsStrings(byId));
+    assertArrayEquals(new String[] {"billing", "orders", "client"}, span.getTagsAsStrings(byId));
     span.finish();
   }
 }

@@ -228,7 +228,7 @@ public interface AgentSpan
 
   /** {@link #getTags}, as each value's string form. */
   @Nullable
-  default String[] getTagStrings(TagLookup lookup) {
+  default String[] getTagsAsStrings(TagLookup lookup) {
     String[] out = null;
     for (int i = 0, n = lookup.size(); i < n; i++) {
       Object value = getTag(lookup.name(i));

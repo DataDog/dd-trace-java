@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * The hash {@link IdStore}: known tags in their own bucket array ({@link HashSupport}), keyed by
@@ -124,26 +125,26 @@ final class HashIdStore extends IdStore {
    * only when no nearer level holds that id, as the cursor has it.
    */
   @Override
-  public <T> T[] load(TagLookup lookup, TagType<T> type, T[] out) {
+  Object[] fill(TagLookup lookup, boolean asStrings, @Nullable Object[] out) {
     int entries = 0;
     for (HashIdStore level = this; level != null; level = level.parent) {
       entries += level.count;
     }
     if (!lookup.scanBeats(entries)) {
-      return this.probe(lookup, type, out);
+      return this.probe(lookup, asStrings, out);
     }
     for (HashIdStore level = this; level != null; level = level.parent) {
       Object[] buckets = level.buckets;
       for (int b = 0; b < buckets.length; ++b) {
         Object bucket = buckets[b];
         if (bucket instanceof Entry) {
-          out = this.scatter((Entry) bucket, level, lookup, type, out);
+          out = this.scatter((Entry) bucket, level, lookup, asStrings, out);
         } else if (bucket instanceof BucketGroup) {
           for (BucketGroup group = (BucketGroup) bucket; group != null; group = group.prev) {
             for (int j = 0; j < BucketGroup.LEN; ++j) {
               Entry entry = group._entryAt(j);
               if (entry != null) {
-                out = this.scatter(entry, level, lookup, type, out);
+                out = this.scatter(entry, level, lookup, asStrings, out);
               }
             }
           }
@@ -154,16 +155,16 @@ final class HashIdStore extends IdStore {
   }
 
   /** The bulk read by a lookup per known name, converting each entry found directly. */
-  private <T> T[] probe(TagLookup lookup, TagType<T> type, T[] out) {
+  private Object[] probe(TagLookup lookup, boolean asStrings, Object[] out) {
     long[] ids = lookup.ids;
     for (int i = 0; i < ids.length; i++) {
       if (ids[i] != 0) {
         Entry entry = this.getEntry(ids[i]);
         if (entry != null) {
           if (out == null) {
-            out = type.newArray(ids.length);
+            out = lookup.newResult(asStrings);
           }
-          out[i] = type.asType(entry);
+          out[i] = asStrings ? entry.stringValue() : entry.objectValue();
         }
       }
     }
@@ -171,8 +172,8 @@ final class HashIdStore extends IdStore {
   }
 
   /** Writes {@code entry} to its lookup position if the lookup wants it and it's visible here. */
-  private <T> T[] scatter(
-      Entry entry, HashIdStore level, TagLookup lookup, TagType<T> type, T[] out) {
+  private Object[] scatter(
+      Entry entry, HashIdStore level, TagLookup lookup, boolean asStrings, Object[] out) {
     if (entry.tombstone) {
       return out;
     }
@@ -183,9 +184,9 @@ final class HashIdStore extends IdStore {
       return out;
     }
     if (out == null) {
-      out = type.newArray(lookup.size());
+      out = lookup.newResult(asStrings);
     }
-    T converted = type.asType(entry);
+    Object converted = asStrings ? entry.stringValue() : entry.objectValue();
     // every name with this id: a repeated name, or another spelling of the same tag
     for (int k = i; k >= 0; k = lookup.nextSameId[k]) {
       out[k] = converted;

@@ -86,7 +86,7 @@ class TagLookupTest {
           expectedFound++;
         }
       }
-      String[] actual = store.load(lookup, TagType.STRING, null);
+      String[] actual = store.fillTagsAsStrings(lookup, null);
       // allocated only on a hit: no tags found, no array
       assertArrayEquals(expectedFound == 0 ? null : expected, actual, "seed " + seed);
       if (!store.mayHoldAny(lookup)) {
@@ -142,7 +142,7 @@ class TagLookupTest {
       }
       assertArrayEquals(
           expectedFound == 0 ? null : expected,
-          store.load(lookup, TagType.STRING, null),
+          store.fillTagsAsStrings(lookup, null),
           "seed " + seed);
     }
   }
@@ -160,13 +160,13 @@ class TagLookupTest {
 
     IdStore scanned = newStore.apply(null);
     scanned.store(KnownTags.HTTP_METHOD, "GET"); // 1 entry < 3 known names: scans
-    assertArrayEquals(expected, scanned.load(lookup, TagType.STRING, null));
+    assertArrayEquals(expected, scanned.fillTagsAsStrings(lookup, null));
 
     IdStore probed = newStore.apply(null);
     probed.store(KnownTags.HTTP_METHOD, "GET");
     probed.store(KnownTags.PEER_SERVICE, "a");
     probed.store(KnownTags.DB_INSTANCE, "b"); // 3 entries, not fewer than 3 names: probes
-    assertArrayEquals(expected, probed.load(lookup, TagType.STRING, null));
+    assertArrayEquals(expected, probed.fillTagsAsStrings(lookup, null));
   }
 
   @Test
@@ -230,8 +230,19 @@ class TagLookupTest {
     Object value = 42;
     for (IdStore store : new IdStore[] {new DenseIdStore(null), new HashIdStore(null)}) {
       store.store(KnownTags.DB_INSTANCE, value);
-      Object[] actual = store.load(TagLookup.of(KnownTags.DB_INSTANCE), TagType.OBJECT, null);
+      Object[] actual = store.fillTags(TagLookup.of(KnownTags.DB_INSTANCE), null);
       assertSame(value, actual[0]);
+    }
+  }
+
+  @Test
+  void aSuppliedArrayIsFilledInPlace() {
+    TagLookup lookup = TagLookup.of(KnownTags.DB_INSTANCE, KnownTags.HTTP_ROUTE);
+    for (IdStore store : new IdStore[] {new DenseIdStore(null), new HashIdStore(null)}) {
+      store.store(KnownTags.HTTP_ROUTE, 7);
+      String[] out = new String[lookup.size()];
+      assertSame(out, store.fillTagsAsStrings(lookup, out));
+      assertArrayEquals(new String[] {null, "7"}, out);
     }
   }
 }

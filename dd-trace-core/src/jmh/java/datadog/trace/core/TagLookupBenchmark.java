@@ -19,9 +19,10 @@ import org.openjdk.jmh.annotations.Warmup;
 
 /**
  * Reading a fixed set of tags from a span: one {@code getTag} per name, each taking the span's tag
- * lock, against one bulk {@code getTagStrings} / {@code getTags} over a prebuilt {@link TagLookup},
- * which takes the lock once. The {@code unsafe*} arms read without the lock, so the gap between
- * {@code getTagStrings} and {@code unsafeGetTagStrings} is the cost of the one lock acquisition.
+ * lock, against one bulk {@code getTagsAsStrings} / {@code getTags} over a prebuilt {@link
+ * TagLookup}, which takes the lock once. The {@code unsafe*} arms read without the lock, so the gap
+ * between {@code getTagsAsStrings} and {@code unsafeGetTagsAsStrings} is the cost of the one lock
+ * acquisition.
  *
  * <p>{@code held*} arms read four tags the span holds; {@code missing*} arms read four known tags
  * it doesn't (the common case for a reader looking for optional tags), where the bulk read also
@@ -116,8 +117,8 @@ public class TagLookupBenchmark {
   }
 
   @Benchmark
-  public String[] held_getTagStrings() {
-    return span.getTagStrings(HELD_LOOKUP);
+  public String[] held_getTagsAsStrings() {
+    return span.getTagsAsStrings(HELD_LOOKUP);
   }
 
   @Benchmark
@@ -131,8 +132,8 @@ public class TagLookupBenchmark {
   }
 
   @Benchmark
-  public String[] held_unsafeGetTagStrings() {
-    return span.unsafeGetTagStrings(HELD_LOOKUP);
+  public String[] held_unsafeGetTagsAsStrings() {
+    return span.unsafeGetTagsAsStrings(HELD_LOOKUP);
   }
 
   @Benchmark
@@ -141,8 +142,8 @@ public class TagLookupBenchmark {
   }
 
   @Benchmark
-  public String[] missing_getTagStrings() {
-    return span.getTagStrings(MISSING_LOOKUP);
+  public String[] missing_getTagsAsStrings() {
+    return span.getTagsAsStrings(MISSING_LOOKUP);
   }
 
   /** One span read by every benchmark thread, so the span's tag lock is contended. */
@@ -169,7 +170,7 @@ public class TagLookupBenchmark {
 
   @Benchmark
   @Threads(4)
-  public String[] held_getTagStrings_shared(SharedSpan shared) {
-    return shared.span.getTagStrings(HELD_LOOKUP);
+  public String[] held_getTagsAsStrings_shared(SharedSpan shared) {
+    return shared.span.getTagsAsStrings(HELD_LOOKUP);
   }
 }

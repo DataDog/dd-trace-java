@@ -211,6 +211,15 @@ public final class TagLookup {
     return hasIntercepted;
   }
 
+  /**
+   * A result array for this lookup, parallel to its names: a {@code String[]} for a read of string
+   * forms, so the caller can cast it back, else an {@code Object[]}.
+   */
+  public Object[] newResult(boolean asStrings) {
+    int n = names.length;
+    return asStrings ? new String[n] : new Object[n];
+  }
+
   /** The number of names. */
   public int size() {
     return names.length;

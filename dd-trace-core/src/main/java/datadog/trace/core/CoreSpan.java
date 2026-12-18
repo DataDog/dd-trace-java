@@ -71,7 +71,7 @@ public interface CoreSpan<T extends CoreSpan<T>> {
    * allocated on the first hit). This default reads them one by one; {@link DDSpan} reads them in
    * bulk.
    */
-  default String[] unsafeGetTagStrings(TagLookup lookup) {
+  default String[] unsafeGetTagsAsStrings(TagLookup lookup) {
     String[] out = null;
     for (int i = 0, n = lookup.size(); i < n; i++) {
       Object value = unsafeGetTag(lookup.name(i));
