@@ -41,7 +41,6 @@ import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDTraceCoreInfo;
 import datadog.trace.util.AgentTaskScheduler;
-import datadog.trace.util.FNV64Hash;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -352,7 +351,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   }
 
   @Override
-  public void submitHttpServerCheckpoint(AgentSpan span, CharSequence method, CharSequence route) {
+  public void submitHttpServerCheckpoint(AgentSpan span) {
     PathwayContext pathwayContext = span.spanContext().getPathwayContext();
     if (pathwayContext == null) {
       return;
@@ -361,25 +360,29 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     if (held == null) {
       return;
     }
+    CharSequence route = tagAsCharSequence(span, Tags.HTTP_ROUTE);
     if (route == null || route.length() == 0) {
       add(held);
       return;
     }
+    CharSequence method = tagAsCharSequence(span, Tags.HTTP_METHOD);
     DataStreamsTags tags = httpRoutes.tags(held.getTags(), httpRoutes.value(method, route));
     add(
         new StatsPoint(
             tags,
             held.getHash(),
             held.getParentHash(),
-            FNV64Hash.continueHash(
-                tags.getAggregationHash(),
-                DataStreamsTags.longToBytes(held.getHash()),
-                FNV64Hash.Version.v1),
+            DefaultPathwayContext.aggregationHash(tags, held.getHash()),
             held.getTimestampNanos(),
             held.getPathwayLatencyNano(),
             held.getEdgeLatencyNano(),
             held.getPayloadSizeBytes(),
             held.getServiceNameOverride()));
+  }
+
+  private static CharSequence tagAsCharSequence(AgentSpan span, String tag) {
+    Object value = span.getTag(tag);
+    return value instanceof CharSequence ? (CharSequence) value : null;
   }
 
   @Override

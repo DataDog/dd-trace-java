@@ -23,7 +23,7 @@ public class NoopDataStreamsMonitoring implements AgentDataStreamsMonitoring {
   public void setCheckpoint(AgentSpan span, DataStreamsContext context) {}
 
   @Override
-  public void submitHttpServerCheckpoint(AgentSpan span, CharSequence method, CharSequence route) {}
+  public void submitHttpServerCheckpoint(AgentSpan span) {}
 
   @Override
   public PathwayContext newPathwayContext() {

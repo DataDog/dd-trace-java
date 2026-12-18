@@ -134,9 +134,7 @@ public class DefaultPathwayContext implements PathwayContext {
     }
 
     long newHash = generatePathwayHash(nodeHash, hash);
-    long aggregationHash =
-        FNV64Hash.continueHash(
-            tags.getAggregationHash(), DataStreamsTags.longToBytes(newHash), FNV64Hash.Version.v1);
+    long aggregationHash = aggregationHash(tags, newHash);
 
     long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
     long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
@@ -318,6 +316,12 @@ public class DefaultPathwayContext implements PathwayContext {
         edgeStartNanoTicks,
         hash,
         serviceNameOverride);
+  }
+
+  /** Returns the stats aggregation key for a point with these tags and pathway hash. */
+  static long aggregationHash(DataStreamsTags tags, long pathwayHash) {
+    return FNV64Hash.continueHash(
+        tags.getAggregationHash(), DataStreamsTags.longToBytes(pathwayHash), FNV64Hash.Version.v1);
   }
 
   private long generatePathwayHash(long nodeHash, long parentHash) {

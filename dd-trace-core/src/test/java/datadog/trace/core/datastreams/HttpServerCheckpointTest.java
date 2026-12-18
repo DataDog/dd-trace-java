@@ -20,9 +20,9 @@ import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDCoreJavaSpecification;
-import datadog.trace.util.FNV64Hash;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,16 +67,17 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     return span;
   }
 
+  private void submit(AgentSpan span, String method, String route) {
+    when(span.getTag(Tags.HTTP_METHOD)).thenReturn(method);
+    when(span.getTag(Tags.HTTP_ROUTE)).thenReturn(route);
+    dataStreams.submitHttpServerCheckpoint(span);
+  }
+
   private StatsPoint immediateServerPoint() {
     DefaultPathwayContext pathway = new DefaultPathwayContext(timeSource, null);
     List<StatsPoint> points = new ArrayList<>();
     pathway.setCheckpoint(fromTags(forHttpServer().tags()), points::add);
     return points.get(0);
-  }
-
-  private static long aggregationHash(DataStreamsTags tags, long pathwayHash) {
-    return FNV64Hash.continueHash(
-        tags.getAggregationHash(), DataStreamsTags.longToBytes(pathwayHash), FNV64Hash.Version.v1);
   }
 
   @Test
@@ -95,8 +96,8 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     StatsPoint produce = submitted.get(0);
     assertEquals(expected.getHash(), produce.getParentHash());
 
-    dataStreams.submitHttpServerCheckpoint(span, "GET", "/orders/{id}");
-    dataStreams.submitHttpServerCheckpoint(span, "GET", "/orders/{id}");
+    submit(span, "GET", "/orders/{id}");
+    submit(span, "GET", "/orders/{id}");
 
     assertEquals(2, submitted.size());
     StatsPoint server = submitted.get(1);
@@ -104,7 +105,9 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     assertEquals(expected.getHash(), server.getHash());
     assertEquals(0L, server.getParentHash());
     assertEquals(expected.getTags().getHash(), server.getTags().getHash());
-    assertEquals(aggregationHash(server.getTags(), server.getHash()), server.getAggregationHash());
+    assertEquals(
+        DefaultPathwayContext.aggregationHash(server.getTags(), server.getHash()),
+        server.getAggregationHash());
     assertTrue(server.getAggregationHash() != expected.getAggregationHash());
   }
 
@@ -115,7 +118,7 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     StatsPoint expected = immediateServerPoint();
 
     dataStreams.setCheckpoint(span, forHttpServer());
-    dataStreams.submitHttpServerCheckpoint(span, "GET", null);
+    submit(span, "GET", null);
 
     assertEquals(1, submitted.size());
     StatsPoint server = submitted.get(0);
@@ -129,7 +132,7 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
   void submittingWithoutAHeldPointDoesNothing() {
     AgentSpan span = spanWith(new DefaultPathwayContext(timeSource, null));
 
-    dataStreams.submitHttpServerCheckpoint(span, "GET", "/orders/{id}");
+    submit(span, "GET", "/orders/{id}");
 
     assertTrue(submitted.isEmpty());
   }
@@ -141,10 +144,10 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     AgentSpan controller = spanWith(pathway);
 
     dataStreams.setCheckpoint(server, forHttpServer());
-    dataStreams.submitHttpServerCheckpoint(controller, "GET", null);
+    submit(controller, "GET", null);
     assertTrue(submitted.isEmpty());
 
-    dataStreams.submitHttpServerCheckpoint(server, "GET", "/orders/{id}");
+    submit(server, "GET", "/orders/{id}");
     assertEquals(1, submitted.size());
     assertEquals("http_route:GET /orders/{id}", submitted.get(0).getTags().getHttpRoute());
   }
@@ -169,7 +172,7 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     assertEquals(1, submitted.size());
     assertNull(submitted.get(0).getTags().getHttpRoute());
 
-    dataStreams.submitHttpServerCheckpoint(span, "POST", "/orders");
+    submit(span, "POST", "/orders");
     assertEquals(2, submitted.size());
     assertEquals("http_route:POST /orders", submitted.get(1).getTags().getHttpRoute());
   }
@@ -179,11 +182,11 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     for (int i = 0; i < HttpRouteTags.MAX_ROUTES + 2; i++) {
       AgentSpan span = spanWith(new DefaultPathwayContext(timeSource, null));
       dataStreams.setCheckpoint(span, forHttpServer());
-      dataStreams.submitHttpServerCheckpoint(span, "GET", "/route" + i);
+      submit(span, "GET", "/route" + i);
     }
     AgentSpan span = spanWith(new DefaultPathwayContext(timeSource, null));
     dataStreams.setCheckpoint(span, forHttpServer());
-    dataStreams.submitHttpServerCheckpoint(span, "GET", "/route0");
+    submit(span, "GET", "/route0");
 
     assertEquals(HttpRouteTags.MAX_ROUTES + 3, submitted.size());
     for (int i = 0; i < HttpRouteTags.MAX_ROUTES; i++) {

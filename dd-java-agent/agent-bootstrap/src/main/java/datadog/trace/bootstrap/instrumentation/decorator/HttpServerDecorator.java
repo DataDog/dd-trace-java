@@ -698,28 +698,14 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
   protected void doBeforeFinish(@Nonnull Context context) {
     AgentSpan span = fromContext(context);
     if (span != null) {
+      tracer().getDataStreamsMonitoring().submitHttpServerCheckpoint(span);
       onRequestEndForInstrumentationGateway(span);
-      submitDataStreamsCheckpoint(span);
     }
 
     // Close Serverless Gateway Inferred Span if any
     finishInferredProxySpan(context);
 
     super.doBeforeFinish(context);
-  }
-
-  private void submitDataStreamsCheckpoint(AgentSpan span) {
-    tracer()
-        .getDataStreamsMonitoring()
-        .submitHttpServerCheckpoint(
-            span,
-            tagAsCharSequence(span, Tags.HTTP_METHOD),
-            tagAsCharSequence(span, Tags.HTTP_ROUTE));
-  }
-
-  private static CharSequence tagAsCharSequence(AgentSpan span, String tag) {
-    Object value = span.getTag(tag);
-    return value instanceof CharSequence ? (CharSequence) value : null;
   }
 
   protected void finishInferredProxySpan(Context context) {

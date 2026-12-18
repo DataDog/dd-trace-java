@@ -1014,7 +1014,10 @@ public class DDSpanContext
       if (ThreadLocalRandom.current().nextInt(2) == 1) {
         StatsPoint held = this.pathwayContext.takeHeldPoint(spanId);
         if (held != null) {
-          pathwayContext.holdPoint(held, spanId);
+          StatsPoint displaced = pathwayContext.holdPoint(held, spanId);
+          if (displaced != null) {
+            getTracer().getDataStreamsMonitoring().add(displaced);
+          }
         }
         this.pathwayContext = pathwayContext;
       }
