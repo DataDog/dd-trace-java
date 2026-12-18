@@ -21,6 +21,7 @@ import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.SizingHint;
+import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TagStore;
 import datadog.trace.api.cache.DDCache;
@@ -1775,6 +1776,145 @@ public class DDSpanContext
   public Object unsafeGetTag(final String tag) {
     Object value = load(tag);
     return value != null ? value : unsafeGetDirectionScopedTag(tag);
+  }
+
+  /**
+   * Bulk {@link #getTag(String)}: each of {@code lookup}'s tags this span holds, as {@code getTag}
+   * returns it, in an array parallel to the lookup's names, or null when it holds none of them. One
+   * acquisition of the tag lock covers the whole lookup.
+   */
+  @Nullable
+  public Object[] getTags(TagLookup lookup) {
+    return getTags(lookup, false);
+  }
+
+  /** {@link #getTags}, as each value's string form. */
+  @Nullable
+  public String[] getTagsAsStrings(TagLookup lookup) {
+    return (String[]) getTags(lookup, true);
+  }
+
+  /**
+   * {@link #unsafeGetTags} under the tag lock, with {@code getTag}'s field-backed tags ({@code
+   * http.status_code}, {@code span.kind}, {@code thread.id}, {@code thread.name}) read from their
+   * fields and {@code http.url} read as a String.
+   */
+  @Nullable
+  private Object[] getTags(TagLookup lookup, boolean asStrings) {
+    Object[] out;
+    synchronized (knownTags) {
+      out = unsafeGetTags(lookup, asStrings);
+    }
+    if (lookup.hasIntercepted()) {
+      for (int i = lookup.indexOf(KnownTags.HTTP_STATUS_CODE);
+          i >= 0;
+          i = lookup.nextIndexOfSameTag(i)) {
+        short code = httpStatusCode;
+        out =
+            fill(
+                out,
+                lookup,
+                asStrings,
+                i,
+                0 == code ? null : asStrings ? Integer.toString(code) : (Object) (int) code);
+      }
+      for (int i = lookup.indexOf(KnownTags.SPAN_KIND); i >= 0; i = lookup.nextIndexOfSameTag(i)) {
+        out = fill(out, lookup, asStrings, i, getSpanKindString());
+      }
+    }
+    if (out != null && !asStrings) {
+      for (int i = lookup.indexOf(KnownTags.HTTP_URL); i >= 0; i = lookup.nextIndexOfSameTag(i)) {
+        Object url = out[i];
+        if (url != null && !(url instanceof String)) {
+          out[i] = url.toString();
+        }
+      }
+    }
+    if (lookup.hasCustom()) {
+      for (int k = 0, customs = lookup.customCount(); k < customs; k++) {
+        int i = lookup.customIndex(k);
+        String name = lookup.name(i);
+        if (DDTags.THREAD_ID.equals(name)) {
+          out =
+              fill(
+                  out,
+                  lookup,
+                  asStrings,
+                  i,
+                  asStrings ? Long.toString(threadId) : (Object) threadId);
+        } else if (DDTags.THREAD_NAME.equals(name)) {
+          out = fill(out, lookup, asStrings, i, threadName.toString());
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Sets {@code out[i]} to {@code value} (already in the read's form), allocating {@code out} only
+   * to hold a non-null value.
+   */
+  @Nullable
+  private static Object[] fill(
+      @Nullable Object[] out, TagLookup lookup, boolean asStrings, int i, @Nullable Object value) {
+    if (out == null) {
+      if (value == null) {
+        return null;
+      }
+      out = lookup.newResult(asStrings);
+    }
+    out[i] = value;
+    return out;
+  }
+
+  /** {@link #unsafeGetTags}, as each value's string form. */
+  @Nullable
+  public String[] unsafeGetTagsAsStrings(TagLookup lookup) {
+    return (String[]) unsafeGetTags(lookup, true);
+  }
+
+  /**
+   * Bulk {@link #unsafeGetTag} over a prebuilt {@link TagLookup}: each of its tags this span holds
+   * (its string form, if {@code asStrings}), in an array parallel to the lookup's names ({@link
+   * TagLookup#newResult}), or null when it holds none of them -- the array is allocated on the
+   * first hit, so a span holding none of the tags costs no allocation. Same resolution as {@code
+   * unsafeGetTag}: known tags by id, custom tags by name, then the direction-scoped fallback for
+   * this span's kind. Unlocked, like {@code unsafeGetTag}.
+   */
+  @Nullable
+  private Object[] unsafeGetTags(TagLookup lookup, boolean asStrings) {
+    Object[] out =
+        asStrings ? knownTags.fillTagsAsStrings(lookup, null) : knownTags.fillTags(lookup, null);
+    HashStore custom = customTags;
+    if (custom != null && lookup.hasCustom()) {
+      for (int k = 0, customs = lookup.customCount(); k < customs; k++) {
+        int i = lookup.customIndex(k);
+        TagMap.Entry entry = custom.getEntry(lookup.name(i));
+        if (entry != null) {
+          out =
+              fill(
+                  out, lookup, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
+        }
+      }
+    }
+    if (lookup.hasDirectional()) {
+      int direction = directionOfKind(spanKindOrdinal);
+      if (direction != KnownTagCodec.DIRECTION_UNKNOWN) {
+        for (int k = 0, directionals = lookup.directionalCount(); k < directionals; k++) {
+          int i = lookup.directionalIndex(k);
+          if (out == null || out[i] == null) {
+            long tagId = lookup.directionalId(i, direction);
+            if (tagId != 0) {
+              Object value = knownTags.load(tagId);
+              if (value != null) {
+                out = fill(out, lookup, asStrings, i, asStrings ? value.toString() : value);
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
   }
 
   /**

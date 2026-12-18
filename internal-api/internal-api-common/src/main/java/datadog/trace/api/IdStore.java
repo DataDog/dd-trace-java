@@ -114,6 +114,61 @@ public abstract class IdStore {
   public abstract Object load(long tagId);
 
   /**
+   * Whether this store may hold any of {@code lookup}'s known tags, plain or direction-scoped. A
+   * false is definite, so a reader can skip the whole set; a true only means "look". This base
+   * answer is the conservative one: a store that keeps presence masks overrides it.
+   */
+  boolean mayHoldAny(TagLookup lookup) {
+    return !isDefinitelyEmpty();
+  }
+
+  /**
+   * Bulk read: each of {@code lookup}'s known tags this store holds, written to the matching index
+   * of {@code out}, an array parallel to the lookup's names. When {@code out} is null, the array is
+   * allocated on the first hit, so a read that finds none of the tags allocates nothing. Indexes
+   * with no value are left untouched, so a reused array must be cleared first. Custom names and
+   * direction-scoped fallbacks are the caller's (see {@link TagLookup}).
+   *
+   * @return {@code out}, the allocated array, or null when {@code out} was null and nothing matched
+   */
+  @Nullable
+  public final Object[] fillTags(TagLookup lookup, @Nullable Object[] out) {
+    return fill(lookup, false, out);
+  }
+
+  /** {@link #fillTags}, writing each value's string form. */
+  @Nullable
+  public final String[] fillTagsAsStrings(TagLookup lookup, @Nullable String[] out) {
+    return (String[]) fill(lookup, true, out);
+  }
+
+  /**
+   * {@link #fillTags} / {@link #fillTagsAsStrings}: for each of {@code lookup}'s known tags this
+   * store holds, writes its value (its string form, if {@code asStrings}) to the matching index of
+   * an array parallel to the lookup's names ({@link TagLookup#newResult}), allocated on the first
+   * hit (or {@code out}, if non-null), leaving the other indexes untouched. Custom names and
+   * direction-scoped fallbacks are the caller's (see {@link TagLookup}). Returns the array, or
+   * {@code out} unchanged when nothing matched, so a read that finds none of the tags allocates
+   * nothing.
+   */
+  @Nullable
+  Object[] fill(TagLookup lookup, boolean asStrings, @Nullable Object[] out) {
+    long[] ids = lookup.ids;
+    for (int i = 0; i < ids.length; i++) {
+      if (ids[i] != 0) {
+        Object value = load(ids[i]);
+        if (value != null) {
+          if (out == null) {
+            out = lookup.newResult(asStrings);
+          }
+          out[i] = asStrings ? value.toString() : value;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
    * Reads a known tag's value as a String. A store that keeps an Entry per tag answers with the
    * Entry's cached string, so a numeric tag read repeatedly, as the serializer does, is formatted
    * once.
