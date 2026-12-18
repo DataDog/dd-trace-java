@@ -1,0 +1,46 @@
+variables:
+  CI_BUILDER_CA_IMAGE: "registry.ddbuild.io/images/datadog-ca-certs:standard"
+
+# Every pipeline resolves the builder images; the jobs only build on a miss.
+.ci-builder-image:
+  stage: ci-images
+  image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
+  variables:
+    # ddsign's gRPC connection bypasses the HTTP proxy.
+    KUBERNETES_POD_ANNOTATIONS_DDSIGN_NO_PROXY: "beta.fabric.datadoghq.com/no-proxy-additions=image-integrity-signer.us1.ddbuild.io"
+
+build-ci-builder-image:
+  extends: .ci-builder-image
+  # Builds push untagged digests, so newer pipelines can cancel them safely.
+  interruptible: true
+  needs: []
+  tags: [ "docker-in-docker:$ARCH" ]
+  parallel:
+    matrix:
+      - ARCH: [ amd64, arm64 ]
+  variables:
+    DOCKER_LOOPBACK_SIZE: "80G"
+  script:
+    - bash .gitlab/ci-builder-image.sh build "$ARCH"
+  artifacts:
+    paths:
+      - .ci-builder/inputs-*.txt
+      - .ci-builder/digests/
+
+publish-ci-builder-image:
+  extends: .ci-builder-image
+  # Let tag creation and signing finish when a newer pipeline starts.
+  interruptible: false
+  needs: [ build-ci-builder-image ]
+  tags: [ "arch:amd64" ]
+  # One publisher at a time, so concurrent pipelines for the same key keep the
+  # first complete tag set instead of overwriting it.
+  resource_group: java-ci-builder-publish
+  id_tokens:
+    DDSIGN_ID_TOKEN:
+      aud: image-integrity
+  script:
+    - bash .gitlab/ci-builder-image.sh publish
+  artifacts:
+    reports:
+      dotenv: .ci-builder/image.env
