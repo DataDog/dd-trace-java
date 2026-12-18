@@ -25,6 +25,11 @@ import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDCoreJavaSpecification;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -215,5 +220,30 @@ class HttpServerCheckpointTest extends DDCoreJavaSpecification {
     DataStreamsTags routed = routes.tags(base, "GET /a");
     assertSame(routed, routes.tags(base, "GET /a"));
     assertEquals(otherBase.getHash(), routes.tags(otherBase, "GET /a").getHash());
+  }
+
+  @Test
+  void concurrentRoutesNeverExceedTheCap() throws Exception {
+    HttpRouteTags routes = new HttpRouteTags(HttpRouteTags.MAX_ROUTES);
+    ExecutorService pool = Executors.newFixedThreadPool(8);
+    Set<String> seen = ConcurrentHashMap.newKeySet();
+    try {
+      List<Future<?>> futures = new ArrayList<>();
+      for (int t = 0; t < 8; t++) {
+        futures.add(
+            pool.submit(() -> {
+              for (int i = 0; i < 200; i++) {
+                seen.add(routes.value("GET", "/r" + i));
+              }
+            }));
+      }
+      for (Future<?> future : futures) {
+        future.get();
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    seen.remove(HttpRouteTags.OTHER);
+    assertEquals(HttpRouteTags.MAX_ROUTES, seen.size());
   }
 }

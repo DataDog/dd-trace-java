@@ -3,6 +3,7 @@ package datadog.trace.core.datastreams;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Bounds the {@code http_route} values a process reports to {@link #MAX_ROUTES}; later routes are
@@ -14,6 +15,7 @@ final class HttpRouteTags {
 
   private final int maxRoutes;
   private final Set<String> admitted = ConcurrentHashMap.newKeySet();
+  private final AtomicInteger usedSlots = new AtomicInteger();
   private final ConcurrentHashMap<String, Entry> cache = new ConcurrentHashMap<>();
 
   HttpRouteTags(int maxRoutes) {
@@ -29,15 +31,17 @@ final class HttpRouteTags {
     if (admitted.contains(value)) {
       return value;
     }
-    if (admitted.size() >= maxRoutes) {
-      return OTHER;
-    }
-    synchronized (admitted) {
-      if (admitted.size() < maxRoutes) {
-        admitted.add(value);
+    int slots;
+    do {
+      slots = usedSlots.get();
+      if (slots >= maxRoutes) {
+        return admitted.contains(value) ? value : OTHER;
       }
+    } while (!usedSlots.compareAndSet(slots, slots + 1));
+    if (!admitted.add(value)) {
+      usedSlots.decrementAndGet();
     }
-    return admitted.contains(value) ? value : OTHER;
+    return value;
   }
 
   /** Returns {@code base} with the given {@code http_route} value. */
