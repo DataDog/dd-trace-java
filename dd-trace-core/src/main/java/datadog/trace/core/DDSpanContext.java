@@ -1286,6 +1286,43 @@ public class DDSpanContext
     }
   }
 
+  /*
+   * Id-keyed setMetric family: the String family stores a known name under its id, uninterpreted
+   * (metrics skip the tag interceptor), so these store directly. An unknown id is ignored, as on
+   * the id-keyed setTag.
+   */
+  public void setMetric(final long tagId, final int value) {
+    if (KnownTagCodec.isKnown(tagId)) {
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
+      }
+    }
+  }
+
+  public void setMetric(final long tagId, final long value) {
+    if (KnownTagCodec.isKnown(tagId)) {
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
+      }
+    }
+  }
+
+  public void setMetric(final long tagId, final float value) {
+    if (KnownTagCodec.isKnown(tagId)) {
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
+      }
+    }
+  }
+
+  public void setMetric(final long tagId, final double value) {
+    if (KnownTagCodec.isKnown(tagId)) {
+      synchronized (knownTags) {
+        knownTags.store(tagId, value);
+      }
+    }
+  }
+
   /** Stores {@code entry}, sharing its Entry where the store keeps Entry objects. */
   private void routePut(TagMap.EntryReader entryReader) {
     if (entryReader.tagId() != 0) {

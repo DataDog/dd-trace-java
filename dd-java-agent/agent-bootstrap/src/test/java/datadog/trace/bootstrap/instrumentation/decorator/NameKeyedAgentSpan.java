@@ -6,10 +6,10 @@ import datadog.trace.bootstrap.instrumentation.api.TagContributor;
 import datadog.trace.bootstrap.instrumentation.api.TagExtractor;
 
 /**
- * An {@link AgentSpan} to mock in tests whose id-keyed {@code setTag} and {@code getTag} overloads
- * are {@code final} and delegate to the name-keyed ones. A mock cannot override a final method, so
- * it never sees the id-keyed call: tests keep expecting (and stubbing) the name-keyed call whether
- * the code under test uses a tag's name or its {@code KnownTags} id.
+ * An {@link AgentSpan} to mock in tests whose id-keyed {@code setTag}, {@code getTag} and {@code
+ * setMetric} overloads are {@code final} and delegate to the name-keyed ones. A mock cannot
+ * override a final method, so it never sees the id-keyed call: tests keep expecting (and stubbing)
+ * the name-keyed call whether the code under test uses a tag's name or its {@code KnownTags} id.
  */
 public abstract class NameKeyedAgentSpan implements AgentSpan {
   @Override
@@ -65,5 +65,25 @@ public abstract class NameKeyedAgentSpan implements AgentSpan {
   @Override
   public final Object getTag(long tagId) {
     return getTag(KnownTagCodec.nameOf(tagId));
+  }
+
+  @Override
+  public final AgentSpan setMetric(long tagId, int value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  @Override
+  public final AgentSpan setMetric(long tagId, long value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  @Override
+  public final AgentSpan setMetric(long tagId, float value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  @Override
+  public final AgentSpan setMetric(long tagId, double value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
   }
 }
