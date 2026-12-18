@@ -1,6 +1,7 @@
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.file.DirectoryStream;
@@ -12,6 +13,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
@@ -68,7 +70,7 @@ public class Certificates {
     }
   }
 
-  static void install(List<Path> jdks, TreeMap<Path, Certificate> certificates) throws Exception {
+  static void install(List<Path> jdks, TreeMap<String, Certificate> certificates) throws Exception {
     Set<Path> installed = new HashSet<Path>();
     for (Path jdk : jdks) {
       Path store = truststore(jdk).toRealPath();
@@ -77,18 +79,13 @@ public class Certificates {
       }
       Set<Certificate> original = contents(load(store));
       Set<Certificate> trusted = new HashSet<Certificate>(original);
-      for (Path file : certificates.keySet()) {
-        Certificate certificate = certificates.get(file);
+      for (String fingerprint : certificates.keySet()) {
+        Certificate certificate = certificates.get(fingerprint);
         if (!trusted.add(certificate)) {
           continue;
         }
-        String alias =
-            "datadog-"
-                + String.format(
-                    "%064x",
-                    new BigInteger(
-                        1, MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded())));
         run(
+            certificate.getEncoded(),
             jdk.resolve("bin/keytool").toString(),
             "-importcert",
             "-noprompt",
@@ -98,9 +95,7 @@ public class Certificates {
             "-storepass",
             "changeit",
             "-alias",
-            alias,
-            "-file",
-            file.toString());
+            "datadog-" + fingerprint);
       }
       if (!contents(load(store)).containsAll(original)) {
         throw new IllegalStateException("Existing certificates changed in " + store);
@@ -109,7 +104,7 @@ public class Certificates {
     }
   }
 
-  private static void checkCertificates(Path store, TreeMap<Path, Certificate> expected)
+  private static void checkCertificates(Path store, TreeMap<String, Certificate> expected)
       throws Exception {
     if (!contents(load(store)).containsAll(expected.values())) {
       throw new IllegalStateException("Datadog certificates missing from " + store);
@@ -166,8 +161,8 @@ public class Certificates {
     return result;
   }
 
-  private static TreeMap<Path, Certificate> certificates(Path root) throws Exception {
-    final TreeMap<Path, Certificate> result = new TreeMap<Path, Certificate>();
+  static TreeMap<String, Certificate> certificates(Path root) throws Exception {
+    final TreeMap<String, Certificate> result = new TreeMap<String, Certificate>();
     Files.walkFileTree(
         root,
         new SimpleFileVisitor<Path>() {
@@ -178,12 +173,23 @@ public class Certificates {
               try (InputStream input = Files.newInputStream(entry)) {
                 Collection<? extends Certificate> parsed =
                     CertificateFactory.getInstance("X.509").generateCertificates(input);
-                if (parsed.size() != 1) {
-                  throw new IllegalStateException("Expected one certificate in " + entry);
+                if (parsed.isEmpty()) {
+                  throw new IllegalStateException("No certificates in " + entry);
                 }
-                result.put(entry, parsed.iterator().next());
+                for (Certificate certificate : parsed) {
+                  result.put(
+                      String.format(
+                          "%064x",
+                          new BigInteger(
+                              1,
+                              MessageDigest.getInstance("SHA-256")
+                                  .digest(certificate.getEncoded()))),
+                      certificate);
+                }
               } catch (CertificateException e) {
                 throw new IOException("Invalid certificate in " + entry, e);
+              } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
               }
             }
             return FileVisitResult.CONTINUE;
@@ -196,7 +202,21 @@ public class Certificates {
   }
 
   private static void run(String... command) throws Exception {
-    int status = new ProcessBuilder(command).inheritIO().start().waitFor();
+    run(null, command);
+  }
+
+  private static void run(byte[] input, String... command) throws Exception {
+    ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
+    if (input != null) {
+      builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+    }
+    Process process = builder.start();
+    if (input != null) {
+      try (OutputStream output = process.getOutputStream()) {
+        output.write(input);
+      }
+    }
+    int status = process.waitFor();
     if (status != 0) {
       throw new IllegalStateException(command[0] + " exited with " + status);
     }
