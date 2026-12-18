@@ -509,6 +509,30 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
   }
 
   @Override
+  public DDSpan setMetric(final long tagId, final int value) {
+    context.setMetric(tagId, value);
+    return this;
+  }
+
+  @Override
+  public DDSpan setMetric(final long tagId, final long value) {
+    context.setMetric(tagId, value);
+    return this;
+  }
+
+  @Override
+  public DDSpan setMetric(final long tagId, final float value) {
+    context.setMetric(tagId, value);
+    return this;
+  }
+
+  @Override
+  public DDSpan setMetric(final long tagId, final double value) {
+    context.setMetric(tagId, value);
+    return this;
+  }
+
+  @Override
   public DDSpan setFlag(CharSequence name, boolean value) {
     context.setMetric(name, value ? 1 : 0);
     return this;

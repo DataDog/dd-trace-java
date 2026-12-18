@@ -196,6 +196,27 @@ public interface AgentSpan
   /** metricEntry may be null - in which case the tags remained unchanged */
   AgentSpan setMetric(TagMap.EntryReader metricEntry);
 
+  /*
+   * Id-keyed setMetric family: the caller passes a KnownTags id instead of a name. The defaults
+   * resolve the id to its name and delegate, which is correct for every implementation; the core
+   * span overrides them to skip the name lookup.
+   */
+  default AgentSpan setMetric(long tagId, int value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  default AgentSpan setMetric(long tagId, long value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  default AgentSpan setMetric(long tagId, float value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
+  default AgentSpan setMetric(long tagId, double value) {
+    return setMetric(KnownTagCodec.nameOf(tagId), value);
+  }
+
   @Override
   AgentSpan setSpanType(final CharSequence type);
 
