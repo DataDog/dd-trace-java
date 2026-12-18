@@ -53,6 +53,16 @@ public interface AgentDataStreamsMonitoring
    */
   void setCheckpoint(AgentSpan span, DataStreamsContext context);
 
+  /**
+   * Submits the HTTP server checkpoint held for the span, tagged with {@code http_route} when the
+   * route is known. Does nothing if no checkpoint is held for this span.
+   *
+   * @param span the HTTP server span
+   * @param method the request method, or null
+   * @param route the framework route template, or null if none was matched
+   */
+  void submitHttpServerCheckpoint(AgentSpan span, CharSequence method, CharSequence route);
+
   PathwayContext newPathwayContext();
 
   void add(StatsPoint statsPoint);

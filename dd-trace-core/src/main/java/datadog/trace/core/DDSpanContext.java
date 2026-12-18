@@ -27,6 +27,7 @@ import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.datastreams.PathwayContext;
+import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -1011,6 +1012,10 @@ public class DDSpanContext
     if (this.pathwayContext.isStarted()) {
       // Randomly select between keeping the current context (0) or replacing (1)
       if (ThreadLocalRandom.current().nextInt(2) == 1) {
+        StatsPoint held = this.pathwayContext.takeHeldPoint(spanId);
+        if (held != null) {
+          pathwayContext.holdPoint(held, spanId);
+        }
         this.pathwayContext = pathwayContext;
       }
     } else {

@@ -75,6 +75,15 @@ class DataStreamsContextTest {
   }
 
   @Test
+  void testOnlyHttpServerCheckpointsAwaitTheRoute() {
+    assertTrue(DataStreamsContext.forHttpServer().awaitsHttpRoute());
+    assertFalse(DataStreamsContext.forHttpClient().awaitsHttpRoute());
+    assertFalse(DataStreamsContext.forGrpcServer().awaitsHttpRoute());
+    assertFalse(DataStreamsContext.fromTags(DataStreamsTags.EMPTY).awaitsHttpRoute());
+    assertFalse(DataStreamsContext.create(DataStreamsTags.EMPTY, 1, 1).awaitsHttpRoute());
+  }
+
+  @Test
   void testTagsForServiceAppliesOverrideToEdgeContextsOnly() {
     DataStreamsContext edge = DataStreamsContext.forHttpServer();
     long baseHash = BaseHash.getBaseHash();

@@ -17,5 +17,15 @@ public interface PathwayContext {
 
   StatsPoint getSavedStats();
 
+  /**
+   * Holds a stats point for a span until {@link #takeHeldPoint} is called for that span.
+   *
+   * @return the point held before, which the caller should submit, or null.
+   */
+  StatsPoint holdPoint(StatsPoint point, long spanId);
+
+  /** Returns and clears the stats point held for the span, or null if there is none. */
+  StatsPoint takeHeldPoint(long spanId);
+
   String encode() throws IOException;
 }

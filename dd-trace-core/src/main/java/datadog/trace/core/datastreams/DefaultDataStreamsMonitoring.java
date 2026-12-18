@@ -41,6 +41,7 @@ import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDTraceCoreInfo;
 import datadog.trace.util.AgentTaskScheduler;
+import datadog.trace.util.FNV64Hash;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -70,6 +71,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   private final Map<Long, Map<String, StatsBucket>> timeToBucket = new HashMap<>();
   private final MessagePassingQueue<InboxItem> inbox = Queues.mpscArrayQueue(1024);
+  private final HttpRouteTags httpRoutes = new HttpRouteTags(HttpRouteTags.MAX_ROUTES);
   private final DatastreamsPayloadWriter payloadWriter;
   private final DDAgentFeaturesDiscovery features;
   private final TimeSource timeSource;
@@ -329,12 +331,55 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   public void setCheckpoint(AgentSpan span, DataStreamsContext context) {
     PathwayContext pathwayContext = span.spanContext().getPathwayContext();
     if (pathwayContext != null) {
-      pathwayContext.setCheckpoint(context, this::add);
+      if (context.awaitsHttpRoute()) {
+        long spanId = span.getSpanId();
+        pathwayContext.setCheckpoint(context, point -> hold(pathwayContext, point, spanId));
+      } else {
+        pathwayContext.setCheckpoint(context, this::add);
+      }
       long pathwayHash = pathwayContext.getHash();
       if (pathwayHash != 0) {
         span.setTag(PATHWAY_HASH, Long.toUnsignedString(pathwayHash));
       }
     }
+  }
+
+  private void hold(PathwayContext pathwayContext, StatsPoint point, long spanId) {
+    StatsPoint displaced = pathwayContext.holdPoint(point, spanId);
+    if (displaced != null) {
+      add(displaced);
+    }
+  }
+
+  @Override
+  public void submitHttpServerCheckpoint(AgentSpan span, CharSequence method, CharSequence route) {
+    PathwayContext pathwayContext = span.spanContext().getPathwayContext();
+    if (pathwayContext == null) {
+      return;
+    }
+    StatsPoint held = pathwayContext.takeHeldPoint(span.getSpanId());
+    if (held == null) {
+      return;
+    }
+    if (route == null || route.length() == 0) {
+      add(held);
+      return;
+    }
+    DataStreamsTags tags = httpRoutes.tags(held.getTags(), httpRoutes.value(method, route));
+    add(
+        new StatsPoint(
+            tags,
+            held.getHash(),
+            held.getParentHash(),
+            FNV64Hash.continueHash(
+                tags.getAggregationHash(),
+                DataStreamsTags.longToBytes(held.getHash()),
+                FNV64Hash.Version.v1),
+            held.getTimestampNanos(),
+            held.getPathwayLatencyNano(),
+            held.getEdgeLatencyNano(),
+            held.getPayloadSizeBytes(),
+            held.getServiceNameOverride()));
   }
 
   @Override
