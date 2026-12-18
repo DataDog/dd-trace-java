@@ -94,6 +94,24 @@ all_tags_exist() {
   done
 }
 
+# GitLab restores each architecture's metadata even when publication failed.
+reuse_uploaded_digests() {
+  local arch=$1 metadata digest resolved
+  local -A checked=()
+  [[ -f $work/uploaded-$arch && $(< "$work/uploaded-$arch") == "$key" &&
+     -s $work/digests-$arch.sha256 && -d $digests_dir ]] || return 1
+  (cd "$digests_dir" && sha256sum --check --status "../digests-$arch.sha256") || return 1
+
+  for metadata in "$digests_dir/$arch-"*.json; do
+    digest=$(jq -r '."containerimage.digest" // empty' "$metadata") || return 1
+    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+    [[ -z ${checked[$digest]:-} ]] || continue
+    resolved=$(registry_digest "$repository@$digest") || exit
+    [[ $resolved == "$digest" ]] || return 1
+    checked[$digest]=1
+  done
+}
+
 build() {
   local arch=${1:-} sha
   [[ $arch == amd64 || $arch == arm64 ]] || fail "Unsupported architecture: $arch"
@@ -109,6 +127,12 @@ build() {
     echo "Reusing images for $key"
     return
   fi
+  if reuse_uploaded_digests "$arch"; then
+    echo "Reusing uploaded digests for $key ($arch)"
+    return
+  fi
+
+  rm -f "$digests_dir/$arch-"*.json "$work/uploaded-$arch" "$work/digests-$arch.sha256"
 
   # The job image has no AWS CLI; install it only for this rare cold path.
   if ! command -v aws > /dev/null; then
@@ -124,6 +148,8 @@ build() {
   upstream_build
   upstream_build --test
   upstream_build --push
+  (cd "$digests_dir" && sha256sum "$arch-"*.json) > "$work/digests-$arch.sha256"
+  echo "$key" > "$work/uploaded-$arch"
 }
 
 # Runs under a resource group, so the tag check below sees the result of any

@@ -26,6 +26,14 @@ build-ci-builder-image:
     DOCKER_LOOPBACK_SIZE: "80G"
   script:
     - bash .gitlab/ci-builder-image.sh build "$ARCH"
+  cache:
+    key:
+      prefix: "java-ci-builder-digests-$ARCH"
+      files: [ .gitlab/ci-builder-image.sh ]
+    paths:
+      - .ci-builder/digests/$ARCH-*.json
+      - .ci-builder/digests-$ARCH.sha256
+      - .ci-builder/uploaded-$ARCH
   artifacts:
     paths:
       - .ci-builder/source-sha-*
