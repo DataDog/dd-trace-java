@@ -1,0 +1,28 @@
+{
+  "vulnerabilities": [
+    {
+      "evidence": { "value":"JSESSIONID" },
+      "hash":1156210466,
+      "location": {
+        "spanId":123456,
+        "line":1,
+        "path":"foo",
+        "method": "foo",
+        "stackId":"1"
+      },
+      "type":"INSECURE_COOKIE"
+    },
+    {
+      "evidence": {"value":"JSESSIONID"},
+      "hash":1090504969,
+      "location": {
+        "spanId":123456,
+        "line":1,
+        "path":"foo",
+        "method": "foo",
+        "stackId":"1"
+      },
+      "type":"NO_SAMESITE_COOKIE"
+    }
+  ]
+}
