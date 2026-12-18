@@ -38,7 +38,6 @@ public final class ProfilingConfig {
   // false: ddprof preloads all jmethodIDs (fjmethodid=true). Unset: ddprof selects its default.
   public static final String PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED =
       "profiling.experimental.ddprof.jmethodid_optim.enabled";
-  public static final boolean PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT = false;
 
   /**
    * @deprecated Use {@link #PROFILING_DEBUG_UPLOAD_COMPRESSION} instead. This will be removed in a
