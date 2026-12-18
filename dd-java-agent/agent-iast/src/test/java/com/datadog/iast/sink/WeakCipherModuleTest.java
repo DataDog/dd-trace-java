@@ -76,7 +76,6 @@ class WeakCipherModuleTest extends IastModuleImplJavaTestBase {
     assertEquals(VulnerabilityType.WEAK_CIPHER, vuln.getType());
     assertEquals(new Evidence(algorithm), vuln.getEvidence());
     assertNotNull(vuln.getLocation());
-    // mirrors the Groovy original's `0 * _` on its reporter mock
     verifyNoMoreInteractions(reporter);
   }
 
@@ -86,7 +85,7 @@ class WeakCipherModuleTest extends IastModuleImplJavaTestBase {
     // when
     module.onCipherAlgorithm(algorithm);
 
-    // then: mirrors the Groovy original's `0 * _` on its reporter mock
+    // then
     verifyNoInteractions(reporter);
   }
 }

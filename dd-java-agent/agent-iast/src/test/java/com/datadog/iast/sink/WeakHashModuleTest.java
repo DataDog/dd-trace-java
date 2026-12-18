@@ -41,7 +41,6 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
     assertEquals(VulnerabilityType.WEAK_HASH, vuln.getType());
     assertEquals(new Evidence(algorithm), vuln.getEvidence());
     assertNotNull(vuln.getLocation());
-    // mirrors the Groovy original's `0 * _` on its reporter mock
     verifyNoMoreInteractions(reporter);
   }
 
@@ -50,7 +49,7 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
     // when
     module.onHashingAlgorithm("SHA-256");
 
-    // then: mirrors the Groovy original's `0 * _` on its reporter mock
+    // then
     verifyNoInteractions(reporter);
   }
 }

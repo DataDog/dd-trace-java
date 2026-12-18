@@ -35,7 +35,6 @@ class SsrfModuleTest extends IastModuleImplJavaTestBase {
   void testNullHost() {
     module.onURLConnection(null);
 
-    // mirrors the Groovy original's `0 * _`
     verifyNoInteractions(reporter, overheadController, tracer);
   }
 

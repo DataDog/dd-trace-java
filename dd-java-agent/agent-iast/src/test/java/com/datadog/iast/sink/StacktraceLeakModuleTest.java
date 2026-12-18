@@ -47,7 +47,6 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
         new Evidence("ExceptionHandler in moduleName \r\nthrown java.lang.Exception"),
         vuln.getEvidence());
     assertNotNull(vuln.getLocation());
-    // mirrors the Groovy original's `0 * _` on its tracer and reporter mocks
     verifyNoMoreInteractions(tracer, reporter);
   }
 
@@ -56,7 +55,7 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
     // when
     module.onStacktraceLeak(null, null, null, null);
 
-    // then: mirrors the Groovy original's `0 * _` on its tracer and reporter mocks
+    // then
     verifyNoInteractions(tracer, reporter);
   }
 }

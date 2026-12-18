@@ -53,21 +53,21 @@ class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario              | url                 | status",
-    "temporary redirect    | https://localhost/a | 307   ",
-    "moved permanently     | https://localhost/a | 301   ",
-    "moved temporarily     | https://localhost/a | 302   ",
-    "not modified          | https://localhost/a | 304   ",
-    "not found             | https://localhost/a | 404   ",
-    "gone                  | https://localhost/a | 410   ",
-    "internal server error | https://localhost/a | 500   "
+    "scenario              | status",
+    "temporary redirect    | 307   ",
+    "moved permanently     | 301   ",
+    "moved temporarily     | 302   ",
+    "not modified          | 304   ",
+    "not found             | 404   ",
+    "gone                  | 410   ",
+    "internal server error | 500   "
   })
-  void noXContentOptionsSniffingReported(String url, int status) {
+  void noXContentOptionsSniffingReported(int status) {
     // given
     RequestEndedHandler handler = new RequestEndedHandler(dependencies);
     ctx.setxForwardedProto("https");
     ctx.setContentType("text/html");
-    when(span.getTags()).thenReturn(spanTags(url, status));
+    when(span.getTags()).thenReturn(spanTags("https://localhost/a", status));
 
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
@@ -84,7 +84,7 @@ class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
     // when
     module.onRequestEnd(null, null);
 
-    // then: mirrors the Groovy original's `0 * _` on its reporter and trace segment mocks
+    // then
     verifyNoInteractions(reporter, traceSegment);
   }
 

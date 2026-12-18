@@ -104,7 +104,7 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
       throws ReflectiveOperationException {
     // setup
     String param = mapTainted(format, vulnerabilityMark(mark));
-    // a null array yields no args, like iterating over null in the Groovy original
+    // a null array yields no args
     List<String> list = new ArrayList<>();
     if (array != null) {
       for (String arg : withNulls(array)) {

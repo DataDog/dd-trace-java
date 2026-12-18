@@ -60,7 +60,7 @@ class WeakRandomnessModuleTest extends IastModuleImplJavaTestBase {
     // when
     module.onWeakRandom(Random.class);
 
-    // then: mirrors the Groovy original's `0 * _` on its reporter mock
+    // then
     verifyNoInteractions(reporter);
   }
 }

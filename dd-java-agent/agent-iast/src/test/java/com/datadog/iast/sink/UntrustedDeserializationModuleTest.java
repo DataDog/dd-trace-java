@@ -28,7 +28,6 @@ class UntrustedDeserializationModuleTest extends IastModuleImplJavaTestBase {
   void testNullValueWithObjectNull() {
     module.onObject(null);
 
-    // mirrors the Groovy original's `0 * _` on its reporter mock
     verifyNoInteractions(reporter);
   }
 
