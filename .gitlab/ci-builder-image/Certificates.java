@@ -77,25 +77,43 @@ public class Certificates {
       if (!installed.add(store)) {
         continue;
       }
-      Set<Certificate> original = contents(load(store));
+      KeyStore existing = load(store);
+      Set<Certificate> original = contents(existing);
       Set<Certificate> trusted = new HashSet<Certificate>(original);
+      // JKS lets Java 7 keytool read the temporary certificate bundle.
+      KeyStore additions = KeyStore.getInstance("JKS");
+      additions.load(null, PASSWORD);
       for (String fingerprint : certificates.keySet()) {
         Certificate certificate = certificates.get(fingerprint);
-        if (!trusted.add(certificate)) {
-          continue;
+        if (trusted.add(certificate)) {
+          additions.setCertificateEntry("datadog-" + fingerprint, certificate);
         }
-        run(
-            certificate.getEncoded(),
-            jdk.resolve("bin/keytool").toString(),
-            "-importcert",
-            "-noprompt",
-            "-trustcacerts",
-            "-keystore",
-            store.toString(),
-            "-storepass",
-            "changeit",
-            "-alias",
-            "datadog-" + fingerprint);
+      }
+      if (additions.size() > 0) {
+        Path bundle = Files.createTempFile("datadog-ca-", ".jks");
+        try {
+          try (OutputStream output = Files.newOutputStream(bundle)) {
+            additions.store(output, PASSWORD);
+          }
+          run(
+              jdk.resolve("bin/keytool").toString(),
+              "-importkeystore",
+              "-noprompt",
+              "-srckeystore",
+              bundle.toString(),
+              "-srcstoretype",
+              "JKS",
+              "-srcstorepass",
+              "changeit",
+              "-destkeystore",
+              store.toString(),
+              "-deststoretype",
+              existing.getType(),
+              "-deststorepass",
+              "changeit");
+        } finally {
+          Files.delete(bundle);
+        }
       }
       if (!contents(load(store)).containsAll(original)) {
         throw new IllegalStateException("Existing certificates changed in " + store);
@@ -202,21 +220,7 @@ public class Certificates {
   }
 
   private static void run(String... command) throws Exception {
-    run(null, command);
-  }
-
-  private static void run(byte[] input, String... command) throws Exception {
-    ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
-    if (input != null) {
-      builder.redirectInput(ProcessBuilder.Redirect.PIPE);
-    }
-    Process process = builder.start();
-    if (input != null) {
-      try (OutputStream output = process.getOutputStream()) {
-        output.write(input);
-      }
-    }
-    int status = process.waitFor();
+    int status = new ProcessBuilder(command).inheritIO().start().waitFor();
     if (status != 0) {
       throw new IllegalStateException(command[0] + " exited with " + status);
     }
