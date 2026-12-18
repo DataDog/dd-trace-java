@@ -48,7 +48,9 @@ public interface BlockResponseFunction {
 
   /**
    * Commits blocking response using a RequestBlockingAction, reporting to {@link
-   * AppSecContext#reportBlockFailure()} if the commit fails.
+   * AppSecContext#reportBlockFailure()} if the commit fails, and reporting the outcome of the
+   * commit attempt (both success and failure) to {@link
+   * AppSecContext#reportBlockOutcome(Flow.Action.RequestBlockingAction, boolean)}.
    *
    * <p>It's responsible for calling {@link TraceSegment#effectivelyBlocked()} before the span is
    * finished. For asynchronous implementations (Netty off the event loop, Undertow dispatching to
@@ -66,11 +68,13 @@ public interface BlockResponseFunction {
   default boolean tryCommitBlockingResponse(
       RequestContext ctx, Flow.Action.RequestBlockingAction action) {
     boolean committed = tryCommitBlockingResponse(ctx.getTraceSegment(), action);
-    if (!committed) {
-      Object rawAppSecCtx = ctx.getData(RequestContextSlot.APPSEC);
-      if (rawAppSecCtx instanceof AppSecContext) {
-        ((AppSecContext) rawAppSecCtx).reportBlockFailure();
+    Object rawAppSecCtx = ctx.getData(RequestContextSlot.APPSEC);
+    if (rawAppSecCtx instanceof AppSecContext) {
+      AppSecContext appSecCtx = (AppSecContext) rawAppSecCtx;
+      if (!committed) {
+        appSecCtx.reportBlockFailure();
       }
+      appSecCtx.reportBlockOutcome(action, committed);
     }
     return committed;
   }

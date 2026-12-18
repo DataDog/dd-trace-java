@@ -15,8 +15,12 @@ import com.datadog.ddwaf.WafMetrics;
 import datadog.trace.api.Config;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.endpoint.EndpointResolver;
+import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.http.StoredBodySupplier;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
+import datadog.trace.api.telemetry.RuleType;
+import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.util.Numbers;
 import datadog.trace.util.stacktrace.StackTraceEvent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -209,6 +213,13 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
   private volatile boolean keepOpenForApiSecurityPostProcessing;
   private volatile Long apiSecurityEndpointHash;
 
+  /**
+   * RASP blocking actions waiting for their commit outcome, keyed by action identity ({@link
+   * Flow.Action.RequestBlockingAction} has no equals/hashCode). Created lazily on the first
+   * registration because RASP blocks are rare; never exposed outside this class.
+   */
+  private volatile ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pendingRaspBlocks;
+
   private final AtomicInteger httpClientRequestCount = new AtomicInteger(0);
   private final Set<Long> sampledHttpClientRequests = new HashSet<>();
 
@@ -302,6 +313,48 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
   @Override
   public void reportBlockFailure() {
     setWafRequestBlockFailure();
+  }
+
+  /**
+   * Registers a RASP blocking action whose {@code rasp.rule.match} outcome is not known yet. The
+   * outcome is resolved by {@link #reportBlockOutcome} when a sink tries to commit the blocking
+   * response, or reported as failure by {@link #close()} if no commit attempt was ever reported
+   * (see {@link #drainPendingRaspBlocks()}). Null arguments are ignored.
+   */
+  public void registerPendingRaspBlock(
+      Flow.Action.RequestBlockingAction action, RuleType ruleType) {
+    if (action == null || ruleType == null) {
+      return;
+    }
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    if (pending == null) {
+      synchronized (this) {
+        pending = pendingRaspBlocks;
+        if (pending == null) {
+          pending = new ConcurrentHashMap<>(4);
+          pendingRaspBlocks = pending;
+        }
+      }
+    }
+    pending.put(action, ruleType);
+  }
+
+  /**
+   * Resolves the {@code rasp.rule.match} outcome of a pending RASP blocking action: success when
+   * committed (optimistic for asynchronous BlockResponseFunctions), failure otherwise. Actions that
+   * were never registered (non-RASP blocks) or were already resolved are ignored.
+   */
+  @Override
+  public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    if (pending == null || action == null) {
+      return;
+    }
+    RuleType ruleType = pending.remove(action);
+    if (ruleType != null) {
+      WafMetricCollector.get()
+          .raspRuleMatch(ruleType, committed ? RaspBlockOutcome.SUCCESS : RaspBlockOutcome.FAILURE);
+    }
   }
 
   public void setWafRateLimited() {
@@ -792,6 +845,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
     if (!requestEndCalled) {
       log.debug(SEND_TELEMETRY, "Request end event was not called before close");
     }
+    drainPendingRaspBlocks();
     // For API Security, we sometimes keep contexts open for late processing. In that case, this
     // flag needs to be
     // later reset by the API Security post-processor and close must be called again.
@@ -809,6 +863,28 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
       this.requestHeaders = null;
       this.responseHeaders = null;
       this.derivatives.set(null);
+    }
+  }
+
+  /**
+   * Reports every RASP blocking action still pending as failure. These are blocks whose commit
+   * outcome never reached {@link #reportBlockOutcome}: the sink had no BlockResponseFunction, the
+   * sink swallowed an exception thrown by the commit, or the APPSEC slot was missing on the request
+   * context. No blocking response was committed, so failure is the outcome by design. Known
+   * divergence: on these paths the sink never calls {@link #reportBlockFailure()}, so {@code
+   * waf.requests} {@code block_failure} stays unset while {@code rasp.rule.match} reports failure
+   * (see APPSEC-72550). Entries are removed, so a second close() emits nothing.
+   */
+  private void drainPendingRaspBlocks() {
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
+    if (pending == null) {
+      return;
+    }
+    for (Flow.Action.RequestBlockingAction action : pending.keySet()) {
+      RuleType ruleType = pending.remove(action);
+      if (ruleType != null) {
+        WafMetricCollector.get().raspRuleMatch(ruleType, RaspBlockOutcome.FAILURE);
+      }
     }
   }
 

@@ -12,7 +12,9 @@ import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.ClientIpAddressData;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
@@ -22,8 +24,10 @@ import org.junit.jupiter.api.Test;
  * tryCommitBlockingResponse(TraceSegment, RequestBlockingAction)}, which forwards every field of
  * the action to the abstract parameter-based method, and {@code
  * tryCommitBlockingResponse(RequestContext, RequestBlockingAction)}, which reports a block failure
- * to {@link AppSecContext#reportBlockFailure()} when the blocking response cannot be committed and
- * leaves {@link TraceSegment#effectivelyBlocked()} to the implementation.
+ * to {@link AppSecContext#reportBlockFailure()} when the blocking response cannot be committed,
+ * reports every commit attempt to {@link
+ * AppSecContext#reportBlockOutcome(Flow.Action.RequestBlockingAction, boolean)} and leaves {@link
+ * TraceSegment#effectivelyBlocked()} to the implementation.
  */
 class BlockResponseFunctionTest {
 
@@ -80,7 +84,7 @@ class BlockResponseFunctionTest {
   }
 
   @Test
-  void doesNotReportBlockFailureWhenCommitSucceeds() {
+  void reportsCommittedOutcomeWithoutBlockFailureWhenCommitSucceeds() {
     CountingAppSecContext appSecCtx = new CountingAppSecContext();
     TestRequestContext ctx = new TestRequestContext(appSecCtx);
     TestBlockResponseFunction brf = new TestBlockResponseFunction(true);
@@ -91,10 +95,13 @@ class BlockResponseFunctionTest {
     assertEquals(403, brf.lastStatusCode);
     assertEquals(BlockingContentType.AUTO, brf.lastTemplateType);
     assertEquals(0, appSecCtx.blockFailures);
+    assertEquals(1, appSecCtx.blockOutcomes.size());
+    assertSame(RBA, appSecCtx.blockOutcomes.get(0).action);
+    assertTrue(appSecCtx.blockOutcomes.get(0).committed);
   }
 
   @Test
-  void reportsBlockFailureWhenCommitFails() {
+  void reportsBlockFailureAndNotCommittedOutcomeWhenCommitFails() {
     CountingAppSecContext appSecCtx = new CountingAppSecContext();
     TestRequestContext ctx = new TestRequestContext(appSecCtx);
     TestBlockResponseFunction brf = new TestBlockResponseFunction(false);
@@ -103,6 +110,32 @@ class BlockResponseFunctionTest {
 
     assertSame(ctx.traceSegment, brf.lastSegment);
     assertEquals(1, appSecCtx.blockFailures);
+    assertEquals(1, appSecCtx.blockOutcomes.size());
+    assertSame(RBA, appSecCtx.blockOutcomes.get(0).action);
+    assertFalse(appSecCtx.blockOutcomes.get(0).committed);
+  }
+
+  /**
+   * An asynchronous implementation that only overrides the parameter-based method (Netty off the
+   * event loop, for instance) returns {@code true} as soon as the response is scheduled. The
+   * default overload cannot tell this apart from a committed response, so it reports the outcome as
+   * committed at call time (optimistic success, the same limitation as the block failure report).
+   */
+  @Test
+  void reportsScheduledCommitAsCommittedOutcome() {
+    CountingTraceSegment traceSegment = new CountingTraceSegment();
+    CountingAppSecContext appSecCtx = new CountingAppSecContext();
+    TestRequestContext ctx = new TestRequestContext(appSecCtx, traceSegment);
+    // returns true without marking the segment, as a scheduled commit does
+    TestBlockResponseFunction brf = new TestBlockResponseFunction(true);
+
+    assertTrue(brf.tryCommitBlockingResponse(ctx, RBA));
+
+    assertEquals(0, traceSegment.effectivelyBlockedCalls);
+    assertEquals(0, appSecCtx.blockFailures);
+    assertEquals(1, appSecCtx.blockOutcomes.size());
+    assertSame(RBA, appSecCtx.blockOutcomes.get(0).action);
+    assertTrue(appSecCtx.blockOutcomes.get(0).committed);
   }
 
   @Test
@@ -152,6 +185,8 @@ class BlockResponseFunctionTest {
     assertTrue(brf.tryCommitBlockingResponse(ctx, RBA));
     assertEquals(0, traceSegment.effectivelyBlockedCalls);
     assertEquals(0, appSecCtx.blockFailures);
+    // overriding the RequestContext overload bypasses the default outcome report
+    assertTrue(appSecCtx.blockOutcomes.isEmpty());
 
     brf.runScheduled(true);
     assertEquals(1, traceSegment.effectivelyBlockedCalls);
@@ -208,8 +243,19 @@ class BlockResponseFunctionTest {
     public void setMetaStructCurrent(String field, Object value) {}
   }
 
+  private static final class BlockOutcome {
+    private final Flow.Action.RequestBlockingAction action;
+    private final boolean committed;
+
+    private BlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+      this.action = action;
+      this.committed = committed;
+    }
+  }
+
   private static final class CountingAppSecContext implements AppSecContext {
     private int blockFailures;
+    private final List<BlockOutcome> blockOutcomes = new ArrayList<>();
 
     @Override
     public boolean isManuallyKept() {
@@ -219,6 +265,11 @@ class BlockResponseFunctionTest {
     @Override
     public void reportBlockFailure() {
       blockFailures++;
+    }
+
+    @Override
+    public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+      blockOutcomes.add(new BlockOutcome(action, committed));
     }
   }
 
