@@ -33,10 +33,11 @@ public class SharedDBCommenter {
   private static final String DD_VERSION = encode("ddpv");
   private static final String TRACEPARENT = encode("traceparent");
   private static final String DD_SERVICE_HASH = encode("ddsh");
+  private static final String DD_STATEMENT_HASH = encode("ddsth");
 
   // Pre-built "<key>=" needles for containsTraceComment, computed once at class init. The keys
   // are assigned via encode(...), so "KEY + =" is a runtime concat, not a compile-time constant;
-  // doing it per call allocated nine throwaway Strings on every non-matching check.
+  // doing it per call allocated a throwaway String per key on every non-matching check.
   private static final String PARENT_SERVICE_EQ = PARENT_SERVICE + "=";
   private static final String DATABASE_SERVICE_EQ = DATABASE_SERVICE + "=";
   private static final String DD_HOSTNAME_EQ = DD_HOSTNAME + "=";
@@ -46,6 +47,7 @@ public class SharedDBCommenter {
   private static final String DD_VERSION_EQ = DD_VERSION + "=";
   private static final String TRACEPARENT_EQ = TRACEPARENT + "=";
   private static final String DD_SERVICE_HASH_EQ = DD_SERVICE_HASH + "=";
+  private static final String DD_STATEMENT_HASH_EQ = DD_STATEMENT_HASH + "=";
 
   // Pre-encoded "key='encoded_value'" fragments for the invariant fields (the values
   // come from Config are effectively immutable post-init in production).
@@ -55,8 +57,8 @@ public class SharedDBCommenter {
   private static volatile String staticPrefix;
 
   // Used by SQLCommenter and MongoCommentInjector to avoid duplicate comment injection. Mongo
-  // passes the already-extracted comment body; SQLCommenter uses the range overload to check it
-  // in place. Both run the same nine "<key>=" needle checks.
+  // passes the already-extracted comment body; SQLCommenter uses containsSqlTraceComment to check
+  // it in place. Both run the same "<key>=" needle checks, plus the statement hash one for SQL.
   public static boolean containsTraceComment(String commentContent) {
     return containsTraceComment(commentContent, 0, commentContent.length());
   }
@@ -79,6 +81,15 @@ public class SharedDBCommenter {
         || comment.contains(DD_SERVICE_HASH_EQ);
   }
 
+  /**
+   * {@link #containsTraceComment(String, int, int)} for SQL comments, which can also carry the
+   * statement hash of JDBC prepared statements.
+   */
+  public static boolean containsSqlTraceComment(String sql, int from, int to) {
+    return containsTraceComment(sql, from, to)
+        || SubSequence.of(sql, from, to).contains(DD_STATEMENT_HASH_EQ);
+  }
+
   // Build database comment content without comment delimiters such as /* */
   public static String buildComment(
       String dbService, String dbType, String hostname, String dbName, String traceParent) {
@@ -93,6 +104,21 @@ public class SharedDBCommenter {
       String dbName,
       String traceParent,
       AgentSpan dbSpan) {
+    return buildComment(dbService, dbType, hostname, dbName, traceParent, dbSpan, null);
+  }
+
+  /**
+   * @param statementHash the {@code DBQueryInfo.statementHash} of the prepared statement, or {@code
+   *     null}
+   */
+  public static String buildComment(
+      String dbService,
+      String dbType,
+      String hostname,
+      String dbName,
+      String traceParent,
+      AgentSpan dbSpan,
+      String statementHash) {
     ensureStaticPrefixComputed();
     String service = encode(dbService);
     String host = encode(hostname);
@@ -111,7 +137,8 @@ public class SharedDBCommenter {
             + fieldSize(DD_DB_NAME, database)
             + fieldSize(DD_PEER_SERVICE, peerService)
             + fieldSize(TRACEPARENT, parent)
-            + fieldSize(DD_SERVICE_HASH, serviceHash);
+            + fieldSize(DD_SERVICE_HASH, serviceHash)
+            + fieldSize(DD_STATEMENT_HASH, statementHash);
     StringBuilder sb =
         new StringBuilder((int) Math.min(capacity, Integer.MAX_VALUE)).append(staticPrefix);
     appendEncoded(sb, DATABASE_SERVICE, service);
@@ -120,6 +147,8 @@ public class SharedDBCommenter {
     appendEncoded(sb, DD_PEER_SERVICE, peerService);
     appendEncoded(sb, TRACEPARENT, parent);
     appendEncoded(sb, DD_SERVICE_HASH, serviceHash);
+    // a decimal integer needs no URL encoding
+    appendEncoded(sb, DD_STATEMENT_HASH, statementHash);
     return sb.length() > 0 ? sb.toString() : null;
   }
 

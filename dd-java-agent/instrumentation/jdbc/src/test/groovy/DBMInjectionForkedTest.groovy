@@ -6,7 +6,9 @@ import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.Tags
+import test.TestCallableStatement
 import test.TestConnection
+import test.TestDatabaseMetaData
 import test.TestPreparedStatement
 import test.TestStatement
 
@@ -25,6 +27,7 @@ abstract class InjectionTest extends InstrumentationSpecification {
 
   static query = "SELECT 1"
   static serviceInjection = "ddps='my_service_name',dddbs='remapped_testdb',ddh='localhost'"
+  static final String STATEMENT_HASH_TAG = "_dd.dbm.statement_hash"
 }
 
 class DBMInjectionForkedTest extends InjectionTest {
@@ -39,6 +42,9 @@ class DBMInjectionForkedTest extends InjectionTest {
     then:
     // even in full propagation mode, we cannot inject trace info in prepared statements
     assert statement.sql == "/*${serviceInjection}*/ ${query}"
+    // the statement hash is only set when query parameters are captured
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 
   def "single query"() {
@@ -51,6 +57,172 @@ class DBMInjectionForkedTest extends InjectionTest {
 
     then:
     assert statement.sql == "/*${serviceInjection},traceparent='00-00000000000000000000000000000004-0000000000000003-01'*/ ${query}"
+  }
+}
+
+class DBMStatementHashInjectionForkedTest extends InjectionTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS, "true")
+  }
+
+  // hashes from DBQueryInfoTest
+  static preparedQuery = "SELECT * FROM orders WHERE id = ?"
+  static preparedQueryHash = "-3794175747871737656"
+
+  def "prepared stmt comment and span have the same statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+
+    when:
+    def statement = connection.prepareStatement(preparedQuery) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection},ddsth='${preparedQueryHash}'*/ ${preparedQuery}"
+    assertTraces(1) {
+      trace(1) {
+        span {
+          spanType DDSpanTypes.SQL
+          tags(false) {
+            "$STATEMENT_HASH_TAG" preparedQueryHash
+          }
+        }
+      }
+    }
+  }
+
+  def "callable stmt comment and span have the same statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    def call = "{call get_order(?)}"
+    def callHash = "-7646784345372263678"
+
+    when:
+    def statement = connection.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection},ddsth='${callHash}'*/ ${call}"
+    assertTraces(1) {
+      trace(1) {
+        span {
+          spanType DDSpanTypes.SQL
+          tags(false) {
+            "$STATEMENT_HASH_TAG" callHash
+          }
+        }
+      }
+    }
+  }
+
+  def "prepared stmt that already has a comment has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    def commented = "/*ddsth='1'*/ ${preparedQuery}"
+
+    when:
+    def statement = connection.prepareStatement(commented) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == commented
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
+  def "prepared stmt whose values can't be told apart has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+    // a backslash escapes the quote in MySQL, but not in standard SQL
+    def escaped = "SELECT * FROM orders WHERE note = 'it\\'s' AND id = ?"
+
+    when:
+    def statement = connection.prepareStatement(escaped) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql == "/*${serviceInjection}*/ ${escaped}"
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
+  def "prepared stmt hash follows the quoting of the database"() {
+    setup:
+    def postgres = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:postgresql://localhost:5432/testdb")
+    postgres.setMetaData(metadata)
+    // an identifier in Postgres, kept in the hash: the hash of the SQL itself
+    def quoted = 'SELECT * FROM "orders" WHERE id = ?'
+    def quotedHash = "7058845556009519934"
+
+    when:
+    def statement = postgres.prepareStatement(quoted) as TestPreparedStatement
+    statement.execute()
+
+    then:
+    assert statement.sql.contains("ddsth='${quotedHash}'")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().find { it.getTag(STATEMENT_HASH_TAG) != null }.getTag(STATEMENT_HASH_TAG) == quotedHash
+  }
+
+  def "stmt whose comment is skipped has no statement hash, even when the same SQL got one"() {
+    setup:
+    def call = "{call get_order(?)}"
+    def postgres = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:postgresql://localhost:5432/testdb")
+    postgres.setMetaData(metadata)
+
+    when:
+    // the comment and hash are injected on this connection
+    (new TestConnection(false).prepareCall(call) as TestCallableStatement).execute()
+    def statement = postgres.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    // Postgres JDBC escapes can't have a comment
+    assert statement.sql == call
+    TEST_WRITER.waitForTraces(2)
+    def spans = TEST_WRITER.flatten()
+    assert spans.count { it.getTag(STATEMENT_HASH_TAG) != null } == 1
+    assert spans.find { it.getTag(Tags.DB_TYPE) == "postgresql" }.getTag(STATEMENT_HASH_TAG) == null
+  }
+
+  def "callable stmt on jTDS has no statement hash, since jTDS sends calls without their comment"() {
+    setup:
+    def call = "{call get_order(?)}"
+    def jtds = new TestConnection(false)
+    def metadata = new TestDatabaseMetaData()
+    metadata.setURL("jdbc:jtds:sqlserver://localhost:1433/testdb")
+    jtds.setMetaData(metadata)
+
+    when:
+    def statement = jtds.prepareCall(call) as TestCallableStatement
+    statement.execute()
+
+    then:
+    assert statement.sql.contains("ddps=")
+    assert !statement.sql.contains("ddsth=")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
+  }
+
+  def "single query has no statement hash"() {
+    setup:
+    def connection = new TestConnection(false)
+
+    when:
+    def statement = connection.createStatement() as TestStatement
+    statement.executeQuery(preparedQuery)
+
+    then:
+    assert statement.sql.startsWith("/*${serviceInjection},traceparent=")
+    assert !statement.sql.contains("ddsth=")
+    TEST_WRITER.waitForTraces(1)
+    assert TEST_WRITER.flatten().every { it.getTag(STATEMENT_HASH_TAG) == null }
   }
 }
 

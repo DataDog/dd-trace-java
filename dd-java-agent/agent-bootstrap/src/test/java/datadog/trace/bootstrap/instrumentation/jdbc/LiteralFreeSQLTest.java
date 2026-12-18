@@ -1,0 +1,317 @@
+package datadog.trace.bootstrap.instrumentation.jdbc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+class LiteralFreeSQLTest {
+
+  /** In the expected forms, {@code <l>} stands for {@link LiteralFreeSQL#LITERAL}. */
+  static Stream<Arguments> literalFreeForms() {
+    return Stream.of(
+        arguments(
+            "string",
+            "postgresql",
+            "SELECT * FROM t WHERE status = 'ACTIVE' AND id = ?",
+            "SELECT * FROM t WHERE status = <l> AND id = ?"),
+        arguments("doubled quote", "postgresql", "WHERE name = 'O''Brien'", "WHERE name = <l>"),
+        arguments(
+            "string prefixes",
+            "postgresql",
+            "SELECT N'x', X'1F', E'y', _utf8mb4'z'",
+            "SELECT N<l>, X<l>, E<l>, _utf8mb4<l>"),
+        arguments(
+            "numbers, with their sign, after an operator",
+            "postgresql",
+            "WHERE a = 42 AND b = -1.5e-3 AND c = 0x1F AND d = balance+10",
+            "WHERE a = <l> AND b = <l> AND c = <l> AND d = balance+<l>"),
+        arguments(
+            "signs after a keyword, an opening parenthesis, a comma or an operator",
+            "postgresql",
+            "SELECT -1, (-5), +2 FROM t WHERE x = - (5) OR y IN (1, -5) AND z = - -1",
+            "SELECT <l>, (<l>), <l> FROM t WHERE x =  (<l>) OR y IN (<l>, <l>) AND z =  <l>"),
+        arguments("sign right after a keyword", "postgresql", "SELECT-1", "SELECT<l>"),
+        arguments(
+            "booleans and null",
+            "postgresql",
+            "WHERE a = TRUE AND b = false AND c IS NOT NULL",
+            "WHERE a = <l> AND b = <l> AND c IS NOT <l>"),
+        arguments(
+            "dollar-quoted strings",
+            "postgresql",
+            "SELECT $$it's$$, $tag$a$$b$tag$ FROM t WHERE id = $1",
+            "SELECT <l>, <l> FROM t WHERE id = $<l>"),
+        arguments(
+            "comments",
+            "postgresql",
+            "SELECT /* it's 42 */ a -- 'note' 7\nFROM t",
+            "SELECT   a \nFROM t"),
+        arguments(
+            "nested comments in Postgres",
+            "postgresql",
+            "SELECT /* a /* 'b */ c' */ 1",
+            "SELECT   <l>"),
+        arguments(
+            "nested comments in SQL Server",
+            "sqlserver",
+            "SELECT /* a /* 'b */ c' */ 1",
+            "SELECT   <l>"),
+        arguments(
+            "comment ended by the * of a /* in MySQL",
+            "mysql",
+            "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
+            "SELECT   <l> \nFROM t"),
+        arguments(
+            "comment ended by the * of a /* in Oracle",
+            "oracle",
+            "SELECT /* a /*/ 'x */ secret' -- '\nFROM t",
+            "SELECT   <l> \nFROM t"),
+        arguments(
+            "dollar-quoted string with a supplementary letter in its tag",
+            "postgresql",
+            "SELECT $\uD801\uDC00$Alice Smith$\uD801\uDC00$, ?",
+            "SELECT <l>, ?"),
+        arguments(
+            "dollar-quoted string with a symbol above ASCII in its tag",
+            "postgresql",
+            "SELECT $\u20AC$Bob Smith$\u20AC$, ?",
+            "SELECT <l>, ?"),
+        arguments(
+            "$ in a Postgres identifier after a symbol above ASCII",
+            "postgresql",
+            "SELECT a\u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT a\u20AC$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "$ in a Postgres identifier after a supplementary letter",
+            "postgresql",
+            "SELECT a\uD801\uDC00$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT a\uD801\uDC00$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "$ in a Postgres identifier starting with a symbol above ASCII",
+            "postgresql",
+            "SELECT \u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            "SELECT \u20AC$x$ FROM t WHERE b = <l> \n"),
+        arguments(
+            "dollar-quoted string after the @ operator in Postgres",
+            "postgresql",
+            "SELECT x@$t$secret$t$ FROM t",
+            "SELECT x@<l> FROM t"),
+        arguments(
+            "signs before a bind marker",
+            "postgresql",
+            "UPDATE t SET a = a - ?, b = -?, c = + ?",
+            "UPDATE t SET a = a - ?, b = -?, c = + ?"),
+        arguments(
+            "signs before a bind marker in parentheses",
+            "postgresql",
+            "UPDATE t SET a = a - (?), b = -( ? + 5)",
+            "UPDATE t SET a = a - (?), b = -( ? + <l>)"),
+        arguments(
+            "carriage return in a MySQL -- comment",
+            "mysql",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            "SELECT ? \n, <l> \n"),
+        arguments(
+            "carriage return in a MySQL # comment",
+            "mysql",
+            "SELECT ? # \r'\n, 'ACTIVE' # '\n",
+            "SELECT ? \n, <l> \n"),
+        arguments(
+            "optimizer hint", "oracle", "SELECT /*+ INDEX(t i) */ a FROM t", "SELECT   a FROM t"),
+        arguments(
+            "quoted identifier",
+            "postgresql",
+            "SELECT \"it's\" FROM t WHERE x = 'y'",
+            "SELECT \"it's\" FROM t WHERE x = <l>"),
+        arguments(
+            "backtick-quoted identifier in MySQL",
+            "mysql",
+            "SELECT `a'b` FROM t WHERE x = 'y'",
+            "SELECT `a'b` FROM t WHERE x = <l>"),
+        arguments(
+            "backtick operator in Postgres",
+            "postgresql",
+            "SELECT '' ` 'ACTIVE' ` ?",
+            "SELECT <l> ` <l> ` ?"),
+        arguments(
+            "backtick in SQL Server",
+            "sqlserver",
+            "SELECT '' ` 'ACTIVE' ` ?",
+            "SELECT <l> ` <l> ` ?"),
+        arguments(
+            "backtick in Oracle", "oracle", "SELECT '' ` 'ACTIVE' ` ?", "SELECT <l> ` <l> ` ?"),
+        arguments(
+            "double-quoted strings in MySQL",
+            "mysql",
+            "SELECT \"it's\" FROM t WHERE a IN (\"x\", \"y\")",
+            "SELECT <l> FROM t WHERE a IN (<l>, <l>)"),
+        arguments(
+            "double-quoted strings in MariaDB", "mariadb", "WHERE a <> \"x\"", "WHERE a <> <l>"),
+        arguments(
+            "double-quoted text in another database",
+            "h2",
+            "SELECT \"a\" FROM t",
+            "SELECT <l> FROM t"),
+        arguments(
+            "comments in MySQL",
+            "mysql",
+            "SELECT a # it's 42\nFROM t -- note\nWHERE b = c--1",
+            "SELECT a \nFROM t \nWHERE b = c-<l>"),
+        arguments(
+            "# operator in Postgres", "postgresql", "SELECT a # b FROM t", "SELECT a # b FROM t"),
+        arguments(
+            "temporary table in SQL Server",
+            "sqlserver",
+            "SELECT * FROM #tmp WHERE id = 5",
+            "SELECT * FROM #tmp WHERE id = <l>"),
+        arguments(
+            "symbols in Oracle identifiers",
+            "oracle",
+            "SELECT col1 FROM v$session WHERE a#b = ?",
+            "SELECT col1 FROM v$session WHERE a#b = ?"),
+        arguments(
+            "identifiers in SQL Server",
+            "sqlserver",
+            "SELECT [it's], [a]]b] FROM t WHERE a = 'x'",
+            "SELECT [it's], [a]]b] FROM t WHERE a = <l>"),
+        arguments(
+            "double-quoted text in SQL Server, a string with QUOTED_IDENTIFIER OFF",
+            "sqlserver",
+            "SELECT a FROM t WHERE b = \"secret\"",
+            "SELECT a FROM t WHERE b = <l>"),
+        arguments(
+            "arrays in Postgres",
+            "postgresql",
+            "SELECT a[1], ARRAY['x'] FROM t",
+            "SELECT a[<l>], ARRAY[<l>] FROM t"),
+        arguments(
+            "brackets in another database", "h2", "SELECT a[1] FROM t", "SELECT a[<l>] FROM t"),
+        arguments("JDBC escape", null, "{call get_order(?)}", "{call get_order(?)}"),
+        arguments("backslash in a string", "mysql", "WHERE a = 'it\\'s' OR b = 'x'", null),
+        arguments(
+            "brackets in MariaDB, an identifier in MSSQL mode",
+            "mariadb",
+            "SELECT [a'b] FROM t WHERE c = 'secret' AND [d'e] = 1",
+            null),
+        arguments("backslash in an escape string", "postgresql", "WHERE a = E'\\n'", null),
+        arguments("backslash in a MySQL string", "mysql", "WHERE a = \"it\\\"s\"", null),
+        arguments("unterminated string", "postgresql", "WHERE a = 'x", null),
+        arguments("unterminated comment", "postgresql", "SELECT 1 /* x", null),
+        arguments("unterminated dollar-quoted string", "postgresql", "SELECT $$x", null),
+        arguments("Oracle alternative quoting", "oracle", "WHERE a = q'[it's]'", null),
+        arguments(
+            "MySQL executable comment", "mysql", "SELECT /*! STRAIGHT_JOIN */ a FROM t", null),
+        arguments("MariaDB executable comment", "mariadb", "SELECT /*M! 'x', */ a FROM t", null),
+        arguments("executable comment in another database", null, "SELECT /*! a */ 1", null),
+        arguments("# in another database", null, "SELECT a # b FROM t", null),
+        arguments("-- without a space in another database", null, "SELECT a--1 FROM t", null),
+        arguments("nested comment in another database", null, "SELECT /* a /* b */ 'x' */ 1", null),
+        arguments("quote in brackets in another database", null, "SELECT [it's] FROM t", null),
+        arguments("escaped ] in another database", null, "SELECT [a]]'b] FROM t", null),
+        arguments(
+            "carriage return in a SQL Server comment",
+            "sqlserver",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null),
+        arguments(
+            "carriage return in an Oracle comment",
+            "oracle",
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null),
+        arguments(
+            "$tag$ after a symbol above ASCII in another database",
+            null,
+            "SELECT a\u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
+            null),
+        arguments("$tag$ after @ in another database", null, "SELECT x@$t$secret$t$ FROM t", null),
+        arguments("backtick in another database", null, "SELECT '' ` 'ACTIVE' ` ?", null),
+        arguments(
+            "carriage return in a comment in another database",
+            null,
+            "SELECT ? -- \r'\n, 'ACTIVE' -- '\n",
+            null));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("literalFreeForms")
+  void removesTheValuesOrGivesUp(String scenario, String dbType, String sql, String literalFree) {
+    assertEquals(
+        null == literalFree
+            ? null
+            : literalFree.replace("<l>", String.valueOf(LiteralFreeSQL.LITERAL)),
+        LiteralFreeSQL.of(sql, dbType));
+  }
+
+  /** Pairs of statements that differ only by a sign, and whether their forms differ. */
+  static Stream<Arguments> signs() {
+    return Stream.of(
+        arguments("UPDATE t SET balance = balance+10", "UPDATE t SET balance = balance-10", true),
+        // after a space, a sign is taken for a sign: these operators are dropped by design
+        arguments("SELECT a + 1 FROM t", "SELECT a - 1 FROM t", false),
+        arguments("SELECT * FROM t WHERE x = -5", "SELECT * FROM t WHERE x = 5", false),
+        arguments("SELECT -1", "SELECT 1", false),
+        arguments("SELECT-1", "SELECT+1", false),
+        // no value follows the sign of a bind marker
+        arguments("UPDATE t SET balance = balance + ?", "UPDATE t SET balance = balance - ?", true),
+        arguments("SELECT * FROM t WHERE x = -?", "SELECT * FROM t WHERE x = ?", true),
+        arguments("SELECT a + (?) FROM t", "SELECT a - (?) FROM t", true),
+        arguments("SELECT a + ( ( ? ) ) FROM t", "SELECT a - ( ( ? ) ) FROM t", true),
+        // a value in the parentheses: its sign is still dropped
+        arguments("SELECT * FROM t WHERE x = -(5)", "SELECT * FROM t WHERE x = (5)", false));
+  }
+
+  @ParameterizedTest(name = "{0} | {1}")
+  @MethodSource("signs")
+  void dropsSignsButKeepsOperators(String sql, String otherSql, boolean distinct) {
+    assertEquals(
+        distinct,
+        !LiteralFreeSQL.of(sql, "postgresql").equals(LiteralFreeSQL.of(otherSql, "postgresql")));
+  }
+
+  @Test
+  void followsSqlServerRulesForJtdsSqlServerConnections() {
+    DBInfo dbInfo = new DBInfo.Builder().type("jtds").subtype("sqlserver").build();
+
+    assertEquals(
+        "SELECT * FROM #tmp WHERE id = " + LiteralFreeSQL.LITERAL,
+        LiteralFreeSQL.of("SELECT * FROM #tmp WHERE id = 5", LiteralFreeSQL.dbType(dbInfo)));
+  }
+
+  /**
+   * An operator or bracket used to rescan the rest of the line, which took quadratic time on long
+   * expressions. The timeout is far above the time a linear scan takes.
+   */
+  static Stream<Arguments> longExpressions() {
+    return Stream.of(
+        arguments(
+            "postgresql",
+            "SELECT a" + repeat(" # a", 100_000) + " FROM t",
+            "SELECT a" + repeat(" # a", 100_000) + " FROM t"),
+        arguments(
+            "h2",
+            "SELECT a" + repeat("[1", 100_000) + "] FROM t",
+            "SELECT a" + repeat("[" + LiteralFreeSQL.LITERAL, 100_000) + "] FROM t"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("longExpressions")
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
+  void scansLongExpressionsOnce(String dbType, String sql, String literalFree) {
+    assertEquals(literalFree, LiteralFreeSQL.of(sql, dbType));
+  }
+
+  private static String repeat(String text, int times) {
+    StringBuilder sb = new StringBuilder(text.length() * times);
+    for (int i = 0; i < times; i++) {
+      sb.append(text);
+    }
+    return sb.toString();
+  }
+}
