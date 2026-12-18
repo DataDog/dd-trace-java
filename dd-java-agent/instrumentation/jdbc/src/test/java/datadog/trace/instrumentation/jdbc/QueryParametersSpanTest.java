@@ -3,8 +3,6 @@ package datadog.trace.instrumentation.jdbc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.common.writer.ListWriter;
-import datadog.trace.core.CoreTracer;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.sql.JDBCType;
@@ -14,9 +12,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -26,17 +23,7 @@ class QueryParametersSpanTest {
   private static final String TYPE = "_dd.dbm.query.parameter_type.";
   private static final String TRUNCATED = "_dd.dbm.query.parameters_truncated";
 
-  private static CoreTracer tracer;
-
-  @BeforeAll
-  static void createTracer() {
-    tracer = CoreTracer.builder().writer(new ListWriter()).build();
-  }
-
-  @AfterAll
-  static void closeTracer() {
-    tracer.close();
-  }
+  @RegisterExtension static final JdbcTestTracer tracer = new JdbcTestTracer();
 
   @Test
   void reportsValuesByZeroBasedPositionWithTheirType() {
@@ -266,7 +253,7 @@ class QueryParametersSpanTest {
 
   /** The parameter tags {@link QueryParameters#applyTo} puts on a span, sorted by name. */
   private static Map<String, Object> applied(QueryParameters queryParameters) {
-    AgentSpan span = tracer.startSpan("test", "query", null);
+    AgentSpan span = tracer.startSpan("query");
     try {
       queryParameters.applyTo(span);
     } finally {
