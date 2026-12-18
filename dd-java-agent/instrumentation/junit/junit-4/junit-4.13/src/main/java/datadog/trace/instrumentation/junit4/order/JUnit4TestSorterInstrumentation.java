@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.junit4.order;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -42,17 +41,6 @@ public class JUnit4TestSorterInstrumentation extends InstrumenterModule.CiVisibi
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return extendsClass(named(hierarchyMarkerType()))
         .and(implementsInterface(named("org.junit.runner.manipulation.Sortable")));
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      packageName + ".FailFastDescriptionComparator",
-    };
   }
 
   @Override

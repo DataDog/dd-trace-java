@@ -7,10 +7,20 @@ import groovy.transform.CompileDynamic
 import okhttp3.Request
 import okhttp3.Response
 
+import static datadog.trace.api.config.TracerConfig.TRACE_FLUSH_INTERVAL
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL
 
 @CompileDynamic
 class IastSpringBootSmokeTest extends AbstractIastSpringBootTest {
+
+  @Override
+  protected List<String> iastJvmOpts() {
+    final opts = super.iastJvmOpts()
+    // The default 1s flush interval delays assertions that wait for traces.
+    // Flush more often to the local mock backend so those assertions can finish sooner.
+    opts.add(withSystemProperty(TRACE_FLUSH_INTERVAL, 0.1))
+    return opts
+  }
 
   void 'tainting of jwt'() {
     given:

@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 
 public final class GitTestRepository {
   public static final long GIT_COMMAND_TIMEOUT_MILLIS = 10_000;
+  static final String HEAD_SHA = "5b6f3a6dab5972d73a56dff737bd08d995255c08";
   static final String OLD_COMMIT_SHA = "98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c";
 
   private GitTestRepository() {}

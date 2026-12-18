@@ -1,5 +1,8 @@
 package datadog.trace.instrumentation.spark;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.regex.Pattern.compile;
+
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.sampling.PrioritySampling;
@@ -8,7 +11,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTraceCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.config.inversion.ConfigHelper;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
@@ -21,10 +23,6 @@ import org.slf4j.LoggerFactory;
 
 public class EmrServerlessContext implements AgentSpanContext {
   private static final Logger log = LoggerFactory.getLogger(EmrServerlessContext.class);
-  private static final Pattern ACCOUNT = Pattern.compile("[0-9]{12}");
-  private static final Pattern REGION = Pattern.compile("[a-z0-9-]+");
-  private static final Pattern ID = Pattern.compile("[0-9a-z]+");
-  private static final Pattern ATTEMPT = Pattern.compile("[1-9][0-9]*");
 
   private final String accountId;
   private final String region;
@@ -49,12 +47,19 @@ public class EmrServerlessContext implements AgentSpanContext {
         || region == null
         || applicationId == null
         || jobRunId == null
-        || attempt == null
-        || !ACCOUNT.matcher(accountId).matches()
-        || !REGION.matcher(region).matches()
-        || !ID.matcher(applicationId).matches()
-        || !ID.matcher(jobRunId).matches()
-        || !ATTEMPT.matcher(attempt).matches()
+        || attempt == null) {
+      return Optional.empty();
+    }
+
+    Pattern accountPattern = compile("[0-9]{12}");
+    Pattern regionPattern = compile("[a-z0-9-]+");
+    Pattern idPattern = compile("[0-9a-z]+");
+    Pattern attemptPattern = compile("[1-9][0-9]*");
+    if (!accountPattern.matcher(accountId).matches()
+        || !regionPattern.matcher(region).matches()
+        || !idPattern.matcher(applicationId).matches()
+        || !idPattern.matcher(jobRunId).matches()
+        || !attemptPattern.matcher(attempt).matches()
         || !jobRunId.equals(appId)) {
       return Optional.empty();
     }
@@ -63,13 +68,10 @@ public class EmrServerlessContext implements AgentSpanContext {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-1");
       long traceId =
-          ByteBuffer.wrap(
-                  digest.digest(
-                      ("emr-serverless:v1:trace:" + key).getBytes(StandardCharsets.UTF_8)))
+          ByteBuffer.wrap(digest.digest(("emr-serverless:v1:trace:" + key).getBytes(UTF_8)))
               .getLong();
       long spanId =
-          ByteBuffer.wrap(
-                  digest.digest(("emr-serverless:v1:job:" + key).getBytes(StandardCharsets.UTF_8)))
+          ByteBuffer.wrap(digest.digest(("emr-serverless:v1:job:" + key).getBytes(UTF_8)))
               .getLong();
       if (traceId != 0 && spanId != 0) {
         return Optional.of(

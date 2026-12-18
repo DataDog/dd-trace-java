@@ -27,4 +27,17 @@ public class ProcessorRecordContextHeadersAccess {
     }
     HEADERS_METHOD = method;
   }
+
+  /** The headers of {@code context}, or null if they cannot be read in this Kafka version. */
+  public static Headers headers(ProcessorRecordContext context) {
+    if (HEADERS_METHOD == null) {
+      return null;
+    }
+    try {
+      return (Headers) HEADERS_METHOD.invokeExact(context);
+    } catch (Throwable e) {
+      log.debug("Unable to get the record headers", e);
+      return null;
+    }
+  }
 }

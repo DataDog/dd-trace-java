@@ -33,7 +33,8 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
   protected Long testServerIdleTimeoutMillis() {
     // Jetty's default 30-second idle timeout slows tests that wait for the server to close
     // a connection, such as when the client drains a HEAD response.
-    return 250L
+    // With small timeout Jetty could close a new connection before reading the first GET in CI.
+    return 1_000L
   }
 
   @Override
@@ -84,6 +85,11 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
     return SpringWebfluxHttpClientDecorator.DECORATE.component()
   }
 
+  @Override
+  protected boolean expectsPathwayHash() {
+    // The Netty span carries the pathway hash.
+    false
+  }
 
   @Override
   // parent spanRef must be cast otherwise it breaks debugging classloading (junit loads it early)
@@ -142,8 +148,8 @@ abstract class SpringWebfluxHttpClientBase extends HttpClientTest implements Tes
           } else if (otelSemantics && status != null && status >= 400) {
             "$DDTags.ERROR_TYPE" status.toString()
           }
-          if ({ isDataStreamsEnabled() }) {
-            "$DDTags.PATHWAY_HASH" { String }
+          if (this.isDataStreamsEnabled()) {
+            "$DDTags.PATHWAY_HASH" String
           }
           if (otelSemantics) {
             defaultTagsNoPeerService()

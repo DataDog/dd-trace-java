@@ -1,5 +1,6 @@
 package datadog.trace.civisibility.domain;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
@@ -24,6 +25,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.DDTest;
 import datadog.trace.api.civisibility.DDTestSuite;
 import datadog.trace.api.civisibility.InstrumentationTestBridge;
+import datadog.trace.api.civisibility.config.TestSourceData;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.CoverageProbes;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
@@ -41,7 +43,6 @@ import datadog.trace.civisibility.events.TestEventsHandlerImpl;
 import datadog.trace.civisibility.source.LinesResolver;
 import datadog.trace.civisibility.source.NoOpSourcePathResolver;
 import datadog.trace.civisibility.test.ExecutionResults;
-import datadog.trace.civisibility.utils.StrongMapContextStore;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
@@ -130,9 +131,15 @@ class ContextRestorationTest extends DDJavaSpecification {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void listenerFailureRestoresTheEnclosingTestAndFinishesTheInnerTest(boolean parallelized) {
+  @TableTest({
+    "Scenario          | parallelized | injectedTests",
+    "serial map        | false        | false        ",
+    "parallel map      | true         | false        ",
+    "serial injected   | false        | true         ",
+    "parallel injected | true         | true         "
+  })
+  void listenerFailureRestoresTheEnclosingTestAndFinishesTheInnerTest(
+      boolean parallelized, boolean injectedTests) {
     TestSuiteImpl suite = suite(parallelized);
     Context suiteContext = Context.current();
     TestImpl outer = suite.testStart("outer", null, null);
@@ -148,16 +155,18 @@ class ContextRestorationTest extends DDJavaSpecification {
         throw failure;
       }
     });
-    ContextStore<Object, DDTest> tests = new StrongMapContextStore<>();
+    ContextStore<Object, DDTest> tests =
+        injectedTests ? testContextStore(Object.class, DDTest.class) : null;
     Object testKey = new Object();
-    tests.put(testKey, test);
-    TestEventsHandlerImpl<Object, Object> handler = handler(new StrongMapContextStore<>(), tests);
+    TestEventsHandlerImpl<Object, Object> handler = handler(testKey, test, tests);
     try {
       assertSame(
           failure,
           assertThrows(RuntimeException.class, () -> handler.onTestFinish(testKey, null, null)));
 
-      assertNull(tests.get(testKey));
+      if (tests != null) {
+        assertNull(tests.get(testKey));
+      }
       assertTrue(testSpan.isFinished());
       assertSame(enclosingContext, Context.current());
       CoveragePerTestBridge.recordCoverage(getClass());
@@ -193,14 +202,18 @@ class ContextRestorationTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "Scenario                  | parallelized | applicationSpanActive",
-    "serial suite              | false        | false                ",
-    "parallel suite            | true         | false                ",
-    "serial with application   | false        | true                 ",
-    "parallel with application | true         | true                 "
+    "Scenario                           | parallelized | applicationSpanActive | injectedTests",
+    "serial map                         | false        | false                 | false        ",
+    "parallel map                       | true         | false                 | false        ",
+    "serial map with application        | false        | true                  | false        ",
+    "parallel map with application      | true         | true                  | false        ",
+    "serial injected                    | false        | false                 | true         ",
+    "parallel injected                  | true         | false                 | true         ",
+    "serial injected with application   | false        | true                  | true         ",
+    "parallel injected with application | true         | true                  | true         "
   })
   void finishEventCompletesAnOutOfOrderTestWithoutDiscardingTheInnerTest(
-      boolean parallelized, boolean applicationSpanActive) throws Exception {
+      boolean parallelized, boolean applicationSpanActive, boolean injectedTests) throws Exception {
     moduleSpan.swap();
     Context parent = Context.current();
     Context.setCaptureEnabled(false);
@@ -217,17 +230,19 @@ class ContextRestorationTest extends DDJavaSpecification {
     Context innerContext = Context.current();
     CoverageProbes innerProbes = mock(CoverageProbes.class);
     CoveragePerTestBridge.setThreadLocalCoverageProbes(innerProbes);
-    ContextStore<Object, DDTest> tests = new StrongMapContextStore<>();
+    ContextStore<Object, DDTest> tests =
+        injectedTests ? testContextStore(Object.class, DDTest.class) : null;
     Object testKey = new Object();
-    tests.put(testKey, outer);
-    TestEventsHandlerImpl<Object, Object> handler = handler(new StrongMapContextStore<>(), tests);
+    TestEventsHandlerImpl<Object, Object> handler = handler(testKey, outer, tests);
     AtomicInteger outerCallbacks = new AtomicInteger();
 
     try (AutoCloseable ignored = onTestEnd(outer, outerCallbacks::incrementAndGet)) {
       handler.onTestFinish(testKey, null, null);
       assertEquals(0, outerCallbacks.get());
 
-      assertNull(tests.get(testKey));
+      if (tests != null) {
+        assertNull(tests.get(testKey));
+      }
       assertTrue(outerSpan.isFinished());
       assertSame(innerContext, Context.current());
       CoveragePerTestBridge.recordCoverage(getClass());
@@ -439,8 +454,9 @@ class ContextRestorationTest extends DDJavaSpecification {
     }
   }
 
-  @Test
-  void finishEventCompletesASuiteWithoutDiscardingTheActiveTest() {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void finishEventCompletesASuiteWithoutDiscardingTheActiveTest(boolean injectedSuites) {
     moduleSpan.swap();
     Context parent = Context.current();
     Context.setCaptureEnabled(false);
@@ -449,14 +465,16 @@ class ContextRestorationTest extends DDJavaSpecification {
     DDSpan suiteSpan = (DDSpan) AgentTracer.activeSpan();
     TestImpl test = suite.testStart("test", null, null);
     Context testContext = Context.current();
-    ContextStore<Object, DDTestSuite> suites = new StrongMapContextStore<>();
+    ContextStore<Object, DDTestSuite> suites =
+        injectedSuites ? testContextStore(Object.class, DDTestSuite.class) : null;
     Object suiteKey = new Object();
-    suites.put(suiteKey, suite);
-    TestEventsHandlerImpl<Object, Object> handler = handler(suites, new StrongMapContextStore<>());
+    TestEventsHandlerImpl<Object, Object> handler = handler(suiteKey, suite, suites, null);
 
     handler.onTestSuiteFinish(suiteKey, null);
 
-    assertNull(suites.get(suiteKey));
+    if (suites != null) {
+      assertNull(suites.get(suiteKey));
+    }
     assertTrue(suiteSpan.isFinished());
     assertEquals(1, callbacks.get());
     assertSame(testContext, Context.current());
@@ -498,11 +516,32 @@ class ContextRestorationTest extends DDJavaSpecification {
   }
 
   private static TestEventsHandlerImpl<Object, Object> handler(
-      ContextStore<Object, DDTestSuite> suites, ContextStore<Object, DDTest> tests) {
+      Object testKey, TestImpl test, ContextStore<Object, DDTest> tests) {
+    TestSuiteImpl suite = mock(TestSuiteImpl.class);
+    when(suite.testStart("test", null, null, null)).thenReturn(test);
+    Object suiteKey = new Object();
+    TestEventsHandlerImpl<Object, Object> handler = handler(suiteKey, suite, null, tests);
+    handler.onTestStart(
+        suiteKey, testKey, "test", null, null, null, null, TestSourceData.UNKNOWN, null, null);
+    return handler;
+  }
+
+  private static TestEventsHandlerImpl<Object, Object> handler(
+      Object suiteKey,
+      TestSuiteImpl suite,
+      ContextStore<Object, DDTestSuite> suites,
+      ContextStore<Object, DDTest> tests) {
     TestFrameworkSession session = mock(TestFrameworkSession.class);
-    when(session.testModuleStart("module", null)).thenReturn(mock(TestFrameworkModule.class));
-    return new TestEventsHandlerImpl<>(
-        mock(CiVisibilityMetricCollector.class), () -> session, "module", false, suites, tests);
+    TestFrameworkModule module = mock(TestFrameworkModule.class);
+    when(session.testModuleStart("module", null)).thenReturn(module);
+    when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.OTHER))
+        .thenReturn(suite);
+    TestEventsHandlerImpl<Object, Object> handler =
+        new TestEventsHandlerImpl<>(
+            mock(CiVisibilityMetricCollector.class), () -> session, "module", false, suites, tests);
+    handler.onTestSuiteStart(
+        suiteKey, "suite", null, null, null, null, false, TestFrameworkInstrumentation.OTHER, null);
+    return handler;
   }
 
   private TestSuiteImpl suite(boolean parallelized) {

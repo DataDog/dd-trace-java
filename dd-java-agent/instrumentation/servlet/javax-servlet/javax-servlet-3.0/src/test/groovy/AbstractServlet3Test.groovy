@@ -192,8 +192,8 @@ abstract class AbstractServlet3Test<SERVER, CONTEXT> extends HttpServerTest<SERV
           "error.type" { it == Exception.name || it == InputMismatchException.name }
           "error.stack" String
         }
-        if ({ isDataStreamsEnabled() }){
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         defaultTags()
       }
@@ -225,8 +225,8 @@ abstract class AbstractServlet3Test<SERVER, CONTEXT> extends HttpServerTest<SERV
           "error.type" { it == Exception.name || it == InputMismatchException.name }
           "error.stack" String
         }
-        if ({ isDataStreamsEnabled() }){
-          "$DDTags.PATHWAY_HASH" { String }
+        if (this.isDataStreamsEnabled()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         defaultTags()
       }

@@ -68,15 +68,6 @@ public class Servlet31RequestBodyInstrumentation extends InstrumenterModule.AppS
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.servlet.BufferedReaderWrapper",
-      "datadog.trace.instrumentation.servlet.AbstractServletInputStreamWrapper",
-      "datadog.trace.instrumentation.servlet3.Servlet31InputStreamWrapper"
-    };
-  }
-
-  @Override
   public int order() {
     // apply this instrumentation after the regular servlet one.
     return 1;

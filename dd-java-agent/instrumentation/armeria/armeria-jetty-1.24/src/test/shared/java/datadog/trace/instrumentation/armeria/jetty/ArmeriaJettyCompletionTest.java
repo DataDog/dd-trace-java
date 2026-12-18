@@ -2,16 +2,25 @@ package datadog.trace.instrumentation.armeria.jetty;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
+import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.linecorp.armeria.server.Server;
 import com.linecorp.armeria.server.jetty.JettyService;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
+import datadog.trace.api.gateway.Events;
+import datadog.trace.api.gateway.Flow;
+import datadog.trace.api.gateway.IGSpanInfo;
+import datadog.trace.api.gateway.RequestContext;
+import datadog.trace.api.gateway.RequestContextSlot;
+import datadog.trace.api.gateway.Subscription;
+import datadog.trace.api.gateway.SubscriptionService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -19,6 +28,10 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -31,11 +44,37 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
   @Test
   void finishesServletSpanWhenRequestLogThrows() throws Exception {
     CountDownLatch requestLogged = new CountDownLatch(1);
+    AtomicReference<org.eclipse.jetty.server.Request> loggedRequest = new AtomicReference<>();
+    AtomicInteger requestEnds = new AtomicInteger();
     Server armeria =
         armeriaServer((request, response) -> {
+          loggedRequest.set(request);
           requestLogged.countDown();
           throw new IllegalStateException("Request log failed");
         });
+    Events<Object> events = Events.get();
+    SubscriptionService subscriptions = tracer.getSubscriptionService(RequestContextSlot.IAST);
+    Subscription requestStart =
+        subscriptions.registerCallback(
+            events.requestStarted(),
+            new Supplier<Flow<Object>>() {
+              @Override
+              public Flow<Object> get() {
+                return new Flow.ResultFlow<>(requestEnds);
+              }
+            });
+    Subscription requestEnd =
+        subscriptions.registerCallback(
+            events.requestEnded(),
+            new BiFunction<RequestContext, IGSpanInfo, Flow<Void>>() {
+              @Override
+              public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
+                if (context.getData(RequestContextSlot.IAST) == requestEnds) {
+                  requestEnds.incrementAndGet();
+                }
+                return Flow.ResultFlow.empty();
+              }
+            });
     try {
       armeria.start().get(10, SECONDS);
       Request request =
@@ -45,9 +84,18 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
       }
 
       assertTrue(requestLogged.await(10, SECONDS), "Jetty did not reach the request log");
+      // Drain the single worker after the request reaches Jetty's completion path.
+      armeria.config().blockingTaskExecutor().submit(() -> {}).get(10, SECONDS);
+      assertNull(loggedRequest.get().getAttribute(DD_CONTEXT_ATTRIBUTE), "Armeria did not recycle");
+      assertEquals(1, requestEnds.get(), "Expected one servlet span completion");
       assertServletRequestSpan();
     } finally {
-      armeria.stop().get(10, SECONDS);
+      try {
+        armeria.stop().get(10, SECONDS);
+      } finally {
+        requestEnd.cancel();
+        requestStart.cancel();
+      }
     }
   }
 
@@ -98,7 +146,11 @@ class ArmeriaJettyCompletionTest extends AbstractInstrumentationTest {
     org.eclipse.jetty.server.Server jetty = new org.eclipse.jetty.server.Server();
     jetty.setHandler(new DefaultHandler());
     jetty.setRequestLog(requestLog);
-    return Server.builder().http(0).serviceUnder("/", JettyService.of(jetty)).build();
+    return Server.builder()
+        .http(0)
+        .blockingTaskExecutor(1)
+        .serviceUnder("/", JettyService.of(jetty))
+        .build();
   }
 
   private void assertServletRequestSpan() {

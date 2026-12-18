@@ -22,28 +22,6 @@ import scala.collection.immutable.Map;
 
 @AutoService(InstrumenterModule.class)
 public class Spark213Instrumentation extends AbstractSparkInstrumentation {
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".AbstractDatadogSparkListener",
-      packageName + ".AbstractSparkPlanSerializer",
-      packageName + ".AbstractSparkPlanUtils",
-      packageName + ".DatabricksParentContext",
-      packageName + ".EmrServerlessContext",
-      packageName + ".EmrUtils",
-      packageName + ".OpenlineageParentContext",
-      packageName + ".DatadogSpark213Listener",
-      packageName + ".PredeterminedTraceIdContext",
-      packageName + ".RemoveEldestHashMap",
-      packageName + ".SparkAggregatedTaskMetrics",
-      packageName + ".SparkConfAllowList",
-      packageName + ".SparkLauncherListener",
-      packageName + ".SparkSQLUtils",
-      packageName + ".SparkSQLUtils$SparkPlanInfoForStage",
-      packageName + ".Spark213PlanSerializer",
-      packageName + ".Spark213PlanUtils"
-    };
-  }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
@@ -95,10 +73,11 @@ public class Spark213Instrumentation extends AbstractSparkInstrumentation {
       }
 
       // We want to add the Datadog listener as the first listener
-      AbstractDatadogSparkListener.listener =
+      DatadogSpark213Listener datadogListener =
           new DatadogSpark213Listener(
               sparkContext.getConf(), sparkContext.applicationId(), sparkContext.version());
-      sparkContext.listenerBus().addToSharedQueue(AbstractDatadogSparkListener.listener);
+      AbstractDatadogSparkListener.listener = datadogListener;
+      sparkContext.listenerBus().addToSharedQueue(datadogListener);
     }
   }
 

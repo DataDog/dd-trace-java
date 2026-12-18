@@ -1,0 +1,7 @@
+Adding Git information to test spans (#1242)
+
+* Initial basic GitInfo implementation.
+
+* Adds Author, Committer and Message git parser.
+
+* Changes based on the review.
