@@ -43,6 +43,7 @@ import datadog.trace.api.EndpointTracker;
 import datadog.trace.api.IdGenerationStrategy;
 import datadog.trace.api.IdStore;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.Pair;
 import datadog.trace.api.SizingHint;
 import datadog.trace.api.TagMap;
@@ -2114,12 +2115,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       if (tag == null) {
         return this;
       }
-      TagMap.Ledger tagLedger = this.tagLedger;
-      if (tagLedger == null) {
-        // Insertion order is important, so using TagLedger which builds up a set
-        // of Entry modifications in order
-        this.tagLedger = tagLedger = TagMap.ledger();
-      }
+      TagMap.Ledger tagLedger = tagLedgerForWrite();
       if (value == null) {
         // DQH - Use of smartRemove is important to avoid clobbering entries added by another map
         // smartRemove only records the removal if a prior matching put has already occurred in the
@@ -2131,6 +2127,84 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         tagLedger.set(tag, value);
       }
       return this;
+    }
+
+    /*
+     * Id-keyed overrides: the same entries the String family records for a known tag (the ledger
+     * resolves a known name to its id), without the name lookup. An unknown id is ignored, as on the
+     * span's id-keyed setTag; null removes, as does an empty String.
+     */
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final String value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        if (value == null || value.isEmpty()) {
+          tagLedgerForWrite().smartRemove(tagId);
+        } else {
+          tagLedgerForWrite().set(tagId, (Object) value);
+        }
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final boolean value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        tagLedgerForWrite().set(tagId, value);
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final int value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        tagLedgerForWrite().set(tagId, value);
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final long value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        tagLedgerForWrite().set(tagId, value);
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final float value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        tagLedgerForWrite().set(tagId, value);
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final double value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        tagLedgerForWrite().set(tagId, value);
+      }
+      return this;
+    }
+
+    @Override
+    public final CoreSpanBuilder withTag(final long tagId, final Object value) {
+      if (KnownTagCodec.isKnown(tagId)) {
+        if (value == null) {
+          tagLedgerForWrite().smartRemove(tagId);
+        } else {
+          tagLedgerForWrite().set(tagId, value);
+        }
+      }
+      return this;
+    }
+
+    /** The builder's ledger, created on first write; insertion order matters, hence a ledger. */
+    private TagMap.Ledger tagLedgerForWrite() {
+      TagMap.Ledger tagLedger = this.tagLedger;
+      if (tagLedger == null) {
+        this.tagLedger = tagLedger = TagMap.ledger();
+      }
+      return tagLedger;
     }
 
     @Override
