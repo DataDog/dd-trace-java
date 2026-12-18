@@ -1,0 +1,61 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+muzzle {
+  pass {
+    group = 'tools.jackson.core'
+    module = 'jackson-core'
+    versions = "[3.0.0,)"
+    javaVersion = "17"
+    assertInverse = true
+  }
+
+  pass {
+    name = 'jackson-databind'
+    group = 'tools.jackson.core'
+    module = 'jackson-databind'
+    versions = "[3.0.0,)"
+    javaVersion = "17"
+    assertInverse = true
+  }
+}
+
+testJvmConstraints {
+  minJavaVersion = JavaVersion.VERSION_17
+}
+
+addTestSuiteForDir('latestDepTest', 'test')
+
+final jacksonVersion = '3.0.0'
+
+dependencies {
+  compileOnly(group: 'tools.jackson.core', name: 'jackson-core', version: jacksonVersion)
+  compileOnly(group: 'tools.jackson.core', name: 'jackson-databind', version: jacksonVersion)
+
+  testImplementation libs.bundles.mockito
+  testImplementation(group: 'tools.jackson.core', name: 'jackson-core', version: jacksonVersion)
+  testImplementation(group: 'tools.jackson.core', name: 'jackson-databind', version: jacksonVersion)
+
+  latestDepTestImplementation group: 'tools.jackson.core', name: 'jackson-core', version: '3.+'
+  latestDepTestImplementation group: 'tools.jackson.core', name: 'jackson-databind', version: '3.+'
+}
+
+["compileTestJava", "compileLatestDepTestJava"].each {
+  tasks.named(it, JavaCompile) {
+    configureCompiler(it, JavaVersion.VERSION_17)
+  }
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
+}
