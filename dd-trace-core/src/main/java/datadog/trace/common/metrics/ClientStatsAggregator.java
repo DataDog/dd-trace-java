@@ -664,7 +664,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
    * nothing. Returns null when none of the tags are set.
    */
   private static String[] captureTagValues(CoreSpan<?> span, TagLookup lookup) {
-    return span.unsafeGetTagStrings(lookup);
+    return span.unsafeGetTagsAsStrings(lookup);
   }
 
   private static boolean isSynthetic(CoreSpan<?> span) {

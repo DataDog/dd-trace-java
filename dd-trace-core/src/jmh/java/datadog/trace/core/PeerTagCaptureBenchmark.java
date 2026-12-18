@@ -19,8 +19,8 @@ import org.openjdk.jmh.annotations.Warmup;
 /**
  * Client-side stats' peer-tag capture, as the aggregator does it on every published span: the
  * per-name read (one {@code unsafeGetTag} per advertised peer tag) against the bulk read over a
- * prebuilt {@link TagLookup} ({@code unsafeGetTagStrings}, which allocates only on a hit). Each arm
- * replicates the capture code exactly, allocation included.
+ * prebuilt {@link TagLookup} ({@code unsafeGetTagsAsStrings}, which allocates only on a hit). Each
+ * arm replicates the capture code exactly, allocation included.
  *
  * <p>Span shapes: a Kafka consume span (a few tags, no peer tags), a JDBC client span (several peer
  * tags) and an HTTP server span (no peer tags). This class runs on the default (hash) tag store;
@@ -151,7 +151,7 @@ public class PeerTagCaptureBenchmark {
   /** The capture with TagLookup: one bulk read, allocating only when a tag is found. */
   @Benchmark
   public String[] bulk() {
-    return span.unsafeGetTagStrings(LOOKUP);
+    return span.unsafeGetTagsAsStrings(LOOKUP);
   }
 
   /** The same arms with the dense tag store on. */
