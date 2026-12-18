@@ -172,6 +172,17 @@ public class TraceProcessingWorker implements AutoCloseable {
     healthMetrics.onSpanBudgetClosed(spanBudget);
   }
 
+  /**
+   * Stops reporting this worker's spans to the span processor metrics, {@code processed} and {@code
+   * queue.size}, for a {@link MultiWriter} writer whose traces another writer reports. Call before
+   * the worker starts.
+   */
+  void stopCountingProcessorSpans() {
+    serializingHandler.countsProcessorSpans = false;
+    spanSamplingWorker.stopCountingProcessorSpans();
+    healthMetrics.onSpanBudgetClosed(spanBudget);
+  }
+
   public <T extends CoreSpan<T>> PrioritizationStrategy.PublishResult publish(
       T root, int samplingPriority, final List<T> trace) {
     return prioritizationStrategy.publish(root, samplingPriority, trace);
@@ -214,6 +225,8 @@ public class TraceProcessingWorker implements AutoCloseable {
     private final boolean doTimeFlush;
     private final PayloadDispatcher payloadDispatcher;
     private final SpanBudget spanBudget;
+    // set before the serializer thread starts, which publishes it to that thread
+    private boolean countsProcessorSpans = true;
     private long lastTicks;
 
     public TraceSerializingHandler(
@@ -294,10 +307,11 @@ public class TraceProcessingWorker implements AutoCloseable {
     /**
      * Counts a primary-queue trace as processed by the span processor, then handles it. Secondary
      * queue traces are not counted: they are sampled out and kept only for client-side stats.
+     * Nothing is counted for a {@link MultiWriter} writer that doesn't report the span processor.
      */
     @SuppressWarnings("unchecked")
     private void onPrimaryEvent(Object event) {
-      if (event instanceof List) {
+      if (countsProcessorSpans && event instanceof List) {
         healthMetrics.onProcessorSpans(((List<DDSpan>) event).size(), null);
       }
       onEvent(event);
