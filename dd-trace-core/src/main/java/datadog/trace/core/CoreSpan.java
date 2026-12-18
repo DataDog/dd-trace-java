@@ -1,6 +1,8 @@
 package datadog.trace.core;
 
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.TagLookup;
+import datadog.trace.bootstrap.instrumentation.api.TagDerivations;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.util.Map;
 
@@ -63,6 +65,80 @@ public interface CoreSpan<T extends CoreSpan<T>> {
   <U> U unsafeGetTag(CharSequence name, U defaultValue);
 
   <U> U unsafeGetTag(CharSequence name);
+
+  /**
+   * Bulk {@link #unsafeGetTag}: the string form of each of {@code lookup}'s tags this span holds,
+   * in an array parallel to the lookup's names, or null when it holds none of them (the array is
+   * allocated on the first hit). This default reads them one by one; {@link DDSpan} reads them in
+   * bulk.
+   */
+  default String[] unsafeGetTagStrings(TagLookup lookup) {
+    String[] out = null;
+    for (int i = 0, n = lookup.size(); i < n; i++) {
+      Object value = unsafeGetTag(lookup.name(i));
+      if (value != null) {
+        if (out == null) {
+          out = new String[n];
+        }
+        out[i] = value.toString();
+      }
+    }
+    return out;
+  }
+
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup)} into a caller's array, for a reader that reuses one
+   * array per lookup: values found are written at their indexes and the others are left as they
+   * were, so the caller clears it first. This default builds on the one-argument form, so it
+   * allocates; {@link DDSpan} fills {@code out} directly.
+   *
+   * @param out the array to fill, at least the lookup's size, or null to allocate on the first hit
+   * @return {@code out}, the allocated array, or null when {@code out} was null and none was found
+   */
+  default String[] unsafeGetTagStrings(TagLookup lookup, String[] out) {
+    String[] found = unsafeGetTagStrings(lookup);
+    if (out == null || found == null) {
+      return found == null ? out : found;
+    }
+    for (int i = 0; i < found.length; i++) {
+      if (found[i] != null) {
+        out[i] = found[i];
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The lock that guards this span's tags. A reader on another thread that reads several tags holds
+   * it once around them, rather than relying on {@code unsafeGetTag}'s single-thread rule.
+   */
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup, String[])} without running derived-tag formulas, for a
+   * reader that computes them from {@link #detachDerivations}. This default derives as usual.
+   */
+  default String[] unsafeGetStoredTagStrings(TagLookup lookup, String[] out) {
+    return unsafeGetTagStrings(lookup, out);
+  }
+
+  /**
+   * Captures what this span's formulas need to produce {@code wanted} later without the span, or
+   * null to read them from the span as usual. This default captures nothing.
+   */
+  default DetachedDerivations detachDerivations(long[] wanted) {
+    return null;
+  }
+
+  /**
+   * The derived-tag formulas this span uses, for a reader that runs them itself from captured
+   * values. This default has none.
+   */
+  default TagDerivations derivationsTable() {
+    return TagDerivations.EMPTY;
+  }
+
+  default Object tagLock() {
+    return this;
+  }
 
   boolean hasSamplingPriority();
 
