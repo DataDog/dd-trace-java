@@ -5,6 +5,7 @@ import static datadog.trace.api.ProtocolVersion.V1_0;
 import static datadog.trace.core.CoreSpan.ROOT_PROPAGATION_TAGS;
 import static datadog.trace.core.CoreSpan.STRUCTURED_EVENTS;
 import static datadog.trace.core.CoreSpan.STRUCTURED_LINKS;
+import static datadog.trace.util.Strings.hasUnpairedSurrogates;
 import static datadog.trace.util.Strings.replaceUnpairedSurrogates;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -542,8 +543,8 @@ public final class TraceMapperV1 implements TraceMapper {
       return;
     }
 
-    String normalized = replaceUnpairedSurrogates(str);
-    boolean replaced = normalized != str;
+    boolean replaced = hasUnpairedSurrogates(str);
+    String normalized = replaced ? replaceUnpairedSurrogates(str) : str;
     if (replaced) {
       index = stringTable.get(normalized);
       if (index != null) {

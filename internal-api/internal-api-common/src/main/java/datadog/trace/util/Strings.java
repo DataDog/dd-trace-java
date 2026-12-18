@@ -154,9 +154,30 @@ public final class Strings {
    * each with {@code '?'}. Returns {@code str} itself when no replacement is needed.
    */
   public static String replaceUnpairedSurrogates(String str) {
-    char[] replaced = null;
+    int i = indexOfUnpairedSurrogate(str, 0);
+    if (i < 0) {
+      return str;
+    }
+    char[] replaced = str.toCharArray();
+    do {
+      replaced[i] = '�';
+      i = indexOfUnpairedSurrogate(str, i + 1);
+    } while (i >= 0);
+    return new String(replaced);
+  }
+
+  /** Returns whether {@code str} has a UTF-16 surrogate that is not part of a valid pair. */
+  public static boolean hasUnpairedSurrogates(String str) {
+    return indexOfUnpairedSurrogate(str, 0) >= 0;
+  }
+
+  /**
+   * Returns the index of the first unpaired surrogate at or after {@code from}, or -1. {@code from}
+   * must not point at the low half of a valid pair.
+   */
+  private static int indexOfUnpairedSurrogate(String str, int from) {
     int length = str.length();
-    for (int i = 0; i < length; i++) {
+    for (int i = from; i < length; i++) {
       char c = str.charAt(i);
       if (!Character.isSurrogate(c)) {
         continue;
@@ -167,12 +188,9 @@ public final class Strings {
         i++;
         continue;
       }
-      if (replaced == null) {
-        replaced = str.toCharArray();
-      }
-      replaced[i] = '�';
+      return i;
     }
-    return replaced == null ? str : new String(replaced);
+    return -1;
   }
 
   /**

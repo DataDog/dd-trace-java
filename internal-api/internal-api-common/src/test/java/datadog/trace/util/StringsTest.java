@@ -1,8 +1,10 @@
 package datadog.trace.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -170,6 +172,7 @@ class StringsTest {
   void replaceUnpairedSurrogatesReturnsValidStringsUnchanged() {
     String[] validStrings = {"", "plain-ascii", "é 東京 ퟿  �", "𐀀", "😀", "􏿿"};
     for (String valid : validStrings) {
+      assertFalse(Strings.hasUnpairedSurrogates(valid));
       assertSame(valid, Strings.replaceUnpairedSurrogates(valid));
     }
   }
@@ -190,6 +193,7 @@ class StringsTest {
     "lone high between pairs | '\\uD83D\\uDE00\\uD800\\uD83C\\uDF89' | '\\uD83D\\uDE00\\uFFFD\\uD83C\\uDF89'"
   })
   void replaceUnpairedSurrogates(String input, String expected) {
+    assertTrue(Strings.hasUnpairedSurrogates(unescape(input)));
     assertEquals(unescape(expected), Strings.replaceUnpairedSurrogates(unescape(input)));
   }
 
