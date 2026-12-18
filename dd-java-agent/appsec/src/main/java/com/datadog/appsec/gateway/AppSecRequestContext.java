@@ -220,6 +220,12 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
    */
   private volatile ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pendingRaspBlocks;
 
+  /**
+   * Set by {@link #drainPendingRaspBlocks()}: a RASP block registered after the drain is reported
+   * as failure right away, since no later close() is guaranteed to drain it.
+   */
+  private volatile boolean raspBlocksDrained;
+
   private final AtomicInteger httpClientRequestCount = new AtomicInteger(0);
   private final Set<Long> sampledHttpClientRequests = new HashSet<>();
 
@@ -319,7 +325,8 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
    * Registers a RASP blocking action whose {@code rasp.rule.match} outcome is not known yet. The
    * outcome is resolved by {@link #reportBlockOutcome} when a sink tries to commit the blocking
    * response, or reported as failure by {@link #close()} if no commit attempt was ever reported
-   * (see {@link #drainPendingRaspBlocks()}). Null arguments are ignored.
+   * (see {@link #drainPendingRaspBlocks()}). A registration after that drain is reported as failure
+   * right away. Null arguments are ignored.
    */
   public void registerPendingRaspBlock(
       Flow.Action.RequestBlockingAction action, RuleType ruleType) {
@@ -337,6 +344,11 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
       }
     }
     pending.put(action, ruleType);
+    // Re-check after the put: a drain that ran concurrently may have missed this entry. Whoever
+    // removes the entry (this thread, the drain or reportBlockOutcome) emits it, exactly once.
+    if (raspBlocksDrained && pending.remove(action) != null) {
+      WafMetricCollector.get().raspRuleMatch(ruleType, RaspBlockOutcome.FAILURE);
+    }
   }
 
   /**
@@ -876,6 +888,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
    * (see APPSEC-72550). Entries are removed, so a second close() emits nothing.
    */
   private void drainPendingRaspBlocks() {
+    raspBlocksDrained = true;
     ConcurrentHashMap<Flow.Action.RequestBlockingAction, RuleType> pending = pendingRaspBlocks;
     if (pending == null) {
       return;

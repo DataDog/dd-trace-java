@@ -138,6 +138,23 @@ class BlockResponseFunctionTest {
     assertTrue(appSecCtx.blockOutcomes.get(0).committed);
   }
 
+  /**
+   * The RASP helper throws BlockingException only after this method returns, and swallows any other
+   * exception. An exception from the AppSec reporting must therefore not escape, or the blocking
+   * would silently be skipped.
+   */
+  @Test
+  void returnsCommitResultWhenAppSecReportingThrows() {
+    TestBlockResponseFunction committing = new TestBlockResponseFunction(true);
+    TestBlockResponseFunction failing = new TestBlockResponseFunction(false);
+    TestRequestContext ctx = new TestRequestContext(new ThrowingAppSecContext());
+
+    assertTrue(committing.tryCommitBlockingResponse(ctx, RBA));
+    assertFalse(failing.tryCommitBlockingResponse(ctx, RBA));
+    assertEquals(1, committing.invocations);
+    assertEquals(1, failing.invocations);
+  }
+
   @Test
   void doesNotThrowWhenAppSecSlotDoesNotHoldAnAppSecContext() {
     TestBlockResponseFunction brf = new TestBlockResponseFunction(false);
@@ -270,6 +287,23 @@ class BlockResponseFunctionTest {
     @Override
     public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
       blockOutcomes.add(new BlockOutcome(action, committed));
+    }
+  }
+
+  private static final class ThrowingAppSecContext implements AppSecContext {
+    @Override
+    public boolean isManuallyKept() {
+      return false;
+    }
+
+    @Override
+    public void reportBlockFailure() {
+      throw new IllegalStateException("reportBlockFailure");
+    }
+
+    @Override
+    public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+      throw new IllegalStateException("reportBlockOutcome");
     }
   }
 

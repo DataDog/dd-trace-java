@@ -1524,6 +1524,24 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
   }
 
+  @Test
+  void nonRaspBlockingRuleMatchDoesNotRegisterAPendingRaspBlock() throws Exception {
+    // setup
+    GatewayContext nonRaspGwCtx = new GatewayContext(false);
+    configureRaspOutcomeRules();
+
+    // when
+    ChangeableFlow flow = new ChangeableFlow();
+    dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), nonRaspGwCtx);
+    ctx.closeWafContext();
+    ctx.close();
+
+    // then: the request is blocked, but rasp.rule.match is only for RASP matches
+    assertTrue(flow.isBlocking());
+    verify(ctx, never()).registerPendingRaspBlock(any(), any());
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+  }
+
   /** Loads the RASP rules of the rasp.rule.match outcome tests and starts a new when/then block. */
   private void configureRaspOutcomeRules() throws Exception {
     initialRuleAdd("waf_module/rasp_blocking_and_stack_only_config.json");

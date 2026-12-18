@@ -68,13 +68,18 @@ public interface BlockResponseFunction {
   default boolean tryCommitBlockingResponse(
       RequestContext ctx, Flow.Action.RequestBlockingAction action) {
     boolean committed = tryCommitBlockingResponse(ctx.getTraceSegment(), action);
-    Object rawAppSecCtx = ctx.getData(RequestContextSlot.APPSEC);
-    if (rawAppSecCtx instanceof AppSecContext) {
-      AppSecContext appSecCtx = (AppSecContext) rawAppSecCtx;
-      if (!committed) {
-        appSecCtx.reportBlockFailure();
+    try {
+      Object rawAppSecCtx = ctx.getData(RequestContextSlot.APPSEC);
+      if (rawAppSecCtx instanceof AppSecContext) {
+        AppSecContext appSecCtx = (AppSecContext) rawAppSecCtx;
+        if (!committed) {
+          appSecCtx.reportBlockFailure();
+        }
+        appSecCtx.reportBlockOutcome(action, committed);
       }
-      appSecCtx.reportBlockOutcome(action, committed);
+    } catch (RuntimeException ignored) {
+      // Reporting is best effort: the caller needs the commit result to throw BlockingException.
+      // No logger here: an interface cannot hold a private logger field.
     }
     return committed;
   }

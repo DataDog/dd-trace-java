@@ -1061,6 +1061,23 @@ class AppSecRequestContextTest {
     }
 
     @Test
+    void registrationAfterCloseIsEmittedAsFailureExactlyOnce() {
+      context.close();
+
+      // A late RASP match (async sink) after the drain must not stay pending forever.
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+
+      context.reportBlockOutcome(action, true);
+      context.close();
+
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
     void closeWithNothingPendingEmitsNoRaspRuleMatch() {
       context.close();
       context.close();
