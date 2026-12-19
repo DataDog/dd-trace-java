@@ -104,4 +104,14 @@ public class SetTagBenchmark {
   public Object knownIntTag_byName() {
     return span.setTag(KnownTags.HTTP_RESEND_COUNT_NAME, 2);
   }
+
+  @Benchmark
+  public Object httpStatusTag_byName() {
+    return span.setTag(KnownTags.HTTP_STATUS_CODE_NAME, 200);
+  }
+
+  @Benchmark
+  public Object httpStatusCode() {
+    return span.setHttpStatusCode(200);
+  }
 }

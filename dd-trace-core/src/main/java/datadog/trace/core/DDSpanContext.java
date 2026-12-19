@@ -127,6 +127,9 @@ public class DDSpanContext
   private final long threadId;
   private final UTF8BytesString threadName;
 
+  /** Marks a status tag stored verbatim because the short cache cannot represent it. */
+  private static final short HTTP_STATUS_IN_TAGS = Short.MIN_VALUE;
+
   private volatile short httpStatusCode;
 
   // Cached span.kind ordinal for fast isOutbound() checks.
@@ -1023,11 +1026,33 @@ public class DDSpanContext
   }
 
   public void setHttpStatusCode(short statusCode) {
-    this.httpStatusCode = statusCode;
+    if (statusCode == HTTP_STATUS_IN_TAGS) {
+      setHttpStatusCodeTag(statusCode);
+    } else {
+      synchronized (knownTags) {
+        if (httpStatusCode == HTTP_STATUS_IN_TAGS) {
+          knownTags.remove(KnownTags.HTTP_STATUS_CODE);
+        }
+        this.httpStatusCode = statusCode;
+      }
+    }
+  }
+
+  /** Preserves signed-integer tags, including zero, without widening the HTTP status cache. */
+  public void setHttpStatusCodeTag(long statusCode) {
+    if (statusCode != 0 && statusCode > Short.MIN_VALUE && statusCode <= Short.MAX_VALUE) {
+      setHttpStatusCode((short) statusCode);
+    } else {
+      synchronized (knownTags) {
+        knownTags.store(KnownTags.HTTP_STATUS_CODE, Long.toString(statusCode));
+        httpStatusCode = HTTP_STATUS_IN_TAGS;
+      }
+    }
   }
 
   public short getHttpStatusCode() {
-    return httpStatusCode;
+    short statusCode = httpStatusCode;
+    return statusCode == HTTP_STATUS_IN_TAGS ? 0 : statusCode;
   }
 
   /** Identity-first string comparison: checks reference equality, then falls back to equals. */
@@ -1686,7 +1711,16 @@ public class DDSpanContext
         return threadName.toString();
       case Tags.HTTP_STATUS:
       case KnownTags.HTTP_STATUS_CODE_OTEL_NAME:
-        return 0 == httpStatusCode ? null : (int) httpStatusCode;
+        short statusCode = httpStatusCode;
+        if (statusCode == HTTP_STATUS_IN_TAGS) {
+          synchronized (knownTags) {
+            statusCode = httpStatusCode;
+            if (statusCode == HTTP_STATUS_IN_TAGS) {
+              return unsafeGetTag(key);
+            }
+          }
+        }
+        return 0 == statusCode ? null : (int) statusCode;
       case Tags.SPAN_KIND:
         return getSpanKindString();
       default:
@@ -1827,8 +1861,9 @@ public class DDSpanContext
           && currentSamplingPriority != PrioritySampling.UNSET) {
         tags.put(SAMPLE_RATE_KEY, currentSamplingPriority);
       }
-      if (httpStatusCode != 0) {
-        tags.put(Tags.HTTP_STATUS, (int) httpStatusCode);
+      short statusCode = getHttpStatusCode();
+      if (statusCode != 0) {
+        tags.put(Tags.HTTP_STATUS, (int) statusCode);
       }
       // maintain previously observable type of http url :|
       Object value = tags.get(Tags.HTTP_URL);
@@ -1963,7 +1998,7 @@ public class DDSpanContext
               getSamplingPriority(),
               measured,
               topLevel,
-              httpStatusCode,
+              getHttpStatusCode(),
               // Get origin from rootSpan.context
               getOrigin(),
               longRunningVersion,

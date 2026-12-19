@@ -4,7 +4,6 @@ import static datadog.trace.api.DDTags.TRACE_START_TIME;
 import static datadog.trace.api.sampling.SamplingMechanism.DEFAULT;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.RECORD_END_TO_END_DURATION_MS;
 import static datadog.trace.bootstrap.instrumentation.api.ServiceNameSources.MANUAL;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.unmodifiableList;
@@ -18,7 +17,6 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.EndpointTracker;
-import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.debugger.DebuggerConfigBridge;
@@ -445,11 +443,6 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
 
   @Override
   public DDSpan setTag(final String tag, final int value) {
-    // can't use tag interceptor because it might set a metric
-    // http.status is important because it is expected to be a string downstream
-    if (HTTP_STATUS.equals(tag)) {
-      context.setHttpStatusCode((short) value);
-    }
     context.setTag(tag, value);
     return this;
   }
@@ -551,9 +544,6 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
 
   @Override
   public DDSpan setTag(final long tagId, final int value) {
-    if (tagId == KnownTags.HTTP_STATUS_CODE) {
-      context.setHttpStatusCode((short) value);
-    }
     context.setTag(tagId, value);
     return this;
   }
