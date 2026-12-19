@@ -204,6 +204,15 @@ public interface AgentSpan
 
   Object getTag(String key);
 
+  /**
+   * Id-keyed {@link #getTag(String)}: the caller passes a {@code KnownTags} id instead of a name.
+   * The default resolves the id to its name and delegates, which is correct for every
+   * implementation; the core span overrides it to skip the name lookup.
+   */
+  default Object getTag(long tagId) {
+    return getTag(KnownTagCodec.nameOf(tagId));
+  }
+
   @Override
   AgentSpan setError(boolean error);
 
