@@ -51,7 +51,9 @@ import org.slf4j.LoggerFactory;
 public final class FlagEvaluator {
   private static final Logger LOGGER = LoggerFactory.getLogger(FlagEvaluator.class);
   private static final Set<Class<?>> SUPPORTED_RESOLUTION_TYPES =
-      new HashSet<>(asList(String.class, Boolean.class, Integer.class, Double.class, Value.class));
+      new HashSet<>(
+          asList(
+              String.class, Boolean.class, Integer.class, Long.class, Double.class, Value.class));
   static final String FEATURE_DESTINATION_HOOK = "HOOK";
   static final String FEATURE_DESTINATION_EXPOSURE = "EXPOSURE";
   static final String FEATURE_DESTINATION_EVALUATION = "EVALUATION";
@@ -666,7 +668,7 @@ public final class FlagEvaluator {
       case STRING:
         return target == String.class;
       case INTEGER:
-        return target == Integer.class;
+        return target == Integer.class || target == Long.class;
       case NUMERIC:
         return target == Double.class;
       case JSON:
@@ -700,11 +702,26 @@ public final class FlagEvaluator {
       final Double number = parseDouble(value);
       return (T) (Integer) number.intValue();
     }
+    if (target == Long.class) {
+      return (T) parseLong(value);
+    }
     if (target == Double.class) {
       final Double number = parseDouble(value);
       return (T) number;
     }
     return (T) Value.objectToValue(value);
+  }
+
+  private static Long parseLong(final Object value) {
+    if (value instanceof Number) {
+      return ((Number) value).longValue();
+    }
+    final String text = String.valueOf(value);
+    try {
+      return Long.parseLong(text);
+    } catch (final NumberFormatException e) {
+      return (long) Double.parseDouble(text);
+    }
   }
 
   private static Double parseDouble(final Object value) {

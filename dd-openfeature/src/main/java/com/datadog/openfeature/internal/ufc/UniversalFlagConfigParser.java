@@ -26,9 +26,9 @@ import org.slf4j.LoggerFactory;
  * Parses Universal Flag Configuration (UFC) documents.
  *
  * <p>The document is first read as a generic JSON tree (objects, arrays, strings, {@link Double}
- * numbers, booleans and nulls), then mapped onto the UFC model. In the variant values of a JSON
- * flag, an integer in the {@link Integer} range is read as an {@link Integer}, and one in the
- * {@link Long} range as a {@link Long} when the OpenFeature SDK supports it (see {@link
+ * numbers, booleans and nulls), then mapped onto the UFC model. In the variant values of JSON and
+ * INTEGER flags, an integer in the {@link Integer} range is read as an {@link Integer}, and one in
+ * the {@link Long} range as a {@link Long} when the OpenFeature SDK supports it (see {@link
  * #LONG_VALUES}); decimal and exponent numbers stay {@link Double}. Malformed flags are dropped
  * individually and reported through {@link ServerConfiguration#invalidFlags}; a malformed envelope
  * fails the whole document.
@@ -321,8 +321,8 @@ public final class UniversalFlagConfigParser {
     final Map<?, ?> json = asObject(value, "variant");
     final String key = asString(json.get("key"), "key");
     final Object variantValue = json.get("value");
-    if (variationType != ValueType.JSON) {
-      // Only JSON flags keep exact integers.
+    if (variationType != ValueType.JSON && variationType != ValueType.INTEGER) {
+      // Only JSON and INTEGER flags keep exact integers.
       return new Variant(key, withDoubles(variantValue));
     }
     return new Variant(key, variantValue);
