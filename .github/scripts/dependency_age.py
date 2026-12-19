@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 GRADLE_VERSIONS_URL = "https://services.gradle.org/versions/all"
 MAVEN_REPO_URL = "https://repo1.maven.org/maven2"
-DEFAULT_MIN_AGE_HOURS = 48
+DEFAULT_MIN_AGE_HOURS = 49
 # Seconds to wait before each retry of a JSON URL fetch
 URL_RETRY_DELAYS = (10, 30)
 # Oldest Gradle major release we track a latest-patch for. The legacy Gradle instrumentation
@@ -77,7 +77,7 @@ def add_common_selection_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--github-output", default=None)
 
 
-# get MIN_DEPENDENCY_AGE_HOURS from environment variable; default is 48 hours
+# get MIN_DEPENDENCY_AGE_HOURS from the environment, with a fallback to the default
 def default_min_age_hours() -> int:
     try:
         return int(os.environ.get("MIN_DEPENDENCY_AGE_HOURS", DEFAULT_MIN_AGE_HOURS))
@@ -423,7 +423,10 @@ def validate_lockfiles(args: argparse.Namespace) -> int:
                 if eligible:
                     replacement_gav = f"{group_id}:{artifact_id}:{eligible[0]}"
                     replacements_by_file.setdefault(relative_path, {})[gav] = (replacement_gav, hours_remaining)
-                    print(f"Latest version {gav} did not meet 48h cooldown requirement, updating to {replacement_gav} instead.")
+                    print(
+                        f"Latest version {gav} did not meet {args.min_age_hours}h cooldown requirement, "
+                        f"updating to {replacement_gav} instead."
+                    )
                 else:
                     violations_by_file.setdefault(relative_path, []).append((gav, "too_new", hours_remaining))
             else:

@@ -1,0 +1,30 @@
+[
+  {
+    "value": "test1",
+    "ranges": [
+      {
+        "source": {
+          "origin": "http.request.parameter.name",
+          "name": "key1",
+          "value": "value1"
+        },
+        "start": 0,
+        "length": 5
+      }
+    ]
+  },
+  {
+    "value": "test2",
+    "ranges": [
+      {
+        "source": {
+          "origin": "http.request.parameter",
+          "name": "key2",
+          "value": "value2"
+        },
+        "start": 0,
+        "length": 5
+      }
+    ]
+  }
+]

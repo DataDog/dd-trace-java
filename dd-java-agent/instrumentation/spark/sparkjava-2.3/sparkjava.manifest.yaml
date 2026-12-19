@@ -1,0 +1,11 @@
+_v: 1
+name: sparkjava
+display_name: Spark Java
+description: Instruments Spark Java route matching to enrich active HTTP request spans with their matched routes. Disabled
+  by default; enable with DD_TRACE_SPARKJAVA_ENABLED.
+packages:
+- name: com.sparkjava:spark-core
+category:
+- other
+systems: []
+creation_date: '2018-03-07'

@@ -1,5 +1,9 @@
 package datadog.trace.instrumentation.spark
 
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED
+import static datadog.trace.bootstrap.instrumentation.api.AgentSpanLink.SAMPLED_FLAG
+
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDTags
@@ -28,12 +32,21 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
     injectSysConfig("dd.integration.spark-openlineage.enabled", "true")
   }
 
-  private SparkSession createSparkSession(String appName) {
-    return SparkSession.builder()
+  private SparkSession createSparkSession(String appName, boolean openLineage = false) {
+    def builder = SparkSession.builder()
       .appName(appName)
       .config("spark.master", "local[2]")
       .config("spark.sql.shuffle.partitions", "2")
-      .getOrCreate()
+    if (openLineage) {
+      builder
+        .config("spark.openlineage.parentRunId", "ad3b6baa-8d88-3b38-8dbe-f06232249a84")
+        .config("spark.openlineage.parentJobNamespace", "default")
+        .config("spark.openlineage.parentJobName", "parent-job")
+        .config("spark.openlineage.rootParentRunId", "01964820-5280-7674-b04e-82fbed085f39")
+        .config("spark.openlineage.rootParentJobNamespace", "default")
+        .config("spark.openlineage.rootParentJobName", "root-job")
+    }
+    return builder.getOrCreate()
   }
 
   private SparkSession createDatabricksSparkSession(String appName) {
@@ -69,9 +82,12 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
       .start()
   }
 
-  def "generate spark structured streaming batches"() {
+  def "streaming shutdown preserves microbatches: dedicated=#dedicated experimental=#experimental parent=#openLineage batch=#batchWork"() {
     setup:
-    def sparkSession = createSparkSession("Sample Streaming Application")
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, dedicated.toString())
+    injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, experimental.toString())
+    def sparkSession = createSparkSession("Sample Streaming Application", openLineage)
+    def externalContext = batchWork ? OpenlineageParentContext.from(sparkSession.sparkContext().getConf()).get() : null
 
     def inputStream = memoryStream(sparkSession)
     def query = generateTestStreamingComputation(inputStream.toDS())
@@ -82,10 +98,41 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
     query.processAllAvailable()
 
     query.stop()
+    if (batchWork) {
+      TestSparkComputation.generateTestSparkComputation(sparkSession)
+    }
     sparkSession.stop()
+    TEST_TRACER.flush()
 
     expect:
-    assertTraces(2) {
+    assertTraces(batchWork ? 3 : 2) {
+      if (batchWork) {
+        trace(4) {
+          span {
+            operationName "spark.application"
+            spanType "spark"
+            parent()
+            links({
+              link(externalContext.traceId, externalContext.spanId, SAMPLED_FLAG)
+            })
+          }
+          span {
+            operationName "spark.job"
+            spanType "spark"
+            childOf(span(0))
+          }
+          span {
+            operationName "spark.stage"
+            spanType "spark"
+            childOf(span(1))
+          }
+          span {
+            operationName "spark.stage"
+            spanType "spark"
+            childOf(span(1))
+          }
+        }
+      }
       trace(5) {
         span {
           operationName "spark.streaming_batch"
@@ -227,6 +274,20 @@ class AbstractSparkStructuredStreamingTest extends InstrumentationSpecification 
         }
       }
     }
+    TEST_WRITER.collectMany { it }.count {
+      it.operationName.toString() == "spark.application"
+    } == (batchWork ? 1 : 0)
+
+    where:
+    dedicated | experimental | openLineage | batchWork
+    false     | false        | false       | false
+    false     | false        | true        | false
+    true      | false        | false       | false
+    true      | false        | true        | false
+    false     | true         | false       | false
+    false     | true         | true        | false
+    true      | false        | true        | true
+    false     | true         | true        | true
   }
 
   def "handle failure during streaming processing"() {

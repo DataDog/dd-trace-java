@@ -25,7 +25,6 @@ import java.util.Iterator;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
@@ -42,7 +41,6 @@ class OT31ApiTest extends DDJavaSpecification {
     }
   }
 
-  @ParameterizedTest
   @TableTest({
     "scenario     | finishSpan",
     "finish=true  | true      ",
@@ -64,7 +62,6 @@ class OT31ApiTest extends DDJavaSpecification {
     assertEquals("some name", writer.get(0).get(0).getOperationName());
   }
 
-  @ParameterizedTest
   @TableTest({
     "scenario     | finishSpan",
     "finish=true  | true      ",
@@ -85,7 +82,6 @@ class OT31ApiTest extends DDJavaSpecification {
     assertEquals(finishSpan, ((DDSpan) ((OTSpan) span).getDelegate()).isFinished());
   }
 
-  @ParameterizedTest
   @TableTest({
     "scenario     | contextPriority               | samplingMechanism         | propagatedPriority           ",
     "sampler drop | PrioritySampling.SAMPLER_DROP | SamplingMechanism.DEFAULT | PrioritySampling.SAMPLER_DROP",

@@ -75,7 +75,7 @@ public class JMXFetch {
       if (namedPipe == null) {
         statsDConnectionString =
             "statsd:"
-                + (null != host ? host : "<auto-detect>")
+                + (null != host ? config.getJmxFetchStatsdHostForLogging() : "<auto-detect>")
                 + (null != port && port > 0 ? ":" + port : "");
       } else {
         statsDConnectionString = "statsd:" + namedPipe;

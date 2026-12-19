@@ -16,7 +16,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -36,6 +35,7 @@ import com.datadog.openfeature.internal.ufc.Variant;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.MutableContext;
 import dev.openfeature.sdk.ProviderEvaluation;
+import dev.openfeature.sdk.Reason;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -357,14 +357,13 @@ class FlagEvaluatorTest {
   }
 
   @TableTest({
-    "scenario           | attribute | expectedCode ",
-    "non-numeric string | abc       | TYPE_MISMATCH",
-    "empty string       | ''        | TYPE_MISMATCH",
-    "boolean            | true      | TYPE_MISMATCH",
-    "decimal comma      | 1,5       | TYPE_MISMATCH"
+    "scenario           | attribute | expectedMessage           ",
+    "non-numeric string | abc       | For input string: \"abc\" ",
+    "empty string       | ''        | empty String              ",
+    "boolean            | true      | For input string: \"true\"",
+    "decimal comma      | 1,5       | For input string: \"1,5\" "
   })
-  void reportsNumericConversionErrorsAsMapValueDoes(
-      final String attribute, final ErrorCode expectedCode) {
+  void reportsNumericConversionErrors(final String attribute, final String expectedMessage) {
     final Object value = "true".equals(attribute) ? Boolean.TRUE : attribute;
     final MutableContext context = new MutableContext("user");
     if (value instanceof Boolean) {
@@ -376,12 +375,12 @@ class FlagEvaluatorTest {
     final ProviderEvaluation<Integer> result =
         evaluateCondition(new ConditionConfiguration(ConditionOperator.GTE, "score", 4.0), context);
 
-    assertEquals(expectedCode, result.getErrorCode());
-    assertEquals(mapValueFailure(value).getMessage(), result.getErrorMessage());
+    assertEquals(ErrorCode.TYPE_MISMATCH, result.getErrorCode());
+    assertEquals(expectedMessage, result.getErrorMessage());
   }
 
   @Test
-  void reportsANullListElementAsMapValueDoes() {
+  void reportsAGeneralErrorForANullListElement() {
     final MutableContext context = new MutableContext("user");
     context.add("score", 5);
 
@@ -392,10 +391,18 @@ class FlagEvaluatorTest {
             context);
 
     assertEquals(ErrorCode.GENERAL, result.getErrorCode());
-    final String expectedMessage = mapValueFailure(null).getMessage();
-    // Before JDK 15 a NullPointerException has no message, so there is nothing to compare.
-    assumeTrue(expectedMessage != null, "helpful NullPointerException messages are unavailable");
-    assertEquals(expectedMessage, result.getErrorMessage());
+    assertEquals(Reason.ERROR.name(), result.getReason());
+    assertEquals(Integer.valueOf(0), result.getValue());
+
+    final String errorMessage = result.getErrorMessage();
+    assumeTrue(
+        errorMessage != null,
+        "NullPointerException has no detailed message (unsupported, disabled, or dropped by JVM)");
+    assertTrue(
+        errorMessage.startsWith(
+            "Cannot invoke \"java.lang.Double.doubleValue()\" because the return value of "
+                + "\"com.datadog.openfeature.internal.evaluation.FlagEvaluator.mapValue("),
+        "Unexpected diagnostic: " + errorMessage);
   }
 
   @Test
@@ -408,15 +415,6 @@ class FlagEvaluatorTest {
 
     assertNull(result.getErrorCode());
     assertEquals(Integer.valueOf(1), result.getValue());
-  }
-
-  /** The failure of the numeric conversion that comparisons used before they stopped boxing. */
-  private static Exception mapValueFailure(final Object value) {
-    return assertThrows(
-        Exception.class,
-        () -> {
-          final double unused = FlagEvaluator.mapValue(Double.class, value);
-        });
   }
 
   /** Evaluates a flag with one rule of one condition, with full evaluation data observed. */

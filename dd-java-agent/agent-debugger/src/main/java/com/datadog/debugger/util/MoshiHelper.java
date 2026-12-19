@@ -6,6 +6,7 @@ import com.datadog.debugger.el.ValueScript;
 import com.datadog.debugger.probe.LogProbe;
 import com.datadog.debugger.probe.ProbeDefinition;
 import com.datadog.debugger.probe.Where;
+import com.datadog.debugger.symbol.Scope;
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
@@ -52,7 +53,7 @@ public class MoshiHelper {
   }
 
   public static Moshi createMoshiSymbol() {
-    return new Moshi.Builder().build();
+    return new Moshi.Builder().add(Scope.ScopeAdapter.FACTORY).build();
   }
 
   public static Moshi createMoshiWatches() {

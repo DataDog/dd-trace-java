@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.im
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
-import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.OPERATION_AMQP_DELIVER;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.RABBITMQ_AMQP;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
@@ -58,12 +57,12 @@ public class RabbitCommandInstrumentation extends InstrumenterModule.Tracing
       }
       final AgentSpan span = activeSpan();
 
-      if (span != null && command.getMethod() != null) {
-        // now we have 3 different operations on schema v1
-        if (!span.getSpanName().equals(OPERATION_AMQP_DELIVER.toString())
-            && RABBITMQ_AMQP.equals(span.getTag(Tags.COMPONENT))) {
-          CLIENT_DECORATE.onCommand(span, command);
-        }
+      // Consumer callbacks can create channels; preserve their delivery resource and tags.
+      if (span != null
+          && span.isOutbound()
+          && command.getMethod() != null
+          && RABBITMQ_AMQP.equals(span.getTag(Tags.COMPONENT))) {
+        CLIENT_DECORATE.onCommand(span, command);
       }
       CallDepthThreadLocalMap.reset(Command.class);
     }
