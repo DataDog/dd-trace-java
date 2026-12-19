@@ -6,6 +6,7 @@ import static datadog.trace.bootstrap.instrumentation.api.ContextVisitors.string
 import static datadog.trace.core.propagation.B3HttpCodec.B3_SPAN_ID;
 import static datadog.trace.core.propagation.B3HttpCodec.B3_TRACE_ID;
 import static datadog.trace.core.propagation.HttpCodecTestHelper.headers;
+import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,19 +16,27 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import datadog.context.Context;
+import datadog.context.propagation.CarrierSetter;
+import datadog.context.propagation.CarrierVisitor;
+import datadog.context.propagation.Propagator;
+import datadog.context.propagation.Propagators;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.DynamicConfig;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.test.util.DDJavaSpecification;
+import java.util.AbstractMap.SimpleEntry;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.params.converter.ArgumentConversionException;
 import org.junit.jupiter.params.converter.ArgumentConverter;
@@ -210,6 +219,48 @@ class HttpExtractorTest extends DDJavaSpecification {
       }
       assertEquals(style.toString(), links.get(i).attributes().asMap().get("context_headers"));
     }
+  }
+
+  @Test
+  void checkLazyDatadogSpanIdHexPreservesLastValidHeaderThroughCompositePropagator() {
+    HttpCodec.Extractor extractor =
+        createExtractor(asList(TracePropagationStyle.B3MULTI, TRACECONTEXT));
+    TracingPropagator tracingPropagator =
+        new TracingPropagator(true, mock(HttpCodec.Injector.class), extractor);
+    Propagator noop =
+        new Propagator() {
+          @Override
+          public <C> void inject(Context context, C carrier, CarrierSetter<C> setter) {}
+
+          @Override
+          public <C> Context extract(Context context, C carrier, CarrierVisitor<C> visitor) {
+            return context;
+          }
+        };
+    Propagator composite = Propagators.composite(tracingPropagator, noop);
+
+    List<Map.Entry<String, String>> headers =
+        asList(
+            new SimpleEntry<>(B3HttpCodec.TRACE_ID_KEY, "1"),
+            new SimpleEntry<>(B3HttpCodec.SPAN_ID_KEY, "4"),
+            new SimpleEntry<>(W3CHttpCodec.TRACE_PARENT_KEY, W3C_TRACE_PARENT),
+            new SimpleEntry<>(W3CHttpCodec.TRACE_STATE_KEY, W3C_TRACE_STATE_NO_P),
+            new SimpleEntry<>(DatadogHttpCodec.SPAN_ID_KEY, "2"),
+            new SimpleEntry<>(DatadogHttpCodec.SPAN_ID_KEY, "5"),
+            new SimpleEntry<>(DatadogHttpCodec.SPAN_ID_KEY, "not-a-number"),
+            new SimpleEntry<>(DatadogHttpCodec.SPAN_ID_KEY, null));
+
+    Context extracted =
+        composite.extract(
+            Context.root(),
+            headers,
+            (carrier, consumer) -> carrier.forEach(e -> consumer.accept(e.getKey(), e.getValue())));
+    AgentSpan extractedSpan = AgentSpan.fromContext(extracted);
+    assertNotNull(extractedSpan);
+    TagContext spanContext = assertInstanceOf(TagContext.class, extractedSpan.spanContext());
+    assertEquals(DDTraceId.from("1").toLong(), spanContext.getTraceId().toLong());
+    assertEquals(DDSpanId.from(W3C_SPAN_ID_LSTR), spanContext.getSpanId());
+    assertEquals("0000000000000005", spanContext.getTags().getString(PARENT_ID));
   }
 
   private static Set<TracePropagationStyle> orderedSetOf(List<TracePropagationStyle> styles) {
