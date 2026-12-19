@@ -5,16 +5,26 @@ plugins {
 def minVer = '3.0.1'
 
 muzzle {
-  // OpenAI 5 changes required model getters to return Optional, breaking decorator linkage.
+  // Chat, Completion and Embedding modules declare this directive name, so only it checks them.
   pass {
+    name = "openai-java"
     group = "com.openai"
     module = "openai-java"
-    versions = "[$minVer,5.0.0)"
+    versions = "[$minVer,)"
+  }
+  // The Responses module declares no directive name, so this directive also checks it.
+  // openai-java-responses is the slim Responses-only artifact, new in 5.0.
+  pass {
+    name = "openai-java-responses"
+    group = "com.openai"
+    module = "openai-java-responses"
+    versions = "[5.0.0,)"
   }
 }
 
 // TODO APMLP-2192: no latestDepForkedTest until the forked tests set the credentials the latest OpenAI SDK requires
 addTestSuiteForDir('latestDepTest', 'test', false)
+addTestSuiteForDir('latestDep4Test', 'test', false)
 
 dependencies {
   testImplementation libs.bundles.mockito
@@ -22,7 +32,10 @@ dependencies {
   implementation project(':internal-api')
 
   testImplementation group: 'com.openai', name: 'openai-java', version: minVer
-  latestDepTestImplementation 'com.openai:openai-java:4.+'
+  latestDepTestImplementation 'com.openai:openai-java:5.+'
+  // slim Responses-only client, new in 5.0, to test the relocated Responses service
+  latestDepTestImplementation 'com.openai:openai-java-responses:5.+'
+  latestDep4TestImplementation 'com.openai:openai-java:4.+'
 
   testImplementation project(':dd-java-agent:instrumentation:okhttp:okhttp-3.0')
 
@@ -31,6 +44,9 @@ dependencies {
     exclude group: 'com.datadoghq.okhttp3'
   }
   configurations.latestDepTestRuntimeClasspath {
+    exclude group: 'com.datadoghq.okhttp3'
+  }
+  configurations.latestDep4TestRuntimeClasspath {
     exclude group: 'com.datadoghq.okhttp3'
   }
 }

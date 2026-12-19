@@ -11,6 +11,7 @@ import com.openai.models.chat.completions.ChatCompletionChunk;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionFunctionTool;
 import com.openai.models.chat.completions.ChatCompletionMessage;
+import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
 import com.openai.models.chat.completions.ChatCompletionMessageParam;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.chat.completions.ChatCompletionTool;
@@ -28,8 +29,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class ChatCompletionDecorator {
+  private static final Logger log = LoggerFactory.getLogger(ChatCompletionDecorator.class);
+
   public static final ChatCompletionDecorator DECORATE = new ChatCompletionDecorator();
   private static final CharSequence CHAT_COMPLETIONS_CREATE =
       UTF8BytesString.create("createChatCompletion");
@@ -60,7 +65,7 @@ public class ChatCompletionDecorator {
 
     span.setTag(
         CommonTags.INPUT,
-        params.messages().stream()
+        params._messages().asKnown().orElse(Collections.emptyList()).stream()
             .map(ChatCompletionDecorator::llmMessage)
             .filter(Objects::nonNull)
             .collect(Collectors.toList()));
@@ -132,12 +137,12 @@ public class ChatCompletionDecorator {
     if (funcDefOpt.isPresent()) {
       FunctionDefinition funcDef = funcDefOpt.get();
       Map<String, Object> toolDef = new HashMap<>();
-      toolDef.put("name", funcDef.name());
+      funcDef._name().asKnown().ifPresent(name -> toolDef.put("name", name));
       funcDef.description().ifPresent(desc -> toolDef.put("description", desc));
       funcDef
           .parameters()
           .ifPresent(params ->
-              toolDef.put("schema", jsonValueMapToObject(params._additionalProperties())));
+              toolDef.put("schema", jsonValueMapToObject(OpenAiCompat.allProperties(params))));
       return toolDef;
     }
 
@@ -180,13 +185,17 @@ public class ChatCompletionDecorator {
       return LLMObs.LLMMessage.from(
           "assistant", m.asAssistant().content().map(v -> v.text().orElse(null)).orElse(null));
     } else if (m.isDeveloper()) {
-      return LLMObs.LLMMessage.from("developer", m.asDeveloper().content().text().orElse(null));
+      return LLMObs.LLMMessage.from(
+          "developer", m.asDeveloper()._content().asKnown().flatMap(c -> c.text()).orElse(null));
     } else if (m.isSystem()) {
-      return LLMObs.LLMMessage.from("system", m.asSystem().content().text().orElse(null));
+      return LLMObs.LLMMessage.from(
+          "system", m.asSystem()._content().asKnown().flatMap(c -> c.text()).orElse(null));
     } else if (m.isTool()) {
-      return LLMObs.LLMMessage.from("tool", m.asTool().content().text().orElse(null));
+      return LLMObs.LLMMessage.from(
+          "tool", m.asTool()._content().asKnown().flatMap(c -> c.text()).orElse(null));
     } else if (m.isUser()) {
-      return LLMObs.LLMMessage.from("user", m.asUser().content().text().orElse(null));
+      return LLMObs.LLMMessage.from(
+          "user", m.asUser()._content().asKnown().flatMap(c -> c.text()).orElse(null));
     }
     return null;
   }
@@ -211,9 +220,15 @@ public class ChatCompletionDecorator {
   }
 
   private static void withUsage(AgentSpan span, CompletionUsage usage) {
-    TokenUsage.set(span, CommonTags.INPUT_TOKENS, usage.promptTokens());
-    TokenUsage.set(span, CommonTags.OUTPUT_TOKENS, usage.completionTokens());
-    TokenUsage.set(span, CommonTags.TOTAL_TOKENS, usage.totalTokens());
+    usage
+        ._promptTokens()
+        .asKnown()
+        .ifPresent(v -> TokenUsage.set(span, CommonTags.INPUT_TOKENS, v));
+    usage
+        ._completionTokens()
+        .asKnown()
+        .ifPresent(v -> TokenUsage.set(span, CommonTags.OUTPUT_TOKENS, v));
+    usage._totalTokens().asKnown().ifPresent(v -> TokenUsage.set(span, CommonTags.TOTAL_TOKENS, v));
     usage
         .promptTokensDetails()
         .flatMap(details -> details.cachedTokens())
@@ -227,11 +242,9 @@ public class ChatCompletionDecorator {
     }
 
     ChatCompletionMessage msg = msgOpt.get();
-    Optional<String> roleOpt = msg._role().asString();
-    if (!roleOpt.isPresent()) {
-      return null;
-    }
-    String role = roleOpt.get();
+    // A ChatCompletionMessage role is always "assistant". Do not call _role(): its return type
+    // changed from JsonValue to JsonField in openai-java 5.
+    String role = "assistant";
     String content = msg._content().asString().orElse("");
 
     List<ChatCompletionMessageToolCall> toolCallsOpt =
@@ -239,7 +252,7 @@ public class ChatCompletionDecorator {
     if (!toolCallsOpt.isEmpty()) {
       List<LLMObs.ToolCall> toolCalls = new ArrayList<>();
       for (ChatCompletionMessageToolCall toolCall : toolCallsOpt) {
-        LLMObs.ToolCall llmObsToolCall = ToolCallExtractor.getToolCall(toolCall);
+        LLMObs.ToolCall llmObsToolCall = toolCall(toolCall);
         if (llmObsToolCall != null) {
           toolCalls.add(llmObsToolCall);
         }
@@ -266,5 +279,34 @@ public class ChatCompletionDecorator {
     }
     ChatCompletion chatCompletion = accumulator.chatCompletion();
     withChatCompletion(span, chatCompletion);
+  }
+
+  private static LLMObs.ToolCall toolCall(ChatCompletionMessageToolCall toolCall) {
+    Optional<ChatCompletionMessageFunctionToolCall> functionToolCallOpt = toolCall.function();
+    if (!functionToolCallOpt.isPresent()) {
+      return null;
+    }
+    try {
+      ChatCompletionMessageFunctionToolCall functionToolCall = functionToolCallOpt.get();
+      String toolId = functionToolCall._id().asKnown().orElse(null);
+      Optional<ChatCompletionMessageFunctionToolCall.Function> functionOpt =
+          functionToolCall._function().asKnown();
+      if (!functionOpt.isPresent()) {
+        return null;
+      }
+      ChatCompletionMessageFunctionToolCall.Function function = functionOpt.get();
+      String name = function._name().asKnown().orElse(null);
+      String argumentsJson = function._arguments().asKnown().orElse(null);
+
+      // _type() is a constant field. Its return type changed from JsonValue to JsonField in
+      // openai-java 5, so do not call it: the union branch already tells the type.
+      String type = "function";
+
+      Map<String, Object> arguments = ToolCallExtractor.parseArguments(argumentsJson);
+      return LLMObs.ToolCall.from(name, type, toolId, arguments);
+    } catch (Exception e) {
+      log.debug("Failed to extract tool call information", e);
+    }
+    return null;
   }
 }

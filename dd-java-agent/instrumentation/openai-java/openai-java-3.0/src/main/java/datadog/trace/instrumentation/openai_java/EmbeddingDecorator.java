@@ -41,7 +41,10 @@ public class EmbeddingDecorator {
 
     span.setTag(CommonTags.SPAN_KIND, Tags.LLMOBS_EMBEDDING_SPAN_KIND);
 
-    span.setTag(CommonTags.INPUT, embeddingDocuments(params.input()));
+    params
+        ._input()
+        .asKnown()
+        .ifPresent(input -> span.setTag(CommonTags.INPUT, embeddingDocuments(input)));
 
     Map<String, Object> metadata = new HashMap<>();
     Optional<String> encodingFormat = extractEncodingFormat(params);

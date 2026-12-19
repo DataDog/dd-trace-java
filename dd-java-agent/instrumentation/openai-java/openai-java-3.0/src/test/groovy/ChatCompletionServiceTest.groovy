@@ -267,7 +267,7 @@ class ChatCompletionServiceTest extends OpenAiTest {
 
     expect:
     resp != null
-    resp.choices().size() == 3
+    resp._choices().asKnown().get().size() == 3
     and:
     List<LLMObs.LLMMessage> outputTag = []
     assertChatCompletionTrace(false, outputTag, [n:3])
@@ -289,7 +289,7 @@ class ChatCompletionServiceTest extends OpenAiTest {
 
     expect:
     resp.statusCode() == 200
-    resp.parse().choices().size() == 3
+    resp.parse()._choices().asKnown().get().size() == 3
     and:
     List<LLMObs.LLMMessage> outputTag = []
     assertChatCompletionTrace(false, outputTag, [n:3])
@@ -338,7 +338,7 @@ class ChatCompletionServiceTest extends OpenAiTest {
 
     expect:
     resp != null
-    resp.choices().size() == 3
+    resp._choices().asKnown().get().size() == 3
     and:
     List<LLMObs.LLMMessage> outputTag = []
     assertChatCompletionTrace(false, outputTag, [n:3])
