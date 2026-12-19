@@ -4,3 +4,8 @@
 [submodule "dd-openfeature/src/test/fixtures/ffe-system-test-data"]
 	path = dd-openfeature/src/test/fixtures/ffe-system-test-data
 	url = https://github.com/DataDog/ffe-system-test-data.git
+[submodule "remote-config/remote-config-wasm/maven-dist"]
+	path = remote-config/remote-config-wasm/maven-dist
+	url = https://github.com/bantonsson/dd-remote-config-wasm-aot.git
+	shallow = true
+	branch = gh-pages

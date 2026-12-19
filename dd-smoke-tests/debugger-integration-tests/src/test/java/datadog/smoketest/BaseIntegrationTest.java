@@ -489,9 +489,13 @@ public abstract class BaseIntegrationTest {
     for (T probe : probes) {
       String json = probeAdapter.toJson(probe);
       LOG.info("Sending {} json: {}", probe.getClass().getSimpleName(), json);
+      // The config id must be stable across requests: a fresh id per response looks like a
+      // remove+add of the probe on every poll, which the wasm remote-config engine's TUF
+      // state machine cannot settle (it never reports the config-overrides removal after the
+      // record goes away, so enablement changes stop being delivered).
       remoteConfigs.add(
           new RemoteConfigHelper.RemoteConfig(
-              LIVE_DEBUGGING_PRODUCT, json, getProbePrefix(probe) + UUID.randomUUID()));
+              LIVE_DEBUGGING_PRODUCT, json, getProbePrefix(probe) + probe.getId()));
     }
   }
 

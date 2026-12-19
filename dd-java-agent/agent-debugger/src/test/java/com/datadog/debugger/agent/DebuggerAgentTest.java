@@ -95,10 +95,15 @@ public class DebuggerAgentTest {
   public void setUp() {
     env.clear();
     url = server.url(URL_PATH);
+    // These unit tests exercise the Java remote-config engine and its legacy mock envelope;
+    // the wasm engine (default on Java 11+) is covered by WasmConfigurationPollerSpecification,
+    // WasmRemoteConfigActivationSmokeTest and the InProductEnablement smoke tests.
+    System.setProperty("dd.remote_config.wasm.enabled", "false");
   }
 
   @AfterEach
   public void tearDown() throws IOException {
+    System.clearProperty("dd.remote_config.wasm.enabled");
     DebuggerAgent.reset();
     try {
       server.shutdown();

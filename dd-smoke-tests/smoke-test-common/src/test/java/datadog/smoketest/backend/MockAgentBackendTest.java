@@ -20,6 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import okhttp3.MediaType;
@@ -217,6 +218,15 @@ class MockAgentBackendTest {
             .fromInputStream(new ByteArrayInputStream(served.getBytes(UTF_8)))
             .orElseThrow(() -> new AssertionError("remote-config payload not parsed: " + served));
     assertEquals(config, new String(parsed.getFileContents(path), UTF_8), "config content");
+
+    // The WASM parser also requires signed.custom and a numeric signed.version.
+    Moshi moshi = new Moshi.Builder().build();
+    Map<?, ?> envelope = moshi.adapter(Map.class).fromJson(served);
+    String targets =
+        new String(Base64.getDecoder().decode((String) envelope.get("targets")), UTF_8);
+    Map<?, ?> signed = (Map<?, ?>) moshi.adapter(Map.class).fromJson(targets).get("signed");
+    assertEquals(1.0, signed.get("version"), "numeric targets version");
+    assertNotNull(((Map<?, ?>) signed.get("custom")).get("opaque_backend_state"));
 
     List<Map<String, Object>> polls = backend.remoteConfig().requests();
     assertEquals(1, polls.size(), "the poll was captured");
