@@ -121,18 +121,12 @@ public class LambdaHandler {
             .addHeader(LAMBDA_RUNTIME_AWS_REQUEST_ID, lambdaRequestId)
             .post(body);
 
-    addHeaderIfValid(builder, DATADOG_INVOCATION_ERROR_MSG, span.getTag(DDTags.ERROR_MSG));
-    addHeaderIfValid(builder, DATADOG_INVOCATION_ERROR_TYPE, span.getTag(DDTags.ERROR_TYPE));
-
-    Object errorStack = span.getTag(DDTags.ERROR_STACK);
-    if (errorStack != null) {
-      String encodedErrStack =
-          Base64.getEncoder()
-              .encodeToString(errorStack.toString().getBytes(StandardCharsets.UTF_8));
-      if (Strings.isNotBlank(encodedErrStack)) {
-        builder.addHeader(DATADOG_INVOCATION_ERROR_STACK, encodedErrStack);
-      }
-    }
+    // Error messages can contain line breaks and other characters that are not
+    // allowed in a header value, so the error headers are Base64-encoded.
+    addEncodedHeaderIfValid(builder, DATADOG_INVOCATION_ERROR_MSG, span.getTag(DDTags.ERROR_MSG));
+    addEncodedHeaderIfValid(builder, DATADOG_INVOCATION_ERROR_TYPE, span.getTag(DDTags.ERROR_TYPE));
+    addEncodedHeaderIfValid(
+        builder, DATADOG_INVOCATION_ERROR_STACK, span.getTag(DDTags.ERROR_STACK));
 
     if (isError) {
       builder.addHeader(DATADOG_INVOCATION_ERROR, "true");
@@ -161,11 +155,12 @@ public class LambdaHandler {
     return json;
   }
 
-  private static void addHeaderIfValid(Request.Builder builder, String name, Object value) {
+  private static void addEncodedHeaderIfValid(Request.Builder builder, String name, Object value) {
     if (value != null) {
       final String stringValue = value.toString();
       if (Strings.isNotBlank(stringValue)) {
-        builder.addHeader(name, stringValue);
+        builder.addHeader(
+            name, Base64.getEncoder().encodeToString(stringValue.getBytes(StandardCharsets.UTF_8)));
       }
     }
   }
