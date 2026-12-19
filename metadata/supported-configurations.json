@@ -4573,6 +4573,14 @@
         "aliases": []
       }
     ],
+    "DD_TRACE_AKKA_SCHEDULER_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": ["DD_TRACE_INTEGRATION_AKKA_SCHEDULER_ENABLED", "DD_INTEGRATION_AKKA_SCHEDULER_ENABLED"]
+      }
+    ],
     "DD_TRACE_AKKA_HTTP2_ENABLED": [
       {
         "version": "A",

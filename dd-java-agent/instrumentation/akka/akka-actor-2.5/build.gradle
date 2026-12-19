@@ -25,20 +25,26 @@ tasks.named("compileAkka23TestGroovy", GroovyCompile) {
 
 // Run the akka23Test against the normal and latestDep akka version as well
 sourceSets {
+  akka23Test {
+    java {
+      srcDir 'src/test/java'
+      include '**/AkkaSchedulerContextPropagationTest.java'
+    }
+  }
   test {
     scala {
-      source sourceSets.akka23Test.allSource
+      source sourceSets.akka23Test.scala
     }
     groovy {
-      source sourceSets.akka23Test.allSource
+      source sourceSets.akka23Test.groovy
     }
   }
   latestDepTest {
     scala {
-      source sourceSets.akka23Test.allSource
+      source sourceSets.akka23Test.scala
     }
     groovy {
-      source sourceSets.akka23Test.allSource
+      source sourceSets.akka23Test.groovy
     }
   }
 }

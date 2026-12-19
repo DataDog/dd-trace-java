@@ -132,6 +132,7 @@
 0 akka.actor.ActorSystem$*
 0 akka.actor.ActorSystemImpl$*
 0 akka.actor.CoordinatedShutdown$*
+0 akka.actor.LightArrayRevolverScheduler
 0 akka.actor.LightArrayRevolverScheduler$*
 0 akka.actor.Scheduler$*
 # saves ~0.1s skipping ~272 classes
