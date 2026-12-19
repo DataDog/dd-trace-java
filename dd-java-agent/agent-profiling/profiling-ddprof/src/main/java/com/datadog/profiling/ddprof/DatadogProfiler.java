@@ -1,10 +1,10 @@
 package com.datadog.profiling.ddprof;
 
-import static com.datadog.profiling.ddprof.DatadogProfilerConfig.enableJMethodIDOptim;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getAllocationInterval;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getCStack;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getContextAttributes;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getCpuInterval;
+import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getJMethodIDOptim;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getLiveHeapSamplePercent;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getLogLevel;
 import static com.datadog.profiling.ddprof.DatadogProfilerConfig.getNativeMemoryInterval;
@@ -625,9 +625,10 @@ public final class DatadogProfiler {
       cmd.append(",linenumbers=f");
     }
 
-    // Default is true
-    if (enableJMethodIDOptim(configProvider)) {
-      cmd.append(",fjmethodid=false");
+    // the optimization skips forced jmethodID preloading; unset leaves the mode to ddprof
+    Boolean jmethodIDOptim = getJMethodIDOptim(configProvider);
+    if (jmethodIDOptim != null) {
+      cmd.append(",fjmethodid=").append(!jmethodIDOptim);
     }
 
     if (configuredProfilingModes.contains(CPU)) {
