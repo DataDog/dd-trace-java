@@ -71,7 +71,7 @@ class SpringWebFluxTestApplication {
       }).andRoute(GET("/greet-delayed"), new HandlerFunction<ServerResponse>() {
         @Override
         Mono<ServerResponse> handle(ServerRequest request) {
-          return greetingHandler.defaultGreet().delayElement(Duration.ofMillis(100))
+          return greetingHandler.defaultGreet().delayElement(Duration.ofMillis(25))
         }
       }).andRoute(GET("/greet-failfast/{id}"), new HandlerFunction<ServerResponse>() {
         @Override
@@ -98,7 +98,7 @@ class SpringWebFluxTestApplication {
       }).andRoute(GET("/greet-delayed-mono/{id}"), new HandlerFunction<ServerResponse>() {
         @Override
         Mono<ServerResponse> handle(ServerRequest request) {
-          return greetingHandler.intResponse(Mono.just(request.pathVariable("id").toInteger()).delayElement(Duration.ofMillis(100)).map { i -> tracedMethod(i) })
+          return greetingHandler.intResponse(Mono.just(request.pathVariable("id").toInteger()).delayElement(Duration.ofMillis(25)).map { i -> tracedMethod(i) })
         }
       })
   }
