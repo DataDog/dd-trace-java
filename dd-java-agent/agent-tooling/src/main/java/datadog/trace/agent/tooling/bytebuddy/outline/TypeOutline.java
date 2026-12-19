@@ -6,6 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findType
 import datadog.instrument.classmatch.ClassOutline;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.annotation.AnnotationList;
@@ -39,13 +40,24 @@ final class TypeOutline extends WithName {
   private List<MethodDescription.InDefinedShape> declaredMethods;
 
   /**
-   * Library outline whose members haven't been adapted yet. Fields, methods, and annotations are
-   * adapted on first request, so an outline matched only on name and hierarchy never builds them.
+   * Library outline whose fields and methods haven't been adapted yet. They are adapted on first
+   * request, so an outline matched only on name and hierarchy never builds them, and the memoizer
+   * can visit them with flyweights instead (see {@link OutlineMembers}).
    */
   private volatile ClassOutline pendingMembers;
 
-  /** Members adapted from {@link #pendingMembers}; immutable once published. */
+  /** Fields and methods adapted from {@link #pendingMembers}; immutable once published. */
   private volatile Members members;
+
+  /**
+   * Names of the library outline's class annotations, until they are adapted. Kept apart from
+   * {@link #pendingMembers} so that reading annotations, which the memoizer does first, doesn't
+   * adapt every field and method.
+   */
+  private volatile String[] pendingAnnotations;
+
+  /** Class annotations adapted from {@link #pendingAnnotations}; immutable once published. */
+  private volatile AnnotationList annotations;
 
   TypeOutline(int access, String internalName, String superName, String[] interfaces) {
     super(internalName.replace('/', '.'));
@@ -61,6 +73,7 @@ final class TypeOutline extends WithName {
     this.superName = outline.superName;
     this.interfaces = outline.interfaces;
     this.pendingMembers = outline;
+    this.pendingAnnotations = outline.annotations;
   }
 
   /**
@@ -86,15 +99,52 @@ final class TypeOutline extends WithName {
     return m;
   }
 
-  /** Fields, methods, and annotations adapted from a library outline. */
+  /**
+   * Visits fields with a single flyweight outline, if they haven't been adapted yet; returns false
+   * when the caller should use {@link #getDeclaredFields()} instead.
+   */
+  boolean visitPendingFields(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+    ClassOutline outline = pendingMembers;
+    if (outline == null || members != null) {
+      return false;
+    }
+    datadog.instrument.classmatch.FieldOutline[] fields = outline.fields;
+    if (fields.length > 0) {
+      FieldOutline flyweight = new FieldOutline(this, fields[0]);
+      visitor.visit(matcherIds, flyweight, memo);
+      for (int i = 1; i < fields.length; i++) {
+        visitor.visit(matcherIds, flyweight.point(fields[i]), memo);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Visits methods with a single flyweight outline, if they haven't been adapted yet; returns false
+   * when the caller should use {@link #getDeclaredMethods()} instead.
+   */
+  boolean visitPendingMethods(BitSet matcherIds, BitSet memo, OutlineMembers.Visitor visitor) {
+    ClassOutline outline = pendingMembers;
+    if (outline == null || members != null) {
+      return false;
+    }
+    datadog.instrument.classmatch.MethodOutline[] methods = outline.methods;
+    if (methods.length > 0) {
+      MethodOutline flyweight = new MethodOutline(this, methods[0]);
+      visitor.visit(matcherIds, flyweight, memo);
+      for (int i = 1; i < methods.length; i++) {
+        visitor.visit(matcherIds, flyweight.point(methods[i]), memo);
+      }
+    }
+    return true;
+  }
+
+  /** Fields and methods adapted from a library outline. */
   private static final class Members {
-    final AnnotationList annotations;
     final FieldList<FieldDescription.InDefinedShape> fields;
     final MethodList<MethodDescription.InDefinedShape> methods;
 
     Members(TypeOutline type, ClassOutline outline) {
-      this.annotations = annotationList(outline.annotations);
-
       // sizes are known up front, so plain arrays; the Explicit lists wrap them without copying
       int fieldCount = outline.fields.length;
       if (fieldCount == 0) {
@@ -103,8 +153,7 @@ final class TypeOutline extends WithName {
         FieldDescription.InDefinedShape[] fieldArray =
             new FieldDescription.InDefinedShape[fieldCount];
         for (int i = 0; i < fieldCount; i++) {
-          datadog.instrument.classmatch.FieldOutline f = outline.fields[i];
-          fieldArray[i] = new FieldOutline(type, f.access, f.fieldName, f.descriptor);
+          fieldArray[i] = new FieldOutline(type, outline.fields[i]);
         }
         this.fields = new FieldList.Explicit<>(fieldArray);
       }
@@ -116,36 +165,10 @@ final class TypeOutline extends WithName {
         MethodDescription.InDefinedShape[] methodArray =
             new MethodDescription.InDefinedShape[methodCount];
         for (int i = 0; i < methodCount; i++) {
-          datadog.instrument.classmatch.MethodOutline m = outline.methods[i];
-          MethodOutline method = new MethodOutline(type, m.access, m.methodName, m.descriptor);
-          for (String annotation : m.annotations) {
-            method.declare(annotationOutline(annotation));
-          }
-          methodArray[i] = method;
+          methodArray[i] = new MethodOutline(type, outline.methods[i]);
         }
         this.methods = new MethodList.Explicit<>(methodArray);
       }
-    }
-
-    private static AnnotationList annotationList(String[] names) {
-      if (names.length == 0) {
-        return NO_ANNOTATIONS;
-      }
-      AnnotationDescription[] annotationArray = new AnnotationDescription[names.length];
-      int count = 0;
-      for (String name : names) {
-        AnnotationDescription annotation = annotationOutline(name);
-        if (annotation != null) {
-          annotationArray[count++] = annotation;
-        }
-      }
-      if (count == 0) {
-        return NO_ANNOTATIONS;
-      }
-      return new AnnotationList.Explicit(
-          count == annotationArray.length
-              ? annotationArray
-              : Arrays.copyOf(annotationArray, count));
     }
   }
 
@@ -203,15 +226,49 @@ final class TypeOutline extends WithName {
     return (this.getModifiers() & mask) == mask;
   }
 
+  /**
+   * Adapts the library outline's class annotations on first use, without adapting fields or
+   * methods; published the same way as {@link #members()}.
+   */
   @Override
   public AnnotationList getDeclaredAnnotations() {
-    Members m = members();
-    if (m != null) {
-      return m.annotations;
+    AnnotationList a = annotations;
+    if (a != null) {
+      return a;
+    }
+    String[] names = pendingAnnotations;
+    if (names != null) {
+      a = annotationList(names);
+      annotations = a;
+      pendingAnnotations = null;
+      return a;
+    }
+    a = annotations; // published by a racing thread
+    if (a != null) {
+      return a;
     }
     return null == declaredAnnotations
         ? NO_ANNOTATIONS
         : new AnnotationList.Explicit(declaredAnnotations);
+  }
+
+  private static AnnotationList annotationList(String[] names) {
+    if (names.length == 0) {
+      return NO_ANNOTATIONS;
+    }
+    AnnotationDescription[] annotationArray = new AnnotationDescription[names.length];
+    int count = 0;
+    for (String name : names) {
+      AnnotationDescription annotation = annotationOutline(name);
+      if (annotation != null) {
+        annotationArray[count++] = annotation;
+      }
+    }
+    if (count == 0) {
+      return NO_ANNOTATIONS;
+    }
+    return new AnnotationList.Explicit(
+        count == annotationArray.length ? annotationArray : Arrays.copyOf(annotationArray, count));
   }
 
   @Override
