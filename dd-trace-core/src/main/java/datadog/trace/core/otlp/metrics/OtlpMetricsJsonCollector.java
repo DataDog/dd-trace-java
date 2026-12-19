@@ -9,6 +9,7 @@ import static datadog.trace.core.otlp.common.OtlpResourceJson.RESOURCE_FRAGMENT;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.closeMetric;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.openMetric;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.writeDataPointValue;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.isCumulative;
 
 import datadog.json.JsonWriter;
 import datadog.trace.api.time.TimeSource;
@@ -38,6 +39,10 @@ import java.util.function.Consumer;
  * wrapper) are only opened lazily, on the first attribute or data point visited for them, so scopes
  * and metrics with no data points contribute nothing to the payload — matching the protobuf
  * collector's behavior.
+ *
+ * <p>DELTA data points cover the window since the previous collection. CUMULATIVE data points all
+ * start at the time this collector was created, because the points of a cumulative stream must
+ * share one start time: a new start time tells consumers that the stream was reset.
  */
 public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
     implements OtlpMetricsVisitor, OtlpScopedMetricsVisitor, OtlpMetricVisitor {
@@ -50,10 +55,16 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
   // resource or the datadog-attrs variant (datadog.runtime_id / process tags)
   private final String resourceFragment;
 
+  // start time of every CUMULATIVE data point; fixed so cumulative streams are never seen as reset
+  private final String cumulativeStartNanosStr;
+
   private long startNanos;
   private long endNanos;
   private String startNanosStr;
   private String endNanosStr;
+
+  // start time of the data points of the current metric, depends on its temporality
+  private String dataPointStartNanosStr;
 
   private JsonWriter writer;
   private int dataPoints;
@@ -78,6 +89,7 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
       TimeSource timeSource, boolean forceHistogramDelta, String resourceFragment) {
     this.timeSource = timeSource;
     this.endNanos = timeSource.getCurrentTimeNanos();
+    this.cumulativeStartNanosStr = Long.toString(endNanos);
     this.forceHistogramDelta = forceHistogramDelta;
     this.resourceFragment = resourceFragment;
   }
@@ -121,6 +133,11 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
     beginPayload();
   }
 
+  /**
+   * Prepare temporary elements to collect metrics over an explicit window.
+   *
+   * <p>The window applies to DELTA data points; CUMULATIVE data points keep their fixed start time.
+   */
   private void startWithWindow(long startNanos, long endNanos) {
     this.startNanos = startNanos;
     this.endNanos = endNanos;
@@ -170,6 +187,10 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
       completeMetric();
     }
     currentMetric = metric;
+    dataPointStartNanosStr =
+        isCumulative(metric.getType(), forceHistogramDelta)
+            ? cumulativeStartNanosStr
+            : startNanosStr;
     return this;
   }
 
@@ -191,7 +212,7 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
 
     // gauges don't have a start time (no aggregation temporality)
     if (metricType != GAUGE && metricType != OBSERVABLE_GAUGE) {
-      writer.name("startTimeUnixNano").value(startNanosStr);
+      writer.name("startTimeUnixNano").value(dataPointStartNanosStr);
     }
     writer.name("timeUnixNano").value(endNanosStr);
     writeDataPointValue(writer, point);

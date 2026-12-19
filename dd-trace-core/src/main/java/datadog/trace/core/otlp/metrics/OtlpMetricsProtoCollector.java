@@ -12,6 +12,7 @@ import static datadog.trace.core.otlp.common.OtlpResourceProto.RESOURCE_MESSAGE;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordDataPointMessage;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordMetricMessage;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsProto.recordScopedMetricsMessage;
+import static datadog.trace.core.otlp.metrics.OtlpMetricsTemporality.isCumulative;
 
 import datadog.communication.serialization.GrowableBuffer;
 import datadog.trace.api.time.TimeSource;
@@ -41,6 +42,10 @@ import java.util.function.Consumer;
  * we add the first part of the scoped metrics message and all its chunks (metric messages and data
  * points) to the payload. Once all the metrics data has been chunked we add the enclosing resource
  * metrics message to the start of the payload.
+ *
+ * <p>DELTA data points cover the window since the previous collection. CUMULATIVE data points all
+ * start at the time this collector was created, because the points of a cumulative stream must
+ * share one start time: a new start time tells consumers that the stream was reset.
  */
 public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
     implements OtlpMetricsVisitor, OtlpScopedMetricsVisitor, OtlpMetricVisitor {
@@ -56,8 +61,14 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
   // or the datadog-attrs variant (datadog.runtime_id / process tags)
   private final byte[] resourceMessage;
 
+  // start time of every CUMULATIVE data point; fixed so cumulative streams are never seen as reset
+  private final long cumulativeStartNanos;
+
   private long startNanos;
   private long endNanos;
+
+  // start time of the data points of the current metric, depends on its temporality
+  private long dataPointStartNanos;
 
   // total number of chunked bytes at different nesting levels
   private int payloadBytes;
@@ -80,6 +91,7 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
       TimeSource timeSource, boolean forceHistogramDelta, byte[] resourceMessage) {
     this.timeSource = timeSource;
     this.endNanos = timeSource.getCurrentTimeNanos();
+    this.cumulativeStartNanos = endNanos;
     this.forceHistogramDelta = forceHistogramDelta;
     this.resourceMessage = resourceMessage;
   }
@@ -125,7 +137,11 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
     OtlpCommonProto.recalibrateCaches();
   }
 
-  /** Prepare temporary elements to collect metrics over an explicit window. */
+  /**
+   * Prepare temporary elements to collect metrics over an explicit window.
+   *
+   * <p>The window applies to DELTA data points; CUMULATIVE data points keep their fixed start time.
+   */
   private void startWithWindow(long startNanos, long endNanos) {
     this.startNanos = startNanos;
     this.endNanos = endNanos;
@@ -163,6 +179,8 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
       completeMetric();
     }
     currentMetric = metric;
+    dataPointStartNanos =
+        isCumulative(metric.getType(), forceHistogramDelta) ? cumulativeStartNanos : startNanos;
     return this;
   }
 
@@ -180,7 +198,7 @@ public final class OtlpMetricsProtoCollector extends OtlpMetricsCollector
     // gauges don't have a start time (no aggregation temporality)
     if (metricType != GAUGE && metricType != OBSERVABLE_GAUGE) {
       writeTag(buf, 2, I64_WIRE_TYPE);
-      writeI64(buf, startNanos);
+      writeI64(buf, dataPointStartNanos);
     }
     writeTag(buf, 3, I64_WIRE_TYPE);
     writeI64(buf, endNanos);
