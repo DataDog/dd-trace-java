@@ -7,6 +7,13 @@ testJvmConstraints {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+// Spring Security 7 suite: registered directly because the Spring Boot 3 based 'test' sources
+// do not run on Spring Boot 4.
+testing {
+  suites {
+    register("springSecurity7Test", JvmTestSuite)
+  }
+}
 
 final springBootVersion = '3.0.0'
 
@@ -32,4 +39,9 @@ dependencies {
 
   testRuntimeOnly project(':dd-java-agent:instrumentation:tomcat:tomcat-appsec:tomcat-appsec-6.0')
   testRuntimeOnly project(':dd-java-agent:instrumentation:tomcat:tomcat-5.5')
+
+  springSecurity7TestImplementation project(':dd-java-agent:instrumentation-testing')
+  springSecurity7TestImplementation project(':dd-java-agent:instrumentation:spring:spring-security:spring-security-5.0')
+  springSecurity7TestImplementation libs.junit.jupiter
+  springSecurity7TestImplementation group: 'org.springframework.security', name: 'spring-security-core', version: '7.0.0'
 }
