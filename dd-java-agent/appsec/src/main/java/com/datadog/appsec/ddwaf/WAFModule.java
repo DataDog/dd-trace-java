@@ -35,6 +35,7 @@ import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.LogCollector;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -380,6 +381,7 @@ public class WAFModule implements AppSecModule {
         }
 
         String securityResponseId = null;
+        boolean blockingActionParseFailed = false;
         for (Map.Entry<String, Map<String, Object>> action : resultWithData.actions.entrySet()) {
           String actionType = action.getKey();
           Map<String, Object> actionParams = action.getValue();
@@ -393,6 +395,8 @@ public class WAFModule implements AppSecModule {
                 createBlockRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
             if (rba != null) {
               flow.setAction(rba);
+            } else {
+              blockingActionParseFailed = true;
             }
           } else if ("redirect_request".equals(actionInfo.type)) {
             // Extract security_response_id from action parameters for use in triggers
@@ -401,6 +405,8 @@ public class WAFModule implements AppSecModule {
                 createRedirectRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
             if (rba != null) {
               flow.setAction(rba);
+            } else {
+              blockingActionParseFailed = true;
             }
           } else if ("generate_stack".equals(actionInfo.type)) {
             if (Config.get().isAppSecStackTraceEnabled()) {
@@ -438,7 +444,20 @@ public class WAFModule implements AppSecModule {
           }
         }
         if (gwCtx.isRasp) {
-          WafMetricCollector.get().raspRuleMatch(gwCtx.raspRuleType, flow.isBlocking());
+          // Exactly one rasp.rule.match outcome per RASP match: a blocking action is registered
+          // as pending and resolved later by the sink commit or by AppSecRequestContext.close();
+          // an unparseable block/redirect action is a failure; anything else is irrelevant.
+          // The parse-failure branch is defensive: libddwaf normalizes malformed block/redirect
+          // actions into a default block_request, so it is not reachable through the real WAF.
+          Flow.Action action = flow.getAction();
+          if (flow.isBlocking() && action instanceof Flow.Action.RequestBlockingAction) {
+            reqCtx.registerPendingRaspBlock(
+                (Flow.Action.RequestBlockingAction) action, gwCtx.raspRuleType);
+          } else if (blockingActionParseFailed) {
+            WafMetricCollector.get().raspRuleMatch(gwCtx.raspRuleType, RaspBlockOutcome.FAILURE);
+          } else {
+            WafMetricCollector.get().raspRuleMatch(gwCtx.raspRuleType, RaspBlockOutcome.IRRELEVANT);
+          }
         }
         Collection<AppSecEvent> events = buildEvents(resultWithData, securityResponseId);
         // The limiter gates force-keeping the trace, not WAF execution or event reporting.
