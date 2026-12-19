@@ -107,9 +107,10 @@ final class DatadogPTagsCodec extends PTagsCodec {
         if (!tagKey.equals(UPSTREAM_SERVICES_DEPRECATED_TAG)) {
           if (!validateTagValue(tagKey, tagValue)) {
             log.warn(
-                "Invalid datadog tags header value: '{}' invalid tag value at {}",
+                "Invalid datadog tags header value: '{}' invalid tag value at {} for tag '{}'",
                 value,
-                tagValuePos);
+                tagValuePos,
+                tagKey.forType(Encoding.DATADOG));
             if (tagKey.equals(TRACE_ID_TAG)) {
               return tagsFactory.createInvalid(PROPAGATION_ERROR_MALFORMED_TID + tagValue);
             }
