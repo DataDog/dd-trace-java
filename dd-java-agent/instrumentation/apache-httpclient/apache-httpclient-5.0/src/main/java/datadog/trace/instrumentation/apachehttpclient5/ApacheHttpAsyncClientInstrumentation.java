@@ -10,6 +10,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.sp
 import static datadog.trace.instrumentation.apachehttpclient5.ApacheHttpClientDecorator.APACHE_HTTP_CLIENT;
 import static datadog.trace.instrumentation.apachehttpclient5.ApacheHttpClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.apachehttpclient5.ApacheHttpClientDecorator.HTTP_REQUEST;
+import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -20,13 +21,16 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
+import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Map;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
 import org.apache.hc.core5.concurrent.FutureCallback;
 import org.apache.hc.core5.http.nio.AsyncRequestProducer;
+import org.apache.hc.core5.http.nio.AsyncResponseConsumer;
 import org.apache.hc.core5.http.protocol.BasicHttpContext;
 import org.apache.hc.core5.http.protocol.HttpContext;
 
@@ -69,6 +73,15 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
   }
 
   @Override
+  public Map<String, String> contextStore() {
+    return singletonMap(
+        "org.apache.hc.core5.http.nio.AsyncResponseConsumer",
+        // a name, not a class literal: loading the helper here would need HttpClient on our
+        // classpath
+        packageName + ".TraceContinuedFutureCallback");
+  }
+
+  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvices(
         isMethod()
@@ -101,8 +114,10 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope methodEnter(
         @Advice.Argument(value = 0, readOnly = false) AsyncRequestProducer requestProducer,
+        @Advice.Argument(1) final AsyncResponseConsumer<?> responseConsumer,
         @Advice.Argument(value = 3, readOnly = false) HttpContext context,
-        @Advice.Argument(value = 4, readOnly = false) FutureCallback<?> futureCallback) {
+        @Advice.Argument(value = 4, readOnly = false) FutureCallback<?> futureCallback,
+        @Advice.Local("tracingCallback") TraceContinuedFutureCallback<?> localCallback) {
 
       final ContextContinuation parentContinuation = currentContext().capture();
       final AgentSpan clientSpan = startSpan(APACHE_HTTP_CLIENT.toString(), HTTP_REQUEST);
@@ -118,9 +133,18 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
       }
 
       ((DelegatingRequestProducer) requestProducer).setSpan(clientSpan);
-      futureCallback =
+      final TraceContinuedFutureCallback<?> tracingCallback =
           new TraceContinuedFutureCallback<>(
               parentContinuation, clientSpan, context, futureCallback);
+      if (responseConsumer != null) {
+        // lets the consumer record the response head it receives for this exchange
+        tracingCallback.attachTo(
+            InstrumentationContext.get(
+                AsyncResponseConsumer.class, TraceContinuedFutureCallback.class),
+            responseConsumer);
+      }
+      localCallback = tracingCallback;
+      futureCallback = tracingCallback;
 
       return clientScope;
     }
@@ -129,12 +153,16 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
     public static void methodExit(
         @Advice.Enter final ContextScope scope,
         @Advice.Return final Object result,
-        @Advice.Thrown final Throwable throwable) {
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("tracingCallback") final TraceContinuedFutureCallback<?> localCallback) {
       if (scope == null) {
         return;
       }
       final AgentSpan span = spanFromScope(scope);
       if (throwable != null) {
+        if (localCallback != null) {
+          localCallback.endExchange(); // the exchange never started
+        }
         DECORATE.onError(span, throwable);
         DECORATE.beforeFinish(span);
         scope.close();
