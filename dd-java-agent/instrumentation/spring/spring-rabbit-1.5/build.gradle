@@ -11,9 +11,28 @@ muzzle {
     extraDependency 'com.rabbitmq:amqp-client:2.7.0'
     excludeDependency 'org.apache.logging.log4j:log4j-to-slf4j'
   }
+  pass {
+    group = 'org.springframework.amqp'
+    module = 'spring-rabbit'
+    versions = '[3,)'
+    javaVersion = '17'
+  }
 }
 
+addTestSuiteForDir('boot2LatestDepTest', 'test')
 addTestSuiteForDir('latestDepTest', 'test')
+
+['compileLatestDepTestJava', 'compileLatestDepTestGroovy'].each {
+  tasks.named(it, AbstractCompile) {
+    configureCompiler(it, JavaVersion.VERSION_17)
+  }
+}
+
+tasks.named('latestDepTest', Test) {
+  testJvmConstraints {
+    minJavaVersion = JavaVersion.VERSION_17
+  }
+}
 
 dependencies {
   compileOnly group: 'org.springframework.amqp', name: 'spring-rabbit', version: '2.0.0.RELEASE'
@@ -26,7 +45,22 @@ dependencies {
   testImplementation group: 'org.testcontainers', name: 'rabbitmq', version: libs.versions.testcontainers.get()
   testImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-amqp', version: '2.4.0'
 
-  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-amqp', version: '2.+'
+  boot2LatestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-amqp', version: '2.+'
+  // Boot 4.2 moved RabbitMQ support from spring-boot-starter-amqp to spring-boot-starter-rabbitmq
+  latestDepTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-rabbitmq', version: '4.+'
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
 }
 
 tasks.withType(Test).configureEach {
