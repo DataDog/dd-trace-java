@@ -89,6 +89,8 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
   private final LongAdder scopeCloseErrors = new LongAdder();
   private final LongAdder userScopeCloseErrors = new LongAdder();
 
+  private final LongAdder pendingWriteAround = new LongAdder();
+
   private final LongAdder longRunningTracesWrite = new LongAdder();
   private final LongAdder longRunningTracesDropped = new LongAdder();
   private final LongAdder longRunningTracesExpired = new LongAdder();
@@ -342,6 +344,11 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
   }
 
   @Override
+  public void onPendingWriteAround() {
+    pendingWriteAround.increment();
+  }
+
+  @Override
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {
     longRunningTracesWrite.add(write);
     longRunningTracesDropped.add(dropped);
@@ -439,7 +446,7 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
     private static final String[] ORG_GUARD_STRICT_MISSING_TAGS =
         new String[] {"reason:strict_missing"};
 
-    private final long[] previousCounts = new long[55];
+    private final long[] previousCounts = new long[56];
 
     @SuppressFBWarnings("AT_STALE_THREAD_WRITE_OF_PRIMITIVE")
     private int countIndex;
@@ -552,6 +559,8 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
         reportIfChanged(target.statsd, "scope.close.error", target.scopeCloseErrors, NO_TAGS);
         reportIfChanged(
             target.statsd, "scope.user.close.error", target.userScopeCloseErrors, NO_TAGS);
+
+        reportIfChanged(target.statsd, "pending.write_around", target.pendingWriteAround, NO_TAGS);
 
         reportIfChanged(
             target.statsd, "long-running.write", target.longRunningTracesWrite, NO_TAGS);
@@ -704,6 +713,9 @@ public class TracerHealthMetrics extends HealthMetrics implements AutoCloseable 
         + scopeCloseErrors.sum()
         + "\nuserScopeCloseErrors="
         + userScopeCloseErrors.sum()
+        + "\n"
+        + "\npendingWriteAround="
+        + pendingWriteAround.sum()
         + "\n"
         + "\nlongRunningTracesWrite="
         + longRunningTracesWrite.sum()
