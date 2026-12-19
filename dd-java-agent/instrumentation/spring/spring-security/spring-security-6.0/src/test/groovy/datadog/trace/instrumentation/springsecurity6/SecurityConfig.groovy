@@ -6,6 +6,7 @@ import custom.FailingAuthenticationProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.authentication.AuthenticationManager
+import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer
@@ -21,13 +22,18 @@ class SecurityConfig {
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    http.apply(CustomDsl.customDsl())
+    // Spring Security 7 removed apply() (replaced by with() in 6.2) and the non-lambda DSL
+    if (http.respondsTo('with', CustomDsl, Customizer)) {
+      http.with(CustomDsl.customDsl(), Customizer.withDefaults())
+    } else {
+      http.apply(CustomDsl.customDsl())
+    }
     http
-    .csrf().disable()
+    .csrf((csrf) -> csrf.disable())
     .formLogin((form) -> form.loginPage("/login").permitAll())
-    .authorizeHttpRequests()
+    .authorizeHttpRequests((auth) -> auth
     .requestMatchers("/", "/success", "/register", "/login", "/custom").permitAll()
-    .anyRequest().authenticated()
+    .anyRequest().authenticated())
     return http.build()
   }
 
