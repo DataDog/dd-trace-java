@@ -376,7 +376,7 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
     DDAgentFeaturesDiscovery features = new MockFeaturesDiscovery(true)
 
     Sink sink = new Sink() {
-      void accept(int messageCount, ByteBuffer buffer) {}
+      void accept(int messageCount, List<ByteBuffer> chunks) {}
 
       void register(EventListener listener) {}
     }
@@ -495,8 +495,8 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
     if (scopeDiagnosticsEnabled()) {
       ScopeDiagnostics.startRecording(scopeDiagConfig())
     }
-    TEST_DATA_STREAMS_WRITER.clear()
     TEST_DATA_STREAMS_MONITORING.clear()
+    TEST_DATA_STREAMS_WRITER.clear()
 
     def util = new MockUtil()
     util.attachMock(STATS_D_CLIENT, this)

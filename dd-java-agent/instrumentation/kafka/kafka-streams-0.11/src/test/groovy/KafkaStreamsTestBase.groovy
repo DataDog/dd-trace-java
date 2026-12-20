@@ -34,7 +34,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
   protected KafkaEmbedded embeddedKafka
 
   def setupSpec() {
-    embeddedKafka = new KafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
     embeddedKafka.before()
   }
 
@@ -168,9 +168,9 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PENDING"
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({ isDataStreamsEnabled() }){
-              "$DDTags.PATHWAY_HASH" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -215,8 +215,8 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.PROCESSOR_NAME" "KSTREAM-SOURCE-0000000000"
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PENDING"
             "asdf" "testing"
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(!hasQueueSpan)
           }
@@ -239,9 +239,9 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PROCESSED"
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -283,12 +283,12 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" 0
             "$InstrumentationTags.CONSUMER_GROUP" "sender"
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
             "$InstrumentationTags.RECORD_QUEUE_TIME_MS" { it >= 0 }
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PROCESSED"
             "testing" 123
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(!hasQueueSpan)
           }

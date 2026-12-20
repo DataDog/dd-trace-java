@@ -4,15 +4,14 @@ import static datadog.communication.http.OkHttpUtils.buildHttp2Client;
 import static datadog.communication.http.OkHttpUtils.isPlainHttp;
 import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
-import static datadog.trace.common.writer.RemoteApi.Response.success;
+import static datadog.trace.util.Strings.percentDecode;
 
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
@@ -84,7 +83,7 @@ public final class OtlpGrpcSender implements OtlpSender {
             "OTLP export to {} failed with {}", request.url(), grpcError.getMessage());
         return failed(grpcError);
       }
-      return success(response.code());
+      return OtlpPartialSuccess.successResponse(response, Format.GRPC);
     } catch (IOException e) {
       RATELIMITED_LOGGER.warn(
           "OTLP export to {} failed with exception: {}", request.url(), e.toString());
@@ -111,6 +110,9 @@ public final class OtlpGrpcSender implements OtlpSender {
 
     // add configured headers to the request
     headers.forEach(requestBuilder::addHeader);
+    // after the configured headers, replacing any Accept-Encoding: stops OkHttp's transparent
+    // gunzip, whose gzip header parsing the body cap doesn't bound
+    requestBuilder.header("Accept-Encoding", "identity");
 
     return requestBuilder.post(new OtlpGrpcRequestBody(payload, gzip)).build();
   }
@@ -147,7 +149,7 @@ public final class OtlpGrpcSender implements OtlpSender {
     String grpcMessage = response.header("grpc-message");
     return new OtlpGrpcStatusException(
         code,
-        "gRPC status " + code + (grpcMessage == null ? "" : ": " + decodeGrpcMessage(grpcMessage)));
+        "gRPC status " + code + (grpcMessage == null ? "" : ": " + percentDecode(grpcMessage)));
   }
 
   /**
@@ -165,21 +167,5 @@ public final class OtlpGrpcSender implements OtlpSender {
     }
     char next = contentType.charAt(length);
     return next == '+' || next == ';';
-  }
-
-  /**
-   * Decodes a {@code grpc-message}, which is percent-encoded UTF-8. A literal {@code +} stays as
-   * is, and a message with a malformed escape is kept undecoded.
-   */
-  private static String decodeGrpcMessage(String message) {
-    if (message.indexOf('%') == -1) {
-      return message;
-    }
-    try {
-      // percent encoding, not form encoding: '+' isn't a space
-      return URLDecoder.decode(message.replace("+", "%2B"), "UTF-8");
-    } catch (UnsupportedEncodingException | IllegalArgumentException e) {
-      return message;
-    }
   }
 }

@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.reactivestreams;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -9,9 +10,7 @@ import datadog.context.ContextKey;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.reactivestreams.HandoffContext;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
@@ -21,13 +20,21 @@ class ReactiveStreamsContextPropagationTest {
 
   private static final ContextKey<String> KEY = ContextKey.named("reactive-streams-test");
 
+  private final Publisher<Object> publisher = new NoopPublisher();
+  private final Subscriber<Object> subscriber = new NoopSubscriber();
+  private final ContextStore<Publisher, HandoffContext> publisherContexts =
+      testContextStore(Publisher.class, HandoffContext.class);
+  private final ContextStore<Subscriber, Context> subscriberContexts =
+      testContextStore(Subscriber.class, Context.class);
+
+  @AfterEach
+  void clearContexts() {
+    publisherContexts.remove(publisher);
+    subscriberContexts.remove(subscriber);
+  }
+
   @Test
   void publisherCapturedContextOverridesActiveContext() {
-    final Publisher<Object> publisher = subscriber -> {};
-    final Subscriber<Object> subscriber = new NoopSubscriber();
-    final ContextStore<Publisher, HandoffContext> publisherContexts = new MapContextStore<>();
-    final ContextStore<Subscriber, Context> subscriberContexts = new MapContextStore<>();
-
     // A context was handed off on the publisher, confined to this (the producing) thread.
     final Context captured = Context.root().with(KEY, "captured");
     publisherContexts.put(publisher, HandoffContext.threadConfined(captured));
@@ -63,10 +70,6 @@ class ReactiveStreamsContextPropagationTest {
   void publisherContextFromAnotherThreadIsIgnored() throws InterruptedException {
     // A thread-confined deposit from another thread (concurrent multicast subscribe) must be
     // ignored.
-    final Publisher<Object> publisher = subscriber -> {};
-    final Subscriber<Object> subscriber = new NoopSubscriber();
-    final ContextStore<Publisher, HandoffContext> publisherContexts = new MapContextStore<>();
-    final ContextStore<Subscriber, Context> subscriberContexts = new MapContextStore<>();
 
     final Context foreign = Context.root().with(KEY, "foreign");
     final Thread producer =
@@ -92,10 +95,6 @@ class ReactiveStreamsContextPropagationTest {
   void anyThreadPublisherContextIsAdoptedAcrossThreads() throws InterruptedException {
     // An any-thread deposit (resilience4j/spring-messaging: attached early, subscribed later) is
     // adopted even when the subscribe runs on a different thread.
-    final Publisher<Object> publisher = subscriber -> {};
-    final Subscriber<Object> subscriber = new NoopSubscriber();
-    final ContextStore<Publisher, HandoffContext> publisherContexts = new MapContextStore<>();
-    final ContextStore<Subscriber, Context> subscriberContexts = new MapContextStore<>();
 
     final Context captured = Context.root().with(KEY, "captured");
     final Thread producer =
@@ -116,8 +115,6 @@ class ReactiveStreamsContextPropagationTest {
 
   @Test
   void signalActivationIsSkippedWhenAnotherContextIsActive() {
-    final Subscriber<Object> subscriber = new NoopSubscriber();
-    final ContextStore<Subscriber, Context> subscriberContexts = new MapContextStore<>();
     subscriberContexts.put(subscriber, Context.root().with(KEY, "stored"));
 
     final Context active = Context.root().with(KEY, "active");
@@ -131,8 +128,6 @@ class ReactiveStreamsContextPropagationTest {
 
   @Test
   void signalActivationAttachesStoredContextWhenIdle() {
-    final Subscriber<Object> subscriber = new NoopSubscriber();
-    final ContextStore<Subscriber, Context> subscriberContexts = new MapContextStore<>();
     final Context stored = Context.root().with(KEY, "stored");
     subscriberContexts.put(subscriber, stored);
 
@@ -162,33 +157,8 @@ class ReactiveStreamsContextPropagationTest {
     public void onComplete() {}
   }
 
-  private static final class MapContextStore<K, C> implements ContextStore<K, C> {
-    private final Map<K, C> map = new IdentityHashMap<>();
-
+  private static final class NoopPublisher implements Publisher<Object> {
     @Override
-    public C get(final K key) {
-      return map.get(key);
-    }
-
-    @Override
-    public void put(final K key, final C context) {
-      map.put(key, context);
-    }
-
-    @Override
-    public C getOrPut(final K key, final C context) {
-      final C existing = map.putIfAbsent(key, context);
-      return existing != null ? existing : context;
-    }
-
-    @Override
-    public C getOrCompute(final K key, final Function<? super K, C> contextFactory) {
-      return map.computeIfAbsent(key, contextFactory);
-    }
-
-    @Override
-    public C remove(final K key) {
-      return map.remove(key);
-    }
+    public void subscribe(Subscriber<? super Object> subscriber) {}
   }
 }

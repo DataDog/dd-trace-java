@@ -3,30 +3,18 @@ package datadog.trace.instrumentation.jms;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
-import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
-import static datadog.trace.instrumentation.jms.JMSDecorator.BROKER_DECORATE;
 import static datadog.trace.instrumentation.jms.JMSDecorator.CONSUMER_DECORATE;
-import static datadog.trace.instrumentation.jms.JMSDecorator.JMS_CONSUME;
-import static datadog.trace.instrumentation.jms.JMSDecorator.JMS_DELIVER;
-import static datadog.trace.instrumentation.jms.JMSDecorator.TIME_IN_QUEUE_ENABLED;
-import static datadog.trace.instrumentation.jms.JMSDecorator.messageTechnology;
 import static datadog.trace.instrumentation.jms.MessageExtractAdapter.GETTER;
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import datadog.trace.agent.tooling.Instrumenter;
-import datadog.trace.api.Config;
 import datadog.trace.api.InstrumenterConfig;
-import datadog.trace.api.datastreams.DataStreamsContext;
-import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -133,42 +121,16 @@ public final class JMSMessageConsumerInstrumentation
         return;
       }
 
-      AgentSpan span;
       AgentSpanContext propagatedContext = null;
       if (!consumerState.isPropagationDisabled()) {
         propagatedContext = extractContextAndGetSpanContext(message, GETTER);
       }
-      long startMillis = GETTER.extractTimeInQueueStart(message);
-      if (startMillis == 0 || !TIME_IN_QUEUE_ENABLED) {
-        span = startSpan("jms", JMS_CONSUME, propagatedContext);
-      } else {
-        long batchId = GETTER.extractMessageBatchId(message);
-        AgentSpan timeInQueue = consumerState.getTimeInQueueSpan(batchId);
-        if (null == timeInQueue) {
-          timeInQueue =
-              startSpan("jms", JMS_DELIVER, propagatedContext, MILLISECONDS.toMicros(startMillis));
-          BROKER_DECORATE.afterStart(timeInQueue);
-          BROKER_DECORATE.onTimeInQueue(
-              timeInQueue,
-              consumerState.getBrokerResourceName(),
-              consumerState.getBrokerServiceName());
-          consumerState.setTimeInQueueSpan(batchId, timeInQueue);
-        }
-        span = startSpan("jms", JMS_CONSUME, timeInQueue.spanContext());
-      }
+      AgentSpan span = JMSDecorator.startConsumeSpan(consumerState, message, propagatedContext);
 
       CONSUMER_DECORATE.afterStart(span);
       CONSUMER_DECORATE.onConsume(span, message, consumerState.getConsumerResourceName());
 
-      if (Config.get().isDataStreamsEnabled()) {
-        final String tech = messageTechnology(message);
-        if ("ibmmq".equals(tech)) { // Initial release only supports DSM in JMS for IBM MQ
-          DataStreamsTags tags =
-              create(tech, INBOUND, consumerState.getConsumerBaseResourceName().toString());
-          DataStreamsContext dsmContext = DataStreamsContext.fromTags(tags);
-          AgentTracer.get().getDataStreamsMonitoring().setCheckpoint(span, dsmContext);
-        }
-      }
+      JMSDecorator.setInboundCheckpoint(span, message, consumerState.getConsumerBaseResourceName());
 
       CONSUMER_DECORATE.onError(span, throwable);
 

@@ -12,6 +12,9 @@ addTestSuite('iastTest')
 addTestSuite('bootTest')
 addTestSuiteForDir('latestDepTest', 'test')
 addTestSuiteExtendingForDir('latestDepBootTest', 'latestDepTest', 'bootTest')
+// latestDep6* keep Spring 6.2.x / Boot 3.x latest coverage while latestDep* tracks Spring 7 / Boot 4
+addTestSuiteForDir('latestDep6Test', 'test')
+addTestSuiteExtendingForDir('latestDep6BootTest', 'latestDep6Test', 'bootTest')
 
 tasks.withType(GroovyCompile).configureEach {
   configureCompiler(it, JavaVersion.VERSION_17)
@@ -34,18 +37,28 @@ dependencies {
   testImplementation group: 'io.projectreactor.netty', name: 'reactor-netty', version: '1.1.3'
   testImplementation group: 'org.springframework', name: 'spring-test', version: '6.0.0'
 
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-webflux', version: '6.+'
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '6.+'
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-webflux', version: '7.+'
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-context', version: '7.+'
   latestDepTestImplementation group: 'io.projectreactor.netty', name: 'reactor-netty', version: '1.+'
-  latestDepTestImplementation group: 'org.springframework', name: 'spring-test', version: '6.+'
+  latestDepTestImplementation group: 'org.springframework', name: 'spring-test', version: '7.+'
+
+  latestDep6TestImplementation group: 'org.springframework', name: 'spring-webflux', version: '6.+'
+  latestDep6TestImplementation group: 'org.springframework', name: 'spring-context', version: '6.+'
+  // Reactor Netty 1.2 (Netty 4.1) is the line that Spring 6.2 / Boot 3.5 ship; latestDep* covers 1.3+ / Netty 4.2
+  latestDep6TestImplementation group: 'io.projectreactor.netty', name: 'reactor-netty', version: '1.2.+'
+  latestDep6TestImplementation group: 'org.springframework', name: 'spring-test', version: '6.+'
 
   bootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '3.0.0'
   bootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.0.0'
   bootTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
 
-  latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '3.+'
-  latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.+'
+  latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '4.+'
+  latestDepBootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '4.+'
   latestDepBootTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
+
+  latestDep6BootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-webflux', version: '3.+'
+  latestDep6BootTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '3.+'
+  latestDep6BootTestImplementation project(':dd-java-agent:instrumentation:spring:spring-webflux:spring-webflux-5.0')
 
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-reactor-netty', version: '3.0.0'
   iastTestImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-json', version: '3.0.0'
@@ -62,6 +75,20 @@ dependencies {
   testImplementation(libs.spock.spring)
   bootTestImplementation(libs.spock.spring)
   latestDepBootTestImplementation(libs.spock.spring)
+  latestDep6BootTestImplementation(libs.spock.spring)
   iastTestImplementation(libs.spock.spring)
+}
+
+// Reject milestone/RC versions so latestDep suites resolve GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
 }
 

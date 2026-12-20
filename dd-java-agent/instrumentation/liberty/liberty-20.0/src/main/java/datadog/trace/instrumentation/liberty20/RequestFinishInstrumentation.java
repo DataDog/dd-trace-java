@@ -1,8 +1,9 @@
 package datadog.trace.instrumentation.liberty20;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
+import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DD_LIBERTY_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
@@ -49,15 +50,20 @@ public class RequestFinishInstrumentation extends InstrumenterModule.Tracing
         SRTServletResponse httpResp = (SRTServletResponse) resp;
         Object contextObj = null;
         try {
-          contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
+          Object sharedContext = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
+          // only finish the context started by Liberty: another instrumentation finishes its own
+          if (sharedContext == req.getAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE)) {
+            contextObj = sharedContext;
+          }
         } catch (NullPointerException e) {
           // OpenLiberty will throw NPE on getAttribute if the response has already been closed.
         }
 
         if (contextObj instanceof Context) {
           req.setAttribute(DD_CONTEXT_ATTRIBUTE, null);
+          req.setAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE, null);
           final Context context = (Context) contextObj;
-          final AgentSpan span = fromContext(context);
+          final AgentSpan span = spanFromContext(context);
           if (span != null) {
             DECORATE.onSRTResponse(span, httpResp);
             DECORATE.beforeFinish(context);

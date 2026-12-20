@@ -1,0 +1,12 @@
+_v: 1
+name: pekko-http-route
+display_name: Pekko HTTP Routes
+description: Instruments Pekko HTTP route matching to set route templates on inbound HTTP server spans; it is disabled by
+  default and enabled with DD_TRACE_OTEL_SEMANTICS_ENABLED.
+packages:
+- name: org.apache.pekko:pekko-http_2.12
+- name: org.apache.pekko:pekko-http_2.13
+category:
+- http.server
+systems: []
+creation_date: '2026-11-09'

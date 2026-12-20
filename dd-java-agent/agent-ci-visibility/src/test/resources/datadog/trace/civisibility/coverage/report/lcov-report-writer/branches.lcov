@@ -1,0 +1,15 @@
+SF:B.java
+BRDA:2,0,0,1
+BRDA:2,0,1,1
+BRDA:2,0,2,0
+BRDA:2,0,3,0
+BRDA:3,0,0,-
+BRDA:3,0,1,-
+BRF:6
+BRH:2
+DA:1,1
+DA:2,1
+DA:3,0
+LH:2
+LF:3
+end_of_record

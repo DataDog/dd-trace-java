@@ -265,6 +265,11 @@ over more
 expensive [ForTypeHierarchy](https://github.com/DataDog/dd-trace-java/blob/5cab82068b689a46970d9132a142a364548a82fa/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/Instrumenter.java#L78)
 matching.
 
+`HasKnownHierarchy` matches a type if its name is known or the hierarchy matcher accepts it.
+Names are checked first; a name match skips the hierarchy matcher and its marker check.
+Use `CanShortcutTypeMatching` when `onlyMatchKnownTypes()` must control whether hierarchy matching
+is enabled.
+
 Consider adding an
 appropriate [ClassLoaderMatcher](https://github.com/DataDog/dd-trace-java/blob/82a3400cd210f4051b92fe1a86cd1b64a17e005e/dd-java-agent/agent-tooling/src/main/java/datadog/trace/agent/tooling/InstrumenterModule.java#L137)
 so the Instrumentation only activates when that class is loaded. For example:
@@ -369,8 +374,9 @@ application's libraries or the agent's bootstrap classloader do not need helper 
 When `InstrumenterModule.helperClassNames()` returns an empty list (the default), the build-time advice scanner
 discovers helpers and generates this method. It follows dependencies from the module's advice through method
 instructions, field and method declarations, catch types, and class hierarchies.
-Module-owned classes are identified by their compiled output, not their package name. A small set of shared agent
-helper packages is also eligible.
+Eligible classes are those from the module's compiled output, whatever their package, and classes in the
+`datadog.trace.instrumentation` package from any instrumentation project, such as a shared `-common` project or a
+Java-version-specific source set. A small set of shared agent helper packages is also eligible.
 
 Referenced nested, local, and anonymous classes are included. Not all classes nested inside a helper are injectable:
 classes found only by nested-class enumeration, and their otherwise-unreachable dependencies, are excluded.
@@ -760,12 +766,24 @@ by errors in user code. This has created confusion in the past.
 
 ## Context Stores
 
+For guidance on choosing between execution context, object associations, shared instances, and classloader state,
+see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+
 Context stores pass information between instrumented methods, using library objects that both methods have access to.
 They can be used to attach data to a request when the request is received, and read that data where the request is
 deserialized.
-Context stores work internally by dynamically adding a field to the “carrier” object by manipulating the bytecode.
-Since they manipulate bytecode, context stores can only be created within Advice classes.
-For example:
+Context stores work internally by dynamically adding a field to the “carrier” object where possible, with a weak-map
+fallback when no field is injected.
+
+`InstrumentationContext.get()` must be called directly from advice with the key and value types supplied as class
+literals or string constants, so bytecode transformation can rewrite the call. The returned `ContextStore` can be
+passed to helpers or decorators and used there.
+
+Other product code can use `datadog.instrument.fieldinject.ObjectStore.of(keyType, valueType)` from `dd-instrument-java`.
+The two APIs use separate store registries; `ObjectStore.of()` does not look up the `ContextStore` registered for
+advice. To share data stored through advice, pass its `ContextStore` to the code that needs it.
+
+For example, obtain a store in advice:
 
 ```java
 ContextStore<X> store = InstrumentationContext.get(
@@ -790,8 +808,8 @@ and/or
 String stored = store.get(response); // "my string"
 ```
 
-Context stores also need to be pre-declared in the Advice by overriding the `contextStore()` method otherwise, using
-them throws exceptions.
+Stores accessed through `InstrumentationContext.get()` must be pre-declared by overriding `contextStore()` on the
+instrumentation module (`InstrumenterModule`).
 
 ```java
 @Override
@@ -841,6 +859,9 @@ The basic span lifecycle in an Advice class looks like:
 7. Finish the span
 
 Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentTracer.activeSpan()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
+
+Agent-owned `CompletableFuture` callbacks that do not need the registration context can opt out of
+continuation capture; see [CompletableFuture callback exclusions](instrumentation_design_guidelines.md#4-completablefuture-callback-exclusions).
 
 ```java
 @Advice.OnMethodEnter(suppress = Throwable.class)
@@ -919,6 +940,8 @@ has finished.
 
 See the [Context API](../components/context/src/main/java/datadog/context/Context.java) for details.
 
+Swapping contexts does not finish spans.
+
 ### Continuation effects
 
 An unresolved continuation keeps `PendingTrace`'s reference count positive and prevents its normal
@@ -950,6 +973,26 @@ Reproduce first use under an active span in a fresh JVM; prewarming during test 
 capture. Where the task has no request-context consumer, suppress propagation only at the verified
 creation boundary, including the exact type initializer when appropriate. Do not suppress propagation
 for all static initializers or for legitimate request work.
+
+### Declaring async capture suppression
+
+Declare suppression in the integration that owns the library. Register a separate
+`AsyncPropagationSuppressingInstrumentation` with `@AutoService(InstrumenterModule.class)`.
+It follows `dd.trace.java_concurrent.enabled` as a context-tracking instrumentation, independently of
+tracing and of the library integration's tracing switch.
+
+Match the library types by binary name and implement `suppressedMethods()` with the precise method
+matcher. When one declaration matches multiple types, keep each method paired with its intended
+type. Use `isTypeInitializer()` for a static initializer.
+
+Give the module a positive muzzle pass named `async-propagation-suppression` with `assertInverse`
+disabled. Set `skipFromReport = true` on dedicated library suppression passes to keep their ranges
+out of the `java_concurrent` compatibility report. Keep the library instrumentation's existing
+compatibility passes.
+
+A named pass also checks instrumentations that do not declare a `muzzleDirective()`. Include the
+dependencies needed by all selected instrumentations. Muzzle checks advice references and the
+classloader matcher; exercise the target methods in tests to verify that the suppression advice binds.
 
 ## Naming
 
@@ -1182,8 +1225,8 @@ Dependency tests can be run like:
 
 ### Additional Test Suites
 
-The file [dd-trace-java/gradle/test-suites.gradle](../gradle/test-suites.gradle)
-contains the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
+The [`dd-trace-java.configure-tests` convention](../buildSrc/src/main/kotlin/dd-trace-java.configure-tests.gradle.kts)
+provides the `addTestSuite`, `addTestSuiteForDir` and `addTestSuiteExtendingForDir` helpers for adding
 test suites to individual instrumentation builds. For example:
 
 ```groovy

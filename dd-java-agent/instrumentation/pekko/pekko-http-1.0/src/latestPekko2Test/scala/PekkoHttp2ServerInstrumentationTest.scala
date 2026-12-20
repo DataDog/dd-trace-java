@@ -6,6 +6,7 @@ import datadog.trace.agent.test.utils.OkHttpUtils
 import datadog.trace.api.DDSpanTypes.HTTP_SERVER
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.test.junit.utils.assertions.Matchers.{is, isNonNull, matches}
+import datadog.trace.test.junit.utils.config.WithConfig
 import okhttp3.{OkHttpClient, Protocol, Request}
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.{AfterAll, BeforeAll, Test, TestInstance}
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.{AfterAll, BeforeAll, Test, TestInstance}
 import java.util.Collections
 import java.util.regex.Pattern
 
+@WithConfig(key = "trace.okhttp.enabled", value = "false")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class AbstractPekkoHttp2ServerInstrumentationTest(binder: PekkoHttp2TestWebServer.Binder)
     extends AbstractInstrumentationTest {

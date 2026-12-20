@@ -3,7 +3,8 @@ package com.datadog.appsec;
 import static com.datadog.appsec.event.OrderedCallback.Priority.DEFAULT;
 import static com.datadog.appsec.event.OrderedCallback.Priority.HIGH;
 import static com.datadog.appsec.event.OrderedCallback.Priority.LOW;
-import static com.datadog.appsec.event.data.AddressTestBridge.newAddress;
+import static com.datadog.appsec.event.data.KnownAddresses.REQUEST_METHOD;
+import static com.datadog.appsec.event.data.KnownAddresses.REQUEST_URI_RAW;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,9 +57,9 @@ class AppSecModuleTest {
 
   @Test
   void subscribedAddressesAreCorrectlyTrackedInDataSubscription() {
-    // given: 'mock addresses'
-    Address<?> address1 = newAddress("one");
-    Address<?> address2 = newAddress("two");
+    // given: 'two distinct addresses'
+    Address<?> address1 = REQUEST_METHOD;
+    Address<?> address2 = REQUEST_URI_RAW;
 
     // when: 'creating a subscription with addresses'
     NoopDataSubscription ds = new NoopDataSubscription("test", asList(address1, address2), DEFAULT);
