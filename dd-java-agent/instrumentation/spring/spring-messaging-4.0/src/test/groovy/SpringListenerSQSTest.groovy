@@ -18,6 +18,15 @@ import software.amazon.awssdk.services.sqs.SqsAsyncClient
 
 
 class SpringListenerSQSTest extends InstrumentationSpecification {
+  // The AWS SDK pulled by spring-cloud-aws 4 uses the SQS JSON protocol: requests carry no query string,
+  // and the elasticmq version that supports it does not return the fixed request ID
+  static final boolean SQS_JSON_PROTOCOL = Boolean.getBoolean('test.dd.latestDepTest')
+  static final Object REQUEST_ID = SQS_JSON_PROTOCOL ? { it != null } : "00000000-0000-0000-0000-000000000000"
+
+  static List<String> expectedQueryParams(String operation) {
+    return SQS_JSON_PROTOCOL ? [] : ExpectedQueryParams.getExpectedQueryParams(operation)
+  }
+
 
   @Override
   protected void configurePreAgent() {
@@ -103,7 +112,7 @@ class SpringListenerSQSTest extends InstrumentationSpecification {
             "aws.agent" "java-aws-sdk"
             "aws.queue.url" "http://localhost:${address.port}/000000000000/SpringListenerSQS"
             "aws.queue.name" "SpringListenerSQS"
-            "aws.requestId" "00000000-0000-0000-0000-000000000000"
+            "aws.requestId" REQUEST_ID
             "queuename" "SpringListenerSQS"
             defaultTags(true)
           }
@@ -222,9 +231,9 @@ class SpringListenerSQSTest extends InstrumentationSpecification {
         "aws.agent" "java-aws-sdk"
         "aws.queue.url" "http://localhost:${address.port}/000000000000/${queueName}"
         "aws.queue.name" queueName
-        "aws.requestId" "00000000-0000-0000-0000-000000000000"
+        "aws.requestId" REQUEST_ID
         "queuename" queueName
-        urlTags("http://localhost:${address.port}/", ExpectedQueryParams.getExpectedQueryParams("SendMessage"))
+        urlTags("http://localhost:${address.port}/", SpringListenerSQSTest.expectedQueryParams("SendMessage"))
         defaultTags()
       }
     }
@@ -251,9 +260,9 @@ class SpringListenerSQSTest extends InstrumentationSpecification {
         "aws.operation" "GetQueueUrl"
         "aws.agent" "java-aws-sdk"
         "aws.queue.name" queueName
-        "aws.requestId" "00000000-0000-0000-0000-000000000000"
+        "aws.requestId" REQUEST_ID
         "queuename" queueName
-        urlTags("http://localhost:${address.port}/", ExpectedQueryParams.getExpectedQueryParams("GetQueueUrl"))
+        urlTags("http://localhost:${address.port}/", SpringListenerSQSTest.expectedQueryParams("GetQueueUrl"))
         defaultTags()
       }
     }
@@ -277,7 +286,7 @@ class SpringListenerSQSTest extends InstrumentationSpecification {
         "aws.agent" "java-aws-sdk"
         "aws.queue.url" "http://localhost:${address.port}/000000000000/${queueName}"
         "aws.queue.name" queueName
-        "aws.requestId" "00000000-0000-0000-0000-000000000000"
+        "aws.requestId" REQUEST_ID
         "queuename" queueName
         defaultTags(true)
       }
@@ -323,9 +332,9 @@ class SpringListenerSQSTest extends InstrumentationSpecification {
         "aws.agent" "java-aws-sdk"
         "aws.queue.url" "http://localhost:${address.port}/000000000000/${queueName}"
         "aws.queue.name" queueName
-        "aws.requestId" "00000000-0000-0000-0000-000000000000"
+        "aws.requestId" REQUEST_ID
         "queuename" queueName
-        urlTags("http://localhost:${address.port}/", ExpectedQueryParams.getExpectedQueryParams("DeleteMessageBatch"))
+        urlTags("http://localhost:${address.port}/", SpringListenerSQSTest.expectedQueryParams("DeleteMessageBatch"))
         defaultTags()
       }
     }
