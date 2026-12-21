@@ -15,7 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Finishes the {@code servlet.request} span created by {@link JakartaServletInstrumentation} once
+ * Finishes the {@code servlet.request} span created by {@link WebLogicServletInstrumentation} once
  * an async request completes. Jakarta twin of the javax {@code FinishAsyncDispatchListener},
  * without the dispatch-span handling that only applies to server instrumentations.
  */

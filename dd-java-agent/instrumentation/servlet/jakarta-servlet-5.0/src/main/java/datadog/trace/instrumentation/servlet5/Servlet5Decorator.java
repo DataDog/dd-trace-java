@@ -16,9 +16,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import javax.annotation.Nonnull;
 
 /**
- * Decorates the {@code servlet.request} span that {@link JakartaServletInstrumentation} creates
- * when no server instrumentation has created one (for example on WebLogic 15). Jakarta twin of the
- * javax {@code Servlet3Decorator}.
+ * Decorates the {@code servlet.request} span that {@link WebLogicServletInstrumentation} creates on
+ * WebLogic 15+. Jakarta twin of the javax {@code Servlet3Decorator}.
  */
 public class Servlet5Decorator
     extends HttpServerDecorator<
