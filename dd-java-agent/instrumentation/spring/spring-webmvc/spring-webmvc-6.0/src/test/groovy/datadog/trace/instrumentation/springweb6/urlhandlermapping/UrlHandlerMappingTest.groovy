@@ -136,11 +136,12 @@ class UrlHandlerMappingTest extends HttpServerTest<ConfigurableApplicationContex
 
   @Override
   Map<String, Serializable> expectedExtraErrorInformation(ServerEndpoint endpoint) {
-    // latest DispatcherServlet throws if no handlers have been found
     if (endpoint == NOT_FOUND && isLatestDepTest) {
-      return [(DDTags.ERROR_STACK): { String },
-        (DDTags.ERROR_MSG): {String},
-        (DDTags.ERROR_TYPE):{String}]
+      // A 404 may be handled inside DispatcherServlet before servlet instrumentation sees an error.
+      def optionalString = { it == null || it instanceof String }
+      return [(DDTags.ERROR_STACK): optionalString,
+        (DDTags.ERROR_MSG): optionalString,
+        (DDTags.ERROR_TYPE): optionalString]
     }
     return super.expectedExtraErrorInformation(endpoint)
   }

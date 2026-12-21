@@ -1,0 +1,33 @@
+plugins {
+  id 'dd-trace-java.smoke-test-app'
+  id 'dd-trace-java.module.smoke-test'
+}
+
+testJvmConstraints {
+  minJavaVersion = JavaVersion.VERSION_17
+}
+
+description = 'AppSec Spring Boot 4 WebFlux Smoke Tests.'
+
+smokeTestApp {
+  gradleApp {
+    taskName = 'webfluxBoot4Build'
+    nestedTasks = ['bootJar']
+    artifactPath = 'libs/appsec-webflux-boot4-smoketest.jar'
+    sysProperty = 'datadog.smoketest.webflux.uberJar.path'
+  }
+}
+
+dependencies {
+  testImplementation project(':dd-smoke-tests:smoke-test-common')
+}
+
+spotless {
+  java {
+    target "**/*.java"
+  }
+
+  groovyGradle {
+    target '*.gradle', "**/*.gradle"
+  }
+}

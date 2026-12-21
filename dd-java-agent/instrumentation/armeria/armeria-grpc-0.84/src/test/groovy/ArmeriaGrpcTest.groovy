@@ -8,12 +8,15 @@ import com.linecorp.armeria.server.Server
 import com.linecorp.armeria.server.ServerBuilder
 import com.linecorp.armeria.server.grpc.GrpcService
 import com.linecorp.armeria.testing.junit4.server.ServerRule
+import datadog.appsec.api.blocking.BlockingContentType
 import datadog.context.Context
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.appsec.AppSecContext
 import datadog.trace.api.function.TriConsumer
+import datadog.trace.api.function.TriFunction
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
 import datadog.trace.api.gateway.RequestContextSlot
@@ -39,6 +42,7 @@ import spock.lang.Shared
 import java.time.Duration
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.function.BiFunction
 import java.util.function.Function
@@ -47,6 +51,7 @@ import java.util.function.Supplier
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.gateway.Events.EVENTS
+import static java.util.Collections.synchronizedList
 
 abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
 
@@ -57,6 +62,11 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
   boolean appSecHeaderDone = false
   def collectedAppSecServerMethods = []
   def collectedAppSecReqMsgs = []
+  final RecordingAppSecContext appSecContext = new RecordingAppSecContext()
+  /** Names of the AppSec callbacks that returned a Flow, in call order. */
+  final List<String> firedAppSecEvents = synchronizedList([])
+  /** Flow returned by each AppSec callback, keyed by event name; absent events return an empty Flow. */
+  volatile Map<String, Flow<Void>> appSecFlows = [:]
 
   final Duration timeoutDuration() {
     return Duration.ofSeconds(5)
@@ -98,22 +108,30 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     ig = AgentTracer.get().getCallbackProvider(RequestContextSlot.APPSEC)
   }
 
+  protected Flow<Void> appSecFlow(String event) {
+    firedAppSecEvents << event
+    appSecFlows.getOrDefault(event, Flow.ResultFlow.empty())
+  }
+
   def setup() {
-    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(new Object()) } as Supplier<Flow>)
+    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(appSecContext) } as Supplier<Flow>)
+    ig.registerCallback(EVENTS.requestClientSocketAddress(), { reqCtx, ip, port ->
+      appSecFlow('requestClientSocketAddress')
+    } as TriFunction<RequestContext, String, Integer, Flow<Void>>)
     ig.registerCallback(EVENTS.requestHeader(), { reqCtx, name, value ->
       collectedAppSecHeaders[name] = value
     } as TriConsumer<RequestContext, String, String>)
     ig.registerCallback(EVENTS.requestHeaderDone(), {
       appSecHeaderDone = true
-      Flow.ResultFlow.empty()
+      appSecFlow('requestHeaderDone')
     } as Function<RequestContext, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerRequestMessage(), { reqCtx, obj ->
       collectedAppSecReqMsgs << obj
-      Flow.ResultFlow.empty()
+      appSecFlow('grpcServerRequestMessage')
     } as BiFunction<RequestContext, Object, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerMethod(), { reqCtx, method ->
       collectedAppSecServerMethods << method
-      Flow.ResultFlow.empty()
+      appSecFlow('grpcServerMethod')
     } as BiFunction<RequestContext, String, Flow<Void>>)
   }
 
@@ -256,6 +274,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     collectedAppSecReqMsgs.first().name == name
     collectedAppSecServerMethods.size() == 1
     collectedAppSecServerMethods.first() == 'example.Greeter/SayHello'
+    appSecContext.blockFailures.get() == 0
 
     and:
     if (isDataStreamsEnabled()) {
@@ -345,6 +364,58 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
 
     cleanup:
     serverRule.stop().get()
+  }
+
+  def "test AppSec #flow.class.simpleName on #event is reported as #expectedBlockFailures block failures"() {
+    setup:
+    appSecFlows = [(event): flow]
+    def receivedNames = synchronizedList([])
+    ServerRule serverRule = new ServerRule() {
+        @Override
+        protected void configure(ServerBuilder sb) throws Exception {
+          sb.service(GrpcService.builder().addService(new GreeterGrpc.GreeterImplBase() {
+              @Override
+              void sayHello(
+                final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
+                receivedNames << req.name
+                responseObserver.onNext(Helloworld.Response.newBuilder().setMessage("Hello $req.name").build())
+                responseObserver.onCompleted()
+              }
+            }).build())
+        }
+      }
+    serverRule.configure(Server.builder().requestTimeout(timeoutDuration()))
+    serverRule.start()
+
+    GreeterGrpc.GreeterBlockingStub client = Clients.builder(serverRule.uri(SessionProtocol.HTTP, GrpcSerializationFormats.PROTO))
+      .writeTimeout(timeoutDuration())
+      .responseTimeout(timeoutDuration())
+      .build(GreeterGrpc.GreeterBlockingStub)
+
+    when:
+    def response = client.sayHello(Helloworld.Request.newBuilder().setName("blocked").build())
+    TEST_WRITER.waitForTraces(2)
+
+    then: 'gRPC is monitoring-only: the message reaches the service and the client gets the normal reply'
+    response.message == "Hello blocked"
+    receivedNames == ["blocked"]
+    collectedAppSecReqMsgs.size() == 1
+    firedAppSecEvents.count { it == event } == 1
+
+    and: 'only a blocking action is reported, once, as a block failure'
+    appSecContext.blockFailures.get() == expectedBlockFailures
+
+    cleanup:
+    serverRule.stop().get()
+
+    // No requestClientSocketAddress row: ArmeriaServerCall (armeria-grpc 1.0.0, the tested version) does not
+    // override ServerCall#getAttributes(), so TRANSPORT_ATTR_REMOTE_ADDR is absent and that callback never fires.
+    where:
+    event                        | flow                   | expectedBlockFailures
+    'requestHeaderDone'          | new BlockingFlow()     | 1
+    'grpcServerMethod'           | new BlockingFlow()     | 1
+    'grpcServerRequestMessage'   | new BlockingFlow()     | 1
+    'grpcServerRequestMessage'   | new NonBlockingFlow()  | 0
   }
 
   def "test error - #name"() {
@@ -538,7 +609,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
             "status.code" "${status.code.name()}"
             "grpc.status.code" "${status.code.name()}"
             "$InstrumentationTags.GRPC_STATUS_CODE" status.code.value()
-            "status.description"  { it == null || String}
+            "status.description"  { it == null || it instanceof String }
             "canceled" { true } // 1.0.0 handles cancellation incorrectly so accesting any value
             if (this.isDataStreamsEnabled()) {
               "$DDTags.PATHWAY_HASH" String
@@ -761,6 +832,47 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
 
     cleanup:
     serverRule.stop()
+  }
+
+  /** AppSec request context stub that records block failure reports. */
+  static class RecordingAppSecContext implements AppSecContext {
+    final AtomicInteger blockFailures = new AtomicInteger()
+
+    @Override
+    boolean isManuallyKept() {
+      false
+    }
+
+    @Override
+    void reportBlockFailure() {
+      blockFailures.incrementAndGet()
+    }
+  }
+
+  /** Flow whose action asks to block the request. */
+  static class BlockingFlow implements Flow<Void> {
+    @Override
+    Flow.Action getAction() {
+      new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO)
+    }
+
+    @Override
+    Void getResult() {
+      null
+    }
+  }
+
+  /** Flow with a non-null action that does not ask to block the request. */
+  static class NonBlockingFlow implements Flow<Void> {
+    @Override
+    Flow.Action getAction() {
+      Flow.Action.Noop.INSTANCE
+    }
+
+    @Override
+    Void getResult() {
+      null
+    }
   }
 }
 
