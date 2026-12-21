@@ -144,7 +144,7 @@ class WafMetricCollectorTest {
         metrics.get(3),
         "rasp.rule.eval",
         3,
-        tagSet("rule_type:sql_injection", "waf_version:waf_ver1"));
+        tagSet("rule_type:sql_injection", "waf_version:waf_ver1", "event_rules_version:rules.3"));
 
     assertAppSecCount(
         RaspRuleMatch.class,
@@ -162,7 +162,7 @@ class WafMetricCollectorTest {
         metrics.get(5),
         "rasp.timeout",
         1,
-        tagSet("rule_type:sql_injection", "waf_version:waf_ver1"));
+        tagSet("rule_type:sql_injection", "waf_version:waf_ver1", "event_rules_version:rules.3"));
 
     assertAppSecCount(
         RaspError.class,
@@ -172,6 +172,7 @@ class WafMetricCollectorTest {
         tagSet(
             "rule_type:sql_injection",
             "waf_version:waf_ver1",
+            "event_rules_version:rules.3",
             "waf_error:" + DD_WAF_RUN_INVALID_OBJECT_ERROR));
 
     assertAppSecCount(
@@ -335,8 +336,12 @@ class WafMetricCollectorTest {
 
   @TableTest({
     "scenario          | ruleType         ",
-    "command injection | COMMAND_INJECTION",
-    "shell injection   | SHELL_INJECTION  "
+    "lfi               | LFI              ",
+    "sql injection     | SQL_INJECTION    ",
+    "ssrf request      | SSRF_REQUEST     ",
+    "ssrf response     | SSRF_RESPONSE    ",
+    "shell injection   | SHELL_INJECTION  ",
+    "command injection | COMMAND_INJECTION"
   })
   void testRaspMetrics(RuleType ruleType) {
     // when
@@ -359,44 +364,31 @@ class WafMetricCollectorTest {
         metrics.get(1),
         "rasp.rule.eval",
         3,
-        tagSet(
-            "rule_type:command_injection",
-            "rule_variant:" + ruleType.variant,
-            "waf_version:waf_ver1",
-            "event_rules_version:rules.1"));
+        raspTags(ruleType, "waf_version:waf_ver1", "event_rules_version:rules.1"));
 
     assertAppSecCount(
         RaspRuleMatch.class,
         metrics.get(2),
         "rasp.rule.match",
         1,
-        tagSet(
-            "rule_type:command_injection",
-            "rule_variant:" + ruleType.variant,
-            "waf_version:waf_ver1",
-            "event_rules_version:rules.1",
-            "block:irrelevant"));
+        raspTags(
+            ruleType, "waf_version:waf_ver1", "event_rules_version:rules.1", "block:irrelevant"));
 
     assertAppSecCount(
         RaspTimeout.class,
         metrics.get(3),
         "rasp.timeout",
         1,
-        tagSet(
-            "rule_type:command_injection",
-            "rule_variant:" + ruleType.variant,
-            "waf_version:waf_ver1",
-            "event_rules_version:rules.1"));
+        raspTags(ruleType, "waf_version:waf_ver1", "event_rules_version:rules.1"));
 
     assertAppSecCount(
         RaspError.class,
         metrics.get(4),
         "rasp.error",
         1,
-        tagSet(
+        raspTags(
+            ruleType,
             "waf_version:waf_ver1",
-            "rule_type:command_injection",
-            "rule_variant:" + ruleType.variant,
             "event_rules_version:rules.1",
             "waf_error:" + DD_WAF_RUN_INTERNAL_ERROR));
 
@@ -410,15 +402,13 @@ class WafMetricCollectorTest {
             "event_rules_version:rules.1",
             "waf_error:" + DD_WAF_RUN_INTERNAL_ERROR));
 
+    // the RFC lists no version tags for rasp.rule.skipped
     assertAppSecCount(
         AfterRequestRaspRuleSkipped.class,
         metrics.get(6),
         "rasp.rule.skipped",
         1,
-        tagSet(
-            "rule_type:command_injection",
-            "rule_variant:" + ruleType.variant,
-            "reason:after-request"));
+        raspTags(ruleType, "reason:after-request"));
   }
 
   @Test
@@ -939,6 +929,16 @@ class WafMetricCollectorTest {
 
   private static Set<String> tagSet(String... tags) {
     return new HashSet<>(asList(tags));
+  }
+
+  /** Tags for a RASP metric: rule_type, rule_variant when the type has one, plus extra tags. */
+  private static Set<String> raspTags(RuleType ruleType, String... extraTags) {
+    Set<String> tags = tagSet(extraTags);
+    tags.add("rule_type:" + ruleType.type);
+    if (ruleType.variant != null) {
+      tags.add("rule_variant:" + ruleType.variant);
+    }
+    return tags;
   }
 
   private static Set<String> withCallPath(List<String> tags) {
