@@ -5,6 +5,8 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
+import static datadog.trace.api.config.TracerConfig.ID_GENERATION_STRATEGY;
+import static datadog.trace.api.config.TracerConfig.TRACE_128_BIT_TRACEID_GENERATION_ENABLED;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1182,8 +1184,8 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   private List<List<Object>> goldenSpans(
       ParentMode mode, boolean injected, Properties props, boolean jobCluster) throws Exception {
     configureParentMode(mode, injected);
-    injectSysConfig("id.generation.strategy", "SEQUENTIAL");
-    injectSysConfig("trace.128.bit.traceid.generation.enabled", "false");
+    injectSysConfig(ID_GENERATION_STRATEGY, "SEQUENTIAL");
+    injectSysConfig(TRACE_128_BIT_TRACEID_GENERATION_ENABLED, "false");
     ListWriter ownWriter = new ListWriter();
     CoreTracer ownTracer = CoreTracer.builder().writer(ownWriter).strictTraceWrites(true).build();
     AgentTracer.TracerAPI shared = AgentTracer.get();

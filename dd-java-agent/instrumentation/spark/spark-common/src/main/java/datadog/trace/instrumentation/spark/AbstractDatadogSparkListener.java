@@ -628,12 +628,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private void addDatabricksTaskRunParent(
       AgentTracer.SpanBuilder builder, Properties properties, DatabricksTaskRun run) {
     captureJobParameters(builder, properties);
+    addDatabricksTaskRunTags(builder, properties, run);
+    builder.asChildOf(run.spanContext);
+  }
+
+  private void addDatabricksTaskRunTags(
+      AgentTracer.SpanBuilder builder, Properties properties, DatabricksTaskRun run) {
     if (run.key.injectedParent != null) {
       addInjectedParentTags(builder, properties, run.key.injectedParent);
     } else {
       addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
     }
-    builder.asChildOf(run.spanContext);
   }
 
   /** Returns the job's task run key, or null when its job ID or task run ID is missing. */
@@ -658,9 +663,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Returns before reading any injected property unless the standalone flag is enabled. */
   private DatabricksParentContext getInjectedParentContext(Properties properties) {
     if (!injectedParentEnabled) {
-      return null;
-    }
-    if (properties == null) {
       return null;
     }
     String jobId = properties.getProperty("spark.datadog.databricks.root_job_id");
@@ -1269,11 +1271,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
     addApplicationTags(builder);
     captureJobParameters(builder, run.firstJobProperties);
-    if (run.key.injectedParent != null) {
-      addInjectedParentTags(builder, run.firstJobProperties, run.key.injectedParent);
-    } else {
-      addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
-    }
+    addDatabricksTaskRunTags(builder, run.firstJobProperties, run);
 
     AgentSpan span = builder.start();
     setDataJobsSamplingPriority(span);
