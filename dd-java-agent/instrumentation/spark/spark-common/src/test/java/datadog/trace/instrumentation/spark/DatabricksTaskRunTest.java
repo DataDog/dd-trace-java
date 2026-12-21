@@ -11,13 +11,13 @@ class DatabricksTaskRunTest {
 
   @Test
   void keysWithSameFieldsAreEqual() {
-    DatabricksTaskRunKey a = new DatabricksTaskRunKey("1", "2", 1, "3");
-    DatabricksTaskRunKey b = new DatabricksTaskRunKey("1", "2", 1, "3");
+    DatabricksTaskRunKey a = new DatabricksTaskRunKey("1", "2", 1, "3", null);
+    DatabricksTaskRunKey b = new DatabricksTaskRunKey("1", "2", 1, "3", null);
     assertEquals(a, b);
     assertEquals(a.hashCode(), b.hashCode());
 
-    DatabricksTaskRunKey c = new DatabricksTaskRunKey("1", null, 0, "3");
-    DatabricksTaskRunKey d = new DatabricksTaskRunKey("1", null, 0, "3");
+    DatabricksTaskRunKey c = new DatabricksTaskRunKey("1", null, 0, "3", null);
+    DatabricksTaskRunKey d = new DatabricksTaskRunKey("1", null, 0, "3", null);
     assertEquals(c, d);
     assertEquals(c.hashCode(), d.hashCode());
     assertNotEquals(a, c);
@@ -25,15 +25,28 @@ class DatabricksTaskRunTest {
 
   @Test
   void keysDifferByAttemptOrTaskRunId() {
-    DatabricksTaskRunKey base = new DatabricksTaskRunKey("1", "2", 0, "3");
-    assertNotEquals(base, new DatabricksTaskRunKey("1", "2", 1, "3"));
-    assertNotEquals(base, new DatabricksTaskRunKey("1", "2", 0, "4"));
+    DatabricksTaskRunKey base = new DatabricksTaskRunKey("1", "2", 0, "3", null);
+    assertNotEquals(base, new DatabricksTaskRunKey("1", "2", 1, "3", null));
+    assertNotEquals(base, new DatabricksTaskRunKey("1", "2", 0, "4", null));
+  }
+
+  @Test
+  void injectedParentDoesNotChangeRunIdentity() {
+    DatabricksTaskRunKey plain = new DatabricksTaskRunKey("1", "2", 0, "3", null);
+    DatabricksTaskRunKey injected =
+        new DatabricksTaskRunKey("1", "2", 0, "3", new DatabricksParentContext("4", "5", "6", 0));
+    DatabricksTaskRunKey otherParent =
+        new DatabricksTaskRunKey("1", "2", 0, "3", new DatabricksParentContext("7", "8", "9", 0));
+    assertEquals(plain, injected);
+    assertEquals(injected, otherParent);
+    assertEquals(plain.hashCode(), injected.hashCode());
+    assertEquals(injected.hashCode(), otherParent.hashCode());
   }
 
   @Test
   void toParentContextMatchesDirectConstruction() {
     DatabricksParentContext fromKey =
-        new DatabricksTaskRunKey("1234", "5678", 0, "9012").toParentContext();
+        new DatabricksTaskRunKey("1234", "5678", 0, "9012", null).toParentContext();
     DatabricksParentContext direct = new DatabricksParentContext("1234", "5678", "9012", 0);
     assertEquals(direct.getTraceId(), fromKey.getTraceId());
     assertEquals(direct.getSpanId(), fromKey.getSpanId());
@@ -70,7 +83,7 @@ class DatabricksTaskRunTest {
   }
 
   private static DatabricksTaskRun newRun(long firstActivityMs) {
-    DatabricksTaskRunKey key = new DatabricksTaskRunKey("1234", "5678", 0, "9012");
+    DatabricksTaskRunKey key = new DatabricksTaskRunKey("1234", "5678", 0, "9012", null);
     return new DatabricksTaskRun(
         key, key.toParentContext(), DDTraceId.from(42), 77L, new Properties(), firstActivityMs, 2);
   }

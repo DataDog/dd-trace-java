@@ -123,6 +123,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** One {@code spark.application} per Databricks task run: span links requested on Databricks. */
   private final boolean databricksTaskRunsEnabled;
 
+  private final boolean injectedParentEnabled;
+
   private final long databricksTaskIdleTimeoutMs;
   private final IdGenerationStrategy idGenerationStrategy;
   private final TimeSource timeSource;
@@ -222,6 +224,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     databricksServiceName = getDatabricksServiceName(sparkConf, databricksClusterName);
     sparkServiceName = getSparkServiceName(sparkConf, isRunningOnDatabricks);
     Config config = Config.get();
+    injectedParentEnabled = config.isDataJobsDatabricksInjectedParentEnabled();
     boolean spanLinksRequested =
         config.isDataJobsSparkSpanLinksEnabled() || config.isDataJobsExperimentalFeaturesEnabled();
     // A shared Databricks driver runs many task runs, so Databricks gets one application root per
@@ -584,19 +587,25 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureJobParameters(builder, properties);
 
     if (properties != null) {
-      String databricksJobId = getDatabricksJobId(properties);
-      String databricksJobRunId = getDatabricksJobRunId(properties, databricksClusterName);
-      String databricksTaskRunId = getDatabricksTaskRunId(properties, databricksJobRunId);
+      DatabricksParentContext injectedParent = getInjectedParentContext(properties);
+      AgentSpanContext parentContext;
+      if (injectedParent != null) {
+        addInjectedParentTags(builder, properties, injectedParent);
+        parentContext = injectedParent;
+      } else {
+        String databricksJobId = getDatabricksJobId(properties);
+        String databricksJobRunId = getDatabricksJobRunId(properties, databricksClusterName);
+        String databricksTaskRunId = getDatabricksTaskRunId(properties, databricksJobRunId);
 
-      // ids to link those spans to databricks job/task traces
-      addDatabricksIdTags(builder, databricksJobId, databricksJobRunId, databricksTaskRunId);
-
-      AgentSpanContext parentContext =
-          new DatabricksParentContext(
-              databricksJobId,
-              databricksJobRunId,
-              databricksTaskRunId,
-              getDatabricksJobRunAttempt(properties));
+        // ids to link those spans to databricks job/task traces
+        addDatabricksIdTags(builder, databricksJobId, databricksJobRunId, databricksTaskRunId);
+        parentContext =
+            new DatabricksParentContext(
+                databricksJobId,
+                databricksJobRunId,
+                databricksTaskRunId,
+                getDatabricksJobRunAttempt(properties));
+      }
 
       if (parentContext.getTraceId() != DDTraceId.ZERO) {
         if (withParentContext) {
@@ -619,7 +628,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private void addDatabricksTaskRunParent(
       AgentTracer.SpanBuilder builder, Properties properties, DatabricksTaskRun run) {
     captureJobParameters(builder, properties);
-    addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
+    if (run.key.injectedParent != null) {
+      addInjectedParentTags(builder, properties, run.key.injectedParent);
+    } else {
+      addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
+    }
     builder.asChildOf(run.spanContext);
   }
 
@@ -635,7 +648,70 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       return null;
     }
     return new DatabricksTaskRunKey(
-        jobId, jobRunId, getDatabricksJobRunAttempt(properties), taskRunId);
+        jobId,
+        jobRunId,
+        getDatabricksJobRunAttempt(properties),
+        taskRunId,
+        getInjectedParentContext(properties));
+  }
+
+  /** Returns before reading any injected property unless the standalone flag is enabled. */
+  private DatabricksParentContext getInjectedParentContext(Properties properties) {
+    if (!injectedParentEnabled) {
+      return null;
+    }
+    if (properties == null) {
+      return null;
+    }
+    String jobId = properties.getProperty("spark.datadog.databricks.root_job_id");
+    String jobRunId = properties.getProperty("spark.datadog.databricks.root_job_run_id");
+    String taskRunId = properties.getProperty("spark.datadog.databricks.root_task_run_id");
+    if (!isDecimalId(jobId)
+        || !isDecimalId(jobRunId)
+        || !isDecimalId(taskRunId)
+        || jobId.equals(properties.getProperty("spark.databricks.job.id"))) {
+      return null;
+    }
+    return new DatabricksParentContext(
+        jobId, jobRunId, taskRunId, getDatabricksJobRunAttempt(properties));
+  }
+
+  private static boolean isDecimalId(String value) {
+    if (value == null || value.isEmpty()) {
+      return false;
+    }
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (c < '0' || c > '9') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private void addInjectedParentTags(
+      AgentTracer.SpanBuilder builder, Properties properties, DatabricksParentContext parent) {
+    addDatabricksIdTags(builder, parent.jobId, parent.jobRunId, parent.taskRunId);
+    builder.withTag("notebook_path", properties.getProperty("spark.databricks.notebook.path"));
+    String workflowJobId = properties.getProperty("spark.databricks.job.id");
+    builder.withTag("databricks_notebook_workflow_job_id", workflowJobId);
+    builder.withTag(
+        "databricks_notebook_run_id", properties.getProperty("spark.datadog.databricks.run_id"));
+    builder.withTag(
+        "databricks_notebook_parent_run_id",
+        properties.getProperty("spark.datadog.databricks.parent_run_id"));
+    String host = sparkConf.get("spark.databricks.workspaceUrl", null);
+    String orgId = properties.getProperty("spark.datadog.databricks.org_id");
+    if (host != null && !host.isEmpty() && orgId != null && !orgId.isEmpty()) {
+      if (workflowJobId != null) {
+        builder.withTag(
+            "databricks_run_url",
+            "https://" + host + "/jobs/" + workflowJobId + "/runs/1?o=" + orgId);
+      }
+      builder.withTag(
+          "databricks_root_run_url",
+          "https://" + host + "/jobs/" + parent.jobId + "/runs/" + parent.jobRunId + "?o=" + orgId);
+    }
   }
 
   private AgentSpan getOrCreateSqlSpan(
@@ -741,6 +817,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
      */
     if (sqlSpan != null) {
       jobSpanBuilder.asChildOf(sqlSpan.spanContext());
+      if (isRunningOnDatabricks) {
+        DatabricksParentContext injectedParent =
+            run != null ? run.key.injectedParent : getInjectedParentContext(props);
+        if (injectedParent != null) {
+          addInjectedParentTags(jobSpanBuilder, props, injectedParent);
+        }
+      }
     } else if (batchKey != null) {
       isStreamingJob = true;
       AgentSpan batchSpan = getOrCreateStreamingBatchSpan(batchKey, jobStart.time(), props);
@@ -1109,8 +1192,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     run =
         new DatabricksTaskRun(
             key,
-            key.toParentContext(),
-            idGenerationStrategy.generateTraceId(),
+            key.injectedParent != null ? key.injectedParent : key.toParentContext(),
+            key.injectedParent != null
+                ? key.injectedParent.getTraceId()
+                : idGenerationStrategy.generateTraceId(),
             idGenerationStrategy.generateSpanId(),
             properties,
             firstActivityMs,
@@ -1172,21 +1257,32 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     log.debug("Closing Databricks task run {} ({})", run.key, reason);
     AgentTracer.SpanBuilder builder =
         buildSparkSpan("spark.application", run.firstJobProperties)
-            // span ID 0: a root with the pre-allocated trace ID, whatever span is active
-            .asChildOf(new PredeterminedTraceIdContext(run.traceId()))
             .withSpanId(run.spanId())
-            .withLink(SpanLink.from(run.databricksContext))
             .withStartTimestamp(run.firstActivityMs() * 1000);
+    if (run.key.injectedParent != null) {
+      builder.asChildOf(run.key.injectedParent);
+    } else {
+      // span ID 0: a root with the pre-allocated trace ID, whatever span is active
+      builder
+          .asChildOf(new PredeterminedTraceIdContext(run.traceId()))
+          .withLink(SpanLink.from(run.databricksContext));
+    }
     addApplicationTags(builder);
     captureJobParameters(builder, run.firstJobProperties);
-    addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
+    if (run.key.injectedParent != null) {
+      addInjectedParentTags(builder, run.firstJobProperties, run.key.injectedParent);
+    } else {
+      addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
+    }
 
     AgentSpan span = builder.start();
     setDataJobsSamplingPriority(span);
     span.setMeasured(true);
     run.rollup.applyFailure(span);
     run.rollup.applyMetrics(span);
-    span.setTag("_dd.spark.application_scope", "databricks_task_run");
+    span.setTag(
+        "_dd.spark.application_scope",
+        run.key.injectedParent != null ? "databricks_notebook_run" : "databricks_task_run");
     span.setTag("_dd.spark.run_close_reason", reason);
     span.finish(run.lastActivityMs() * 1000);
 

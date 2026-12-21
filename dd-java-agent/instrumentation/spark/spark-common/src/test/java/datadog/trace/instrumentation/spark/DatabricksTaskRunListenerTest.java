@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.spark;
 
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
@@ -11,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
@@ -24,13 +29,17 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.spark.SparkConf;
 import org.apache.spark.Success$;
 import org.apache.spark.TaskState;
@@ -63,6 +72,10 @@ import org.apache.spark.sql.streaming.StreamingQueryProgress;
 import org.apache.spark.storage.RDDInfo;
 import org.apache.spark.util.AccumulatorV2;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import scala.Option;
 import scala.Tuple4;
 import scala.collection.JavaConverters;
@@ -70,6 +83,7 @@ import scala.collection.Seq;
 
 /** Per-Databricks-task-run {@code spark.application} spans, driven by synthetic Spark events. */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
+@WithConfig(key = DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, value = "false")
 @WithConfig(key = DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, value = "true")
 @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "30")
 class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
@@ -77,6 +91,8 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   private static final String JOB_RUN_ID = "5678";
   private static final String TASK_RUN_ID = "9012";
   private static final long TIMEOUT_MS = 30_000L;
+  private static final String INJECTED_PREFIX = "spark.datadog.databricks.";
+  private static final String HOST = "workspace.cloud.databricks.com";
 
   private final TestClock clock = new TestClock();
 
@@ -918,6 +934,302 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     listener.finishApplication(300_000, null, 0, null);
   }
 
+  // Injected parents are independent of the span-links and experimental flags.
+
+  @ParameterizedTest
+  @EnumSource(ParentMode.class)
+  void injectedChildrenJoinRootTraceAndCarryNotebookTags(ParentMode mode) throws Exception {
+    configureParentMode(mode, true);
+    TestListener listener = notebookListener(true);
+    Properties props = withSql(taskProps("42", JOB_RUN_ID, "1"), 1L);
+    sqlStart(listener, 1L, 100_000);
+    runJob(listener, 1, 100_000, 101_000, props);
+    sqlEnd(listener, 1L, 101_500);
+    // A job without SQL must also get the injected parent and tags.
+    runJob(listener, 2, 102_000, 103_000, propsWithoutSql(props));
+    listener.finishApplication(200_000, null, 0, null);
+    writer.waitForTraces(mode == ParentMode.LEGACY ? 2 : 3);
+
+    List<DDSpan> all = allReportedSpans();
+    DatabricksParentContext root = new DatabricksParentContext("44", "55", "66", 0);
+    DDSpan sql = onlySpan(all, "spark.sql");
+    List<DDSpan> jobs = spans(all, "spark.job");
+    DDSpan top = mode == ParentMode.LEGACY ? sql : onlySpan(all, "spark.application");
+    assertEquals(root.getTraceId(), top.getTraceId());
+    assertEquals(root.getSpanId(), top.getParentId());
+    assertTrue(top.getLinks().isEmpty());
+    if (mode == ParentMode.LEGACY) {
+      assertTrue(spans(all, "spark.application").isEmpty());
+    } else {
+      assertEquals("databricks_notebook_run", top.getTag("_dd.spark.application_scope"));
+      assertEquals(top.getSpanId(), sql.getParentId());
+    }
+    assertEquals(sql.getSpanId(), jobs.get(0).getParentId());
+    assertEquals(
+        mode == ParentMode.LEGACY ? root.getSpanId() : top.getSpanId(), jobs.get(1).getParentId());
+    for (DDSpan span : all) {
+      if (!"spark.stage".contentEquals(span.getOperationName())) {
+        assertEquals(root.getTraceId(), span.getTraceId());
+        assertNotebookTags(span, "42", "77");
+        assertEquals("https://" + HOST + "/jobs/42/runs/1?o=99", span.getTag("databricks_run_url"));
+        assertEquals(
+            "https://" + HOST + "/jobs/44/runs/55?o=99", span.getTag("databricks_root_run_url"));
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(ParentMode.class)
+  void parallelChildrenKeepTheirOwnContexts(ParentMode mode) throws Exception {
+    configureParentMode(mode, true);
+    TestListener listener = notebookListener(true);
+    Properties first = taskProps("42", JOB_RUN_ID, "1");
+    Properties second = taskProps("43", JOB_RUN_ID, "1");
+    second.setProperty(INJECTED_PREFIX + "root_job_id", "444");
+    second.setProperty(INJECTED_PREFIX + "root_job_run_id", "555");
+    second.setProperty(INJECTED_PREFIX + "root_task_run_id", "666");
+    second.setProperty(INJECTED_PREFIX + "run_id", "777");
+    listener.onJobStart(jobStart(1, 100_000, first));
+    listener.onJobStart(jobStart(2, 100_100, second));
+    listener.onJobEnd(jobSucceeded(2, 101_000));
+    listener.onJobEnd(jobFailed(1, 101_500, "child failed"));
+    listener.finishApplication(200_000, null, 0, null);
+    writer.waitForTraces(mode == ParentMode.LEGACY ? 2 : 4);
+
+    List<DDSpan> all = allReportedSpans();
+    for (String workflow : Arrays.asList("42", "43")) {
+      boolean isFirst = workflow.equals("42");
+      DatabricksParentContext root =
+          isFirst
+              ? new DatabricksParentContext("44", "55", "66", 0)
+              : new DatabricksParentContext("444", "555", "666", 0);
+      List<DDSpan> child =
+          all.stream()
+              .filter(s -> workflow.equals(s.getTag("databricks_notebook_workflow_job_id")))
+              .collect(Collectors.toList());
+      assertEquals(mode == ParentMode.LEGACY ? 1 : 2, child.size());
+      DDSpan top = onlySpan(child, mode == ParentMode.LEGACY ? "spark.job" : "spark.application");
+      assertEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(root.getSpanId(), top.getParentId());
+      assertEquals(isFirst, top.isError());
+      if (isFirst) {
+        assertEquals("child failed", top.getTag(DDTags.ERROR_MSG));
+      }
+      for (DDSpan span : child) {
+        assertEquals(root.getTraceId(), span.getTraceId());
+        assertEquals(isFirst ? "77" : "777", span.getTag("databricks_notebook_run_id"));
+        assertEquals(isFirst ? "44" : "444", span.getTag("databricks_job_id"));
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("missingUrlParts")
+  void missingHostOrOrgOmitsBothUrls(ParentMode mode, boolean host, String org) throws Exception {
+    configureParentMode(mode, true);
+    TestListener listener = notebookListener(host);
+    Properties props = withSql(taskProps("42", JOB_RUN_ID, "1"), 1L);
+    if (org == null) {
+      props.remove(INJECTED_PREFIX + "org_id");
+    } else {
+      props.setProperty(INJECTED_PREFIX + "org_id", org);
+    }
+    props.remove(INJECTED_PREFIX + "run_id");
+    props.remove(INJECTED_PREFIX + "parent_run_id");
+    sqlStart(listener, 1L, 100_000);
+    runJob(listener, 1, 100_000, 101_000, props);
+    sqlEnd(listener, 1L, 101_500);
+    listener.finishApplication(200_000, null, 0, null);
+    writer.waitForTraces(mode == ParentMode.LEGACY ? 1 : 2);
+    for (DDSpan span : allReportedSpans()) {
+      assertNull(span.getTag("databricks_run_url"));
+      assertNull(span.getTag("databricks_root_run_url"));
+      assertNull(span.getTag("databricks_notebook_run_id"));
+      assertNull(span.getTag("databricks_notebook_parent_run_id"));
+    }
+    assertEquals("44", onlySpan(allReportedSpans(), "spark.sql").getTag("databricks_job_id"));
+  }
+
+  private static Stream<Arguments> missingUrlParts() {
+    return Arrays.stream(ParentMode.values())
+        .flatMap(mode ->
+            Stream.of(
+                Arguments.of(mode, false, "99"),
+                Arguments.of(mode, true, null),
+                Arguments.of(mode, true, "")));
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidRootIds")
+  void invalidRootIdsKeepExistingSpans(ParentMode mode, String key, String value) throws Exception {
+    Properties props = taskProps("42", JOB_RUN_ID, "1");
+    if (value == null) {
+      props.remove(INJECTED_PREFIX + key);
+    } else {
+      props.setProperty(INJECTED_PREFIX + key, value);
+    }
+    assertEquals(goldenSpans(mode, false, props, false), goldenSpans(mode, true, props, false));
+  }
+
+  private static Stream<Arguments> invalidRootIds() {
+    return Arrays.stream(ParentMode.values())
+        .flatMap(mode ->
+            Stream.of("root_job_id", "root_job_run_id", "root_task_run_id")
+                .flatMap(key ->
+                    Stream.of(null, "", "-1", "1.5", " 1", "1 ", "1x", "١")
+                        .map(value -> Arguments.of(mode, key, value))));
+  }
+
+  @ParameterizedTest
+  @MethodSource("unchangedCases")
+  void disabledMissingAndRootContextsMatchGoldenSpans(
+      ParentMode mode, boolean jobCluster, String scenario) throws Exception {
+    Properties plain = plainTaskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
+    Properties props =
+        scenario.equals("no-helper") ? plain : taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
+    if (scenario.equals("root-notebook")) {
+      props.setProperty(INJECTED_PREFIX + "root_job_id", JOB_ID);
+    }
+    assertEquals(
+        goldenSpans(mode, false, plain, jobCluster),
+        goldenSpans(mode, !scenario.equals("flag-off"), props, jobCluster));
+  }
+
+  private static Stream<Arguments> unchangedCases() {
+    return Arrays.stream(ParentMode.values())
+        .flatMap(mode ->
+            Stream.of(false, true)
+                .flatMap(cluster ->
+                    Stream.of("flag-off", "no-helper", "root-notebook")
+                        .map(scenario -> Arguments.of(mode, cluster, scenario))));
+  }
+
+  @ParameterizedTest
+  @EnumSource(ParentMode.class)
+  void disabledFlagNeverReadsInjectedPropertiesAndPreservesGenericTags(ParentMode mode)
+      throws Exception {
+    configureParentMode(mode, false);
+    Properties props = spy(withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 1L));
+    props.setProperty("spark.datadog.tags.notebook_path", "/generic/notebook");
+    TestListener listener = notebookListener(true);
+    sqlStart(listener, 1L, 100_000);
+    runJob(listener, 1, 100_000, 101_000, props);
+    sqlEnd(listener, 1L, 101_500);
+    listener.finishApplication(200_000, null, 0, null);
+    writer.waitForTraces(mode == ParentMode.LEGACY ? 1 : 2);
+    verify(props, never()).getProperty(startsWith(INJECTED_PREFIX));
+    for (DDSpan span : allReportedSpans()) {
+      assertEquals("/generic/notebook", span.getTag("notebook_path"));
+      assertNull(span.getTag("databricks_run_url"));
+      assertNull(span.getTag("databricks_notebook_run_id"));
+    }
+  }
+
+  private enum ParentMode {
+    LEGACY,
+    SPAN_LINKS,
+    EXPERIMENTAL
+  }
+
+  private static void configureParentMode(ParentMode mode, boolean injected) {
+    injectSysConfig(
+        DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(mode == ParentMode.SPAN_LINKS));
+    injectSysConfig(
+        DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, Boolean.toString(mode == ParentMode.EXPERIMENTAL));
+    injectSysConfig(DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, Boolean.toString(injected));
+  }
+
+  private TestListener notebookListener(boolean host) {
+    SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
+    if (host) {
+      conf.set("spark.databricks.workspaceUrl", HOST);
+    }
+    return new TestListener(conf, clock.source);
+  }
+
+  private static Properties propsWithoutSql(Properties props) {
+    Properties result = new Properties();
+    result.putAll(props);
+    result.remove(SQLExecution.EXECUTION_ID_KEY());
+    return result;
+  }
+
+  private static void assertNotebookTags(DDSpan span, String workflowJob, String runId) {
+    assertEquals("44", span.getTag("databricks_job_id"));
+    assertEquals("55", span.getTag("databricks_job_run_id"));
+    assertEquals("66", span.getTag("databricks_task_run_id"));
+    assertEquals("/Shared/child", span.getTag("notebook_path"));
+    assertEquals(workflowJob, span.getTag("databricks_notebook_workflow_job_id"));
+    assertEquals(runId, span.getTag("databricks_notebook_run_id"));
+    assertEquals("88", span.getTag("databricks_notebook_parent_run_id"));
+  }
+
+  private static List<List<Object>> snapshotLinks(DDSpan span) {
+    List<List<Object>> links = new ArrayList<>();
+    for (AgentSpanLink link : span.getLinks()) {
+      links.add(
+          Arrays.asList(
+              link.traceId(),
+              link.spanId(),
+              link.traceFlags(),
+              link.traceState(),
+              link.attributes()));
+    }
+    return links;
+  }
+
+  /** Compares actual IDs, topology, links and complete tag maps with deterministic IDs. */
+  private List<List<Object>> goldenSpans(
+      ParentMode mode, boolean injected, Properties props, boolean jobCluster) throws Exception {
+    configureParentMode(mode, injected);
+    injectSysConfig("id.generation.strategy", "SEQUENTIAL");
+    injectSysConfig("trace.128.bit.traceid.generation.enabled", "false");
+    ListWriter ownWriter = new ListWriter();
+    CoreTracer ownTracer = CoreTracer.builder().writer(ownWriter).strictTraceWrites(true).build();
+    AgentTracer.TracerAPI shared = AgentTracer.get();
+    AgentTracer.forceRegister(ownTracer);
+    try {
+      SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
+      if (jobCluster) {
+        conf.set("spark.databricks.clusterUsageTags.clusterName", "job-1234-run-5678");
+      }
+      TestListener listener = new TestListener(conf, clock.source);
+      listener.onApplicationStart(applicationStart("golden"));
+      Properties sql = withSql(propsWithoutSql(props), 1L);
+      sqlStart(listener, 1L, 100_000);
+      runJob(listener, 1, 100_000, 101_000, sql);
+      sqlEnd(listener, 1L, 101_500);
+      // A shared driver hosts a second run; both are swept before a late job of the first.
+      Properties sibling = propsWithoutSql(props);
+      sibling.setProperty("spark.databricks.job.runId", "9013");
+      runJob(listener, 2, 102_000, 103_000, sibling);
+      listener.sweepIdleDatabricksTaskRuns(103_000 + TIMEOUT_MS);
+      runJob(listener, 3, 200_000, 201_000, propsWithoutSql(props));
+      listener.finishApplication(300_000, null, 0, null);
+      ownWriter.waitForTraces(mode == ParentMode.LEGACY ? 3 : 5);
+      return ownWriter.stream()
+          .flatMap(List::stream)
+          .sorted(
+              Comparator.comparingLong(DDSpan::getStartTime)
+                  .thenComparing(s -> s.getOperationName().toString()))
+          .map(s ->
+              Arrays.<Object>asList(
+                  s.getOperationName().toString(),
+                  s.getTraceId(),
+                  s.getSpanId(),
+                  s.getParentId(),
+                  s.getStartTime(),
+                  s.getDurationNano(),
+                  s.isError(),
+                  new HashMap<>(s.getTags()),
+                  snapshotLinks(s)))
+          .collect(Collectors.toList());
+    } finally {
+      ownTracer.close();
+      AgentTracer.forceRegister(shared);
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------------------------
@@ -1046,6 +1358,18 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   // Event builders for Spark 2.4 / Scala 2.12 (the spark-common test classpath).
 
   private static Properties taskProps(String jobId, String jobRunId, String taskRunId) {
+    Properties p = plainTaskProps(jobId, jobRunId, taskRunId);
+    p.setProperty(INJECTED_PREFIX + "root_job_id", "44");
+    p.setProperty(INJECTED_PREFIX + "root_job_run_id", "55");
+    p.setProperty(INJECTED_PREFIX + "root_task_run_id", "66");
+    p.setProperty(INJECTED_PREFIX + "run_id", "77");
+    p.setProperty(INJECTED_PREFIX + "parent_run_id", "88");
+    p.setProperty(INJECTED_PREFIX + "org_id", "99");
+    p.setProperty("spark.databricks.notebook.path", "/Shared/child");
+    return p;
+  }
+
+  private static Properties plainTaskProps(String jobId, String jobRunId, String taskRunId) {
     Properties p = new Properties();
     p.setProperty("spark.databricks.job.id", jobId);
     p.setProperty("spark.databricks.job.parentRunId", jobRunId);

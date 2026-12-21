@@ -30,6 +30,23 @@ to see traces sooner. Streaming and interactive work without job and task run ID
 With neither flag set, Databricks keeps the existing topology, where Spark spans are parented to
 the Databricks task and no `spark.application` span is emitted.
 
+`DD_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED` defaults to `false` and is independent of both
+flags above. When enabled, Spark local properties `spark.datadog.databricks.root_job_id`,
+`root_job_run_id` and `root_task_run_id` (all with the same prefix) can parent a child notebook's
+Spark work to its root Databricks task execution. All three values must contain only ASCII digits,
+and the root job ID must differ from `spark.databricks.job.id`. Missing or invalid values keep the
+existing topology; root notebooks are unchanged. With span links enabled, the child's
+`spark.application` joins the root trace instead of linking to it. Without span links, no application
+span is added: top-level `spark.sql` / `spark.job` spans join the root trace directly.
+
+Injected children carry `notebook_path`, root Databricks IDs, and the throwaway job ID in
+`databricks_notebook_workflow_job_id`. Optional properties under the same prefix, `run_id` and
+`parent_run_id`, populate `databricks_notebook_run_id` and `databricks_notebook_parent_run_id`.
+When both Spark conf `spark.databricks.workspaceUrl` and local property
+`spark.datadog.databricks.org_id` are present, `databricks_run_url` opens
+`https://<host>/jobs/<throwawayJobId>/runs/1?o=<orgId>` and `databricks_root_run_url` opens the root
+job run. With the flag disabled, these properties are not read and existing runtime tags are unchanged.
+
 Structured Streaming keeps its per-microbatch `spark.streaming_batch` traces. Streaming-only drivers
 with completed microbatches do not emit an application-lifetime `spark.application`, even when
 OpenLineage parent metadata is present. Mixed batch/streaming drivers retain the application trace
