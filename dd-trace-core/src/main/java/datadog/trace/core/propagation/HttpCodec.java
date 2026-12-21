@@ -251,7 +251,8 @@ public class HttpCodec {
 
       KeysUnion(List<Extractor> extractors) {
         this.parts = new CarrierKeys[extractors.size()];
-        CarrierKeys union = CarrierKeys.none();
+        // ExtractionCache reads the Datadog parent id itself, as a fallback parent for any style.
+        CarrierKeys union = CarrierKeys.of(SPAN_ID_KEY);
         for (int i = 0; i < this.parts.length; i++) {
           this.parts[i] = extractors.get(i).keys();
           union = union.union(this.parts[i]);

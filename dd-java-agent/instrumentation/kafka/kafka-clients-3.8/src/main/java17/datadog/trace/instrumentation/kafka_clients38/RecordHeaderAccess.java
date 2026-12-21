@@ -141,11 +141,12 @@ public final class RecordHeaderAccess {
           if (name != null) {
             return name;
           }
-          if (!keys.hasPrefixAscii(buffer)) {
+          if (!keys.hasPrefixAscii(buffer) && !keys.hasNonAscii()) {
             return null;
           }
         }
-        // A prefix match, or no accessible array: decode through key(), as key(RecordHeader) does.
+        // A prefix match, a key a non-ASCII name might match, or no accessible array: decode
+        // through key(), as key(RecordHeader) does.
         key = header.key();
       }
       return keys.contains(key) ? key : null;

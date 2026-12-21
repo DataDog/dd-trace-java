@@ -114,4 +114,19 @@ class TextMapExtractAdapterKeysTest {
       return value;
     }
   }
+
+  /** Byte matching can't find a non-ASCII name, so its key is decoded rather than skipped. */
+  @Test
+  void filteredVisitKeepsAConfiguredNonAsciiName() {
+    RecordHeaders headers = new RecordHeaders();
+    headers.add(fetched("x-r\u00e9gion", "eu"));
+    headers.add(fetched("content-type", "application/json"));
+    List<String> seen = new ArrayList<>();
+    new TextMapExtractAdapter(false)
+        .forEachKeyValue(
+            headers,
+            CarrierKeys.of("traceparent", "x-r\u00e9gion"),
+            (key, value) -> seen.add(key + "=" + value));
+    assertEquals(singletonList("x-r\u00e9gion=eu"), seen);
+  }
 }

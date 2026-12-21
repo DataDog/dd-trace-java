@@ -143,4 +143,13 @@ class CarrierKeysTest {
         "CarrierKeys{names=[traceparent, x-b3-traceid, x-datadog-trace-id], prefixes=[ot-baggage-]}",
         KEYS.toString());
   }
+
+  @Test
+  void nonAsciiNamesAndPrefixesAreFlagged() {
+    assertFalse(CarrierKeys.of("x-datadog-trace-id", "traceparent").hasNonAscii());
+    assertTrue(CarrierKeys.of("traceparent", "x-r\u00e9gion").hasNonAscii());
+    assertTrue(CarrierKeys.builder().prefix("ot-baggage-\u00e9").build().hasNonAscii());
+    assertFalse(CarrierKeys.all().hasNonAscii());
+    assertTrue(CarrierKeys.of("x-a").union(CarrierKeys.of("x-\u00e9")).hasNonAscii());
+  }
 }

@@ -38,6 +38,9 @@ public final class CarrierKeys {
   /** Lower-cased prefixes. */
   private final String[] prefixes;
 
+  /** Whether any name or prefix has a char outside ASCII, which byte matching can't find. */
+  private final boolean nonAscii;
+
   /**
    * For {@link Builder}: a nested class calling the private constructor would make the compiler add
    * a package-private synthetic one.
@@ -53,6 +56,27 @@ public final class CarrierKeys {
     this.namesByLength = namesByLength;
     this.asciiByLength = asciiByLength;
     this.prefixes = prefixes;
+    this.nonAscii = anyNonAscii(asciiByLength, prefixes);
+  }
+
+  private static boolean anyNonAscii(byte[][][] asciiByLength, String[] prefixes) {
+    for (byte[][] ascii : asciiByLength) {
+      if (ascii != null) {
+        for (byte[] bytes : ascii) {
+          if (bytes == null) {
+            return true;
+          }
+        }
+      }
+    }
+    for (String prefix : prefixes) {
+      for (int i = 0; i < prefix.length(); i++) {
+        if (prefix.charAt(i) > 0x7f) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Every key. */
@@ -72,6 +96,15 @@ public final class CarrierKeys {
 
   public static Builder builder() {
     return new Builder();
+  }
+
+  /**
+   * Whether a name or prefix has a char outside ASCII. {@link #nameAscii} and {@link
+   * #hasPrefixAscii} never match those, so a carrier matching key bytes must decode a key they
+   * don't match before skipping it.
+   */
+  public boolean hasNonAscii() {
+    return nonAscii;
   }
 
   /** Whether this is {@link #all()}. */

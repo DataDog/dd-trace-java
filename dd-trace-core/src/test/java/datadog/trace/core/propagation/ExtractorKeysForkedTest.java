@@ -215,4 +215,17 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
     assertTrue(keys.contains("traceparent"));
     assertSame(keys, compound.keys());
   }
+
+  /** Merging contexts falls back to the Datadog parent id, even when no Datadog style is on. */
+  @Test
+  void compoundExtractorKeysIncludeTheDatadogParentIdFallback() {
+    assumeFalse(ContextInterpreter.LOG_EXTRACT_HEADER_NAMES);
+    DynamicConfig<DynamicConfig.Snapshot> dynamicConfig = DynamicConfig.create().apply();
+    List<HttpCodec.Extractor> parts = new ArrayList<>();
+    parts.add(B3HttpCodec.newMultiExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    parts.add(W3CHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+
+    assertTrue(
+        new HttpCodec.CompoundExtractor(parts, false).keys().contains("x-datadog-parent-id"));
+  }
 }
