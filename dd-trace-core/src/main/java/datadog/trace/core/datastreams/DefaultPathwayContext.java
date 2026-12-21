@@ -89,12 +89,16 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
-  @SuppressFBWarnings(
-      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
-      justification =
-          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
-  public synchronized void setCheckpoint(
-      DataStreamsContext context, Consumer<StatsPoint> pointConsumer) {
+  public void setCheckpoint(DataStreamsContext context, Consumer<StatsPoint> pointConsumer) {
+    // resolve the tags under the service this checkpoint is reported under, and hash them before
+    // taking the lock: child spans share a started pathway, so they'd wait on each other's hashing
+    DataStreamsTags tags = context.tagsForService(serviceNameOverride);
+    tags.getHash();
+    setCheckpoint(context, tags, pointConsumer);
+  }
+
+  private synchronized void setCheckpoint(
+      DataStreamsContext context, DataStreamsTags tags, Consumer<StatsPoint> pointConsumer) {
     long startNanos = timeSource.getCurrentTimeNanos();
     long nanoTicks = timeSource.getNanoTicks();
 
@@ -116,8 +120,6 @@ public class DefaultPathwayContext implements PathwayContext {
       log.debug("Started {}", this);
     }
 
-    // resolve the tags under the service this checkpoint is reported under
-    DataStreamsTags tags = context.tagsForService(serviceNameOverride);
     // generate node hash
     long nodeHash = tags.getHash();
     // loop protection - a node should not be chosen as parent
@@ -136,8 +138,8 @@ public class DefaultPathwayContext implements PathwayContext {
         FNV64Hash.continueHash(
             tags.getAggregationHash(), DataStreamsTags.longToBytes(newHash), FNV64Hash.Version.v1);
 
-    long pathwayLatencyNano = nanoTicks - pathwayStartNanoTicks;
-    long edgeLatencyNano = nanoTicks - edgeStartNanoTicks;
+    long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
+    long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
 
     StatsPoint point =
         new StatsPoint(

@@ -32,6 +32,12 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onSpanBudget(final SpanBudget spanBudget) {}
 
+  /**
+   * A writer's span budget, unregistered when the writer's span processor closes. Budgets that were
+   * never registered, or are unlimited, may be passed and are ignored.
+   */
+  public void onSpanBudgetClosed(final SpanBudget spanBudget) {}
+
   public void onShutdown(final boolean flushSuccess) {}
 
   public void onPublish(final List<DDSpan> trace, final int samplingPriority) {}
@@ -128,15 +134,6 @@ public abstract class HealthMetrics implements AutoCloseable {
    */
   public void onMetricCollection(
       final OtelComponentId reader, final long durationNanos, @Nullable final Throwable error) {}
-
-  /**
-   * Reports that a writer's span processor started: its primary queue holds up to {@code
-   * queueCapacity} trace chunks.
-   */
-  public void onProcessorQueueStart(final int queueCapacity) {}
-
-  /** Reports that the writer's span processor has closed. */
-  public void onProcessorQueueStop() {}
 
   /**
    * Reports that the span processor finished with {@code spanCount} spans: taken off its queue for

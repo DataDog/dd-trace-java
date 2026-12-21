@@ -3,11 +3,13 @@ package datadog.trace.common.writer;
 import static datadog.trace.api.ProtocolVersion.V0_4;
 import static datadog.trace.api.ProtocolVersion.V0_5;
 import static datadog.trace.api.ProtocolVersion.V1_0;
+import static datadog.trace.common.writer.PayloadDispatcherImpl.IDLE_TRIM_DELAY_NANOS;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 import static java.util.Arrays.asList;
 import static java.util.Collections.nCopies;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -30,6 +32,7 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.NoopPathwayContext;
 import datadog.trace.api.sampling.PrioritySampling;
+import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.common.writer.ddagent.DDAgentApi;
 import datadog.trace.common.writer.ddagent.DDAgentMapperDiscovery;
 import datadog.trace.common.writer.ddagent.TraceMapperV0_4;
@@ -197,6 +200,146 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     // counts are reset after access
     assertEquals(0, newPayload.droppedSpans());
     assertEquals(0, newPayload.droppedTraces());
+  }
+
+  @Test
+  void idleFlushesReleaseChunksOnlyOnceTheWriterHasBeenIdleForTheDelay() throws Exception {
+    ControllableTimeSource time = new ControllableTimeSource();
+    PayloadDispatcherImpl dispatcher = newDispatcher(time);
+    fillToChunks(dispatcher, 4);
+    dispatcher.flush();
+    int sent = dispatcher.bufferedChunks();
+    assertTrue(sent >= 4, "the send keeps the chunks the payload used");
+
+    // idle, but not yet for the delay: the burst's chunks are kept
+    time.advance(IDLE_TRIM_DELAY_NANOS - 1);
+    dispatcher.flush();
+    assertEquals(sent, dispatcher.bufferedChunks());
+
+    // idle for the delay: each idle flush halves the surplus, down to one chunk
+    time.advance(1);
+    int kept = sent;
+    while (kept > 1) {
+      dispatcher.flush();
+      kept = 1 + (kept - 1) / 2;
+      assertEquals(kept, dispatcher.bufferedChunks());
+    }
+    dispatcher.flush();
+    assertEquals(1, dispatcher.bufferedChunks());
+  }
+
+  @Test
+  void sendingAPayloadRestartsTheIdleDelay() throws Exception {
+    ControllableTimeSource time = new ControllableTimeSource();
+    PayloadDispatcherImpl dispatcher = newDispatcher(time);
+    List<DDSpan> trace = Collections.singletonList(realSpan());
+    int traces = fillToChunks(dispatcher, 4);
+    dispatcher.flush();
+
+    // a second payload of the same size, just inside the delay
+    time.advance(IDLE_TRIM_DELAY_NANOS - 1);
+    for (int i = 0; i < traces; ++i) {
+      dispatcher.addTrace(trace);
+    }
+    dispatcher.flush();
+    int sent = dispatcher.bufferedChunks();
+
+    // the delay counts from the latest payload, not the first
+    time.advance(IDLE_TRIM_DELAY_NANOS - 1);
+    dispatcher.flush();
+    assertEquals(sent, dispatcher.bufferedChunks());
+  }
+
+  /** The buffer is in use until a send returns, so a slow send doesn't eat into the delay. */
+  @Test
+  void theIdleDelayStartsWhenTheSendFinishes() throws Exception {
+    ControllableTimeSource time = new ControllableTimeSource();
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.sendSerializedTraces(any()))
+        .thenAnswer(invocation -> {
+          time.advance(IDLE_TRIM_DELAY_NANOS);
+          return RemoteApi.Response.success(200);
+        });
+    PayloadDispatcherImpl dispatcher = newDispatcher(time, api);
+    fillToChunks(dispatcher, 4);
+    dispatcher.flush(); // a send that takes the whole delay
+    int sent = dispatcher.bufferedChunks();
+
+    dispatcher.flush();
+    assertEquals(sent, dispatcher.bufferedChunks());
+  }
+
+  /** A protocol change lets the old buffer go before discovery, which can fail to allocate. */
+  @Test
+  void aProtocolChangeReleasesTheOldBufferBeforeDiscovery() throws Exception {
+    RemoteMapper mapper = new TraceMapperV0_4();
+    boolean[] outdated = {false};
+    RemoteMapperDiscovery discovery =
+        new RemoteMapperDiscovery() {
+          @Override
+          public void discover() {
+            if (outdated[0]) {
+              throw new OutOfMemoryError("the new mapper's dictionary");
+            }
+          }
+
+          @Override
+          public RemoteMapper getMapper() {
+            return outdated[0] ? null : mapper;
+          }
+
+          @Override
+          public boolean isOutdated() {
+            return outdated[0];
+          }
+        };
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    PayloadDispatcherImpl dispatcher =
+        new PayloadDispatcherImpl(
+            discovery,
+            api,
+            mock(HealthMetrics.class),
+            monitoring,
+            ExportRecorder.NO_OP,
+            new ControllableTimeSource());
+    fillToChunks(dispatcher, 4);
+    dispatcher.flush();
+    assertTrue(dispatcher.bufferedChunks() >= 4);
+
+    outdated[0] = true;
+    assertThrows(OutOfMemoryError.class, () -> dispatcher.addTrace(singletonList(realSpan())));
+    assertEquals(0, dispatcher.bufferedChunks());
+  }
+
+  private static PayloadDispatcherImpl newDispatcher(ControllableTimeSource time) {
+    DDAgentApi api = mock(DDAgentApi.class);
+    when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
+    return newDispatcher(time, api);
+  }
+
+  private static PayloadDispatcherImpl newDispatcher(ControllableTimeSource time, DDAgentApi api) {
+    DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
+    when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
+    return new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        mock(HealthMetrics.class),
+        monitoring,
+        ExportRecorder.NO_OP,
+        time);
+  }
+
+  /** Adds traces to an empty buffer until it uses {@code chunks} chunks; returns how many. */
+  private int fillToChunks(PayloadDispatcherImpl dispatcher, int chunks) throws Exception {
+    List<DDSpan> trace = Collections.singletonList(realSpan());
+    int traces = 0;
+    while (dispatcher.bufferedChunks() < chunks) {
+      assertTrue(traces < 1_000_000, "payload never reached " + chunks + " chunks");
+      dispatcher.addTrace(trace);
+      ++traces;
+    }
+    return traces;
   }
 
   @Test
