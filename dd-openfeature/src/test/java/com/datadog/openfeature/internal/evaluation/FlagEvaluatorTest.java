@@ -263,7 +263,7 @@ class FlagEvaluatorTest {
     return "{\"observeFullEvaluationData\":true,\"flags\":{\"flag\":{\"key\":\"flag\","
         + "\"enabled\":true,\"variationType\":\"INTEGER\","
         + "\"variations\":{\"on\":{\"key\":\"on\",\"value\":1},\"off\":{\"key\":\"off\",\"value\":0}},"
-        + "\"allocations\":[{\"key\":\"allocation\",\"splits\":[{"
+        + "\"allocations\":[{\"doLog\":false,\"key\":\"allocation\",\"splits\":[{"
         + variationKey
         + "\"shards\":[]}]}]}}}";
   }

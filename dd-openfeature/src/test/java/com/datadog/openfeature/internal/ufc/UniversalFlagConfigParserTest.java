@@ -474,7 +474,7 @@ class UniversalFlagConfigParserTest {
             "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"STRING\","
                 + "\"variations\":{\"a\":{\"key\":\"a\",\"value\":\"a\"},"
                 + "\"b\":{\"key\":\"b\",\"value\":\"b\"}},"
-                + "\"allocations\":[{\"key\":\"alloc\",\"rules\":[],"
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"alloc\",\"rules\":[],"
                 + "\"splits\":[{\"variationKey\":\"a\",\"shards\":[],"
                 + "\"features\":[{\"key\":\"k\",\"value\":\"v\",\"destinations\":[\"HOOK\"]}]}]}]}}}");
 
@@ -504,7 +504,7 @@ class UniversalFlagConfigParserTest {
         deserialize(
             "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"STRING\","
                 + "\"variations\":{\"a\":{\"key\":\"a\",\"value\":\"a\"},\"gone\":null},"
-                + "\"allocations\":[{\"key\":\"alloc\",\"rules\":[{\"conditions\":["
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"alloc\",\"rules\":[{\"conditions\":["
                 + "{\"operator\":\"ONE_OF\",\"attribute\":\"x\",\"value\":[\"a\",null,\"b\"]},"
                 + "{\"operator\":\"ONE_OF\",\"attribute\":\"y\",\"value\":[null]},"
                 + "{\"operator\":\"ONE_OF\",\"attribute\":\"z\",\"value\":[]}]}],"
