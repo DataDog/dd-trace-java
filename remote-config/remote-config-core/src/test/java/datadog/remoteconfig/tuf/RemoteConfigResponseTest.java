@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.squareup.moshi.JsonDataException;
 import com.squareup.moshi.Moshi;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -27,20 +26,47 @@ class RemoteConfigResponseTest {
           new Moshi.Builder().add(Instant.class, new InstantJsonAdapter()).build());
 
   @TableTest({
-    "scenario                | targets                                                                                                   | duplicateKeyCause",
-    "duplicate top-level key | \"{'signatures': [], 'signatures': [], 'signed': {'version': 1}}\"                                        | true             ",
-    "duplicate signed key    | \"{'signatures': [], 'signed': {'version': 1}, 'signed': {'version': 1}}\"                                | true             ",
-    "duplicate nested key    | \"{'signatures': [], 'signed': {'version': 1, 'version': 1}}\"                                            | true             ",
-    "duplicate target path   | \"{'signatures': [], 'signed': {'version': 1, 'targets': {'a/b': {'length': 1}, 'a/b': {'length': 1}}}}\" | true             ",
-    "targets is not object   | '[]'                                                                                                      | false            ",
-    "trailing data           | \"{'signatures': [], 'signed': {'version': 1}}{'x': 2}\"                                                  | false            "
+    "scenario                 | targets                                                                                                   | cause              ",
+    "duplicate top-level key  | \"{'signatures': [], 'signatures': [], 'signed': {'version': 1}}\"                                        | has multiple values",
+    "duplicate signed key     | \"{'signatures': [], 'signed': {'version': 1}, 'signed': {'version': 1}}\"                                | has multiple values",
+    "duplicate nested key     | \"{'signatures': [], 'signed': {'version': 1, 'version': 1}}\"                                            | has multiple values",
+    "duplicate key after null | \"{'signatures': [], 'signed': {'version': null, 'version': 1}}\"                                         | has multiple values",
+    "duplicate target path    | \"{'signatures': [], 'signed': {'version': 1, 'targets': {'a/b': {'length': 1}, 'a/b': {'length': 1}}}}\" | has multiple values",
+    "fractional long          | \"{'signatures': [], 'signed': {'version': 1.5}}\"                                                        | Expected a long    ",
+    "long out of range        | \"{'signatures': [], 'signed': {'version': 9223372036854775808}}\"                                        | Expected a long    ",
+    "targets is not object    | '[]'                                                                                                      | not a JSON object  ",
+    "trailing data            | \"{'signatures': [], 'signed': {'version': 1}}{'x': 2}\"                                                  | malformed JSON     "
   })
-  void malformedTargetsAreRejected(String targets, boolean duplicateKeyCause) {
+  void malformedTargetsAreRejected(String targets, String cause) {
     RuntimeException exception =
         assertThrows(RuntimeException.class, () -> parse(response(json(targets))));
 
     assertTrue(exception.getMessage().startsWith("Failed to parse fleet response"));
-    assertEquals(duplicateKeyCause, hasCause(exception, JsonDataException.class));
+    assertTrue(hasCauseMessage(exception, cause), () -> "no cause containing: " + cause);
+  }
+
+  @Test
+  void largeIntegersAreExact() {
+    long large = 9007199254740993L; // 2^53 + 1, not representable as a double
+    String targets =
+        json(
+            "{'signatures': [], 'signed': {'version': "
+                + large
+                + ", 'targets': {'"
+                + TARGET_PATH
+                + "': {'custom': {'v': "
+                + large
+                + "}, 'hashes': {}, 'length': "
+                + large
+                + "}}}}");
+
+    RemoteConfigResponse response = parse(response(targets)).get();
+
+    assertEquals(large, response.getTargetsSigned().version);
+    assertEquals(large, response.getUntypedTargetsSigned().get("version"));
+    RemoteConfigResponse.Targets.ConfigTarget target = response.getTarget(TARGET_PATH);
+    assertEquals(large, target.length);
+    assertEquals(large, target.custom.version);
   }
 
   @Test
@@ -111,9 +137,9 @@ class RemoteConfigResponseTest {
     return singleQuoted.replace('\'', '"');
   }
 
-  private static boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
+  private static boolean hasCauseMessage(Throwable throwable, String text) {
     for (Throwable t = throwable; t != null; t = t.getCause()) {
-      if (type.isInstance(t)) {
+      if (t.getMessage() != null && t.getMessage().contains(text)) {
         return true;
       }
     }
