@@ -1,14 +1,22 @@
 package datadog.trace.instrumentation.servlet5;
 
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.gateway.BlockResponseFunction;
+import datadog.trace.api.gateway.RequestContext;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
 import jakarta.servlet.AsyncContext;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +30,7 @@ import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.catalina.Context;
 import org.apache.catalina.Wrapper;
 import org.apache.catalina.startup.Tomcat;
@@ -72,6 +81,39 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     }
   }
 
+  /** Redispatches from a plain thread, so no tracing context is propagated to the dispatch. */
+  public static class DispatchServlet extends HttpServlet {
+    static final AtomicReference<AgentSpan> activeOnDispatch = new AtomicReference<>();
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      if (req.getDispatcherType() == DispatcherType.ASYNC) {
+        activeOnDispatch.set(activeSpan());
+        resp.setContentType("text/plain");
+        resp.getWriter().write("dispatched");
+        return;
+      }
+      AsyncContext async = req.startAsync();
+      new Thread(async::dispatch).start();
+    }
+  }
+
+  /** Blocks after request entry, as AppSec does for decisions made inside the application. */
+  public static class BlockingServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      RequestContext requestContext = activeSpan().getRequestContext();
+      BlockResponseFunction brf =
+          requestContext == null ? null : requestContext.getBlockResponseFunction();
+      if (brf == null) {
+        resp.getWriter().write("no block response function");
+        return;
+      }
+      brf.tryCommitBlockingResponse(
+          requestContext.getTraceSegment(), 403, BlockingContentType.NONE, emptyMap(), null);
+    }
+  }
+
   @BeforeAll
   static void startTomcat() throws Exception {
     tomcat = new Tomcat();
@@ -85,6 +127,11 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     Wrapper async = Tomcat.addServlet(ctx, "async", new AsyncServlet());
     async.setAsyncSupported(true);
     ctx.addServletMappingDecoded("/async", "async");
+    Wrapper dispatch = Tomcat.addServlet(ctx, "dispatch", new DispatchServlet());
+    dispatch.setAsyncSupported(true);
+    ctx.addServletMappingDecoded("/dispatch", "dispatch");
+    Tomcat.addServlet(ctx, "block", new BlockingServlet());
+    ctx.addServletMappingDecoded("/block", "block");
     tomcat.getConnector();
     tomcat.start();
     port = tomcat.getConnector().getLocalPort();
@@ -141,6 +188,26 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     DDSpan span = assertServletRequestSpan();
     assertEquals(200, span.getTag("http.status_code"));
     assertFalse(span.isError());
+  }
+
+  @Test
+  void activatesSpanOnAsyncRedispatch() throws Exception {
+    DispatchServlet.activeOnDispatch.set(null);
+    String response = get(port, "/dispatch");
+    assertTrue(response.endsWith("dispatched"), response);
+
+    DDSpan span = assertServletRequestSpan();
+    AgentSpan active = DispatchServlet.activeOnDispatch.get();
+    assertNotNull(active, "no active span during the async redispatch");
+    assertEquals(span.getSpanId(), active.getSpanId());
+  }
+
+  @Test
+  void commitsBlockingResponseRequestedAfterEntry() throws Exception {
+    String response = get(port, "/block");
+    assertTrue(response.startsWith("HTTP/1.1 403"), response);
+
+    assertServletRequestSpan();
   }
 
   static String get(int port, String path) throws IOException {

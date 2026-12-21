@@ -5,6 +5,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.ha
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.servlet5.Servlet5Decorator.DECORATE;
@@ -20,6 +21,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.gateway.Flow;
+import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -92,13 +94,20 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
     public static boolean before(
         @Advice.Argument(0) final ServletRequest request,
         @Advice.Argument(1) final ServletResponse response,
-        @Advice.Local("contextScope") ContextScope scope) {
+        @Advice.Local("contextScope") ContextScope scope,
+        @Advice.Local("reactivated") boolean reactivated) {
       if (!(request instanceof HttpServletRequest) || !(response instanceof HttpServletResponse)) {
         return false;
       }
       final Object contextAttr = request.getAttribute(DD_CONTEXT_ATTRIBUTE);
       if (contextAttr instanceof Context && spanFromContext((Context) contextAttr) != null) {
         // Created by an outer FilterChain or a parent request (forward/include/async dispatch).
+        if (activeSpan() == null) {
+          // Async redispatch on a thread without tracing context: reactivate it for the dispatch.
+          // The span is still finished by FinishAsyncListener.
+          scope = ((Context) contextAttr).attach();
+          reactivated = true;
+        }
         return false;
       }
 
@@ -109,6 +118,13 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
 
       final AgentSpan span = spanFromContext(context);
       DECORATE.afterStart(span);
+      final RequestContext requestContext = span.getRequestContext();
+      if (requestContext != null) {
+        // Lets AppSec block on decisions made after request entry, e.g. inside the application.
+        requestContext.setBlockResponseFunction(
+            new JakartaServletBlockResponseFunction(
+                httpServletRequest, (HttpServletResponse) response));
+      }
       DECORATE.onRequest(span, httpServletRequest, httpServletRequest, parentContext);
 
       httpServletRequest.setAttribute(DD_CONTEXT_ATTRIBUTE, context);
@@ -135,8 +151,13 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(0) final ServletRequest request,
         @Advice.Argument(1) final ServletResponse response,
         @Advice.Local("contextScope") final ContextScope scope,
+        @Advice.Local("reactivated") final boolean reactivated,
         @Advice.Thrown final Throwable throwable) {
       if (scope == null) {
+        return;
+      }
+      if (reactivated) {
+        scope.close();
         return;
       }
       // This advice created the span, so it must also finish it. The casts are safe here.
