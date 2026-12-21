@@ -11,9 +11,9 @@ import javax.annotation.Nonnull;
 public class DataStreamsContext implements ImplicitContextKeyed {
   private static final ContextKey<DataStreamsContext> CONTEXT_KEY =
       ContextKey.named("dsm-context-key");
-  private static final DataStreamsContext HTTP_CLIENT = forEdge("http", OUTBOUND);
-  private static final DataStreamsContext HTTP_SERVER = forEdge("http", INBOUND);
-  private static final DataStreamsContext GRPC_SERVER = forEdge("grpc", INBOUND);
+  private static final DataStreamsContext HTTP_CLIENT = forEdge("http", OUTBOUND, false);
+  private static final DataStreamsContext HTTP_SERVER = forEdge("http", INBOUND, true);
+  private static final DataStreamsContext GRPC_SERVER = forEdge("grpc", INBOUND, false);
 
   /** Fixed tags, or null when the tags are resolved from {@link #edgeTags}. */
   private final DataStreamsTags tags;
@@ -24,6 +24,7 @@ public class DataStreamsContext implements ImplicitContextKeyed {
   final long defaultTimestamp;
   final long payloadSizeBytes;
   final boolean sendCheckpoint;
+  private final boolean awaitsHttpRoute;
 
   public static DataStreamsContext fromContext(Context context) {
     return context.get(CONTEXT_KEY);
@@ -41,7 +42,8 @@ public class DataStreamsContext implements ImplicitContextKeyed {
 
   /**
    * Gets default DSM context for HTTP servers. The context is shared; its tags are resolved when
-   * the checkpoint is recorded.
+   * the checkpoint is recorded. Its stats point is held until the server span finishes, so it can
+   * carry the {@code http_route} tag.
    *
    * @return The default DSM context for HTTP servers.
    */
@@ -59,8 +61,10 @@ public class DataStreamsContext implements ImplicitContextKeyed {
     return GRPC_SERVER;
   }
 
-  private static DataStreamsContext forEdge(String type, DataStreamsTags.Direction direction) {
-    return new DataStreamsContext(null, new CachedDataStreamsTags(type, direction), 0, 0, true);
+  private static DataStreamsContext forEdge(
+      String type, DataStreamsTags.Direction direction, boolean awaitsHttpRoute) {
+    return new DataStreamsContext(
+        null, new CachedDataStreamsTags(type, direction), 0, 0, true, awaitsHttpRoute);
   }
 
   /**
@@ -70,7 +74,7 @@ public class DataStreamsContext implements ImplicitContextKeyed {
    * @return the created context.
    */
   public static DataStreamsContext fromTags(DataStreamsTags tags) {
-    return new DataStreamsContext(tags, null, 0, 0, true);
+    return new DataStreamsContext(tags, null, 0, 0, true, false);
   }
 
   /**
@@ -87,11 +91,11 @@ public class DataStreamsContext implements ImplicitContextKeyed {
    */
   public static DataStreamsContext create(
       DataStreamsTags tags, long defaultTimestamp, long payloadSizeBytes) {
-    return new DataStreamsContext(tags, null, defaultTimestamp, payloadSizeBytes, true);
+    return new DataStreamsContext(tags, null, defaultTimestamp, payloadSizeBytes, true, false);
   }
 
   public static DataStreamsContext fromTagsWithoutCheckpoint(DataStreamsTags tags) {
-    return new DataStreamsContext(tags, null, 0, 0, false);
+    return new DataStreamsContext(tags, null, 0, 0, false, false);
   }
 
   // That's basically a record for now
@@ -100,12 +104,14 @@ public class DataStreamsContext implements ImplicitContextKeyed {
       CachedDataStreamsTags edgeTags,
       long defaultTimestamp,
       long payloadSizeBytes,
-      boolean sendCheckpoint) {
+      boolean sendCheckpoint,
+      boolean awaitsHttpRoute) {
     this.tags = tags;
     this.edgeTags = edgeTags;
     this.defaultTimestamp = defaultTimestamp;
     this.payloadSizeBytes = payloadSizeBytes;
     this.sendCheckpoint = sendCheckpoint;
+    this.awaitsHttpRoute = awaitsHttpRoute;
   }
 
   /** Returns the tags for a checkpoint reported without a service name override. */
@@ -134,6 +140,14 @@ public class DataStreamsContext implements ImplicitContextKeyed {
 
   public boolean sendCheckpoint() {
     return this.sendCheckpoint;
+  }
+
+  /**
+   * Whether the checkpoint's stats point is held until the HTTP route is known instead of being
+   * submitted at once. The pathway hash is still computed when the checkpoint is set.
+   */
+  public boolean awaitsHttpRoute() {
+    return this.awaitsHttpRoute;
   }
 
   @Override

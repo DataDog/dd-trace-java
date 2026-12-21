@@ -13,6 +13,9 @@ public class DataStreamsTags {
 
   public static DataStreamsTags EMPTY = DataStreamsTags.create(null, null);
 
+  private static final int HASH_TAGS_END = 7;
+  private static final int AGGREGATION_TAGS_END = 13;
+
   private long hash;
   private long aggregationHash;
   private long completeHash;
@@ -33,6 +36,7 @@ public class DataStreamsTags {
   // informational tags
   protected final String group;
   protected final String consumerGroup;
+  protected final String httpRoute;
   protected final String hasRoutingKey;
   protected final String kafkaClusterId;
   protected final String partition;
@@ -51,6 +55,7 @@ public class DataStreamsTags {
   public static final String DATASET_NAMESPACE_TAG = "ds.namespace";
   public static final String HAS_ROUTING_KEY_TAG = "has_routing_key";
   public static final String KAFKA_CLUSTER_ID_TAG = "kafka_cluster_id";
+  public static final String HTTP_ROUTE_TAG = "http_route";
 
   private static volatile ThreadLocal<String> serviceNameOverride;
 
@@ -205,6 +210,11 @@ public class DataStreamsTags {
           break;
         case CONSUMER_GROUP_TAG:
           if (!Objects.equals(this.consumerGroup, tag)) {
+            return false;
+          }
+          break;
+        case HTTP_ROUTE_TAG:
+          if (!Objects.equals(this.httpRoute, tag)) {
             return false;
           }
           break;
@@ -386,55 +396,94 @@ public class DataStreamsTags {
     this.isManual = isManual != null ? MANUAL_TAG + ":" + isManual : null;
     this.group = group != null ? GROUP_TAG + ":" + group : null;
     this.consumerGroup = consumerGroup != null ? CONSUMER_GROUP_TAG + ":" + consumerGroup : null;
+    this.httpRoute = null;
     this.hasRoutingKey = hasRoutingKey != null ? HAS_ROUTING_KEY_TAG + ":" + hasRoutingKey : null;
     this.kafkaClusterId =
         kafkaClusterId != null ? KAFKA_CLUSTER_ID_TAG + ":" + kafkaClusterId : null;
     this.partition = partition != null ? PARTITION_TAG + ":" + partition : null;
 
-    this.hash = baseHash;
-
+    long startHash = baseHash;
     if (serviceNameOverride != null) {
-      this.hash = FNV64Hash.continueHash(this.hash, serviceNameOverride, FNV64Hash.Version.v1);
+      startHash = FNV64Hash.continueHash(startHash, serviceNameOverride, FNV64Hash.Version.v1);
     }
+    computeHashes(startHash);
+  }
 
-    // hashable tags are 0-6: bus, direction, exchange, topic, type, subscription, kafkaClusterId
-    for (int i = 0; i < 7; i++) {
+  private DataStreamsTags(DataStreamsTags base, String httpRoute) {
+    this.bus = base.bus;
+    this.direction = base.direction;
+    this.directionValue = base.directionValue;
+    this.exchange = base.exchange;
+    this.topic = base.topic;
+    this.type = base.type;
+    this.subscription = base.subscription;
+    this.datasetName = base.datasetName;
+    this.datasetNamespace = base.datasetNamespace;
+    this.isManual = base.isManual;
+    this.group = base.group;
+    this.consumerGroup = base.consumerGroup;
+    this.httpRoute = httpRoute != null ? HTTP_ROUTE_TAG + ":" + httpRoute : null;
+    this.hasRoutingKey = base.hasRoutingKey;
+    this.kafkaClusterId = base.kafkaClusterId;
+    this.partition = base.partition;
+    this.hash = base.hash;
+    computeAggregationHashes();
+  }
+
+  /**
+   * Returns a copy of these tags with the given {@code http_route} aggregation tag. The node hash
+   * is unchanged; only the aggregation and complete hashes include the route.
+   *
+   * @param httpRoute the route value, e.g. {@code GET /orders/{id}}, or null for none.
+   */
+  public DataStreamsTags withHttpRoute(String httpRoute) {
+    return new DataStreamsTags(this, httpRoute);
+  }
+
+  private void computeHashes(long baseHash) {
+    this.hash = baseHash;
+    for (int i = 0; i < HASH_TAGS_END; i++) {
       String tag = this.tagByIndex(i);
       if (tag != null) {
-        this.nonNullSize++;
         this.hash = FNV64Hash.continueHash(this.hash, tag, FNV64Hash.Version.v1);
       }
     }
+    computeAggregationHashes();
+  }
 
-    // aggregation tags are 7-11: datasetName, datasetNamespace, isManual, group, consumerGroup
+  private void computeAggregationHashes() {
     this.aggregationHash = this.hash;
-    for (int i = 7; i < 12; i++) {
+    for (int i = HASH_TAGS_END; i < AGGREGATION_TAGS_END; i++) {
       String tag = this.tagByIndex(i);
       if (tag != null) {
-        this.nonNullSize++;
         this.aggregationHash =
             FNV64Hash.continueHash(this.aggregationHash, tag, FNV64Hash.Version.v1);
       }
     }
 
-    // values are 12-13: partition, hasRoutingKey
     this.completeHash = aggregationHash;
-    for (int i = 12; i < this.size(); i++) {
+    for (int i = AGGREGATION_TAGS_END; i < this.size(); i++) {
       String tag = this.tagByIndex(i);
       if (tag != null) {
-        this.nonNullSize++;
         this.completeHash = FNV64Hash.continueHash(this.completeHash, tag, FNV64Hash.Version.v1);
+      }
+    }
+
+    this.nonNullSize = 0;
+    for (int i = 0; i < this.size(); i++) {
+      if (this.tagByIndex(i) != null) {
+        this.nonNullSize++;
       }
     }
   }
 
   public int size() {
     // make sure it's in sync with tagByIndex logic
-    return 14;
+    return 15;
   }
 
-  // WARNING: DO NOT REORDER! Indices 0-6 are hash tags, 7-11 are aggregation tags, 12-13 are
-  // values. Reordering breaks hashing!
+  // WARNING: DO NOT REORDER! Indices 0-6 are hash tags, 7-12 are aggregation tags, 13-14 are
+  // values. New tags go at the end of their tier. Reordering breaks hashing!
   public String tagByIndex(int index) {
     switch (index) {
       case 0:
@@ -462,8 +511,10 @@ public class DataStreamsTags {
       case 11:
         return this.consumerGroup;
       case 12:
-        return this.partition;
+        return this.httpRoute;
       case 13:
+        return this.partition;
+      case 14:
         return this.hasRoutingKey;
       default:
         return null;
@@ -516,6 +567,10 @@ public class DataStreamsTags {
 
   public String getConsumerGroup() {
     return this.consumerGroup;
+  }
+
+  public String getHttpRoute() {
+    return this.httpRoute;
   }
 
   public String getPartition() {
@@ -581,6 +636,8 @@ public class DataStreamsTags {
         + this.group
         + "', consumerGroup='"
         + this.consumerGroup
+        + "', httpRoute='"
+        + this.httpRoute
         + "', hasRoutingKey='"
         + this.hasRoutingKey
         + "', kafkaClusterId='"

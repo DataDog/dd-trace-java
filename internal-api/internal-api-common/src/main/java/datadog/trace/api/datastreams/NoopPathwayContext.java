@@ -27,6 +27,16 @@ public class NoopPathwayContext implements PathwayContext {
   }
 
   @Override
+  public StatsPoint holdPoint(StatsPoint point, long spanId) {
+    return null;
+  }
+
+  @Override
+  public StatsPoint takeHeldPoint(long spanId) {
+    return null;
+  }
+
+  @Override
   public String encode() {
     return null;
   }
