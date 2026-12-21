@@ -95,8 +95,9 @@ mechanism is certain or the severity is catastrophic.
   (hoisting an invariant out of a loop, a denser data structure, removing an allocation);
   **routine adoption of a known-better idiom** (migrating to a lower-overhead builder / API /
   toolkit primitive — no visible downside); **replacing a lock with a compare-and-set on
-  immutable state** (the preferred idiom — review it for correctness under J17 in
-  `checks/collections.md` instead); or a change that **ships a benchmark/JFR**
+  immutable state** (not downside-free, but a policy override: J17 in `checks/concurrency.md`
+  records the JDK 8/11 regression and accepts it, so review the swap for correctness under J17
+  instead of asking for a measurement); or a change that **ships a benchmark/JFR**
   (well-evidenced — recognize it). One line; a nudge, not a code-pattern finding.
 - **Shipped core code is stricter — see the core performance rules in `AGENTS.md`.** In the
   paths those rules cover, check each performance claim (in the title, description, or commits)
