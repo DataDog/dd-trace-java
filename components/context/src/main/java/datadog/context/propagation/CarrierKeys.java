@@ -38,6 +38,15 @@ public final class CarrierKeys {
   /** Lower-cased prefixes. */
   private final String[] prefixes;
 
+  /**
+   * For {@link Builder}: a nested class calling the private constructor would make the compiler add
+   * a package-private synthetic one.
+   */
+  private static CarrierKeys create(
+      String[][] namesByLength, byte[][][] asciiByLength, String[] prefixes) {
+    return new CarrierKeys(false, namesByLength, asciiByLength, prefixes);
+  }
+
   private CarrierKeys(
       boolean all, String[][] namesByLength, byte[][][] asciiByLength, String[] prefixes) {
     this.all = all;
@@ -302,7 +311,7 @@ public final class CarrierKeys {
           }
         }
       }
-      return new CarrierKeys(false, namesByLength, asciiByLength, prefixes.toArray(new String[0]));
+      return create(namesByLength, asciiByLength, prefixes.toArray(new String[0]));
     }
 
     /** {@code name}'s ASCII bytes, or null if it has a char outside ASCII. */
