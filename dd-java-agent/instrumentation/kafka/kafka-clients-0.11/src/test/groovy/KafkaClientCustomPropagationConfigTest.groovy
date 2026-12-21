@@ -40,7 +40,7 @@ class KafkaClientCustomPropagationConfigTest extends InstrumentationSpecificatio
   KafkaEmbedded embeddedKafka
 
   def setup() {
-    embeddedKafka = new KafkaEmbedded(1, true, SHARED_TOPIC[0], SHARED_TOPIC[1], SHARED_TOPIC[2], SHARED_TOPIC[3])
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, SHARED_TOPIC[0], SHARED_TOPIC[1], SHARED_TOPIC[2], SHARED_TOPIC[3])
     embeddedKafka.before()
   }
 

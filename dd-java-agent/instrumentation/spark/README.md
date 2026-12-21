@@ -11,10 +11,20 @@ batch work, including drivers that also run Structured Streaming. Its trace ID i
 OpenLineage forwarding, but the span is created lazily when batch work starts (or at completion for
 an application with no jobs). OpenLineage execution context is linked from that root.
 
-Databricks drivers are not part of this rollout: with either flag enabled they keep the existing
-topology, where Spark spans are parented to the Databricks task and no `spark.application` span is
-emitted. A shared Databricks driver runs many task runs, so task-level traces are introduced
-separately.
+On Databricks, a shared driver runs many task runs, so with either flag enabled each job task run
+gets its own `spark.application` span instead: the root of a new trace, with one span link to the
+run's `databricks.task` span. It is built when the run closes, either after
+`DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS` (default 60) seconds without activity,
+checked on driver heartbeats and at job or SQL end, or at application shutdown. Its top-level
+`spark.sql` / `spark.job` children are sent as soon as they finish and keep the `databricks_*`
+tags. Jobs of a task run that has already closed are tagged `_dd.spark.late_to_task_run`: a job
+whose SQL execution is still open stays under its `spark.sql` span, otherwise its top-level span is
+parented to `databricks.task` as before. The root is only sent once the run has been idle for the
+timeout, so it shows up at least one timeout after the run's last activity. Raise the timeout for
+tasks with long driver-only work between Spark jobs, so later jobs are not tagged late. Lower it
+to see traces sooner. Streaming and interactive work without job and task run IDs are unchanged.
+With neither flag set, Databricks keeps the existing topology, where Spark spans are parented to
+the Databricks task and no `spark.application` span is emitted.
 
 Structured Streaming keeps its per-microbatch `spark.streaming_batch` traces. Streaming-only drivers
 with completed microbatches do not emit an application-lifetime `spark.application`, even when
@@ -24,4 +34,5 @@ also remains separate and does not join executor diagnostic traces to the driver
 
 Delivery uses the tracer's existing partial-flush settings. A lower threshold can make completed
 children visible while the application root is open. With partial flush disabled, or below the
-configured threshold, completed children may remain buffered until application termination.
+configured threshold, completed children may remain buffered until application termination. This
+applies to the non-Databricks root only: on Databricks, children are not buffered.

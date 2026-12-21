@@ -1,6 +1,7 @@
 package datadog.trace.core.monitor;
 
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.propagation.opg.OrgGuard;
 import java.util.List;
@@ -24,6 +25,12 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void start() {}
 
   public void onStart(final int queueCapacity) {}
+
+  /**
+   * A writer's span budget, registered when the writer is created; each writer that uses one has
+   * its own. Unlimited budgets may be passed and are ignored.
+   */
+  public void onSpanBudget(final SpanBudget spanBudget) {}
 
   public void onShutdown(final boolean flushSuccess) {}
 
