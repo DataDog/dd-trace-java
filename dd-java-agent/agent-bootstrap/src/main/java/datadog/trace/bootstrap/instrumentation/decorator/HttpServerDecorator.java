@@ -316,23 +316,23 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
       if (shouldTagIps) {
         String forwarded = extracted.getForwarded();
         if (forwarded != null) {
-          span.setTag(Tags.HTTP_FORWARDED, forwarded);
+          span.setTag(KnownTags.HTTP_FORWARDED, forwarded);
         }
         String forwardedProto = extracted.getXForwardedProto();
         if (forwardedProto != null) {
-          span.setTag(Tags.HTTP_FORWARDED_PROTO, forwardedProto);
+          span.setTag(KnownTags.HTTP_FORWARDED_PROTO, forwardedProto);
         }
         String forwardedHost = extracted.getXForwardedHost();
         if (forwardedHost != null) {
-          span.setTag(Tags.HTTP_FORWARDED_HOST, forwardedHost);
+          span.setTag(KnownTags.HTTP_FORWARDED_HOST, forwardedHost);
         }
         String forwardedIp = extracted.getXForwardedFor();
         if (forwardedIp != null) {
-          span.setTag(Tags.HTTP_FORWARDED_IP, forwardedIp);
+          span.setTag(KnownTags.HTTP_FORWARDED_IP, forwardedIp);
         }
         String forwardedPort = extracted.getXForwardedPort();
         if (forwardedPort != null) {
-          span.setTag(Tags.HTTP_FORWARDED_PORT, forwardedPort);
+          span.setTag(KnownTags.HTTP_FORWARDED_PORT, forwardedPort);
         }
       }
       String userAgent = extracted.getUserAgent();
@@ -599,11 +599,24 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
               cbp.getCallback(EVENTS.requestHeader()),
               cbp.getCallback(EVENTS.requestHeaderDone()));
       if (null != igKeyClassifier) {
-        getter.forEachKey(carrier, igKeyClassifier);
+        if (hasHeaderConsumer(requestContext)) {
+          getter.forEachKey(carrier, igKeyClassifier);
+        }
         return igKeyClassifier.done();
       }
     }
     return Flow.ResultFlow.empty();
+  }
+
+  /**
+   * Whether a product that reads headers through the gateway (AppSec, IAST) tracks this request.
+   * Their header callbacks do nothing without their request data, and AppSec registers them even
+   * while inactive (its default), so walking the headers then only converts every name and value to
+   * a String for nothing.
+   */
+  private static boolean hasHeaderConsumer(RequestContext requestContext) {
+    return requestContext.getData(RequestContextSlot.APPSEC) != null
+        || requestContext.getData(RequestContextSlot.IAST) != null;
   }
 
   @SuppressWarnings("UnusedReturnValue")
@@ -655,7 +668,10 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
             cbp.getCallback(EVENTS.responseHeader()),
             cbp.getCallback(EVENTS.responseHeaderDone()));
     if (null != igKeyClassifier) {
-      contextVisitor.forEachKey(carrier, igKeyClassifier);
+      // Response headers go only to AppSec (IAST registers no response-header callback).
+      if (requestContext.getData(RequestContextSlot.APPSEC) != null) {
+        contextVisitor.forEachKey(carrier, igKeyClassifier);
+      }
       return igKeyClassifier.done();
     }
     return Flow.ResultFlow.empty();
@@ -812,10 +828,10 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
         return true;
       }
       if (!endpointScanSeen && HEADER_ENDPOINT_SCAN.equalsIgnoreCase(key)) {
-        span.setTag(Tags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN, value);
+        span.setTag(KnownTags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN, value);
         endpointScanSeen = true;
       } else if (!securityTestSeen && HEADER_SECURITY_TEST.equalsIgnoreCase(key)) {
-        span.setTag(Tags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST, value);
+        span.setTag(KnownTags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST, value);
         securityTestSeen = true;
       }
       // Stop iteration once both markers found, capping work on pathological header counts.

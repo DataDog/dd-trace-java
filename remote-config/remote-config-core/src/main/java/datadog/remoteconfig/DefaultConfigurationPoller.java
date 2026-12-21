@@ -22,6 +22,7 @@ import datadog.trace.api.Config;
 import datadog.trace.util.AgentTaskScheduler;
 import datadog.trace.util.AgentThreadFactory;
 import datadog.trace.util.SizeCheckedInputStream;
+import datadog.trace.util.Strings;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -65,8 +66,6 @@ public class DefaultConfigurationPoller
   private final Ed25519PublicKey key;
   private final Config config;
   private final String tracerVersion;
-  private final String containerId;
-  private final String entityId;
   private final OkHttpClient httpClient;
   private final RatelimitedLogger ratelimitedLogger;
   private final Supplier<String> urlSupplier;
@@ -87,17 +86,10 @@ public class DefaultConfigurationPoller
   private boolean fatalOnInitialization = false;
 
   public DefaultConfigurationPoller(
-      Config config,
-      String tracerVersion,
-      String containerId,
-      String entityId,
-      Supplier<String> urlSupplier,
-      OkHttpClient client) {
+      Config config, String tracerVersion, Supplier<String> urlSupplier, OkHttpClient client) {
     this(
         config,
         tracerVersion,
-        containerId,
-        entityId,
         urlSupplier,
         client,
         new AgentTaskScheduler(AgentThreadFactory.AgentThread.REMOTE_CONFIG));
@@ -107,15 +99,11 @@ public class DefaultConfigurationPoller
   public DefaultConfigurationPoller(
       Config config,
       String tracerVersion,
-      String containerId,
-      String entityId,
       Supplier<String> urlSupplier,
       OkHttpClient httpClient,
       AgentTaskScheduler taskScheduler) {
     this.config = config;
     this.tracerVersion = tracerVersion;
-    this.containerId = containerId;
-    this.entityId = entityId;
     this.urlSupplier = urlSupplier;
     this.keyId = config.getRemoteConfigTargetsKeyId();
     String keyStr = config.getRemoteConfigTargetsKey();
@@ -278,8 +266,7 @@ public class DefaultConfigurationPoller
               .add(ByteString.class, new RawJsonAdapter())
               .build();
       this.responseFactory = new RemoteConfigResponse.Factory(moshi);
-      this.requestFactory =
-          new PollerRequestFactory(config, tracerVersion, containerId, entityId, url, moshi);
+      this.requestFactory = new PollerRequestFactory(config, tracerVersion, url, moshi);
     } catch (Exception e) {
       // We can't recover from this, so we'll not try to initialize again.
       fatalOnInitialization = true;
@@ -474,9 +461,9 @@ public class DefaultConfigurationPoller
     }
     StringBuilder aggregateMessage = new StringBuilder();
     aggregateMessage.append(
-        String.format("Failed to apply configuration due to %d errors:%n", errors.size()));
+        Strings.format("Failed to apply configuration due to %d errors:%n", errors.size()));
     for (int i = 0; i < errors.size(); i++) {
-      aggregateMessage.append(String.format(" (%d) %s%n", i + 1, errors.get(i).getMessage()));
+      aggregateMessage.append(Strings.format(" (%d) %s%n", i + 1, errors.get(i).getMessage()));
     }
     return aggregateMessage.toString();
   }

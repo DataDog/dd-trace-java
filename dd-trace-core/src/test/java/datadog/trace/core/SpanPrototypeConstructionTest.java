@@ -2,10 +2,15 @@ package datadog.trace.core;
 
 import static datadog.trace.bootstrap.instrumentation.api.Tags.COMPONENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CLIENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.api.Config;
+import datadog.trace.bootstrap.instrumentation.api.SpanKind;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.common.writer.ListWriter;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +73,36 @@ public class SpanPrototypeConstructionTest extends DDCoreJavaSpecification {
   }
 
   @Test
+  void seedsSpanKindOrdinalFromEnum() {
+    final SpanPrototype clientPrototype =
+        SpanPrototype.builder()
+            .initInstrumentationName("test-instr")
+            .initOperationName("client.op")
+            .initKind(SpanKind.CLIENT)
+            .build();
+    DDSpan span = (DDSpan) tracer.buildSpan(clientPrototype, null).start();
+    try {
+      assertEquals(SPAN_KIND_CLIENT, span.getSpanKindString());
+      assertEquals(SPAN_KIND_CLIENT, span.getTags().get(SPAN_KIND));
+      assertTrue(span.isOutbound());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void explicitSpanKindOverridesPrototypeKind() {
+    DDSpan span =
+        (DDSpan) tracer.buildSpan(prototype, null).withTag(SPAN_KIND, SPAN_KIND_CLIENT).start();
+    try {
+      assertEquals(SPAN_KIND_CLIENT, span.getSpanKindString());
+      assertEquals(SPAN_KIND_CLIENT, span.getTags().get(SPAN_KIND));
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
   void explicitOperationNameOverridesPrototype() {
     DDSpan span = (DDSpan) tracer.buildSpan(prototype, "explicit.op").start();
     try {
@@ -85,6 +120,92 @@ public class SpanPrototypeConstructionTest extends DDCoreJavaSpecification {
       assertEquals("test-component", span.getTags().get(COMPONENT));
     } finally {
       span.finish();
+    }
+  }
+
+  @Test
+  void singleSpanBuilderSeedsPrototype() {
+    DDSpan span = (DDSpan) tracer.singleSpanBuilder(prototype, null).start();
+    try {
+      assertEquals("proto.op", span.getOperationName().toString());
+      assertEquals("web", span.getSpanType());
+      assertEquals("test-component", span.getTags().get(COMPONENT));
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void aReusedSingleSpanBuilderDropsThePrototype() {
+    // the thread's reusable builder carried a prototype for the first span; reset must clear it
+    CoreTracer.CoreSpanBuilder prototypeBuilder = tracer.singleSpanBuilder(prototype, null);
+    prototypeBuilder.start().finish();
+    CoreTracer.CoreSpanBuilder plainBuilder = tracer.singleSpanBuilder("other-instr", "plain.op");
+    if (Config.get().isSpanBuilderReuseEnabled()) {
+      assertSame(prototypeBuilder, plainBuilder, "the prototype overload should reuse the builder");
+    }
+    DDSpan plain = (DDSpan) plainBuilder.start();
+    try {
+      assertNull(plain.getTags().get(COMPONENT));
+      assertNull(plain.getSpanType());
+    } finally {
+      plain.finish();
+    }
+  }
+
+  @Test
+  void applyOverwritingAfterStartStampsThePrototype() {
+    // the decorator path: start by name, then afterStart stamps the prototype over the span
+    DDSpan span = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      span.applyOverwriting(prototype);
+      assertEquals("web", span.getSpanType());
+      assertEquals("test-component", span.getTags().get(COMPONENT));
+      assertEquals(SPAN_KIND_SERVER, span.getTags().get(SPAN_KIND));
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void applyOverwritingReplacesATagTheSpanAlreadyHas() {
+    DDSpan span = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      span.setTag(COMPONENT, "earlier");
+      span.applyOverwriting(prototype);
+      assertEquals("test-component", span.getTags().get(COMPONENT)); // the prototype wins
+      assertEquals(SPAN_KIND_SERVER, span.getSpanKindString());
+    } finally {
+      span.finish();
+    }
+  }
+
+  @Test
+  void aPrototypesCustomTagIsSeededAndOverwritten() {
+    SpanPrototype withCustom =
+        SpanPrototype.builder()
+            .initInstrumentationName("test-instr")
+            .initOperationName("proto.op")
+            .initKind(SPAN_KIND_SERVER)
+            .initTag("my.custom.constant", "custom-value")
+            .build();
+    DDSpan built = (DDSpan) tracer.buildSpan(withCustom, null).start();
+    try {
+      assertEquals("custom-value", built.getTags().get("my.custom.constant"));
+      assertEquals(SPAN_KIND_SERVER, built.getSpanKindString());
+    } finally {
+      built.finish();
+    }
+
+    DDSpan decorated = (DDSpan) tracer.startSpan("test-instr", "decorated.op");
+    try {
+      decorated.setTag("my.custom.constant", "earlier");
+      decorated.applyOverwriting(withCustom);
+      assertEquals("custom-value", decorated.getTags().get("my.custom.constant"));
+    } finally {
+      decorated.finish();
     }
   }
 

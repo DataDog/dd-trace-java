@@ -24,8 +24,7 @@ public class TracingListener implements EngineExecutionListener {
   private final String testFrameworkVersion;
 
   public TracingListener(TestEngine testEngine) {
-    String engineId = testEngine.getId();
-    testFramework = engineId == null || engineId.startsWith("junit") ? "junit5" : engineId;
+    testFramework = JUnitPlatformUtils.getFrameworkName(testEngine.getId());
     testFrameworkVersion = JUnitPlatformUtils.getFrameworkVersion(testEngine);
   }
 

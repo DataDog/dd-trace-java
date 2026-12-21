@@ -11,11 +11,13 @@ import datadog.trace.api.civisibility.telemetry.CiVisibilityCountMetric;
 import datadog.trace.api.intake.TrackType;
 import datadog.trace.common.writer.Payload;
 import datadog.trace.common.writer.RemoteApi;
+import datadog.trace.util.Strings;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -81,11 +83,11 @@ public class DDEvpProxyApi extends RemoteApi {
 
     public DDEvpProxyApi build() {
       final String trackName = trackType.name().toLowerCase(Locale.ROOT);
-      final String subdomain = String.format("%s-intake", trackName);
+      final String subdomain = Strings.format("%s-intake", trackName);
 
       final HttpUrl evpProxyUrl = agentUrl.resolve(evpProxyEndpoint);
       final HttpUrl proxiedApiUrl =
-          evpProxyUrl.resolve(String.format("api/%s/%s", apiVersion, trackName));
+          evpProxyUrl.resolve(Strings.format("api/%s/%s", apiVersion, trackName));
 
       final OkHttpClient client =
           (httpClient != null)
@@ -166,6 +168,12 @@ public class DDEvpProxyApi extends RemoteApi {
       countAndLogFailedSend(payload.traceCount(), sizeInBytes, null, e);
       return Response.failed(e);
     }
+  }
+
+  @Override
+  @Nullable
+  public HttpUrl destination() {
+    return destination(httpClient, proxiedApiUrl);
   }
 
   @Override
