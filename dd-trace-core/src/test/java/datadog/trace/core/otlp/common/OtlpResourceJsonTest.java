@@ -12,6 +12,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
+import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,7 +26,6 @@ import datadog.trace.api.ProcessTags;
 import datadog.trace.api.TagMap;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,7 +159,7 @@ class OtlpResourceJsonTest {
       String caseName, Properties properties, Map<String, Object> expectedAttributes)
       throws IOException {
     Config config = Config.get(properties);
-    String fragment = OtlpResourceJson.buildResourceFragment(config, Collections.emptyMap());
+    String fragment = OtlpResourceJson.buildResourceFragment(config, emptyMap());
 
     Map<String, Object> actualAttributes = parseResourceAttributes(fragment);
     assertEquals(expectedAttributes, actualAttributes, "For case: " + caseName);
@@ -200,8 +200,7 @@ class OtlpResourceJsonTest {
         parseResourceAttributes(
             OtlpResourceJson.buildResourceFragment(config, datadogResourceAttributes(config)));
     Map<String, Object> plain =
-        parseResourceAttributes(
-            OtlpResourceJson.buildResourceFragment(config, Collections.emptyMap()));
+        parseResourceAttributes(OtlpResourceJson.buildResourceFragment(config, emptyMap()));
 
     assertTrue(
         withDatadog.containsKey("datadog.runtime_id"),
@@ -269,18 +268,14 @@ class OtlpResourceJsonTest {
     Map<String, Object> otel =
         parseResourceAttributes(
             OtlpResourceJson.buildResourceFragment(
-                Config.get(props(TRACE_OTEL_SEMANTICS_ENABLED, "true")),
-                globalTags,
-                Collections.emptyMap()));
+                Config.get(props(TRACE_OTEL_SEMANTICS_ENABLED, "true")), globalTags, emptyMap()));
     assertEquals("GET", otel.get("http.request.method"));
     assertEquals("core", otel.get("team"));
 
     Map<String, Object> datadog =
         parseResourceAttributes(
             OtlpResourceJson.buildResourceFragment(
-                Config.get(props(TRACE_OTEL_SEMANTICS_ENABLED, "false")),
-                globalTags,
-                Collections.emptyMap()));
+                Config.get(props(TRACE_OTEL_SEMANTICS_ENABLED, "false")), globalTags, emptyMap()));
     assertEquals("GET", datadog.get("http.method"));
     assertNull(datadog.get("http.request.method"));
     assertEquals("core", datadog.get("team"));
@@ -309,8 +304,7 @@ class OtlpResourceJsonTest {
 
     // built without extra attributes, whatever the host
     assertEquals(
-        parseResourceAttributes(
-            OtlpResourceJson.buildResourceFragment(Config.get(), Collections.emptyMap())),
+        parseResourceAttributes(OtlpResourceJson.buildResourceFragment(Config.get(), emptyMap())),
         logs);
     assertFalse(logs.containsKey("k8s.pod.uid"));
     assertFalse(logs.containsKey("k8s.container.name"));

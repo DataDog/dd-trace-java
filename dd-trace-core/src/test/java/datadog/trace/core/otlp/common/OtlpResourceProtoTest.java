@@ -12,6 +12,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_REPORT_HOSTNAME;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,7 +23,6 @@ import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -169,7 +169,7 @@ class OtlpResourceProtoTest {
       String caseName, Properties properties, Map<String, Object> expectedAttributes)
       throws IOException {
     Config config = Config.get(properties);
-    byte[] bytes = OtlpResourceProto.buildResourceMessage(config, Collections.emptyMap());
+    byte[] bytes = OtlpResourceProto.buildResourceMessage(config, emptyMap());
 
     Map<String, Object> actualAttributes = parseResourceAttributes(bytes);
     assertEquals(expectedAttributes, actualAttributes, "For case: " + caseName);
@@ -213,8 +213,7 @@ class OtlpResourceProtoTest {
         parseResourceAttributes(
             OtlpResourceProto.buildResourceMessage(config, datadogResourceAttributes(config)));
     Map<String, Object> plain =
-        parseResourceAttributes(
-            OtlpResourceProto.buildResourceMessage(config, Collections.emptyMap()));
+        parseResourceAttributes(OtlpResourceProto.buildResourceMessage(config, emptyMap()));
 
     assertTrue(
         withDatadog.containsKey("datadog.runtime_id"),

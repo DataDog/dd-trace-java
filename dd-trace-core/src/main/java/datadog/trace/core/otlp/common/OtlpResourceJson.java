@@ -6,10 +6,10 @@ import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResou
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.visitResourceAttributes;
+import static java.util.Collections.emptyMap;
 
 import datadog.json.JsonWriter;
 import datadog.trace.api.Config;
-import java.util.Collections;
 import java.util.Map;
 
 /** Provides a canned JSON fragment for OpenTelemetry's "resource.proto" JSON encoding. */
@@ -17,8 +17,7 @@ public final class OtlpResourceJson {
   private OtlpResourceJson() {}
 
   /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP logs export. */
-  public static final String RESOURCE_FRAGMENT =
-      buildResourceFragment(Config.get(), Collections.emptyMap());
+  public static final String RESOURCE_FRAGMENT = buildResourceFragment(Config.get(), emptyMap());
 
   /**
    * Returns the resource used by the OTLP metric export. Adds the Kubernetes pod UID and the

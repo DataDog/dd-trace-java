@@ -8,11 +8,11 @@ import static datadog.trace.core.otlp.common.OtlpResourceAttributes.datadogResou
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.visitResourceAttributes;
+import static java.util.Collections.emptyMap;
 
 import datadog.communication.serialization.GrowableBuffer;
 import datadog.communication.serialization.StreamingBuffer;
 import datadog.trace.api.Config;
-import java.util.Collections;
 import java.util.Map;
 
 /** Provides a canned message for OpenTelemetry's "resource.proto" wire protocol. */
@@ -20,8 +20,7 @@ public final class OtlpResourceProto {
   private OtlpResourceProto() {}
 
   /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP logs export. */
-  public static final byte[] RESOURCE_MESSAGE =
-      buildResourceMessage(Config.get(), Collections.emptyMap());
+  public static final byte[] RESOURCE_MESSAGE = buildResourceMessage(Config.get(), emptyMap());
 
   /**
    * Returns the resource used by the OTLP metric export. Adds the Kubernetes pod UID and the
