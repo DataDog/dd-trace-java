@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.servlet2;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.isProtected;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
@@ -51,7 +52,7 @@ public class WebSphereParseParametersInstrumentation extends InstrumenterModule.
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        named("parseParameters").and(takesNoArguments()).and(isPublic()),
+        named("parseParameters").and(takesNoArguments()).and(isPublic().or(isProtected())),
         WebSphereParseParametersInstrumentation.class.getName() + "$ParseParametersAdvice");
   }
 
