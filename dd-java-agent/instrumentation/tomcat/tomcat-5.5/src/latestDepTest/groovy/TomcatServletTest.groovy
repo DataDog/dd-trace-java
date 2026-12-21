@@ -18,6 +18,8 @@ import org.apache.tomcat.util.descriptor.web.ContextEnvironment
 import org.apache.tomcat.util.descriptor.web.FilterDef
 import org.apache.tomcat.util.descriptor.web.FilterMap
 import spock.lang.IgnoreIf
+import test.servlet5.GenericHtmlRumServlet
+import test.servlet5.GenericXmlRumServlet
 import test.servlet5.HtmlAsyncRumServlet
 import test.servlet5.XmlAsyncRumServlet
 
@@ -81,6 +83,8 @@ class TomcatServletTest extends AbstractServletTest<Tomcat, Context> {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig("trace.okhttp.enabled", "false")
     injectSysConfig(EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED, "${testProcessTags()}")
     ProcessTags.reset()
   }
@@ -309,6 +313,15 @@ class TomcatRumInjectionForkedTest extends TomcatServletTest {
     super.setupServlets(context)
     addServlet(context, "/gimme-html", HtmlRumServlet)
     addServlet(context, "/gimme-xml", XmlRumServlet)
+  }
+}
+
+class TomcatGenericServletRumInjectionForkedTest extends TomcatRumInjectionForkedTest {
+  @Override
+  protected void setupServlets(Context context) {
+    super.setupServlets(context)
+    addServlet(context, "/gimme-html", GenericHtmlRumServlet)
+    addServlet(context, "/gimme-xml", GenericXmlRumServlet)
   }
 }
 

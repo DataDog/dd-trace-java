@@ -2,15 +2,14 @@ package datadog.trace.instrumentation.gradle;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.domain.BuildModuleLayout;
+import datadog.trace.util.Strings;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -65,12 +64,19 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
       SourceSet sourceSet = gradleSourceSets.findByName(sourceSetName);
       if (sourceSet != null) {
         datadog.trace.api.civisibility.domain.SourceSet.Type sourceSetType =
-            sourceSet.getName().toLowerCase().contains("test")
+            sourceSet.getName().toLowerCase(Locale.ROOT).contains("test")
                 ? datadog.trace.api.civisibility.domain.SourceSet.Type.TEST
                 : datadog.trace.api.civisibility.domain.SourceSet.Type.CODE;
 
         SourceDirectorySet allSource = sourceSet.getAllSource();
-        Collection<File> srcDirs = allSource.getSrcDirs();
+        // source dirs inside the build dir hold generated sources, which are not checked in
+        Path buildDir = project.getLayout().getBuildDirectory().get().getAsFile().toPath();
+        Collection<File> srcDirs = new ArrayList<>();
+        for (File srcDir : allSource.getSrcDirs()) {
+          if (!srcDir.toPath().startsWith(buildDir)) {
+            srcDirs.add(srcDir);
+          }
+        }
 
         SourceSetOutput output = sourceSet.getOutput();
         Collection<File> destinationDirs = output.getFiles();
@@ -87,7 +93,6 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
   private void applyCompilerPlugin(CiVisibilityPluginExtension extension) {
     if (extension.isCompilerPluginEnabled()) {
       addCompilerPluginConfigurations(extension);
-      addModuleName(extension);
       applyToCompileTasks(extension);
     }
   }
@@ -100,13 +105,13 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
                 project
                     .getDependencies()
                     .create(
-                        String.format(
+                        Strings.format(
                             "com.datadoghq:dd-javac-plugin:%s",
                             extension.getCompilerPluginVersion())),
                 project
                     .getDependencies()
                     .create(
-                        String.format(
+                        Strings.format(
                             "com.datadoghq:dd-javac-plugin-client:%s",
                             extension.getCompilerPluginVersion())));
 
@@ -146,32 +151,6 @@ public abstract class CiVisibilityPlugin implements Plugin<Project> {
       }
     }
     configuration.getResolutionStrategy().disableDependencyVerification();
-  }
-
-  private void addModuleName(CiVisibilityPluginExtension extension) {
-    extension.setModuleName(getModuleName());
-  }
-
-  private static final Pattern MODULE_NAME_PATTERN =
-      Pattern.compile("\\s*module\\s*((\\w|\\.)+)\\s*\\{");
-
-  private String getModuleName() {
-    Path projectDir = project.getProjectDir().toPath();
-    Path moduleInfo = projectDir.resolve(Paths.get("src", "main", "java", "module-info.java"));
-    try {
-      if (Files.exists(moduleInfo)) {
-        List<String> lines = Files.readAllLines(moduleInfo);
-        for (String line : lines) {
-          Matcher matcher = MODULE_NAME_PATTERN.matcher(line);
-          if (matcher.matches()) {
-            return matcher.group(1);
-          }
-        }
-      }
-    } catch (Exception e) {
-      LOGGER.error("Could not read module name from {}", moduleInfo, e);
-    }
-    return null;
   }
 
   private void applyToCompileTasks(CiVisibilityPluginExtension extension) {

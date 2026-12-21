@@ -1,6 +1,5 @@
 package datadog.telemetry;
 
-import datadog.common.container.ContainerInfo;
 import datadog.communication.ddagent.TracerVersion;
 import datadog.telemetry.api.DistributionSeries;
 import datadog.telemetry.api.Integration;
@@ -12,6 +11,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.ConfigSetting;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.telemetry.Endpoint;
 import datadog.trace.api.telemetry.ProductChange;
 import datadog.trace.api.telemetry.ProductChange.ProductType;
@@ -67,15 +67,6 @@ public class TelemetryRequest {
             .addHeader("DD-Client-Library-Version", TracerVersion.TRACER_VERSION)
             .post(requestBody);
 
-    final String containerId = ContainerInfo.get().getContainerId();
-    if (containerId != null) {
-      builder.addHeader("Datadog-Container-ID", containerId);
-    }
-    final String entityId = ContainerInfo.getEntityId();
-    if (entityId != null) {
-      builder.addHeader("Datadog-Entity-ID", entityId);
-    }
-
     if (debug) {
       builder.addHeader("DD-Telemetry-Debug-Enabled", "true");
     }
@@ -115,11 +106,22 @@ public class TelemetryRequest {
       // Effective AppSec state: AppSec starts before telemetry (see Agent), so it is already set
       requestBody.writeProducts(
           ActiveSubsystems.APPSEC_ACTIVE,
-          InstrumenterConfig.get().isProfilingEnabled(),
+          isProfilerEnabledAtStartup(
+              InstrumenterConfig.get().isProfilingEnabled(), Config.get().getProfilingEnablement()),
           Config.get().isDynamicInstrumentationEnabled());
     } catch (IOException e) {
       throw new TelemetryRequestBody.SerializationException("products", e);
     }
+  }
+
+  /**
+   * Whether the profiler is reported enabled when the application starts: a profiler enabled with
+   * 'ready' is idle until remote config starts it, which the profiler reports as a product change
+   * then.
+   */
+  static boolean isProfilerEnabledAtStartup(
+      boolean profilingEnabled, ProfilingEnablement enablement) {
+    return profilingEnabled && enablement != ProfilingEnablement.READY;
   }
 
   public void writeInstallSignature() {

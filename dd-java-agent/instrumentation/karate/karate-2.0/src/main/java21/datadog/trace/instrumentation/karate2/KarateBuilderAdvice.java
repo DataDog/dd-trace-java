@@ -2,9 +2,11 @@ package datadog.trace.instrumentation.karate2;
 
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
+import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.RunEvent;
 import io.karatelabs.core.RunListener;
 import io.karatelabs.core.Runner;
+import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.gherkin.Scenario;
 import net.bytebuddy.asm.Advice;
 
@@ -15,7 +17,11 @@ public class KarateBuilderAdvice {
   public static void onRunnerBuilderConstructorExit(@Advice.This Runner.Builder builder) {
     ContextStore<Scenario, ExecutionContext> scenarioContext =
         InstrumentationContext.get(Scenario.class, ExecutionContext.class);
-    builder.listener(new KarateTracingListener(scenarioContext));
+    ContextStore<FeatureRuntime, FeatureSuite> featureSuites =
+        InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class);
+    ContextStore<ScenarioRuntime, KarateTracingListener.StepContext> stepContexts =
+        InstrumentationContext.get(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
+    builder.listener(new KarateTracingListener(scenarioContext, featureSuites, stepContexts));
   }
 
   // Karate 2.0.0 and above

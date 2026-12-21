@@ -26,6 +26,8 @@ class TomcatNoPropagationForkedTest extends InstrumentationSpecification {
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
+    // Keep pool-task suppression active without adding OkHttp client spans.
+    injectSysConfig("trace.okhttp.enabled", "false")
     injectSysConfig(TracerConfig.PROPAGATION_STYLE_EXTRACT, "none")
   }
 

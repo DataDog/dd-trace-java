@@ -24,6 +24,7 @@ import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.bridge.v1.HealthMetrics;
 import com.datadog.openfeature.internal.bridge.v1.SpanEnricher;
 import com.datadog.openfeature.internal.config.TestSettings;
+import com.datadog.openfeature.internal.delivery.FlagSelectionRequest;
 import com.datadog.openfeature.internal.exposure.ExposureDeduplicationCache;
 import com.datadog.openfeature.internal.exposure.ExposureEvent;
 import com.datadog.openfeature.internal.exposure.ExposurePipeline;
@@ -53,6 +54,12 @@ import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.LongCounter;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -96,6 +103,7 @@ class EvaluationTelemetryOptOutTest {
   private final List<ExposureEvent> exposures = new CopyOnWriteArrayList<>();
   private final List<ExposureHook.Evaluation> customerEvaluations = new CopyOnWriteArrayList<>();
   private final AtomicInteger metrics = new AtomicInteger();
+  private final AtomicInteger rootContextMetrics = new AtomicInteger();
   private final ExposureDeduplicationCache exposureCache = new ExposureDeduplicationCache();
   private final SpanEnricher spanEnricher =
       new SpanEnricher() {
@@ -134,6 +142,13 @@ class EvaluationTelemetryOptOutTest {
     doAnswer(invocation -> this.metrics.incrementAndGet())
         .when(counter)
         .add(eq(1L), any(Attributes.class));
+    doAnswer(
+            invocation -> {
+              this.metrics.incrementAndGet();
+              return this.rootContextMetrics.incrementAndGet();
+            })
+        .when(counter)
+        .add(eq(1L), any(Attributes.class), eq(Context.root()));
     GlobalOpenTelemetry.set(otel);
     this.runtime = capturingRuntime(new CapturingPipeline(this.events));
     this.api.addHooks(new ExposureHook(this.customerEvaluations::add));
@@ -209,7 +224,7 @@ class EvaluationTelemetryOptOutTest {
     this.api.shutdown();
     start(options);
     evaluate("subject-2", new Value(true));
-    assertTelemetryCounts(1);
+    assertTelemetryCounts(1, 2);
   }
 
   @Test
@@ -423,16 +438,19 @@ class EvaluationTelemetryOptOutTest {
           }
         });
 
-    final FlagEvaluationDetails<Integer> details =
-        this.client.getIntegerDetails("flag", 0, invocationContext);
+    final FlagEvaluationDetails<Integer> details;
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      details = this.client.getIntegerDetails("flag", 0, invocationContext);
+    }
 
     assertNull(details.getErrorCode());
     assertTelemetryCounts(0);
+    assertEquals(0, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
   }
 
   @Test
-  void optingOutInAnAfterHookStopsTelemetryBeforeEmission() throws Exception {
+  void optingOutInAnAfterHookCannotChangeTheEvaluationDecision() throws Exception {
     start();
     final MutableContext invocationContext = new MutableContext("subject-1").add(PARAMETER, false);
     this.api.addHooks(
@@ -446,12 +464,36 @@ class EvaluationTelemetryOptOutTest {
           }
         });
 
-    final FlagEvaluationDetails<Integer> details =
-        this.client.getIntegerDetails("flag", 0, invocationContext);
+    final FlagEvaluationDetails<Integer> details;
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      details = this.client.getIntegerDetails("flag", 0, invocationContext);
+    }
 
     assertNull(details.getErrorCode());
-    assertTelemetryCounts(0);
+    assertTelemetryCounts(1);
+    assertEquals(0, this.rootContextMetrics.get());
     assertEquals(1, this.exposures.size());
+  }
+
+  @TableTest({
+    "scenario                 | opt out enabled | opt out | expected identifiable telemetry",
+    "opted out                | true            | true    | 0                              ",
+    "not opted out            | true            | false   | 1                              ",
+    "opt out absent           | true            |         | 1                              ",
+    "feature disabled, true   | false           | true    | 1                              ",
+    "feature disabled, absent | false           |         | 1                              "
+  })
+  void aggregateMetricUsesNormalContextRegardlessOfIdentifiableTelemetryOptOut(
+      final boolean optOutEnabled, final Boolean optOut, final int expectedIdentifiableTelemetry)
+      throws Exception {
+    start(new Provider.Options().enableEvaluationTelemetryOptOutParameter(optOutEnabled));
+
+    try (Scope ignored = sampledSpanContext().makeCurrent()) {
+      evaluate("subject-1", optOut == null ? null : new Value(optOut));
+    }
+
+    assertTelemetryCounts(expectedIdentifiableTelemetry);
+    assertEquals(0, this.rootContextMetrics.get(), "the SDK must not replace the OTel context");
   }
 
   @Test
@@ -601,18 +643,18 @@ class EvaluationTelemetryOptOutTest {
   }
 
   @TableTest({
-    "scenario         | mode                    | exclude experimentation | suppress telemetry",
-    "neither          | DISABLED                | false                   | false             ",
-    "telemetry only   | DISABLED                | false                   | true              ",
-    "experiments only | IMMEDIATE               | true                    | false             ",
-    "both             | IMMEDIATE               | true                    | true              ",
-    "retained future  | FUTURE_EXPERIMENTS_ONLY | false                   | false             ",
-    "retained private | FUTURE_EXPERIMENTS_ONLY | false                   | true              "
+    "scenario         | mode                    | exclude experimentation | suppress identifiable telemetry",
+    "neither          | DISABLED                | false                   | false                          ",
+    "telemetry only   | DISABLED                | false                   | true                           ",
+    "experiments only | IMMEDIATE               | true                    | false                          ",
+    "both             | IMMEDIATE               | true                    | true                           ",
+    "retained future  | FUTURE_EXPERIMENTS_ONLY | false                   | false                          ",
+    "retained private | FUTURE_EXPERIMENTS_ONLY | false                   | true                           "
   })
   void experimentationAndEvaluationTelemetryControlsRemainIndependent(
       final ExperimentationOptOutMode mode,
       final boolean excludeExperimentation,
-      final boolean suppressTelemetry)
+      final boolean suppressIdentifiableTelemetry)
       throws Exception {
     this.evaluator =
         new CapturingEvaluator(
@@ -621,7 +663,7 @@ class EvaluationTelemetryOptOutTest {
         provider(
             new Provider.Options()
                 .experimentationOptOutMode(mode)
-                .enableEvaluationTelemetryOptOutParameter(suppressTelemetry),
+                .enableEvaluationTelemetryOptOutParameter(suppressIdentifiableTelemetry),
             this.evaluator));
     final FlagEvaluationDetails<Integer> details =
         this.api
@@ -636,7 +678,7 @@ class EvaluationTelemetryOptOutTest {
     assertNull(details.getErrorCode());
     assertEquals(excludeExperimentation ? 2 : 1, details.getValue());
     assertEquals(excludeExperimentation ? 0 : 1, this.exposures.size());
-    assertTelemetryCounts(suppressTelemetry ? 0 : 1);
+    assertTelemetryCounts(suppressIdentifiableTelemetry ? 0 : 1);
     assertEquals(1, this.customerEvaluations.size());
   }
 
@@ -721,9 +763,20 @@ class EvaluationTelemetryOptOutTest {
       throws ReflectiveOperationException {
     final Constructor<FeatureFlagsRuntime> constructor =
         FeatureFlagsRuntime.class.getDeclaredConstructor(
-            ConfigurationService.class, ExposurePipeline.class, FlagEvaluationPipeline.class);
+            ConfigurationService.class,
+            RuntimeServices.class,
+            FlagSelectionRequest.class,
+            FlagSelectionRequest.class,
+            ExposurePipeline.class,
+            FlagEvaluationPipeline.class);
     constructor.setAccessible(true);
-    return constructor.newInstance(mock(ConfigurationService.class), null, evaluations);
+    return constructor.newInstance(
+        mock(ConfigurationService.class),
+        new RuntimeServices(HealthMetrics.NOOP),
+        FlagSelectionRequest.NONE,
+        FlagSelectionRequest.NONE,
+        null,
+        evaluations);
   }
 
   private static ServerConfiguration defaultConfiguration() {
@@ -786,14 +839,31 @@ class EvaluationTelemetryOptOutTest {
         subject, optOut == null ? emptyMap() : singletonMap(PARAMETER, optOut));
   }
 
+  private static Context sampledSpanContext() {
+    return Context.root()
+        .with(
+            Span.wrap(
+                SpanContext.create(
+                    "0123456789abcdef0123456789abcdef",
+                    "0123456789abcdef",
+                    TraceFlags.getSampled(),
+                    TraceState.getDefault())));
+  }
+
   private Object exposureAttribute(final int index) {
     return this.exposures.get(index).subject.attributes.get(PARAMETER);
   }
 
   private void assertTelemetryCounts(final int expected) {
+    assertTelemetryCounts(expected, this.customerEvaluations.size());
+  }
+
+  private void assertTelemetryCounts(final int expected, final int expectedMetrics) {
     assertAll(
         () -> assertEquals(expected, this.events.size(), "evaluation EVP enqueue count"),
-        () -> assertEquals(expected, this.metrics.get(), "OTel evaluation count"),
+        // The aggregate OTel counter records every evaluation, including subjects whose
+        // identifiable telemetry is opted out.
+        () -> assertEquals(expectedMetrics, this.metrics.get(), "OTel evaluation count"),
         () -> assertEquals(expected, this.spans.size(), "automatic span enrichment count"));
   }
 

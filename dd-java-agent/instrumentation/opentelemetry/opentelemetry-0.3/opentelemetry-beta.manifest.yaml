@@ -1,0 +1,11 @@
+_v: 1
+name: opentelemetry-beta
+display_name: OpenTelemetry Tracing API (0.3-0.7)
+description: Instruments the legacy OpenTelemetry Tracing API to create Datadog spans and propagate trace context; disabled
+  by default; enable with DD_TRACE_OPENTELEMETRY_BETA_ENABLED.
+packages:
+- name: io.opentelemetry:opentelemetry-api
+category:
+- other
+systems: []
+creation_date: '2020-06-17'

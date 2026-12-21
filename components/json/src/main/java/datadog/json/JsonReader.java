@@ -6,6 +6,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -244,6 +245,19 @@ public class JsonReader implements AutoCloseable {
   }
 
   /**
+   * Checks whether the document is over, i.e. only whitespace is left after what was read.
+   *
+   * @return {@code true} if there is nothing else to read, {@code false} otherwise.
+   * @throws IOException If an I/O error occurs.
+   */
+  public boolean isEndOfDocument() throws IOException {
+    consumeWhitespace();
+    // peek() gives '\0' at the end, which can also be a character of the document
+    peek();
+    return this.position >= this.limit;
+  }
+
+  /**
    * Reads the next value and automatically detects its type.
    *
    * <p>Supported types are:
@@ -260,7 +274,50 @@ public class JsonReader implements AutoCloseable {
    * @throws IOException If the JSON is invalid, or a reader error occurs.
    */
   public Object nextValue() throws IOException {
+    return nextValue(advanceUpToNextValueChar());
+  }
+
+  /**
+   * Skips the next value, including all the nested values of an object or an array, without
+   * building it.
+   *
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  public void skipValue() throws IOException {
     char c = advanceUpToNextValueChar();
+    switch (c) {
+      case '"':
+        skipString();
+        return;
+      case '{':
+        beginObject();
+        while (nextName() != null) {
+          skipValue();
+        }
+        endObject();
+        return;
+      case '[':
+        beginArray();
+        while (hasNext()) {
+          skipValue();
+        }
+        endArray();
+        return;
+      default:
+        // literals and numbers are short, so reuse their validation from nextValue()
+        nextValue(c);
+    }
+  }
+
+  /**
+   * Reads the value starting at the current position.
+   *
+   * @param c The first character of the value, already reached by {@link
+   *     #advanceUpToNextValueChar()}.
+   * @return The value as its related Java type.
+   * @throws IOException If the JSON is invalid, or a reader error occurs.
+   */
+  private Object nextValue(char c) throws IOException {
     switch (c) {
       case '"':
         return nextString();
@@ -285,7 +342,10 @@ public class JsonReader implements AutoCloseable {
       case 'f':
         return nextBoolean();
       case 'n':
-        readLiteral(4); // Skip "null"
+        String literal = readLiteral(4);
+        if (!"null".equals(literal)) {
+          throw unexpectedSyntaxError("'null'", literal);
+        }
         return null;
       case '-':
       case '0':
@@ -371,12 +431,27 @@ public class JsonReader implements AutoCloseable {
 
   private String readString() throws IOException {
     StringBuilder sb = new StringBuilder();
+    scanString(sb);
+    return sb.toString();
+  }
+
+  private void skipString() throws IOException {
+    scanString(null);
+  }
+
+  /**
+   * Scans a string value, and collect it into an optional {@link StringBuilder}.
+   *
+   * @param sb The builder to append the unescaped characters to, or {@code null} to skip them.
+   * @throws IOException If the string is invalid, or a reader error occurs.
+   */
+  private void scanString(StringBuilder sb) throws IOException {
     advance(); // Skip opening quote
     while (true) {
       char c = peek();
       if (c == '"') {
         advance();
-        break;
+        return;
       }
       if (c == '\\') {
         advance();
@@ -385,51 +460,68 @@ public class JsonReader implements AutoCloseable {
           case '"':
           case '\\':
           case '/':
-            sb.append(c);
             break;
           case 'b':
-            sb.append('\b');
+            c = '\b';
             break;
           case 'f':
-            sb.append('\f');
+            c = '\f';
             break;
           case 'n':
-            sb.append('\n');
+            c = '\n';
             break;
           case 'r':
-            sb.append('\r');
+            c = '\r';
             break;
           case 't':
-            sb.append('\t');
+            c = '\t';
             break;
           case 'u':
-            sb.append(readUnicodeEscape());
+            char unescaped = readUnicodeEscape();
+            if (sb != null) {
+              sb.append(unescaped);
+            }
             continue;
           default:
             throw syntaxError("Invalid escape sequence: \\" + c);
         }
       } else if (c < ' ') {
         throw syntaxError("Unterminated string");
-      } else {
+      }
+      if (sb != null) {
         sb.append(c);
       }
       advance();
     }
-    return sb.toString();
   }
 
   private char readUnicodeEscape() throws IOException {
     advance(); // Skip 'u'
-    StringBuilder hex = new StringBuilder(4);
+    int value = 0;
     for (int i = 0; i < 4; i++) {
-      hex.append(peek());
+      char c = peek();
+      int digit = hexDigit(c);
+      if (digit < 0) {
+        throw unexpectedSyntaxError("hexadecimal digit", c);
+      }
+      value = (value << 4) | digit;
       advance();
     }
-    try {
-      return (char) Integer.parseInt(hex.toString(), 16);
-    } catch (NumberFormatException e) {
-      throw syntaxError("Invalid unicode escape sequence: \\u" + hex);
+    return (char) value;
+  }
+
+  /** Returns the value of an ASCII hexadecimal digit, or {@code -1} for any other character. */
+  private static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') {
+      return c - '0';
     }
+    if (c >= 'a' && c <= 'f') {
+      return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+      return c - 'A' + 10;
+    }
+    return -1;
   }
 
   private String readNumber() throws IOException {
@@ -490,22 +582,33 @@ public class JsonReader implements AutoCloseable {
   private IOException unexpectedSyntaxError(String expected, String found) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber, this.linePosition, expected, found));
+            this.lineNumber,
+            this.linePosition,
+            expected,
+            found));
   }
 
   private IOException unexpectedSyntaxError(String expected, char found) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber, this.linePosition, expected, found));
+            this.lineNumber,
+            this.linePosition,
+            expected,
+            found));
   }
 
   private IOException syntaxError(String message) {
     return new IOException(
         String.format(
+            Locale.ROOT,
             "Syntax error at line %d, position %d: %s",
-            this.lineNumber, this.linePosition, message));
+            this.lineNumber,
+            this.linePosition,
+            message));
   }
 
   @Override
