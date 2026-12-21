@@ -40,17 +40,6 @@ public class HttpClientInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.netty41.AttributeKeys",
-      packageName + ".CaptureConnectSpan",
-      packageName + ".TransferConnectSpan",
-      packageName + ".ClearRequestContext",
-      packageName + ".ClearRequestContext$DeferredCleanup",
-    };
-  }
-
-  @Override
   public String instrumentedType() {
     return "reactor.netty.http.client.HttpClient";
   }

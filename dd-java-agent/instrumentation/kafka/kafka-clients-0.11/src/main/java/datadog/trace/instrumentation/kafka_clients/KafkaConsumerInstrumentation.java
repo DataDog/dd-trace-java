@@ -61,28 +61,6 @@ public final class KafkaConsumerInstrumentation extends InstrumenterModule.Traci
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".KafkaConsumerInfo",
-      packageName + ".KafkaConsumerInstrumentationHelper",
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".TracingIterableDelegator",
-      packageName + ".TracingIterable",
-      packageName + ".TracingIterator",
-      packageName + ".TracingList",
-      packageName + ".TracingListIterator",
-      packageName + ".TextMapInjectAdapter",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

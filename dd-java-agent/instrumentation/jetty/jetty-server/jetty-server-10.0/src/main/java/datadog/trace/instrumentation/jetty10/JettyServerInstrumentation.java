@@ -48,21 +48,6 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".JettySharedDecorator",
-      packageName + ".JettyDecorator",
-      "datadog.trace.instrumentation.jetty9.RequestURIDataAdapter",
-      "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-      "datadog.trace.instrumentation.jetty.JettyRequestCompletion",
-    };
-  }
-
-  @Override
   public Reference[] additionalMuzzleReferences() {
     return new Reference[] {
       new Reference.Builder("org.eclipse.jetty.server.HttpChannel")

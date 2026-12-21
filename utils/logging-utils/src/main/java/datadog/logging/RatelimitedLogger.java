@@ -48,15 +48,39 @@ public class RatelimitedLogger {
       log.warn(marker, format, arguments);
       return true;
     }
-    if (log.isWarnEnabled()) {
-      final long next = nextLogNanos.get();
-      final long now = timeSource.getNanoTicks();
-      if (now - next >= 0 && nextLogNanos.compareAndSet(next, now + delayNanos)) {
-        log.warn(marker, format + noLogMessage, arguments);
-        return true;
-      }
+    if (acquire()) {
+      log.warn(marker, format + noLogMessage, arguments);
+      return true;
     }
     return false;
+  }
+
+  /**
+   * As {@link #warn(String, Object...)} with one {@code int} argument, which is boxed only when the
+   * message is logged: a caller on a hot path that is usually rate-limited allocates nothing.
+   *
+   * @return true if actually logged the message, false otherwise
+   */
+  public boolean warn(final String format, final int argument) {
+    if (log.isDebugEnabled()) {
+      log.warn((Marker) null, format, new Object[] {argument});
+      return true;
+    }
+    if (acquire()) {
+      log.warn((Marker) null, format + noLogMessage, new Object[] {argument});
+      return true;
+    }
+    return false;
+  }
+
+  /** Whether a rate-limited warning may be logged now; if so, starts the next delay. */
+  private boolean acquire() {
+    if (!log.isWarnEnabled()) {
+      return false;
+    }
+    final long next = nextLogNanos.get();
+    final long now = timeSource.getNanoTicks();
+    return now - next >= 0 && nextLogNanos.compareAndSet(next, now + delayNanos);
   }
 
   private static String createNoLogMessage(

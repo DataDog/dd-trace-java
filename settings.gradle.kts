@@ -35,7 +35,7 @@ pluginManagement {
 
 plugins {
   id("com.github.burrunan.s3-build-cache") version "1.9.11"
-  id("com.gradle.develocity") version "4.6.1"
+  id("com.gradle.develocity") version "4.6.2"
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
@@ -116,6 +116,8 @@ include(
 // agent projects
 include(
   ":internal-api",
+  ":internal-api:internal-api-common",
+  ":internal-api:internal-api-8",
   ":internal-api:internal-api-9",
   ":dd-trace-core",
   ":dd-java-agent",
@@ -330,6 +332,7 @@ include(
   ":dd-smoke-tests:appsec:springboot-grpc",
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
+  ":dd-smoke-tests:appsec:springboot-webflux",
   ":dd-smoke-tests:debugger-integration-tests",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
@@ -351,6 +354,7 @@ include(
 
 // instrumentation:
 include(
+  ":dd-java-agent:instrumentation:activemq-broker-5.14",
   ":dd-java-agent:instrumentation:aerospike-4.0",
   ":dd-java-agent:instrumentation:aerospike-6.0",
   ":dd-java-agent:instrumentation:akka:akka-actor-2.5",
@@ -363,6 +367,7 @@ include(
   ":dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0",
   ":dd-java-agent:instrumentation:apache-httpcore:apache-httpcore-4.0",
   ":dd-java-agent:instrumentation:apache-httpcore:apache-httpcore-5.0",
+  ":dd-java-agent:instrumentation:armeria:armeria-core-0.84",
   ":dd-java-agent:instrumentation:armeria:armeria-grpc-0.84",
   ":dd-java-agent:instrumentation:armeria:armeria-jetty-1.24",
   ":dd-java-agent:instrumentation:aws-java:aws-java-common",
@@ -414,6 +419,7 @@ include(
   ":dd-java-agent:instrumentation:dropwizard:dropwizard-views-0.7",
   ":dd-java-agent:instrumentation:dropwizard:dropwizard-0.8",
   ":dd-java-agent:instrumentation:drools:drools-6.0",
+  ":dd-java-agent:instrumentation:ehcache-2.10",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-5.0",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-6.4",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-7.0",
@@ -452,6 +458,7 @@ include(
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-3.3",
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-4.0",
   ":dd-java-agent:instrumentation:hibernate:hibernate-core-4.3",
+  ":dd-java-agent:instrumentation:hk2-locator-2.1",
   ":dd-java-agent:instrumentation:hystrix-1.4",
   ":dd-java-agent:instrumentation:ignite-2.0",
   ":dd-java-agent:instrumentation:jackson-core:jackson-core-1.9.13",

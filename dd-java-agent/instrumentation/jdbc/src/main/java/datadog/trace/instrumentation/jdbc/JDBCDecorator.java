@@ -286,6 +286,11 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     withQueryInfo(span, dbQueryInfo, JDBC_PREPARED_STATEMENT);
   }
 
+  /** Whether the span was started for a prepared statement execution. */
+  public static boolean isPreparedStatementSpan(AgentSpan span) {
+    return JDBC_PREPARED_STATEMENT.equals(span.spanContext().getIntegrationName());
+  }
+
   /**
    * Sets the base hash tag on the span if DBM hash injection is enabled. This is necessary so that
    * the span (tags) and the query can be matched in the backend.

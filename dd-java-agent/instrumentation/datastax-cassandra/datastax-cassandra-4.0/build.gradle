@@ -11,6 +11,13 @@ muzzle {
     versions = "[4.0,]"
     assertInverse = true
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "com.datastax.oss"
+    module = "java-driver-core"
+    versions = "4.0.0"
+  }
 }
 
 testJvmConstraints {
