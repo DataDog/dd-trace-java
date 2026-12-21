@@ -163,6 +163,32 @@ class OutlineMembersTest {
         });
   }
 
+  /** A re-pointed flyweight hashes as the member it now stands for, as equal members must. */
+  @Test
+  void flyweightHashesMatchAdaptedMembers() throws IOException {
+    byte[] bytecode = bytecode(Sample.class);
+    TypeOutline expected = new TypeOutline(ClassFile.outline(bytecode));
+    List<Integer> expectedFields = new ArrayList<>();
+    for (FieldDescription field : expected.getDeclaredFields()) {
+      expectedFields.add(field.hashCode());
+    }
+    List<Integer> expectedMethods = new ArrayList<>();
+    for (MethodDescription method : expected.getDeclaredMethods()) {
+      expectedMethods.add(method.hashCode());
+    }
+
+    TypeOutline pending = new TypeOutline(ClassFile.outline(bytecode));
+    List<Integer> fields = new ArrayList<>();
+    List<Integer> methods = new ArrayList<>();
+    OutlineMembers.visitFields(
+        pending, new BitSet(), new BitSet(), (ids, f, memo) -> fields.add(f.hashCode()));
+    OutlineMembers.visitMethods(
+        pending, new BitSet(), new BitSet(), (ids, m, memo) -> methods.add(m.hashCode()));
+
+    assertEquals(expectedFields, fields);
+    assertEquals(expectedMethods, methods);
+  }
+
   private static List<String> visitFields(TypeDescription type) {
     List<String> seen = new ArrayList<>();
     OutlineMembers.visitFields(

@@ -89,4 +89,13 @@ final class FieldOutline extends FieldDescription.InDefinedShape.AbstractBase {
       declaredAnnotations.add(annotation);
     }
   }
+
+  /**
+   * Byte Buddy's formula, but not cached: its cached hash would outlive {@link #point}, so a
+   * re-pointed flyweight would keep the previous field's hash.
+   */
+  @Override
+  public int hashCode() {
+    return getDeclaringType().hashCode() + 31 * (17 + getName().hashCode());
+  }
 }

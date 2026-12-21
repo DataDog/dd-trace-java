@@ -149,6 +149,9 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
 
   /** Outlines of the annotations of interest among the given names, as one immutable list. */
   private static AnnotationList adaptAnnotations(String[] names) {
+    if (names.length == 0) {
+      return NO_ANNOTATIONS;
+    }
     AnnotationDescription[] annotations = new AnnotationDescription[names.length];
     int count = 0;
     for (String name : names) {
@@ -163,6 +166,18 @@ final class MethodOutline extends MethodDescription.InDefinedShape.AbstractBase 
     return new AnnotationList.Explicit(
         Arrays.asList(
             count == annotations.length ? annotations : Arrays.copyOf(annotations, count)));
+  }
+
+  /**
+   * Byte Buddy's formula, but not cached: its cached hash would outlive {@link #point}, so a
+   * re-pointed flyweight would keep the previous method's hash.
+   */
+  @Override
+  public int hashCode() {
+    int hashCode = 17 + getDeclaringType().hashCode();
+    hashCode = 31 * hashCode + getInternalName().hashCode();
+    hashCode = 31 * hashCode + getReturnType().asErasure().hashCode();
+    return 31 * hashCode + getParameters().asTypeList().asErasures().hashCode();
   }
 
   @Override
