@@ -6,6 +6,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +20,8 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -26,11 +29,13 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jvmbootstraptest.AgentLoadedChecker;
+import jvmbootstraptest.JmxCollectorStateChecker;
 import jvmbootstraptest.JmxStartedChecker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 @Timeout(30)
@@ -42,6 +47,8 @@ class JMXFetchTest {
       Pattern.compile("Reading metric config resource (.*)");
 
   private DatagramSocket jmxStatsSocket;
+
+  @TempDir private Path tempDir;
 
   @BeforeEach
   void setup() throws IOException {
@@ -88,6 +95,33 @@ class JMXFetchTest {
       // cleanup
       process.destroy();
     }
+  }
+
+  @Test
+  void dogStatsDUrlSocketIsHiddenInDebugLogs() throws Exception {
+    ByteArrayOutputStream testOutput = new ByteArrayOutputStream();
+    int returnCode;
+    try (PrintStream output = new PrintStream(testOutput)) {
+      returnCode =
+          runOnSeparateJvm(
+              JmxStartedChecker.class.getName(),
+              asList(
+                  "-Ddd.jmxfetch.enabled=true",
+                  "-Ddd.jmxfetch.start-delay=0",
+                  "-Ddd.dogstatsd.start-delay=0",
+                  "-Ddd.trace.debug=true",
+                  "-Ddd.writer.type=DDAgentWriter"),
+              emptyList(),
+              singletonMap("DD_DOGSTATSD_URL", "unix:///tmp/private-dogstatsd%20socket"),
+              output);
+    }
+
+    String logs = testOutput.toString("UTF-8");
+    assertEquals(0, returnCode);
+    assertTrue(logs.contains("JMXFetch config:"));
+    assertTrue(logs.contains("statsd:<hidden>"));
+    assertTrue(logs.contains("jmxFetchStatsdHost='<hidden>'"));
+    assertFalse(logs.contains("private-dogstatsd"));
   }
 
   @Test
@@ -161,6 +195,91 @@ class JMXFetchTest {
       expectedConfig.add(METRIC_CONFIG_PREFIX + config + ".yaml");
     }
     assertEquals(expectedConfig, actualConfig);
+  }
+
+  @TableTest({
+    "scenario                      | otlp  | tomcat | websphere | userConfig | configDirOnly | expectedStarted | expectedDefaultConfigs                ",
+    "otlp disabled                 | false | false  | false     | false      | false         | true            | [jmxfetch-config.yaml]                ",
+    "otlp enabled, no integration  | true  | false  | false     | false      | false         | false           | []                                    ",
+    "otlp enabled, tomcat enabled  | true  | true   | false     | false      | false         | true            | [jmxfetch-config-no-jvm-defaults.yaml]",
+    "otlp enabled, websphere only  | true  | false  | true      | false      | false         | true            | [jmxfetch-websphere-config.yaml]      ",
+    "otlp enabled, user config     | true  | false  | false     | true       | false         | true            | []                                    ",
+    "otlp enabled, config dir only | true  | false  | false     | false      | true          | false           | []                                    "
+  })
+  void jmxCollectorStartsOnlyWhenItHasWork(
+      boolean otlp,
+      boolean tomcat,
+      boolean websphere,
+      boolean userConfig,
+      boolean configDirOnly,
+      boolean expectedStarted,
+      List<String> expectedDefaultConfigs)
+      throws Exception {
+    // setup
+    List<String> jvmArgs =
+        new ArrayList<>(
+            asList(
+                "-Ddd.jmxfetch.enabled=true",
+                "-Ddd.jmxfetch.start-delay=0",
+                "-Ddd.jmxfetch.statsd.port=" + jmxStatsSocket.getLocalPort(),
+                "-Ddd.trace.debug=true",
+                "-Ddd.writer.type=DDAgentWriter"));
+    if (otlp) {
+      jvmArgs.add("-Ddd.metrics.otel.enabled=true");
+      jvmArgs.add("-Ddd.metrics.otel.exporter=otlp");
+    }
+    if (tomcat) {
+      jvmArgs.add("-Ddd.jmxfetch.tomcat.enabled=true");
+    }
+    if (websphere) {
+      jvmArgs.add("-Ddd.jmxfetch.websphere.enabled=true");
+    }
+    if (userConfig || configDirOnly) {
+      Files.write(
+          tempDir.resolve("user.yaml"),
+          asList(
+              "init_config:",
+              "  is_jmx: true",
+              "instances:",
+              "  - jvm_direct: true",
+              "    conf:",
+              "      - include:",
+              "          domain: java.lang",
+              "          type: Memory"));
+      jvmArgs.add("-Ddd.jmxfetch.config.dir=" + tempDir);
+    }
+    if (userConfig) {
+      // JMXFetch loads only the files listed in dd.jmxfetch.config: it does not scan the dir
+      jvmArgs.add("-Ddd.jmxfetch.config=user.yaml");
+    }
+    ByteArrayOutputStream testOutput = new ByteArrayOutputStream();
+
+    // when
+    int returnCode =
+        runOnSeparateJvm(
+            JmxCollectorStateChecker.class.getName(),
+            jvmArgs,
+            emptyList(),
+            emptyMap(),
+            new PrintStream(testOutput));
+
+    // then
+    assertEquals(0, returnCode);
+    List<String> lines = readLines(new ByteArrayInputStream(testOutput.toByteArray()));
+    String expectedLine = "JMX_COLLECTOR_STARTED=" + expectedStarted;
+    assertTrue(
+        lines.stream().anyMatch(line -> line.endsWith(expectedLine)),
+        "Expected '" + expectedLine + "' in output: " + lines);
+    // the collector must be skipped on purpose, not because JMXFetch failed to start
+    assertEquals(
+        !expectedStarted,
+        lines.stream().anyMatch(line -> line.contains("JMXFetch collector not started")),
+        "Unexpected skip log state in output: " + lines);
+    // logged synchronously by JMXFetch.run() in premain, so it is in the output when the JVM exits
+    String expectedConfigsLine = "JMXFetch default instance configs: " + expectedDefaultConfigs;
+    assertTrue(
+        lines.stream().anyMatch(line -> line.endsWith(expectedConfigsLine)),
+        "Expected '" + expectedConfigsLine + "' in output: " + lines);
   }
 
   private static List<String> readLines(InputStream input) throws IOException {

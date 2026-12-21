@@ -50,11 +50,6 @@ public final class ScalaPromiseModule extends InstrumenterModule.ContextTracking
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {"datadog.trace.instrumentation.scala.PromiseHelper"};
-  }
-
-  @Override
   public List<Instrumenter> typeInstrumentations() {
     final InstrumenterConfig config = InstrumenterConfig.get();
     final List<Instrumenter> instrumenters = new ArrayList<>(3);

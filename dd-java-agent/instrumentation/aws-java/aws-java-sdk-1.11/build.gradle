@@ -17,6 +17,13 @@ muzzle {
     versions = "[1.10.33,)"
     assertInverse = true
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "com.amazonaws"
+    module = "aws-java-sdk-core"
+    versions = "1.11.0"
+  }
 }
 
 // Features used in test_1_11_106 (builder) is available since 1.11.84, but
@@ -26,15 +33,11 @@ muzzle {
 // We test older version in separate test set to test newer version and latest deps in the 'default'
 // test dir. Otherwise we get strange warnings in Idea.
 addTestSuite('test_before_1_11_106')
-addForkedTestTask('test_before_1_11_106')
 
 addTestSuiteForDir('latestDepTest', 'test')
-addTestSuiteExtendingForDir('latestDepForkedTest', 'latestDepTest', 'test')
 
 addTestSuite('dsmTest')
-addForkedTestTask('dsmTest')
 addTestSuiteForDir('latestDsmTest', 'dsmTest')
-addTestSuiteExtendingForDir('latestDsmForkedTest', 'latestDsmTest', 'dsmTest')
 
 dependencies {
   compileOnly group: 'com.amazonaws', name: 'aws-java-sdk-core', version: '1.11.0'

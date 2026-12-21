@@ -40,7 +40,7 @@ public class OtelContext implements Context {
 
   @Override
   public Scope makeCurrent() {
-    return new OtelScope(Context.super.makeCurrent(), delegate.attach());
+    return new OtelScope(Context.super.makeCurrent(), delegate.manualAttach());
   }
 
   @Nullable

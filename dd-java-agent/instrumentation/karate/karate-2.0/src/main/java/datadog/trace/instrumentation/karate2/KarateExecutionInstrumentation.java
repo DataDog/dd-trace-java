@@ -11,7 +11,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -42,19 +42,11 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".KarateUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".ExecutionContext",
-      packageName + ".KarateTracingListener"
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
-    return Collections.singletonMap(
-        "io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");
+    Map<String, String> contextStores = new HashMap<>();
+    contextStores.put("io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");
+    contextStores.put("io.karatelabs.core.FeatureRuntime", packageName + ".FeatureSuite");
+    return contextStores;
   }
 
   @Override

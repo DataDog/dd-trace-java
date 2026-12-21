@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.trace.core.CoreSpan.OWN_PROPAGATION_TAGS;
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 
 import datadog.context.ContextScope;
@@ -8,6 +9,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import java.util.List;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -21,6 +23,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.BenchmarkParams;
 import org.openjdk.jmh.infra.Blackhole;
 
 /**
@@ -50,7 +53,8 @@ import org.openjdk.jmh.infra.Blackhole;
  * outside {@code Integer}'s box cache, so primitive boxing shows up.
  *
  * <p>This copy: 1.68 snapshot (decorators apply a prototype in {@code afterStart}, #12037; peer
- * tags by id, #12715).
+ * tags by id, #12715), with the dense store's per-operation sizing hints, which the writer feeds as
+ * serialization would.
  */
 @State(Scope.Benchmark)
 @Warmup(iterations = 5)
@@ -110,8 +114,9 @@ public class TraceShapeBenchmark {
   SpanPrototype traceProto;
 
   @Setup
-  public void setup(Blackhole blackhole) {
-    this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
+  public void setup(Blackhole blackhole, BenchmarkParams params) {
+    SizeRecordingWriter writer = new SizeRecordingWriter(blackhole);
+    this.tracer = CoreTracer.builder().writer(writer).build();
     // the decorators' prototype chains: Base (type, component) -> Server / Client (kind, language)
     this.serverProto =
         SpanPrototype.builder()
@@ -136,6 +141,33 @@ public class TraceShapeBenchmark {
             .initOperationName(TRACE_OPERATION)
             .initComponentAndIntegration(TRACE_COMPONENT)
             .build();
+
+    // Train the sizing hints on the tags a published span ends up with: serialization adds some
+    // (such as _dd.integration), and recording only before it would presize every span too small.
+    // Train only the arm this fork measures: the arms share operation names, so another arm's tags
+    // would otherwise presize this one.
+    Runnable arm = armFor(params);
+    writer.training = true;
+    for (int i = 0; i < 4; i++) {
+      arm.run();
+    }
+    writer.training = false;
+  }
+
+  /** The benchmark method this fork runs, by the name JMH reports for it. */
+  private Runnable armFor(BenchmarkParams params) {
+    String benchmark = params.getBenchmark();
+    String method = benchmark.substring(benchmark.lastIndexOf('.') + 1);
+    switch (method) {
+      case "legacy":
+        return this::legacy;
+      case "normal":
+        return this::normal;
+      case "newApi":
+        return this::newApi;
+      default:
+        throw new IllegalStateException("no training arm for " + benchmark);
+    }
   }
 
   @TearDown
@@ -243,28 +275,28 @@ public class TraceShapeBenchmark {
   @Benchmark
   public void newApi() {
     AgentSpan server = tracer.startSpan(serverProto, SERVER_OPERATION);
-    server.setTag(KnownTags.HTTP_USERAGENT_ID, USER_AGENT);
-    server.setTag(KnownTags.HTTP_METHOD_ID, METHOD);
-    server.setTag(KnownTags.HTTP_URL_ID, URL);
-    server.setTag(KnownTags.HTTP_HOSTNAME_ID, HOSTNAME);
+    server.setTag(KnownTags.HTTP_USERAGENT, USER_AGENT);
+    server.setTag(KnownTags.HTTP_METHOD, METHOD);
+    server.setTag(KnownTags.HTTP_URL, URL);
+    server.setTag(KnownTags.HTTP_HOSTNAME, HOSTNAME);
     server.setResourceName(SERVER_RESOURCE);
-    server.setTag(KnownTags.PEER_IPV4_ID, CLIENT_IP);
-    server.setTag(KnownTags.PEER_PORT_ID, CLIENT_PORT);
-    server.setTag(KnownTags.HTTP_ROUTE_ID, ROUTE);
+    server.setTag(KnownTags.PEER_IPV4, CLIENT_IP);
+    server.setTag(KnownTags.PEER_PORT, CLIENT_PORT);
+    server.setTag(KnownTags.HTTP_ROUTE, ROUTE);
     try (ContextScope scope = tracer.activateSpan(server)) {
       for (int i = 0; i < children; ++i) {
         AgentSpan jdbc = tracer.startSpan(jdbcProto, JDBC_OPERATION);
-        jdbc.setTag(KnownTags.DB_TYPE_ID, DB_TYPE);
+        jdbc.setTag(KnownTags.DB_TYPE, DB_TYPE);
         jdbc.setServiceName(DB_SERVICE, JAVA_JDBC);
         jdbc.setOperationName(JDBC_RENAMED_OPERATION);
-        jdbc.setTag(KnownTags.DB_POOL_NAME_ID, DB_POOL);
-        jdbc.setTag(KnownTags.DB_USER_ID, DB_USER);
-        jdbc.setTag(KnownTags.DB_INSTANCE_ID, DB_INSTANCE);
-        jdbc.setTag(KnownTags.PEER_HOSTNAME_ID, DB_HOST);
+        jdbc.setTag(KnownTags.DB_POOL_NAME, DB_POOL);
+        jdbc.setTag(KnownTags.DB_USER, DB_USER);
+        jdbc.setTag(KnownTags.DB_INSTANCE, DB_INSTANCE);
+        jdbc.setTag(KnownTags.PEER_HOSTNAME, DB_HOST);
         jdbc.setResourceName(STATEMENT);
-        jdbc.setTag(KnownTags.DB_OPERATION_ID, DB_OPERATION);
+        jdbc.setTag(KnownTags.DB_OPERATION, DB_OPERATION);
         jdbc.spanContext().setIntegrationName(JDBC_PREPARED_STATEMENT);
-        jdbc.setTag(KnownTags.COMPONENT_ID, JDBC_PREPARED_STATEMENT);
+        jdbc.setTag(KnownTags.COMPONENT, JDBC_PREPARED_STATEMENT);
         finishScoped(jdbc);
       }
       AgentSpan internal = tracer.startSpan(traceProto, TRACE_OPERATION);
@@ -273,6 +305,31 @@ public class TraceShapeBenchmark {
     }
     server.setHttpStatusCode(STATUS);
     server.finish();
+  }
+
+  /**
+   * {@link DropWriter}, except that while {@link #training} it runs each span's serialization-time
+   * tag processing, which records the span's full dense-store size, as publishing a trace does.
+   * {@code CoreTracer.write} records sizes before the writer too, but without the tags that
+   * serialization adds; training first keeps the measured traces off the serialization path.
+   */
+  static final class SizeRecordingWriter extends DropWriter {
+    /** Set during setup only; the measured iterations just drop their traces. */
+    volatile boolean training;
+
+    SizeRecordingWriter(Blackhole blackhole) {
+      super(blackhole);
+    }
+
+    @Override
+    public void write(List<DDSpan> trace) {
+      if (training) {
+        for (DDSpan span : trace) {
+          span.processTagsAndBaggage(MetadataConsumer.NO_OP, OWN_PROPAGATION_TAGS);
+        }
+      }
+      super.write(trace);
+    }
   }
 
   /** The advice's exit: activate around the call, then close and finish. */

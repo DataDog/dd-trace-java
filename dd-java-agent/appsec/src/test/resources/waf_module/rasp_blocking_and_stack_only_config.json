@@ -1,0 +1,58 @@
+{
+  "version": "2.1",
+  "metadata": {"rules_version": "1.2.7"},
+  "actions": [
+    {
+      "id": "unknown_action_type",
+      "type": "unknown_tracer_action",
+      "parameters": {}
+    }
+  ],
+  "rules": [
+    {
+      "id": "rasp-blocking-rule",
+      "name": "RASP blocking rule",
+      "tags": {"type": "sql_injection", "category": "exploit_attempt"},
+      "conditions": [
+        {
+          "parameters": {
+            "inputs": [{"address": "server.request.headers.no_cookies", "key_path": ["user-agent"]}],
+            "regex": "^RaspBlocking"
+          },
+          "operator": "match_regex"
+        }
+      ],
+      "on_match": ["block"]
+    },
+    {
+      "id": "rasp-stack-only-rule",
+      "name": "RASP stack-generation-only rule",
+      "tags": {"type": "sql_injection", "category": "exploit_attempt"},
+      "conditions": [
+        {
+          "parameters": {
+            "inputs": [{"address": "server.request.headers.no_cookies", "key_path": ["user-agent"]}],
+            "regex": "^RaspStackOnly"
+          },
+          "operator": "match_regex"
+        }
+      ],
+      "on_match": ["stack_trace"]
+    },
+    {
+      "id": "rasp-unknown-action-rule",
+      "name": "RASP rule with an action type unknown to the tracer",
+      "tags": {"type": "sql_injection", "category": "exploit_attempt"},
+      "conditions": [
+        {
+          "parameters": {
+            "inputs": [{"address": "server.request.headers.no_cookies", "key_path": ["user-agent"]}],
+            "regex": "^RaspUnknownAction"
+          },
+          "operator": "match_regex"
+        }
+      ],
+      "on_match": ["unknown_action_type"]
+    }
+  ]
+}

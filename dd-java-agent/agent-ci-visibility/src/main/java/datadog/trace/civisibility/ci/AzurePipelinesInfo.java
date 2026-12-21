@@ -1,8 +1,10 @@
 package datadog.trace.civisibility.ci;
 
 import static datadog.trace.api.git.GitUtils.filterSensitiveInfo;
+import static datadog.trace.api.git.GitUtils.isPullRequestMergeRef;
 import static datadog.trace.api.git.GitUtils.isTagReference;
 import static datadog.trace.api.git.GitUtils.normalizeBranch;
+import static datadog.trace.api.git.GitUtils.normalizeFullCommitSha;
 import static datadog.trace.api.git.GitUtils.normalizeTag;
 import static datadog.trace.civisibility.utils.FileUtils.expandTilde;
 
@@ -11,6 +13,7 @@ import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.GitInfo;
 import datadog.trace.api.git.PersonInfo;
 import datadog.trace.civisibility.ci.env.CiEnvironment;
+import datadog.trace.util.Strings;
 import javax.annotation.Nonnull;
 
 class AzurePipelinesInfo implements CIProviderInfo {
@@ -42,11 +45,20 @@ class AzurePipelinesInfo implements CIProviderInfo {
   public static final String AZURE_BUILD_REQUESTED_FOR_EMAIL = "BUILD_REQUESTEDFOREMAIL";
   public static final String AZURE_PR_NUMBER = "SYSTEM_PULLREQUEST_PULLREQUESTNUMBER";
   public static final String AZURE_PR_TARGET_BRANCH = "SYSTEM_PULLREQUEST_TARGETBRANCH";
+  public static final String AZURE_BUILD_REASON = "BUILD_REASON";
 
   private final CiEnvironment environment;
 
   AzurePipelinesInfo(CiEnvironment environment) {
     this.environment = environment;
+  }
+
+  @Override
+  public String getMergeCommitSha() {
+    return "PullRequest".equals(environment.get(AZURE_BUILD_REASON))
+            && isPullRequestMergeRef(environment.get(AZURE_BUILD_SOURCEBRANCH))
+        ? normalizeFullCommitSha(environment.get(AZURE_BUILD_SOURCEVERSION))
+        : null;
   }
 
   @Override
@@ -92,7 +104,7 @@ class AzurePipelinesInfo implements CIProviderInfo {
         normalizeBranch(environment.get(AZURE_PR_TARGET_BRANCH)),
         null,
         null,
-        CommitInfo.NOOP,
+        new CommitInfo(environment.get(AZURE_SYSTEM_PULLREQUEST_SOURCECOMMITID)),
         environment.get(AZURE_PR_NUMBER));
   }
 
@@ -144,12 +156,12 @@ class AzurePipelinesInfo implements CIProviderInfo {
       final String buildId,
       final String jobId,
       final String taskId) {
-    return String.format(
+    return Strings.format(
         "%s%s/_build/results?buildId=%s&view=logs&j=%s&t=%s", uri, project, buildId, jobId, taskId);
   }
 
   private String buildCiPipelineUrl(final String uri, final String project, final String buildId) {
-    return String.format("%s%s/_build/results?buildId=%s", uri, project, buildId);
+    return Strings.format("%s%s/_build/results?buildId=%s", uri, project, buildId);
   }
 
   private PersonInfo buildGitCommitAuthor() {

@@ -316,6 +316,10 @@ public abstract class JUnitPlatformUtils {
     }
   }
 
+  public static String getFrameworkName(@Nullable String engineId) {
+    return engineId == null || engineId.startsWith("junit") ? "junit5" : engineId;
+  }
+
   // only used in junit5 and spock, cucumber has its own utils method
   @Nullable
   public static String getFrameworkVersion(TestEngine testEngine) {
@@ -342,6 +346,8 @@ public abstract class JUnitPlatformUtils {
   }
 
   public static List<String> getTags(TestDescriptor testDescriptor) {
-    return testDescriptor.getTags().stream().map(TestTag::getName).collect(Collectors.toList());
+    return TestDataFactory.createTestTags(testDescriptor).stream()
+        .map(TestTag::getName)
+        .collect(Collectors.toList());
   }
 }

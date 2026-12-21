@@ -12,6 +12,8 @@ import org.apache.kafka.common.header.Headers;
 public class TextMapInjectAdapter implements TextMapInjectAdapterInterface {
   public static final TextMapInjectAdapter SETTER = new TextMapInjectAdapter();
 
+  private TextMapInjectAdapter() {}
+
   @Override
   public void set(final Headers headers, final String key, final String value) {
     replace(headers, key, value.getBytes(UTF_8));

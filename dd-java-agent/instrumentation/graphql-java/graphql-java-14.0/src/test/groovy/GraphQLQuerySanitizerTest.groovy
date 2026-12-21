@@ -1,8 +1,8 @@
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.instrumentation.graphqljava.GraphQLQuerySanitizer
 import graphql.parser.Parser
+import spock.lang.Specification
 
-class GraphQLQuerySanitizerTest extends InstrumentationSpecification {
+class GraphQLQuerySanitizerTest extends Specification {
   private Parser parser = new Parser()
 
   def "sanitizes the use of a String literal in query"() {

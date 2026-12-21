@@ -61,7 +61,7 @@ public final class ConfigDefaults {
 
   static final boolean DEFAULT_RUNTIME_CONTEXT_FIELD_INJECTION = true;
   static final boolean DEFAULT_SERIALVERSIONUID_FIELD_INJECTION = true;
-  static final boolean DEFAULT_RUNTIME_CONTEXT_MAP_PER_STORE = true;
+  static final boolean DEFAULT_RUNTIME_CONTEXT_MAP_PER_STORE = false;
 
   static final boolean DEFAULT_EXPERIMENTATAL_JEE_SPLIT_BY_DEPLOYMENT = false;
   static final boolean DEFAULT_PRIORITY_SAMPLING_ENABLED = true;
@@ -74,15 +74,18 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_DB_CLIENT_HOST_SPLIT_BY_INSTANCE = false;
   static final boolean DEFAULT_DB_CLIENT_HOST_SPLIT_BY_INSTANCE_TYPE_SUFFIX = false;
   static final boolean DEFAULT_DB_CLIENT_HOST_SPLIT_BY_HOST = false;
+  static final boolean DEFAULT_RDS_TAGS_ENABLED = true;
   static final String DEFAULT_DB_DBM_PROPAGATION_MODE_MODE = "disabled";
   static final boolean DEFAULT_DB_DBM_PROPAGATION_ORACLE_ACTION_ONLY_ENABLED = false;
   static final boolean DEFAULT_DB_DBM_TRACE_PREPARED_STATEMENTS = false;
   static final boolean DEFAULT_DB_DBM_ALWAYS_APPEND_SQL_COMMENT = false;
+  static final boolean DEFAULT_TRACE_CAPTURE_QUERY_PARAMETERS = false;
   // Default value is set to 0, it disables the latency trace interceptor
   static final int DEFAULT_TRACE_KEEP_LATENCY_THRESHOLD_MS = 0;
   static final int DEFAULT_SCOPE_DEPTH_LIMIT = 100;
   static final int DEFAULT_SCOPE_ITERATION_KEEP_ALIVE = 30; // in seconds
   static final int DEFAULT_PARTIAL_FLUSH_MIN_SPANS = 1000;
+  static final int DEFAULT_TRACE_WRITER_SPAN_BUDGET = 20_000;
   static final boolean DEFAULT_PROPAGATION_EXTRACT_LOG_HEADER_NAMES_ENABLED = false;
   static final Set<TracePropagationStyle> DEFAULT_TRACE_PROPAGATION_STYLE =
       new LinkedHashSet<>(asList(DATADOG, TRACECONTEXT, BAGGAGE));
@@ -100,6 +103,8 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_CLIENT_IP_ENABLED = false;
 
   static final int DEFAULT_CLOCK_SYNC_PERIOD = 30; // seconds
+
+  static final boolean DEFAULT_TRACE_AWS_SERVICE_REPRESENTATION_ENABLED = true;
 
   static final boolean DEFAULT_TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED = false;
 
@@ -126,8 +131,9 @@ public final class ConfigDefaults {
   static final int DEFAULT_TRACE_STATS_INTERVAL = 10_000; // ms
 
   public static final boolean DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED = true;
+  static final boolean DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED = false;
 
-  static final boolean DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED = false;
+  public static final boolean DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED = false;
   public static final int DEFAULT_OTLP_TRACES_TIMEOUT = 10_000; // ms
 
   static final String DEFAULT_OTLP_HTTP_LOGS_ENDPOINT = "v1/logs";
@@ -176,9 +182,41 @@ public final class ConfigDefaults {
   public static final int DEFAULT_IAST_VULNERABILITIES_PER_REQUEST = 2;
   public static final int DEFAULT_IAST_REQUEST_SAMPLING = 33;
   static final Set<String> DEFAULT_IAST_WEAK_HASH_ALGORITHMS =
-      new HashSet<>(asList("SHA1", "SHA-1", "MD2", "MD5", "RIPEMD128", "MD4"));
+      new HashSet<>(
+          asList(
+              "SHA1",
+              "SHA-1",
+              "SHA",
+              "MD2",
+              "MD5",
+              "RIPEMD128",
+              "MD4",
+              "1.3.14.3.2.26",
+              "OID.1.3.14.3.2.26",
+              "1.2.840.113549.2.5",
+              "OID.1.2.840.113549.2.5",
+              "1.2.840.113549.2.2",
+              "OID.1.2.840.113549.2.2"));
+
+  /**
+   * Default weak cipher pattern. For a {@code Cipher} transformation the module strips what the JCA
+   * ignores (leading '/' before JDK 21, surrounding whitespace) and uppercases it before matching.
+   * The Triple DES and PBE branches allow whitespace before '/' because {@code Cipher} trims each
+   * transformation part, and the tail is DOTALL because a line terminator inside a part is accepted
+   * too.
+   */
   static final String DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS =
-      "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2).*$";
+      "^(?:PBEWITH(?:HMACSHA(?:2(?:24ANDAES_(?:128|256)|56ANDAES_(?:128|256))|384ANDAES_(?:128|256)|512ANDAES_(?:128|256)|1ANDAES_(?:128|256))|SHA1AND(?:RC(?:2_(?:128|40)|4_(?:128|40))|DESEDE)|MD5AND(?:TRIPLEDES|DES))|DES(?:EDE(?:WRAP)?)?|BLOWFISH|ARCFOUR|RC2"
+          + "|[\\x00-\\x20]*(?:3DES|TRIPLEDES)[\\x00-\\x20]*(?:/|$)"
+          // SunJCE alias of ARCFOUR
+          + "|RC4"
+          // JCA alias of PBEWithMD5AndDES, matched exactly (never PBE.*)
+          + "|PBE[\\x00-\\x20]*(?:/|$)"
+          // OIDs of ARCFOUR, PBEWithMD5AndDES and the PKCS#12 PBEWithSHA1And* ciphers; the
+          // lookahead requires the end of the algorithm, so a longer OID is not a prefix match
+          + "|(?:OID\\.)?1\\.2\\.840\\.113549\\.(?:3\\.4|1\\.5\\.3|1\\.12\\.1\\.[1-6])(?=[\\x00-\\x20]*(?:/|$))"
+          + ")(?s:.*)$";
+
   static final boolean DEFAULT_IAST_REDACTION_ENABLED = true;
   public static final String DEFAULT_IAST_REDACTION_NAME_PATTERN =
       "(?:p(?:ass)?w(?:or)?d|pass(?:_?phrase)?|secret|(?:api_?|private_?|public_?|access_?|secret_?)key(?:_?id)?|token|consumer_?(?:id|key|secret)|sign(?:ed|ature)?|auth(?:entication|orization)?)";
@@ -209,8 +247,8 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_CIVISIBILITY_AUTO_CONFIGURATION_ENABLED = true;
   static final boolean DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_AUTO_CONFIGURATION_ENABLED = true;
   static final boolean DEFAULT_CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED = false;
-  static final String DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION = "0.2.4";
-  static final String DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION = "0.8.15";
+  static final String DEFAULT_CIVISIBILITY_COMPILER_PLUGIN_VERSION = "0.2.5";
+  static final String DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_VERSION = "0.8.16";
   static final String DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES =
       "datadog.trace.*:org.apache.commons.*:org.mockito.*";
   static final boolean DEFAULT_CIVISIBILITY_GIT_UPLOAD_ENABLED = true;
@@ -243,7 +281,7 @@ public final class ConfigDefaults {
   static final int DEFAULT_DYNAMIC_INSTRUMENTATION_UPLOAD_BATCH_SIZE = 100;
   static final int DEFAULT_DYNAMIC_INSTRUMENTATION_MAX_PAYLOAD_SIZE = 1024; // KiB
   static final boolean DEFAULT_DYNAMIC_INSTRUMENTATION_VERIFY_BYTECODE = true;
-  static final String DEFAULT_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE = "WALL";
+  static final String DEFAULT_DYNAMIC_INSTRUMENTATION_TIMEOUT_CHECKER_MODE = "WALL-PAUSE-DETECTOR";
   static final int DEFAULT_DYNAMIC_INSTRUMENTATION_CAPTURE_TIMEOUT = 100; // milliseconds
   static final int DEFAULT_DYNAMIC_INSTRUMENTATION_EVAL_TIMEOUT = 50; // milliseconds
   static final int DEFAULT_DYNAMIC_INSTRUMENTATION_LOCALVAR_HOISTING_LEVEL = 1;
@@ -282,6 +320,8 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED = true;
   static final boolean DEFAULT_DATA_JOBS_PARSE_SPARK_PLAN_ENABLED = true;
   static final boolean DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED = false;
+  static final boolean DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED = false;
+  static final int DEFAULT_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS = 60;
 
   static final boolean DEFAULT_DATA_STREAMS_ENABLED = false;
   static final int DEFAULT_DATA_STREAMS_BUCKET_DURATION = 10; // seconds
@@ -343,6 +383,8 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_INHERIT_SAMPLING = true;
   static final boolean DEFAULT_WEBSOCKET_MESSAGES_SEPARATE_TRACES = true;
   static final boolean DEFAULT_WEBSOCKET_TAG_SESSION_ID = false;
+
+  static final boolean DEFAULT_TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED = false;
 
   static final Set<String> DEFAULT_TRACE_CLOUD_PAYLOAD_TAGGING_SERVICES =
       new HashSet<>(

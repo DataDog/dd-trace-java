@@ -3,7 +3,6 @@ package datadog.trace.core.scopemanager;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ASYNC_PROPAGATING;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
-import static datadog.trace.core.scopemanager.ContinuableScope.CONTEXT;
 import static datadog.trace.core.scopemanager.ContinuableScope.INSTRUMENTATION;
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
 import static datadog.trace.core.scopemanager.ContinuableScope.MANUAL;
@@ -13,6 +12,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.context.ContextHandle;
+import datadog.context.ContextKey;
 import datadog.context.ContextScope;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.Config;
@@ -36,6 +37,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -100,18 +102,14 @@ public final class ContinuableScopeManager {
   }
 
   public ContextScope activateSpan(final AgentSpan span) {
-    return activate(span, INSTRUMENTATION, true, DEFAULT_ASYNC_PROPAGATING);
+    return activate(span, INSTRUMENTATION);
   }
 
   public ContextScope activateManualSpan(final AgentSpan span) {
-    return activate(span, MANUAL, false, /* ignored */ false);
+    return activate(span, MANUAL);
   }
 
-  private ContextScope activate(
-      final AgentSpan span,
-      final byte source,
-      final boolean overrideAsyncPropagation,
-      final boolean isAsyncPropagating) {
+  private ContextScope activate(final AgentSpan span, final byte source) {
     if (span == null) {
       log.debug(SEND_TELEMETRY, "Attempted to activate a null span.  Returning NoopScope.");
       return INVALID_SCOPE;
@@ -135,11 +133,9 @@ public final class ContinuableScopeManager {
       }
     }
 
-    // Inherit the async propagation from the active scope unless the value is overridden
+    // Manual API calls inherit async propagation from the active scope.
     boolean asyncPropagation =
-        overrideAsyncPropagation
-            ? isAsyncPropagating
-            : top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
+        source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     Context context = top != null ? top.context.with(span) : span;
 
@@ -151,7 +147,7 @@ public final class ContinuableScopeManager {
     return scope;
   }
 
-  private ContextScope activate(final Context context) {
+  private ContextScope activate(final Context context, final byte source) {
     ScopeStack scopeStack = scopeStack();
 
     final ContinuableScope top = scopeStack.top;
@@ -172,11 +168,12 @@ public final class ContinuableScopeManager {
 
     assert context != null;
 
-    // Inherit the async propagation from the active scope
-    boolean asyncPropagation = top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
+    // Manual API calls inherit async propagation from the active scope.
+    boolean asyncPropagation =
+        source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     final ContinuableScope scope =
-        new ContinuableScope(this, context, CONTEXT, asyncPropagation, createScopeState(context));
+        new ContinuableScope(this, context, source, asyncPropagation, createScopeState(context));
     scopeStack.push(scope);
     healthMetrics.onActivateScope();
 
@@ -215,15 +212,15 @@ public final class ContinuableScopeManager {
     return scope;
   }
 
-  public boolean isAsyncPropagationEnabled() {
+  public boolean isCaptureEnabled() {
     ContinuableScope activeScope = scopeStack().active();
-    return activeScope != null && activeScope.isAsyncPropagating();
+    return activeScope == null || activeScope.isAsyncPropagating();
   }
 
-  public void setAsyncPropagationEnabled(boolean asyncPropagationEnabled) {
+  public void setCaptureEnabled(boolean enabled) {
     ContinuableScope activeScope = scopeStack().active();
     if (activeScope != null) {
-      activeScope.setAsyncPropagation(asyncPropagationEnabled);
+      activeScope.setAsyncPropagation(enabled);
     }
   }
 
@@ -242,17 +239,10 @@ public final class ContinuableScopeManager {
       if (finishSpan && span != null) {
         span.finishWithEndToEnd();
       }
-    } else if (top != null) {
-      log.debug(
-          SEND_TELEMETRY,
-          "Scope found at top of stack has source {} when we expect {}. Current span at the top of the stack {}.",
-          top.source(),
-          ITERATION,
-          top.span());
     }
   }
 
-  public ContextScope activateNext(final AgentSpan span) {
+  public ContextScope activateNext(final Context context) {
     ScopeStack scopeStack = scopeStack();
 
     final int currentDepth = scopeStack.depth();
@@ -262,14 +252,14 @@ public final class ContinuableScopeManager {
       return INVALID_SCOPE;
     }
 
-    assert span != null;
+    assert AgentSpan.fromContext(context) != null;
 
     final ContinuableScope top = scopeStack.top;
 
     boolean asyncPropagation = top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
 
     final ContinuableScope scope =
-        new ContinuableScope(this, span, ITERATION, asyncPropagation, createScopeState(span));
+        new ContinuableScope(this, context, ITERATION, asyncPropagation, createScopeState(context));
 
     if (iterationKeepAlive > 0 && currentDepth == 0) {
       // no surrounding scope to aid cleanup, so use background task instead
@@ -357,31 +347,56 @@ public final class ContinuableScopeManager {
   }
 
   public ContextScope attach(@Nonnull Context context) {
-    return activate(context);
+    return activate(context, INSTRUMENTATION);
   }
 
-  public Context swap(@Nonnull Context context) {
+  public ContextScope manualAttach(@Nonnull Context context) {
+    return activate(context, MANUAL);
+  }
+
+  public ContextHandle checkpoint(@Nonnull Context context) {
+    ScopeStack stack = scopeStack();
+    ContinuableScope active = stack.active();
+    return active != null && active.context == context
+        ? new ScopeCheckpoint(stack, active)
+        : context;
+  }
+
+  public ContextHandle swap(@Nonnull ContextHandle handle) {
     ScopeStack oldStack = tlsScopeStack.get();
     ContinuableScope oldScope = oldStack.top;
 
-    ScopeStack newStack;
-    ContinuableScope newScope;
-    if (context instanceof ScopeContext) {
+    ScopeStack newStack = null;
+    Context context = null;
+    boolean captureEnabled = true;
+    if (handle instanceof ScopeContext) {
       // restore previously swapped context stack
-      newStack = ((ScopeContext) context).restore(profilingContextIntegration);
-      newScope = newStack.top;
-    } else if (context != Context.root()) {
-      // start a new stack and record the new context as active
-      newStack = new ScopeStack(profilingContextIntegration);
-      newScope = new ContinuableScope(this, context, CONTEXT, true, createScopeState(context));
-      newStack.top = newScope;
+      newStack = ((ScopeContext) handle).restore(profilingContextIntegration);
+    } else if (handle instanceof Context) {
+      context = (Context) handle;
     } else {
-      // start a new stack with no active context
+      ScopeCheckpoint saved = (ScopeCheckpoint) handle;
+      context = saved.scope.context;
+      captureEnabled = saved.scope.isAsyncPropagating();
+      // Start with a separate stack. Reuse the caller's stack when returning to its active scope.
+      if ((oldScope == null || oldScope.context != context)
+          && saved.thread == Thread.currentThread()
+          && saved.stack.active() == saved.scope
+          && saved.scope.alive()) {
+        newStack = saved.stack;
+      }
+    }
+    if (newStack == null) {
       newStack = new ScopeStack(profilingContextIntegration);
-      newScope = null;
+      if (context != Context.root()) {
+        newStack.top =
+            new ContinuableScope(
+                this, context, INSTRUMENTATION, captureEnabled, createScopeState(context));
+      }
     }
 
     tlsScopeStack.set(newStack);
+    ContinuableScope newScope = newStack.top;
     if (oldScope != newScope && newScope != null) {
       newScope.beforeActivated();
       newScope.afterActivated();
@@ -407,7 +422,25 @@ public final class ContinuableScopeManager {
     } else {
       traceCollector = AgentTracer.NoopAgentTraceCollector.INSTANCE;
     }
-    return new ScopeContinuation(this, context, CONTEXT, traceCollector).register();
+    return new ScopeContinuation(this, context, INSTRUMENTATION, traceCollector).register();
+  }
+
+  /** Saves a context and the caller's scope boundary for a later swap. */
+  private static final class ScopeCheckpoint implements ContextHandle {
+    final Thread thread = Thread.currentThread();
+    final ScopeStack stack;
+    final ContinuableScope scope;
+
+    ScopeCheckpoint(ScopeStack stack, ContinuableScope scope) {
+      this.stack = stack;
+      this.scope = scope;
+    }
+
+    @Override
+    @Nullable
+    public <T> T get(@Nonnull ContextKey<T> key) {
+      return scope.context.get(key);
+    }
   }
 
   static final class ScopeStackThreadLocal extends ThreadLocal<ScopeStack> {

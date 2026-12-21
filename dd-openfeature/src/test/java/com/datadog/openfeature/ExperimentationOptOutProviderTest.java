@@ -13,6 +13,7 @@ import com.datadog.openfeature.internal.JsonReading;
 import com.datadog.openfeature.internal.LocalHttpServer;
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.config.TestSettings;
+import com.datadog.openfeature.internal.delivery.FlagSelectionRequest;
 import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.EvaluationContext;
@@ -81,15 +82,36 @@ class ExperimentationOptOutProviderTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"immediate", "future_experiments_only"})
-  void missingAndNullDoLogPreserveOrdinaryAllocation(final String mode) throws Exception {
-    for (final String doLog : new String[] {null, "null", "false"}) {
-      final ProviderEvaluation<String> result =
-          evaluate(configuration(null, doLog, false), mode, "valid", "target");
-      assertNull(result.getErrorCode());
-      assertEquals("experiment", result.getValue());
-      assertEquals("experiment", result.getFlagMetadata().getString("allocationKey"));
+  @ValueSource(strings = {"disabled", "immediate", "future_experiments_only"})
+  void missingNullOrNonBooleanDoLogRejectsOnlyThatFlag(final String mode) throws Exception {
+    for (final String doLog : new String[] {null, "null", "\"false\"", "0"}) {
+      final String json = configuration(null, doLog, false);
+      final ProviderEvaluation<String> result = evaluate(json, mode, "valid", "target");
+      assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode(), doLog);
+      assertEquals("ERROR", result.getReason(), doLog);
+      assertEquals("default", result.getValue(), doLog);
+      final ProviderEvaluation<String> neighbor = evaluate(json, mode, "valid", "neighbor");
+      assertNull(neighbor.getErrorCode(), doLog);
+      assertEquals("ordinary", neighbor.getValue(), doLog);
     }
+    final ProviderEvaluation<String> result =
+        evaluate(configuration(null, "false", false), mode, "valid", "target");
+    assertNull(result.getErrorCode());
+    assertEquals("experiment", result.getValue());
+    assertEquals("experiment", result.getFlagMetadata().getString("allocationKey"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"disabled", "immediate", "future_experiments_only"})
+  void disabledFlagWithoutBooleanDoLogReportsParseError(final String mode) throws Exception {
+    final String json =
+        configuration(null, null, false).replaceFirst("\"enabled\":true", "\"enabled\":false");
+    final ProviderEvaluation<String> result = evaluate(json, mode, "valid", "target");
+    assertEquals(ErrorCode.PARSE_ERROR, result.getErrorCode());
+    assertEquals("default", result.getValue());
+    final String valid =
+        configuration(null, "false", false).replaceFirst("\"enabled\":true", "\"enabled\":false");
+    assertEquals("DISABLED", evaluate(valid, mode, "valid", "target").getReason());
   }
 
   @Test
@@ -190,14 +212,13 @@ class ExperimentationOptOutProviderTest {
           provider.shutdown();
         }
       } finally {
-        previousProperties.forEach(
-            (key, value) -> {
-              if (value == null) {
-                System.clearProperty(key);
-              } else {
-                System.setProperty(key, value);
-              }
-            });
+        previousProperties.forEach((key, value) -> {
+          if (value == null) {
+            System.clearProperty(key);
+          } else {
+            System.setProperty(key, value);
+          }
+        });
       }
     }
   }
@@ -245,6 +266,45 @@ class ExperimentationOptOutProviderTest {
         evaluator.evaluate(String.class, "target", "default", context);
     assertNull(result.getErrorCode());
     assertEquals("ordinary", result.getValue());
+  }
+
+  /**
+   * Opt-out excludes the subject from an allocation logging exposures even when the provider's
+   * evaluations are not exposures, so a provider with exposures disabled sees the same variant.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"IMMEDIATE", "FUTURE_EXPERIMENTS_ONLY"})
+  void exposuresDisabledKeepsTheOptOutAssignment(final String mode) throws Exception {
+    final String json = configuration(activation("equal"), "true", false);
+    for (final boolean exposures : new boolean[] {true, false}) {
+      final DDEvaluator evaluator =
+          new DDEvaluator(
+              () -> {},
+              AgentBridge.NONE,
+              TestSettings.of(),
+              ExperimentationOptOutMode.valueOf(mode),
+              FlagSelectionRequest.NONE,
+              false,
+              exposures);
+      evaluator.accept(UniversalFlagConfigParser.parse(json.getBytes(UTF_8)));
+
+      assertEquals(
+          "experiment",
+          evaluator
+              .evaluate(String.class, "target", "default", new MutableContext("subject"))
+              .getValue(),
+          "exposures " + exposures + ", not opted out");
+      assertEquals(
+          "ordinary",
+          evaluator
+              .evaluate(
+                  String.class,
+                  "target",
+                  "default",
+                  new MutableContext("subject").add(ATTRIBUTE, CUTOFF))
+              .getValue(),
+          "exposures " + exposures + ", opted out");
+    }
   }
 
   @Test
@@ -484,7 +544,7 @@ class ExperimentationOptOutProviderTest {
     while (directory != null) {
       final Path candidate =
           directory
-              .resolve("dd-smoke-tests/openfeature/src/test/resources/experimentation-opt-out")
+              .resolve("dd-openfeature/src/test/fixtures/experimentation-opt-out")
               .resolve(name);
       if (Files.isRegularFile(candidate)) {
         return candidate;

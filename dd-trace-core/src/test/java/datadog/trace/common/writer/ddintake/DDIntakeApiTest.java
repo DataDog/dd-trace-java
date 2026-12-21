@@ -66,22 +66,19 @@ class DDIntakeApiTest extends DDCoreJavaSpecification {
     String apiVersion = "v2";
     String path = buildIntakePath(trackType, apiVersion);
     JavaTestHttpServer intake =
-        JavaTestHttpServer.httpServer(
-            s ->
-                s.handlers(
-                    h ->
-                        h.post(
-                            path,
-                            api -> {
-                              if (!"application/msgpack"
-                                  .equals(api.getRequest().getContentType())) {
-                                api.getResponse()
-                                    .status(400)
-                                    .send("wrong type: " + api.getRequest().getContentType());
-                              } else {
-                                api.getResponse().status(200).send();
-                              }
-                            })));
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post(
+                    path,
+                    api -> {
+                      if (!"application/msgpack".equals(api.getRequest().getContentType())) {
+                        api.getResponse()
+                            .status(400)
+                            .send("wrong type: " + api.getRequest().getContentType());
+                      } else {
+                        api.getResponse().status(200).send();
+                      }
+                    })));
     DDIntakeApi client = createIntakeApi(intake.getAddress().toString(), trackType);
     Payload payload = prepareTraces(trackType, Collections.emptyList());
 
@@ -97,26 +94,24 @@ class DDIntakeApiTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void testRetriesWhenBackendReturns5xx() {
+  void testRetriesWhenBackendReturns5xx() throws IOException {
     TrackType trackType = TrackType.CITESTCYCLE;
     String apiVersion = "v2";
     String path = buildIntakePath(trackType, apiVersion);
     int[] retry = {1};
     JavaTestHttpServer intake =
-        JavaTestHttpServer.httpServer(
-            s ->
-                s.handlers(
-                    h ->
-                        h.post(
-                            path,
-                            api -> {
-                              if (retry[0] < 5) {
-                                api.getResponse().status(503).send();
-                                retry[0]++;
-                              } else {
-                                api.getResponse().status(200).send();
-                              }
-                            })));
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post(
+                    path,
+                    api -> {
+                      if (retry[0] < 5) {
+                        api.getResponse().status(503).send();
+                        retry[0]++;
+                      } else {
+                        api.getResponse().status(200).send();
+                      }
+                    })));
     DDIntakeApi client = createIntakeApi(intake.getAddress().toString(), trackType);
     Payload payload = prepareTraces(trackType, Collections.emptyList());
 
@@ -126,35 +121,31 @@ class DDIntakeApiTest extends DDCoreJavaSpecification {
       assertTrue(clientResponse.status().isPresent());
       assertEquals(200, clientResponse.status().getAsInt());
       assertEquals(path, intake.getLastRequest().getPath());
+      assertDeepEquals(emptyMap(), convertMap(intake.getLastRequest().getBody()));
     } finally {
       intake.close();
     }
   }
 
   @Test
-  void testRetriesWhenBackendReturns429TooManyRequests() {
+  void testRetriesWhenBackendReturns429TooManyRequests() throws IOException {
     TrackType trackType = TrackType.CITESTCYCLE;
     String apiVersion = "v2";
     String path = buildIntakePath(trackType, apiVersion);
     int[] retry = {0};
     try (JavaTestHttpServer intake =
-        JavaTestHttpServer.httpServer(
-            s ->
-                s.handlers(
-                    h ->
-                        h.post(
-                            path,
-                            api -> {
-                              if (retry[0] < 1) {
-                                api.getResponse()
-                                    .status(429)
-                                    .addHeader("x-ratelimit-reset", "0")
-                                    .send();
-                                retry[0]++;
-                              } else {
-                                api.getResponse().status(200).send();
-                              }
-                            })))) {
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post(
+                    path,
+                    api -> {
+                      if (retry[0] < 1) {
+                        api.getResponse().status(429).addHeader("x-ratelimit-reset", "0").send();
+                        retry[0]++;
+                      } else {
+                        api.getResponse().status(200).send();
+                      }
+                    })))) {
 
       DDIntakeApi client = createIntakeApi(intake.getAddress().toString(), trackType);
       Payload payload = prepareTraces(trackType, Collections.emptyList());
@@ -164,6 +155,7 @@ class DDIntakeApiTest extends DDCoreJavaSpecification {
       assertTrue(clientResponse.status().isPresent());
       assertEquals(200, clientResponse.status().getAsInt());
       assertEquals(path, intake.getLastRequest().getPath());
+      assertDeepEquals(emptyMap(), convertMap(intake.getLastRequest().getBody()));
     }
   }
 

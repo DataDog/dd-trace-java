@@ -22,6 +22,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.datadog.appsec.ddwaf.WafInitialization;
@@ -35,8 +37,16 @@ import com.datadog.ddwaf.WafContext;
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
+import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.Config;
+import datadog.trace.api.gateway.BlockResponseFunction;
+import datadog.trace.api.gateway.Flow.Action.RequestBlockingAction;
+import datadog.trace.api.gateway.RequestContext;
+import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
+import datadog.trace.api.telemetry.RuleType;
+import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.test.logging.CapturedLog;
 import datadog.trace.test.logging.TestLogCollector;
 import datadog.trace.util.stacktrace.StackTraceEvent;
@@ -62,11 +72,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import okio.Okio;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.tabletest.junit.TableTest;
 
 class AppSecRequestContextTest {
 
@@ -584,18 +596,15 @@ class AppSecRequestContextTest {
       for (int thread = 0; thread < numThreads; thread++) {
         int firstAttribute = thread * 2 + 1;
         futures.add(
-            executorService.submit(
-                () -> {
-                  startLatch.await(); // Wait for all threads to be ready
-                  context.reportDerivatives(
-                      singletonMap(
-                          "attr" + firstAttribute, literalValue("value" + firstAttribute)));
-                  context.reportDerivatives(
-                      singletonMap(
-                          "attr" + (firstAttribute + 1),
-                          literalValue("value" + (firstAttribute + 1))));
-                  return null;
-                }));
+            executorService.submit(() -> {
+              startLatch.await(); // Wait for all threads to be ready
+              context.reportDerivatives(
+                  singletonMap("attr" + firstAttribute, literalValue("value" + firstAttribute)));
+              context.reportDerivatives(
+                  singletonMap(
+                      "attr" + (firstAttribute + 1), literalValue("value" + (firstAttribute + 1))));
+              return null;
+            }));
       }
 
       // Release all threads at once to maximize concurrent execution
@@ -949,6 +958,221 @@ class AppSecRequestContextTest {
             singletonMap("_dd.appsec.fp.http.header", literalValue("x")),
             false),
         arguments("one of several matches", severalKeys, true));
+  }
+
+  /**
+   * Tests that a RASP blocking action registered as pending emits exactly one {@code
+   * rasp.rule.match}: SUCCESS or FAILURE when its commit outcome is reported, or FAILURE when
+   * {@link AppSecRequestContext#close()} finds it still pending (APPSEC-71331).
+   */
+  @Nested
+  class PendingRaspBlockOutcome {
+
+    private final WafMetricCollector originalCollector = WafMetricCollector.get();
+    private final WafMetricCollector collector = mock(WafMetricCollector.class);
+    private final AppSecRequestContext context = new AppSecRequestContext();
+
+    @BeforeEach
+    void swapCollector() {
+      WafMetricCollector.INSTANCE = collector;
+    }
+
+    @AfterEach
+    void restoreCollector() {
+      WafMetricCollector.INSTANCE = originalCollector;
+    }
+
+    @TableTest({
+      "scenario      | committed | outcome",
+      "committed     | true      | SUCCESS",
+      "not committed | false     | FAILURE"
+    })
+    void reportedOutcomeIsEmittedOnceAndCloseEmitsNothingMore(
+        boolean committed, RaspBlockOutcome outcome) {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.SQL_INJECTION);
+
+      context.reportBlockOutcome(action, committed);
+      // A second report for the same action is ignored: it was already resolved.
+      context.reportBlockOutcome(action, !committed);
+      // close() runs twice per request: onRequestEnded, then onRootSpanPublished.
+      context.close();
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.SQL_INJECTION, outcome);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void reportForAnActionThatWasNeverRegisteredIsIgnored() {
+      // The pending map was never created.
+      context.reportBlockOutcome(blockingAction(), true);
+      context.reportBlockOutcome(null, false);
+
+      // The pending map exists, but holds a different action (identity, same parameters).
+      context.registerPendingRaspBlock(blockingAction(), RuleType.LFI);
+      context.reportBlockOutcome(blockingAction(), true);
+
+      verifyNoInteractions(collector);
+    }
+
+    @Test
+    void unreportedActionIsDrainedAsFailureExactlyOnceAcrossTwoCloses() {
+      context.registerPendingRaspBlock(blockingAction(), RuleType.COMMAND_INJECTION);
+      // The first close() keeps the context open for API Security, yet still drains.
+      context.setKeepOpenForApiSecurityPostProcessing(true);
+
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.COMMAND_INJECTION, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+
+      context.setKeepOpenForApiSecurityPostProcessing(false);
+      context.close();
+
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void actionsWithTheSameParametersAreResolvedIndependently() {
+      RequestBlockingAction committedAction = blockingAction();
+      RequestBlockingAction neverReportedAction = blockingAction();
+      context.registerPendingRaspBlock(committedAction, RuleType.SSRF_REQUEST);
+      context.registerPendingRaspBlock(neverReportedAction, RuleType.SHELL_INJECTION);
+
+      context.reportBlockOutcome(committedAction, true);
+
+      verify(collector).raspRuleMatch(RuleType.SSRF_REQUEST, RaspBlockOutcome.SUCCESS);
+      verifyNoMoreInteractions(collector);
+
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.SHELL_INJECTION, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void registrationWithANullArgumentIsIgnored() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(null, RuleType.LFI);
+      context.registerPendingRaspBlock(action, null);
+
+      context.reportBlockOutcome(action, true);
+      context.close();
+
+      verifyNoInteractions(collector);
+    }
+
+    @Test
+    void registrationAfterCloseIsEmittedAsFailureExactlyOnce() {
+      context.close();
+
+      // A late RASP match (async sink) after the drain must not stay pending forever.
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+
+      context.reportBlockOutcome(action, true);
+      context.close();
+
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void commitInProgressIsNotDrainedByCloseAndIsResolvedByTheLaterReport() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+
+      context.reportBlockCommitStarted(action);
+      // A synchronous commit can end the request, and close the context, before it returns.
+      context.close();
+      context.close();
+
+      verifyNoInteractions(collector);
+
+      context.reportBlockOutcome(action, true);
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.SUCCESS);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void commitStartedAfterCloseDoesNotRevertTheFailure() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.SQL_INJECTION);
+      context.close();
+
+      context.reportBlockCommitStarted(action);
+      context.reportBlockOutcome(action, true);
+
+      verify(collector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+    }
+
+    /**
+     * End to end through the real default {@code BlockResponseFunction} overload: the commit writes
+     * the response synchronously and the request end closes the AppSec context before the commit
+     * returns, as Netty 4.1 does through {@code GatewayBridge.onRequestEnded}.
+     */
+    @Test
+    void synchronousCommitThatClosesTheContextBeforeReturningIsReportedAsSuccess() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+      BlockResponseFunction brf =
+          (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+            context.close();
+            return true;
+          };
+
+      assertTrue(brf.tryCommitBlockingResponse(requestContext(), action));
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.SUCCESS);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void commitThatThrowsIsReportedAsFailureAndTheExceptionPropagates() {
+      RequestBlockingAction action = blockingAction();
+      context.registerPendingRaspBlock(action, RuleType.LFI);
+      IllegalStateException failure = new IllegalStateException("commit");
+      BlockResponseFunction brf =
+          (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+            context.close();
+            throw failure;
+          };
+
+      assertSame(
+          failure,
+          assertThrows(
+              IllegalStateException.class,
+              () -> brf.tryCommitBlockingResponse(requestContext(), action)));
+      context.close();
+
+      verify(collector).raspRuleMatch(RuleType.LFI, RaspBlockOutcome.FAILURE);
+      verifyNoMoreInteractions(collector);
+    }
+
+    @Test
+    void closeWithNothingPendingEmitsNoRaspRuleMatch() {
+      context.close();
+      context.close();
+
+      verifyNoInteractions(collector);
+    }
+
+    private RequestBlockingAction blockingAction() {
+      return new RequestBlockingAction(403, BlockingContentType.AUTO);
+    }
+
+    private RequestContext requestContext() {
+      RequestContext requestContext = mock(RequestContext.class);
+      when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(context);
+      when(requestContext.getTraceSegment()).thenReturn(TraceSegment.NoOp.INSTANCE);
+      return requestContext;
+    }
   }
 
   @SuppressWarnings("unchecked")

@@ -4,6 +4,7 @@ import static datadog.trace.api.iast.IastDetectionMode.UNLIMITED;
 
 import com.datadog.iast.util.NonBlockingSemaphore;
 import datadog.trace.api.iast.VulnerabilityTypes;
+import datadog.trace.api.internal.VisibleForTesting;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,7 +17,7 @@ import javax.annotation.Nullable;
 public class OverheadContext {
 
   /** Maximum number of distinct endpoints to remember in the global cache. */
-  private static final int GLOBAL_MAP_MAX_SIZE = 4096;
+  @VisibleForTesting static final int GLOBAL_MAP_MAX_SIZE = 4096;
 
   /**
    * Global concurrent cache mapping each “method + path” key to its historical vulnerabilityCounts
@@ -84,27 +85,26 @@ public class OverheadContext {
       return;
     }
     // If the budget is consumed, we need to merge the requestMap into the globalMap
-    endpoints.forEach(
-        endpoint -> {
-          AtomicIntegerArray countMap = requestMap.get(endpoint);
-          // should not happen, but just in case
-          if (countMap == null) {
-            globalMap.remove(endpoint);
-            return;
-          }
-          // Iterate over the vulnerabilities and update the globalMap
-          int numberOfVulnerabilities = VulnerabilityTypes.STRINGS.length;
-          for (int i = 0; i < numberOfVulnerabilities; i++) {
-            int counter = countMap.get(i);
-            if (counter > 0) {
-              AtomicIntegerArray globalCountMap =
-                  globalMap.computeIfAbsent(
-                      endpoint, value -> new AtomicIntegerArray(numberOfVulnerabilities));
+    endpoints.forEach(endpoint -> {
+      AtomicIntegerArray countMap = requestMap.get(endpoint);
+      // should not happen, but just in case
+      if (countMap == null) {
+        globalMap.remove(endpoint);
+        return;
+      }
+      // Iterate over the vulnerabilities and update the globalMap
+      int numberOfVulnerabilities = VulnerabilityTypes.STRINGS.length;
+      for (int i = 0; i < numberOfVulnerabilities; i++) {
+        int counter = countMap.get(i);
+        if (counter > 0) {
+          AtomicIntegerArray globalCountMap =
+              globalMap.computeIfAbsent(
+                  endpoint, value -> new AtomicIntegerArray(numberOfVulnerabilities));
 
-              globalCountMap.accumulateAndGet(i, counter, Math::max);
-            }
-          }
-        });
+          globalCountMap.accumulateAndGet(i, counter, Math::max);
+        }
+      }
+    });
   }
 
   public boolean isGlobal() {

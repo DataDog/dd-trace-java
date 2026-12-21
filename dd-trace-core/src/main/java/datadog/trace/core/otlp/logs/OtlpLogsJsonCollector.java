@@ -90,11 +90,6 @@ public final class OtlpLogsJsonCollector extends OtlpLogsCollector
   }
 
   @Override
-  public int getLogRecordCount() {
-    return logRecordCount;
-  }
-
-  @Override
   public OtlpScopedLogsVisitor visitScopedLogs(OtelInstrumentationScope scope) {
     if (currentScope != null) {
       completeScope();
@@ -154,7 +149,7 @@ public final class OtlpLogsJsonCollector extends OtlpLogsCollector
     }
 
     byte[] bytes = writer.toByteArray();
-    return new OtlpPayload(ByteBuffer.wrap(bytes), JSON_CONTENT_TYPE);
+    return new OtlpPayload(ByteBuffer.wrap(bytes), JSON_CONTENT_TYPE, logRecordCount);
   }
 
   // called once we've processed all log records in a specific scope

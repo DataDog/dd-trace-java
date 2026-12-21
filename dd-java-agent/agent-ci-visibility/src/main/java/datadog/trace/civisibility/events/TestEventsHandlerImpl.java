@@ -1,5 +1,8 @@
 package datadog.trace.civisibility.events;
 
+import static datadog.trace.api.civisibility.execution.TestAutomationExclusion.NO_AUTO_RETRY;
+import static datadog.trace.api.civisibility.execution.TestAutomationExclusion.PREVENT_FAILURE_SUPPRESSION;
+
 import datadog.json.JsonWriter;
 import datadog.trace.api.DisableTestTrace;
 import datadog.trace.api.civisibility.CIConstants;
@@ -24,7 +27,10 @@ import datadog.trace.civisibility.domain.TestFrameworkModule;
 import datadog.trace.civisibility.domain.TestFrameworkSession;
 import datadog.trace.civisibility.domain.TestImpl;
 import datadog.trace.civisibility.domain.TestSuiteImpl;
+import datadog.trace.civisibility.execution.AttemptToFix;
 import java.util.Collection;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -40,8 +46,11 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
   private final CiVisibilityMetricCollector metricCollector;
   private final Supplier<TestFrameworkSession> testSessionSupplier;
   private final String moduleName;
-  private final ContextStore<SuiteKey, TestSuiteImpl> inProgressTestSuites;
-  private final ContextStore<TestKey, TestImpl> inProgressTests;
+  // Each association uses either an injected store or a handler-owned descriptor map.
+  private final ContextStore<SuiteKey, DDTestSuite> injectedSuiteStore;
+  private final Map<SuiteKey, TestSuiteImpl> handlerSuiteStore;
+  private final ContextStore<TestKey, DDTest> injectedTestStore;
+  private final Map<TestKey, TestImpl> handlerTestStore;
   private TestFrameworkSession testSession;
   private volatile TestFrameworkModule testModule;
 
@@ -50,16 +59,58 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       Supplier<TestFrameworkSession> testSessionSupplier,
       String moduleName,
       boolean eagerSessionStart,
-      ContextStore<SuiteKey, DDTestSuite> suiteStore,
-      ContextStore<TestKey, DDTest> testStore) {
+      @Nullable ContextStore<SuiteKey, DDTestSuite> suiteStore,
+      @Nullable ContextStore<TestKey, DDTest> testStore) {
     this.metricCollector = metricCollector;
     this.testSessionSupplier = testSessionSupplier;
     this.moduleName = moduleName;
-    this.inProgressTestSuites = (ContextStore) suiteStore;
-    this.inProgressTests = (ContextStore) testStore;
+    this.injectedSuiteStore = suiteStore;
+    this.handlerSuiteStore = suiteStore == null ? new ConcurrentHashMap<>() : null;
+    this.injectedTestStore = testStore;
+    this.handlerTestStore = testStore == null ? new ConcurrentHashMap<>() : null;
     if (eagerSessionStart) {
       getOrCreateTestModule();
     }
+  }
+
+  private TestSuiteImpl getSuite(SuiteKey key) {
+    return injectedSuiteStore != null
+        ? (TestSuiteImpl) injectedSuiteStore.get(key)
+        : handlerSuiteStore.get(key);
+  }
+
+  private void putSuite(SuiteKey key, TestSuiteImpl suite) {
+    if (injectedSuiteStore != null) {
+      injectedSuiteStore.put(key, suite);
+    } else {
+      handlerSuiteStore.put(key, suite);
+    }
+  }
+
+  private TestSuiteImpl removeSuite(SuiteKey key) {
+    return injectedSuiteStore != null
+        ? (TestSuiteImpl) injectedSuiteStore.remove(key)
+        : handlerSuiteStore.remove(key);
+  }
+
+  private TestImpl getTest(TestKey key) {
+    return injectedTestStore != null
+        ? (TestImpl) injectedTestStore.get(key)
+        : handlerTestStore.get(key);
+  }
+
+  private void putTest(TestKey key, TestImpl test) {
+    if (injectedTestStore != null) {
+      injectedTestStore.put(key, test);
+    } else {
+      handlerTestStore.put(key, test);
+    }
+  }
+
+  private TestImpl removeTest(TestKey key) {
+    return injectedTestStore != null
+        ? (TestImpl) injectedTestStore.remove(key)
+        : handlerTestStore.remove(key);
   }
 
   private TestFrameworkModule getOrCreateTestModule() {
@@ -110,7 +161,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       testSuite.setTag(Tags.TEST_TRAITS, getTestTraits(categories));
     }
 
-    inProgressTestSuites.put(descriptor, testSuite);
+    putSuite(descriptor, testSuite);
   }
 
   private String getTestTraits(Collection<String> categories) {
@@ -131,14 +182,18 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       return;
     }
 
-    TestSuiteImpl testSuite = inProgressTestSuites.remove(descriptor);
+    TestSuiteImpl testSuite = removeSuite(descriptor);
+    if (testSuite == null) {
+      log.debug("Ignoring finish event, could not find test suite {}", descriptor);
+      return;
+    }
     testSuite.end(endTime);
   }
 
   @Override
   public void onTestSuiteSkip(SuiteKey descriptor, @Nullable String reason) {
     getOrCreateTestModule();
-    TestSuiteImpl testSuite = inProgressTestSuites.get(descriptor);
+    TestSuiteImpl testSuite = getSuite(descriptor);
     if (testSuite == null) {
       log.debug("Ignoring skip event, could not find test suite {}", descriptor);
       return;
@@ -149,7 +204,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
   @Override
   public void onTestSuiteFailure(SuiteKey descriptor, @Nullable Throwable throwable) {
     getOrCreateTestModule();
-    TestSuiteImpl testSuite = inProgressTestSuites.get(descriptor);
+    TestSuiteImpl testSuite = getSuite(descriptor);
     if (testSuite == null) {
       log.debug("Ignoring fail event, could not find test suite {}", descriptor);
       return;
@@ -174,7 +229,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       return;
     }
 
-    TestSuiteImpl testSuite = inProgressTestSuites.get(suiteDescriptor);
+    TestSuiteImpl testSuite = getSuite(suiteDescriptor);
     if (testSuite == null) {
       throw new IllegalStateException(
           "Could not find test suite with descriptor "
@@ -185,6 +240,13 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
 
     TestImpl test =
         testSuite.testStart(testName, testParameters, testSourceData.getTestMethod(), startTime);
+
+    if (NO_AUTO_RETRY.isDeclared(testSourceData, categories)) {
+      test.setTag(Tags.TEST_TEST_MANAGEMENT_NO_AUTO_RETRY, true);
+    }
+    if (PREVENT_FAILURE_SUPPRESSION.isDeclared(testSourceData, categories)) {
+      test.setTag(Tags.TEST_TEST_MANAGEMENT_PREVENT_FAILURE_SUPPRESSION, true);
+    }
 
     TestIdentifier thisTest = test.getIdentifier();
     if (testModule.isNew(thisTest)) {
@@ -234,7 +296,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
           test.setTag(Tags.TEST_ITR_UNSKIPPABLE, true);
           metricCollector.add(CiVisibilityCountMetric.ITR_UNSKIPPABLE, 1, EventType.TEST);
 
-          if (testModule.skipReason(thisTest) == SkipReason.ITR) {
+          if (testModule.skipReason(thisTest, testSourceData, categories) == SkipReason.ITR) {
             test.setTag(Tags.TEST_ITR_FORCED_RUN, true);
             metricCollector.add(CiVisibilityCountMetric.ITR_FORCED_RUN, 1, EventType.TEST);
           }
@@ -243,13 +305,13 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       }
     }
 
-    inProgressTests.put(descriptor, test);
+    putTest(descriptor, test);
   }
 
   @Override
   public void onTestSkip(TestKey descriptor, @Nullable String reason) {
     getOrCreateTestModule();
-    TestImpl test = inProgressTests.get(descriptor);
+    TestImpl test = getTest(descriptor);
     if (test == null) {
       log.debug("Ignoring skip event, could not find test {}}", descriptor);
       return;
@@ -260,7 +322,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
   @Override
   public void onTestFailure(TestKey descriptor, @Nullable Throwable throwable) {
     getOrCreateTestModule();
-    TestImpl test = inProgressTests.get(descriptor);
+    TestImpl test = getTest(descriptor);
     if (test == null) {
       log.debug("Ignoring fail event, could not find test {}", descriptor);
       return;
@@ -274,7 +336,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
       @Nullable Long endTime,
       @Nullable TestExecutionTracker testExecutionTracker) {
     TestFrameworkModule testModule = getOrCreateTestModule();
-    TestImpl test = inProgressTests.remove(descriptor);
+    TestImpl test = removeTest(descriptor);
     if (test == null) {
       log.debug("Ignoring finish event, could not find test {}", descriptor);
       return;
@@ -303,7 +365,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
           test.setTag(Tags.TEST_HAS_FAILED_ALL_RETRIES, true);
         }
 
-        if (testModule.isAttemptToFix(test.getIdentifier())) {
+        if (testExecutionTracker instanceof AttemptToFix) {
           test.setTag(
               Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED,
               outcome.aggregation() == ExecutionAggregation.ONLY_PASSED);
@@ -353,6 +415,13 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
   @Override
   public int executionPriority(@Nullable TestIdentifier test, @Nonnull TestSourceData testSource) {
     return getOrCreateTestModule().executionPriority(test, testSource);
+  }
+
+  @Nullable
+  @Override
+  public SkipReason skipReason(
+      TestIdentifier test, TestSourceData source, Collection<String> tags) {
+    return getOrCreateTestModule().skipReason(test, source, tags);
   }
 
   @Nullable

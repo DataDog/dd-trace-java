@@ -8,9 +8,7 @@ plugins {
 // we put the test classes in the baseTest test set so that the scala
 // version is not inherited
 addTestSuite('baseTest')
-addForkedTestTask('baseTest')
 addTestSuiteForDir('version101Test', 'baseTest')
-addTestSuiteExtendingForDir('version101ForkedTest', 'version101Test', 'baseTest')
 addTestSuiteForDir('version102Scala213Test', 'latestDepTest')
 addTestSuite('latestDepTest')
 addTestSuite('lagomTest')
@@ -61,6 +59,15 @@ muzzle {
     versions = "[10.1.8,)"
     // later versions of akka-http expect streams to be provided
     extraDependency 'com.typesafe.akka:akka-stream_2.13:2.5.23'
+  }
+  // Validate suppression separately while preserving the original compatibility report.
+  pass {
+    name = 'async-propagation-suppression'
+    group = 'com.typesafe.akka'
+    module = 'akka-http_2.11'
+    versions = "[10.0.0,10.1.0)"
+    extraDependency 'com.typesafe.akka:akka-stream_2.11:2.4.14'
+    skipFromReport = true
   }
 }
 
@@ -169,10 +176,6 @@ tasks.named("compileBaseTestGroovy", GroovyCompile) {
 }
 
 tasks.named("compileVersion101TestGroovy", GroovyCompile) {
-  classpath += files(tasks.named('compileVersion101TestScala').map { it.destinationDirectory })
-}
-
-tasks.named("compileVersion101ForkedTestGroovy", GroovyCompile) {
   classpath += files(tasks.named('compileVersion101TestScala').map { it.destinationDirectory })
 }
 

@@ -3,26 +3,30 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_DYNAMIC_SERVICE;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_FULL;
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_STATIC;
+import static datadog.trace.api.KnownTags.COMPONENT;
+import static datadog.trace.api.KnownTags.DB_OPERATION;
+import static datadog.trace.api.KnownTags.DB_POOL_NAME;
+import static datadog.trace.api.KnownTags.DB_SCHEMA;
+import static datadog.trace.api.KnownTags.DB_WAREHOUSE;
+import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
+import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
+import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DBM_TRACE_INJECTED;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.INSTRUMENTATION_TIME_MS;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_OPERATION;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_POOL_NAME;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_SCHEMA;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_WAREHOUSE;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.TraceConfig;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.BlackHoleSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.decorator.DatabaseClientDecorator;
@@ -170,9 +174,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     return info.getHost();
   }
 
-  private void setTagIfPresent(final AgentSpan span, final String key, final String value) {
+  private void setTagIfPresent(final AgentSpan span, final long tagId, final String value) {
     if (value != null && !value.isEmpty()) {
-      span.setTag(key, value);
+      span.setTag(tagId, value);
     }
   }
 
@@ -184,6 +188,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       setTagIfPresent(span, DB_WAREHOUSE, dbInfo.getWarehouse());
       setTagIfPresent(span, DB_SCHEMA, dbInfo.getSchema());
       setTagIfPresent(span, DB_POOL_NAME, connectionContext.getPoolName());
+      span.setTagsFrom(dbInfo.getRdsEndpoint());
     }
     super.onConnection(span, dbInfo);
   }
@@ -228,6 +233,34 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       }
     }
     return connectionContext;
+  }
+
+  /**
+   * The DB service for a statement's SQL comment when the span doesn't carry one: Oracle, which
+   * needs its instance-based name, and a muted pool check, whose {@code BlackHoleSpan} has no
+   * service name. It's the service the span would have had, service mapping included.
+   */
+  public String commentDbService(final AgentSpan span, final DBInfo dbInfo) {
+    String service;
+    if (!"oracle".equals(dbInfo.getType())
+        && dbInfo.getHost() != null
+        && Config.get().isDbClientSplitByHost()) {
+      service = dbInfo.getHost();
+    } else {
+      service = getDbService(dbInfo);
+    }
+    if (service == null && span instanceof BlackHoleSpan) {
+      // under naming schema v1 a database span has no service of its own and inherits its
+      // parent's; a muted check has no real parent, so use the application's, as a traced query
+      // outside a request would
+      service = Config.get().getServiceName();
+    }
+    if (service == null) {
+      return null;
+    }
+    // a black-hole span carries a no-op config, without the service mapping
+    TraceConfig config = span instanceof BlackHoleSpan ? traceConfig() : traceConfig(span);
+    return config.getServiceMapping().getOrDefault(service, service);
   }
 
   public String getDbService(final DBInfo dbInfo) {
@@ -284,6 +317,11 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     withQueryInfo(span, dbQueryInfo, JDBC_PREPARED_STATEMENT);
   }
 
+  /** Whether the span was started for a prepared statement execution. */
+  public static boolean isPreparedStatementSpan(AgentSpan span) {
+    return JDBC_PREPARED_STATEMENT.equals(span.spanContext().getIntegrationName());
+  }
+
   /**
    * Sets the base hash tag on the span if DBM hash injection is enabled. This is necessary so that
    * the span (tags) and the query can be matched in the backend.
@@ -293,7 +331,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       final String baseHash =
           usesOracleServiceHashAction(dbInfo) ? oracleServiceHash : BaseHash.getBaseHashStr();
       if (baseHash != null) {
-        span.setTag(Tags.BASE_HASH, baseHash);
+        span.setTag(DD_PROPAGATED_HASH, baseHash);
       }
     }
   }
@@ -306,7 +344,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       span.setResourceName(DB_QUERY);
     }
     span.spanContext().setIntegrationName(component);
-    span.setTag(Tags.COMPONENT, component);
+    span.setTag(COMPONENT, component);
   }
 
   public boolean isOracle(final DBInfo dbInfo) {
@@ -403,7 +441,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
       connection.setClientInfo("OCSID.ACTION", traceContext);
 
-      span.setTag("_dd.dbm_trace_injected", true);
+      span.setTag(DD_DBM_TRACE_INJECTED, true);
     } catch (Throwable e) {
       logInjectionErrorOnce("action", e);
       DECORATE.onError(span, e);
@@ -436,8 +474,12 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     DECORATE.afterStart(instrumentationSpan);
     DECORATE.onConnection(instrumentationSpan, connectionContext);
     try (ContextScope scope = activateSpan(instrumentationSpan)) {
-      final byte samplingDecision =
-          (byte) (instrumentationSpan.forceSamplingDecision() > 0 ? 1 : 0);
+      final Integer priority = instrumentationSpan.forceSamplingDecision();
+      if (priority == null) {
+        // no trace to correlate with, e.g. tracing is muted for this call
+        return spanID;
+      }
+      final byte samplingDecision = (byte) (priority > 0 ? 1 : 0);
       final byte versionAndSamplingDecision =
           (byte) ((VERSION << 4) & 0b11110000 | samplingDecision & 0b00000001);
 
@@ -493,9 +535,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       logInjectionErrorOnce("application_name", e);
       DECORATE.onError(span, e);
     } finally {
-      span.setTag(DBM_TRACE_INJECTED, true);
+      span.setTag(DD_DBM_TRACE_INJECTED, true);
       final long elapsed = System.currentTimeMillis() - startTime;
-      span.setTag(INSTRUMENTATION_TIME_MS, elapsed);
+      span.setTag(DD_INSTRUMENTATION_TIME_MS, elapsed);
     }
   }
 

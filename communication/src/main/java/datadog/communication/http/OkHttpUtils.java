@@ -1,8 +1,9 @@
 package datadog.communication.http;
 
 import static datadog.communication.http.SocketUtils.discoverApmSocket;
+import static datadog.trace.api.AgentUrls.toHttpUrl;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.util.concurrent.TimeUnit.MINUTES;
 
 import datadog.common.container.ContainerInfo;
 import datadog.common.socket.NamedPipeSocketFactory;
@@ -12,6 +13,7 @@ import datadog.trace.api.Config;
 import datadog.trace.util.AgentProxySelector;
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.nio.ByteBuffer;
@@ -27,6 +29,7 @@ import okhttp3.Credentials;
 import okhttp3.Dispatcher;
 import okhttp3.EventListener;
 import okhttp3.HttpUrl;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -47,8 +50,9 @@ public final class OkHttpUtils {
   private static final String DATADOG_META_LANG_INTERPRETER = "Datadog-Meta-Lang-Interpreter";
   private static final String DATADOG_META_LANG_INTERPRETER_VENDOR =
       "Datadog-Meta-Lang-Interpreter-Vendor";
-  public static final String DATADOG_CONTAINER_ID = "Datadog-Container-ID";
-  private static final String DATADOG_ENTITY_ID = "Datadog-Entity-ID";
+  public static final String DATADOG_CONTAINER_ID = ContainerInfo.DATADOG_CONTAINER_ID;
+  static final String DATADOG_ENTITY_ID = ContainerInfo.DATADOG_ENTITY_ID;
+  static final String DATADOG_EXTERNAL_ENV = ContainerInfo.DATADOG_EXTERNAL_ENV;
   public static final String DATADOG_CONTAINER_TAGS_HASH = "Datadog-Container-Tags-Hash";
 
   private static final String DD_API_KEY = "DD-API-KEY";
@@ -59,6 +63,8 @@ public final class OkHttpUtils {
       SystemProperties.getOrDefault("java.vm.name", "unknown");
   private static final String JAVA_VM_VENDOR =
       SystemProperties.getOrDefault("java.vm.vendor", "unknown");
+
+  private static final long KEEP_ALIVE_MINUTES = 3;
 
   public static OkHttpClient buildHttpClient(final HttpUrl url, final long timeoutMillis) {
     return buildHttpClient(isPlainHttp(url), null, null, timeoutMillis);
@@ -156,12 +162,11 @@ public final class OkHttpUtils {
     final OkHttpClient.Builder builder = new OkHttpClient.Builder();
 
     try {
-      builder.eventListenerFactory(
-          call -> {
-            Request request = call.request();
-            CustomListener listener = request.tag(CustomListener.class);
-            return listener != null ? listener : EventListener.NONE;
-          });
+      builder.eventListenerFactory(call -> {
+        Request request = call.request();
+        CustomListener listener = request.tag(CustomListener.class);
+        return listener != null ? listener : EventListener.NONE;
+      });
     } catch (NoSuchMethodError e) {
       // A workaround for OKHTTP instrumentation tests
       // where the version of OKHTTP conflicts with the one used in this module.
@@ -183,7 +188,12 @@ public final class OkHttpUtils {
               new File(unixDomainSocketPath), useJdkUnixDomainSocket, agentConfiguredUsingDefault));
       log.debug("Using UnixDomainSocket as http transport");
     } else if (namedPipe != null) {
-      builder.socketFactory(new NamedPipeSocketFactory(namedPipe));
+      builder
+          .socketFactory(new NamedPipeSocketFactory(namedPipe))
+          // the factory opens the pipe whatever the address, so one address means one attempt to
+          // open the pipe per connection rather than one per resolved address
+          .dns(hostname -> Collections.singletonList(InetAddress.getLoopbackAddress()))
+          .addNetworkInterceptor(OkHttpUtils::closeNamedPipeAfterExchange);
       log.debug("Using NamedPipe as http transport");
     }
 
@@ -205,25 +215,18 @@ public final class OkHttpUtils {
     }
 
     if (maxRunningRequests != null) {
-      // Reusing connections causes non daemon threads to be created which causes agent to prevent
-      // app from exiting. See https://github.com/square/okhttp/issues/4029 for some details.
-      builder.connectionPool(new ConnectionPool(maxRunningRequests, 1, SECONDS));
+      builder.connectionPool(new ConnectionPool(maxRunningRequests, KEEP_ALIVE_MINUTES, MINUTES));
     }
 
     if (proxyHost != null) {
       builder.proxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, proxyPort)));
       if (proxyUsername != null) {
-        builder.proxyAuthenticator(
-            (route, response) -> {
-              final String credential =
-                  Credentials.basic(proxyUsername, proxyPassword == null ? "" : proxyPassword);
+        builder.proxyAuthenticator((route, response) -> {
+          final String credential =
+              Credentials.basic(proxyUsername, proxyPassword == null ? "" : proxyPassword);
 
-              return response
-                  .request()
-                  .newBuilder()
-                  .header("Proxy-Authorization", credential)
-                  .build();
-            });
+          return response.request().newBuilder().header("Proxy-Authorization", credential).build();
+        });
       }
     }
 
@@ -238,38 +241,46 @@ public final class OkHttpUtils {
     return client;
   }
 
-  public static Request.Builder prepareRequest(final HttpUrl url, Map<String, String> headers) {
-
-    final Request.Builder builder =
-        new Request.Builder()
-            .url(url)
-            .addHeader(DATADOG_META_LANG, "java")
-            .addHeader(DATADOG_META_LANG_VERSION, JAVA_VERSION)
-            .addHeader(DATADOG_META_LANG_INTERPRETER, JAVA_VM_NAME)
-            .addHeader(DATADOG_META_LANG_INTERPRETER_VENDOR, JAVA_VM_VENDOR);
-
-    final String containerId = ContainerInfo.get().getContainerId();
-    final String entityId = ContainerInfo.getEntityId();
-    if (containerId != null) {
-      builder.addHeader(DATADOG_CONTAINER_ID, containerId);
+  /**
+   * Uses each HTTP/1.1 named pipe connection for one exchange. NamedPipeSocket can't time out a
+   * read, so the health check OkHttp runs before reusing a connection can block forever. This runs
+   * for every exchange, so it also covers a retry or redirect, which reuses its connection without
+   * returning it to the pool.
+   */
+  private static Response closeNamedPipeAfterExchange(Interceptor.Chain chain) throws IOException {
+    Request request = chain.request();
+    if (chain.connection().protocol() == Protocol.HTTP_1_1) {
+      request = request.newBuilder().header("Connection", "close").build();
     }
-    if (entityId != null) {
-      builder.addHeader(DATADOG_ENTITY_ID, entityId);
-    }
-
-    for (Map.Entry<String, String> e : headers.entrySet()) {
-      builder.addHeader(e.getKey(), e.getValue());
-    }
-
-    return builder;
+    return chain.proceed(request);
   }
 
+  /** Prepares a request to the local Datadog Agent. */
+  public static Request.Builder prepareRequest(final HttpUrl url, Map<String, String> headers) {
+    return prepareRequest(url, headers, ContainerInfo.get(), true);
+  }
+
+  /**
+   * Prepares a request to the local Datadog Agent, or directly to the Datadog intake when {@code
+   * agentless}. Origin detection headers are only added when {@code url} targets the local Datadog
+   * Agent, so a user-configured endpoint never receives them.
+   */
   public static Request.Builder prepareRequest(
       final HttpUrl url,
       final Map<String, String> headers,
       final Config config,
       final boolean agentless) {
-    Request.Builder builder = prepareRequest(url, headers);
+    return prepareRequest(url, headers, config, agentless, ContainerInfo.get());
+  }
+
+  static Request.Builder prepareRequest(
+      final HttpUrl url,
+      final Map<String, String> headers,
+      final Config config,
+      final boolean agentless,
+      final ContainerInfo containerInfo) {
+    final boolean toAgent = !agentless && config.isAgentUrl(url.toString());
+    Request.Builder builder = prepareRequest(url, headers, containerInfo, toAgent);
 
     final String apiKey = config.getApiKey();
     if (agentless && apiKey != null) {
@@ -279,6 +290,64 @@ public final class OkHttpUtils {
     }
 
     return builder;
+  }
+
+  static Request.Builder prepareRequest(
+      final HttpUrl url,
+      final Map<String, String> headers,
+      final ContainerInfo containerInfo,
+      final boolean toAgent) {
+    final Request.Builder builder =
+        new Request.Builder()
+            .url(url)
+            .addHeader(DATADOG_META_LANG, "java")
+            .addHeader(DATADOG_META_LANG_VERSION, JAVA_VERSION)
+            .addHeader(DATADOG_META_LANG_INTERPRETER, JAVA_VM_NAME)
+            .addHeader(DATADOG_META_LANG_INTERPRETER_VENDOR, JAVA_VM_VENDOR);
+
+    if (toAgent) {
+      addOriginHeaders(builder, containerInfo);
+    }
+
+    for (Map.Entry<String, String> e : headers.entrySet()) {
+      builder.addHeader(e.getKey(), e.getValue());
+    }
+
+    return builder;
+  }
+
+  /**
+   * Adds the origin detection headers ({@code Datadog-Container-ID}, {@code Datadog-Entity-ID} and
+   * {@code Datadog-External-Env}) the Datadog Agent uses to resolve the container the request comes
+   * from, using the values detected by {@link ContainerInfo}. Only the local Datadog Agent uses
+   * them, so they must not be added to requests sent anywhere else.
+   */
+  public static Request.Builder addOriginHeaders(final Request.Builder builder) {
+    return addOriginHeaders(builder, ContainerInfo.get());
+  }
+
+  /**
+   * Adds the origin detection headers using the values detected by {@code containerInfo}. See
+   * {@link #addOriginHeaders(Request.Builder)}.
+   */
+  public static Request.Builder addOriginHeaders(
+      final Request.Builder builder, final ContainerInfo containerInfo) {
+    ContainerInfo.forEachOriginHeader(containerInfo, builder::addHeader);
+    return builder;
+  }
+
+  /** Returns the HTTP URL of the local Datadog Agent, or {@code null} if it cannot be parsed. */
+  public static @Nullable HttpUrl parseAgentUrl(final Config config) {
+    final String agentUrl = config.getAgentUrl();
+    if (agentUrl == null) {
+      return null;
+    }
+    // Relative endpoint resolution (e.g. resolve("info")) keeps a path prefix only when it ends
+    // with a slash, so restore the trailing slash that toHttpUrl strips, if the configured URL
+    // had one.
+    final String httpUrl = toHttpUrl(agentUrl, config.getAgentHost(), config.getAgentPort());
+    return HttpUrl.parse(
+        agentUrl.endsWith("/") && !agentUrl.startsWith("unix:") ? httpUrl + "/" : httpUrl);
   }
 
   public static RequestBody msgpackRequestBodyOf(List<ByteBuffer> buffers) {
@@ -350,8 +419,9 @@ public final class OkHttpUtils {
     @Override
     public void writeTo(BufferedSink sink) throws IOException {
       for (ByteBuffer buffer : buffers) {
-        while (buffer.hasRemaining()) {
-          sink.write(buffer);
+        ByteBuffer duplicate = buffer.duplicate();
+        while (duplicate.hasRemaining()) {
+          sink.write(duplicate);
         }
       }
     }

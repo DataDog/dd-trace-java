@@ -6,8 +6,6 @@ import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.Config;
-import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
-import datadog.trace.util.Strings;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.bytebuddy.asm.Advice;
@@ -23,9 +21,6 @@ public class JUnit5SpockParameterizedExecutionInstrumentation
     extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
 
-  private final String parentPackageName =
-      Strings.getPackageName(JUnitPlatformUtils.class.getName());
-
   public JUnit5SpockParameterizedExecutionInstrumentation() {
     super("ci-visibility", "junit-5", "junit-5-spock", "test-retry");
   }
@@ -38,14 +33,6 @@ public class JUnit5SpockParameterizedExecutionInstrumentation
   @Override
   public String instrumentedType() {
     return "org.spockframework.runtime.ParameterizedFeatureChildExecutor";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      parentPackageName + ".JUnitPlatformUtils",
-      packageName + ".SpockParameterizedExecutionListener",
-    };
   }
 
   @Override

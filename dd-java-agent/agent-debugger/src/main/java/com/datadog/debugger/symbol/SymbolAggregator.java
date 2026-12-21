@@ -129,16 +129,22 @@ public class SymbolAggregator {
     if (jarScope == null) {
       return;
     }
-    jarScope = applyFilters(jarScope);
-    addJarScope(jarScope, false);
+    boolean filteredOut = applyFilters(jarScope);
+    if (!filteredOut) {
+      addJarScope(jarScope, false);
+    } else {
+      sink.addFilteredClass();
+    }
+    // count all classes parsed
     symDBReport.incClassCount(jarName);
   }
 
-  private Scope applyFilters(Scope jarScope) {
+  /** Removes filtered out class scopes and returns true if no class scope remains. */
+  private boolean applyFilters(Scope jarScope) {
     for (ScopeFilter filter : scopeFilters) {
       jarScope.getScopes().removeIf(filter::filterOut);
     }
-    return jarScope;
+    return jarScope.getScopes().isEmpty();
   }
 
   private void flushRemainingScopes(SymbolAggregator symbolAggregator) {
@@ -211,10 +217,9 @@ public class SymbolAggregator {
         try (JarFile jarFile = openJarFile(jarPathFile)) {
           jarFile.stream()
               .filter(jarEntry -> jarEntry.getName().endsWith(".class"))
-              .filter(
-                  jarEntry ->
-                      !classNameFilter.isExcluded(
-                          Strings.getClassName(trimPrefixes(jarEntry.getName()))))
+              .filter(jarEntry ->
+                  !classNameFilter.isExcluded(
+                      Strings.getClassName(trimPrefixes(jarEntry.getName()))))
               .forEach(
                   jarEntry -> parseJarEntry(symDBReport, jarEntry, jarFile, jarPath, baos, buffer));
         }
@@ -243,10 +248,9 @@ public class SymbolAggregator {
           // explicitly no follow links walking the directory to avoid cycles
           .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
           .filter(path -> path.toString().endsWith(".class"))
-          .filter(
-              path ->
-                  !classNameFilter.isExcluded(
-                      Strings.getClassName(trimPrefixes(jarPath.relativize(path).toString()))))
+          .filter(path ->
+              !classNameFilter.isExcluded(
+                  Strings.getClassName(trimPrefixes(jarPath.relativize(path).toString()))))
           .forEach(path -> parseFileEntry(symDBReport, path, jarPath, baos, buffer));
       alreadyScannedJars.add(jarPath.toString());
     } catch (IOException e) {
