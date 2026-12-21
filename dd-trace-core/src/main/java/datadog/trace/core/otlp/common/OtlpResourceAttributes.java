@@ -202,7 +202,10 @@ public final class OtlpResourceAttributes {
   /**
    * Builds {@code k8s.pod.uid}, {@code k8s.container.name} and {@code container.id}, or {@code
    * datadog.container.cgroup_inode} when the container ID is unknown. An attribute the user already
-   * set as a global tag is left to the user's value.
+   * set as a global tag under the same OTel key is left to the user's value. Each attribute is
+   * checked on its own, and Datadog spellings such as {@code container_id} or {@code
+   * kube_container_name} are not checked: the Agent only reads the OTel keys. To send only the
+   * user's values, set {@code DD_METRICS_OTEL_CONTAINER_IDENTITY=none}.
    */
   static Map<String, Object> metricsResourceAttributes(
       Map<String, ?> globalTags,
