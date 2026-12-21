@@ -24,6 +24,7 @@ import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.TracePropagationStyle.TRACECONTEXT;
 import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED;
+import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_BUCKETS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_DYNAMIC_ATR_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
@@ -68,6 +69,8 @@ import static datadog.trace.api.config.GeneralConfig.TRACER_METRICS_IGNORED_RESO
 import static datadog.trace.api.config.GeneralConfig.TRACE_AWS_LAMBDA_STRIP_CONTEXT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
+import static datadog.trace.api.config.IastConfig.IAST_WEAK_CIPHER_ALGORITHMS;
+import static datadog.trace.api.config.IastConfig.IAST_WEAK_HASH_ALGORITHMS;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_CHECK_PERIOD;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_ENABLED;
 import static datadog.trace.api.config.JmxFetchConfig.JMX_FETCH_METRICS_CONFIGS;
@@ -223,7 +226,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -3259,6 +3264,77 @@ class ConfigTest {
     assertEquals(expectedUnixDomainSocket, config.getAgentUnixDomainSocket());
   }
 
+  @TableTest({
+    "scenario          | configuredUrl                        | expectedAgentHttpUrl   ",
+    "'http url'        | 'http://dd-agent:8126'               | 'http://dd-agent:8126' ",
+    "'trailing slash'  | 'http://dd-agent:8126/'              | 'http://dd-agent:8126' ",
+    "'unix socket url' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126'"
+  })
+  void agentHttpUrlReplacesUnixDomainSocketWithPlaceholder(
+      String configuredUrl, String expectedAgentHttpUrl) throws Exception {
+    System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
+
+    Config config = newConfig();
+
+    assertEquals(expectedAgentHttpUrl, config.getAgentHttpUrl());
+  }
+
+  @TableTest({
+    "scenario                  | configuredUrl                        | url                                       | expected",
+    "'same agent'              | 'http://dd-agent:8126'               | 'http://dd-agent:8126/v0.4/traces'        | true    ",
+    "'host case-insensitive'   | 'http://dd-agent:8126'               | 'http://DD-AGENT:8126/debugger/v1/input'  | true    ",
+    "'default port'            | 'http://dd-agent'                    | 'http://dd-agent:8126/v0.7/config'        | true    ",
+    "'implicit http port'      | 'http://dd-agent:80'                 | 'http://dd-agent/v0.7/config'             | true    ",
+    "'ipv6 host'               | 'http://[::1]:8126'                  | 'http://[::1]:8126/v0.4/traces'           | true    ",
+    "'ipv6 non-canonical host' | 'http://[0:0:0:0:0:0:0:1]:8126'      | 'http://[::1]:8126/v0.4/traces'           | true    ",
+    "'unix socket placeholder' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126/v0.4/traces'       | true    ",
+    "'other port'              | 'http://dd-agent:8126'               | 'http://dd-agent:8127/v0.4/traces'        | false   ",
+    "'other scheme'            | 'http://dd-agent:8126'               | 'https://dd-agent:8126/v0.4/traces'       | false   ",
+    "'other ipv6 host'         | 'http://[::1]:8126'                  | 'http://[::2]:8126/v0.4/traces'           | false   ",
+    "'other host'              | 'http://dd-agent:8126'               | 'https://http-intake.logs.datadoghq.com/' | false   ",
+    "'unix socket other host'  | 'unix:///var/run/datadog/apm.socket' | 'https://http-intake.logs.datadoghq.com/' | false   ",
+    "'malformed url'           | 'http://dd-agent:8126'               | 'not a url'                               | false   "
+  })
+  void isAgentUrlMatchesConfiguredAgent(String configuredUrl, String url, boolean expected)
+      throws Exception {
+    System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
+
+    Config config = newConfig();
+
+    assertEquals(expected, config.isAgentUrl(url));
+  }
+
+  @TableTest({
+    "scenario          | configuredUrl                        | expectedTelemetryUrl                                        | expectedErrorTrackingUrl                                ",
+    "'http url'        | 'http://dd-agent:8126'               | 'http://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake' ",
+    "'https url'       | 'https://dd-agent:8126'              | 'https://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry' | 'https://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake'",
+    "'trailing slash'  | 'http://dd-agent:8126/'              | 'http://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake' ",
+    "'unix socket url' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126/telemetry/proxy/api/v2/apmtelemetry' | 'http://localhost:8126/evp_proxy/v4/api/v2/errorsintake'"
+  })
+  void crashTrackingUrlsTargetAgentUrl(
+      String configuredUrl, String expectedTelemetryUrl, String expectedErrorTrackingUrl)
+      throws Exception {
+    System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
+
+    Config config = newConfig();
+
+    assertEquals(expectedTelemetryUrl, config.getFinalCrashTrackingTelemetryUrl());
+    assertEquals(expectedErrorTrackingUrl, config.getFinalCrashTrackingErrorTrackingUrl());
+    // crash reports sent to the agent carry the origin detection headers
+    assertTrue(config.isAgentUrl(config.getFinalCrashTrackingTelemetryUrl()));
+    assertTrue(config.isAgentUrl(config.getFinalCrashTrackingErrorTrackingUrl()));
+  }
+
+  @Test
+  void isAgentUrlMatchesAgentHostWithUnderscore() throws Exception {
+    // e.g. a docker compose service name, which java.net.URI would not parse as a host
+    System.setProperty(PREFIX + AGENT_HOST, "dd_agent");
+
+    Config config = newConfig();
+
+    assertTrue(config.isAgentUrl("http://dd_agent:8126/v0.7/config"));
+  }
+
   @Test
   void testGetIgnoredResourceNames() throws Exception {
     System.setProperty(
@@ -3346,6 +3422,53 @@ class ConfigTest {
 
     assertEquals(path, config.getAppSecScaCveFile());
     assertFalse(config.isAppSecScaEnabled());
+  }
+
+  @Test
+  void iastWeakHashAlgorithmsDefaultIsUppercase() {
+    Set<String> algorithms = Config.get(new Properties()).getIastWeakHashAlgorithms();
+
+    assertTrue(algorithms.contains("SHA"));
+    assertTrue(algorithms.contains("MD5"));
+    for (String algorithm : algorithms) {
+      assertEquals(algorithm.toUpperCase(Locale.ROOT), algorithm);
+    }
+  }
+
+  @TableTest({
+    "scenario      | userValue           | expected           ",
+    "lowercase     | 'md5,sha1'          | [MD5, SHA1]        ",
+    "mixed case    | 'Md5, Sha-1'        | [MD5, SHA-1]       ",
+    "already upper | 'MD5,SHA1'          | [MD5, SHA1]        ",
+    "lowercase oid | 'oid.1.3.14.3.2.26' | [OID.1.3.14.3.2.26]"
+  })
+  void iastWeakHashAlgorithmsUserValuesAreUppercased(String userValue, List<String> expected) {
+    Properties properties = new Properties();
+    properties.setProperty(IAST_WEAK_HASH_ALGORITHMS, userValue);
+
+    Set<String> algorithms = Config.get(properties).getIastWeakHashAlgorithms();
+
+    assertEquals(new HashSet<>(expected), algorithms);
+  }
+
+  @TableTest({
+    "scenario                             | userRegex   | algorithm              | matches",
+    "lowercase regex matches upper input  | 'des.*|rc4' | 'DES/CBC/PKCS5PADDING' | true   ",
+    "lowercase regex matches upper alias  | 'des.*|rc4' | 'RC4'                  | true   ",
+    "lowercase regex rejects other input  | 'des.*|rc4' | 'AES'                  | false  ",
+    "lowercase escape keeps digit meaning | 'md\\d'     | 'MD5'                  | true   ",
+    "lowercase escape rejects non digit   | 'md\\d'     | 'MDX'                  | false  ",
+    "invalid regex falls back to default  | '('         | 'DES'                  | true   ",
+    "invalid regex default rejects AES    | '('         | 'AES'                  | false  "
+  })
+  void iastWeakCipherAlgorithmsUserRegexIsCaseInsensitive(
+      String userRegex, String algorithm, boolean matches) {
+    Properties properties = new Properties();
+    properties.setProperty(IAST_WEAK_CIPHER_ALGORITHMS, userRegex);
+
+    Pattern pattern = Config.get(properties).getIastWeakCipherAlgorithms();
+
+    assertEquals(matches, pattern.matcher(algorithm).matches());
   }
 
   @Test
@@ -3599,6 +3722,20 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_DYNAMIC_ATR_BUCKETS, "5,4,3,2,1");
 
     assertNull(newConfig(withPropertiesOverride(properties)).getCiVisibilityDynamicAtrBuckets());
+  }
+
+  @Test
+  void codeCoverageExcludeConstructorsDefaultsToFalseAndCanBeEnabled() throws Exception {
+    assertFalse(newConfig().isCiVisibilityCodeCoverageExcludeConstructors());
+
+    Properties properties = new Properties();
+    properties.setProperty(CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS, "true");
+    assertTrue(
+        newConfig(withPropertiesOverride(properties))
+            .isCiVisibilityCodeCoverageExcludeConstructors());
+
+    setEnv("DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS", "true");
+    assertTrue(newConfig().isCiVisibilityCodeCoverageExcludeConstructors());
   }
 
   public static class ClassThrowsExceptionForValueOfMethod {

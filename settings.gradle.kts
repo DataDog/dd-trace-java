@@ -332,6 +332,7 @@ include(
   ":dd-smoke-tests:appsec:springboot-grpc",
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
+  ":dd-smoke-tests:appsec:springboot-webflux",
   ":dd-smoke-tests:debugger-integration-tests",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
@@ -353,6 +354,7 @@ include(
 
 // instrumentation:
 include(
+  ":dd-java-agent:instrumentation:activemq-broker-5.14",
   ":dd-java-agent:instrumentation:aerospike-4.0",
   ":dd-java-agent:instrumentation:aerospike-6.0",
   ":dd-java-agent:instrumentation:akka:akka-actor-2.5",

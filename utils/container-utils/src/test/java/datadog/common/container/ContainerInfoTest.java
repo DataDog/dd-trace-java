@@ -18,7 +18,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.ParseException;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -373,6 +375,93 @@ public class ContainerInfoTest extends DDJavaSpecification {
     containerInfo.setcGroups(Arrays.asList(cGroupInfo));
 
     assertEquals("in-" + ino, ContainerInfo.readEntityID(containerInfo, false, mountPath.toPath()));
+  }
+
+  // spotless:off
+  @TableTest({
+    "Scenario             | externalEnv                                                           | expected                                                             ",
+    "unset                |                                                                       |                                                                      ",
+    "empty                | ''                                                                    |                                                                      ",
+    "blank                | '   '                                                                 |                                                                      ",
+    "admission controller | 'it-false,cn-nginx-webserver,pu-75a2b6d5-3949-4afb-ad0d-92ff0674e759' | 'it-false,cn-nginx-webserver,pu-75a2b6d5-3949-4afb-ad0d-92ff0674e759'",
+    "surrounding spaces   | ' it-false,cn-weblog '                                                | 'it-false,cn-weblog'                                                 ",
+    "not parsed           | 'some unexpected value'                                               | 'some unexpected value'                                              "
+  })
+  // spotless:on
+  void sanitizeExternalEnv(String externalEnv, String expected) {
+    assertEquals(expected, ContainerInfo.sanitizeExternalEnv(externalEnv));
+  }
+
+  @Test
+  void sanitizeExternalEnvKeepsEmbeddedTabs() {
+    // tabs are allowed in HTTP header values
+    assertEquals("it-false,\tcn-weblog", ContainerInfo.sanitizeExternalEnv("it-false,\tcn-weblog"));
+  }
+
+  @Test
+  void sanitizeExternalEnvTrimsSurroundingControlCharacters() {
+    // String.trim() strips all leading and trailing characters <= U+0020, including control
+    // characters, so only embedded invalid characters cause the value to be rejected
+    assertNull(ContainerInfo.sanitizeExternalEnv("\t"));
+    assertNull(ContainerInfo.sanitizeExternalEnv(" \t\n "));
+    assertEquals("it-false", ContainerInfo.sanitizeExternalEnv("\tit-false\t"));
+    assertEquals("it-false", ContainerInfo.sanitizeExternalEnv("\u0001it-false\n"));
+  }
+
+  @Test
+  void sanitizeExternalEnvIgnoresValuesNotAllowedInHeaders() {
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,\ncn-weblog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,\u0001cn-weblog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-w\u00e9blog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-weblog\u007f"));
+  }
+
+  @Test
+  void forEachOriginHeaderEmitsOnlyPresentHeaders() {
+    ContainerInfo allPresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return "cid-1";
+          }
+
+          @Override
+          public String getEntityId() {
+            return "eid-1";
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return "it-false,cn-weblog";
+          }
+        };
+    Map<String, String> headers = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(allPresent, headers::put);
+    assertEquals(3, headers.size());
+    assertEquals("cid-1", headers.get(ContainerInfo.DATADOG_CONTAINER_ID));
+    assertEquals("eid-1", headers.get(ContainerInfo.DATADOG_ENTITY_ID));
+    assertEquals("it-false,cn-weblog", headers.get(ContainerInfo.DATADOG_EXTERNAL_ENV));
+
+    ContainerInfo nonePresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return null;
+          }
+
+          @Override
+          public String getEntityId() {
+            return null;
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return null;
+          }
+        };
+    Map<String, String> empty = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(nonePresent, empty::put);
+    assertEquals(0, empty.size());
   }
 
   private static File createTempDir() throws IOException {
