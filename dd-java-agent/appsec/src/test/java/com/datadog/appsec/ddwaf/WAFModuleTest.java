@@ -116,6 +116,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1467,6 +1468,52 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx, never()).setWafRequestBlockFailure();
     verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
     verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @Test
+  void raspBlockingActionIsRegisteredEvenIfALaterActionThrows() throws Exception {
+    // setup
+    // The EventDispatcher swallows a listener exception and returns the flow as is, so a block
+    // already set on the flow is still committed by the sink and must still have an outcome.
+    GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    WafContext wafContextMock = mock(WafContext.class);
+    doReturn(false).when(ctx).isWafContextClosed();
+    doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(true));
+    Map<String, Map<String, Object>> actions = new LinkedHashMap<>();
+    Map<String, Object> blockParams = new HashMap<>();
+    blockParams.put("status_code", "403");
+    blockParams.put("type", "auto");
+    actions.put("block_request", blockParams);
+    Map<String, Object> redirectParams = new HashMap<>();
+    redirectParams.put("status_code", "302");
+    redirectParams.put("location", "https://example.com");
+    redirectParams.put("security_response_id", 42);
+    actions.put("redirect_request", redirectParams);
+    when(wafContextMock.run(any(), any(), any()))
+        .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
+    initialRuleAdd("rules_with_data_config.json");
+    nextBlock();
+
+    // when
+    ChangeableFlow flow = new ChangeableFlow();
+    assertThrows(
+        ClassCastException.class,
+        () ->
+            dataListener.onDataAvailable(flow, ctx, MapDataBundle.of(USER_ID, "user"), raspGwCtx));
+
+    // then
+    assertTrue(flow.isBlocking());
+    Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) flow.getAction();
+    verify(ctx).registerPendingRaspBlock(same(rba), eq(RuleType.SQL_INJECTION));
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+
+    // when: the sink commits the block
+    ctx.reportBlockOutcome(rba, true);
+    ctx.close();
+
+    // then
+    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.SUCCESS);
     verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
   }
 
