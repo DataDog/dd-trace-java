@@ -1,9 +1,9 @@
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.instrumentation.mongo.BsonScrubber31
 import org.bson.BsonDocument
 import org.bson.BsonDocumentReader
+import spock.lang.Specification
 
-class BsonScrubber31Test extends InstrumentationSpecification {
+class BsonScrubber31Test extends Specification {
 
   def "test BSON scrubber"() {
     setup:
