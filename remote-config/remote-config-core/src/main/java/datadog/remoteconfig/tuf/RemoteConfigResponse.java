@@ -57,10 +57,7 @@ public class RemoteConfigResponse {
         byte[] targetsJsonDecoded =
             Base64.getDecoder().decode(targetsJsonBase64.getBytes(StandardCharsets.ISO_8859_1));
         if (targetsJsonDecoded.length > 0) {
-          response.targets =
-              adapterTargets.fromJson(
-                  Okio.buffer(Okio.source(new ByteArrayInputStream(targetsJsonDecoded))));
-          response.targets.targetsSignedUntyped = extractUntypedSignedField(targetsJsonDecoded);
+          response.targets = parseTargets(targetsJsonDecoded);
         }
         response.targetsJson = null;
         return Optional.of(response);
@@ -71,20 +68,29 @@ public class RemoteConfigResponse {
       }
     }
 
-    private Map<String, Object> extractUntypedSignedField(byte[] targetsJsonDecoded)
-        throws IOException {
+    /**
+     * Parses the targets document once and derives the typed {@link Targets} from that same tree,
+     * so the typed targets and the untyped {@code signed} map always hold the same metadata.
+     *
+     * <p>Malformed documents are rejected: duplicate keys at any depth ({@link
+     * JsonReader#readJsonValue()}), trailing data, and a root that is not a JSON object.
+     */
+    private Targets parseTargets(byte[] targetsJsonDecoded) throws IOException {
       JsonReader reader =
           JsonReader.of(Okio.buffer(Okio.source(new ByteArrayInputStream(targetsJsonDecoded))));
-      reader.beginObject();
-      while (reader.peek() == JsonReader.Token.NAME) {
-        String curName = reader.nextName();
-        if (curName.equals("signed")) {
-          return (Map<String, Object>) reader.readJsonValue();
-        } else {
-          reader.skipValue();
-        }
+      Object root = reader.readJsonValue();
+      if (reader.peek() != JsonReader.Token.END_DOCUMENT) {
+        throw new IllegalArgumentException("targets has trailing data after the JSON object");
       }
-      return null;
+      if (!(root instanceof Map)) {
+        throw new IllegalArgumentException("targets is not a JSON object");
+      }
+      Map<?, ?> rootMap = (Map<?, ?>) root;
+      Targets targets = adapterTargets.fromJsonValue(rootMap);
+      @SuppressWarnings("unchecked")
+      Map<String, Object> signedUntyped = (Map<String, Object>) rootMap.get("signed");
+      targets.targetsSignedUntyped = signedUntyped;
+      return targets;
     }
   }
 
