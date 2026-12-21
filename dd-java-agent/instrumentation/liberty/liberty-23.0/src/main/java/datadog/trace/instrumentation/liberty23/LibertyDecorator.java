@@ -1,5 +1,9 @@
 package datadog.trace.instrumentation.liberty23;
 
+import static datadog.trace.api.KnownTags.ERROR_MESSAGE;
+import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
+import static datadog.trace.api.KnownTags.SERVLET_PATH;
+import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
 import static datadog.trace.instrumentation.liberty23.HttpServletExtractAdapter.Request;
 import static datadog.trace.instrumentation.liberty23.HttpServletExtractAdapter.Response;
 
@@ -10,7 +14,6 @@ import com.ibm.wsspi.webcontainer.servlet.IExtendedResponse;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
@@ -116,10 +119,10 @@ public class LibertyDecorator
       String servletPath = request.getServletPath();
 
       if (null != contextPath && !contextPath.isEmpty()) {
-        span.setTag("servlet.context", contextPath);
+        span.setTag(SERVLET_CONTEXT, contextPath);
       }
       if (null != servletPath && !servletPath.isEmpty()) {
-        span.setTag("servlet.path", servletPath);
+        span.setTag(SERVLET_PATH, servletPath);
       }
 
       request.setAttribute(DD_CONTEXT_PATH_ATTRIBUTE, contextPath);
@@ -146,7 +149,7 @@ public class LibertyDecorator
     HttpServletRequest req = response.getRequest();
 
     if (Config.get().isServletPrincipalEnabled() && req.getUserPrincipal() != null) {
-      span.setTag(DDTags.USER_NAME, req.getUserPrincipal().getName());
+      span.setTag(USER_PRINCIPAL, req.getUserPrincipal().getName());
     }
     doOnResponse(span, response);
 
@@ -167,7 +170,7 @@ public class LibertyDecorator
     } else if ((errorMessage = req.getAttribute("jakarta.servlet.error.message"))
         instanceof String) {
       span.setError(true);
-      span.setTag(DDTags.ERROR_MSG, (String) errorMessage);
+      span.setTag(ERROR_MESSAGE, (String) errorMessage);
     }
   }
 
@@ -178,7 +181,7 @@ public class LibertyDecorator
         && (servletThrowable == null || servletThrowable.getCause() != report.getCause())) {
       span.addThrowable(report.getCause());
     }
-    span.setTag(DDTags.ERROR_MSG, report.getMessage());
+    span.setTag(ERROR_MESSAGE, report.getMessage());
   }
 
   public static class LibertyBlockResponseFunction implements BlockResponseFunction {

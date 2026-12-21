@@ -32,9 +32,9 @@ public final class ProfilingConfigPoller {
     this.handler = handler;
   }
 
-  /** Profiling remote config is only active when profiling is enabled with {@code armed}. */
+  /** Profiling remote config is only active when profiling is enabled with {@code ready}. */
   public static boolean isEnabled(Config config) {
-    return config.getProfilingEnablement() == ProfilingEnablement.ARMED;
+    return config.getProfilingEnablement() == ProfilingEnablement.READY;
   }
 
   /**

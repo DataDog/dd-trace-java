@@ -107,7 +107,7 @@ class KnownTagsTest {
 
   @ParameterizedTest
   @MethodSource("knownTags")
-  void keyOfResolvesNameToId(String name, long id) {
+  void idOfResolvesNameToId(String name, long id) {
     assertEquals(id, KnownTagCodec.idOf(name), "idOf(" + name + ")");
   }
 

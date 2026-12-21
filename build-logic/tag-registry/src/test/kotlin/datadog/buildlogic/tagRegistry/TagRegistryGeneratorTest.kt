@@ -79,8 +79,8 @@ class TagRegistryGeneratorTest {
     val loop = contents(output).getValue("java/datadog/trace/api/KnownTags.java")
       .substringAfter("static {")
       .substringAfter("for (")
-      .substringBefore("IDOF_HASHES =")
-    assertThat(loop).doesNotContain("IDOF_NAMES", "IDOF_VALUES")
+      .substringBefore("ID_OF_HASHES =")
+    assertThat(loop).doesNotContain("ID_OF_NAMES", "ID_OF_VALUES")
   }
 
   @TableTest(
@@ -315,7 +315,7 @@ class TagRegistryGeneratorTest {
     val generated = contents(output)
     val source = generated.getValue("java/datadog/trace/api/KnownTags.java")
     assertThat(source).doesNotContain("HTTP_HOSTNAME_OTEL_NAME")
-    assertThat(source.substringAfter("IDOF_NAMES = {").substringBefore("};")).doesNotContain("server.address")
+    assertThat(source.substringAfter("ID_OF_NAMES = {").substringBefore("};")).doesNotContain("server.address")
     assertThat(source).contains("return direction == KnownTagCodec.DIRECTION_INBOUND ? \"server.address\" : null;")
     assertThat(generated.getValue("tag-assignment.txt"))
       .containsPattern("server\\.address +inbound +-> http\\.hostname")
@@ -436,7 +436,7 @@ class TagRegistryGeneratorTest {
       "SERVER_PORT_NAME = \"server.port\"",
       "CONCEPTS_NAMED_PEER_PORT = {CLIENT_PORT, NETWORK_DESTINATION_PORT};",
     )
-    assertThat(source.substringAfter("IDOF_NAMES = {").substringBefore("};"))
+    assertThat(source.substringAfter("ID_OF_NAMES = {").substringBefore("};"))
       .doesNotContain("SERVER_PORT_NAME", "CLIENT_PORT_NAME")
     val byName = source.substringAfter("public long datadogIdOf(String name, int spanKind)").substringBefore("@Override")
     assertThat(byName.substringAfter("case \"peer.port\":").substringBefore("default:")).contains(
