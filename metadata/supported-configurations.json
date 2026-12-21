@@ -9766,7 +9766,7 @@
     ],
     "DD_TRACE_REDIS_POOL_VALIDATION_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED", "DD_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED"]
