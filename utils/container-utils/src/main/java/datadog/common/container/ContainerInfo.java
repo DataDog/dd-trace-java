@@ -300,8 +300,8 @@ public class ContainerInfo {
 
   /**
    * Returns the cgroup inode to identify this container by when its ID is unknown, or 0 when the
-   * container ID is known or the inode can't be used. Not the raw inode: see {@link
-   * #fallbackCgroupInode}.
+   * container ID is known or the inode can't be used. The inode is only exposed under the
+   * conditions described in {@link #fallbackCgroupInode}.
    */
   public static long getFallbackCgroupInode() {
     return FALLBACK_CGROUP_INODE;
