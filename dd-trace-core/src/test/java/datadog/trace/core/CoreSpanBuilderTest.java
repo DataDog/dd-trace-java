@@ -619,8 +619,9 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
     assertEquals(expectedTags, span.getTags());
   }
 
+  /** A local child can't set the trace's request data, even where the root left a slot empty. */
   @Test
-  void requestContextDataFromBuilderFillsEmptyTrace() {
+  void requestContextDataFromBuilderIsIgnoredOnALocalChild() {
     AgentSpan span1 = tracer.startSpan("test", "span1");
 
     assertNull(span1.getRequestContext().getData(RequestContextSlot.APPSEC));
@@ -637,9 +638,9 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
             .start();
 
     assertSame(span1.getRequestContext(), span2.getRequestContext());
-    assertEquals("override", span1.getRequestContext().getData(RequestContextSlot.APPSEC));
-    assertEquals("override", span1.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
-    assertEquals("override", span1.getRequestContext().getData(RequestContextSlot.IAST));
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.APPSEC));
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.IAST));
 
     span2.finish();
     span1.finish();
