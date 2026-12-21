@@ -1,0 +1,60 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+  id 'dd-trace-java.testcontainers'
+}
+
+// Rest5Client first shipped inside elasticsearch-java 9.0 and moved to its own
+// elasticsearch-rest5-client artifact in 9.2. Both are compiled for Java 17.
+muzzle {
+  pass {
+    group = "co.elastic.clients"
+    module = "elasticsearch-java"
+    versions = "[9.0.0,)"
+    javaVersion = "17"
+    assertInverse = true
+  }
+  pass {
+    group = "co.elastic.clients"
+    module = "elasticsearch-rest5-client"
+    versions = "[9.2.0,)"
+    javaVersion = "17"
+  }
+}
+
+tracerJava {
+  addSourceSetFor(JavaVersion.VERSION_17)
+}
+
+addTestSuiteForDir('latestDepTest', 'test')
+
+dependencies {
+  main_java17CompileOnly group: 'co.elastic.clients', name: 'elasticsearch-java', version: '9.0.0'
+
+  implementation project(':dd-java-agent:instrumentation:elasticsearch:elasticsearch-common')
+  main_java17Implementation project(':dd-java-agent:instrumentation:elasticsearch:elasticsearch-common')
+
+  testImplementation project(':dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-5.0')
+  testImplementation libs.testcontainers
+  testContainerImage(image('docker.elastic.co/elasticsearch/elasticsearch:9.1.5', 'test.elasticsearch.image'))
+
+  // 9.0 bundles Rest5Client in elasticsearch-java; later versions depend on elasticsearch-rest5-client.
+  testImplementation group: 'co.elastic.clients', name: 'elasticsearch-java', version: '9.0.0'
+  latestDepTestImplementation group: 'co.elastic.clients', name: 'elasticsearch-java', version: '9.+'
+}
+
+// Reject milestone/RC versions so latestDepTest resolves GA releases only
+configurations.matching { it.name.startsWith('latestDep') }.configureEach {
+  resolutionStrategy {
+    componentSelection {
+      all { selection ->
+        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
+          selection.reject('Only GA releases for latestDep tests')
+        }
+      }
+    }
+  }
+}
+
+tasks.withType(Test).configureEach {
+  usesService(testcontainersLimit)
+}
