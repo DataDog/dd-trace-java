@@ -54,8 +54,6 @@ class TypeConverterTest extends InstrumentationSpecification {
       false,
       "fakeType",
       trace,
-      null,
-      null,
       NoopPathwayContext.INSTANCE,
       false,
       PropagationTags.factory().empty()) {

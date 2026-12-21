@@ -233,8 +233,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       final boolean errorFlag,
       final CharSequence spanType,
       final TraceCollector traceCollector,
-      final Object requestContextDataAppSec,
-      final Object requestContextDataIast,
       final PathwayContext pathwayContext,
       final boolean disableSamplingMechanismValidation,
       final PropagationTags propagationTags) {
@@ -254,9 +252,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
         errorFlag,
         spanType,
         traceCollector,
-        requestContextDataAppSec,
-        requestContextDataIast,
-        null,
         pathwayContext,
         disableSamplingMechanismValidation,
         propagationTags,
@@ -280,8 +275,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       final boolean errorFlag,
       final CharSequence spanType,
       final TraceCollector traceCollector,
-      final Object requestContextDataAppSec,
-      final Object requestContextDataIast,
       final PathwayContext pathwayContext,
       final boolean disableSamplingMechanismValidation,
       final PropagationTags propagationTags,
@@ -303,9 +296,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
         errorFlag,
         spanType,
         traceCollector,
-        requestContextDataAppSec,
-        requestContextDataIast,
-        null,
         pathwayContext,
         disableSamplingMechanismValidation,
         propagationTags,
@@ -332,9 +322,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       final boolean errorFlag,
       final CharSequence spanType,
       final TraceCollector traceCollector,
-      final Object requestContextDataAppSec,
-      final Object requestContextDataIast,
-      final Object CiVisibilityContextData,
       final PathwayContext pathwayContext,
       final boolean disableSamplingMechanismValidation,
       final PropagationTags propagationTags,
@@ -357,9 +344,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
         errorFlag,
         spanType,
         traceCollector,
-        requestContextDataAppSec,
-        requestContextDataIast,
-        CiVisibilityContextData,
         pathwayContext,
         disableSamplingMechanismValidation,
         propagationTags,
@@ -389,9 +373,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       final boolean errorFlag,
       final CharSequence spanType,
       final TraceCollector traceCollector,
-      final Object requestContextDataAppSec,
-      final Object requestContextDataIast,
-      final Object CiVisibilityContextData,
       final PathwayContext pathwayContext,
       final boolean disableSamplingMechanismValidation,
       final PropagationTags propagationTags,
@@ -415,9 +396,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
         errorFlag,
         spanType,
         traceCollector,
-        requestContextDataAppSec,
-        requestContextDataIast,
-        CiVisibilityContextData,
         pathwayContext,
         disableSamplingMechanismValidation,
         propagationTags,
@@ -445,9 +423,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       final boolean errorFlag,
       final CharSequence spanType,
       final TraceCollector traceCollector,
-      final Object requestContextDataAppSec,
-      final Object requestContextDataIast,
-      final Object CiVisibilityContextData,
       final PathwayContext pathwayContext,
       final boolean disableSamplingMechanismValidation,
       final PropagationTags propagationTags,
@@ -475,13 +450,6 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
       this.baggageItems = new ConcurrentHashMap<>(baggageItems);
     }
     this.w3cBaggage = w3cBaggage;
-
-    if (requestContextDataAppSec != null
-        || requestContextDataIast != null
-        || CiVisibilityContextData != null) {
-      traceCollector.initRequestContextData(
-          requestContextDataAppSec, requestContextDataIast, CiVisibilityContextData);
-    }
 
     assert pathwayContext != null;
     this.pathwayContext = pathwayContext;

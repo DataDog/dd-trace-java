@@ -52,8 +52,6 @@ abstract class AbstractHttpInjectorTest extends DDCoreJavaSpecification {
         false,
         "fakeType",
         this.tracer.createTraceCollector(DDTraceId.ONE),
-        null,
-        null,
         NoopPathwayContext.INSTANCE,
         false,
         propagationTags);
