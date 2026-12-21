@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.remoteconfig.Capabilities.CAPABILITY_DATA_STREAMS_TRANSACTION_EXTRACTORS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -37,6 +39,7 @@ import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 @Timeout(10)
@@ -364,6 +367,91 @@ public class TracingConfigPollerTest extends DDCoreJavaSpecification {
 
       assertEquals(PrioritySampling.SAMPLER_DROP, (int) span.getSamplingPriority());
       assertEquals(0.0, span.getTag(RateByServiceTraceSampler.SAMPLING_AGENT_RATE));
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  void advertisesTransactionExtractorsCapability() throws Exception {
+    ConfigurationPoller poller = mock(ConfigurationPoller.class);
+    SharedCommunicationObjects sco = createScoWithPoller(poller);
+
+    CoreTracer tracer =
+        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+    unclosedTracers.add(tracer);
+
+    try {
+      ArgumentCaptor<Long> capabilities = ArgumentCaptor.forClass(Long.class);
+      verify(poller, atLeastOnce()).addCapabilities(capabilities.capture());
+      long advertised = 0;
+      for (Long value : capabilities.getAllValues()) {
+        advertised |= value;
+      }
+      assertEquals(1L << 47, CAPABILITY_DATA_STREAMS_TRANSACTION_EXTRACTORS);
+      assertTrue((advertised & CAPABILITY_DATA_STREAMS_TRANSACTION_EXTRACTORS) != 0);
+    } finally {
+      tracer.close();
+    }
+  }
+
+  @Test
+  void transactionExtractorsChangeAndResetOverRemoteConfig() throws Exception {
+    ParsedConfigKey serviceKey =
+        ParsedConfigKey.parse("datadog/2/APM_TRACING/tt_extractors_svc/config");
+    ConfigurationPoller poller = mock(ConfigurationPoller.class);
+    SharedCommunicationObjects sco = createScoWithPoller(poller);
+
+    ProductListener[] capturedUpdater = {null};
+    doAnswer(
+            inv -> {
+              capturedUpdater[0] = inv.getArgument(1, ProductListener.class);
+              return null;
+            })
+        .when(poller)
+        .addListener(eq(Product.APM_TRACING), any(ProductListener.class));
+
+    CoreTracer tracer =
+        CoreTracer.builder().sharedCommunicationObjects(sco).pollForTracingConfiguration().build();
+    unclosedTracers.add(tracer);
+
+    try {
+      ProductListener updater = capturedUpdater[0];
+      assertTrue(tracer.captureTraceConfig().getDataStreamsTransactionExtractors().isEmpty());
+
+      updater.accept(
+          serviceKey,
+          ("{\"service_target\":{\"service\":\"svc\",\"env\":\"*\"},"
+                  + "\"lib_config\":{\"data_streams_transaction_extractors\":["
+                  + "{\"name\":\"start\",\"type\":\"HTTP_OUT_HEADERS\",\"value\":\"transaction-id\"}"
+                  + "]}}")
+              .getBytes(StandardCharsets.UTF_8),
+          null);
+      updater.commit(null);
+      List<DataStreamsTransactionExtractor> extractors =
+          tracer.captureTraceConfig().getDataStreamsTransactionExtractors();
+      assertEquals(1, extractors.size());
+      assertEquals("start", extractors.get(0).getName());
+      assertEquals(
+          DataStreamsTransactionExtractor.Type.HTTP_OUT_HEADERS, extractors.get(0).getType());
+      assertEquals("transaction-id", extractors.get(0).getValue());
+
+      updater.accept(
+          serviceKey,
+          ("{\"service_target\":{\"service\":\"svc\",\"env\":\"*\"},"
+                  + "\"lib_config\":{\"data_streams_transaction_extractors\":["
+                  + "{\"name\":\"begin\",\"type\":\"HTTP_OUT_HEADERS\",\"value\":\"transaction-id\"}"
+                  + "]}}")
+              .getBytes(StandardCharsets.UTF_8),
+          null);
+      updater.commit(null);
+      extractors = tracer.captureTraceConfig().getDataStreamsTransactionExtractors();
+      assertEquals(1, extractors.size());
+      assertEquals("begin", extractors.get(0).getName());
+
+      updater.remove(serviceKey, null);
+      updater.commit(null);
+      assertTrue(tracer.captureTraceConfig().getDataStreamsTransactionExtractors().isEmpty());
     } finally {
       tracer.close();
     }
