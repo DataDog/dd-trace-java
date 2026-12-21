@@ -29,26 +29,40 @@ import java.util.concurrent.ExecutionException
 @Timeout(5)
 abstract class Netty41ClientTest extends HttpClientTest {
 
-  def clientConfig = DefaultAsyncHttpClientConfig.Builder.newInstance()
-  .setConnectTimeout(CONNECT_TIMEOUT_MS)
-  .setRequestTimeout(READ_TIMEOUT_MS)
-  .setReadTimeout(READ_TIMEOUT_MS)
-  .setSslContext(SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build())
-  .setMaxRequestRetry(0)
-
-  // Can't be @Shared otherwise field-injected classes get loaded too early.
+  // Create a client on the first request that needs it, after field injection is enabled.
   @AutoCleanup
-  AsyncHttpClient asyncHttpClient = asyncHttpClient(clientConfig)
+  AsyncHttpClient asyncHttpClient
 
-  // Can't be @Shared otherwise field-injected classes get loaded too early.
   @AutoCleanup
-  AsyncHttpClient proxiedAsyncHttpClient = asyncHttpClient(clientConfig
-  .setProxyServer(new ProxyServer.Builder("localhost", proxy.port).build()))
+  AsyncHttpClient proxiedAsyncHttpClient
+
+  private static DefaultAsyncHttpClientConfig.Builder clientConfig() {
+    return DefaultAsyncHttpClientConfig.Builder.newInstance()
+      .setConnectTimeout(CONNECT_TIMEOUT_MS)
+      .setRequestTimeout(READ_TIMEOUT_MS)
+      .setReadTimeout(READ_TIMEOUT_MS)
+      .setSslContext(SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build())
+      .setMaxRequestRetry(0)
+  }
+
+  private AsyncHttpClient requestClient(boolean viaProxy) {
+    if (viaProxy) {
+      if (proxiedAsyncHttpClient == null) {
+        proxiedAsyncHttpClient = asyncHttpClient(clientConfig()
+          .setProxyServer(new ProxyServer.Builder("localhost", proxy.port).build()))
+      }
+      return proxiedAsyncHttpClient
+    }
+    if (asyncHttpClient == null) {
+      asyncHttpClient = asyncHttpClient(clientConfig())
+    }
+    return asyncHttpClient
+  }
 
   @Override
   int doRequest(String method, URI uri, Map<String, String> headers, String body, Closure callback) {
     def proxy = uri.fragment != null && uri.fragment.equals("proxy")
-    def client = proxy ? proxiedAsyncHttpClient : asyncHttpClient
+    def client = requestClient(proxy)
     def methodName = "prepare" + method.toLowerCase().capitalize()
     BoundRequestBuilder requestBuilder = client."$methodName"(uri.toString())
     headers.each { requestBuilder.setHeader(it.key, it.value) }

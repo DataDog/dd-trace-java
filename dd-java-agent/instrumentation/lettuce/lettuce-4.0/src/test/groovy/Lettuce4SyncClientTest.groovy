@@ -44,13 +44,14 @@ abstract class Lettuce4SyncClientTest extends Lettuce4ClientTestBase {
     connection.close()
   }
 
+  @WithoutRedisServer
   def "connect exception"() {
     setup:
-    RedisClient testConnectionClient = RedisClient.create(dbUriNonExistent)
-    testConnectionClient.setOptions(CLIENT_OPTIONS)
+    redisClient = RedisClient.create(dbUriNonExistent)
+    redisClient.setOptions(CLIENT_OPTIONS)
 
     when:
-    testConnectionClient.connect()
+    redisClient.connect()
 
     then:
     thrown RedisConnectionException

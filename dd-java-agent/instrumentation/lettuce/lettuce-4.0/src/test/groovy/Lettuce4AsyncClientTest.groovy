@@ -58,13 +58,14 @@ abstract class Lettuce4AsyncClientTest extends Lettuce4ClientTestBase {
     connection.close()
   }
 
+  @WithoutRedisServer
   def "connect exception inside the connection future"() {
     setup:
-    RedisClient testConnectionClient = RedisClient.create(dbUriNonExistent)
-    testConnectionClient.setOptions(CLIENT_OPTIONS)
+    redisClient = RedisClient.create(dbUriNonExistent)
+    redisClient.setOptions(CLIENT_OPTIONS)
 
     when:
-    StatefulConnection connection = testConnectionClient.connect(new Utf8StringCodec(),
+    StatefulConnection connection = redisClient.connect(new Utf8StringCodec(),
       new RedisURI(HOST, incorrectPort, 3, TimeUnit.SECONDS))
 
     then:

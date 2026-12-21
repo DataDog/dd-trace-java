@@ -26,6 +26,10 @@ import com.datadog.openfeature.internal.config.TestSettings;
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.testlog.CapturingServiceProvider;
 import java.io.IOException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -43,6 +47,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -51,6 +56,10 @@ import org.slf4j.event.Level;
 import org.tabletest.junit.TableTest;
 
 class CdnConfigurationSourceTest {
+  @Retention(RetentionPolicy.RUNTIME)
+  @Target(ElementType.METHOD)
+  private @interface WithoutCdnServer {}
+
   private static final long POLL_INTERVAL_MILLIS = 30_000;
   private static final String CONFIG =
       "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
@@ -68,16 +77,25 @@ class CdnConfigurationSourceTest {
   private final List<Long> sleeps = new CopyOnWriteArrayList<>();
 
   @BeforeEach
-  void setUp() throws IOException {
+  void setUp(final TestInfo testInfo) throws IOException {
+    if (testInfo
+        .getTestMethod()
+        .filter(method -> method.isAnnotationPresent(WithoutCdnServer.class))
+        .isPresent()) {
+      return;
+    }
     this.server = new LocalHttpServer();
   }
 
   @AfterEach
   void tearDown() {
     CapturingServiceProvider.reset();
-    this.server.close();
+    if (this.server != null) {
+      this.server.close();
+    }
   }
 
+  @WithoutCdnServer
   @Test
   void derivesDatadogUfcCdnEndpointFromSiteAndEnv() {
     final URI endpoint =
@@ -88,6 +106,7 @@ class CdnConfigurationSourceTest {
         endpoint.toString());
   }
 
+  @WithoutCdnServer
   @Test
   void derivesDatadogUfcCdnEndpointWithoutEnv() {
     assertEquals(
@@ -95,6 +114,7 @@ class CdnConfigurationSourceTest {
         CdnConfigurationSource.endpoint(TestSettings.of()).toString());
   }
 
+  @WithoutCdnServer
   @Test
   void encodesEnvInDatadogUfcCdnEndpoint() {
     assertEquals(
@@ -102,6 +122,7 @@ class CdnConfigurationSourceTest {
         CdnConfigurationSource.endpoint(TestSettings.of("env", "a b&c")).toString());
   }
 
+  @WithoutCdnServer
   @Test
   void rejectsInvalidSiteForDatadogUfcCdnEndpointWithoutTheSite() {
     final IllegalArgumentException error =
@@ -114,6 +135,7 @@ class CdnConfigurationSourceTest {
     assertEquals("Invalid Datadog site", error.getMessage());
   }
 
+  @WithoutCdnServer
   @TableTest({
     "scenario    | baseUrl                              | endpoint                                                                             ",
     "host only   | 'http://localhost:8080'              | 'http://localhost:8080/api/v2/feature-flagging/config/rules-based/server'            ",
@@ -135,6 +157,7 @@ class CdnConfigurationSourceTest {
             .toString());
   }
 
+  @WithoutCdnServer
   @TableTest({
     "scenario           | baseUrl                                          | message                                                                           ",
     "no scheme          | 'localhost'                                      | 'Feature Flags configuration source URL must use HTTP or HTTPS and include a host'",
@@ -550,6 +573,7 @@ class CdnConfigurationSourceTest {
         this.sleeps);
   }
 
+  @WithoutCdnServer
   @TableTest({
     "scenario            | pollIntervalMillis | attempt | jitter | delay",
     "first clamped low   | 1000               | 1       | 1.0    | 2000 ",
@@ -567,6 +591,7 @@ class CdnConfigurationSourceTest {
         delay, CdnConfigurationSource.retryDelayMillis(pollIntervalMillis, attempt, jitter));
   }
 
+  @WithoutCdnServer
   @Test
   void rejectsUnsupportedRetryAttempt() {
     assertThrows(

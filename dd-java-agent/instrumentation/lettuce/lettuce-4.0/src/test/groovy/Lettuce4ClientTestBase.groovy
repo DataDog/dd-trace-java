@@ -8,9 +8,18 @@ import datadog.trace.agent.test.utils.PortUtils
 import redis.embedded.RedisServer
 import spock.lang.Shared
 
+import java.lang.annotation.ElementType
+import java.lang.annotation.Retention
+import java.lang.annotation.RetentionPolicy
+import java.lang.annotation.Target
+
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 
 abstract class Lettuce4ClientTestBase extends VersionedNamingTestBase {
+  @Retention(RetentionPolicy.RUNTIME)
+  @Target(ElementType.METHOD)
+  @interface WithoutRedisServer {}
+
   public static final String HOST = "127.0.0.1"
   public static final int DB_INDEX = 0
   // Disable autoreconnect so we do not get stray traces popping up on server shutdown
@@ -43,6 +52,7 @@ abstract class Lettuce4ClientTestBase extends VersionedNamingTestBase {
   StatefulConnection connection
   RedisCommands<String, ?> syncCommands
   RedisAsyncCommands<String, ?> asyncCommands
+  private boolean redisServerStarted
 
   def setupSpec() {
     port = PortUtils.randomOpenPort()
@@ -53,15 +63,19 @@ abstract class Lettuce4ClientTestBase extends VersionedNamingTestBase {
     embeddedDbUri = "redis://" + dbAddr
 
     redisServer = RedisServer.newRedisServer()
-      // bind to localhost to avoid firewall popup
-      .setting("bind " + HOST)
-      // set max memory to avoid problems in CI
-      .setting("maxmemory 128M")
-      .port(port).build()
+    // bind to localhost to avoid firewall popup
+    .setting("bind " + HOST)
+    // set max memory to avoid problems in CI
+    .setting("maxmemory 128M")
+    .port(port).build()
   }
 
   def setup() {
+    if (specificationContext.currentFeature.featureMethod.reflection.isAnnotationPresent(WithoutRedisServer)) {
+      return
+    }
     redisServer.start()
+    redisServerStarted = true
 
     redisClient = RedisClient.create(embeddedDbUri)
     redisClient.setOptions(CLIENT_OPTIONS)
@@ -79,14 +93,18 @@ abstract class Lettuce4ClientTestBase extends VersionedNamingTestBase {
   }
 
   def cleanup() {
-    connection.close()
-
     try {
-      redisClient.shutdown(5, 10, TimeUnit.SECONDS)
-    } catch (Throwable ignored) {
-      // No-op.
+      connection?.close()
+    } finally {
+      try {
+        redisClient?.shutdown(redisServerStarted ? 5 : 0, 10, TimeUnit.SECONDS)
+      } catch (Throwable ignored) {
+        // No-op.
+      } finally {
+        if (redisServerStarted) {
+          redisServer.stop()
+        }
+      }
     }
-
-    redisServer.stop()
   }
 }
