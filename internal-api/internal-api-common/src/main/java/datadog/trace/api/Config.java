@@ -271,6 +271,7 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INS
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CIPROVIDER_INTEGRATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDES;
+import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_INCLUDES;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_LINES_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_REPORT_DUMP_DIR;
@@ -1240,6 +1241,7 @@ public class Config {
   private final boolean ciVisibilityJacocoPluginVersionProvided;
   private final List<String> ciVisibilityCodeCoverageIncludes;
   private final List<String> ciVisibilityCodeCoverageExcludes;
+  private final boolean ciVisibilityCodeCoverageExcludeConstructors;
   private final String[] ciVisibilityCodeCoverageIncludedPackages;
   private final String[] ciVisibilityCodeCoverageExcludedPackages;
   private final List<String> ciVisibilityJacocoGradleSourceSets;
@@ -2823,7 +2825,9 @@ public class Config {
     iastDeduplicationEnabled = iastDetectionMode.isIastDeduplicationEnabled(configProvider);
     iastWeakHashAlgorithms =
         tryMakeImmutableSet(
-            configProvider.getSet(IAST_WEAK_HASH_ALGORITHMS, DEFAULT_IAST_WEAK_HASH_ALGORITHMS));
+            uppercaseAll(
+                configProvider.getSet(
+                    IAST_WEAK_HASH_ALGORITHMS, DEFAULT_IAST_WEAK_HASH_ALGORITHMS)));
     iastWeakCipherAlgorithms =
         getPattern(
             DEFAULT_IAST_WEAK_CIPHER_ALGORITHMS,
@@ -2964,6 +2968,8 @@ public class Config {
                 configProvider.getString(
                     CIVISIBILITY_CODE_COVERAGE_EXCLUDES,
                     DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES)));
+    ciVisibilityCodeCoverageExcludeConstructors =
+        configProvider.getBoolean(CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS, false);
     ciVisibilityCodeCoverageIncludedPackages =
         convertJacocoExclusionFormatToPackagePrefixes(ciVisibilityCodeCoverageIncludes);
     ciVisibilityCodeCoverageExcludedPackages =
@@ -3585,7 +3591,7 @@ public class Config {
 
     this.spanBuilderReuseEnabled =
         configProvider.getBoolean(GeneralConfig.SPAN_BUILDER_REUSE_ENABLED, true);
-    this.traceDenseTagsEnabled = configProvider.getBoolean(TRACE_DENSE_TAGS_ENABLED, false);
+    this.traceDenseTagsEnabled = configProvider.getBoolean(TRACE_DENSE_TAGS_ENABLED, true);
     this.tagNameUtf8CacheSize =
         Math.max(configProvider.getInteger(GeneralConfig.TAG_NAME_UTF8_CACHE_SIZE, 128), 0);
     this.tagValueUtf8CacheSize =
@@ -3812,6 +3818,52 @@ public class Config {
 
   public String getAgentUrl() {
     return agentUrl;
+  }
+
+  /**
+   * Returns the HTTP URL of the local Datadog Agent. When the agent URL is a unix domain socket, a
+   * placeholder HTTP URL built from the agent host and port is returned instead, as requests are
+   * tunnelled over the socket.
+   */
+  public String getAgentHttpUrl() {
+    return AgentUrls.toHttpUrl(agentUrl, agentHost, agentPort);
+  }
+
+  /**
+   * Returns whether {@code url} targets the local Datadog Agent, i.e. has the same scheme, host and
+   * port as {@link #getAgentHttpUrl()}.
+   */
+  public boolean isAgentUrl(final String url) {
+    try {
+      final URL target = new URL(url);
+      final URL agent = new URL(getAgentHttpUrl());
+      return target.getProtocol().equalsIgnoreCase(agent.getProtocol())
+          && sameHost(target.getHost(), agent.getHost())
+          && effectivePort(target) == effectivePort(agent);
+    } catch (final MalformedURLException e) {
+      return false;
+    }
+  }
+
+  private static boolean sameHost(final String host, final String otherHost) {
+    if (host.equalsIgnoreCase(otherHost)) {
+      return true;
+    }
+    // the same IPv6 address can be written in different forms, e.g. [::1] and [0:0:0:0:0:0:0:1]
+    if (host.startsWith("[") && otherHost.startsWith("[")) {
+      try {
+        // bracketed IPv6 literals are parsed without any DNS lookup
+        return InetAddress.getByName(host).equals(InetAddress.getByName(otherHost));
+      } catch (final UnknownHostException e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private static int effectivePort(final URL url) {
+    final int port = url.getPort();
+    return port != -1 ? port : url.getDefaultPort();
   }
 
   public String getAgentHost() {
@@ -4940,6 +4992,10 @@ public class Config {
     return ciVisibilityCodeCoverageExcludes;
   }
 
+  public boolean isCiVisibilityCodeCoverageExcludeConstructors() {
+    return ciVisibilityCodeCoverageExcludeConstructors;
+  }
+
   public String[] getCiVisibilityCodeCoverageIncludedPackages() {
     return Arrays.copyOf(
         ciVisibilityCodeCoverageIncludedPackages, ciVisibilityCodeCoverageIncludedPackages.length);
@@ -5350,22 +5406,13 @@ public class Config {
     return debuggerShadingIdentifiers;
   }
 
-  private String getFinalDebuggerBaseUrl() {
-    if (agentUrl.startsWith("unix:")) {
-      // provide placeholder agent URL, in practice we'll be tunnelling over UDS
-      return "http://" + agentHost + ":" + agentPort;
-    } else {
-      return agentUrl;
-    }
-  }
-
   public String getFinalDebuggerSnapshotUrl() {
     if (Strings.isNotBlank(dynamicInstrumentationSnapshotUrl)) {
       return dynamicInstrumentationSnapshotUrl;
     } else if (isCiVisibilityAgentlessEnabled()) {
       return Intake.LOGS.getAgentlessUrl(this) + "logs";
     } else {
-      return getFinalDebuggerBaseUrl() + "/debugger/v1/diagnostics";
+      return getAgentHttpUrl() + "/debugger/v1/diagnostics";
     }
   }
 
@@ -5373,7 +5420,7 @@ public class Config {
     if (isCiVisibilityAgentlessEnabled()) {
       return Intake.LOGS.getAgentlessUrl(this) + "logs";
     } else {
-      return getFinalDebuggerBaseUrl() + "/symdb/v1/input";
+      return getAgentHttpUrl() + "/symdb/v1/input";
     }
   }
 
@@ -6113,9 +6160,7 @@ public class Config {
       //
       // There is some magic behind the scenes where the http url will be converted to UDS if the
       // target is a unix socket only
-      String baseUrl =
-          agentUrl.startsWith("unix:") ? "http://" + agentHost + ":" + agentPort : agentUrl;
-      return baseUrl + "/profiling/v1/input";
+      return getAgentHttpUrl() + "/profiling/v1/input";
     }
   }
 
@@ -6132,7 +6177,7 @@ public class Config {
       return getDefaultTelemetryUrl();
     } else {
       // when agentless are not set we send to the dd trace agent running locally
-      return "http://" + agentHost + ":" + agentPort + "/telemetry/proxy/api/v2/apmtelemetry";
+      return getAgentHttpUrl() + "/telemetry/proxy/api/v2/apmtelemetry";
     }
   }
 
@@ -6142,7 +6187,7 @@ public class Config {
       return "https://error-tracking-intake." + site + "/api/v2/errorsintake";
     } else {
       // when agentless are not set we send to the dd trace agent running locally
-      return "http://" + agentHost + ":" + agentPort + "/evp_proxy/v4/api/v2/errorsintake";
+      return getAgentHttpUrl() + "/evp_proxy/v4/api/v2/errorsintake";
     }
   }
 
@@ -6980,15 +7025,30 @@ public class Config {
     return value;
   }
 
+  /**
+   * Compiles the user pattern if valid, falling back to the default otherwise. The user pattern is
+   * compiled with {@link Pattern#CASE_INSENSITIVE} because callers match it against an uppercased
+   * input, so a lowercase user regex must still match. The regex text itself is never uppercased,
+   * as that would change the meaning of escapes such as {@code \d} or {@code \w}.
+   */
   private static Pattern getPattern(String defaultValue, String userValue) {
     try {
       if (userValue != null) {
-        return Pattern.compile(userValue);
+        return Pattern.compile(userValue, Pattern.CASE_INSENSITIVE);
       }
     } catch (Exception e) {
       log.debug("Cannot create pattern from user value {}", userValue);
     }
     return Pattern.compile(defaultValue);
+  }
+
+  /** Returns a new set with every value uppercased using {@link Locale#ROOT}. */
+  private static Set<String> uppercaseAll(Set<String> values) {
+    Set<String> result = new HashSet<>(values.size() * 2);
+    for (String value : values) {
+      result.add(value.toUpperCase(Locale.ROOT));
+    }
+    return result;
   }
 
   private static String getProp(String name) {
@@ -7622,6 +7682,8 @@ public class Config {
         + otlpTracesTimeout
         + ", otlpProtocol="
         + otlpProtocol
+        + ", ciVisibilityCodeCoverageExcludeConstructors="
+        + ciVisibilityCodeCoverageExcludeConstructors
         + ", ciVisibilityGradleDependencyVerificationEnabled="
         + ciVisibilityGradleDependencyVerificationEnabled
         + ", ciVisibilityDynamicAtrEnabled="

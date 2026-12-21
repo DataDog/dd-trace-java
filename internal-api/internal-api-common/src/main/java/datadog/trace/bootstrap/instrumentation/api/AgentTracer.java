@@ -366,6 +366,9 @@ public class AgentTracer {
     ContextScope attach(Context context);
 
     @Deprecated
+    ContextScope manualAttach(Context context);
+
+    @Deprecated
     ContextHandle checkpoint(Context context);
 
     @Deprecated
@@ -640,6 +643,11 @@ public class AgentTracer {
     }
 
     @Override
+    public ContextScope manualAttach(Context context) {
+      return NoopScope.INSTANCE;
+    }
+
+    @Override
     public ContextHandle checkpoint(Context context) {
       return Context.root();
     }
@@ -778,6 +786,11 @@ public class AgentTracer {
     @Override
     public ContextScope attach(@Nonnull Context context) {
       return AgentTracer.get().attach(context);
+    }
+
+    @Override
+    public ContextScope manualAttach(@Nonnull Context context) {
+      return AgentTracer.get().manualAttach(context);
     }
 
     @Override
