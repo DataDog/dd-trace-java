@@ -8,10 +8,13 @@ import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
 import com.google.auto.service.AutoService;
+import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import datadog.trace.instrumentation.servlet.WebSphereBodyParametersHelper;
 import javax.servlet.ServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.matcher.ElementMatcher;
 
@@ -67,8 +70,15 @@ public class WebSphereParseParametersInstrumentation extends InstrumenterModule.
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    static void after() {
-      CallDepthThreadLocalMap.decrementCallDepth(ServletRequest.class);
+    static void after(
+        @Advice.This final HttpServletRequest req, @Advice.Thrown(readOnly = false) Throwable t) {
+      if (CallDepthThreadLocalMap.decrementCallDepth(ServletRequest.class) > 0 || t != null) {
+        return;
+      }
+      // the body was read without the AppSec wrapper: publish the parsed body parameters instead
+      if (WebSphereBodyParametersHelper.publishBodyParameters(req)) {
+        t = new BlockingException("Blocked request (for SRTServletRequest/parseParameters)");
+      }
     }
   }
 }

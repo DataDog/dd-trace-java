@@ -1,14 +1,19 @@
 package com.ibm.ws.webcontainer.srt;
 
+import static java.util.Collections.emptyEnumeration;
+import static java.util.Collections.enumeration;
+
 import com.ibm.ws.webcontainer.srt.http.HttpInputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import javax.servlet.RequestDispatcher;
@@ -24,6 +29,8 @@ import javax.servlet.http.HttpSession;
  */
 public class SRTServletRequest implements HttpServletRequest {
   private final byte[] body;
+  private final String queryString;
+  private final Map<String, String[]> parameters = new LinkedHashMap<>();
   private final Map<String, Object> attributes = new HashMap<>();
 
   /** When set, {@link #parseParameters()} throws after reading the body. */
@@ -33,10 +40,18 @@ public class SRTServletRequest implements HttpServletRequest {
   public String parsedBody;
 
   public SRTServletRequest(String body) {
-    this.body = body.getBytes(StandardCharsets.UTF_8);
+    this(body, null);
   }
 
-  /** Mimics tWAS: {@code (HttpInputStream) getInputStream()} and reads the whole body. */
+  public SRTServletRequest(String body, String queryString) {
+    this.body = body.getBytes(StandardCharsets.UTF_8);
+    this.queryString = queryString;
+  }
+
+  /**
+   * Mimics tWAS: {@code (HttpInputStream) getInputStream()}, reads the whole body and merges the
+   * query and body parameters.
+   */
   public void parseParameters() throws IOException {
     HttpInputStream in = (HttpInputStream) getInputStream();
     ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -47,6 +62,27 @@ public class SRTServletRequest implements HttpServletRequest {
     parsedBody = new String(out.toByteArray(), StandardCharsets.UTF_8);
     if (failParsing) {
       throw new IllegalStateException("parsing failed");
+    }
+    addParameters(queryString);
+    addParameters(parsedBody);
+  }
+
+  private void addParameters(String encoded) throws IOException {
+    if (encoded == null || encoded.isEmpty()) {
+      return;
+    }
+    for (String pair : encoded.split("&")) {
+      int eq = pair.indexOf('=');
+      String name = URLDecoder.decode(eq >= 0 ? pair.substring(0, eq) : pair, "UTF-8");
+      String value = eq >= 0 ? URLDecoder.decode(pair.substring(eq + 1), "UTF-8") : "";
+      String[] values = parameters.get(name);
+      if (values == null) {
+        values = new String[] {value};
+      } else {
+        values = Arrays.copyOf(values, values.length + 1);
+        values[values.length - 1] = value;
+      }
+      parameters.put(name, values);
     }
   }
 
@@ -62,7 +98,7 @@ public class SRTServletRequest implements HttpServletRequest {
 
   @Override
   public Enumeration<String> getAttributeNames() {
-    return Collections.enumeration(attributes.keySet());
+    return enumeration(attributes.keySet());
   }
 
   @Override
@@ -82,12 +118,12 @@ public class SRTServletRequest implements HttpServletRequest {
 
   @Override
   public Enumeration<String> getHeaders(String name) {
-    return Collections.emptyEnumeration();
+    return emptyEnumeration();
   }
 
   @Override
   public Enumeration<String> getHeaderNames() {
-    return Collections.emptyEnumeration();
+    return emptyEnumeration();
   }
 
   @Override
@@ -139,7 +175,7 @@ public class SRTServletRequest implements HttpServletRequest {
 
   @Override
   public String getQueryString() {
-    return null;
+    return queryString;
   }
 
   @Override
@@ -228,17 +264,17 @@ public class SRTServletRequest implements HttpServletRequest {
 
   @Override
   public Enumeration<String> getParameterNames() {
-    return Collections.emptyEnumeration();
+    return enumeration(parameters.keySet());
   }
 
   @Override
   public String[] getParameterValues(String name) {
-    return null;
+    return parameters.get(name);
   }
 
   @Override
   public Map<String, String[]> getParameterMap() {
-    return Collections.emptyMap();
+    return parameters;
   }
 
   @Override
@@ -283,7 +319,7 @@ public class SRTServletRequest implements HttpServletRequest {
 
   @Override
   public Enumeration<Locale> getLocales() {
-    return Collections.emptyEnumeration();
+    return emptyEnumeration();
   }
 
   @Override

@@ -7,21 +7,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ibm.ws.webcontainer.srt.SRTServletRequest;
 import com.ibm.ws.webcontainer.srt.http.HttpInputStream;
+import datadog.appsec.api.blocking.BlockingContentType;
+import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.http.StoredBodySupplier;
+import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.instrumentation.servlet.WebSphereBodyParametersHelper;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import javax.servlet.ServletInputStream;
@@ -45,6 +55,10 @@ class WebSphereParseParametersTest extends AbstractInstrumentationTest {
   private Object span;
   private Object scope;
   private boolean appSecWasActive;
+  // what requestBodyProcessed received, and whether it answers with a blocking action
+  private Object processedBody;
+  private boolean blockOnProcessedBody;
+  private boolean blockingCommitted;
 
   @BeforeEach
   void startAppSecRequest() {
@@ -116,6 +130,57 @@ class WebSphereParseParametersTest extends AbstractInstrumentationTest {
     assertInstanceOf(HttpInputStream.class, new SRTServletRequest(BODY).getInputStream());
   }
 
+  @Test
+  void parsedBodyParametersArePublishedWithoutQueryParameters() throws Exception {
+    SRTServletRequest request = new SRTServletRequest(BODY, "q=x&a=0");
+
+    request.parseParameters();
+
+    // the raw body was not wrapped, so the parsed body parameters are published instead; query
+    // parameters are already published as server.request.query
+    Map<String, List<String>> expected = new LinkedHashMap<>();
+    expected.put("a", Collections.singletonList("1"));
+    expected.put("b", Collections.singletonList("2"));
+    assertEquals(expected, processedBody);
+    assertNull(request.getAttribute(WebSphereBodyParametersHelper.BODY_READ_ATTRIBUTE));
+  }
+
+  @Test
+  void blockingOnParsedBodyParametersThrowsBlockingException() {
+    blockOnProcessedBody = true;
+    RequestContext reqCtx = ((AgentSpan) span).getRequestContext();
+    reqCtx.setBlockResponseFunction(
+        new BlockResponseFunction() {
+          @Override
+          public boolean tryCommitBlockingResponse(
+              TraceSegment segment,
+              int statusCode,
+              BlockingContentType templateType,
+              Map<String, String> extraHeaders,
+              String securityResponseId) {
+            blockingCommitted = true;
+            return true;
+          }
+        });
+    SRTServletRequest request = new SRTServletRequest(BODY);
+
+    assertThrows(BlockingException.class, request::parseParameters);
+
+    assertTrue(blockingCommitted);
+    assertEquals(0, CallDepthThreadLocalMap.getCallDepth(ServletRequest.class));
+  }
+
+  @Test
+  void applicationReadDoesNotPublishParsedBodyParameters() throws Exception {
+    SRTServletRequest request = new SRTServletRequest(BODY);
+    // the application reads the body through the wrapper first
+    request.getInputStream();
+
+    request.parseParameters();
+
+    assertNull(processedBody);
+  }
+
   private void subscribe() {
     SubscriptionService subscriptions =
         (SubscriptionService) AgentTracer.get().getSubscriptionService(RequestContextSlot.APPSEC);
@@ -138,6 +203,25 @@ class WebSphereParseParametersTest extends AbstractInstrumentationTest {
           @Override
           public Void apply(RequestContext ctx, StoredBodySupplier body) {
             return null;
+          }
+        });
+    subscriptions.registerCallback(
+        EVENTS.requestBodyProcessed(),
+        new BiFunction<RequestContext, Object, Flow<Void>>() {
+          @Override
+          public Flow<Void> apply(RequestContext ctx, Object body) {
+            processedBody = body;
+            if (blockOnProcessedBody) {
+              Flow.Action.RequestBlockingAction rba =
+                  new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
+              return new Flow.ResultFlow<Void>(null) {
+                @Override
+                public Action getAction() {
+                  return rba;
+                }
+              };
+            }
+            return Flow.ResultFlow.empty();
           }
         });
     subscriptions.registerCallback(

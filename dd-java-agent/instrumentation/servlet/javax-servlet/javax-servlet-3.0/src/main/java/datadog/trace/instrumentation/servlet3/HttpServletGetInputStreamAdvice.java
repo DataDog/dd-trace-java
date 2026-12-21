@@ -12,6 +12,7 @@ import datadog.trace.api.http.StoredBodySupplier;
 import datadog.trace.api.http.StoredByteBody;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.instrumentation.servlet.WebSphereBodyParametersHelper;
 import java.nio.charset.Charset;
 import java.util.function.BiFunction;
 import javax.servlet.ServletInputStream;
@@ -34,6 +35,11 @@ class HttpServletGetInputStreamAdvice {
     // WebSphere is reading its own body while parsing parameters and casts the stream to its own
     // type, so wrapping it would cause a ClassCastException (APPSEC-62022)
     if (CallDepthThreadLocalMap.getCallDepth(ServletRequest.class) > 0) {
+      // unless the application already read the body through the wrapper, publish the parsed
+      // parameters when parseParameters() returns
+      if (req.getAttribute("datadog.wrapped_request_body") == null) {
+        req.setAttribute(WebSphereBodyParametersHelper.BODY_READ_ATTRIBUTE, Boolean.TRUE);
+      }
       return;
     }
 
