@@ -153,7 +153,7 @@ object KnownTagsEmitter {
       appendLine(
         """
         
-          private static final String[] IDOF_NAMES = {
+          private static final String[] ID_OF_NAMES = {
         """.trimIndent()
       )
       idOfOrder.forEach { appendLine("    ${nameC(it)},") }
@@ -163,7 +163,7 @@ object KnownTagsEmitter {
       appendLine(
         """
           };
-          private static final long[] IDOF_VALUES = {
+          private static final long[] ID_OF_VALUES = {
         """.trimIndent()
       )
       idOfOrder.forEach { appendLine("    ${idC(it)},") }
@@ -175,23 +175,23 @@ object KnownTagsEmitter {
       appendLine(
         """
             };
-          private static final int[] IDOF_HASHES;
-          private static final String[] IDOF_KEYS;
-          private static final long[] IDOF_IDS;
+          private static final int[] ID_OF_HASHES;
+          private static final String[] ID_OF_KEYS;
+          private static final long[] ID_OF_IDS;
 
           static {
             // Read the arrays once: a static field read inside its own class's initializer is not
             // cached by the interpreter, which on JDK 21 makes this loop cost tens of ms per JVM start.
-            String[] names = IDOF_NAMES;
-            long[] values = IDOF_VALUES;
+            String[] names = ID_OF_NAMES;
+            long[] values = ID_OF_VALUES;
             StringIndex.Data data = StringIndex.EmbeddingSupport.create(names);
             long[] ids = new long[data.names.length];
             for (int j = 0; j < names.length; j++) {
               ids[StringIndex.EmbeddingSupport.indexOf(data.hashes, data.names, names[j])] = values[j];
             }
-            IDOF_HASHES = data.hashes;
-            IDOF_KEYS = data.names;
-            IDOF_IDS = ids;
+            ID_OF_HASHES = data.hashes;
+            ID_OF_KEYS = data.names;
+            ID_OF_IDS = ids;
           }
 
           /**
@@ -275,8 +275,8 @@ object KnownTagsEmitter {
 
               @Override
               public long idOf(String name) {
-                int slot = StringIndex.EmbeddingSupport.indexOf(IDOF_HASHES, IDOF_KEYS, name);
-                return slot < 0 ? 0L : IDOF_IDS[slot];
+                int slot = StringIndex.EmbeddingSupport.indexOf(ID_OF_HASHES, ID_OF_KEYS, name);
+                return slot < 0 ? 0L : ID_OF_IDS[slot];
               }
 
               @Override
