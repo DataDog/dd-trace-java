@@ -76,9 +76,9 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.hc.core5.http.nio.AsyncResponseConsumer",
-        // a name, not a class literal: loading the helper here would need HttpClient on our
-        // classpath
-        packageName + ".TraceContinuedFutureCallback");
+        // Object, so a retired consumer's marker isn't an application-loader class; see
+        // TraceContinuedFutureCallback.REUSED_CONSUMER
+        "java.lang.Object");
   }
 
   @Override
@@ -139,8 +139,7 @@ public class ApacheHttpAsyncClientInstrumentation extends InstrumenterModule.Tra
       if (responseConsumer != null) {
         // lets the consumer record the response head it receives for this exchange
         tracingCallback.attachTo(
-            InstrumentationContext.get(
-                AsyncResponseConsumer.class, TraceContinuedFutureCallback.class),
+            InstrumentationContext.get(AsyncResponseConsumer.class, Object.class),
             responseConsumer);
       }
       localCallback = tracingCallback;

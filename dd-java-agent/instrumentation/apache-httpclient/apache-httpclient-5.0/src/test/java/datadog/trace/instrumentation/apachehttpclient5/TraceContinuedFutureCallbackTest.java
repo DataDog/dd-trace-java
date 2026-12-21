@@ -142,7 +142,7 @@ class TraceContinuedFutureCallbackTest {
     first.attachTo(store, consumer);
     second.attachTo(store, consumer);
 
-    consume(store.get(consumer), new BasicHttpResponse(404)); // as the consumer advice does
+    consumeVia(store, consumer, new BasicHttpResponse(404)); // as the consumer advice does
 
     assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
     assertNull(first.receivedResponse());
@@ -162,7 +162,7 @@ class TraceContinuedFutureCallbackTest {
     TraceContinuedFutureCallback<Object> next = callback();
     next.attachTo(store, consumer);
 
-    consume(store.get(consumer), new BasicHttpResponse(404)); // e.g. the cancelled one's late head
+    consumeVia(store, consumer, new BasicHttpResponse(404)); // e.g. the cancelled one's late head
 
     assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
     assertNull(next.receivedResponse());
@@ -178,6 +178,25 @@ class TraceContinuedFutureCallbackTest {
     callback.completed(new BasicHttpResponse(200));
 
     assertSame(TraceContinuedFutureCallback.REUSED_CONSUMER, store.get(consumer));
+  }
+
+  /**
+   * The marker a retired consumer keeps must not be an instance of a class the application's loader
+   * defines (the helper is injected there), or the weak-map fallback would pin that loader.
+   */
+  @Test
+  void theReuseMarkerIsABootstrapClass() {
+    assertNull(TraceContinuedFutureCallback.REUSED_CONSUMER.getClass().getClassLoader());
+  }
+
+  /** As the consumer advice does, through the store's value for the consumer. */
+  private static void consumeVia(
+      MapStore store, AsyncResponseConsumer<?> consumer, HttpResponse head) {
+    TraceContinuedFutureCallback<?> callback =
+        TraceContinuedFutureCallback.beginConsume(store.get(consumer), head);
+    if (callback != null) {
+      callback.endConsume();
+    }
   }
 
   /** As the consumer advice does: record on entry, and end the call on exit. */
@@ -198,36 +217,32 @@ class TraceContinuedFutureCallbackTest {
 
   /** An in-memory stand-in for the agent's context store, keyed by identity like the real one. */
   @SuppressWarnings("rawtypes")
-  private static final class MapStore
-      implements ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> {
-    private final Map<AsyncResponseConsumer, TraceContinuedFutureCallback> map =
-        new IdentityHashMap<>();
+  private static final class MapStore implements ContextStore<AsyncResponseConsumer, Object> {
+    private final Map<AsyncResponseConsumer, Object> map = new IdentityHashMap<>();
 
     @Override
-    public TraceContinuedFutureCallback get(AsyncResponseConsumer key) {
+    public Object get(AsyncResponseConsumer key) {
       return map.get(key);
     }
 
     @Override
-    public void put(AsyncResponseConsumer key, TraceContinuedFutureCallback context) {
+    public void put(AsyncResponseConsumer key, Object context) {
       map.put(key, context);
     }
 
     @Override
-    public TraceContinuedFutureCallback getOrPut(
-        AsyncResponseConsumer key, TraceContinuedFutureCallback context) {
+    public Object getOrPut(AsyncResponseConsumer key, Object context) {
       return map.computeIfAbsent(key, k -> context);
     }
 
     @Override
-    public TraceContinuedFutureCallback getOrCompute(
-        AsyncResponseConsumer key,
-        Function<? super AsyncResponseConsumer, TraceContinuedFutureCallback> factory) {
+    public Object getOrCompute(
+        AsyncResponseConsumer key, Function<? super AsyncResponseConsumer, Object> factory) {
       return map.computeIfAbsent(key, factory);
     }
 
     @Override
-    public TraceContinuedFutureCallback remove(AsyncResponseConsumer key) {
+    public Object remove(AsyncResponseConsumer key) {
       return map.remove(key);
     }
   }

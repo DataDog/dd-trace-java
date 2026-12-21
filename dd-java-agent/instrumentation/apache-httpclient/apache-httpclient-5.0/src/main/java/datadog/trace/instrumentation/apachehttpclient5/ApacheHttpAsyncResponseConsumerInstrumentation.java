@@ -47,9 +47,9 @@ public class ApacheHttpAsyncResponseConsumerInstrumentation extends Instrumenter
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.hc.core5.http.nio.AsyncResponseConsumer",
-        // a name, not a class literal: loading the helper here would need HttpClient on our
-        // classpath
-        packageName + ".TraceContinuedFutureCallback");
+        // Object, so a retired consumer's marker isn't an application-loader class; see
+        // TraceContinuedFutureCallback.REUSED_CONSUMER
+        "java.lang.Object");
   }
 
   @Override
@@ -67,14 +67,9 @@ public class ApacheHttpAsyncResponseConsumerInstrumentation extends Instrumenter
     public static TraceContinuedFutureCallback<?> onEnter(
         @Advice.This final AsyncResponseConsumer<?> consumer,
         @Advice.Argument(0) final HttpResponse response) {
-      final TraceContinuedFutureCallback<?> callback =
-          InstrumentationContext.get(
-                  AsyncResponseConsumer.class, TraceContinuedFutureCallback.class)
-              .get(consumer);
-      if (callback != null && response != null && callback.beginConsume(response)) {
-        return callback;
-      }
-      return null;
+      return TraceContinuedFutureCallback.beginConsume(
+          InstrumentationContext.get(AsyncResponseConsumer.class, Object.class).get(consumer),
+          response);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

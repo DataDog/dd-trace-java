@@ -22,9 +22,12 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
    * Marks a consumer that more than one exchange has used, at the same time or one after another.
    * Its response heads can't be tied to one exchange, so none is recorded and each span falls back
    * to its result or context. The mark stays for the consumer's lifetime.
+   *
+   * <p>A plain {@code Object}, not a callback: in the weak-map fallback the store holds its values
+   * strongly, and a value whose class the application's loader defined would pin that loader, and
+   * through any static that caches the consumer, keep the weak key alive.
    */
-  public static final TraceContinuedFutureCallback<Object> REUSED_CONSUMER =
-      new TraceContinuedFutureCallback<>(null, null, null, null);
+  public static final Object REUSED_CONSUMER = new Object();
 
   private final ContextContinuation parentContinuation;
   private final AgentSpan clientSpan;
@@ -46,7 +49,7 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
 
   /** Where this exchange owns its consumer, until it ends; or null. */
   @SuppressWarnings("rawtypes")
-  private volatile ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> consumerStore;
+  private volatile ContextStore<AsyncResponseConsumer, Object> consumerStore;
 
   /** Weak, so an exchange dropped without a terminal callback doesn't keep its consumer alive. */
   private volatile WeakReference<AsyncResponseConsumer<?>> consumer;
@@ -118,14 +121,32 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
    * {@link #endConsume()}. A nested call (a consumer passing a replacement head to {@code super})
    * leaves the server's head in place; a later call, from a retry, replaces it.
    */
-  // public: called from advice inlined into the library's consumer classes, in other packages
-  public boolean beginConsume(final HttpResponse response) {
-    if (this == REUSED_CONSUMER || ended || consuming) {
+  boolean beginConsume(final HttpResponse response) {
+    if (ended || consuming) {
       return false;
     }
     consuming = true;
     receivedResponse = snapshot(response);
     return true;
+  }
+
+  /**
+   * {@link #beginConsume(HttpResponse)} for the value the context store holds for a consumer:
+   * returns the exchange's callback if it recorded {@code response}, to pass to {@link
+   * #endConsume()}, or null if the value isn't a callback (none, or {@link #REUSED_CONSUMER}) or it
+   * didn't record.
+   */
+  // public: called from advice inlined into the library's consumer classes, in other packages
+  @Nullable
+  public static TraceContinuedFutureCallback<?> beginConsume(
+      @Nullable final Object owner, @Nullable final HttpResponse response) {
+    if (owner instanceof TraceContinuedFutureCallback && response != null) {
+      final TraceContinuedFutureCallback<?> callback = (TraceContinuedFutureCallback<?>) owner;
+      if (callback.beginConsume(response)) {
+        return callback;
+      }
+    }
+    return null;
   }
 
   // public: called from advice inlined into the library's consumer classes, in other packages
@@ -149,11 +170,11 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
    * consumer another exchange has already used is marked {@link #REUSED_CONSUMER} instead.
    */
   // public: called from advice inlined into the library's client classes, in other packages
-  @SuppressWarnings({"rawtypes", "unchecked"})
+  @SuppressWarnings("rawtypes")
   public void attachTo(
-      final ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> store,
+      final ContextStore<AsyncResponseConsumer, Object> store,
       final AsyncResponseConsumer<?> consumer) {
-    final TraceContinuedFutureCallback owner = store.getOrPut(consumer, this);
+    final Object owner = store.getOrPut(consumer, this);
     if (owner != this) {
       store.put(consumer, REUSED_CONSUMER);
       return;
@@ -167,10 +188,10 @@ public class TraceContinuedFutureCallback<T> implements FutureCallback<T> {
    * #REUSED_CONSUMER}, so no later exchange that uses it records a head from it.
    */
   // public: called from advice inlined into the library's client classes, in other packages
-  @SuppressWarnings({"rawtypes", "unchecked"})
+  @SuppressWarnings("rawtypes")
   public void endExchange() {
     ended = true;
-    final ContextStore<AsyncResponseConsumer, TraceContinuedFutureCallback> store = consumerStore;
+    final ContextStore<AsyncResponseConsumer, Object> store = consumerStore;
     final WeakReference<AsyncResponseConsumer<?>> ref = consumer;
     consumerStore = null;
     consumer = null;
