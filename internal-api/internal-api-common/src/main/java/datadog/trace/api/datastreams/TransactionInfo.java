@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TransactionInfo implements InboxItem {
   static final int MAX_ID_SIZE = 255;
   static final int MAX_CHECKPOINT_NAME_SIZE = 255;
-  static final int MAX_CHECKPOINTS = 254;
+  public static final int MAX_CHECKPOINTS = 254;
   static final int INVALID_CHECKPOINT_ID = 0;
 
   private static final byte[] EMPTY_BYTES = new byte[0];
@@ -72,6 +72,14 @@ public final class TransactionInfo implements InboxItem {
 
     CACHE.put(checkpoint, id);
     return id;
+  }
+
+  public static boolean isCheckpointRegistered(String checkpoint) {
+    return checkpoint != null && CACHE.containsKey(checkpoint);
+  }
+
+  public static int getCheckpointCount() {
+    return CACHE.size();
   }
 
   public byte[] getBytes() {
