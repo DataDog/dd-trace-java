@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -360,6 +362,9 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
             (["--source-base-sha=", "14001"], "Missing value for --source-base-sha"),
             (["--target-sha", "", "14001"], "Missing value for --target-sha"),
             (["--target-sha=", "14001"], "Missing value for --target-sha"),
+            (["--expected-local-sha", "", "14001"], "Missing value for --expected-local-sha"),
+            (["--expected-local-sha=", "14001"], "Missing value for --expected-local-sha"),
+            (["--expected-local-sha", "not-a-sha", "14001"], "--expected-local-sha must be a full 40-character"),
             (["--branch", "", "14001"], "Missing value for --branch"),
             (["--branch=", "14001"], "Missing value for --branch"),
             (["14001", ""], "Target branch cannot be empty"),
@@ -415,6 +420,10 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertIsNotNone(match, res.stdout)
         assert match is not None
         target_base_sha = match.group(1)
+        local_match = re.search(r"Local Mirror SHA:\s+([0-9a-f]{40})", res.stdout)
+        self.assertIsNotNone(local_match, res.stdout)
+        assert local_match is not None
+        local_mirror_sha = local_match.group(1)
         inspected_tree = self._git(["rev-parse", "HEAD^{tree}"], cwd=self.work)
 
         # Advance origin/master before publishing the inspected replay
@@ -432,6 +441,8 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
                 "master",
                 "--target-sha",
                 target_base_sha,
+                "--expected-local-sha",
+                local_mirror_sha,
                 "--branch",
                 "custom/mirror-14003",
                 "--yes",
@@ -1720,6 +1731,235 @@ class MirrorCommunityPullRequestTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertTrue(self.gpg_log.exists(), "expected fixture fake-gpg stub to be used for signing")
         self.assertEqual(self._git(["show", "refs/heads/community-pr-14026:isolated.txt"], cwd=self.origin), "ok")
+
+    def test_empty_replay_when_destination_already_contains_change_stops_before_push_or_pr_edit(self):
+        # First mirror PR #14027 onto master
+        head_sha = self._create_pr_commits(
+            14027, "master", [{"files": {"already_applied.txt": "same change\n"}, "message": "Apply change"}]
+        )
+        self._write_pr_metadata(14027, head_sha, base_branch="master")
+        res_initial = self._run_script(["--sha", head_sha, "--source-base", "master", "14027"])
+        self.assertEqual(res_initial.returncode, 0, res_initial.stdout + res_initial.stderr)
+
+        orig_remote_sha = self._git(["rev-parse", "refs/heads/community-pr-14027"], cwd=self.origin)
+        orig_local_sha = self._git(["rev-parse", "refs/heads/community-pr-14027"], cwd=self.work)
+
+        # Independently apply the exact same change to release/v1.42.x
+        self._git(["checkout", "release/v1.42.x"], cwd=self.work)
+        (self.work / "already_applied.txt").write_text("same change\n", encoding="utf-8")
+        self._git(["add", "already_applied.txt"], cwd=self.work)
+        self._git(["commit", "-m", "Backport same change"], cwd=self.work)
+        self._git(["push", "origin", "release/v1.42.x"], cwd=self.work)
+        self._git(["checkout", "master"], cwd=self.work)
+
+        # Set up existing open mirror PR targeting master and record any remote pushes
+        existing_body = (
+            "**Original PR:** https://github.com/DataDog/dd-trace-java/pull/14027\n"
+            "**Original Branch:** external-dev/dd-trace-java:fix-scala-pkg\n"
+            "**Original Base:** master\n"
+            f"**Mirrored Head SHA:** {head_sha}\n"
+            "**Target Branch:** master\n"
+        )
+        (self.state_dir / "existing_community-pr-14027.json").write_text(
+            json.dumps([{"number": 99988, "baseRefName": "master", "isCrossRepository": False}]),
+            encoding="utf-8",
+        )
+        (self.state_dir / "pr_99988.json").write_text(
+            json.dumps({"number": 99988, "state": "OPEN", "baseRefName": "master", "body": existing_body}),
+            encoding="utf-8",
+        )
+
+        events_log = self.state_dir / "events.log"
+        events_log.write_text("", encoding="utf-8")
+        self._write_executable(
+            self.origin / "hooks" / "post-receive",
+            textwrap.dedent(
+                f"""\
+                #!/bin/bash
+                while read -r old new ref; do
+                    printf 'push:%s:%s\\n' "$ref" "$new" >> "{events_log}"
+                done
+                """
+            ),
+        )
+        edits_file = self.state_dir / "edits.json"
+        if edits_file.exists():
+            edits_file.unlink()
+
+        # Refreshing the existing mirror onto release/v1.42.x produces an empty replay:
+        # must stop before pushing or editing the PR, and leave remote and local refs intact.
+        res_empty = self._run_script(
+            ["--sha", head_sha, "--source-base", "master", "--yes", "14027", "release/v1.42.x"]
+        )
+        self.assertNotEqual(res_empty.returncode, 0)
+        self.assertIn("Empty replay", res_empty.stdout)
+        self.assertIn("destination already contains these changes", res_empty.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14027"], cwd=self.origin),
+            orig_remote_sha,
+            "original remote mirror ref must remain untouched on empty replay",
+        )
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/community-pr-14027"], cwd=self.work),
+            orig_local_sha,
+            "original local mirror ref must be restored on empty replay",
+        )
+        self.assertEqual(events_log.read_text(encoding="utf-8").splitlines(), [], "no push may run on empty replay")
+        self.assertFalse(edits_file.exists(), "no gh pr edit may be sent on empty replay")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+        # Preview mode (--no-push) onto a destination that already contains the change also fails cleanly
+        res_preview_empty = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--branch",
+                "preview-empty-14027",
+                "14027",
+                "release/v1.42.x",
+            ]
+        )
+        self.assertNotEqual(res_preview_empty.returncode, 0)
+        self.assertIn("Empty replay", res_preview_empty.stdout)
+        self.assertEqual(self._git(["branch", "--list", "preview-empty-14027"], cwd=self.work), "")
+        self.assertEqual(self._git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=self.work), "master")
+
+    def test_custom_local_branch_without_open_mirror_pr_is_protected_in_preview_and_publish(self):
+        head_sha = self._create_pr_commits(14028, "master", [{"files": {"preview_only.txt": "p\n"}, "message": "Add p"}])
+        self._write_pr_metadata(14028, head_sha, base_branch="master")
+
+        # Create an unpublished local branch with maintainer notes and switch back to master
+        self._git(["checkout", "-b", "scratch/maintainer-notes"], cwd=self.work)
+        (self.work / "notes.txt").write_text("unpublished notes\n", encoding="utf-8")
+        self._git(["add", "notes.txt"], cwd=self.work)
+        self._git(["commit", "-m", "Maintainer notes"], cwd=self.work)
+        notes_sha = self._git(["rev-parse", "HEAD"], cwd=self.work)
+        self._git(["checkout", "master"], cwd=self.work)
+
+        # 1. Non-interactive preview (--no-push --yes --branch <custom>) must NOT clobber the unpublished local branch
+        res_preview_yes = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--yes",
+                "--branch",
+                "scratch/maintainer-notes",
+                "14028",
+            ]
+        )
+        self.assertNotEqual(res_preview_yes.returncode, 0)
+        self.assertIn("no open mirror PR to verify ownership", res_preview_yes.stdout)
+        self.assertEqual(
+            self._git(["rev-parse", "refs/heads/scratch/maintainer-notes"], cwd=self.work),
+            notes_sha,
+            "unpublished local custom branch must survive unverified non-interactive preview",
+        )
+
+        # 2. Non-interactive publish (--yes --branch <custom>) with no remote ref or PR must also refuse
+        res_publish_yes = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--yes",
+                "--branch",
+                "scratch/maintainer-notes",
+                "14028",
+            ]
+        )
+        self.assertNotEqual(res_publish_yes.returncode, 0)
+        self.assertIn("no open mirror PR to verify ownership", res_publish_yes.stdout)
+        self.assertEqual(self._git(["rev-parse", "refs/heads/scratch/maintainer-notes"], cwd=self.work), notes_sha)
+        self.assertEqual(
+            self._git(["ls-remote", "--heads", "origin", "refs/heads/scratch/maintainer-notes"], cwd=self.work),
+            "",
+        )
+
+        # 3. Mismatched --expected-local-sha must refuse without modifying the local branch
+        res_bad_local = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--yes",
+                "--branch",
+                "scratch/maintainer-notes",
+                "--expected-local-sha",
+                "0" * 40,
+                "14028",
+            ]
+        )
+        self.assertNotEqual(res_bad_local.returncode, 0)
+        self.assertIn("does not match --expected-local-sha", res_bad_local.stdout)
+        self.assertEqual(self._git(["rev-parse", "refs/heads/scratch/maintainer-notes"], cwd=self.work), notes_sha)
+
+        # 4. Interactive preview answering 'n' must warn and keep the local branch intact
+        res_preview_no = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--branch",
+                "scratch/maintainer-notes",
+                "14028",
+            ],
+            stdin_text="n\n",
+        )
+        self.assertNotEqual(res_preview_no.returncode, 0)
+        self.assertIn("no open mirror PR to verify ownership", res_preview_no.stdout)
+        self.assertEqual(self._git(["rev-parse", "refs/heads/scratch/maintainer-notes"], cwd=self.work), notes_sha)
+
+        # 5. Passing the exact inspected tip via --expected-local-sha allows non-interactive replacement
+        res_preview_ok = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--yes",
+                "--branch",
+                "scratch/maintainer-notes",
+                "--expected-local-sha",
+                notes_sha,
+                "14028",
+            ]
+        )
+        self.assertEqual(res_preview_ok.returncode, 0, res_preview_ok.stdout + res_preview_ok.stderr)
+        new_preview_sha = self._git(["rev-parse", "refs/heads/scratch/maintainer-notes"], cwd=self.work)
+        self.assertNotEqual(new_preview_sha, notes_sha)
+        self.assertIn(f"Local Mirror SHA: {new_preview_sha}", res_preview_ok.stdout)
+        self._git(["checkout", "master"], cwd=self.work)
+
+        # 6. Providing --expected-local-sha when the local branch does not exist fails cleanly
+        res_missing = self._run_script(
+            [
+                "--sha",
+                head_sha,
+                "--source-base",
+                "master",
+                "--no-push",
+                "--yes",
+                "--branch",
+                "scratch/does-not-exist",
+                "--expected-local-sha",
+                notes_sha,
+                "14028",
+            ]
+        )
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn("does not exist", res_missing.stdout)
 
 
 if __name__ == "__main__":

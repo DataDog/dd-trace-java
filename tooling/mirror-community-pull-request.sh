@@ -30,6 +30,8 @@ EXPECTED_SOURCE_BASE_SHA=""
 EXPECTED_SOURCE_BASE_SHA_SET=false
 EXPECTED_TARGET_SHA=""
 EXPECTED_TARGET_SHA_SET=false
+EXPECTED_LOCAL_SHA=""
+EXPECTED_LOCAL_SHA_SET=false
 MIRROR_BRANCH_OVERRIDE=""
 MIRROR_BRANCH_SET=false
 DRAFT=false
@@ -51,6 +53,9 @@ usage() {
     echo "                              (independent of --target-sha; pins the reviewed commit range on mirrors/refreshes)"
     echo "  --target-sha <sha>          Replay onto this exact 40-char ancestor commit of <target-branch>"
     echo "                              (useful to publish the exact replay inspected with --no-push)"
+    echo "  --expected-local-sha <sha>  Allow replacing an existing local branch whose tip matches this"
+    echo "                              40-char SHA (required with --yes for a custom --branch without"
+    echo "                              a verified open mirror PR; printed as Local Mirror SHA by --no-push)"
     echo "  --branch <name>             Override mirror branch name (default: community-pr-<pr-number>)"
     echo "  --draft                     Open a new mirror PR as a draft"
     echo "  --no-push                   Replay commits locally without pushing or opening/updating a PR"
@@ -253,6 +258,24 @@ while [ $# -gt 0 ]; do
             EXPECTED_TARGET_SHA_SET=true
             shift
             ;;
+        --expected-local-sha)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "❌ Missing value for --expected-local-sha"
+                exit 1
+            fi
+            EXPECTED_LOCAL_SHA=$2
+            EXPECTED_LOCAL_SHA_SET=true
+            shift 2
+            ;;
+        --expected-local-sha=*)
+            EXPECTED_LOCAL_SHA=${1#--expected-local-sha=}
+            if [ -z "$EXPECTED_LOCAL_SHA" ]; then
+                echo "❌ Missing value for --expected-local-sha"
+                exit 1
+            fi
+            EXPECTED_LOCAL_SHA_SET=true
+            shift
+            ;;
         --branch)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 echo "❌ Missing value for --branch"
@@ -360,6 +383,15 @@ if [ "$EXPECTED_TARGET_SHA_SET" = true ]; then
         exit 1
     fi
     EXPECTED_TARGET_SHA=$(printf '%s' "$EXPECTED_TARGET_SHA" | tr '[:upper:]' '[:lower:]')
+fi
+
+# Validate expected local branch SHA format if provided
+if [ "$EXPECTED_LOCAL_SHA_SET" = true ]; then
+    if ! [[ "$EXPECTED_LOCAL_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+        echo "❌ --expected-local-sha must be a full 40-character hexadecimal commit SHA"
+        exit 1
+    fi
+    EXPECTED_LOCAL_SHA=$(printf '%s' "$EXPECTED_LOCAL_SHA" | tr '[:upper:]' '[:lower:]')
 fi
 
 if [ "$MIRROR_BRANCH_SET" = true ]; then
@@ -617,8 +649,28 @@ fi
 
 # Check if mirror branch already exists locally (only after pins and commit range are validated so a rejected publish keeps any local preview branch intact)
 echo "- Checking if mirror branch $MIRROR_BRANCH already exists locally"
+PRIOR_LOCAL_BRANCH_SHA=""
 if git show-ref --verify --quiet "refs/heads/$MIRROR_BRANCH" 2>/dev/null; then
-    if [ "$AUTO_YES" = true ]; then
+    PRIOR_LOCAL_BRANCH_SHA=$(git rev-parse "refs/heads/$MIRROR_BRANCH" | tr '[:upper:]' '[:lower:]')
+    if [ "$EXPECTED_LOCAL_SHA_SET" = true ] && [ "$PRIOR_LOCAL_BRANCH_SHA" != "$EXPECTED_LOCAL_SHA" ]; then
+        echo "❌ Local branch '$MIRROR_BRANCH' tip ($PRIOR_LOCAL_BRANCH_SHA) does not match --expected-local-sha ($EXPECTED_LOCAL_SHA)."
+        exit 1
+    fi
+    if [ "$MIRROR_BRANCH_SET" = true ] && [ -z "$EXISTING_PR" ] && [ "$EXPECTED_LOCAL_SHA_SET" != true ]; then
+        if [ "$AUTO_YES" = true ]; then
+            echo "❌ Local custom branch '$MIRROR_BRANCH' already exists ($PRIOR_LOCAL_BRANCH_SHA) with no open mirror PR to verify ownership."
+            echo "   Inspect it first, then re-run without --yes to confirm replacing it or pass --expected-local-sha <sha> with the inspected tip."
+            exit 1
+        fi
+        echo -n "Custom branch $MIRROR_BRANCH already exists locally ($PRIOR_LOCAL_BRANCH_SHA) with no open mirror PR to verify ownership. Delete it to recreate? (y/n) "
+        read -r ANSWER
+        if [ "$ANSWER" = "y" ]; then
+            git branch -D "$MIRROR_BRANCH"
+        else
+            echo "Aborting."
+            exit 1
+        fi
+    elif [ "$AUTO_YES" = true ]; then
         git branch -D "$MIRROR_BRANCH"
     else
         echo -n "Branch $MIRROR_BRANCH already exists locally. Delete it to recreate? (y/n) "
@@ -630,6 +682,9 @@ if git show-ref --verify --quiet "refs/heads/$MIRROR_BRANCH" 2>/dev/null; then
             exit 1
         fi
     fi
+elif [ "$EXPECTED_LOCAL_SHA_SET" = true ]; then
+    echo "❌ --expected-local-sha ($EXPECTED_LOCAL_SHA) was provided, but local branch '$MIRROR_BRANCH' does not exist."
+    exit 1
 fi
 
 # Create the mirror branch from target base commit (we'll cherry-pick commits)
@@ -664,6 +719,19 @@ for COMMIT in $PR_COMMITS; do
     fi
 done
 
+REPLAYED_HEAD_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+if [ "$REPLAYED_HEAD_SHA" = "$TARGET_BASE_SHA" ]; then
+    echo "❌ Empty replay: all commits from PR #$PR_NUMBER were skipped on $TARGET_BRANCH ($TARGET_BASE_SHA); destination already contains these changes."
+    echo "   Stopping before modifying any remote branch or pull request."
+    restore_checkout
+    if [ -n "$PRIOR_LOCAL_BRANCH_SHA" ]; then
+        git branch -f "$MIRROR_BRANCH" "$PRIOR_LOCAL_BRANCH_SHA" >/dev/null
+    else
+        git branch -D "$MIRROR_BRANCH" >/dev/null
+    fi
+    exit 1
+fi
+
 if [ "$NO_PUSH" = true ]; then
     echo ""
     echo "✅ Prepared local mirror branch $MIRROR_BRANCH for PR #$PR_NUMBER (not pushed)"
@@ -673,15 +741,20 @@ if [ "$NO_PUSH" = true ]; then
     echo "   Mirrored Head SHA: $FETCHED_HEAD_SHA"
     echo "   Target Branch: $TARGET_BRANCH"
     echo "   Target Base SHA: $TARGET_BASE_SHA"
+    echo "   Local Mirror SHA: $REPLAYED_HEAD_SHA"
     echo "   Current Branch: $MIRROR_BRANCH"
     echo "   Review with: git log --patch $TARGET_BASE_SHA..HEAD && git diff --numstat $TARGET_BASE_SHA...HEAD"
-    echo "   Publish this exact replay by switching off '$MIRROR_BRANCH' and re-running without --no-push, adding --source-base-sha $SOURCE_BASE_SHA --target-sha $TARGET_BASE_SHA (keeping any <target-branch> / --branch overrides)"
+    if [ "$MIRROR_BRANCH_SET" = true ]; then
+        echo "   Publish this exact replay by switching off '$MIRROR_BRANCH' and re-running without --no-push, adding --source-base-sha $SOURCE_BASE_SHA --target-sha $TARGET_BASE_SHA --expected-local-sha $REPLAYED_HEAD_SHA (keeping any <target-branch> / --branch overrides)"
+    else
+        echo "   Publish this exact replay by switching off '$MIRROR_BRANCH' and re-running without --no-push, adding --source-base-sha $SOURCE_BASE_SHA --target-sha $TARGET_BASE_SHA (keeping any <target-branch> override)"
+    fi
     exit 0
 fi
 
 # Push the mirror branch to origin first using --force-with-lease so a rejected
 # concurrent refresh never modifies an existing mirror PR's base or body.
-PUSHED_MIRROR_SHA=$(git rev-parse HEAD | tr '[:upper:]' '[:lower:]')
+PUSHED_MIRROR_SHA="$REPLAYED_HEAD_SHA"
 if [ -n "$EXISTING_PR" ] && [ -n "$REMOTE_HEAD_SHA" ] && [ "$PUSHED_MIRROR_SHA" = "$REMOTE_HEAD_SHA" ]; then
     # If a refresh/retry replays to the exact SHA already on the remote branch
     # (for example, retrying after a partial retarget whose second push failed,

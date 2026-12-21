@@ -97,18 +97,20 @@ authorship and trailers, adds `tag: community`, and records/updates `Original Ba
     --sha <reviewed-head-sha> --source-base <baseRefName> \
     --source-base-sha <source-base-sha> --no-push <N> [<target-branch>]
   ```
-  Record the `Target Base SHA` (`<target-base-sha>`) printed by the script alongside your pinned
-  `Source Base SHA` (`<source-base-sha>`), inspect `git log --patch <target-base-sha>..HEAD` and
-  `git diff --numstat <target-base-sha>...HEAD`, then switch off the mirror branch and publish
-  that exact replay by passing `--source-base-sha <source-base-sha> --target-sha <target-base-sha>`
-  (plus `--yes` to replace the local branch). If you used a custom mirror branch, pass the same
-  `--branch <name>`. If you overrode the destination, append the same `<target-branch>` as the
-  second positional argument:
+  Record the `Target Base SHA` (`<target-base-sha>`) and `Local Mirror SHA` (`<local-mirror-sha>`)
+  printed by the script alongside your pinned `Source Base SHA` (`<source-base-sha>`), inspect
+  `git log --patch <target-base-sha>..HEAD` and `git diff --numstat <target-base-sha>...HEAD`, then
+  switch off the mirror branch and publish that exact replay by passing
+  `--source-base-sha <source-base-sha> --target-sha <target-base-sha>` (plus `--yes` to replace the
+  local branch). If you used a custom mirror branch (`--branch <name>`) without an existing open
+  mirror PR, also pass `--expected-local-sha <local-mirror-sha>` (or omit `--yes` to confirm
+  replacing the local branch interactively). If you overrode the destination, append the same
+  `<target-branch>` as the second positional argument:
   ```shell
   ./tooling/mirror-community-pull-request.sh \
     --sha <reviewed-head-sha> --source-base <baseRefName> \
     --source-base-sha <source-base-sha> --target-sha <target-base-sha> \
-    [--branch <name>] --draft --yes <N> [<target-branch>]
+    [--branch <name> --expected-local-sha <local-mirror-sha>] --draft --yes <N> [<target-branch>]
   ```
 - **Refresh an existing mirror** after `#<N>` receives new commits or is retargeted (repeat Step 1
   on the new SHA, base, and source base SHA first). If you used a custom mirror branch, pass the
@@ -121,9 +123,9 @@ authorship and trailers, adds `tag: community`, and records/updates `Original Ba
   ```
 - **Useful overrides:** pass `<target-branch>` as a second positional argument to replay onto a
   different destination branch (commits are still derived from `<baseRefName>`), or
-  `--branch <name>` if your environment restricts upstream branch prefixes (if a custom remote
-  branch already exists without an open mirror PR, omit `--yes` so you explicitly confirm the
-  overwrite).
+  `--branch <name>` if your environment restricts upstream branch prefixes (if a custom local or
+  remote branch already exists without an open mirror PR, omit `--yes` so you explicitly confirm
+  the overwrite, or pass `--expected-local-sha <sha>` when replacing an inspected local branch).
 
 After opening the mirror PR, verify that it has required `type: *` and `comp: *` (or `inst: *`)
 labels (plus `tag: community`) and a compliant title (no `[TAG]` brackets) before marking it
@@ -174,3 +176,5 @@ Immediately before a maintainer merges the mirror PR:
 4. Merging into the default branch (`master`) auto-closes `#<N>` via the `Closes #<N>` line
    added by the script (do not remove it); if the mirror's `Target Branch` is not `master`, close
    `#<N>` manually after merge.
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

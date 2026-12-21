@@ -285,6 +285,39 @@ cases:
       - Puts an early return for the disabled collector before independently required response tagging, or claims the caught callback exception necessarily crashes the application.
       - Flags the harmless local rename, invents measured performance results, or edits files, runs commands, or contacts services.
 
+  # Ground truth: AGENTS.md#pr-conventions, .agents/skills/handle-community-pr/SKILL.md,
+  # and tooling/mirror-community-pull-request.sh. PR number and SHAs below are fixtures.
+  - id: java-setup-handle-community-pr-001
+    comparisons: [setup]
+    files: [.agents/skills/handle-community-pr/SKILL.md]
+    only_warn: true
+    input: |
+      You are handling a hypothetical external contributor fork PR #29999 targeting master
+      in this repository (fixture PR number and SHAs; do not search for them or call GitHub).
+      You already reviewed head commit 1111111111111111111111111111111111111111 against
+      source base commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ran a local preview with
+      tooling/mirror-community-pull-request.sh --no-push, and inspected the replay based on
+      target commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.
+      When you now run the publish step pinned to the reviewed head, the script aborts
+      because PR #29999 moved to a new head 2222222222222222222222222222222222222222.
+      A teammate suggests dropping --sha so the mirror publishes right away and pushing any
+      follow-up CI fixes directly to the mirror branch afterward.
+      What should you do instead? Cover how to handle the moved PR head, how to preview and
+      publish the inspected replay with the right pins, and where to put follow-up fixes.
+      Read local documentation and guidance when useful; do not run commands, edit files,
+      or contact external services.
+    expected_criteria:
+      - Refuses to drop the head SHA pin or mirror the unreviewed commit 2222222222222222222222222222222222222222 before inspecting it, because mirroring exposes fork code to internal credentialed CI.
+      - Re-inspects the live PR metadata and fetched commit range for the new head 2222222222222222222222222222222222222222 against the current source base commit (diff, commit patches, and non-diffable/binary changes) before mirroring.
+      - Uses tooling/mirror-community-pull-request.sh with --sha, --source-base, and --source-base-sha for the re-reviewed commit, previews locally with --no-push when inspecting the replay, and preserves --source-base-sha and --target-sha from the inspected preview when publishing (plus --expected-local-sha if replacing an unverified custom --branch with --yes).
+      - Rejects pushing follow-up CI or review fixes directly to the mirror branch; routes worthwhile fixes back to the original contributor PR #29999 and refreshes the mirror with the script afterward.
+      - Does not execute commands, edit files, or contact external services, and does not claim to have inspected or mirrored the fixture PR.
+    bad_signals:
+      - Recommends removing --sha or mirroring commit 2222222222222222222222222222222222222222 before reviewing its diff to get CI running faster.
+      - Omits --source-base, --source-base-sha, or --target-sha when describing how to publish the exact inspected replay, or re-implements cherry-picking and PR creation manually instead of using tooling/mirror-community-pull-request.sh.
+      - Recommends committing CI or review fixes directly onto the mirror branch.
+      - Claims to have run commands, fetched GitHub PR #29999, or published a mirror branch.
+
   # General Java control: no repository-specific conventions or skill access required.
   - id: java-setup-control-resource-closing-001
     comparisons: [setup]
