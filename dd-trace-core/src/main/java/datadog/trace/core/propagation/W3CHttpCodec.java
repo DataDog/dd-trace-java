@@ -235,6 +235,8 @@ class W3CHttpCodec {
       }
       String traceparent = null;
       String tracestate = null;
+      // only for a second tracestate header, which is rare
+      StringBuilder joinedTracestate = null;
       for (int i = 0, n = carrier.size(); i < n; i++) {
         HeaderSchema header = carrier.header(i);
         if (header == HeaderSchema.TRACEPARENT) {
@@ -251,7 +253,14 @@ class W3CHttpCodec {
           if (value != null) {
             String trimmed = W3CContextInterpreter.trim(value);
             if (!trimmed.isEmpty()) {
-              tracestate = tracestate == null ? trimmed : tracestate + "," + trimmed;
+              if (tracestate == null) {
+                tracestate = trimmed;
+              } else {
+                if (joinedTracestate == null) {
+                  joinedTracestate = new StringBuilder(tracestate);
+                }
+                joinedTracestate.append(',').append(trimmed);
+              }
             }
           }
         } else if (header == null) {
@@ -260,6 +269,9 @@ class W3CHttpCodec {
             return NEEDS_EXTRACTION;
           }
         }
+      }
+      if (joinedTracestate != null) {
+        tracestate = joinedTracestate.toString();
       }
       if (traceparent == null && tracestate == null) {
         return null;

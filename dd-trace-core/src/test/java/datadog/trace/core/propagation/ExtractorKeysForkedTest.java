@@ -244,6 +244,29 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
     }
   }
 
+  /** Repeated tracestate headers are joined, as the interpreter joins them. */
+  @Test
+  void mergingFromHeaderConstantsJoinsRepeatedTracestateHeaders() {
+    assumeFalse(ContextInterpreter.LOG_EXTRACT_HEADER_NAMES);
+    DynamicConfig<DynamicConfig.Snapshot> dynamicConfig = DynamicConfig.create().apply();
+    List<HttpCodec.Extractor> parts = new ArrayList<>();
+    parts.add(DatadogHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    parts.add(W3CHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    HttpCodec.CompoundExtractor compound = new HttpCodec.CompoundExtractor(parts, false);
+
+    Map<String, String> headers = new LinkedHashMap<>();
+    headers.put("x-datadog-trace-id", "123");
+    headers.put("x-datadog-parent-id", "456");
+    headers.put("traceparent", "00-0000000000000000000000000000007b-00000000000001c9-01");
+    headers.put("tracestate", "foo=bar");
+    headers.put("TraceState", "dd=s:2;p:00000000000001c9");
+    headers.put("TRACESTATE", "baz=qux");
+
+    assertEquals(
+        describe(compound.extract(headers, stringValuesMap())),
+        describe(compound.extract(new Indexed(headers, compound.keys()), WITH_HEADERS)));
+  }
+
   /** A carrier that knows each key's header constant, as the composite propagator's cache does. */
   static final class Indexed implements IndexedCarrier {
     final List<String> keys = new ArrayList<>();
