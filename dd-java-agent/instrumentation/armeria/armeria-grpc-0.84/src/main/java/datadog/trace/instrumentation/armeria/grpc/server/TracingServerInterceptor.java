@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.armeria.grpc.server;
 
 import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
-import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
+import static datadog.trace.api.datastreams.DataStreamsContext.forGrpcServer;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -10,11 +10,11 @@ import static datadog.trace.instrumentation.armeria.grpc.server.GrpcExtractAdapt
 import static datadog.trace.instrumentation.armeria.grpc.server.GrpcServerDecorator.DECORATE;
 import static datadog.trace.instrumentation.armeria.grpc.server.GrpcServerDecorator.GRPC_MESSAGE;
 import static datadog.trace.instrumentation.armeria.grpc.server.GrpcServerDecorator.GRPC_SERVER;
-import static datadog.trace.instrumentation.armeria.grpc.server.GrpcServerDecorator.SERVER_PATHWAY_EDGE_TAGS;
 
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
+import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.function.TriConsumer;
@@ -79,9 +79,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     final AgentSpan span =
         startSpan(DECORATE.instrumentationNames()[0], GRPC_SERVER, spanContext).setMeasured(true);
 
-    AgentTracer.get()
-        .getDataStreamsMonitoring()
-        .setCheckpoint(span, fromTags(SERVER_PATHWAY_EDGE_TAGS));
+    AgentTracer.get().getDataStreamsMonitoring().setCheckpoint(span, forGrpcServer());
 
     RequestContext reqContext = span.getRequestContext();
     if (reqContext != null) {
@@ -299,7 +297,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     }
 
     InetSocketAddress inetSockAddr = (InetSocketAddress) socketAddress;
-    cb.apply(ctx, inetSockAddr.getHostString(), inetSockAddr.getPort());
+    reportIgnoredBlock(ctx, cb.apply(ctx, inetSockAddr.getHostString(), inetSockAddr.getPort()));
   }
 
   private static void callIGCallbackHeaders(
@@ -318,7 +316,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       }
     }
 
-    headerEndCb.apply(reqCtx);
+    reportIgnoredBlock(reqCtx, headerEndCb.apply(reqCtx));
   }
 
   private static void callIGCallbackRequestEnded(@Nonnull final AgentSpan span) {
@@ -343,7 +341,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     if (method == null || cb == null) {
       return;
     }
-    cb.apply(ctx, method);
+    reportIgnoredBlock(ctx, cb.apply(ctx, method));
   }
 
   private static void callIGCallbackGrpcMessage(@Nonnull final AgentSpan span, Object obj) {
@@ -365,7 +363,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       BiFunction<RequestContext, Object, Flow<Void>> callback =
           cbpAppsec.getCallback(EVENTS.grpcServerRequestMessage());
       if (callback != null) {
-        callback.apply(requestContext, obj);
+        reportIgnoredBlock(requestContext, callback.apply(requestContext, obj));
       }
     }
 
@@ -375,6 +373,26 @@ public class TracingServerInterceptor implements ServerInterceptor {
       if (callback != null) {
         callback.apply(requestContext, obj);
       }
+    }
+  }
+
+  /**
+   * Reports a blocking AppSec decision as a block failure. gRPC instrumentation is monitoring-only
+   * by design: AppSec block actions are not enforced (the call is always forwarded to the
+   * delegate), so they are reported via {@link AppSecContext#reportBlockFailure()} for the {@code
+   * block_failure} telemetry to reflect that the request was not blocked.
+   */
+  private static void reportIgnoredBlock(final RequestContext reqCtx, final Flow<?> flow) {
+    if (flow == null) {
+      return;
+    }
+    Flow.Action action = flow.getAction();
+    if (action == null || !action.isBlocking()) {
+      return;
+    }
+    Object appSecCtx = reqCtx.getData(RequestContextSlot.APPSEC);
+    if (appSecCtx instanceof AppSecContext) {
+      ((AppSecContext) appSecCtx).reportBlockFailure();
     }
   }
 }

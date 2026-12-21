@@ -35,11 +35,6 @@ public final class VertxGrpcIoServerInstrumentation extends InstrumenterModule.T
   }
 
   @Override
-  public boolean isHelperClass(String className) {
-    return className.startsWith("datadog.trace.instrumentation.grpc.server.");
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor()

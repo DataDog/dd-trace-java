@@ -8,7 +8,7 @@ include:
   - local: ".gitlab/ci-visibility-tests.yml"
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-spring-petclinic-parallel.yml'
-    ref: &apm_sdks_benchmarks_sha 'cd1871a9770cac37a36ab4a82013d36e314cbfd8' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
+    ref: &apm_sdks_benchmarks_sha 'bb0da92a0abdedebd74e47eebb85fe19b06b814e' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-load-parallel.yml'
     ref: *apm_sdks_benchmarks_sha
@@ -1323,7 +1323,7 @@ deploy_to_profiling_backend:
     - when: manual
       allow_failure: true
   trigger:
-    project: DataDog/profiling-backend
+    project: ddoghq/profiling-backend
     branch: dogfooding
   variables:
     UPSTREAM_PACKAGE_JOB: $BUILD_JOB_NAME
@@ -1354,9 +1354,6 @@ deploy_to_di_backend:manual:
     UPSTREAM_TAG: $CI_COMMIT_TAG
     UPSTREAM_COMMIT_AUTHOR: $CI_COMMIT_AUTHOR
     UPSTREAM_COMMIT_SHORT_SHA: $CI_COMMIT_SHORT_SHA
-
-deploy_to_reliability_env:
-  needs: [ build ]
 
 # If the deploy_to_maven_central job is re-run, re-trigger the deploy_artifacts_to_github job as well so that the artifacts match.
 deploy_to_maven_central:
@@ -1621,8 +1618,7 @@ update_central_configurations_version_range_v2:
       - report-partial.md
       - build/llm-validation/context-growth.md
 
-# Schedule this job every two weeks with LLMVAL_SETUP_PRESET=setup-full and
-# LLMVAL_SETUP_ENABLED=true.
+# The weekly DDCI schedule sets LLMVAL_SETUP_PRESET=setup-full and LLMVAL_SETUP_ENABLED=true.
 # Other pipelines can opt in with the same enable flag.
 "llm validation (setup smoke)":
   allow_failure: true

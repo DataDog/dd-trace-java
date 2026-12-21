@@ -1,6 +1,10 @@
 package datadog.trace.instrumentation.mongo;
 
 import static datadog.trace.api.Functions.UTF8_ENCODE;
+import static datadog.trace.api.KnownTags.DB_INSTANCE;
+import static datadog.trace.api.KnownTags.DB_OPERATION;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
+import static datadog.trace.api.KnownTags.PEER_PORT;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
@@ -16,7 +20,6 @@ import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.util.List;
 import java.util.ListIterator;
@@ -134,7 +137,7 @@ public final class MongoCommandListener implements CommandListener {
       decorator.onConnection(span, event);
       // overlay Mongo application name if we have it (replaces the deprecated cluster description)
       if (applicationName != null) {
-        span.setTag(Tags.DB_INSTANCE, applicationName);
+        span.setTag(DB_INSTANCE, applicationName);
         if (Config.get().isDbClientSplitByInstance()) {
           span.setServiceName(applicationName, decorator.component());
         }
@@ -144,11 +147,10 @@ public final class MongoCommandListener implements CommandListener {
         // cannot use onPeerConnection because ServerAddress.getSocketAddress()
         // may do a DNS lookup
         ServerAddress serverAddress = event.getConnectionDescription().getServerAddress();
-        span.setTag(Tags.PEER_HOSTNAME, serverAddress.getHost())
-            .setTag(Tags.PEER_PORT, serverAddress.getPort())
+        span.setTag(PEER_HOSTNAME, serverAddress.getHost())
+            .setTag(PEER_PORT, serverAddress.getPort())
             .setTag(
-                Tags.DB_OPERATION,
-                COMMAND_NAMES.computeIfAbsent(event.getCommandName(), UTF8_ENCODE));
+                DB_OPERATION, COMMAND_NAMES.computeIfAbsent(event.getCommandName(), UTF8_ENCODE));
       }
       decorator.onStatement(span, event.getCommand(), byteBufAccessor);
       spanMap.put(event.getRequestId(), new SpanEntry(span));

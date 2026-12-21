@@ -9,6 +9,7 @@ import static datadog.trace.common.writer.ddagent.Prioritization.FAST_LANE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -18,6 +19,7 @@ import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.api.Config;
 import datadog.trace.common.sampling.SingleSpanSampler;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.monitor.HealthMetrics;
@@ -34,38 +36,98 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The span processor metrics, through the OTel metric registry. How each drop maps to the hooks is
- * covered by the writer and span sampling worker tests. Its own JVM: the queue capacity follows the
- * one running processor. Cumulative temporality makes {@code processed} report totals, which the
- * tests compare before and after.
+ * covered by the writer and span sampling worker tests. Its own JVM: the queue size reads the span
+ * budgets registered with the one sink. Cumulative temporality makes {@code processed} report
+ * totals, which the tests compare before and after.
  */
 @WithConfig(key = OTLP_METRICS_TEMPORALITY_PREFERENCE, value = "cumulative")
 class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
+  private static final String QUEUE_SIZE = "otel.sdk.processor.span.queue.size";
   private static final String CAPACITY = "otel.sdk.processor.span.queue.capacity";
   private static final String PROCESSED = "otel.sdk.processor.span.processed";
   private static final String QUEUE_FULL = "queue_full";
   private static final String ALREADY_SHUTDOWN = "already_shutdown";
+  private static final String SPANS = "{span}";
 
   private final HealthMetrics sink = otelSink();
 
-  /** Capacity, unit and identity, while the processor runs and after it closes. */
+  /**
+   * The queue size is the spans held in the registered budgets, sampled-out ones included, until
+   * the serializer consumes them. Unlimited budgets count nothing and register nothing, so the size
+   * is not reported before a limited budget registers. Capacity is never reported: the budget is
+   * not a maximum.
+   */
   @Test
-  void queueCapacityFollowsTheRunningProcessor() {
-    // the queue rounds the requested capacity up to a power of two
-    DDAgentWriter writer = writer(worker(1000, mock(PayloadDispatcher.class), null), null);
-    assertCapacity(collect(), 0); // no processor runs before start
+  void queueSizeCountsTheSpansHeldInTheBudgets() {
+    sink.onSpanBudget(SpanBudget.unlimited());
+    assertTrue(collect().points(QUEUE_SIZE).isEmpty(), "no limited budget registered");
 
-    writer.start();
+    SpanBudget budget = SpanBudget.of(100);
+    sink.onSpanBudget(budget);
+    PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
+    DDAgentWriter writer =
+        writer(
+            new TraceProcessingWorker(
+                1024, budget, sink, dispatcher, () -> false, FAST_LANE, -1, MILLISECONDS, null),
+            dispatcher);
+    Map<String, Long> before = processed();
     try {
-      OtelMetricCollector started = collect();
-      assertCapacity(started, 1024);
-      assertEquals("{chunk}", started.descriptors.get(CAPACITY).getUnit().toString());
-      DataPointEntry capacity = started.points(CAPACITY).get(0);
-      assertEquals("datadog_trace_processor", capacity.attrs.get("otel.component.type"));
-      assertEquals("datadog_trace_processor/0", capacity.attrs.get("otel.component.name"));
+      // not started yet, so nothing drains the queues
+      writer.write(trace(USER_KEEP, 2));
+      writer.write(trace(SAMPLER_DROP, 3)); // secondary queue: held, but never processed
+      OtelMetricCollector held = collect();
+      assertQueueSize(held, 5);
+      assertEquals(SPANS, held.descriptors.get(QUEUE_SIZE).getUnit().toString());
+      DataPointEntry size = held.points(QUEUE_SIZE).get(0);
+      assertEquals("datadog_trace_processor", size.attrs.get("otel.component.type"));
+      assertEquals("datadog_trace_processor/0", size.attrs.get("otel.component.name"));
+      assertTrue(held.points(CAPACITY).isEmpty(), CAPACITY + " is not reported");
+      assertProcessed(before, 0, 0, 0);
+
+      writer.start();
+      new PollingConditions(10).eventually(() -> assertQueueSize(collect(), 0));
     } finally {
       writer.close();
     }
-    assertCapacity(collect(), 0); // no processor runs after close
+    assertProcessed(before, 2, 0, 0);
+  }
+
+  /**
+   * A writer that closes with spans still queued never releases them, so closing unregisters its
+   * budget: the queue size stops counting them, while other writers' budgets stay counted.
+   */
+  @Test
+  void closingAWriterStopsCountingItsQueuedSpans() {
+    SpanBudget other = SpanBudget.of(100);
+    sink.onSpanBudget(other);
+    assertTrue(other.tryAdmitKept(2));
+    SpanBudget closing = SpanBudget.of(100);
+    sink.onSpanBudget(closing);
+    // never started, so nothing drains the queue and the final flush fails
+    DDAgentWriter writer =
+        writer(
+            new TraceProcessingWorker(
+                1024,
+                closing,
+                sink,
+                mock(PayloadDispatcher.class),
+                () -> false,
+                FAST_LANE,
+                -1,
+                MILLISECONDS,
+                null),
+            null);
+    try {
+      writer.write(trace(USER_KEEP, 3));
+      assertQueueSize(collect(), 5);
+
+      writer.close();
+      assertEquals(3, closing.used(), "the closed writer still holds its spans");
+      assertQueueSize(collect(), 2);
+    } finally {
+      sink.onSpanBudgetClosed(other);
+    }
+    assertTrue(collect().points(QUEUE_SIZE).isEmpty(), "no budget left to report");
   }
 
   /**
@@ -127,19 +189,21 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     assertProcessed(before, 0, 4, 7);
   }
 
-  /** The OTLP writer passes {@code HealthMetrics.NO_OP} until it is wired to the tracer's. */
+  /** The OTLP writer reports the processor of the sink it is given, like the other writers. */
   @Test
-  void otlpWriterRecordsNothingByDefault() {
+  void otlpWriterReportsItsProcessor() {
+    OtlpSender sender = mock(OtlpSender.class);
+    when(sender.send(any())).thenReturn(RemoteApi.Response.success(200));
     Map<String, Long> before = processed();
-    OtlpWriter writer = OtlpWriter.builder().sender(mock(OtlpSender.class)).build();
+    OtlpWriter writer = OtlpWriter.builder().sender(sender).healthMetrics(sink).build();
     writer.start();
     try {
       writer.write(trace(USER_KEEP, 2));
-      assertCapacity(collect(), 0);
+      writer.flush();
     } finally {
       writer.close();
     }
-    assertProcessed(before, 0, 0, 0);
+    assertProcessed(before, 2, 0, 0);
   }
 
   private TraceProcessingWorker worker(
@@ -178,7 +242,7 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   /** The {@code processed} totals by {@code error.type}; success is the {@code null} key. */
   private static Map<String, Long> processed() {
     OtelMetricCollector metrics = collect();
-    assertEquals("{span}", metrics.descriptors.get(PROCESSED).getUnit().toString());
+    assertEquals(SPANS, metrics.descriptors.get(PROCESSED).getUnit().toString());
     Map<String, Long> totals = new HashMap<>();
     for (DataPointEntry point : metrics.points(PROCESSED)) {
       totals.put((String) point.attrs.get("error.type"), point.value.longValue());
@@ -198,9 +262,9 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
         ALREADY_SHUTDOWN);
   }
 
-  private static void assertCapacity(OtelMetricCollector metrics, long capacity) {
-    List<DataPointEntry> points = metrics.points(CAPACITY);
-    assertEquals(1, points.size(), CAPACITY + " points");
-    assertEquals(capacity, points.get(0).value.longValue(), CAPACITY);
+  private static void assertQueueSize(OtelMetricCollector metrics, long spans) {
+    List<DataPointEntry> points = metrics.points(QUEUE_SIZE);
+    assertEquals(1, points.size(), QUEUE_SIZE + " points");
+    assertEquals(spans, points.get(0).value.longValue(), QUEUE_SIZE);
   }
 }

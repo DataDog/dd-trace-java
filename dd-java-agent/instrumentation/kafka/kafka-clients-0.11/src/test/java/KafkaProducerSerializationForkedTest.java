@@ -28,7 +28,7 @@ class KafkaProducerSerializationForkedTest extends AbstractInstrumentationTest {
   @Test
   void serializerFailureFinishesErrorSpanAndRestoresParent() throws Exception {
     String topic = "produce-with-serializer";
-    KafkaEmbedded broker = new KafkaEmbedded(1, true, 1, topic);
+    KafkaEmbedded broker = new EphemeralPortKafkaEmbedded(1, true, 1, topic);
     SerializationException failure = new SerializationException("invalid producer value");
     StringSerializer valueSerializer =
         new StringSerializer() {

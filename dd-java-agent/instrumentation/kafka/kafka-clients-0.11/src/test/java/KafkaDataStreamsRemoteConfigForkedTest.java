@@ -58,7 +58,7 @@ class KafkaDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest
   @BeforeEach
   void startBroker() throws Exception {
     dataStreams.clear();
-    embeddedKafka = new KafkaEmbedded(1, true, TOPIC);
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, TOPIC);
     embeddedKafka.before();
   }
 

@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.karate2;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -10,7 +11,6 @@ import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.civisibility.utils.StrongMapContextStore;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
@@ -18,6 +18,7 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import io.karatelabs.common.Resource;
+import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.KarateJs;
 import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.core.StepResult;
@@ -65,10 +66,12 @@ class StepContextRestorationTest extends DDJavaSpecification {
     ScenarioRuntime runtime = new ScenarioRuntime(new KarateJs(resource), scenario);
     Step step = scenario.getSteps().get(0);
     ContextStore<ScenarioRuntime, KarateTracingListener.StepContext> steps =
-        new StrongMapContextStore<>();
+        testContextStore(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
     KarateTracingListener hook =
         new KarateTracingListener(
-            new StrongMapContextStore<>(), new StrongMapContextStore<>(), steps);
+            testContextStore(Scenario.class, ExecutionContext.class),
+            testContextStore(FeatureRuntime.class, FeatureSuite.class),
+            steps);
     hook.onEvent(StepRunEvent.enter(step, runtime));
     DDSpan stepSpan = (DDSpan) AgentTracer.activeSpan();
     DDSpan applicationSpan = (DDSpan) tracer.startSpan("test", "application");

@@ -45,9 +45,9 @@ import org.openjdk.jmh.annotations.Warmup;
  * <p>Before, throughput fell 10x for every 10x in statement length, even though the comment was the
  * same. After, it stays flat. Two earlier versions of the fix were slower than {@code indexOf} on
  * the whole-string region: a plain bounded loop (93.4M) and the loop with an {@code indexOf} branch
- * behind the bounds arithmetic (98.5M). So {@code Strings.regionContains} now calls {@code indexOf}
- * directly when the region runs to the end of the string, and otherwise uses it only when the text
- * past the region is no longer than the region.
+ * behind the bounds arithmetic (98.5M). So {@code SubSequence.regionContains} now calls {@code
+ * indexOf} directly when the region runs to the end of the string, and otherwise uses it only when
+ * the text past the region is no longer than the region.
  */
 @Fork(3)
 @Warmup(iterations = 2)

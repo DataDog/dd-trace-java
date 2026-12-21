@@ -1,7 +1,8 @@
 package datadog.trace.instrumentation.jetty76;
 
+import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
+
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -108,7 +109,7 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
     Request request = connection.getRequest();
     Response response = connection.getResponse();
     if (Config.get().isServletPrincipalEnabled() && request.getUserPrincipal() != null) {
-      span.setTag(DDTags.USER_NAME, request.getUserPrincipal().getName());
+      span.setTag(USER_PRINCIPAL, request.getUserPrincipal().getName());
     }
     Object ex = request.getAttribute("javax.servlet.error.exception");
     if (ex instanceof Throwable) {

@@ -55,13 +55,6 @@ public class SirdPathExtractorInstrumentation extends InstrumenterModule.AppSec
         SirdPathExtractorInstrumentation.class.getName() + "$ExtractAdvice");
   }
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "datadog.trace.instrumentation.play.appsec.PathExtractionHelpers",
-    };
-  }
-
   @RequiresRequestContext(RequestContextSlot.APPSEC)
   static class ExtractAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
