@@ -114,6 +114,27 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     }
   }
 
+  /** Tries to block after the response is committed, which the servlet API cannot undo. */
+  public static class CommittedBlockingServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      resp.setContentType("text/plain");
+      resp.getWriter().write("committed;");
+      resp.flushBuffer();
+      RequestContext requestContext = activeSpan().getRequestContext();
+      boolean blocked =
+          requestContext
+              .getBlockResponseFunction()
+              .tryCommitBlockingResponse(
+                  requestContext.getTraceSegment(),
+                  403,
+                  BlockingContentType.NONE,
+                  emptyMap(),
+                  null);
+      resp.getWriter().write("blocked=" + blocked);
+    }
+  }
+
   @BeforeAll
   static void startTomcat() throws Exception {
     tomcat = new Tomcat();
@@ -132,6 +153,8 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     ctx.addServletMappingDecoded("/dispatch", "dispatch");
     Tomcat.addServlet(ctx, "block", new BlockingServlet());
     ctx.addServletMappingDecoded("/block", "block");
+    Tomcat.addServlet(ctx, "block-committed", new CommittedBlockingServlet());
+    ctx.addServletMappingDecoded("/block-committed", "block-committed");
     tomcat.getConnector();
     tomcat.start();
     port = tomcat.getConnector().getLocalPort();
@@ -206,6 +229,15 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
   void commitsBlockingResponseRequestedAfterEntry() throws Exception {
     String response = get(port, "/block");
     assertTrue(response.startsWith("HTTP/1.1 403"), response);
+
+    assertServletRequestSpan();
+  }
+
+  @Test
+  void reportsFailedBlockWhenResponseAlreadyCommitted() throws Exception {
+    String response = get(port, "/block-committed");
+    assertTrue(response.startsWith("HTTP/1.1 200"), response);
+    assertTrue(response.contains("blocked=false"), response);
 
     assertServletRequestSpan();
   }

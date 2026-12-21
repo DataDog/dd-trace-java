@@ -11,6 +11,7 @@ import java.util.Map;
 public class JakartaServletBlockResponseFunction implements BlockResponseFunction {
   private final HttpServletRequest request;
   private final HttpServletResponse response;
+  private volatile boolean blockingResponseInitiated;
 
   public JakartaServletBlockResponseFunction(
       HttpServletRequest request, HttpServletResponse response) {
@@ -25,8 +26,17 @@ public class JakartaServletBlockResponseFunction implements BlockResponseFunctio
       BlockingContentType templateType,
       Map<String, String> extraHeaders,
       String securityResponseId) {
-    JakartaServletBlockingHelper.commitBlockingResponse(
-        segment, request, response, statusCode, templateType, extraHeaders, securityResponseId);
-    return true;
+    // A later blocking evaluation finds the response committed by an earlier successful block;
+    // report it as handled rather than as a block failure, as TomcatBlockResponseFunction does.
+    if (blockingResponseInitiated) {
+      return true;
+    }
+    boolean committed =
+        JakartaServletBlockingHelper.commitBlockingResponse(
+            segment, request, response, statusCode, templateType, extraHeaders, securityResponseId);
+    if (committed) {
+      blockingResponseInitiated = true;
+    }
+    return committed;
   }
 }
