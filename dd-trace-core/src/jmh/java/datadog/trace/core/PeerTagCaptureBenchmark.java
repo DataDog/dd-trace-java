@@ -23,8 +23,8 @@ import org.openjdk.jmh.annotations.Warmup;
  * arm replicates the capture code exactly, allocation included.
  *
  * <p>Span shapes: a Kafka consume span (a few tags, no peer tags), a JDBC client span (several peer
- * tags) and an HTTP server span (no peer tags). This class runs on the default (hash) tag store;
- * {@link Dense} runs the same arms with the dense store on.
+ * tags) and an HTTP server span (no peer tags). This class runs on the default (dense) tag store;
+ * {@link Hash} runs the same arms with the hash store.
  */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 1)
@@ -154,9 +154,9 @@ public class PeerTagCaptureBenchmark {
     return span.unsafeGetTagsAsStrings(LOOKUP);
   }
 
-  /** The same arms with the dense tag store on. */
+  /** The same arms on the hash tag store. */
   @Fork(
       value = 3,
-      jvmArgsAppend = {"-Ddd.trace.experimental.dense.tags.enabled=true"})
-  public static class Dense extends PeerTagCaptureBenchmark {}
+      jvmArgsAppend = {"-Ddd.trace.experimental.dense.tags.enabled=false"})
+  public static class Hash extends PeerTagCaptureBenchmark {}
 }
