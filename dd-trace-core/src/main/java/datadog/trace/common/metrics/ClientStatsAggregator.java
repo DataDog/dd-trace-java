@@ -20,7 +20,6 @@ import datadog.common.queue.Queues;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
-import datadog.trace.api.TagLookup;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
@@ -531,7 +530,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
    * canonicalization run on the aggregator thread.
    */
   private String[] captureAdditionalTagValues(CoreSpan<?> span) {
-    return captureTagValues(span, additionalTagsSchema.lookup);
+    return span.unsafeGetTagsAsStrings(additionalTagsSchema.lookup);
   }
 
   /**
@@ -651,20 +650,12 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   }
 
   /**
-   * Captures the span's peer tag values into a {@code String[]} parallel to {@code schema.names}.
-   * Returns {@code null} when none of the configured peer tags are set on the span.
+   * Captures the span's peer tag values into a {@code String[]} parallel to {@code schema.names},
+   * in one bulk read over the schema's prebuilt lookup rather than a lookup per name. Returns
+   * {@code null} when none of the configured peer tags are set on the span, allocating nothing.
    */
   private static String[] capturePeerTagValues(CoreSpan<?> span, PeerTagSchema schema) {
-    return captureTagValues(span, schema.lookup);
-  }
-
-  /**
-   * One bulk read per span over the schema's prebuilt lookup, instead of a lookup per name. The
-   * values array is allocated only when a tag is found, so a span holding none of them allocates
-   * nothing. Returns null when none of the tags are set.
-   */
-  private static String[] captureTagValues(CoreSpan<?> span, TagLookup lookup) {
-    return span.unsafeGetTagsAsStrings(lookup);
+    return span.unsafeGetTagsAsStrings(schema.lookup);
   }
 
   private static boolean isSynthetic(CoreSpan<?> span) {
