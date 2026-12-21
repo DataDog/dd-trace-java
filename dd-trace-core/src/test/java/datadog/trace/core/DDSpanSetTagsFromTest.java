@@ -132,6 +132,31 @@ class DDSpanSetTagsFromTest extends DDCoreJavaSpecification {
     }
   }
 
+  /** As the unlocked setters do, a null key is ignored, and the rest of the batch still applies. */
+  @Test
+  void aNullKeyIsIgnoredWithoutAbortingTheBatch() {
+    DDSpan span = start();
+    try {
+      span.setTagsFrom(
+          (TagContributor)
+              target ->
+                  target
+                      .setTag((String) null, (CharSequence) "")
+                      .setTag((String) null, "value")
+                      .setTag((String) null, (Object) OBJECT_VALUE)
+                      .setTag((String) null, true)
+                      .setTag((String) null, 1)
+                      .setTag((String) null, 1L)
+                      .setTag((String) null, 1f)
+                      .setTag((String) null, 1d)
+                      .setTag("custom.after", "applied"));
+
+      assertEquals("applied", span.getTag("custom.after"));
+    } finally {
+      span.finish();
+    }
+  }
+
   @Test
   void aNullSourceOrContributorIsSkipped() {
     DDSpan span = start();

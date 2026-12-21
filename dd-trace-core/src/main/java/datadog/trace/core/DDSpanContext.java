@@ -1600,6 +1600,9 @@ public class DDSpanContext
    */
 
   void setTagHoldingLock(final String tag, final Object value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1614,6 +1617,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final String value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1720,6 +1726,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final boolean value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1733,6 +1742,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final int value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1746,6 +1758,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final long value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1759,6 +1774,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final float value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1772,6 +1790,9 @@ public class DDSpanContext
   }
 
   void setTagHoldingLock(final String tag, final double value) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (null == tag) {
       return;
     }
@@ -1785,6 +1806,9 @@ public class DDSpanContext
   }
 
   void removeTagHoldingLock(String tag) {
+    if (tag == null) {
+      return; // as the unlocked setters do
+    }
     if (tagEquals(tag, Tags.SPAN_KIND)) {
       // Clear the cached ordinal; the tag store still needs to be updated below.
       spanKindOrdinal = SPAN_KIND_UNSET;
