@@ -151,16 +151,23 @@ val shadedJar = tasks.register<ShadowJar>("shadedJar") {
     from(tasks.jar.get().manifest)
   }
   duplicatesStrategy = DuplicatesStrategy.FAIL
-  // Checked here, so the check is cached with the jar.
+  // Checked here, so the check is cached with the jar. The check reads this script's filters and
+  // functions, which the configuration cache can't serialize.
+  notCompatibleWithConfigurationCache("The jar check reads filters and functions from the build script")
   val shadedPath = shadedPrefix.replace('.', '/') + "/"
+  // A multi-release jar keeps a class's versioned copy under META-INF/versions/<n>/, which a JVM
+  // of that version loads instead: check it as the class it stands for.
+  val versioned = Regex("META-INF/versions/[0-9]+/(.+)")
   doLast {
     ZipFile(archiveFile.get().asFile).use { zip ->
       val entries = zip.entries().asSequence().toList()
-      val foreign = entries.map { it.name }.filterNot { name ->
+      val logicalName = { name: String -> versioned.matchEntire(name)?.groupValues?.get(1) ?: name }
+      val foreign = entries.map { it.name }.filterNot { entry ->
+        val name = logicalName(entry)
         allowedEntries.any { name.startsWith(it) || (name.endsWith("/") && it.startsWith(name)) }
       }
       check(foreign.isEmpty()) { "Entries outside the SDK's packages in ${archiveFile.get().asFile.name}: $foreign" }
-      val exposed = entries.filter { exportedPackages.matches(it.name) }.flatMap { entry ->
+      val exposed = entries.filter { exportedPackages.matches(logicalName(it.name)) }.flatMap { entry ->
         exposedTypes(zip.getInputStream(entry).use { it.readBytes() }).filter { it.contains(shadedPath) }
           .map { "${entry.name.removeSuffix(".class")}: $it" }
       }
