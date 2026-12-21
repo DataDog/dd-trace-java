@@ -10,6 +10,7 @@ import static datadog.trace.util.FNV64Hash.Version.v1;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -71,6 +72,18 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertEquals(0L, point.getPathwayLatencyNano());
     assertEquals(0L, point.getEdgeLatencyNano());
     assertEquals(0L, point.getPayloadSizeBytes());
+  }
+
+  /** Child spans share a started pathway, so hashing under its lock would make them wait. */
+  @Test
+  void theNodeHashIsComputedBeforeThePathwayLock() {
+    DefaultPathwayContext pathway = new DefaultPathwayContext(new ControllableTimeSource(), null);
+    HashRecordingTags tags = new HashRecordingTags("kafka", INBOUND, pathway);
+
+    pathway.setCheckpoint(fromTags(tags), pointConsumer);
+
+    assertNotNull(tags.firstHashThread);
+    assertFalse(tags.firstHashHeldMonitor, "hashed while holding the pathway lock");
   }
 
   @Test
