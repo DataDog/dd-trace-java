@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.r2dbc;
 
+import static datadog.trace.api.KnownTags.DB_OPERATION;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_OPERATION;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.DB_QUERY;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.DECORATE;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.R2DBC_QUERY;

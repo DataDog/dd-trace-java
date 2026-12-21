@@ -1,10 +1,10 @@
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.rum.RumInjector
 import datadog.trace.api.rum.RumTelemetryCollector
 import datadog.trace.bootstrap.instrumentation.buffer.InjectingPipeOutputStream
 import datadog.trace.bootstrap.instrumentation.buffer.InjectingPipeWriter
 import datadog.trace.instrumentation.servlet3.RumHttpServletResponseWrapper
 import datadog.trace.instrumentation.servlet3.WrappedServletOutputStream
+import spock.lang.Specification
 import spock.lang.Subject
 
 import java.util.function.LongConsumer
@@ -12,7 +12,7 @@ import javax.servlet.ServletContext
 import javax.servlet.http.HttpServletRequest
 import javax.servlet.http.HttpServletResponse
 
-class RumHttpServletResponseWrapperTest extends InstrumentationSpecification {
+class RumHttpServletResponseWrapperTest extends Specification {
   private static final String SERVLET_VERSION = "3"
 
   def mockRequest = Mock(HttpServletRequest)

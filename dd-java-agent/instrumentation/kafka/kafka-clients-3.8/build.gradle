@@ -1,5 +1,6 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
+  id 'dd-trace-java.jmh-conventions'
 }
 
 muzzle {
@@ -47,6 +48,11 @@ tasks.named('latestDepForkedTest', Test) {
 
 // Java 8 bytecode — override addSourceSetFor(17)'s Java 17 default
 tasks.named("compileMain_java17Java", JavaCompile) {
+  configureCompiler(it, JavaVersion.VERSION_1_8)
+}
+
+// Java 8 bytecode - so the benchmark also runs on JDK 8
+tasks.named("compileJmhJava", JavaCompile) {
   configureCompiler(it, JavaVersion.VERSION_1_8)
 }
 
@@ -103,4 +109,8 @@ dependencies {
   latestDepTestRuntimeOnly 'ch.qos.logback:logback-classic:1.3.+'
   latestDepTestImplementation group: 'io.dropwizard.metrics', name: 'metrics-core', version: '+'
   latestDepTestImplementation libs.guava
+
+  jmh sourceSets.main_java17.output
+  jmh 'org.apache.kafka:kafka-clients:3.8.0'
+  jmh project(':dd-trace-core')
 }

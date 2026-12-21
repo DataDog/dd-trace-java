@@ -1,8 +1,5 @@
 package datadog.opentelemetry.shim.context;
 
-import static datadog.context.Context.isCaptureEnabled;
-import static datadog.context.Context.setCaptureEnabled;
-
 import datadog.opentelemetry.shim.baggage.OtelBaggage;
 import datadog.opentelemetry.shim.trace.OtelSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -43,13 +40,7 @@ public class OtelContext implements Context {
 
   @Override
   public Scope makeCurrent() {
-    boolean captureEnabled = isCaptureEnabled();
-    Scope scope = new OtelScope(Context.super.makeCurrent(), delegate.attach());
-    // Manual tracing inherits disabled capture from the enclosing execution unit.
-    if (!captureEnabled) {
-      setCaptureEnabled(false);
-    }
-    return scope;
+    return new OtelScope(Context.super.makeCurrent(), delegate.manualAttach());
   }
 
   @Nullable
