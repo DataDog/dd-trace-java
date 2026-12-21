@@ -89,7 +89,7 @@ class TagLookupTest {
       String[] actual = store.fillTagsAsStrings(lookup, null);
       // allocated only on a hit: no tags found, no array
       assertArrayEquals(expectedFound == 0 ? null : expected, actual, "seed " + seed);
-      if (!store.mayHoldAny(lookup)) {
+      if (store instanceof DenseIdStore && !((DenseIdStore) store).mayHoldAny(lookup)) {
         assertEquals(0, expectedFound, "a false mayHoldAny must be definite (seed " + seed + ")");
       }
     }

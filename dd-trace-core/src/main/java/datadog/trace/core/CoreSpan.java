@@ -72,17 +72,14 @@ public interface CoreSpan<T extends CoreSpan<T>> {
    * bulk.
    */
   default String[] unsafeGetTagsAsStrings(TagLookup lookup) {
-    String[] out = null;
+    Object[] out = null;
     for (int i = 0, n = lookup.size(); i < n; i++) {
       Object value = unsafeGetTag(lookup.name(i));
       if (value != null) {
-        if (out == null) {
-          out = new String[n];
-        }
-        out[i] = value.toString();
+        out = lookup.put(out, true, i, value.toString());
       }
     }
-    return out;
+    return (String[]) out;
   }
 
   boolean hasSamplingPriority();

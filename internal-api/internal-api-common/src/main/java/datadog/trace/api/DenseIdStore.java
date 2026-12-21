@@ -355,10 +355,11 @@ final class DenseIdStore extends IdStore {
   }
 
   /**
-   * Two mask tests per level against the lookup's folded slot bits: a store whose live, local or
-   * inherited, slots share no bit with any of the lookup's tags holds none of them.
+   * Whether this store may hold any of {@code lookup}'s known tags, plain or direction-scoped: two
+   * mask tests per level against the lookup's folded slot bits. A false is definite (no live slot,
+   * local or inherited, shares a bit with the lookup's tags), so a reader can skip the whole set; a
+   * true only means "look".
    */
-  @Override
   boolean mayHoldAny(TagLookup lookup) {
     long span = lookup.spanMask;
     long trace = lookup.traceMask;
@@ -402,10 +403,7 @@ final class DenseIdStore extends IdStore {
       }
       Object value = this.getVisible(serials[i], bit, level);
       if (value != null) {
-        if (out == null) {
-          out = lookup.newResult(asStrings);
-        }
-        out[i] = asStrings ? value.toString() : value;
+        out = lookup.put(out, asStrings, i, asStrings ? value.toString() : value);
       }
     }
     return out;
@@ -434,14 +432,7 @@ final class DenseIdStore extends IdStore {
         resolved |= 1L << i;
         Object value = values[e];
         if (value != TOMBSTONE) {
-          if (out == null) {
-            out = lookup.newResult(asStrings);
-          }
-          Object converted = asStrings ? value.toString() : value;
-          // every name with this id: a repeated name, or another spelling of the same tag
-          for (int k = i; k >= 0; k = lookup.nextSameId[k]) {
-            out[k] = converted;
-          }
+          out = lookup.putSameTag(out, asStrings, i, asStrings ? value.toString() : value);
         }
       }
     }

@@ -114,15 +114,6 @@ public abstract class IdStore {
   public abstract Object load(long tagId);
 
   /**
-   * Whether this store may hold any of {@code lookup}'s known tags, plain or direction-scoped. A
-   * false is definite, so a reader can skip the whole set; a true only means "look". This base
-   * answer is the conservative one: a store that keeps presence masks overrides it.
-   */
-  boolean mayHoldAny(TagLookup lookup) {
-    return !isDefinitelyEmpty();
-  }
-
-  /**
    * Bulk read: each of {@code lookup}'s known tags this store holds, written to the matching index
    * of {@code out}, an array parallel to the lookup's names. When {@code out} is null, the array is
    * allocated on the first hit, so a read that finds none of the tags allocates nothing. Indexes
@@ -152,21 +143,7 @@ public abstract class IdStore {
    * nothing.
    */
   @Nullable
-  Object[] fill(TagLookup lookup, boolean asStrings, @Nullable Object[] out) {
-    long[] ids = lookup.ids;
-    for (int i = 0; i < ids.length; i++) {
-      if (ids[i] != 0) {
-        Object value = load(ids[i]);
-        if (value != null) {
-          if (out == null) {
-            out = lookup.newResult(asStrings);
-          }
-          out[i] = asStrings ? value.toString() : value;
-        }
-      }
-    }
-    return out;
-  }
+  abstract Object[] fill(TagLookup lookup, boolean asStrings, @Nullable Object[] out);
 
   /**
    * Reads a known tag's value as a String. A store that keeps an Entry per tag answers with the

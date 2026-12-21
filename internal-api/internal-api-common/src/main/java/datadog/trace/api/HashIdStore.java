@@ -161,10 +161,8 @@ final class HashIdStore extends IdStore {
       if (ids[i] != 0) {
         Entry entry = this.getEntry(ids[i]);
         if (entry != null) {
-          if (out == null) {
-            out = lookup.newResult(asStrings);
-          }
-          out[i] = asStrings ? entry.stringValue() : entry.objectValue();
+          out =
+              lookup.put(out, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
         }
       }
     }
@@ -183,15 +181,8 @@ final class HashIdStore extends IdStore {
     if (i < 0 || (level != this && !this.parentEntryVisible(entry, level))) {
       return out;
     }
-    if (out == null) {
-      out = lookup.newResult(asStrings);
-    }
-    Object converted = asStrings ? entry.stringValue() : entry.objectValue();
-    // every name with this id: a repeated name, or another spelling of the same tag
-    for (int k = i; k >= 0; k = lookup.nextSameId[k]) {
-      out[k] = converted;
-    }
-    return out;
+    return lookup.putSameTag(
+        out, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
   }
 
   @Override

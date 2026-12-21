@@ -1,6 +1,7 @@
 package datadog.trace.api;
 
 import java.util.Arrays;
+import javax.annotation.Nullable;
 
 /**
  * A fixed set of tag names, resolved once, for a consumer that reads the same tags from every span
@@ -57,9 +58,6 @@ public final class TagLookup {
   /** Whether any name is an intercepted known tag, which a span may serve from a field. */
   final boolean hasIntercepted;
 
-  /** Whether any name falls back to a direction-scoped id. */
-  final boolean hasDirectional;
-
   /** The indexes of the names that fall back to a direction-scoped id. */
   final int[] directionalIndexes;
 
@@ -75,9 +73,13 @@ public final class TagLookup {
     long[] ids = new long[n];
     long[] inbound = new long[n];
     long[] outbound = new long[n];
+    char[] serials = new char[n];
+    long[] bits = new long[n];
+    int[] levels = new int[n];
     int[] custom = new int[n];
     int customCount = 0;
-    boolean directional = false;
+    int[] directional = new int[n];
+    int directionalCount = 0;
     boolean intercepted = false;
     long span = 0L;
     long trace = 0L;
@@ -88,10 +90,15 @@ public final class TagLookup {
         custom[customCount++] = i;
       } else {
         intercepted |= KnownTagCodec.isIntercepted(id);
+        serials[i] = (char) KnownTagCodec.serialNum(id);
+        bits[i] = DenseIdStore.slotBit(id);
+        levels[i] = DenseIdStore.levelOf(id);
       }
       inbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_INBOUND);
       outbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_OUTBOUND);
-      directional |= inbound[i] != 0 || outbound[i] != 0;
+      if (inbound[i] != 0 || outbound[i] != 0) {
+        directional[directionalCount++] = i;
+      }
       for (long each : new long[] {id, inbound[i], outbound[i]}) {
         if (each != 0) {
           if (DenseIdStore.levelOf(each) == DenseIdStore.TRACE_LEVEL) {
@@ -120,37 +127,15 @@ public final class TagLookup {
     this.indexBySerial = indexBySerial;
     this.nextSameId = nextSameId;
     this.knownCount = knownCount;
-    this.serials = new char[n];
-    this.bits = new long[n];
-    this.levels = new int[n];
-    for (int i = 0; i < n; i++) {
-      if (ids[i] != 0) {
-        this.serials[i] = (char) KnownTagCodec.serialNum(ids[i]);
-        this.bits[i] = DenseIdStore.slotBit(ids[i]);
-        this.levels[i] = DenseIdStore.levelOf(ids[i]);
-      }
-    }
+    this.serials = serials;
+    this.bits = bits;
+    this.levels = levels;
     this.customIndexes = customCount == 0 ? NO_INDEXES : Arrays.copyOf(custom, customCount);
-    this.inboundIds = directional ? inbound : NO_IDS;
-    this.outboundIds = directional ? outbound : NO_IDS;
-    this.hasDirectional = directional;
+    this.directionalIndexes =
+        directionalCount == 0 ? NO_INDEXES : Arrays.copyOf(directional, directionalCount);
+    this.inboundIds = directionalCount == 0 ? NO_IDS : inbound;
+    this.outboundIds = directionalCount == 0 ? NO_IDS : outbound;
     this.hasIntercepted = intercepted;
-    int[] directionalIndexes = NO_INDEXES;
-    if (directional) {
-      int count = 0;
-      for (int i = 0; i < n; i++) {
-        if (inbound[i] != 0 || outbound[i] != 0) {
-          count++;
-        }
-      }
-      directionalIndexes = new int[count];
-      for (int i = 0, k = 0; i < n; i++) {
-        if (inbound[i] != 0 || outbound[i] != 0) {
-          directionalIndexes[k++] = i;
-        }
-      }
-    }
-    this.directionalIndexes = directionalIndexes;
     this.spanMask = span;
     this.traceMask = trace;
   }
@@ -220,6 +205,38 @@ public final class TagLookup {
     return asStrings ? new String[n] : new Object[n];
   }
 
+  /**
+   * Sets index {@code i} of a result array ({@link #newResult}) to {@code value}, already in the
+   * read's form, allocating the array only to hold a non-null value.
+   *
+   * @return {@code out}, the allocated array, or null when {@code out} was null and {@code value}
+   *     is null
+   */
+  @Nullable
+  public Object[] put(@Nullable Object[] out, boolean asStrings, int i, @Nullable Object value) {
+    if (out == null) {
+      if (value == null) {
+        return null;
+      }
+      out = newResult(asStrings);
+    }
+    out[i] = value;
+    return out;
+  }
+
+  /**
+   * {@link #put} at index {@code i} and every later index of the same known tag ({@link
+   * #nextIndexOfSameTag}): a repeated name, or another spelling of the same tag.
+   */
+  @Nullable
+  public Object[] putSameTag(
+      @Nullable Object[] out, boolean asStrings, int i, @Nullable Object value) {
+    for (int k = i; k >= 0; k = nextSameId[k]) {
+      out = put(out, asStrings, k, value);
+    }
+    return out;
+  }
+
   /** The number of names. */
   public int size() {
     return names.length;
@@ -237,7 +254,7 @@ public final class TagLookup {
 
   /** Whether any name falls back to a direction-scoped id. */
   public boolean hasDirectional() {
-    return hasDirectional;
+    return directionalIndexes.length != 0;
   }
 
   /** The number of names that fall back to a direction-scoped id. */
@@ -262,7 +279,7 @@ public final class TagLookup {
 
   /** The fallback id of the {@code i}th name for a span of {@code direction}, or 0. */
   public long directionalId(int i, int direction) {
-    if (!hasDirectional) {
+    if (directionalIndexes.length == 0) {
       return 0;
     }
     if (direction == KnownTagCodec.DIRECTION_INBOUND) {

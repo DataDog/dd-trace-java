@@ -1806,20 +1806,19 @@ public class DDSpanContext
       out = unsafeGetTags(lookup, asStrings);
     }
     if (lookup.hasIntercepted()) {
-      for (int i = lookup.indexOf(KnownTags.HTTP_STATUS_CODE);
-          i >= 0;
-          i = lookup.nextIndexOfSameTag(i)) {
+      int status = lookup.indexOf(KnownTags.HTTP_STATUS_CODE);
+      if (status >= 0) {
         short code = httpStatusCode;
         out =
-            fill(
+            lookup.putSameTag(
                 out,
-                lookup,
                 asStrings,
-                i,
+                status,
                 0 == code ? null : asStrings ? Integer.toString(code) : (Object) (int) code);
       }
-      for (int i = lookup.indexOf(KnownTags.SPAN_KIND); i >= 0; i = lookup.nextIndexOfSameTag(i)) {
-        out = fill(out, lookup, asStrings, i, getSpanKindString());
+      int kind = lookup.indexOf(KnownTags.SPAN_KIND);
+      if (kind >= 0) {
+        out = lookup.putSameTag(out, asStrings, kind, getSpanKindString());
       }
     }
     if (out != null && !asStrings) {
@@ -1836,34 +1835,13 @@ public class DDSpanContext
         String name = lookup.name(i);
         if (DDTags.THREAD_ID.equals(name)) {
           out =
-              fill(
-                  out,
-                  lookup,
-                  asStrings,
-                  i,
-                  asStrings ? Long.toString(threadId) : (Object) threadId);
+              lookup.put(
+                  out, asStrings, i, asStrings ? Long.toString(threadId) : (Object) threadId);
         } else if (DDTags.THREAD_NAME.equals(name)) {
-          out = fill(out, lookup, asStrings, i, threadName.toString());
+          out = lookup.put(out, asStrings, i, threadName.toString());
         }
       }
     }
-    return out;
-  }
-
-  /**
-   * Sets {@code out[i]} to {@code value} (already in the read's form), allocating {@code out} only
-   * to hold a non-null value.
-   */
-  @Nullable
-  private static Object[] fill(
-      @Nullable Object[] out, TagLookup lookup, boolean asStrings, int i, @Nullable Object value) {
-    if (out == null) {
-      if (value == null) {
-        return null;
-      }
-      out = lookup.newResult(asStrings);
-    }
-    out[i] = value;
     return out;
   }
 
@@ -1892,8 +1870,7 @@ public class DDSpanContext
         TagMap.Entry entry = custom.getEntry(lookup.name(i));
         if (entry != null) {
           out =
-              fill(
-                  out, lookup, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
+              lookup.put(out, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
         }
       }
     }
@@ -1907,7 +1884,7 @@ public class DDSpanContext
             if (tagId != 0) {
               Object value = knownTags.load(tagId);
               if (value != null) {
-                out = fill(out, lookup, asStrings, i, asStrings ? value.toString() : value);
+                out = lookup.put(out, asStrings, i, asStrings ? value.toString() : value);
               }
             }
           }

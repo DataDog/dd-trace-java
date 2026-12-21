@@ -215,13 +215,7 @@ public interface AgentSpan
   default Object[] getTags(TagLookup lookup) {
     Object[] out = null;
     for (int i = 0, n = lookup.size(); i < n; i++) {
-      Object value = getTag(lookup.name(i));
-      if (value != null) {
-        if (out == null) {
-          out = new Object[n];
-        }
-        out[i] = value;
-      }
+      out = lookup.put(out, false, i, getTag(lookup.name(i)));
     }
     return out;
   }
@@ -229,17 +223,14 @@ public interface AgentSpan
   /** {@link #getTags}, as each value's string form. */
   @Nullable
   default String[] getTagsAsStrings(TagLookup lookup) {
-    String[] out = null;
+    Object[] out = null;
     for (int i = 0, n = lookup.size(); i < n; i++) {
       Object value = getTag(lookup.name(i));
       if (value != null) {
-        if (out == null) {
-          out = new String[n];
-        }
-        out[i] = value.toString();
+        out = lookup.put(out, true, i, value.toString());
       }
     }
-    return out;
+    return (String[]) out;
   }
 
   @Override
