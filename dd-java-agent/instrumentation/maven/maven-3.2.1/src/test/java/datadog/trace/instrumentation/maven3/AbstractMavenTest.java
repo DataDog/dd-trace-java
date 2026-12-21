@@ -4,23 +4,34 @@ import static java.util.Collections.addAll;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import javax.annotation.Nullable;
+import org.apache.maven.AbstractMavenLifecycleParticipant;
+import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.cli.MavenCli;
 import org.apache.maven.eventspy.AbstractEventSpy;
 import org.apache.maven.eventspy.EventSpy;
 import org.apache.maven.execution.ExecutionEvent;
 import org.apache.maven.execution.MavenExecutionResult;
+import org.apache.maven.execution.MavenSession;
 import org.codehaus.plexus.PlexusContainer;
 import org.eclipse.aether.transfer.ArtifactTransferException;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 public abstract class AbstractMavenTest {
+  private static final Logger LOGGER = LoggerFactory.getLogger(AbstractMavenTest.class);
   private static final int MAVEN_BUILD_ATTEMPTS = 3;
   private static final long MAVEN_BUILD_RETRY_DELAY_MILLIS = 5_000;
 
@@ -29,6 +40,35 @@ public abstract class AbstractMavenTest {
   protected AbstractMavenTest() {
     System.setProperty(
         "maven.multiModuleProjectDirectory", WORKING_DIRECTORY.toAbsolutePath().toString());
+  }
+
+  protected static ComparableVersion getCurrentMavenVersion() {
+    return new ComparableVersion(MavenSession.class.getPackage().getImplementationVersion());
+  }
+
+  protected static String getLatestMavenSurefireVersion() {
+    // The pinned value is bumped on a schedule by the update-smoke-test-latest-versions workflow.
+    // See latest-tool-versions.properties.
+    String version = loadLatestToolVersions().getProperty("maven-surefire.latest");
+    LOGGER.info("Will run the 'latest' tests with Maven Surefire version {}", version);
+    return version;
+  }
+
+  private static Properties loadLatestToolVersions() {
+    Properties properties = new Properties();
+    try (InputStream stream =
+        AbstractMavenTest.class
+            .getClassLoader()
+            .getResourceAsStream("latest-tool-versions.properties")) {
+      if (stream == null) {
+        throw new IllegalStateException(
+            "Could not find latest-tool-versions.properties on classpath");
+      }
+      properties.load(stream);
+    } catch (IOException e) {
+      throw new RuntimeException(e);
+    }
+    return properties;
   }
 
   protected void executeMaven(
@@ -49,7 +89,18 @@ public abstract class AbstractMavenTest {
       String... additionalArgs)
       throws Exception {
     File pomFile = new File(AbstractMavenTest.class.getResource(pomPath).toURI());
+    executeMaven(mojoStartedHandler, null, pomFile, goal, stdOut, stderr, additionalArgs);
+  }
 
+  protected void executeMaven(
+      Function<ExecutionEvent, Boolean> mojoStartedHandler,
+      @Nullable AbstractMavenLifecycleParticipant lifecycleParticipant,
+      File pomFile,
+      String goal,
+      PrintStream stdOut,
+      PrintStream stderr,
+      String... additionalArgs)
+      throws Exception {
     List<String> arguments = new ArrayList<>();
     addAll(arguments, "-f", pomFile.getAbsolutePath(), goal);
     // Cap Aether's HTTP read timeout so a stalled Maven Central fetch fails fast.
@@ -63,30 +114,46 @@ public abstract class AbstractMavenTest {
     }
     addAll(arguments, additionalArgs);
 
-    MojoStartedSpy spy = runMaven(mojoStartedHandler, arguments, stdOut, stderr);
+    MojoStartedSpy spy =
+        runMaven(mojoStartedHandler, lifecycleParticipant, arguments, stdOut, stderr);
     for (int attempt = 1; attempt < MAVEN_BUILD_ATTEMPTS && spy.artifactTransferFailed; attempt++) {
       Thread.sleep(MAVEN_BUILD_RETRY_DELAY_MILLIS);
-      spy = runMaven(mojoStartedHandler, arguments, stdOut, stderr);
+      spy = runMaven(mojoStartedHandler, lifecycleParticipant, arguments, stdOut, stderr);
     }
 
-    Exception error = spy.handlerError.get();
-    if (error != null) {
-      throw error;
+    Throwable error = spy.handlerError.get();
+    if (error instanceof Exception) {
+      throw (Exception) error;
+    } else if (error instanceof Error) {
+      throw (Error) error;
+    } else if (error != null) {
+      throw new RuntimeException(error);
     }
     assertTrue(spy.handlerRan.get());
   }
 
   private static MojoStartedSpy runMaven(
       Function<ExecutionEvent, Boolean> mojoStartedHandler,
+      @Nullable AbstractMavenLifecycleParticipant lifecycleParticipant,
       List<String> arguments,
       PrintStream stdOut,
       PrintStream stderr) {
+    // Workaround for maven-surefire 3.5.5+ bug (https://github.com/apache/maven-surefire/pull/3241)
+    // when Logback's MDC is uninitialized on the thread calling MavenCli.
+    MDC.put("_init", "true");
+    MDC.remove("_init");
     MojoStartedSpy spy = new MojoStartedSpy(mojoStartedHandler);
     MavenCli mavenCli =
         new MavenCli() {
           @Override
           protected void customizeContainer(PlexusContainer container) {
             container.addComponent(spy, EventSpy.class, null);
+            if (lifecycleParticipant != null) {
+              container.addComponent(
+                  lifecycleParticipant,
+                  AbstractMavenLifecycleParticipant.class,
+                  "test-lifecycle-participant");
+            }
           }
         };
     mavenCli.doMain(
@@ -111,7 +178,7 @@ public abstract class AbstractMavenTest {
   private static final class MojoStartedSpy extends AbstractEventSpy {
     private final Function<ExecutionEvent, Boolean> mojoStartedHandler;
     private final AtomicBoolean handlerRan = new AtomicBoolean(false);
-    private final AtomicReference<Exception> handlerError = new AtomicReference<>(null);
+    private final AtomicReference<Throwable> handlerError = new AtomicReference<>(null);
     private boolean artifactTransferFailed;
 
     private MojoStartedSpy(Function<ExecutionEvent, Boolean> mojoStartedHandler) {
@@ -133,7 +200,7 @@ public abstract class AbstractMavenTest {
       }
       try {
         handlerRan.compareAndSet(false, mojoStartedHandler.apply(executionEvent));
-      } catch (Exception error) {
+      } catch (Throwable error) {
         handlerError.compareAndSet(null, error);
       }
     }

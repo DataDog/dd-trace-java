@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.aerospike4;
 
+import static datadog.trace.api.KnownTags.DB_INSTANCE;
+import static datadog.trace.api.KnownTags.DB_USER;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.ServiceNameSources.DB_CLIENT_SPLIT_BY_INSTANCE;
 
@@ -11,7 +13,6 @@ import datadog.trace.api.Config;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.DBTypeProcessingDatabaseClientDecorator;
 
@@ -71,7 +72,7 @@ public class AerospikeClientDecorator extends DBTypeProcessingDatabaseClientDeco
     onPeerConnection(span, node.getAddress());
 
     if (cluster != null && cluster.getUser() != null) {
-      span.setTag(Tags.DB_USER, UTF8BytesString.create(cluster.getUser()));
+      span.setTag(DB_USER, UTF8BytesString.create(cluster.getUser()));
     }
 
     if (partition != null) {
@@ -80,7 +81,7 @@ public class AerospikeClientDecorator extends DBTypeProcessingDatabaseClientDeco
       if (namespaceEnd > 0) {
         instanceName = instanceName.substring(0, namespaceEnd);
       }
-      span.setTag(Tags.DB_INSTANCE, instanceName);
+      span.setTag(DB_INSTANCE, instanceName);
       if (Config.get().isDbClientSplitByInstance()) {
         span.setServiceName(instanceName, DB_CLIENT_SPLIT_BY_INSTANCE);
       }

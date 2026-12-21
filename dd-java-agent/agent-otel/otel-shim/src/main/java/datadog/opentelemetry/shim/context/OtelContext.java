@@ -1,8 +1,5 @@
 package datadog.opentelemetry.shim.context;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.isAsyncPropagationEnabled;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.setAsyncPropagationEnabled;
-
 import datadog.opentelemetry.shim.baggage.OtelBaggage;
 import datadog.opentelemetry.shim.trace.OtelSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -43,13 +40,7 @@ public class OtelContext implements Context {
 
   @Override
   public Scope makeCurrent() {
-    boolean asyncPropagation = isAsyncPropagationEnabled();
-    Scope scope = new OtelScope(Context.super.makeCurrent(), delegate.attach());
-    // Manual tracing inherits disabled propagation from the active scope.
-    if (!asyncPropagation) {
-      setAsyncPropagationEnabled(false);
-    }
-    return scope;
+    return new OtelScope(Context.super.makeCurrent(), delegate.manualAttach());
   }
 
   @Nullable

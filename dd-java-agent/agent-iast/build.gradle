@@ -47,7 +47,7 @@ dependencies {
   testImplementation(libs.bytebuddy)
   testImplementation libs.bundles.mockito
 
-  testImplementation(libs.groovy.yaml)
+  testImplementation('org.snakeyaml:snakeyaml-engine:2.9')
 
   testImplementation group: 'io.grpc', name: 'grpc-core', version: grpcVersion
   testImplementation group: 'io.grpc', name: 'grpc-protobuf', version: grpcVersion

@@ -1,7 +1,7 @@
 variables:
   EXPLORATION_TESTS_IMAGE: registry.ddbuild.io/ci/dd-trace-java:exploration-tests
   # Digest of the exploration tests image used by test jobs. Update it after running build-exploration-tests-image.
-  EXPLORATION_TESTS_IMAGE_DIGEST: sha256:a52a55789206b6e53b38b042653f27efa2e1116eb769e2c619ffc0630bcc14f6
+  EXPLORATION_TESTS_IMAGE_DIGEST: sha256:f2cdc9be5173854a83cbfd0026d041cc0636a31b4e3c5d3c41dd7d1b5d66e615
   # Eclipse Temurin JDK releases (https://adoptium.net/temurin/releases) installed in the exploration tests image
   JAVA_8_VERSION: jdk8u372-b07
   JAVA_11_VERSION: jdk-11.0.32.1+1
@@ -219,19 +219,30 @@ exploration-tests-log_method-okhttp:
   script:
     - export JAVA_HOME=$JAVA_17_HOME PATH=$JAVA_17_HOME/bin:$PATH
     - java -XshowSettings:system -version
-    - ./run-exploration-tests.sh "log_method" "$PROJECT" "GRADLE_OPTS=-XX:ActiveProcessorCount=4 ./gradlew -Dorg.gradle.java.installations.auto-download=true --max-workers 4 jvmTest -Dtest.java.version=11" "include_${PROJECT}.txt" "exclude_$PROJECT.txt"
+    - source "$CI_PROJECT_DIR/.gitlab/gradle-utils.sh"
+    - |
+      exploration_status=0
+      ./run-exploration-tests.sh "log_method" "$PROJECT" "GRADLE_OPTS=-XX:ActiveProcessorCount=4 ./gradlew --stacktrace --console=plain -Dorg.gradle.java.installations.auto-download=true --max-workers 4 jvmTest -Dtest.java.version=11" "include_${PROJECT}.txt" "exclude_$PROJECT.txt" || exploration_status=$?
+      # The exploration harness captures Gradle stderr in agent.log.
+      if [ "$exploration_status" -ne 0 ] && [ -f "$PROJECT/agent.log" ]; then
+        sed -n '/^FAILURE: Build /,$p' "$PROJECT/agent.log" | collapse_gradle_stacktraces
+      fi
+      exit "$exploration_status"
   after_script:
     - cp /exploration-tests/${PROJECT}/agent.log ${PROJECT}_agent.log || true
     - gzip ${PROJECT}_agent.log || true
     - tar czf ${PROJECT}_debugger-dumps.tar.gz /tmp/debugger || true
     - mkdir -p ${PROJECT}-test-results
     - (cd /exploration-tests/${PROJECT} && find . -path "*/build/test-results/*/TEST-*.xml" -exec cp --parents {} $CI_PROJECT_DIR/${PROJECT}-test-results/ \;) || true
+    - mkdir -p .gradle
+    - (cd "${GRADLE_USER_HOME:-$HOME/.gradle}" && cp --parents daemon/*/*.out.log "$CI_PROJECT_DIR/.gradle/") || true
   artifacts:
     when: always
     paths:
       - "*_agent.log.gz"
       - "*_debugger-dumps.tar.gz"
       - "${PROJECT}-test-results/"
+      - '.gradle/daemon/*/*.out.log'
     reports:
       junit:
         - "${PROJECT}-test-results/**/TEST-*.xml"

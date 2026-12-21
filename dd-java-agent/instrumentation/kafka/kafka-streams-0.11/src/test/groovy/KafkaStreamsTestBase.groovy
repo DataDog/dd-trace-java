@@ -20,6 +20,7 @@ import org.springframework.kafka.test.rule.KafkaEmbedded
 import org.springframework.kafka.test.utils.ContainerTestUtils
 import org.springframework.kafka.test.utils.KafkaTestUtils
 import spock.lang.Ignore
+import spock.lang.IgnoreIf
 import spock.lang.Shared
 
 import java.util.concurrent.LinkedBlockingQueue
@@ -33,7 +34,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
   protected KafkaEmbedded embeddedKafka
 
   def setupSpec() {
-    embeddedKafka = new KafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
     embeddedKafka.before()
   }
 
@@ -167,9 +168,9 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PENDING"
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({ isDataStreamsEnabled() }){
-              "$DDTags.PATHWAY_HASH" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -214,8 +215,8 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.PROCESSOR_NAME" "KSTREAM-SOURCE-0000000000"
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PENDING"
             "asdf" "testing"
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(!hasQueueSpan)
           }
@@ -238,9 +239,9 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PROCESSED"
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" { it >= 0 }
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTagsNoPeerService()
           }
@@ -282,12 +283,12 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
             "$InstrumentationTags.PARTITION" { it >= 0 }
             "$InstrumentationTags.OFFSET" 0
             "$InstrumentationTags.CONSUMER_GROUP" "sender"
-            "$InstrumentationTags.KAFKA_CLUSTER_ID" { String }
+            "$InstrumentationTags.KAFKA_CLUSTER_ID" String
             "$InstrumentationTags.RECORD_QUEUE_TIME_MS" { it >= 0 }
             "$InstrumentationTags.MESSAGING_DESTINATION_NAME" "$STREAM_PROCESSED"
             "testing" 123
-            if ({isDataStreamsEnabled()}) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags(!hasQueueSpan)
           }
@@ -329,6 +330,36 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
     producerFactory?.stop()
     streams?.close()
     consumerContainer?.stop()
+  }
+
+  @IgnoreIf({ !instance.isDataStreamsEnabled() })
+  def "data streams consume checkpoint is tagged with the source topic and application id"() {
+    setup:
+    def senderProps = KafkaTestUtils.senderProps(embeddedKafka.getBrokersAsString())
+    def config = new Properties()
+    config.putAll(senderProps)
+    config.put(StreamsConfig.APPLICATION_ID_CONFIG, "test-application")
+    config.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
+    config.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
+    def builder = new KStreamBuilder()
+    builder.stream(STREAM_PENDING).to(Serdes.String(), Serdes.String(), STREAM_PROCESSED)
+    def streams = new KafkaStreams(builder, config)
+    streams.start()
+    def producerFactory = new DefaultKafkaProducerFactory<String, String>(senderProps)
+
+    when:
+    new KafkaTemplate<String, String>(producerFactory).send(STREAM_PENDING, "hello")
+    // source produce, streams consume, streams produce
+    TEST_DATA_STREAMS_WRITER.waitForGroups(3, 10_000)
+    StatsGroup consume = TEST_DATA_STREAMS_WRITER.groups.find { it.tags.direction == "direction:in" }
+
+    then:
+    consume.tags.topic == "topic:$STREAM_PENDING"
+    consume.tags.group == "group:test-application"
+
+    cleanup:
+    producerFactory?.stop()
+    streams?.close()
   }
 }
 

@@ -46,20 +46,6 @@ public final class RequestInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".TomcatDecorator",
-      packageName + ".TomcatDecorator$TomcatBlockResponseFunction",
-      packageName + ".TomcatBlockingHelper",
-      packageName + ".BlockFailureReporter",
-      packageName + ".RequestURIDataAdapter",
-    };
-  }
-
-  @Override
   public void typeAdvice(TypeTransformer transformer) {
     // old versions of Catalina (from 2006 and before) suppress all throwables
     // in parseParameters(). We let our BlockingException go through

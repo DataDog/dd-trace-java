@@ -40,11 +40,6 @@ public final class ScalaPromiseModule extends InstrumenterModule.ContextTracking
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {"datadog.trace.instrumentation.scala.PromiseHelper"};
-  }
-
-  @Override
   public Map<ExcludeFilter.ExcludeType, ? extends Collection<String>> excludedClasses() {
     // force other instrumentations (e.g. Runnable) not to deal with this type
     Map<ExcludeFilter.ExcludeType, Collection<String>> map = new HashMap<>();

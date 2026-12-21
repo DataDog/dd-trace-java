@@ -31,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.clearInvocations;
@@ -65,7 +65,6 @@ import com.datadog.appsec.config.TraceSegmentPostProcessor;
 import com.datadog.appsec.event.ChangeableFlow;
 import com.datadog.appsec.event.DataListener;
 import com.datadog.appsec.event.data.Address;
-import com.datadog.appsec.event.data.AddressTestBridge;
 import com.datadog.appsec.event.data.CaseInsensitiveMap;
 import com.datadog.appsec.event.data.DataBundle;
 import com.datadog.appsec.event.data.MapDataBundle;
@@ -96,6 +95,7 @@ import datadog.trace.api.Config;
 import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
 import datadog.trace.api.telemetry.RuleType;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -115,6 +115,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1081,21 +1083,18 @@ class WAFModuleTest extends DDJavaSpecification {
 
   @Test
   void initialConfigurationHasUnknownAddresses() throws Exception {
-    Address<String> doesNotExistAddress =
-        AddressTestBridge.newAddress("server.request.headers.does-not-exist");
-
     // when
     initialRuleAdd("waf_module/unknown_address_config.json");
 
     // then
     verifyWafInit();
-    assertFalse(
-        wafModule
-            .getDataSubscriptions()
-            .iterator()
-            .next()
-            .getSubscribedAddresses()
-            .contains(doesNotExistAddress));
+    // Address uses identity equality, so compare the keys
+    Set<String> subscribedKeys = new HashSet<>();
+    for (Address<?> address :
+        wafModule.getDataSubscriptions().iterator().next().getSubscribedAddresses()) {
+      subscribedKeys.add(address.getKey());
+    }
+    assertFalse(subscribedKeys.contains("server.request.headers.does-not-exist"));
     verifyNoMoreMockInteractions();
   }
 
@@ -1120,7 +1119,8 @@ class WAFModuleTest extends DDJavaSpecification {
         () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap("waf", emptyMap())));
 
     // then
-    assertNull(wafModule.ctxAndAddresses.get());
+    assertTrue(wafModule.getInfo().endsWith("no rules loaded"));
+    assertTrue(wafModule.getDataSubscriptions().isEmpty());
     // WAF initialization is attempted but fails, so wafInit is called with success=false
     verify(wafMetricCollector).wafInit(eq(Waf.LIB_VERSION), any(), eq(false));
     verifyNoMoreMockInteractions();
@@ -1350,8 +1350,8 @@ class WAFModuleTest extends DDJavaSpecification {
     // when
     initialRuleAdd("small_config.json");
     wafModule.applyConfig(reconf);
-    WAFModule.CtxAndAddresses ctx0 = wafModule.ctxAndAddresses.get();
-    Collection<Address<?>> addresses = ctx0.addressesOfInterest;
+    Collection<Address<?>> addresses =
+        wafModule.getDataSubscriptions().iterator().next().getSubscribedAddresses();
 
     // then
     assertEquals(6, addresses.size());
@@ -1380,6 +1380,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).closeWafContext();
     verify(ctx).isWafContextClosed();
     verifyWafInit();
+    verifyNoInteractions(tracer);
     verifyNoMoreMockInteractions(flow);
   }
 
@@ -1403,43 +1404,198 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).isWafContextClosed();
     verifyWafInit();
     verify(wafMetricCollector).raspRuleSkipped(RuleType.SQL_INJECTION);
+    verifyNoInteractions(tracer);
     verifyNoMoreMockInteractions(flow);
   }
 
   @TableTest({
-    "scenario                   | userAgent        | expectedBlocked",
-    "blocked=true (blocking)    | RaspBlocking/v1  | true           ",
-    "blocked=false (stack only) | RaspStackOnly/v1 | false          "
+    "scenario                          | userAgent           ",
+    "stack trace only                  | RaspStackOnly/v1    ",
+    "action type unknown to the tracer | RaspUnknownAction/v1"
   })
-  void raspRuleMatchReportsBlockedAfterTheActionProcessingLoop(
-      String userAgent, boolean expectedBlocked) throws Exception {
+  void raspRuleMatchWithoutBlockingActionIsReportedAsIrrelevant(String userAgent) throws Exception {
     // setup
-    // Two RASP-matching rules on the same address: one blocks, the other only asks for a stack
-    // trace. The `blocked` flag reported to telemetry must be resolved AFTER the action processing
-    // loop has run, since that loop is what turns a match into an actual block (or not).
+    // The outcome reported to telemetry must be resolved AFTER the action processing loop has
+    // run, since that loop is what turns a match into an actual block (or not). A match without a
+    // blocking action is reported right away as irrelevant, including action types the tracer
+    // does not know (libddwaf passes custom action types through unchanged).
     GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    configureRaspOutcomeRules();
 
     // when
-    initialRuleAdd("waf_module/rasp_blocking_and_stack_only_config.json");
-    wafModule.applyConfig(reconf);
+    ChangeableFlow flow = new ChangeableFlow();
+    dataListener.onDataAvailable(flow, ctx, userAgentBundle(userAgent), raspGwCtx);
+    ctx.closeWafContext();
 
     // then
-    verifyWafInit();
-    verifyConfigUpdated();
+    assertFalse(flow.isBlocking());
+    verify(ctx).setRaspMatched(true);
+    verify(ctx, never()).registerPendingRaspBlock(any(), any());
+    verify(ctx, never()).setWafRequestBlockFailure();
+    verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
+    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.IRRELEVANT);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @TableTest({
+    "scenario                          | actionType       | parameters                 ",
+    "block_request, bad status_code    | block_request    | [status_code: not-a-number]",
+    "redirect_request without location | redirect_request | [status_code: '302']       "
+  })
+  void raspRuleMatchWithUnparseableBlockingActionIsReportedAsFailure(
+      String actionType, Map<String, Object> parameters) throws Exception {
+    // setup
+    // libddwaf normalizes invalid block_request/redirect_request parameters into a default 403
+    // block, so an action the tracer cannot parse is only reachable with a stubbed WAF result.
+    GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    WafContext wafContextMock = mock(WafContext.class);
+    doReturn(false).when(ctx).isWafContextClosed();
+    doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(true));
+    Map<String, Map<String, Object>> actions = singletonMap(actionType, parameters);
+    when(wafContextMock.run(any(), any(), any()))
+        .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
+    initialRuleAdd("rules_with_data_config.json");
     nextBlock();
 
     // when
     ChangeableFlow flow = new ChangeableFlow();
-    DataBundle bundle = userAgentBundle(userAgent);
-    dataListener.onDataAvailable(flow, ctx, bundle, raspGwCtx);
-    ctx.closeWafContext();
+    dataListener.onDataAvailable(flow, ctx, MapDataBundle.of(USER_ID, "user"), raspGwCtx);
 
     // then
-    assertEquals(expectedBlocked, flow.isBlocking());
+    assertFalse(flow.isBlocking());
     verify(ctx).setRaspMatched(true);
+    verify(ctx, never()).registerPendingRaspBlock(any(), any());
+    verify(ctx, never()).setWafRequestBlockFailure();
     verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
-    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, expectedBlocked);
-    verify(wafMetricCollector, never()).raspRuleMatch(RuleType.SQL_INJECTION, !expectedBlocked);
+    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @Test
+  void raspBlockingActionIsRegisteredEvenIfALaterActionThrows() throws Exception {
+    // setup
+    // The EventDispatcher swallows a listener exception and returns the flow as is, so a block
+    // already set on the flow is still committed by the sink and must still have an outcome.
+    GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    WafContext wafContextMock = mock(WafContext.class);
+    doReturn(false).when(ctx).isWafContextClosed();
+    doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(true));
+    Map<String, Map<String, Object>> actions = new LinkedHashMap<>();
+    Map<String, Object> blockParams = new HashMap<>();
+    blockParams.put("status_code", "403");
+    blockParams.put("type", "auto");
+    actions.put("block_request", blockParams);
+    Map<String, Object> redirectParams = new HashMap<>();
+    redirectParams.put("status_code", "302");
+    redirectParams.put("location", "https://example.com");
+    redirectParams.put("security_response_id", 42);
+    actions.put("redirect_request", redirectParams);
+    when(wafContextMock.run(any(), any(), any()))
+        .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
+    initialRuleAdd("rules_with_data_config.json");
+    nextBlock();
+
+    // when
+    ChangeableFlow flow = new ChangeableFlow();
+    assertThrows(
+        ClassCastException.class,
+        () ->
+            dataListener.onDataAvailable(flow, ctx, MapDataBundle.of(USER_ID, "user"), raspGwCtx));
+
+    // then
+    assertTrue(flow.isBlocking());
+    Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) flow.getAction();
+    verify(ctx).registerPendingRaspBlock(same(rba), eq(RuleType.SQL_INJECTION));
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+
+    // when: the sink commits the block
+    ctx.reportBlockOutcome(rba, true);
+    ctx.close();
+
+    // then
+    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.SUCCESS);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @TableTest({
+    "scenario      | committed | expectedOutcome",
+    "committed     | true      | SUCCESS        ",
+    "not committed | false     | FAILURE        "
+  })
+  void raspBlockingRuleMatchIsReportedWithTheCommitOutcome(
+      boolean committed, RaspBlockOutcome expectedOutcome) throws Exception {
+    // setup
+    GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    configureRaspOutcomeRules();
+
+    // when
+    ChangeableFlow flow = new ChangeableFlow();
+    dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), raspGwCtx);
+    ctx.closeWafContext();
+
+    // then: the outcome is unknown at WAF time, so the block is only registered as pending
+    assertTrue(flow.isBlocking());
+    Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) flow.getAction();
+    verify(ctx).setRaspMatched(true);
+    verify(ctx).registerPendingRaspBlock(same(rba), eq(RuleType.SQL_INJECTION));
+    verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+
+    // when: the sink reports the commit outcome, then the request ends
+    ctx.reportBlockOutcome(rba, committed);
+    ctx.close();
+
+    // then: exactly one outcome, the one of the commit
+    verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, expectedOutcome);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @Test
+  void raspBlockingRuleMatchWithoutCommitOutcomeIsReportedAsFailureOnClose() throws Exception {
+    // setup
+    GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
+    configureRaspOutcomeRules();
+    ChangeableFlow flow = new ChangeableFlow();
+    dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), raspGwCtx);
+    ctx.closeWafContext();
+    assertTrue(flow.isBlocking());
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+
+    // when: no sink ever reported a commit outcome, and close() can run twice
+    ctx.close();
+    ctx.close();
+
+    // then
+    verify(wafMetricCollector, times(1))
+        .raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+    verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
+  }
+
+  @Test
+  void nonRaspBlockingRuleMatchDoesNotRegisterAPendingRaspBlock() throws Exception {
+    // setup
+    GatewayContext nonRaspGwCtx = new GatewayContext(false);
+    configureRaspOutcomeRules();
+
+    // when
+    ChangeableFlow flow = new ChangeableFlow();
+    dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), nonRaspGwCtx);
+    ctx.closeWafContext();
+    ctx.close();
+
+    // then: the request is blocked, but rasp.rule.match is only for RASP matches
+    assertTrue(flow.isBlocking());
+    verify(ctx, never()).registerPendingRaspBlock(any(), any());
+    verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
+  }
+
+  /** Loads the RASP rules of the rasp.rule.match outcome tests and starts a new when/then block. */
+  private void configureRaspOutcomeRules() throws Exception {
+    initialRuleAdd("waf_module/rasp_blocking_and_stack_only_config.json");
+    wafModule.applyConfig(reconf);
+    verifyWafInit();
+    verifyConfigUpdated();
+    nextBlock();
   }
 
   @ParameterizedTest(name = "test raspErrorCode metric is increased when waf call throws {0}")

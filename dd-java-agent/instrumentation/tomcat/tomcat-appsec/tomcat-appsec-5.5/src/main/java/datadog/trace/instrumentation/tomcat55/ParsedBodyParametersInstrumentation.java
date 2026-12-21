@@ -67,11 +67,6 @@ public class ParsedBodyParametersInstrumentation extends InstrumenterModule.AppS
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {"datadog.trace.instrumentation.tomcat.BlockFailureReporter"};
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         // also matches the variant taking an extra encoding parameter
