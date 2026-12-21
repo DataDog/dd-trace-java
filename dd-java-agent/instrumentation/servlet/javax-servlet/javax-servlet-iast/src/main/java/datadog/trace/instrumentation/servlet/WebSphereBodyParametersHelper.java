@@ -15,8 +15,10 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 import javax.servlet.http.HttpServletRequest;
 
@@ -27,9 +29,8 @@ import javax.servlet.http.HttpServletRequest;
  * skipped (WebSphere casts the stream to its own type), so the raw body never reaches the WAF. The
  * {@code getInputStream} advices set {@link #BODY_READ_ATTRIBUTE} when they skip the wrapper, and
  * the {@code parseParameters()} exit advice calls {@link #publishBodyParameters} to publish the
- * parsed body parameters as {@code requestBodyProcessed} instead. The gateway ignores a second
- * {@code requestBodyProcessed} for the same request, so this is harmless where another
- * instrumentation (Open Liberty) already published them.
+ * parsed body parameters as {@code requestBodyProcessed} instead. On Open Liberty the liberty
+ * instrumentations already publish the parsed body, so nothing is published there.
  */
 public final class WebSphereBodyParametersHelper {
   /** Request attribute set when the body is read by WebSphere without the AppSec wrapper. */
@@ -40,13 +41,38 @@ public final class WebSphereBodyParametersHelper {
     "javax.servlet.async.query_string", "javax.servlet.forward.query_string"
   };
 
+  /**
+   * Whether a request class belongs to Open Liberty, whose webcontainer bundle (the one that holds
+   * {@code SRTServletRequest}) also holds {@code com.ibm.ws.webcontainer.osgi.WebContainer}.
+   */
+  private static final ClassValue<Boolean> OPEN_LIBERTY =
+      new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+          Class<?> requestClass = type;
+          for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            if ("com.ibm.ws.webcontainer.srt.SRTServletRequest".equals(c.getName())) {
+              requestClass = c;
+              break;
+            }
+          }
+          ClassLoader loader = requestClass.getClassLoader();
+          return loader != null
+              && loader.getResource("com/ibm/ws/webcontainer/osgi/WebContainer.class") != null;
+        }
+      };
+
   private WebSphereBodyParametersHelper() {}
 
   /**
    * Publishes the body parameters of {@code req} to AppSec if the body was read without the AppSec
    * wrapper during {@code parseParameters()}.
    *
-   * @return true if a blocking response was committed and the caller must throw a {@code
+   * <p>Like the request body wrapper ({@code StoredCharBody#maybeNotifyAndBlock}), a blocking
+   * action is enforced even when no blocking response can be committed here: traditional WebSphere
+   * installs no {@link BlockResponseFunction}, and the caller's exception stops the request.
+   *
+   * @return true if AppSec asked to block the request and the caller must throw a {@code
    *     BlockingException}
    */
   public static boolean publishBodyParameters(HttpServletRequest req) {
@@ -54,6 +80,9 @@ public final class WebSphereBodyParametersHelper {
       return false;
     }
     req.removeAttribute(BODY_READ_ATTRIBUTE);
+    if (OPEN_LIBERTY.get(req.getClass())) {
+      return false;
+    }
 
     AgentSpan span = AgentTracer.activeSpan();
     if (span == null) {
@@ -82,28 +111,36 @@ public final class WebSphereBodyParametersHelper {
       return false;
     }
     BlockResponseFunction blockResponseFunction = reqCtx.getBlockResponseFunction();
-    if (blockResponseFunction == null) {
-      return false;
+    if (blockResponseFunction != null) {
+      blockResponseFunction.tryCommitBlockingResponse(
+          reqCtx, (Flow.Action.RequestBlockingAction) action);
     }
-    return blockResponseFunction.tryCommitBlockingResponse(
-        reqCtx, (Flow.Action.RequestBlockingAction) action);
+    return true;
   }
 
   /**
    * Returns the request parameters minus the ones that come from a query string. The servlet API
    * merges both sources, and the query parameters are already published as {@code
    * server.request.query}. After an async dispatch or a forward, the original query string is only
-   * in the request attributes defined by the servlet specification.
+   * in the request attributes defined by the servlet specification. The container can copy the same
+   * query string to several of them (forward attributes copied to the async ones), so each distinct
+   * query string is subtracted once.
    */
   static Map<String, List<String>> bodyParameters(HttpServletRequest req) {
     String encoding = req.getCharacterEncoding();
-    Map<String, List<String>> queryParameters = new HashMap<>();
-    parseQuery(req.getQueryString(), encoding, queryParameters);
+    Set<String> queryStrings = new LinkedHashSet<>();
+    if (req.getQueryString() != null) {
+      queryStrings.add(req.getQueryString());
+    }
     for (String attribute : ORIGINAL_QUERY_STRING_ATTRIBUTES) {
       Object queryString = req.getAttribute(attribute);
       if (queryString instanceof String) {
-        parseQuery((String) queryString, encoding, queryParameters);
+        queryStrings.add((String) queryString);
       }
+    }
+    Map<String, List<String>> queryParameters = new HashMap<>();
+    for (String queryString : queryStrings) {
+      parseQuery(queryString, encoding, queryParameters);
     }
 
     Map<String, List<String>> result = new LinkedHashMap<>();
@@ -138,7 +175,14 @@ public final class WebSphereBodyParametersHelper {
       return;
     }
     String charset = encoding != null ? encoding : "UTF-8";
-    for (String pair : queryString.split("&")) {
+    int start = 0;
+    while (start <= queryString.length()) {
+      int end = queryString.indexOf('&', start);
+      if (end < 0) {
+        end = queryString.length();
+      }
+      String pair = queryString.substring(start, end);
+      start = end + 1;
       if (pair.isEmpty()) {
         continue;
       }

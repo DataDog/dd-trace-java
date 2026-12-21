@@ -171,6 +171,30 @@ class WebSphereParseParametersTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void blockingWithoutBlockResponseFunctionStillThrows() {
+    // traditional WebSphere installs no BlockResponseFunction
+    blockOnProcessedBody = true;
+    SRTServletRequest request = new SRTServletRequest(BODY);
+
+    assertThrows(BlockingException.class, request::parseParameters);
+
+    assertEquals(0, CallDepthThreadLocalMap.getCallDepth(ServletRequest.class));
+  }
+
+  @Test
+  void originalQueryCopiedToSeveralAttributesIsSubtractedOnce() throws Exception {
+    // the container copies the forward attributes to the async ones after a forward and an async
+    // dispatch; the body repeats the original query parameter
+    SRTServletRequest request = new SRTServletRequest("a=1");
+    request.setAttribute("javax.servlet.forward.query_string", "a=1");
+    request.setAttribute("javax.servlet.async.query_string", "a=1");
+
+    request.parseParameters();
+
+    assertEquals(Collections.singletonMap("a", Collections.singletonList("1")), processedBody);
+  }
+
+  @Test
   void applicationReadDoesNotPublishParsedBodyParameters() throws Exception {
     SRTServletRequest request = new SRTServletRequest(BODY);
     // the application reads the body through the wrapper first

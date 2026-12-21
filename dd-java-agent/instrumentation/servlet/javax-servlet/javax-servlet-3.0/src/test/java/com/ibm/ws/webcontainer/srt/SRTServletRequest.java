@@ -74,6 +74,11 @@ public class SRTServletRequest implements HttpServletRequest {
       throw new IllegalStateException("parsing failed");
     }
     addParameters(queryString);
+    // after a forward, the container also merges the original query string
+    Object forwardQueryString = attributes.get("javax.servlet.forward.query_string");
+    if (forwardQueryString instanceof String) {
+      addParameters((String) forwardQueryString);
+    }
     addParameters(parsedBody);
   }
 
