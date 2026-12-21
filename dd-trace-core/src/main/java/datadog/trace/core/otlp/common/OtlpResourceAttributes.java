@@ -177,9 +177,20 @@ public final class OtlpResourceAttributes {
   /**
    * Builds the extra resource attributes for the OTLP metrics export: the Kubernetes pod UID and
    * the container identity, so the Agent can add the pod and container tags. See {@link
-   * #metricsResourceAttributes(Map, String, String, String, long)}.
+   * #metricsResourceAttributes(Map, String, String, String, long)}. {@link
+   * Config#getMetricsOtelContainerIdentity()} limits it to the pod UID ({@code POD}) or turns it
+   * off ({@code NONE}); only what is sent is looked up.
    */
   static Map<String, Object> metricsResourceAttributes(Config config) {
+    switch (config.getMetricsOtelContainerIdentity()) {
+      case NONE:
+        return emptyMap();
+      case POD:
+        return metricsResourceAttributes(
+            config.getGlobalTags(), ContainerInfo.getPodUid(), null, null, 0);
+      default:
+        break;
+    }
     return metricsResourceAttributes(
         config.getGlobalTags(),
         ContainerInfo.getPodUid(),

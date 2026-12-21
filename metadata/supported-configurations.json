@@ -2598,6 +2598,14 @@
         "aliases": []
       }
     ],
+    "DD_METRICS_OTEL_CONTAINER_IDENTITY": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "ALL",
+        "aliases": []
+      }
+    ],
     "DD_METRICS_OTEL_ENABLED": [
       {
         "version": "A",

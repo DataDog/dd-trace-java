@@ -126,6 +126,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_QUEUE_SIZE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_CARDINALITY_LIMIT;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_TIMEOUT;
@@ -507,6 +508,7 @@ import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_INTERVAL;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_QUEUE_SIZE;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CARDINALITY_LIMIT;
+import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CONTAINER_IDENTITY;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPERIMENTAL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_INTERVAL;
@@ -1076,6 +1078,7 @@ public class Config {
   private final int metricsOtelTimeout;
   private final int metricsOtelCardinalityLimit;
   private final boolean metricsOtelExperimentalEnabled;
+  private final OtlpConfig.ContainerIdentity metricsOtelContainerIdentity;
   private final boolean traceOtelSdkSelfMonitoringMetricsEnabled;
   private final String otlpMetricsEndpoint;
   private final Map<String, String> otlpMetricsHeaders;
@@ -2276,6 +2279,12 @@ public class Config {
     metricsOtelExperimentalEnabled =
         configProvider.getBoolean(
             METRICS_OTEL_EXPERIMENTAL_ENABLED, DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED);
+
+    metricsOtelContainerIdentity =
+        configProvider.getEnum(
+            METRICS_OTEL_CONTAINER_IDENTITY,
+            OtlpConfig.ContainerIdentity.class,
+            DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY);
 
     traceOtelSdkSelfMonitoringMetricsEnabled =
         configProvider.getBoolean(
@@ -6216,6 +6225,18 @@ public class Config {
     return metricsOtelExperimentalEnabled;
   }
 
+  /**
+   * Which identity the OTLP metrics resource carries: {@code ALL} (default) adds the Kubernetes pod
+   * UID ({@code k8s.pod.uid}) and the container identity ({@code k8s.container.name}, and {@code
+   * container.id} or the cgroup inode); {@code POD} only the pod UID; {@code NONE} nothing, without
+   * looking anything up. OTel API metrics carry no {@code runtime-id}, so a {@code container_id}
+   * tag gives them one series per container; a Collector's {@code k8sattributes} can turn a pod UID
+   * into {@code container_id} as well, which only {@code NONE} rules out.
+   */
+  public OtlpConfig.ContainerIdentity getMetricsOtelContainerIdentity() {
+    return metricsOtelContainerIdentity;
+  }
+
   public boolean isTraceOtelSdkSelfMonitoringMetricsEnabled() {
     return traceOtelSdkSelfMonitoringMetricsEnabled;
   }
@@ -7588,6 +7609,8 @@ public class Config {
         + metricsOtelCardinalityLimit
         + ", metricsOtelExperimentalEnabled="
         + metricsOtelExperimentalEnabled
+        + ", metricsOtelContainerIdentity="
+        + metricsOtelContainerIdentity
         + ", traceOtelSdkSelfMonitoringMetricsEnabled="
         + traceOtelSdkSelfMonitoringMetricsEnabled
         + ", otlpMetricsEndpoint="

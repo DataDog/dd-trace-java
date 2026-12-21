@@ -1,13 +1,16 @@
 package datadog.trace.core.otlp.common;
 
+import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CONTAINER_IDENTITY;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import datadog.trace.api.Config;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
@@ -45,6 +48,34 @@ class OtlpResourceAttributesTest {
     assertEquals(
         attrs("container.id", CONTAINER_ID),
         metricsResourceAttributes(emptyMap(), null, null, CONTAINER_ID, 19971L));
+  }
+
+  @Test
+  void onlyPodUidWhenIdentityIsPod() {
+    Properties properties = new Properties();
+    properties.setProperty(METRICS_OTEL_CONTAINER_IDENTITY, "pod");
+
+    // holds on any host; the pod UID, when this JVM has one, is the only attribute left
+    Map<String, Object> attributes = metricsResourceAttributes(Config.get(properties));
+
+    assertFalse(attributes.containsKey("k8s.container.name"));
+    assertFalse(attributes.containsKey("container.id"));
+    assertFalse(attributes.containsKey("datadog.container.cgroup_inode"));
+  }
+
+  @Test
+  void nothingWhenIdentityIsNone() {
+    Properties properties = new Properties();
+    properties.setProperty(METRICS_OTEL_CONTAINER_IDENTITY, "none");
+
+    assertEquals(attrs(), metricsResourceAttributes(Config.get(properties)));
+  }
+
+  @Test
+  void podUidAloneIsAdded() {
+    assertEquals(
+        attrs("k8s.pod.uid", POD_UID),
+        metricsResourceAttributes(emptyMap(), POD_UID, null, null, 0));
   }
 
   @Test

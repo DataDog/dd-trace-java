@@ -5,6 +5,7 @@ import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.TracePropagationStyle.TRACECONTEXT;
 import static java.util.Arrays.asList;
 
+import datadog.trace.api.config.OtlpConfig;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashSet;
@@ -130,6 +131,8 @@ public final class ConfigDefaults {
   static final int DEFAULT_TRACE_STATS_INTERVAL = 10_000; // ms
 
   public static final boolean DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED = true;
+  static final OtlpConfig.ContainerIdentity DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY =
+      OtlpConfig.ContainerIdentity.ALL;
   static final boolean DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED = false;
 
   public static final boolean DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED = false;
