@@ -16,10 +16,17 @@ import org.junit.platform.launcher.core.LauncherFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
 @DisableTestTrace(reason = "avoid self-tracing")
-class KarateV2Test extends CiVisibilityInstrumentationTest {
+class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
+
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig("karate.output.dir", KarateReports.OUTPUT_DIRECTORY, false)
+  }
 
   def "test automation exclusions preserve a blocking failure and execute once"() {
     given:
@@ -47,6 +54,19 @@ class KarateV2Test extends CiVisibilityInstrumentationTest {
     testSpan.getTag("test.test_management.attempt_to_fix_passed") == null
   }
 
+  def "test overlapping runs of a feature report one suite each"() {
+    when:
+    runTests([TestSucceedOverlappingRunnersKarate], true)
+
+    then:
+    def spans = TEST_WRITER.toList().flatten()
+    def suiteIds = spans.findAll { it.getTag("span.kind") == "test_suite_end" }.collect { it.getTag("test_suite_id") }
+    def testSuiteIds = spans.findAll { it.getTag("span.kind") == "test" }.collect { it.getTag("test_suite_id") }
+    suiteIds.size() == 2
+    suiteIds.toSet().size() == 2
+    testSuiteIds.toSet() == suiteIds.toSet()
+  }
+
   def "test #testcaseName"() {
     runTests(tests, success)
 
@@ -62,6 +82,7 @@ class KarateV2Test extends CiVisibilityInstrumentationTest {
     "test-fail-expected"    | true    | [TestFailedExpectedKarate]
     "test-fail-unexpected"  | false   | [TestFailedUnexpectedKarate]
     "test-skipped-feature"  | true    | [TestSkippedFeatureKarate]
+    "test-retried-after-feature" | true | [TestFailedRetriedAfterFeatureKarate]
   }
 
   def "test ITR #testcaseName"() {
@@ -231,7 +252,9 @@ class KarateV2Test extends CiVisibilityInstrumentationTest {
       def failedTests = listener.testsByStatus[TestExecutionResult.Status.FAILED]
       if (expectSuccess) {
         if (failedTests != null && !failedTests.isEmpty()) {
-          throw new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)
+          def failure = new AssertionError("Expected successful execution, the following tests were reported as failed: " + failedTests)
+          listener.failures.each { failure.addSuppressed(it) }
+          throw failure
         }
       } else {
         if (failedTests == null || failedTests.isEmpty()) {
@@ -255,9 +278,22 @@ class KarateV2Test extends CiVisibilityInstrumentationTest {
 
   private static final class TestResultListener implements TestExecutionListener {
     private final Map<TestExecutionResult.Status, Collection<org.junit.platform.launcher.TestIdentifier>> testsByStatus = new ConcurrentHashMap<>()
+    private final Collection<Throwable> failures = new CopyOnWriteArrayList<>()
 
     void executionFinished(org.junit.platform.launcher.TestIdentifier testIdentifier, TestExecutionResult testExecutionResult) {
       testsByStatus.computeIfAbsent(testExecutionResult.status, k -> new CopyOnWriteArrayList<>()).add(testIdentifier)
+      testExecutionResult.throwable.ifPresent {
+        failures.add(it)
+      }
     }
+  }
+}
+
+@DisableTestTrace(reason = "avoid self-tracing")
+class ContextSwapKarateV2ForkedTest extends KarateV2ForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

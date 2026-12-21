@@ -4,7 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 final class ResultCollector {
@@ -15,6 +17,7 @@ final class ResultCollector {
   private final List<Path> searchDirs;
   private final boolean continueOnFailure;
   private final SourceFileResolver sourceFileResolver;
+  private final Map<Path, TestCounts> countsByTarget = new HashMap<>();
 
   ResultCollector(
       Path resultsDir, Path workspaceDir, List<Path> searchDirs, boolean continueOnFailure) {
@@ -25,30 +28,48 @@ final class ResultCollector {
     this.sourceFileResolver = new SourceFileResolver(workspaceDir);
   }
 
-  void collect() throws Exception {
+  void collect(boolean countTests) throws Exception {
+    countsByTarget.clear();
     Files.createDirectories(resultsDir);
     Files.createDirectories(workspaceDir);
 
     var testResultDirs = findTestResultDirs();
     if (testResultDirs.isEmpty()) {
-      System.out.println("No test results found");
-      return;
+      System.err.println("No test results found");
     }
-
     if (continueOnFailure) {
-      System.out.println("CONTINUE_ON_FAILURE=true: reporting all tests as skip");
+      System.err.println("CONTINUE_ON_FAILURE=true: reporting all tests as skip");
     }
 
-    System.out.println("Saving test results:");
+    System.err.println("Saving test results:");
     for (var sourceXml : findXmlFiles(testResultDirs)) {
-      collect(sourceXml);
+      var targetXml = resultsDir.resolve(aggregatedFileName(sourceXml));
+      var report = collect(sourceXml, targetXml);
+      if (countTests) {
+        // Two modules can produce the same target. Only the last writer's report survives.
+        countsByTarget.put(targetXml, report.counts());
+      }
     }
   }
 
-  private void collect(Path sourceXml) throws Exception {
-    var aggregatedName = aggregatedFileName(sourceXml);
-    var targetXml = resultsDir.resolve(aggregatedName);
-    System.out.print("- " + toUnixString(sourceXml) + " as " + aggregatedName);
+  TestCounts countTests(boolean verbose) throws Exception {
+    var total = TestCounts.ZERO;
+    var reports = findXmlFiles(List.of(resultsDir));
+    for (var path : reports) {
+      if (verbose) {
+        System.err.println("[count_tests] Processing file: " + path);
+      }
+      var counts = countsByTarget.get(path);
+      total = total.plus(counts != null ? counts : CountTests.count(path));
+    }
+    if (verbose) {
+      System.err.println("[count_tests] Processed " + reports.size() + " XML files");
+    }
+    return total;
+  }
+
+  private JUnitReport collect(Path sourceXml, Path targetXml) throws Exception {
+    System.err.print("- " + toUnixString(sourceXml) + " as " + targetXml.getFileName());
 
     var report = JUnitReport.parse(sourceXml);
     var reportChangedBeforeFinalStatus = false;
@@ -62,8 +83,8 @@ final class ResultCollector {
     report.tagRetriedAttempts();
     reportChangedBeforeFinalStatus |= report.normalizeStableTestNames();
     report.tagSyntheticFailures();
-    // Flaky jobs (CONTINUE_ON_FAILURE=true) never gate CI, so record every test as skip before
-    // assigning natural statuses (APMLP-1267).
+    // Flaky jobs (CONTINUE_ON_FAILURE=true) tolerate reported test failures. Record each test as
+    // skip before assigning natural statuses (APMLP-1267).
     if (continueOnFailure) {
       report.tagAllAsSkipped();
     }
@@ -71,9 +92,10 @@ final class ResultCollector {
     report.write(targetXml);
 
     if (reportChangedBeforeFinalStatus) {
-      System.out.print(" (non-stable test names detected)");
+      System.err.print(" (non-stable test names detected)");
     }
-    System.out.println();
+    System.err.println();
+    return report;
   }
 
   private List<Path> findTestResultDirs() throws IOException {

@@ -20,12 +20,16 @@ import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.lang.reflect.Type;
+import java.util.Map;
 import java.util.function.BiFunction;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
+import org.springframework.http.HttpInputMessage;
+import org.springframework.http.converter.HttpMessageConverter;
 
 @AutoService(InstrumenterModule.class)
 public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppSec
@@ -53,13 +57,6 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".SpringBlockingHelper",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
@@ -77,6 +74,17 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
             .and(takesArgument(0, Type.class))
             .and(takesArgument(1, Class.class))
             .and(takesArgument(2, named("org.springframework.http.HttpInputMessage"))),
+        HttpMessageConverterInstrumentation.class.getName() + "$HttpMessageConverterReadAdvice");
+    // SmartHttpMessageConverter (spring-web 6.2+): Spring MVC 7 reads bodies through this
+    // overload for the Jackson 3 and Kotlin serialization converters.
+    transformer.applyAdvice(
+        isMethod()
+            .and(isPublic())
+            .and(named("read"))
+            .and(takesArguments(3))
+            .and(takesArgument(0, named("org.springframework.core.ResolvableType")))
+            .and(takesArgument(1, named("org.springframework.http.HttpInputMessage")))
+            .and(takesArgument(2, Map.class)),
         HttpMessageConverterInstrumentation.class.getName() + "$HttpMessageConverterReadAdvice");
 
     transformer.applyAdvice(
@@ -99,16 +107,50 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
             .and(takesArgument(2, named("org.springframework.http.MediaType")))
             .and(takesArgument(3, named("org.springframework.http.HttpOutputMessage"))),
         HttpMessageConverterInstrumentation.class.getName() + "$HttpMessageConverterWriteAdvice");
+    // SmartHttpMessageConverter (spring-web 6.2+) write overload, see the read one above.
+    transformer.applyAdvice(
+        isMethod()
+            .and(isPublic())
+            .and(named("write"))
+            .and(takesArguments(5))
+            .and(takesArgument(0, Object.class))
+            .and(takesArgument(1, named("org.springframework.core.ResolvableType")))
+            .and(takesArgument(2, named("org.springframework.http.MediaType")))
+            .and(takesArgument(3, named("org.springframework.http.HttpOutputMessage")))
+            .and(takesArgument(4, Map.class)),
+        HttpMessageConverterInstrumentation.class.getName() + "$HttpMessageConverterWriteAdvice");
   }
 
   @RequiresRequestContext(RequestContextSlot.APPSEC)
   public static class HttpMessageConverterReadAdvice {
 
+    // A body is published once per outermost read, from the first read returning an inspectable
+    // result. A read overload can delegate to another advised one (Spring 7's
+    // AbstractSmartHttpMessageConverter.readInternal(Class, HttpInputMessage) calls
+    // read(ResolvableType, HttpInputMessage, Map)), which would run the WAF twice; and a custom
+    // converter can parse through a delegate converter but return the raw String, which only the
+    // delegate's result makes inspectable. The HttpInputMessage call depth flags that a nested read
+    // already published.
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static int before() {
+      return CallDepthThreadLocalMap.incrementCallDepth(HttpMessageConverter.class);
+    }
+
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void after(
+        @Advice.Enter final int depth,
         @Advice.Return final Object obj,
         @ActiveRequestContext RequestContext reqCtx,
         @Advice.Thrown(readOnly = false) Throwable t) {
+      if (depth == 0) {
+        CallDepthThreadLocalMap.reset(HttpMessageConverter.class);
+        if (CallDepthThreadLocalMap.getCallDepth(HttpInputMessage.class) > 0) {
+          CallDepthThreadLocalMap.reset(HttpInputMessage.class);
+          return;
+        }
+      } else if (CallDepthThreadLocalMap.getCallDepth(HttpInputMessage.class) > 0) {
+        return;
+      }
       if (obj == null || t != null) {
         return;
       }
@@ -129,6 +171,9 @@ public class HttpMessageConverterInstrumentation extends InstrumenterModule.AppS
           cbp.getCallback(EVENTS.requestBodyProcessed());
       if (callback == null) {
         return;
+      }
+      if (depth > 0) {
+        CallDepthThreadLocalMap.incrementCallDepth(HttpInputMessage.class);
       }
       Flow<Void> flow = callback.apply(reqCtx, obj);
       Flow.Action action = flow.getAction();

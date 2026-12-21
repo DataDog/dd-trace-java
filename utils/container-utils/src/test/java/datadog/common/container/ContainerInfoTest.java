@@ -3,6 +3,7 @@ package datadog.common.container;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import datadog.trace.test.util.DDJavaSpecification;
@@ -11,17 +12,22 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.ParseException;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 @SuppressForbidden
@@ -226,6 +232,21 @@ public class ContainerInfoTest extends DDJavaSpecification {
     assertEquals(0, containerInfo.getCGroups().size());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"0::", "1:memory:"})
+  void preservesCgroupPathUsingTheJvmDefault(String prefix, @TempDir Path directory)
+      throws Exception {
+    Charset charset = Charset.defaultCharset();
+    assumeTrue(charset.newEncoder().canEncode("/café"), "Fixture requires a non-ASCII charset");
+    Path cgroup = directory.resolve("cgroup");
+    Files.write(cgroup, (prefix + "/café\n").getBytes(charset));
+
+    ContainerInfo info = ContainerInfo.fromProcFile(cgroup);
+
+    assertEquals(1, info.getCGroups().size());
+    assertEquals("/café", info.getCGroups().get(0).getPath());
+  }
+
   @Test
   void containerInfoThrowsParseExceptionWhenGivenMalformedProcfile() throws Exception {
     File f = File.createTempFile("container-info-test-", "-malformed-file");
@@ -354,6 +375,93 @@ public class ContainerInfoTest extends DDJavaSpecification {
     containerInfo.setcGroups(Arrays.asList(cGroupInfo));
 
     assertEquals("in-" + ino, ContainerInfo.readEntityID(containerInfo, false, mountPath.toPath()));
+  }
+
+  // spotless:off
+  @TableTest({
+    "Scenario             | externalEnv                                                           | expected                                                             ",
+    "unset                |                                                                       |                                                                      ",
+    "empty                | ''                                                                    |                                                                      ",
+    "blank                | '   '                                                                 |                                                                      ",
+    "admission controller | 'it-false,cn-nginx-webserver,pu-75a2b6d5-3949-4afb-ad0d-92ff0674e759' | 'it-false,cn-nginx-webserver,pu-75a2b6d5-3949-4afb-ad0d-92ff0674e759'",
+    "surrounding spaces   | ' it-false,cn-weblog '                                                | 'it-false,cn-weblog'                                                 ",
+    "not parsed           | 'some unexpected value'                                               | 'some unexpected value'                                              "
+  })
+  // spotless:on
+  void sanitizeExternalEnv(String externalEnv, String expected) {
+    assertEquals(expected, ContainerInfo.sanitizeExternalEnv(externalEnv));
+  }
+
+  @Test
+  void sanitizeExternalEnvKeepsEmbeddedTabs() {
+    // tabs are allowed in HTTP header values
+    assertEquals("it-false,\tcn-weblog", ContainerInfo.sanitizeExternalEnv("it-false,\tcn-weblog"));
+  }
+
+  @Test
+  void sanitizeExternalEnvTrimsSurroundingControlCharacters() {
+    // String.trim() strips all leading and trailing characters <= U+0020, including control
+    // characters, so only embedded invalid characters cause the value to be rejected
+    assertNull(ContainerInfo.sanitizeExternalEnv("\t"));
+    assertNull(ContainerInfo.sanitizeExternalEnv(" \t\n "));
+    assertEquals("it-false", ContainerInfo.sanitizeExternalEnv("\tit-false\t"));
+    assertEquals("it-false", ContainerInfo.sanitizeExternalEnv("\u0001it-false\n"));
+  }
+
+  @Test
+  void sanitizeExternalEnvIgnoresValuesNotAllowedInHeaders() {
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,\ncn-weblog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,\u0001cn-weblog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-w\u00e9blog"));
+    assertNull(ContainerInfo.sanitizeExternalEnv("it-false,cn-weblog\u007f"));
+  }
+
+  @Test
+  void forEachOriginHeaderEmitsOnlyPresentHeaders() {
+    ContainerInfo allPresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return "cid-1";
+          }
+
+          @Override
+          public String getEntityId() {
+            return "eid-1";
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return "it-false,cn-weblog";
+          }
+        };
+    Map<String, String> headers = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(allPresent, headers::put);
+    assertEquals(3, headers.size());
+    assertEquals("cid-1", headers.get(ContainerInfo.DATADOG_CONTAINER_ID));
+    assertEquals("eid-1", headers.get(ContainerInfo.DATADOG_ENTITY_ID));
+    assertEquals("it-false,cn-weblog", headers.get(ContainerInfo.DATADOG_EXTERNAL_ENV));
+
+    ContainerInfo nonePresent =
+        new ContainerInfo() {
+          @Override
+          public String getContainerId() {
+            return null;
+          }
+
+          @Override
+          public String getEntityId() {
+            return null;
+          }
+
+          @Override
+          public String getExternalEnv() {
+            return null;
+          }
+        };
+    Map<String, String> empty = new LinkedHashMap<>();
+    ContainerInfo.forEachOriginHeader(nonePresent, empty::put);
+    assertEquals(0, empty.size());
   }
 
   private static File createTempDir() throws IOException {

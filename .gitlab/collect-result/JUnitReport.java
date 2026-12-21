@@ -158,12 +158,12 @@ final class JUnitReport {
 
   /// Marks every testcase as `test.final_status=skip` for jobs that tolerate failures.
   ///
-  /// The flaky test jobs (`test_flaky`, `test_flaky_inst`) run with `CONTINUE_ON_FAILURE=true`, so
-  /// their result never gates the pipeline: it runs to completion regardless of pass or fail.
-  /// `test.final_status` records that CI impact rather than the raw outcome, so every test in these
-  /// jobs is `skip` — a failure is a non-blocking failure and a pass is a non-blocking pass. This
-  /// keeps flaky failures from creating false-positive notifications and skewing SLIs, while the
-  /// real per-test outcome stays available in `test.status` (derived from the `<failure>`,
+  /// The flaky test jobs (`test_flaky`, `test_flaky_inst`) use `CONTINUE_ON_FAILURE=true` to tolerate
+  /// reported test failures. Build, timeout, and trace-validation errors can still fail the jobs.
+  /// `test.final_status` records each test's CI impact rather than its raw outcome, so every test
+  /// in these jobs is `skip` — a failure is a non-blocking failure and a pass is a non-blocking pass.
+  /// This keeps flaky failures from creating false-positive notifications and skewing SLIs, while
+  /// the real per-test outcome stays available in `test.status` (derived from the `<failure>`,
   /// `<error>`, and `<skipped>` children, which are left in place). Always-green tests that could
   /// leave the flaky pipeline are then found with `@test.status:pass @test.final_status:skip`.
   ///
@@ -177,6 +177,16 @@ final class JUnitReport {
       }
       addFinalStatusProperty(testcase, "skip", MissingPropertiesPlacement.FIRST_CHILD);
     }
+  }
+
+  TestCounts counts() {
+    var counts = new TestCounts.Accumulator();
+    var elements = document.getElementsByTagName("*");
+    for (int i = 0, length = elements.getLength(); i < length; i++) {
+      var name = elements.item(i).getNodeName();
+      counts.countElement(name.substring(name.indexOf(':') + 1));
+    }
+    return counts.totals();
   }
 
   void write(Path xmlFile) throws Exception {
@@ -195,7 +205,7 @@ final class JUnitReport {
 
   private static DocumentBuilderFactory newDocumentBuilderFactory() {
     try {
-      var factory = DocumentBuilderFactory.newInstance();
+      var factory = DocumentBuilderFactory.newNSInstance();
       factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
       factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
       factory.setFeature("http://xml.org/sax/features/external-general-entities", false);

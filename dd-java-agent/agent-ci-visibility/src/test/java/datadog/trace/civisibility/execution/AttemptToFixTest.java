@@ -1,0 +1,69 @@
+package datadog.trace.civisibility.execution;
+
+import static datadog.trace.api.civisibility.execution.ExecutionAggregation.ONLY_FAILED;
+import static datadog.trace.api.civisibility.execution.ExecutionAggregation.ONLY_PASSED;
+import static datadog.trace.api.civisibility.execution.TestStatus.fail;
+import static datadog.trace.api.civisibility.execution.TestStatus.pass;
+import static datadog.trace.api.civisibility.telemetry.tag.RetryReason.attemptToFix;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import datadog.trace.api.civisibility.execution.TestExecutionTracker.ExecutionOutcome;
+import org.junit.jupiter.api.Test;
+
+class AttemptToFixTest {
+
+  @Test
+  void attemptToFixExitsOnFailure() {
+    // setup
+    AttemptToFix executionPolicy = new AttemptToFix(3);
+
+    // when
+    ExecutionOutcome outcome = executionPolicy.registerExecution(fail, 0);
+
+    // then
+    assertNull(outcome.retryReason());
+    assertTrue(outcome.lastExecution());
+    assertFalse(outcome.failureSuppressed());
+    assertEquals(ONLY_FAILED, outcome.aggregation());
+    assertEquals(fail, outcome.finalStatus());
+  }
+
+  @Test
+  void attemptToFixSucceededAllExecutions() {
+    // setup
+    AttemptToFix executionPolicy = new AttemptToFix(3);
+
+    // when
+    ExecutionOutcome outcome = executionPolicy.registerExecution(pass, 0);
+
+    // then
+    assertNull(outcome.retryReason());
+    assertFalse(outcome.lastExecution());
+    assertFalse(outcome.failureSuppressed());
+    assertEquals(ONLY_PASSED, outcome.aggregation());
+    assertNull(outcome.finalStatus());
+
+    // when
+    ExecutionOutcome outcome2 = executionPolicy.registerExecution(pass, 0);
+
+    // then
+    assertEquals(attemptToFix, outcome2.retryReason());
+    assertFalse(outcome2.lastExecution());
+    assertFalse(outcome2.failureSuppressed());
+    assertEquals(ONLY_PASSED, outcome2.aggregation());
+    assertNull(outcome2.finalStatus());
+
+    // when
+    ExecutionOutcome outcome3 = executionPolicy.registerExecution(pass, 0);
+
+    // then
+    assertEquals(attemptToFix, outcome3.retryReason());
+    assertTrue(outcome3.lastExecution());
+    assertFalse(outcome3.failureSuppressed());
+    assertEquals(ONLY_PASSED, outcome3.aggregation());
+    assertEquals(pass, outcome3.finalStatus());
+  }
+}

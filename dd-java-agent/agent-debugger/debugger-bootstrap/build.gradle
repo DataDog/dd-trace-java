@@ -18,4 +18,5 @@ dependencies {
   implementation libs.instrument.java
   implementation project(':internal-api')
   testImplementation libs.bundles.mockito
+  testImplementation project(':utils:test-utils')
 }

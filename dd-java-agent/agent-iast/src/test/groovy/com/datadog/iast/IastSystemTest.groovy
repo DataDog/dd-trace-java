@@ -127,7 +127,6 @@ class IastSystemTest extends DDSpecification {
   void 'test opt out modules'() {
     setup:
     ClassLoader defaultAgentClassLoader = Agent.AGENT_CLASSLOADER
-    boolean defaultAppSecEnabled = Agent.appSecEnabled
     boolean defaultIastEnabled = Agent.iastEnabled
     boolean defaultIastFullyDisabled = Agent.iastFullyDisabled
 
@@ -135,9 +134,9 @@ class IastSystemTest extends DDSpecification {
     Agent.AGENT_CLASSLOADER = Thread.currentThread().contextClassLoader
     setSysConfig('iast.enabled', iast)
     setSysConfig('appsec.enabled', appsec)
-    Agent.appSecEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.APPSEC)
+    final boolean appSecEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.APPSEC)
     Agent.iastEnabled = Agent.isFeatureEnabled(Agent.AgentFeature.IAST)
-    Agent.iastFullyDisabled = Agent.isIastFullyDisabled(Agent.appSecEnabled)
+    Agent.iastFullyDisabled = Agent.isIastFullyDisabled(appSecEnabled)
 
     and:
     InstrumentationBridge.clearIastModules()
@@ -159,7 +158,6 @@ class IastSystemTest extends DDSpecification {
 
     cleanup:
     Agent.AGENT_CLASSLOADER = defaultAgentClassLoader
-    Agent.appSecEnabled = defaultAppSecEnabled
     Agent.iastEnabled = defaultIastEnabled
     Agent.iastFullyDisabled = defaultIastFullyDisabled
 

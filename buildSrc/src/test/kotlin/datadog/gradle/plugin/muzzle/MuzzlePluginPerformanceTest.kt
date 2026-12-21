@@ -1,11 +1,11 @@
 package datadog.gradle.plugin.muzzle
 
+import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.TaskOutcome.SUCCESS
 import org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.assertj.core.api.Assertions.assertThat
 import kotlin.math.abs
 
 class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
@@ -87,7 +87,8 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
       """
     )
     writeNoopScanPlugin()
-    addSubproject("dd-java-agent:instrumentation:other",
+    addSubproject(
+      "dd-java-agent:instrumentation:other",
       """
       plugins {
         id("java")
@@ -109,7 +110,6 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
     assertThat(explicit.output).contains("BUILD SUCCESSFUL")
     assertThat(explicit.task(":dd-java-agent:instrumentation:other:muzzle-AssertPass-core-jdk")?.outcome).isEqualTo(SUCCESS)
   }
-
 
   @Test
   fun `task graph does not include muzzle tasks when not requested`() {
@@ -161,7 +161,8 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
       """
     )
     writeNoopScanPlugin()
-    addSubproject("dd-java-agent:instrumentation:other",
+    addSubproject(
+      "dd-java-agent:instrumentation:other",
       """
       plugins {
         id("java")
@@ -197,7 +198,8 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
   @ValueSource(ints = [1, 2])
   fun `CI aggregate runs only the module assigned to its slot`(slot: Int) {
     writeCoreProject()
-    addSubproject("dd-java-agent:instrumentation:other",
+    addSubproject(
+      "dd-java-agent:instrumentation:other",
       """
       plugins {
         id("java")
@@ -224,7 +226,8 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
   @Test
   fun `CI aggregate does not resolve off-slot directives`() {
     writeCoreProject()
-    addSubproject("dd-java-agent:instrumentation:other",
+    addSubproject(
+      "dd-java-agent:instrumentation:other",
       """
       plugins {
         id("java")
@@ -397,7 +400,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // First run - should execute the tasks
     run {
-      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(firstRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("First run should execute muzzle task")
@@ -409,7 +412,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // Second run without changes - assertion tasks should be up-to-date
     run {
-      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(secondRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Second run should be up-to-date")
@@ -432,7 +435,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
         """
       )
 
-      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(thirdRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Third run should execute after instrumentation code change")
@@ -461,7 +464,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // First run - should execute the tasks
     run {
-      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(firstRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("First run should execute muzzle task")
@@ -473,7 +476,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // Second run without changes - assertion tasks should be up-to-date
     run {
-      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(secondRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Second run should be up-to-date")
@@ -496,7 +499,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
         """
       )
 
-      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(thirdRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Third run should execute after tooling classpath change")
@@ -525,7 +528,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // First run - should execute the tasks
     run {
-      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val firstRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(firstRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("First run should execute muzzle task")
@@ -537,7 +540,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
 
     // Second run without changes - assertion tasks should be up-to-date
     run {
-      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val secondRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(secondRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Second run should be up-to-date")
@@ -560,7 +563,7 @@ class MuzzlePluginPerformanceTest : MuzzlePluginTestFixture() {
         """
       )
 
-      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle")
+      val thirdRun = run(":dd-java-agent:instrumentation:demo:muzzle", "--configuration-cache")
 
       assertThat(thirdRun.task(":dd-java-agent:instrumentation:demo:muzzle")?.outcome)
         .withFailMessage("Third run should execute after bootstrap classpath change")

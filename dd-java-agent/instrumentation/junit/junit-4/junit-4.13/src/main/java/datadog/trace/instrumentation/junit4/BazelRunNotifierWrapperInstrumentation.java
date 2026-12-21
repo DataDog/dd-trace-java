@@ -43,15 +43,6 @@ public class BazelRunNotifierWrapperInstrumentation extends InstrumenterModule.C
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JUnit4Utils",
-      packageName + ".TracingListener",
-      packageName + ".SkippedByDatadog",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("fireTestSuiteStarted").and(takesArgument(0, named("org.junit.runner.Description"))),
