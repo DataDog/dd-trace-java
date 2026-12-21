@@ -410,9 +410,8 @@ public class AgentTracer {
     SpanBuilder withSpanType(CharSequence spanType);
 
     /**
-     * Sets request-scoped data for the local trace this span belongs to. Intended for spans that
-     * start a new local trace; on a span joining an existing local trace, it only fills a slot that
-     * trace has not set.
+     * Sets request-scoped data for the local trace this span starts. Ignored on a span whose parent
+     * is a local span: the trace's data belongs to its local root.
      */
     <T> SpanBuilder withRequestContextData(RequestContextSlot slot, T data);
 
