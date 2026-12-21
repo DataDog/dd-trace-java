@@ -1,11 +1,11 @@
 package datadog.trace.instrumentation.iastinstrumenter
 
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.tooling.stratum.Stratum
 import datadog.trace.agent.tooling.stratum.StratumManager
 import datadog.trace.api.Pair
+import spock.lang.Specification
 
-class SourceMapperImplTest extends InstrumentationSpecification {
+class SourceMapperImplTest extends Specification {
 
   void 'test is disabled by default'(){
     when:

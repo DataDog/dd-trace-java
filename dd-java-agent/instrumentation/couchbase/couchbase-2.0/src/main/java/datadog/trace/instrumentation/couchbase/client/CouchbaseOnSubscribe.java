@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.couchbase.client;
 
+import static datadog.trace.api.KnownTags.BUCKET;
 import static datadog.trace.instrumentation.couchbase.client.CouchbaseClientDecorator.DECORATE;
 
 import datadog.trace.api.Functions;
@@ -50,7 +51,7 @@ public class CouchbaseOnSubscribe extends TracedOnSubscribe {
     span.setResourceName(resourceName);
 
     if (bucket != null) {
-      span.setTag("bucket", bucket);
+      span.setTag(BUCKET, bucket);
     }
   }
 }

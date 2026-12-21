@@ -12254,7 +12254,7 @@
     ],
     "OTEL_TRACES_EXPORTER": [
       {
-        "version": "C",
+        "version": "G",
         "type": "string",
         "default": null,
         "aliases": []
