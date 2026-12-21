@@ -78,11 +78,19 @@ class W3CHttpCodec {
 
     private <C> void injectTraceParent(
         DDSpanContext context, SamplingState samplingState, C carrier, CarrierSetter<C> setter) {
-      setter.setAscii(
-          carrier,
-          TRACE_PARENT_KEY,
-          W3CTraceParent.build(
-              context.getTraceId(), context.getSpanId(), samplingState.getSamplingPriority() > 0));
+      boolean sampled = samplingState.getSamplingPriority() > 0;
+      if (setter.prefersBytes()) {
+        // sized exactly, so toBytes() is the builder's own array
+        setter.setAscii(
+            carrier,
+            TRACE_PARENT_KEY,
+            W3CTraceParent.build(context.getTraceId(), context.getSpanId(), sampled).toBytes());
+      } else {
+        setter.set(
+            carrier,
+            TRACE_PARENT_KEY,
+            W3CTraceParent.from(context.getTraceId(), context.getSpanId(), sampled));
+      }
     }
 
     private <C> void injectTraceState(

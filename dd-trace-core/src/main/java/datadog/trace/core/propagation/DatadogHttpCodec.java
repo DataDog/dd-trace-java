@@ -60,11 +60,23 @@ class DatadogHttpCodec {
     public <C> void inject(
         final DDSpanContext context, final C carrier, final CarrierSetter<C> setter) {
 
-      // The ids are unsigned decimal (the low 64 bits of a 128-bit trace id), built as bytes
-      setter.setAscii(carrier, TRACE_ID_KEY, ofUnsigned(context.getTraceId().toLong()));
-      setter.setAscii(carrier, SPAN_ID_KEY, ofUnsigned(context.getSpanId()));
+      // A carrier that stores bytes gets the numbers built as bytes; any other keeps the Strings,
+      // including the trace id's cached one. The ids are unsigned decimal (the low 64 bits of a
+      // 128-bit trace id).
+      final boolean bytes = setter.prefersBytes();
+      if (bytes) {
+        setter.setAscii(carrier, TRACE_ID_KEY, ofUnsigned(context.getTraceId().toLong()));
+        setter.setAscii(carrier, SPAN_ID_KEY, ofUnsigned(context.getSpanId()));
+      } else {
+        setter.set(carrier, TRACE_ID_KEY, context.getTraceId().toString());
+        setter.set(carrier, SPAN_ID_KEY, DDSpanId.toString(context.getSpanId()));
+      }
       if (context.lockSamplingPriority()) {
-        setter.setAscii(carrier, SAMPLING_PRIORITY_KEY, of(context.getSamplingPriority()));
+        if (bytes) {
+          setter.setAscii(carrier, SAMPLING_PRIORITY_KEY, of(context.getSamplingPriority()));
+        } else {
+          setter.set(carrier, SAMPLING_PRIORITY_KEY, String.valueOf(context.getSamplingPriority()));
+        }
       }
       final CharSequence origin = context.getOrigin();
       if (origin != null) {
@@ -72,7 +84,12 @@ class DatadogHttpCodec {
       }
       long e2eStart = context.getEndToEndStartTime();
       if (e2eStart > 0) {
-        setter.setAscii(carrier, E2E_START_KEY, of(NANOSECONDS.toMillis(e2eStart)));
+        long e2eStartMillis = NANOSECONDS.toMillis(e2eStart);
+        if (bytes) {
+          setter.setAscii(carrier, E2E_START_KEY, of(e2eStartMillis));
+        } else {
+          setter.set(carrier, E2E_START_KEY, Long.toString(e2eStartMillis));
+        }
       }
 
       for (final Map.Entry<String, String> entry : context.baggageItems()) {

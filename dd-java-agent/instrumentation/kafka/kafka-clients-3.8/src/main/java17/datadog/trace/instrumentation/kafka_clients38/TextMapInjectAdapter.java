@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import datadog.context.propagation.AsciiValueBuilder;
 import java.nio.ByteBuffer;
 import org.apache.kafka.common.header.Headers;
 
@@ -16,10 +15,10 @@ public class TextMapInjectAdapter implements TextMapInjectAdapterInterface {
     replace(headers, key, value.getBytes(UTF_8));
   }
 
+  /** Kafka headers store bytes, so values built as ASCII bytes are taken with no String. */
   @Override
-  public void setAscii(final Headers headers, final String key, final AsciiValueBuilder value) {
-    // The header takes the built bytes as they are, with no String in between
-    replace(headers, key, value.toBytes());
+  public boolean prefersBytes() {
+    return true;
   }
 
   @Override

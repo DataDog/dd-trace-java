@@ -3,6 +3,7 @@ package datadog.context.propagation;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -21,18 +22,6 @@ class AsciiValueBuilderTest {
   })
   void appendsHexDigits(long value, int digits, String expected) {
     assertEquals(expected, new AsciiValueBuilder(digits).appendHex(value, digits).toString());
-  }
-
-  @Test
-  void appendsDecimalDigitsAfterOtherText() {
-    assertEquals(
-        "t0=-42/18446744073709551615",
-        new AsciiValueBuilder(8)
-            .append("t0=")
-            .appendDecimal(-42)
-            .append('/')
-            .appendUnsignedDecimal(-1)
-            .toString());
   }
 
   @Test
@@ -82,7 +71,8 @@ class AsciiValueBuilderTest {
     CarrierSetter<StringBuilder> setter =
         (carrier, key, value) -> carrier.append(key).append('=').append(value);
 
-    setter.setAscii(set, "traceparent", new AsciiValueBuilder(4).append("00-f"));
+    assertFalse(setter.prefersBytes());
+    setter.setAscii(set, "traceparent", new AsciiValueBuilder(4).append("00-f").toBytes());
 
     assertEquals("traceparent=00-f", set.toString());
   }

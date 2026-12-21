@@ -42,7 +42,7 @@ public final class AsciiDecimal {
   }
 
   /** The number of digits in {@code value}, read as unsigned. */
-  static int unsignedLength(long value) {
+  private static int unsignedLength(long value) {
     if (value >= 0) {
       return length(value);
     }
@@ -50,7 +50,7 @@ public final class AsciiDecimal {
   }
 
   /** The number of digits in {@code nonNegative}. */
-  static int length(long nonNegative) {
+  private static int length(long nonNegative) {
     long bound = 10;
     for (int digits = 1; digits < 19; digits++) {
       if (nonNegative < bound) {
@@ -64,7 +64,7 @@ public final class AsciiDecimal {
   /**
    * Writes the digits of {@code value}, read as unsigned, so the last one is before {@code end}.
    */
-  static void writeUnsigned(byte[] bytes, int end, long value) {
+  private static void writeUnsigned(byte[] bytes, int end, long value) {
     if (value < 0) {
       long quotient = (value >>> 1) / 5; // the unsigned value divided by 10
       bytes[--end] = (byte) ('0' + (value - quotient * 10));
@@ -74,7 +74,7 @@ public final class AsciiDecimal {
   }
 
   /** Writes the digits of {@code nonNegative} so the last one is before {@code end}. */
-  static void write(byte[] bytes, int end, long nonNegative) {
+  private static void write(byte[] bytes, int end, long nonNegative) {
     // Two digits per division, and int arithmetic once the value fits
     long value = nonNegative;
     while (value > Integer.MAX_VALUE) {

@@ -14,22 +14,19 @@ public interface CarrierSetter<C> {
   void set(C carrier, String key, String value);
 
   /**
-   * Sets a carrier key to an ASCII value built as bytes. A setter for a carrier that stores bytes
-   * can take {@link AsciiValueBuilder#toBytes()} directly; by default, the value is set as a {@code
-   * String}.
-   *
-   * @param carrier the carrier to store key/value into.
-   * @param key the key to set.
-   * @param value the value to set.
+   * Whether this setter's carrier stores bytes, so values built as ASCII bytes should be given to
+   * {@link #setAscii} rather than {@link #set}. False by default: a carrier that stores {@code
+   * String}s gets {@code String} values, which callers may have cached.
    */
-  default void setAscii(C carrier, String key, AsciiValueBuilder value) {
-    set(carrier, key, value.toString());
+  default boolean prefersBytes() {
+    return false;
   }
 
   /**
-   * Sets a carrier key to an ASCII value given as bytes, such as an {@link AsciiDecimal}. A setter
-   * for a carrier that stores bytes can take {@code value} as it is; by default, the value is set
-   * as a {@code String}. The carrier may keep {@code value}, so don't reuse it.
+   * Sets a carrier key to an ASCII value given as bytes, such as an {@link AsciiDecimal} or {@link
+   * AsciiValueBuilder#toBytes()}. Callers use it when {@link #prefersBytes()}; a setter for a
+   * carrier that stores bytes can take {@code value} as it is. By default, the value is set as a
+   * {@code String}. The carrier may keep {@code value}, so don't reuse it.
    *
    * @param carrier the carrier to store key/value into.
    * @param key the key to set.

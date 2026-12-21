@@ -13,6 +13,7 @@ import static datadog.trace.core.propagation.DatadogHttpCodec.TRACE_ID_KEY;
 import static datadog.trace.core.propagation.PropagationTags.HeaderType.DATADOG;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import datadog.trace.api.DD128bTraceId;
 import datadog.trace.api.DDSpanId;
@@ -181,5 +182,36 @@ class DatadogHttpInjectorTest extends AbstractHttpInjectorTest {
             : PropagationTags.factory().fromHeaderValue(DATADOG, ddPTags);
     return mockSpanContext(
         traceId, DDSpanId.from(spanId), samplingPriority, origin, baggage, propagationTags);
+  }
+
+  /** A carrier that stores Strings keeps getting them, including the trace id's cached one. */
+  @Test
+  void stringCarriersGetStringValues() {
+    DDSpanContext spanContext =
+        mockSpanContext("1", "2", USER_KEEP, "fakeOrigin", new HashMap<>(), null);
+    spanContext.beginEndToEnd();
+    Map<String, String> carrier = new HashMap<>();
+
+    this.injector.inject(spanContext, carrier, RecordingSetters.STRINGS_ONLY);
+
+    assertSame(spanContext.getTraceId().toString(), carrier.get(TRACE_ID_KEY));
+    assertEquals("2", carrier.get(SPAN_ID_KEY));
+  }
+
+  /** A carrier that stores bytes gets the numbers as bytes, with the same values. */
+  @Test
+  void byteCarriersGetTheSameValuesAsBytes() {
+    DDSpanContext spanContext =
+        mockSpanContext("1", "2", USER_KEEP, "fakeOrigin", new HashMap<>(), null);
+    spanContext.beginEndToEnd();
+    Map<String, String> strings = new HashMap<>();
+    this.injector.inject(spanContext, strings, RecordingSetters.STRINGS_ONLY);
+    RecordingSetters.Bytes bytes = new RecordingSetters.Bytes();
+    Map<String, String> carrier = new HashMap<>();
+
+    this.injector.inject(spanContext, carrier, bytes);
+
+    assertEquals(strings, carrier);
+    assertEquals(4, bytes.asBytes.size(), bytes.asBytes.toString());
   }
 }
