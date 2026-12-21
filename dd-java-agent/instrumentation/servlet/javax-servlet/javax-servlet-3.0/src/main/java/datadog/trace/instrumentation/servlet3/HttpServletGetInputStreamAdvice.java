@@ -10,10 +10,12 @@ import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.http.StoredBodySupplier;
 import datadog.trace.api.http.StoredByteBody;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.nio.charset.Charset;
 import java.util.function.BiFunction;
 import javax.servlet.ServletInputStream;
+import javax.servlet.ServletRequest;
 import javax.servlet.http.HttpServletRequest;
 import net.bytebuddy.asm.Advice;
 
@@ -26,6 +28,12 @@ class HttpServletGetInputStreamAdvice {
       @Advice.Return(readOnly = false) ServletInputStream is,
       @ActiveRequestContext RequestContext reqCtx) {
     if (is == null) {
+      return;
+    }
+
+    // WebSphere is reading its own body while parsing parameters and casts the stream to its own
+    // type, so wrapping it would cause a ClassCastException (APPSEC-62022)
+    if (CallDepthThreadLocalMap.getCallDepth(ServletRequest.class) > 0) {
       return;
     }
 

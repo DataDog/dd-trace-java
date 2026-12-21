@@ -1,0 +1,74 @@
+package datadog.trace.instrumentation.servlet3;
+
+import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.isPublic;
+import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
+
+import com.google.auto.service.AutoService;
+import datadog.trace.agent.tooling.Instrumenter;
+import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import javax.servlet.ServletRequest;
+import net.bytebuddy.asm.Advice;
+import net.bytebuddy.matcher.ElementMatcher;
+
+/**
+ * Marks WebSphere's own POST parameter parsing so the request body wrapping done by {@link
+ * HttpServletGetInputStreamAdvice} can be skipped while it runs (APPSEC-62022).
+ *
+ * <p>On traditional WebSphere, {@code SRTServletRequest.parseParameters()} reaches {@code
+ * RequestUtils.getPostBody}, which casts {@code getInputStream()} to the container's own {@code
+ * com.ibm.ws.webcontainer.srt.http.HttpInputStream}. Returning our wrapper there causes a {@code
+ * ClassCastException}. Shares the "servlet-request-body" name with {@link
+ * Servlet31RequestBodyInstrumentation} so both are disabled together.
+ */
+@AutoService(InstrumenterModule.class)
+public class WebSphereParseParametersInstrumentation extends InstrumenterModule.AppSec
+    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+  public WebSphereParseParametersInstrumentation() {
+    super("servlet-request-body");
+  }
+
+  @Override
+  public String muzzleDirective() {
+    return "servlet-3.1.x";
+  }
+
+  @Override
+  public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
+    // Same scope as Servlet31RequestBodyInstrumentation
+    return hasClassNamed("javax.servlet.ReadListener");
+  }
+
+  @Override
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      "com.ibm.ws.webcontainer.srt.SRTServletRequest",
+      "com.ibm.ws.webcontainer31.srt.SRTServletRequest31",
+    };
+  }
+
+  @Override
+  public void methodAdvice(MethodTransformer transformer) {
+    transformer.applyAdvice(
+        named("parseParameters").and(takesNoArguments()).and(isPublic()),
+        WebSphereParseParametersInstrumentation.class.getName() + "$ParseParametersAdvice");
+  }
+
+  /**
+   * Not gated by a request context: the marker is cheap and keeping it unconditional guarantees
+   * that every increment is matched by a decrement.
+   */
+  static class ParseParametersAdvice {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    static void before() {
+      CallDepthThreadLocalMap.incrementCallDepth(ServletRequest.class);
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    static void after() {
+      CallDepthThreadLocalMap.decrementCallDepth(ServletRequest.class);
+    }
+  }
+}
