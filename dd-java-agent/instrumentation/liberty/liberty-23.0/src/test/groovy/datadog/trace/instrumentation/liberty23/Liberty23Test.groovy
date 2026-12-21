@@ -125,6 +125,13 @@ abstract class Liberty23Test extends HttpServerTest<Server> {
     true
   }
 
+  @Override
+  boolean redirectHasBody() {
+    // Servlet 6.1 sendRedirect writes a short hypertext body
+    def (major, minor) = (Liberty23Server.SERVLET_FEATURE - 'servlet-').tokenize('.')*.toInteger()
+    major > 6 || (major == 6 && minor >= 1)
+  }
+
   @IgnoreIf({ !instance.testBlockingOnResponse() })
   def 'test blocking on response with commit during the response'() {
     setup:

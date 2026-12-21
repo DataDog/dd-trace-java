@@ -34,7 +34,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
   protected KafkaEmbedded embeddedKafka
 
   def setupSpec() {
-    embeddedKafka = new KafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
     embeddedKafka.before()
   }
 

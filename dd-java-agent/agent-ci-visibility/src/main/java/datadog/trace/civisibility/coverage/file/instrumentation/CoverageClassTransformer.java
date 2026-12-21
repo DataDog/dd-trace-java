@@ -12,9 +12,16 @@ public class CoverageClassTransformer implements ClassFileTransformer {
       CoverageClassTransformer.class.getClassLoader();
 
   private final Predicate<String> instrumentationFilter;
+  private final boolean excludeConstructors;
 
   public CoverageClassTransformer(Predicate<String> instrumentationFilter) {
+    this(instrumentationFilter, false);
+  }
+
+  public CoverageClassTransformer(
+      Predicate<String> instrumentationFilter, boolean excludeConstructors) {
     this.instrumentationFilter = instrumentationFilter;
+    this.excludeConstructors = excludeConstructors;
   }
 
   @Override
@@ -40,7 +47,8 @@ public class CoverageClassTransformer implements ClassFileTransformer {
     ClassReader reader = new ClassReader(source);
     ClassWriter writer = new ClassWriter(reader, 0);
     reader.accept(
-        new CoverageClassVisitor(writer, instrumentationFilter), ClassReader.EXPAND_FRAMES);
+        new CoverageClassVisitor(writer, instrumentationFilter, excludeConstructors),
+        ClassReader.EXPAND_FRAMES);
     return writer.toByteArray();
   }
 }
