@@ -38,6 +38,9 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
     redis.stop();
   }
 
+  /** Long enough that connection setup, and its traced PING, finish before the first keepalive. */
+  private static final int KEEPALIVE_INTERVAL_MS = 1000;
+
   @Test
   void keepalivePingCreatesNoSpans() throws Exception {
     Config config = new Config();
@@ -48,15 +51,15 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
         .setConnectionPoolSize(1)
         .setSubscriptionConnectionMinimumIdleSize(1)
         .setSubscriptionConnectionPoolSize(1)
-        .setPingConnectionInterval(50);
+        .setPingConnectionInterval(KEEPALIVE_INTERVAL_MS);
     config.setUseScriptCache(false);
 
     RedissonClient client = Redisson.create(config);
     try {
-      // setting up a connection sends one traced PING, and newer versions finish setup after
-      // create() returns, so let it settle and only count PING spans from then on
-      Thread.sleep(200);
-      int setupPingSpans = pingSpanCount();
+      // Setting up a connection sends a traced PING, and newer versions finish setup after
+      // create() returns: wait for those spans, well inside the first keepalive interval.
+      int setupPingSpans = awaitSetupPingSpans();
+      assertTrue(setupPingSpans > 0, "setup PING not traced");
       long pingsBefore = serverPingCount();
 
       runUnderTrace(
@@ -65,9 +68,11 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
             client.getBucket("foo").set("bar");
             return null;
           });
-      // several ping intervals
-      Thread.sleep(500);
-      assertTrue(serverPingCount() > pingsBefore, "Redisson didn't ping");
+
+      // Redisson sends a connection's next keepalive only after checking the previous one
+      // completed. Two connections pinging, so four more server PINGs mean at least one
+      // connection's first keepalive finished on the client, with its span (if any) done.
+      awaitServerPings(pingsBefore + 4);
       assertEquals(setupPingSpans, pingSpanCount(), "keepalive PING traced");
     } finally {
       client.shutdown();
@@ -75,6 +80,32 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
 
     blockUntilTracesMatch(traces -> find("SET") != null);
     assertEquals(find("parent").getSpanId(), find("SET").getParentId());
+  }
+
+  /** The setup PING spans, once their count holds for 100 ms. */
+  private int awaitSetupPingSpans() throws InterruptedException {
+    long deadline = System.currentTimeMillis() + KEEPALIVE_INTERVAL_MS - 200;
+    int count = pingSpanCount();
+    long stableSince = System.currentTimeMillis();
+    while (System.currentTimeMillis() < deadline) {
+      Thread.sleep(20);
+      int now = pingSpanCount();
+      if (now != count) {
+        count = now;
+        stableSince = System.currentTimeMillis();
+      } else if (count > 0 && System.currentTimeMillis() - stableSince >= 100) {
+        break;
+      }
+    }
+    return count;
+  }
+
+  private static void awaitServerPings(long expected) throws Exception {
+    long deadline = System.currentTimeMillis() + 10 * KEEPALIVE_INTERVAL_MS;
+    while (serverPingCount() < expected) {
+      assertTrue(System.currentTimeMillis() < deadline, "Redisson didn't ping");
+      Thread.sleep(50);
+    }
   }
 
   private int pingSpanCount() {

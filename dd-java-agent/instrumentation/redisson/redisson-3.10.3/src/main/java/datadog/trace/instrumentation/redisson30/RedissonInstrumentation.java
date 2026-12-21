@@ -81,9 +81,10 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
   /**
    * Stops the keepalive {@code PING} from producing spans.
    *
-   * <p>Redisson pings every pooled connection on a timer, every 30 seconds by default. Those pings
-   * run with no active trace, so each became a standalone root span. The advice runs each ping
-   * under a black-hole span, so the command it sends creates no span.
+   * <p>With {@code pingConnectionInterval} set, Redisson pings every pooled connection on a timer.
+   * The default depends on the version: off (0) in 3.10.3, 30 seconds by 3.52.0. Those pings run
+   * with no active trace, so each became a standalone root span. The advice runs each ping under a
+   * black-hole span, so the command it sends creates no span.
    *
    * <p>The {@code PING} sent once while setting up a connection stays traced, along with the other
    * setup commands.
