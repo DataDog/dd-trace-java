@@ -363,6 +363,18 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       builder.asChildOf(predeterminedTraceIdContext);
     }
 
+    if (spanLinksEnabled) {
+      EmrServerlessContext.from(sparkConf, appId)
+          .ifPresent(context -> {
+            builder.withLink(SpanLink.from(context));
+            builder.withTag("emr_serverless.account_id", context.getAccountId());
+            builder.withTag("emr_serverless.region", context.getRegion());
+            builder.withTag("emr_serverless.application_id", context.getApplicationId());
+            builder.withTag("emr_serverless.job_run_id", context.getJobRunId());
+            builder.withTag("emr_serverless.attempt", context.getAttempt());
+          });
+    }
+
     applicationSpan = builder.start();
     setDataJobsSamplingPriority(applicationSpan);
     applicationSpan.setMeasured(true);
