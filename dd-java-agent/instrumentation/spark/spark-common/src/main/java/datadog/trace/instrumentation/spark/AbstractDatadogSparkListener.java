@@ -263,7 +263,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     idGenerationStrategy = config.getIdGenerationStrategy();
     databricksTaskIdleTimeoutMs =
         Math.max(1, config.getDataJobsSparkDatabricksTaskIdleTimeoutSeconds()) * 1000L;
-    connectSessionStaleAfterMs = connectSessionStaleAfterMs(sparkConf);
+    connectSessionStaleAfterMs = readConnectSessionStaleAfterMs(sparkConf);
     predeterminedTraceIdContext =
         new PredeterminedTraceIdContext(idGenerationStrategy.generateTraceId());
 
@@ -914,6 +914,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     stageSpan.setMeasured(true);
 
     stageSpans.put(stageSpanKey, stageSpan);
+    SparkConnectSession connectSession = jobToConnectSession.get(jobId);
+    if (connectSession != null) {
+      connectSession.touch(submissionTimeMs);
+    }
     if (databricksTaskRunsEnabled) {
       DatabricksTaskRun run = jobToDatabricksTaskRun.get(jobId);
       if (run != null) {
@@ -961,6 +965,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     if (run != null) {
       run.touch(completionTimeMs);
+    }
+    // Stage progress keeps a long-running job's session from looking idle to the sweep
+    SparkConnectSession connectSession = jobToConnectSession.get(jobId);
+    if (connectSession != null) {
+      connectSession.touch(completionTimeMs);
     }
 
     long currentAvailableExecutorTime = computeCurrentAvailableExecutorTime(completionTimeMs);
@@ -1200,7 +1209,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     Set<Integer> jobsWithOpenStage = new HashSet<>();
     for (long stageSpanKey : stageSpans.keySet()) {
-      Integer jobId = stageToJob.get((int) (stageSpanKey >> 32));
+      Integer jobId = stageToJob.get(stageIdOf(stageSpanKey));
       if (jobId != null) {
         jobsWithOpenStage.add(jobId);
       }
@@ -1231,7 +1240,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   /** Twice Spark Connect's session timeout, or -1 if sessions never expire. */
-  private static long connectSessionStaleAfterMs(SparkConf sparkConf) {
+  private static long readConnectSessionStaleAfterMs(SparkConf sparkConf) {
     long timeoutMs;
     try {
       timeoutMs =
@@ -1795,6 +1804,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private long stageSpanKey(int stageId, int attemptId) {
     return ((long) stageId << 32) + attemptId;
+  }
+
+  /** The stage ID that {@link #stageSpanKey} encoded. */
+  private static int stageIdOf(long stageSpanKey) {
+    return (int) (stageSpanKey >> 32);
   }
 
   @SuppressForbidden // split with one-char String use a fast-path without regex usage

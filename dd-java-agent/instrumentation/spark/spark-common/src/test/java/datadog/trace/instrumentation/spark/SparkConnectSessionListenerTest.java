@@ -398,6 +398,28 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void aLongJobWhoseStagesKeepRunningIsNotSweptBetweenStages() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    Properties props = sessionJobProps("alice", SESSION_A);
+    listener.onJobStart(jobStart(1, 3_000, props, 10));
+    // The job's stage ends long after the job started; the sweep lands before the next stage.
+    long stageEndMs = 3_000 + 5 * HOUR_MS;
+    listener.onStageSubmitted(stageSubmitted(10, stageEndMs - 1_000, props));
+    listener.onStageCompleted(stageCompleted(10, stageEndMs));
+    listener.sweepStaleConnectSessions(stageEndMs + 1_000);
+    listener.onJobEnd(jobSucceeded(1, stageEndMs + 2_000));
+    listener.onOtherEvent(
+        new SparkListenerConnectSessionClosed(SESSION_A, "alice", stageEndMs + 3_000));
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("session_closed", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(stageEndMs + 9_000, null, 0, null);
+  }
+
+  @Test
   void aSessionWhoseJobEndIsAlsoLostIsSweptAfterALongerWait() throws Exception {
     TestSparkListener listener = connectListener();
     listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
