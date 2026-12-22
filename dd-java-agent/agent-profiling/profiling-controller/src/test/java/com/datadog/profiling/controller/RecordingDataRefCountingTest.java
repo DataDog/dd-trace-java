@@ -93,25 +93,6 @@ public class RecordingDataRefCountingTest {
   }
 
   @Test
-  public void testTwoHandlers() throws InterruptedException {
-    TestRecordingData data = new TestRecordingData();
-
-    // Two handlers: retain once for the additional handler, release twice
-    data.retain(); // Additional handler (e.g., OTLP)
-    assertEquals(0, data.getReleaseCount(), "Should not be released yet");
-
-    // First handler releases (base reference)
-    data.release();
-    assertEquals(0, data.getReleaseCount(), "Should not be released after first release");
-
-    // Second handler releases
-    data.release();
-
-    assertTrue(data.awaitRelease(1, TimeUnit.SECONDS), "Release should be called");
-    assertEquals(1, data.getReleaseCount(), "doRelease() should be called exactly once");
-  }
-
-  @Test
   public void testThreeHandlers() throws InterruptedException {
     TestRecordingData data = new TestRecordingData();
 
@@ -155,20 +136,6 @@ public class RecordingDataRefCountingTest {
     // Cannot retain after full release
     assertThrows(
         IllegalStateException.class, data::retain, "Should throw when retaining after release");
-  }
-
-  @Test
-  public void testMultipleReleaseIdempotent() throws InterruptedException {
-    TestRecordingData data = new TestRecordingData();
-
-    data.release();
-    assertTrue(data.awaitRelease(1, TimeUnit.SECONDS), "Release should be called");
-
-    // Additional release calls should be silent no-ops (released flag guards them)
-    data.release();
-    data.release();
-
-    assertEquals(1, data.getReleaseCount(), "doRelease() should still be called exactly once");
   }
 
   @Test

@@ -2,24 +2,8 @@
 
 # JFR to OTLP Converter Script
 #
-# This script provides a convenient wrapper around the Gradle-based JFR converter.
-# It automatically handles the classpath and provides a simpler interface.
-#
-# Usage:
-#   ./convert-jfr.sh [options] <input.jfr> [input2.jfr ...] <output.pb|output.json>
-#
-# Options:
-#   --json              Output in JSON format instead of protobuf
-#   --pretty            Pretty-print JSON output (implies --json)
-#   --include-payload   Include original JFR payload in OTLP output
-#   --diagnostics       Show detailed diagnostics (file sizes, conversion time)
-#   --help              Show this help message
-#
-# Examples:
-#   ./convert-jfr.sh recording.jfr output.pb
-#   ./convert-jfr.sh --json recording.jfr output.json
-#   ./convert-jfr.sh --pretty recording.jfr output.json
-#   ./convert-jfr.sh --diagnostics file1.jfr file2.jfr combined.pb
+# Convenience wrapper around the converter fat jar: rebuilds the jar when its sources change and
+# provides a simpler interface. Run with --help for usage, options and examples.
 
 set -e
 
@@ -36,7 +20,6 @@ FAT_JAR_PATTERN="$FAT_JAR_DIR/profiling-otel-*-cli.jar"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
-YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
@@ -45,22 +28,27 @@ log_success() { echo -e "${GREEN}[SUCCESS]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_diagnostic() { echo -e "${CYAN}[DIAG]${NC} $1"; }
 
-# Get file size in bytes
-get_file_size_bytes() {
-    local file="$1"
-    if [ -f "$file" ]; then
-        # Try GNU stat first (Linux, or GNU coreutils on macOS)
-        local size=$(stat -c %s "$file" 2>/dev/null)
-        if [ -n "$size" ] && [ "$size" != "" ]; then
-            echo "$size"
-        else
-            # Fall back to BSD stat (macOS native)
-            stat -f %z "$file" 2>/dev/null || echo "0"
-        fi
-    else
+# Portable stat: GNU stat first (Linux, or GNU coreutils on macOS), then BSD stat (macOS
+# native); prints 0 for a missing file
+file_stat() {
+    local gnu_format="$1" bsd_format="$2" file="$3" value
+    if [ ! -f "$file" ]; then
         echo "0"
+        return
+    fi
+    value=$(stat -c "$gnu_format" "$file" 2>/dev/null)
+    if [ -n "$value" ]; then
+        echo "$value"
+    else
+        stat -f "$bsd_format" "$file" 2>/dev/null || echo "0"
     fi
 }
+
+# Get file size in bytes
+get_file_size_bytes() { file_stat %s %z "$1"; }
+
+# Get modification time of a file (seconds since epoch)
+get_mtime() { file_stat %Y %m "$1"; }
 
 # Format bytes to human-readable
 format_bytes() {
@@ -84,24 +72,6 @@ calc_compression_ratio() {
         echo "N/A"
     else
         awk "BEGIN {printf \"%.1f%%\", ($output_size / $input_size) * 100}"
-    fi
-}
-
-# Get modification time of a file (seconds since epoch)
-get_mtime() {
-    local file="$1"
-    if [ ! -f "$file" ]; then
-        echo "0"
-        return
-    fi
-
-    # Try GNU stat first (Linux, or GNU coreutils on macOS)
-    local mtime=$(stat -c %Y "$file" 2>/dev/null)
-    if [ -n "$mtime" ] && [ "$mtime" != "" ]; then
-        echo "$mtime"
-    else
-        # Fall back to BSD stat (macOS native)
-        stat -f %m "$file" 2>/dev/null || echo "0"
     fi
 }
 
@@ -138,42 +108,16 @@ find_fat_jar() {
     echo "$newest_jar"
 }
 
-# Check if fat jar needs rebuilding
+# Check if fat jar needs rebuilding: the jar is missing or any build input is newer than it
 needs_rebuild() {
-    # Find the fat jar
     local jar
     jar=$(find_fat_jar)
-
-    if [ -z "$jar" ] || [ ! -f "$jar" ]; then
-        # Jar doesn't exist
-        return 0
-    fi
-
-    # Get jar modification time
-    local jar_mtime
-    jar_mtime=$(get_mtime "$jar")
-
-    # Get newest build input time
-    local newest_input_mtime
-    newest_input_mtime=$(find_newest_input)
-
-    # Rebuild if any input is newer than jar
-    if [ "$newest_input_mtime" -gt "$jar_mtime" ]; then
-        return 0
-    fi
-
-    # No rebuild needed
-    return 1
+    [ -z "$jar" ] || [ ! -f "$jar" ] || [ "$(find_newest_input)" -gt "$(get_mtime "$jar")" ]
 }
 
 # Ensure fat jar is built and up-to-date
 ensure_fat_jar() {
-    local rebuild_needed=false
     if needs_rebuild; then
-        rebuild_needed=true
-    fi
-
-    if [ "$rebuild_needed" = true ]; then
         log_info "Building fat jar (source files changed or jar missing)..." >&2
         cd "$PROJECT_ROOT"
         # guard explicitly — under `set -e` an unguarded failing command aborts the script

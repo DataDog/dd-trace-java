@@ -83,10 +83,6 @@ public final class StackTable {
     return stacks.size();
   }
 
-  public List<StackEntry> getStacks() {
-    return stacks;
-  }
-
   /** Resets the table to its initial state with only the null stack at index 0. */
   public void reset() {
     stacks.clear();

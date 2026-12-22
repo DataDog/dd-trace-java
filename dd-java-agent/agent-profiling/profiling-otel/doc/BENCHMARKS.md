@@ -20,20 +20,7 @@ Run specific benchmarks for faster feedback:
 ./gradlew :dd-java-agent:agent-profiling:profiling-otel:jmh -PjmhIncludes="DictionaryTableBenchmark"
 ```
 
-## Benchmark Filtering
-
-Use `-PjmhIncludes` to filter benchmarks by name (supports regex):
-
-```bash
-# Run specific benchmark class
-./gradlew jmh -PjmhIncludes="JfrToOtlpConverterBenchmark"
-
-# Run specific benchmark method
-./gradlew jmh -PjmhIncludes=".*convertJfrToOtlp"
-
-# Run all string-related benchmarks
-./gradlew jmh -PjmhIncludes=".*internString.*"
-```
+`-PjmhIncludes` filters benchmarks by name and supports regex, e.g. `-PjmhIncludes=".*convertJfrToOtlp"` (single method) or `-PjmhIncludes=".*internString.*"`.
 
 **Estimated time**:
 - Full suite: ~40 minutes
@@ -96,19 +83,6 @@ Tests full end-to-end JFR to OTLP conversion performance:
 **Use case**: Measures real-world conversion throughput with realistic workloads
 
 ## Advanced Usage
-
-### Running Specific Benchmarks
-
-```bash
-# Run only string interning benchmarks
-./gradlew jmh -PjmhIncludes=".*internString"
-
-# Run end-to-end converter benchmark
-./gradlew jmh -PjmhIncludes="JfrToOtlpConverterBenchmark"
-
-# Run specific method across all benchmark classes
-./gradlew jmh -PjmhIncludes=".*convertStackTrace"
-```
 
 ### Customizing JMH Parameters
 

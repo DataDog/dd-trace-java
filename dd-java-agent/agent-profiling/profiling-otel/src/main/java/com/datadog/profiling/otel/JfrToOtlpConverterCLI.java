@@ -9,26 +9,8 @@ import java.time.Instant;
 import java.util.Locale;
 
 /**
- * Command-line interface for converting JFR recordings to OTLP profiles format.
- *
- * <p>Usage:
- *
- * <pre>
- * # Convert single JFR file to protobuf (default)
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI input.jfr output.pb
- *
- * # Convert to JSON format (compact); a .json output extension selects JSON without --json
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI input.jfr output.json
- *
- * # Convert to pretty-printed JSON
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI --json --pretty input.jfr output.json
- *
- * # Include original JFR payload
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI --include-payload input.jfr output.pb
- *
- * # Convert multiple JFR files into single output
- * java -cp ... com.datadog.profiling.otel.JfrToOtlpConverterCLI file1.jfr file2.jfr output.pb
- * </pre>
+ * Command-line interface for converting JFR recordings to OTLP profiles format. Run with {@code
+ * --help} for usage and examples (see also doc/CLI.md).
  */
 @SuppressForbidden // command-line tool: prints to stdout/stderr
 public class JfrToOtlpConverterCLI {
@@ -85,9 +67,6 @@ public class JfrToOtlpConverterCLI {
           includePayload = true;
           firstInputIndex++;
           break;
-        case "--help":
-          printUsage();
-          return;
         default:
           throw new IllegalArgumentException("Unknown flag: " + flag);
       }

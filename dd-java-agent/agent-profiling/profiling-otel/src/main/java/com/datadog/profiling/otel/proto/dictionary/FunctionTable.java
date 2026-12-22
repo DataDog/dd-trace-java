@@ -99,10 +99,6 @@ public final class FunctionTable {
     return functions.size();
   }
 
-  public List<FunctionEntry> getFunctions() {
-    return functions;
-  }
-
   /** Resets the table to its initial state with only the null function at index 0. */
   public void reset() {
     functions.clear();

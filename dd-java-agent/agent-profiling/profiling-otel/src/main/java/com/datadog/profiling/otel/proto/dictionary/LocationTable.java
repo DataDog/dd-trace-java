@@ -118,10 +118,6 @@ public final class LocationTable {
     return locations.size();
   }
 
-  public List<LocationEntry> getLocations() {
-    return locations;
-  }
-
   /** Resets the table to its initial state with only the null location at index 0. */
   public void reset() {
     locations.clear();

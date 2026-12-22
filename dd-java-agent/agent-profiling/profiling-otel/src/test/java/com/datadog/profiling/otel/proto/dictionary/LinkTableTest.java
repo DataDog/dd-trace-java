@@ -31,50 +31,21 @@ class LinkTableTest {
   }
 
   @Test
-  void internNullReturnsIndexZero() {
-    assertEquals(0, table.intern(null, null));
-    assertEquals(0, table.intern(new byte[16], null));
-    assertEquals(0, table.intern(null, new byte[8]));
-  }
-
-  @Test
   void internAllZerosReturnsIndexZero() {
-    assertEquals(0, table.intern(new byte[16], new byte[8]));
     assertEquals(0, table.intern(0L, 0L));
   }
 
   @Test
   void internReturnsConsistentIndices() {
-    byte[] traceId = new byte[16];
-    traceId[0] = 1;
-    byte[] spanId = new byte[8];
-    spanId[0] = 2;
-
-    int idx1 = table.intern(traceId, spanId);
-
-    byte[] traceId2 = new byte[16];
-    traceId2[0] = 1;
-    byte[] spanId2 = new byte[8];
-    spanId2[0] = 2;
-
-    int idx2 = table.intern(traceId2, spanId2);
+    int idx1 = table.intern(1L, 2L);
+    int idx2 = table.intern(1L, 2L);
     assertEquals(idx1, idx2);
   }
 
   @Test
   void internDifferentLinksReturnsDifferentIndices() {
-    byte[] traceId1 = new byte[16];
-    traceId1[0] = 1;
-    byte[] spanId1 = new byte[8];
-    spanId1[0] = 1;
-
-    byte[] traceId2 = new byte[16];
-    traceId2[0] = 2;
-    byte[] spanId2 = new byte[8];
-    spanId2[0] = 2;
-
-    int idx1 = table.intern(traceId1, spanId1);
-    int idx2 = table.intern(traceId2, spanId2);
+    int idx1 = table.intern(1L, 1L);
+    int idx2 = table.intern(2L, 2L);
     assertNotEquals(idx1, idx2);
   }
 
@@ -93,22 +64,6 @@ class LinkTableTest {
   }
 
   @Test
-  void internMakesDefensiveCopy() {
-    byte[] traceId = new byte[16];
-    traceId[0] = 1;
-    byte[] spanId = new byte[8];
-    spanId[0] = 2;
-
-    int idx = table.intern(traceId, spanId);
-    traceId[0] = 99; // modify original
-    spanId[0] = 99;
-
-    LinkTable.LinkEntry entry = table.get(idx);
-    assertEquals(1, entry.traceId[0]); // should be unchanged
-    assertEquals(2, entry.spanId[0]);
-  }
-
-  @Test
   void resetClearsTable() {
     table.intern(1L, 1L);
     table.intern(2L, 2L);
@@ -116,39 +71,5 @@ class LinkTableTest {
 
     table.reset();
     assertEquals(1, table.size());
-  }
-
-  @Test
-  void byteArrayAndLongOverloadsDoNotAlias() {
-    // a byte[] link with zero high trace-id bytes must not resolve to a long-overload link
-    // with the same low bits — the two key spaces are disjoint
-    int longIdx = table.intern(0x1122334455667788L, 0x99AABBCCDDEEFF00L);
-    assertNotEquals(0, longIdx);
-
-    byte[] traceId = new byte[16];
-    traceId[8] = 0x11;
-    traceId[9] = 0x22;
-    traceId[10] = 0x33;
-    traceId[11] = 0x44;
-    traceId[12] = 0x55;
-    traceId[13] = 0x66;
-    traceId[14] = 0x77;
-    traceId[15] = (byte) 0x88;
-    byte[] spanId = new byte[8];
-    spanId[0] = (byte) 0x99;
-    spanId[1] = (byte) 0xAA;
-    spanId[2] = (byte) 0xBB;
-    spanId[3] = (byte) 0xCC;
-    spanId[4] = (byte) 0xDD;
-    spanId[5] = (byte) 0xEE;
-    spanId[6] = (byte) 0xFF;
-    spanId[7] = 0x00;
-
-    int byteArrayIdx = table.intern(traceId, spanId);
-    assertNotEquals(longIdx, byteArrayIdx);
-
-    // repeated interning of the same byte[] link stays stable within its own key space
-    assertEquals(byteArrayIdx, table.intern(traceId, spanId));
-    assertEquals(longIdx, table.intern(0x1122334455667788L, 0x99AABBCCDDEEFF00L));
   }
 }

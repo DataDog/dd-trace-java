@@ -121,9 +121,7 @@ class OtlpProfileValidatorTest {
 
     AttributeTable attributes = new AttributeTable();
     attributes.internString(keyIdx, "main", unitIdx);
-    attributes.internInt(keyIdx, 42L, unitIdx);
-    attributes.internBool(keyIdx, true, unitIdx);
-    attributes.internDouble(keyIdx, 3.14, unitIdx);
+    attributes.internString(keyIdx, "worker", unitIdx);
 
     ValidationResult result =
         OtlpProfileValidator.validateDictionaries(

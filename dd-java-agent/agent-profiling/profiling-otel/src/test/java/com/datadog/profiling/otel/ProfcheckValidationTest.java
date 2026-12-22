@@ -19,7 +19,6 @@ import static com.datadog.profiling.otel.JfrTools.putStackTrace;
 import static com.datadog.profiling.otel.JfrTools.writeEvent;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -74,13 +73,7 @@ public class ProfcheckValidationTest {
       // Empty recording - no events
     }
 
-    // Convert to OTLP
-    Path otlpFile = tempDir.resolve("empty.pb");
-    byte[] otlpData = convertJfrToOtlp(jfrFile);
-    Files.write(otlpFile, otlpData);
-
-    // Validate with profcheck (now includes protoc validation)
-    String result = validateWithProfcheck(otlpFile);
+    String result = convertAndValidate(jfrFile);
 
     // Empty profiles should pass protoc structural validation
     assertTrue(
@@ -129,21 +122,7 @@ public class ProfcheckValidationTest {
       }
     }
 
-    // Convert to OTLP
-    Path otlpFile = tempDir.resolve("cpu.pb");
-    byte[] otlpData = convertJfrToOtlp(jfrFile);
-    Files.write(otlpFile, otlpData);
-
-    // Validate with profcheck (includes both protoc and profcheck validation)
-    String result = validateWithProfcheck(otlpFile);
-
-    // Both validators must pass
-    assertTrue(
-        result.contains("protoc validation PASSED"),
-        "CPU profile should pass protoc validation (spec-compliant). Output: " + result);
-    assertTrue(
-        result.contains("profcheck validation PASSED"),
-        "CPU profile should pass profcheck validation. Output: " + result);
+    assertBothValidatorsPass(convertAndValidate(jfrFile), "CPU");
   }
 
   @Test
@@ -191,21 +170,7 @@ public class ProfcheckValidationTest {
       }
     }
 
-    // Convert to OTLP
-    Path otlpFile = tempDir.resolve("alloc.pb");
-    byte[] otlpData = convertJfrToOtlp(jfrFile);
-    Files.write(otlpFile, otlpData);
-
-    // Validate with profcheck (includes both protoc and profcheck validation)
-    String result = validateWithProfcheck(otlpFile);
-
-    // Both validators must pass
-    assertTrue(
-        result.contains("protoc validation PASSED"),
-        "Allocation profile should pass protoc validation (spec-compliant). Output: " + result);
-    assertTrue(
-        result.contains("profcheck validation PASSED"),
-        "Allocation profile should pass profcheck validation. Output: " + result);
+    assertBothValidatorsPass(convertAndValidate(jfrFile), "Allocation");
   }
 
   @Test
@@ -270,29 +235,27 @@ public class ProfcheckValidationTest {
       }
     }
 
-    // Convert to OTLP
-    Path otlpFile = tempDir.resolve("mixed.pb");
-    byte[] otlpData = convertJfrToOtlp(jfrFile);
-    Files.write(otlpFile, otlpData);
-
-    // Validate with profcheck (includes both protoc and profcheck validation)
-    String result = validateWithProfcheck(otlpFile);
-
-    // Both validators must pass
-    assertTrue(
-        result.contains("protoc validation PASSED"),
-        "Mixed profile should pass protoc validation (spec-compliant). Output: " + result);
-    assertTrue(
-        result.contains("profcheck validation PASSED"),
-        "Mixed profile should pass profcheck validation. Output: " + result);
+    assertBothValidatorsPass(convertAndValidate(jfrFile), "Mixed");
   }
 
-  private byte[] convertJfrToOtlp(Path jfrFile) throws IOException {
-    Instant start = Instant.now().minusSeconds(60);
-    Instant end = Instant.now();
+  /** Converts the recording to OTLP and validates it with protoc and profcheck. */
+  private String convertAndValidate(Path jfrFile) throws Exception {
+    Path otlpFile = tempDir.resolve(jfrFile.getFileName() + ".pb");
+    Files.write(
+        otlpFile,
+        new JfrToOtlpConverter()
+            .addFile(jfrFile, Instant.now().minusSeconds(60), Instant.now())
+            .convert());
+    return validateWithProfcheck(otlpFile);
+  }
 
-    JfrToOtlpConverter converter = new JfrToOtlpConverter();
-    return converter.addFile(jfrFile, start, end).convert();
+  private static void assertBothValidatorsPass(String result, String profile) {
+    assertTrue(
+        result.contains("protoc validation PASSED"),
+        profile + " profile should pass protoc validation (spec-compliant). Output: " + result);
+    assertTrue(
+        result.contains("profcheck validation PASSED"),
+        profile + " profile should pass profcheck validation. Output: " + result);
   }
 
   private String validateWithProfcheck(Path otlpFile) throws Exception {

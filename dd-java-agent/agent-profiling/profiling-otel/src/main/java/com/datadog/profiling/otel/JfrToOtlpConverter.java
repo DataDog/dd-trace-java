@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,10 +100,10 @@ public final class JfrToOtlpConverter {
 
   // Stack trace cache: maps (stackTraceId, chunkOrdinal) → stack index; the key components are
   // compared exactly (the third component is unused), so distinct keys can never alias
-  private final LongKeyIntMap stackTraceCache = new LongKeyIntMap(3, 1024);
+  private final LongKeyIntMap stackTraceCache = new LongKeyIntMap(1024);
 
   // Frame cache: maps (methodId, chunkOrdinal, lineNumber) → locationIndex, compared exactly
-  private final LongKeyIntMap frameCache = new LongKeyIntMap(3, 1024);
+  private final LongKeyIntMap frameCache = new LongKeyIntMap(1024);
 
   // Per-type attribute index arrays, lazily initialized once per conversion session and shared
   // across all samples of the same type to avoid per-sample allocation.
@@ -468,37 +469,31 @@ public final class JfrToOtlpConverter {
     cpuSamples.add(new SampleData(stackIndex, linkIndex, 1, timestamp, cpuAttrIndices));
   }
 
-  // Standard OpenJDK sampling events carry no span correlation fields, so the link index stays 0
   private void handleJdkExecutionSample(JdkExecutionSample event, Control ctl) {
-    if (event == null) {
-      return;
+    if (event != null) {
+      addJdkCpuSample(event::stackTrace, event.stackTraceId(), event.startTime(), ctl);
     }
-    int stackIndex = convertStackTrace(event::stackTrace, event.stackTraceId(), ctl);
-    long timestamp = convertTimestamp(event.startTime(), ctl);
-
-    if (cpuAttrIndices == null) cpuAttrIndices = new int[] {getSampleTypeAttributeIndex("cpu")};
-    cpuSamples.add(new SampleData(stackIndex, 0, 1, timestamp, cpuAttrIndices));
   }
 
   private void handleJdkCPUTimeSample(JdkCPUTimeSample event, Control ctl) {
-    if (event == null) {
-      return;
+    if (event != null) {
+      addJdkCpuSample(event::stackTrace, event.stackTraceId(), event.startTime(), ctl);
     }
-    int stackIndex = convertStackTrace(event::stackTrace, event.stackTraceId(), ctl);
-    long timestamp = convertTimestamp(event.startTime(), ctl);
-
-    if (cpuAttrIndices == null) cpuAttrIndices = new int[] {getSampleTypeAttributeIndex("cpu")};
-    cpuSamples.add(new SampleData(stackIndex, 0, 1, timestamp, cpuAttrIndices));
   }
 
   // native-state samples count as CPU samples: they are the primary sample source in recordings
   // produced by the OpenJDK profiler without ddprof
   private void handleJdkNativeMethodSample(JdkNativeMethodSample event, Control ctl) {
-    if (event == null) {
-      return;
+    if (event != null) {
+      addJdkCpuSample(event::stackTrace, event.stackTraceId(), event.startTime(), ctl);
     }
-    int stackIndex = convertStackTrace(event::stackTrace, event.stackTraceId(), ctl);
-    long timestamp = convertTimestamp(event.startTime(), ctl);
+  }
+
+  // Standard OpenJDK sampling events carry no span correlation fields, so the link index stays 0
+  private void addJdkCpuSample(
+      Supplier<JfrStackTrace> stackTrace, long stackTraceId, long startTime, Control ctl) {
+    int stackIndex = convertStackTrace(stackTrace, stackTraceId, ctl);
+    long timestamp = convertTimestamp(startTime, ctl);
 
     if (cpuAttrIndices == null) cpuAttrIndices = new int[] {getSampleTypeAttributeIndex("cpu")};
     cpuSamples.add(new SampleData(stackIndex, 0, 1, timestamp, cpuAttrIndices));
@@ -599,27 +594,28 @@ public final class JfrToOtlpConverter {
   }
 
   private void handleMonitorEnter(JavaMonitorEnter event, Control ctl) {
-    if (event == null) {
-      return;
+    if (event != null) {
+      addLockSample(
+          event::stackTrace, event.stackTraceId(), event.startTime(), event.duration(), ctl);
     }
-    int stackIndex = convertStackTrace(event::stackTrace, event.stackTraceId(), ctl);
-    long timestamp = convertTimestamp(event.startTime(), ctl);
-    long durationNanos = ctl.chunkInfo().asDuration(event.duration()).toNanos();
-
-    // linkIndex stays 0 (no link): the jdk.JavaMonitorEnter/Wait JFR event types carry no
-    // spanId/localRootSpanId fields, so lock samples cannot be correlated with traces
-    if (lockAttrIndices == null)
-      lockAttrIndices = new int[] {getSampleTypeAttributeIndex("lock-contention")};
-    lockSamples.add(new SampleData(stackIndex, 0, durationNanos, timestamp, lockAttrIndices));
   }
 
   private void handleMonitorWait(JavaMonitorWait event, Control ctl) {
-    if (event == null) {
-      return;
+    if (event != null) {
+      addLockSample(
+          event::stackTrace, event.stackTraceId(), event.startTime(), event.duration(), ctl);
     }
-    int stackIndex = convertStackTrace(event::stackTrace, event.stackTraceId(), ctl);
-    long timestamp = convertTimestamp(event.startTime(), ctl);
-    long durationNanos = ctl.chunkInfo().asDuration(event.duration()).toNanos();
+  }
+
+  private void addLockSample(
+      Supplier<JfrStackTrace> stackTrace,
+      long stackTraceId,
+      long startTime,
+      long duration,
+      Control ctl) {
+    int stackIndex = convertStackTrace(stackTrace, stackTraceId, ctl);
+    long timestamp = convertTimestamp(startTime, ctl);
+    long durationNanos = ctl.chunkInfo().asDuration(duration).toNanos();
 
     // linkIndex stays 0 (no link): the jdk.JavaMonitorEnter/Wait JFR event types carry no
     // spanId/localRootSpanId fields, so lock samples cannot be correlated with traces
@@ -640,7 +636,7 @@ public final class JfrToOtlpConverter {
   }
 
   @SuppressFBWarnings("DCN_NULLPOINTER_EXCEPTION")
-  private JfrStackTrace safeGetStackTrace(java.util.function.Supplier<JfrStackTrace> supplier) {
+  private JfrStackTrace safeGetStackTrace(Supplier<JfrStackTrace> supplier) {
     try {
       return supplier.get();
     } catch (NullPointerException e) {
@@ -649,9 +645,7 @@ public final class JfrToOtlpConverter {
   }
 
   private int convertStackTrace(
-      java.util.function.Supplier<JfrStackTrace> stackTraceSupplier,
-      long stackTraceId,
-      Control ctl) {
+      Supplier<JfrStackTrace> stackTraceSupplier, long stackTraceId, Control ctl) {
     // key on the chunk ordinal too so per-chunk ids don't collide across chunks
     int chunkOrdinal = getChunkOrdinal(ctl);
 
@@ -760,7 +754,7 @@ public final class JfrToOtlpConverter {
     return nanos;
   }
 
-  private byte[] encodeProfilesData() throws IOException {
+  private byte[] encodeProfilesData() {
     ProtobufEncoder encoder = protoEncoder;
     encoder.reset();
     originalPayloadWritten = false;
@@ -768,14 +762,7 @@ public final class JfrToOtlpConverter {
     // ProfilesData message
     // Field 1: resource_profiles (repeated)
     encoder.writeNestedMessage(
-        OtlpProtoFields.ProfilesData.RESOURCE_PROFILES,
-        enc -> {
-          try {
-            encodeResourceProfiles(enc);
-          } catch (IOException e) {
-            throw new RuntimeException(e);
-          }
-        });
+        OtlpProtoFields.ProfilesData.RESOURCE_PROFILES, this::encodeResourceProfiles);
 
     // Field 2: dictionary
     encoder.writeNestedMessage(OtlpProtoFields.ProfilesData.DICTIONARY, this::encodeDictionary);
@@ -783,7 +770,7 @@ public final class JfrToOtlpConverter {
     return encoder.toByteArray();
   }
 
-  private void encodeResourceProfiles(ProtobufEncoder encoder) throws IOException {
+  private void encodeResourceProfiles(ProtobufEncoder encoder) {
     // ResourceProfiles message
     // Field 1: resource (skipped when no attributes are set, e.g. for offline CLI conversion)
     if (!resourceAttributes.isEmpty()) {
@@ -791,70 +778,37 @@ public final class JfrToOtlpConverter {
     }
     // Field 2: scope_profiles (repeated)
     encoder.writeNestedMessage(
-        OtlpProtoFields.ResourceProfiles.SCOPE_PROFILES,
+        OtlpProtoFields.ResourceProfiles.SCOPE_PROFILES, this::encodeScopeProfiles);
+  }
+
+  private void encodeScopeProfiles(ProtobufEncoder encoder) {
+    // ScopeProfiles message
+    // Field 2: profiles (repeated) — one per profile type that has samples; alloc and lock are
+    // event-driven sample types, so they carry no period/period_type
+    encodeProfileIfPresent(encoder, PROFILE_TYPE_CPU, UNIT_SAMPLES, cpuSamples, true);
+    encodeProfileIfPresent(encoder, PROFILE_TYPE_WALL, UNIT_SAMPLES, wallSamples, true);
+    encodeProfileIfPresent(encoder, PROFILE_TYPE_ALLOC, UNIT_BYTES, allocSamples, false);
+    encodeProfileIfPresent(encoder, PROFILE_TYPE_LOCK, UNIT_NANOSECONDS, lockSamples, false);
+  }
+
+  private void encodeProfileIfPresent(
+      ProtobufEncoder encoder,
+      String profileType,
+      String unit,
+      List<SampleData> samples,
+      boolean periodic) {
+    if (samples.isEmpty()) {
+      return;
+    }
+    encoder.writeNestedMessage(
+        OtlpProtoFields.ScopeProfiles.PROFILES,
         enc -> {
           try {
-            encodeScopeProfiles(enc);
+            encodeProfile(enc, profileType, unit, samples, periodic);
           } catch (IOException e) {
             throw new RuntimeException(e);
           }
         });
-  }
-
-  private void encodeScopeProfiles(ProtobufEncoder encoder) throws IOException {
-    // ScopeProfiles message
-    // Field 2: profiles (repeated)
-    // Encode each profile type that has samples
-
-    if (!cpuSamples.isEmpty()) {
-      encoder.writeNestedMessage(
-          OtlpProtoFields.ScopeProfiles.PROFILES,
-          enc -> {
-            try {
-              encodeProfile(enc, PROFILE_TYPE_CPU, UNIT_SAMPLES, cpuSamples, true);
-            } catch (IOException e) {
-              throw new RuntimeException(e);
-            }
-          });
-    }
-
-    if (!wallSamples.isEmpty()) {
-      encoder.writeNestedMessage(
-          OtlpProtoFields.ScopeProfiles.PROFILES,
-          enc -> {
-            try {
-              encodeProfile(enc, PROFILE_TYPE_WALL, UNIT_SAMPLES, wallSamples, true);
-            } catch (IOException e) {
-              throw new RuntimeException(e);
-            }
-          });
-    }
-
-    if (!allocSamples.isEmpty()) {
-      encoder.writeNestedMessage(
-          OtlpProtoFields.ScopeProfiles.PROFILES,
-          enc -> {
-            try {
-              // event-driven sample type — no period/period_type
-              encodeProfile(enc, PROFILE_TYPE_ALLOC, UNIT_BYTES, allocSamples, false);
-            } catch (IOException e) {
-              throw new RuntimeException(e);
-            }
-          });
-    }
-
-    if (!lockSamples.isEmpty()) {
-      encoder.writeNestedMessage(
-          OtlpProtoFields.ScopeProfiles.PROFILES,
-          enc -> {
-            try {
-              // event-driven sample type — no period/period_type
-              encodeProfile(enc, PROFILE_TYPE_LOCK, UNIT_NANOSECONDS, lockSamples, false);
-            } catch (IOException e) {
-              throw new RuntimeException(e);
-            }
-          });
-    }
   }
 
   private void encodeProfile(
@@ -1074,34 +1028,12 @@ public final class JfrToOtlpConverter {
     encoder.writeNestedMessage(
         OtlpProtoFields.KeyValueAndUnit.VALUE,
         enc -> {
-          switch (entry.valueType) {
-            case STRING:
-              // write the oneof field even for an empty string — writeStringField would skip
-              // it entirely, leaving the AnyValue with no field set (proto3 reads that as
-              // an unset value rather than string_value="")
-              String stringValue = (String) entry.value;
-              if (stringValue == null || stringValue.isEmpty()) {
-                enc.writeTag(
-                    OtlpProtoFields.AnyValue.STRING_VALUE,
-                    ProtobufEncoder.WIRETYPE_LENGTH_DELIMITED);
-                enc.writeVarint(0);
-              } else {
-                enc.writeStringField(OtlpProtoFields.AnyValue.STRING_VALUE, stringValue);
-              }
-              break;
-            case BOOL:
-              enc.writeBoolField(OtlpProtoFields.AnyValue.BOOL_VALUE, (Boolean) entry.value);
-              break;
-            case INT:
-              // int_value is a plain int64 — standard varint, not zigzag
-              enc.writeVarintField(OtlpProtoFields.AnyValue.INT_VALUE, (Long) entry.value);
-              break;
-            case DOUBLE:
-              // Note: protobuf doubles are fixed64, not varint
-              long doubleBits = Double.doubleToRawLongBits((Double) entry.value);
-              enc.writeFixed64Field(OtlpProtoFields.AnyValue.DOUBLE_VALUE, doubleBits);
-              break;
-          }
+          // write the oneof field even for an empty string — writeStringField would skip it
+          // entirely, leaving the AnyValue with no field set (proto3 reads that as an unset
+          // value rather than string_value=""); writeString encodes null/empty as length 0
+          enc.writeTag(
+              OtlpProtoFields.AnyValue.STRING_VALUE, ProtobufEncoder.WIRETYPE_LENGTH_DELIMITED);
+          enc.writeString(entry.value);
         });
 
     // Field 3: unit_strindex
@@ -1252,21 +1184,10 @@ public final class JfrToOtlpConverter {
     // profiles array
     json.name("profiles").beginArray();
 
-    if (!cpuSamples.isEmpty()) {
-      encodeProfileJson(json, PROFILE_TYPE_CPU, UNIT_SAMPLES, cpuSamples, true);
-    }
-
-    if (!wallSamples.isEmpty()) {
-      encodeProfileJson(json, PROFILE_TYPE_WALL, UNIT_SAMPLES, wallSamples, true);
-    }
-
-    if (!allocSamples.isEmpty()) {
-      encodeProfileJson(json, PROFILE_TYPE_ALLOC, UNIT_BYTES, allocSamples, false);
-    }
-
-    if (!lockSamples.isEmpty()) {
-      encodeProfileJson(json, PROFILE_TYPE_LOCK, UNIT_NANOSECONDS, lockSamples, false);
-    }
+    encodeProfileJson(json, PROFILE_TYPE_CPU, UNIT_SAMPLES, cpuSamples, true);
+    encodeProfileJson(json, PROFILE_TYPE_WALL, UNIT_SAMPLES, wallSamples, true);
+    encodeProfileJson(json, PROFILE_TYPE_ALLOC, UNIT_BYTES, allocSamples, false);
+    encodeProfileJson(json, PROFILE_TYPE_LOCK, UNIT_NANOSECONDS, lockSamples, false);
 
     json.endArray();
     json.endObject();
@@ -1278,6 +1199,9 @@ public final class JfrToOtlpConverter {
       String unit,
       List<SampleData> samples,
       boolean periodic) {
+    if (samples.isEmpty()) {
+      return;
+    }
     json.beginObject();
 
     // sample_type
@@ -1480,20 +1404,7 @@ public final class JfrToOtlpConverter {
 
     // value object (AnyValue)
     json.name("value").beginObject();
-    switch (entry.valueType) {
-      case STRING:
-        json.name("string_value").value((String) entry.value);
-        break;
-      case BOOL:
-        json.name("bool_value").value((Boolean) entry.value);
-        break;
-      case INT:
-        json.name("int_value").value((Long) entry.value);
-        break;
-      case DOUBLE:
-        json.name("double_value").value((Double) entry.value);
-        break;
-    }
+    json.name("string_value").value(entry.value);
     json.endObject();
 
     // unit_strindex

@@ -20,12 +20,6 @@ public final class OtlpProfileValidator {
   /**
    * Validates dictionary table constraints according to OTLP spec.
    *
-   * @param strings string table
-   * @param functions function table
-   * @param locations location table
-   * @param stacks stack table
-   * @param links link table
-   * @param attributes attribute table
    * @return validation result with any errors or warnings found
    */
   public static ValidationResult validateDictionaries(
@@ -37,34 +31,15 @@ public final class OtlpProfileValidator {
       AttributeTable attributes) {
 
     ValidationResult.Builder result = ValidationResult.builder();
-
-    // Validate StringTable
     validateStringTable(strings, result);
-
-    // Validate FunctionTable
     validateFunctionTable(functions, strings, result);
-
-    // Validate LocationTable
     validateLocationTable(locations, functions, result);
-
-    // Validate StackTable
     validateStackTable(stacks, locations, result);
-
-    // Validate LinkTable
     validateLinkTable(links, result);
-
-    // Validate AttributeTable
     validateAttributeTable(attributes, strings, result);
-
     return result.build();
   }
 
-  /**
-   * Validates string table constraints.
-   *
-   * @param strings the string table
-   * @param result the validation result builder
-   */
   private static void validateStringTable(StringTable strings, ValidationResult.Builder result) {
     // Check that table is not empty
     if (strings.size() == 0) {
@@ -103,13 +78,6 @@ public final class OtlpProfileValidator {
     }
   }
 
-  /**
-   * Validates function table constraints.
-   *
-   * @param functions the function table
-   * @param strings the string table (for reference validation)
-   * @param result the validation result builder
-   */
   private static void validateFunctionTable(
       FunctionTable functions, StringTable strings, ValidationResult.Builder result) {
 
@@ -121,52 +89,28 @@ public final class OtlpProfileValidator {
     // Validate that all function string indices reference valid strings
     for (int i = 0; i < functions.size(); i++) {
       FunctionTable.FunctionEntry entry = functions.get(i);
-
-      // Check name index
-      if (entry.nameIndex < 0 || entry.nameIndex >= strings.size()) {
-        result.addError(
-            "FunctionTable entry "
-                + i
-                + " has invalid nameIndex "
-                + entry.nameIndex
-                + " (StringTable size: "
-                + strings.size()
-                + ")");
-      }
-
-      // Check system name index
-      if (entry.systemNameIndex < 0 || entry.systemNameIndex >= strings.size()) {
-        result.addError(
-            "FunctionTable entry "
-                + i
-                + " has invalid systemNameIndex "
-                + entry.systemNameIndex
-                + " (StringTable size: "
-                + strings.size()
-                + ")");
-      }
-
-      // Check filename index
-      if (entry.filenameIndex < 0 || entry.filenameIndex >= strings.size()) {
-        result.addError(
-            "FunctionTable entry "
-                + i
-                + " has invalid filenameIndex "
-                + entry.filenameIndex
-                + " (StringTable size: "
-                + strings.size()
-                + ")");
-      }
+      String e = String.valueOf(i);
+      checkIndex(
+          result, "FunctionTable", e, "nameIndex", entry.nameIndex, "StringTable", strings.size());
+      checkIndex(
+          result,
+          "FunctionTable",
+          e,
+          "systemNameIndex",
+          entry.systemNameIndex,
+          "StringTable",
+          strings.size());
+      checkIndex(
+          result,
+          "FunctionTable",
+          e,
+          "filenameIndex",
+          entry.filenameIndex,
+          "StringTable",
+          strings.size());
     }
   }
 
-  /**
-   * Validates location table constraints.
-   *
-   * @param locations the location table
-   * @param functions the function table (for reference validation)
-   * @param result the validation result builder
-   */
   private static void validateLocationTable(
       LocationTable locations, FunctionTable functions, ValidationResult.Builder result) {
 
@@ -178,35 +122,21 @@ public final class OtlpProfileValidator {
     // Validate that all location line entries reference valid functions
     for (int i = 0; i < locations.size(); i++) {
       LocationTable.LocationEntry entry = locations.get(i);
-
-      // Check line entries if present
-      if (entry.lines != null && !entry.lines.isEmpty()) {
+      if (entry.lines != null) {
         for (int lineIdx = 0; lineIdx < entry.lines.size(); lineIdx++) {
-          LocationTable.LineEntry line = entry.lines.get(lineIdx);
-          if (line.functionIndex < 0 || line.functionIndex >= functions.size()) {
-            result.addError(
-                "LocationTable entry "
-                    + i
-                    + " line "
-                    + lineIdx
-                    + " has invalid functionIndex "
-                    + line.functionIndex
-                    + " (FunctionTable size: "
-                    + functions.size()
-                    + ")");
-          }
+          checkIndex(
+              result,
+              "LocationTable",
+              i + " line " + lineIdx,
+              "functionIndex",
+              entry.lines.get(lineIdx).functionIndex,
+              "FunctionTable",
+              functions.size());
         }
       }
     }
   }
 
-  /**
-   * Validates stack table constraints.
-   *
-   * @param stacks the stack table
-   * @param locations the location table (for reference validation)
-   * @param result the validation result builder
-   */
   private static void validateStackTable(
       StackTable stacks, LocationTable locations, ValidationResult.Builder result) {
 
@@ -226,30 +156,19 @@ public final class OtlpProfileValidator {
       StackTable.StackEntry entry = stacks.get(i);
       if (entry.locationIndices != null) {
         for (int j = 0; j < entry.locationIndices.length; j++) {
-          int locationIndex = entry.locationIndices[j];
-          if (locationIndex < 0 || locationIndex >= locations.size()) {
-            result.addError(
-                "StackTable entry "
-                    + i
-                    + " location "
-                    + j
-                    + " has invalid index "
-                    + locationIndex
-                    + " (LocationTable size: "
-                    + locations.size()
-                    + ")");
-          }
+          checkIndex(
+              result,
+              "StackTable",
+              i + " location " + j,
+              "index",
+              entry.locationIndices[j],
+              "LocationTable",
+              locations.size());
         }
       }
     }
   }
 
-  /**
-   * Validates link table constraints.
-   *
-   * @param links the link table
-   * @param result the validation result builder
-   */
   private static void validateLinkTable(LinkTable links, ValidationResult.Builder result) {
     if (links.size() == 0) {
       result.addError("LinkTable is empty - must have at least index 0 (null/unset)");
@@ -277,13 +196,6 @@ public final class OtlpProfileValidator {
     }
   }
 
-  /**
-   * Validates attribute table constraints.
-   *
-   * @param attributes the attribute table
-   * @param strings the string table (for reference validation)
-   * @param result the validation result builder
-   */
   private static void validateAttributeTable(
       AttributeTable attributes, StringTable strings, ValidationResult.Builder result) {
 
@@ -292,46 +204,43 @@ public final class OtlpProfileValidator {
       return;
     }
 
-    // Validate that all attribute key indices reference valid strings
+    // Validate that all attribute key and unit indices reference valid strings
     for (int i = 0; i < attributes.size(); i++) {
       AttributeTable.AttributeEntry entry = attributes.get(i);
-
-      // Check key index
-      if (entry.keyIndex < 0 || entry.keyIndex >= strings.size()) {
-        result.addError(
-            "AttributeTable entry "
-                + i
-                + " has invalid keyIndex "
-                + entry.keyIndex
-                + " (StringTable size: "
-                + strings.size()
-                + ")");
-      }
-
-      // Check unit index
-      if (entry.unitIndex < 0 || entry.unitIndex >= strings.size()) {
-        result.addError(
-            "AttributeTable entry "
-                + i
-                + " has invalid unitIndex "
-                + entry.unitIndex
-                + " (StringTable size: "
-                + strings.size()
-                + ")");
-      }
-
-      // Note: For STRING type, the value is stored as a String object, not an index into
-      // StringTable
-      // INT, BOOL, and DOUBLE types store their values directly as Object
+      String e = String.valueOf(i);
+      checkIndex(
+          result, "AttributeTable", e, "keyIndex", entry.keyIndex, "StringTable", strings.size());
+      checkIndex(
+          result, "AttributeTable", e, "unitIndex", entry.unitIndex, "StringTable", strings.size());
     }
   }
 
-  /**
-   * Checks if byte array is all zeros.
-   *
-   * @param bytes the byte array
-   * @return true if all bytes are zero
-   */
+  /** Reports an error when {@code index} is outside {@code [0, targetSize)}. */
+  private static void checkIndex(
+      ValidationResult.Builder result,
+      String table,
+      String entry,
+      String field,
+      int index,
+      String targetTable,
+      int targetSize) {
+    if (index < 0 || index >= targetSize) {
+      result.addError(
+          table
+              + " entry "
+              + entry
+              + " has invalid "
+              + field
+              + " "
+              + index
+              + " ("
+              + targetTable
+              + " size: "
+              + targetSize
+              + ")");
+    }
+  }
+
   private static boolean isZeroBytes(byte[] bytes) {
     if (bytes == null) {
       return true;

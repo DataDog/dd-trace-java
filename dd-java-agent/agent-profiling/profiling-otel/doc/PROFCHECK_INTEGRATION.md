@@ -48,15 +48,7 @@ profcheck <protobuf-file>
    - Currently in active development with OTLP community
 
 4. **Easy to Adopt**
-   ```bash
-   # Build profcheck
-   cd profcheck
-   go build -o profcheck ./cmd/profcheck
-
-   # Use with our converter
-   ./gradlew convertJfr --args="input.jfr output.pb"
-   profcheck output.pb
-   ```
+   - Build with `go build -o profcheck ./cmd/profcheck`, then run `profcheck output.pb` on converter output
 
 ### Cons
 
@@ -109,83 +101,24 @@ docker run --rm -v $(pwd):/data:ro profcheck:latest /data/output.pb
 - ✅ Reproducible environment
 - ✅ Works on any platform with Docker
 - ✅ Easy to integrate into CI/CD
-- ✅ Automatically fetches latest profcheck from PR branch
 
 ### Phase 2: CI/CD Integration
 
-Once profcheck is merged upstream, integrate into CI:
-
-```yaml
-# .github/workflows/validate-otlp.yml
-name: OTLP Validation
-
-on: [push, pull_request]
-
-jobs:
-  validate-otlp:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Install Go
-        uses: actions/setup-go@v4
-        with:
-          go-version: '1.25'
-
-      - name: Install profcheck
-        run: |
-          git clone https://github.com/open-telemetry/sig-profiling.git
-          cd sig-profiling/profcheck
-          go build -o $HOME/bin/profcheck ./cmd/profcheck
-          echo "$HOME/bin" >> $GITHUB_PATH
-
-      - name: Generate test profile
-        run: |
-          ./gradlew :dd-java-agent:agent-profiling:profiling-otel:convertJfr \
-            --args="test-data/sample.jfr test-output.pb"
-
-      - name: Validate with profcheck
-        run: profcheck test-output.pb
-```
+Once profcheck is merged upstream, run it in CI (e.g. a GitHub Actions job that builds profcheck with Go, converts a test JFR file via `convertJfr` and runs `profcheck` on the output).
 
 ### Phase 3: Test Integration (Long-term)
 
-Add profcheck validation to existing tests:
-
-```gradle
-// build.gradle.kts
-tasks.register<Exec>("validateOtlpWithProfcheck") {
-  group = "verification"
-  description = "Validate OTLP output using profcheck"
-
-  dependsOn("test")
-
-  commandLine("profcheck", "build/test-results/sample-output.pb")
-}
-
-tasks.named("check") {
-  dependsOn("validateOtlpWithProfcheck")
-}
-```
+Run profcheck as part of `check`. `ProfcheckValidationTest` already validates synthetic recordings this way, gated behind `-PrunOtlpValidation` since it needs Docker.
 
 ## Current Implementation Gaps
 
-Based on profcheck validation, our converter should ensure:
+Based on profcheck validation, our converter ensures:
 
 1. ✅ **String table starts with empty string** (index 0)
 2. ✅ **All indices are valid** (within bounds)
 3. ✅ **Dictionary zero values** (first entry must be zero/empty)
 4. ✅ **Time range consistency** (timestamps within profile bounds)
-5. ⚠️  **Attribute indices** (we don't currently use attributes)
-6. ⚠️  **Mapping table** (we don't currently populate mappings)
-
-### Known Gaps to Address
-
-Our current implementation doesn't populate:
-- Mapping table (binary/library information)
-- Attribute indices (resource/scope attributes)
-
-These are optional per spec but profcheck validates them if present.
+5. ⚠️  **Mapping table** (we don't currently populate mappings - binary/library information is optional per spec)
 
 ## Example Validation Output
 
@@ -205,32 +138,10 @@ output.pb: conformance checks failed: profile 0: sample[5]:
 
 ## Recommendations
 
-### Immediate Actions
-
 1. **Manual Testing**: Use profcheck locally to validate converter output
-2. **Document Usage**: Add profcheck instructions to CLI.md
-3. **Track Upstream**: Bump `SIG_PROFILING_COMMIT` together with the pinned proto version
-
-### Next Steps
-
-1. **CI Integration**: Add profcheck validation to GitHub Actions
-2. **Test Data**: Create test JFR files with known-good OTLP output
-3. **Regression Testing**: Run profcheck on every converter change
-
-### Long-term
-
-1. **Vendoring**: Consider vendoring profcheck or pre-built binaries
-2. **Test Suite**: Expand converter tests to cover all profcheck validations
-3. **Documentation**: Document profcheck validation in ARCHITECTURE.md
+2. **Track Upstream**: Bump `SIG_PROFILING_COMMIT` together with the pinned proto version
+3. **CI Integration**: Run profcheck on every converter change once upstream stabilizes (see Phase 2)
 
 ## Conclusion
 
-**YES, we can easily use profcheck to validate our OTLP profiles.**
-
-- ✅ Simple CLI tool with clear interface
-- ✅ No code changes required
-- ✅ Works with our existing protobuf output
-- ✅ Comprehensive validation coverage
-- ✅ Can be integrated into CI/CD
-
-**Recommended**: Start using profcheck manually now, integrate into CI after upstream PR merges.
+**YES, we can easily use profcheck to validate our OTLP profiles.** Start using profcheck manually now, integrate into CI after upstream PR merges.

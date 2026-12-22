@@ -50,8 +50,6 @@ jmh {
   }
 }
 
-// OTLP validation tests removed - use profcheck validation instead (see validateOtlp task below)
-
 configure<datadog.gradle.plugin.testJvmConstraints.TestJvmConstraintsExtension> {
   minJavaVersion = JavaVersion.VERSION_17
 }

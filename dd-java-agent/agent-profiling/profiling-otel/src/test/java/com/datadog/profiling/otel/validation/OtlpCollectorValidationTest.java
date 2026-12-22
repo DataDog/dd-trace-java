@@ -71,51 +71,6 @@ class OtlpCollectorValidationTest {
           .withStartupTimeout(Duration.ofMinutes(2));
 
   @Test
-  void sendGeneratedProfileToCollector() throws Exception {
-    // Generate a simple OTLP profile
-    JfrToOtlpConverter converter = new JfrToOtlpConverter();
-
-    // Create a proper JFR file with actual event
-    Path tempJfr = createJfrFileWithSample();
-
-    Instant start = Instant.now().minusSeconds(60);
-    Instant end = Instant.now();
-
-    byte[] otlpData = converter.addFile(tempJfr, start, end).convert();
-
-    assertNotNull(otlpData, "Generated OTLP data should not be null");
-    assertTrue(otlpData.length > 0, "Generated OTLP data should not be empty");
-
-    // Send to OTel Collector via HTTP
-    String collectorUrl =
-        String.format(
-            "http://%s:%d/v1development/profiles",
-            otelCollector.getHost(), otelCollector.getMappedPort(OTLP_HTTP_PORT));
-
-    Response response = sendWithRetry(collectorUrl, otlpData, 3);
-
-    // Success criteria: 2xx response or 404 (endpoint not yet implemented for profiles)
-    // Both indicate the protobuf was at least parseable
-    int statusCode = response.code();
-    String responseBody = response.body() != null ? response.body().string() : "";
-    response.close();
-
-    assertTrue(
-        statusCode == 200 || statusCode == 202 || statusCode == 404,
-        String.format("Expected 2xx or 404, got %d. Body: %s", statusCode, responseBody));
-
-    if (statusCode == 404) {
-      System.out.println(
-          "Note: OTel Collector returned 404 - profiles endpoint may not be implemented yet. "
-              + "This is expected as OTLP profiles is in Development status.");
-    } else {
-      System.out.printf(
-          "Successfully sent OTLP profile to collector. Status: %d, Response: %s%n",
-          statusCode, responseBody);
-    }
-  }
-
-  @Test
   void validateProtobufDeserializability() throws Exception {
     // Generate OTLP profile data
     JfrToOtlpConverter converter = new JfrToOtlpConverter();

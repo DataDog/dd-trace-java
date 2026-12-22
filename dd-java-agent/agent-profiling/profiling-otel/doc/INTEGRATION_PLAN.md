@@ -153,8 +153,11 @@ public final class OtlpProfileUploader implements RecordingDataListener {
 This eliminates:
 - Custom `OkHttpClient` construction
 - Custom `Request.Builder` / headers / gzip
-- Custom `handleResponse` / `handleFailure`
+- Custom `handleResponse` / `handleFailure` / `uploadSync` / `uploadAsync` and `compress()`
 - Custom connection pool eviction (delegated to `OtlpSender.shutdown()`)
+- Ad-hoc `profiling.otlp.url` / `profiling.otlp.compression.enabled` config keys
+
+Net: ~130 lines removed from `OtlpProfileUploader`, replaced by ~10 lines of `OtlpSender` delegation.
 
 What remains: conversion (JFR→OTLP) + lifecycle (retain/release, executor for async).
 
@@ -274,22 +277,3 @@ Add the new `communication/otlp-exporter` module (if Option 2) and wire it into 
 **Recommended order:** 6 → 1 → 2 → 3 → 4 → 5 → 8 → 7 → 9
 
 Step 6 first because it unblocks everything else. Steps 1-2 are additive and safe. Step 3 is the main rewrite.
-
-## What Gets Eliminated
-
-- Custom `OkHttpClient` construction in `OtlpProfileUploader` (~40 lines)
-- Custom `Request.Builder` / headers / gzip (~30 lines)
-- Custom `handleResponse` / `handleFailure` / `uploadSync` / `uploadAsync` (~60 lines)
-- Custom `compress()` method (~15 lines)
-- Custom connection pool eviction
-- Ad-hoc `profiling.otlp.url` / `profiling.otlp.compression.enabled` config keys
-- Duplicate retry/error handling logic
-
-**Net: ~130 lines removed from `OtlpProfileUploader` (~150 removed, ~20 added for factory), replaced by ~10 lines of `OtlpSender` delegation.**
-
-## What Stays
-
-- `JfrToOtlpConverter` (the JFR→OTLP conversion — this is profile-specific, not transport)
-- `RecordingDataListener` implementation + retain/release protocol
-- `ProfilingAgent` wiring (lambda wrapping OTLP + downstream JFR uploader)
-- `PROFILING_OTLP_ENABLED` and `PROFILING_OTLP_INCLUDE_ORIGINAL_PAYLOAD` config keys (profile-specific, not transport)

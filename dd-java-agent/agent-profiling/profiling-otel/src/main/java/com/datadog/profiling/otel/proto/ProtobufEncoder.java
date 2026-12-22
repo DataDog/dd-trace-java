@@ -2,7 +2,6 @@ package com.datadog.profiling.otel.proto;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
@@ -13,7 +12,6 @@ public final class ProtobufEncoder {
   public static final int WIRETYPE_VARINT = 0;
   public static final int WIRETYPE_FIXED64 = 1;
   public static final int WIRETYPE_LENGTH_DELIMITED = 2;
-  public static final int WIRETYPE_FIXED32 = 5;
 
   private byte[] buf;
   private int size;
@@ -52,10 +50,6 @@ public final class ProtobufEncoder {
     buf[size++] = (byte) value;
   }
 
-  public void writeSignedVarint(long value) {
-    writeVarint((value << 1) ^ (value >> 63));
-  }
-
   public void writeFixed64(long value) {
     if (size + 8 > buf.length) resize(8);
     buf[size] = (byte) (value & 0xFF);
@@ -67,15 +61,6 @@ public final class ProtobufEncoder {
     buf[size + 6] = (byte) ((value >> 48) & 0xFF);
     buf[size + 7] = (byte) ((value >> 56) & 0xFF);
     size += 8;
-  }
-
-  public void writeFixed32(int value) {
-    if (size + 4 > buf.length) resize(4);
-    buf[size] = (byte) (value & 0xFF);
-    buf[size + 1] = (byte) ((value >> 8) & 0xFF);
-    buf[size + 2] = (byte) ((value >> 16) & 0xFF);
-    buf[size + 3] = (byte) ((value >> 24) & 0xFF);
-    size += 4;
   }
 
   public void writeBytes(byte[] bytes) {
@@ -167,20 +152,26 @@ public final class ProtobufEncoder {
    * where index 0 is the null/unset sentinel.
    */
   public void writeNestedMessage(int fieldNumber, MessageWriter writer) {
+    writer.write(resetChild());
+    writeChild(fieldNumber);
+  }
+
+  private ProtobufEncoder resetChild() {
     if (child == null) {
       child = new ProtobufEncoder();
     } else {
       child.reset();
     }
-    writer.write(child);
+    return child;
+  }
 
+  // appends the child encoder's content as a length-delimited field
+  private void writeChild(int fieldNumber) {
     writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
     writeVarint(child.size);
-    if (child.size > 0) {
-      if (size + child.size > buf.length) resize(child.size);
-      System.arraycopy(child.buf, 0, buf, size, child.size);
-      size += child.size;
-    }
+    if (size + child.size > buf.length) resize(child.size);
+    System.arraycopy(child.buf, 0, buf, size, child.size);
+    size += child.size;
   }
 
   public void writeVarintField(int fieldNumber, long value) {
@@ -190,24 +181,10 @@ public final class ProtobufEncoder {
     }
   }
 
-  public void writeSignedVarintField(int fieldNumber, long value) {
-    if (value != 0) {
-      writeTag(fieldNumber, WIRETYPE_VARINT);
-      writeSignedVarint(value);
-    }
-  }
-
   public void writeFixed64Field(int fieldNumber, long value) {
     if (value != 0) {
       writeTag(fieldNumber, WIRETYPE_FIXED64);
       writeFixed64(value);
-    }
-  }
-
-  public void writeFixed32Field(int fieldNumber, int value) {
-    if (value != 0) {
-      writeTag(fieldNumber, WIRETYPE_FIXED32);
-      writeFixed32(value);
     }
   }
 
@@ -263,75 +240,21 @@ public final class ProtobufEncoder {
     }
   }
 
-  public void writeBoolField(int fieldNumber, boolean value) {
-    if (value) {
-      writeTag(fieldNumber, WIRETYPE_VARINT);
-      writeVarint(1);
-    }
-  }
-
   public void writePackedVarintField(int fieldNumber, int[] values) {
     if (values == null || values.length == 0) {
       return; // Empty packed arrays are omitted per protobuf3 spec
     }
-    if (child == null) {
-      child = new ProtobufEncoder();
-    } else {
-      child.reset();
-    }
+    ProtobufEncoder packed = resetChild();
     for (int value : values) {
-      child.writeVarint(value);
+      packed.writeVarint(value);
     }
-    writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
-    writeVarint(child.size);
-    if (size + child.size > buf.length) resize(child.size);
-    System.arraycopy(child.buf, 0, buf, size, child.size);
-    size += child.size;
-  }
-
-  public void writePackedVarintField(int fieldNumber, long[] values) {
-    if (values == null || values.length == 0) {
-      return;
-    }
-    if (child == null) {
-      child = new ProtobufEncoder();
-    } else {
-      child.reset();
-    }
-    for (long value : values) {
-      child.writeVarint(value);
-    }
-    writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
-    writeVarint(child.size);
-    if (size + child.size > buf.length) resize(child.size);
-    System.arraycopy(child.buf, 0, buf, size, child.size);
-    size += child.size;
+    writeChild(fieldNumber);
   }
 
   /** Single-value variant — avoids {@code new long[]{value}} allocation at call site. */
   public void writePackedVarintField(int fieldNumber, long value) {
-    if (child == null) {
-      child = new ProtobufEncoder();
-    } else {
-      child.reset();
-    }
-    child.writeVarint(value);
-    writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
-    writeVarint(child.size);
-    if (size + child.size > buf.length) resize(child.size);
-    System.arraycopy(child.buf, 0, buf, size, child.size);
-    size += child.size;
-  }
-
-  public void writePackedFixed64Field(int fieldNumber, long[] values) {
-    if (values == null || values.length == 0) {
-      return;
-    }
-    writeTag(fieldNumber, WIRETYPE_LENGTH_DELIMITED);
-    writeVarint(values.length * 8L);
-    for (long value : values) {
-      writeFixed64(value);
-    }
+    resetChild().writeVarint(value);
+    writeChild(fieldNumber);
   }
 
   /** Single-value variant — avoids {@code new long[]{value}} allocation at call site. */
@@ -352,10 +275,6 @@ public final class ProtobufEncoder {
    */
   public ByteBuffer toByteBuffer() {
     return ByteBuffer.wrap(buf, 0, size);
-  }
-
-  public void writeTo(OutputStream out) throws IOException {
-    out.write(buf, 0, size);
   }
 
   public int size() {

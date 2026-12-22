@@ -55,13 +55,6 @@ class ProtobufEncoderTest {
   }
 
   @Test
-  void writeFixed32() {
-    encoder.writeFixed32(0x01020304);
-    // Little-endian
-    assertArrayEquals(new byte[] {0x04, 0x03, 0x02, 0x01}, encoder.toByteArray());
-  }
-
-  @Test
   void writeTag() {
     encoder.writeTag(1, ProtobufEncoder.WIRETYPE_VARINT);
     // Field 1, wire type 0 = (1 << 3) | 0 = 0x08
@@ -126,19 +119,6 @@ class ProtobufEncoderTest {
   }
 
   @Test
-  void writeBoolFieldTrue() {
-    encoder.writeBoolField(1, true);
-    // Tag (field 1, varint) + 1
-    assertArrayEquals(new byte[] {0x08, 0x01}, encoder.toByteArray());
-  }
-
-  @Test
-  void writeBoolFieldFalseSkips() {
-    encoder.writeBoolField(1, false);
-    assertEquals(0, encoder.size());
-  }
-
-  @Test
   void writeNestedMessage() {
     encoder.writeNestedMessage(
         1,
@@ -179,7 +159,7 @@ class ProtobufEncoderTest {
 
   @Test
   void writePackedFixed64Field() {
-    encoder.writePackedFixed64Field(1, new long[] {0x0102030405060708L});
+    encoder.writePackedFixed64Field(1, 0x0102030405060708L);
     // Tag + length (8) + little-endian value
     assertArrayEquals(
         new byte[] {0x0A, 0x08, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01},
@@ -192,20 +172,6 @@ class ProtobufEncoderTest {
     assertEquals(1, encoder.size());
     encoder.reset();
     assertEquals(0, encoder.size());
-  }
-
-  @Test
-  void writeSignedVarintPositive() {
-    encoder.writeSignedVarint(1);
-    // ZigZag: 1 -> 2
-    assertArrayEquals(new byte[] {0x02}, encoder.toByteArray());
-  }
-
-  @Test
-  void writeSignedVarintNegative() {
-    encoder.writeSignedVarint(-1);
-    // ZigZag: -1 -> 1
-    assertArrayEquals(new byte[] {0x01}, encoder.toByteArray());
   }
 
   @Test

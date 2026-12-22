@@ -64,13 +64,13 @@ public class DictionaryTableBenchmark {
 
   // Link table test data
   private LinkTable linkTable;
-  private byte[][] linkTraceIds;
-  private byte[][] linkSpanIds;
+  private long[] linkTraceIds;
+  private long[] linkSpanIds;
 
   // Attribute table test data
   private AttributeTable attributeTable;
   private int[] attributeKeyIndices;
-  private long[] attributeValues;
+  private String[] attributeValues;
   private int[] attributeUnitIndices;
 
   @Setup(Level.Trial)
@@ -133,23 +133,21 @@ public class DictionaryTableBenchmark {
 
     // Setup LinkTable
     linkTable = new LinkTable();
-    linkTraceIds = new byte[poolSize][];
-    linkSpanIds = new byte[poolSize][];
+    linkTraceIds = new long[poolSize];
+    linkSpanIds = new long[poolSize];
     for (int i = 0; i < poolSize; i++) {
-      linkTraceIds[i] = new byte[16];
-      linkSpanIds[i] = new byte[8];
-      rnd.nextBytes(linkTraceIds[i]);
-      rnd.nextBytes(linkSpanIds[i]);
+      linkTraceIds[i] = rnd.nextLong();
+      linkSpanIds[i] = rnd.nextLong();
     }
 
     // Setup AttributeTable
     attributeTable = new AttributeTable();
     attributeKeyIndices = new int[poolSize];
-    attributeValues = new long[poolSize];
+    attributeValues = new String[poolSize];
     attributeUnitIndices = new int[poolSize];
     for (int i = 0; i < poolSize; i++) {
       attributeKeyIndices[i] = i % 10; // Reuse keys
-      attributeValues[i] = rnd.nextLong();
+      attributeValues[i] = Long.toString(rnd.nextLong());
       attributeUnitIndices[i] = i % 5; // Reuse units
     }
   }
@@ -204,7 +202,7 @@ public class DictionaryTableBenchmark {
   public void internAttribute(Blackhole bh) {
     int idx = ThreadLocalRandom.current().nextInt(attributeKeyIndices.length);
     int result =
-        attributeTable.internInt(
+        attributeTable.internString(
             attributeKeyIndices[idx], attributeValues[idx], attributeUnitIndices[idx]);
     bh.consume(result);
   }

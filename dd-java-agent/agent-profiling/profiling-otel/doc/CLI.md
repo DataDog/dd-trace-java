@@ -44,23 +44,7 @@ Convert to JSON for human inspection:
 
 ### Examples
 
-#### Basic Conversion
-
-Convert single JFR to protobuf:
-
-```bash
-./gradlew :dd-java-agent:agent-profiling:profiling-otel:convertJfr \
-  --args="recording.jfr output.pb"
-```
-
 #### JSON Output for Inspection
-
-Output compact JSON for processing:
-
-```bash
-./gradlew :dd-java-agent:agent-profiling:profiling-otel:convertJfr \
-  --args="--json recording.jfr output.json"
-```
 
 Output pretty-printed JSON for human inspection:
 
@@ -201,33 +185,9 @@ To test with production JFR recordings:
      --args="--json $latest output.json"
    ```
 
-3. **Compare formats**:
-   ```bash
-   # Original JFR size
-   ls -lh recording.jfr
-
-   # OTLP protobuf size
-   ./gradlew :dd-java-agent:agent-profiling:profiling-otel:convertJfr \
-     --args="recording.jfr output.pb"
-   ls -lh output.pb
-
-   # OTLP JSON size (larger due to text encoding)
-   ./gradlew :dd-java-agent:agent-profiling:profiling-otel:convertJfr \
-     --args="--json recording.jfr output.json"
-   ls -lh output.json
-   ```
-
 ## Performance Testing
 
-For performance benchmarks, use the JMH benchmarks instead:
-
-```bash
-# Run end-to-end conversion benchmark
-./gradlew :dd-java-agent:agent-profiling:profiling-otel:jmh \
-  -PjmhIncludes="JfrToOtlpConverterBenchmark"
-```
-
-See [BENCHMARKS.md](BENCHMARKS.md) for details.
+For performance benchmarks, use the JMH benchmarks instead - see [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Troubleshooting
 
@@ -326,11 +286,9 @@ dd-java-agent/agent-profiling/profiling-otel/convert-jfr.sh
 
 ### Options
 
-- `--json` - Output in JSON format instead of protobuf
-- `--pretty` - Pretty-print JSON output (implies --json)
-- `--include-payload` - Include original JFR payload in OTLP output
+Accepts the same options as the CLI (see [Options](#options)), plus:
+
 - `--diagnostics` - Show detailed diagnostics (file sizes, conversion time)
-- `--help` - Show help message
 
 ### Examples
 
@@ -339,32 +297,12 @@ Basic conversion:
 ./convert-jfr.sh recording.jfr output.pb
 ```
 
-Convert to JSON:
-```bash
-./convert-jfr.sh --json recording.jfr output.json
-```
-
-Convert to pretty-printed JSON:
-```bash
-./convert-jfr.sh --pretty recording.jfr output.json
-```
-
-Include original JFR payload:
-```bash
-./convert-jfr.sh --include-payload recording.jfr output.pb
-```
-
-Combine multiple files:
-```bash
-./convert-jfr.sh file1.jfr file2.jfr file3.jfr merged.pb
-```
-
 Show detailed diagnostics:
 ```bash
 ./convert-jfr.sh --diagnostics recording.jfr output.pb
 ```
 
-Output with diagnostics:
+Output with diagnostics (without `--diagnostics` only `[SUCCESS] Converted: output.pb (45.2KB, 127ms)` is printed):
 ```
 [DIAG] Input: recording.jfr (89.3KB)
 [DIAG] Total input size: 89.3KB
@@ -382,11 +320,6 @@ Conversion complete!
 [DIAG] Space saved: 44.1KB (49.4% reduction)
 ```
 
-Without diagnostics (concise):
-```
-[SUCCESS] Converted: output.pb (45.2KB, 127ms)
-```
-
 ### Features
 
 - **Fast execution**: Uses fat jar for ~31x faster execution vs Gradle (< 0.5s total)
@@ -396,30 +329,6 @@ Without diagnostics (concise):
 - **File size reporting**: Shows output file size after conversion
 - **Diagnostics mode**: Detailed metrics including input/output sizes, conversion time, and compression ratio
 - **Error handling**: Clear error messages if conversion fails
-
-### Script Output
-
-Without diagnostics (default):
-```
-[SUCCESS] Converted: output.pb (45.2KB, 127ms)
-```
-
-With --diagnostics flag:
-```
-[DIAG] Input: recording.jfr (89.3KB)
-Converting 1 JFR file(s) to OTLP format...
-  Adding: recording.jfr
-Conversion complete!
-  Output: output.pb
-  Format: PROTO
-  Size: 45.2 KB
-  Time: 127 ms
-
-[DIAG] === Enhanced Diagnostics ===
-[DIAG] Input → Output: 89.3KB → 45.2KB
-[DIAG] Compression: 50.6% of original
-[DIAG] Space saved: 44.1KB (49.4% reduction)
-```
 
 ### When to Use
 

@@ -6,13 +6,7 @@ plugins {
 description = "otlp-exporter"
 
 dependencies {
-  api(project(":dd-trace-api"))
   api(project(":communication"))
-  api(project(":internal-api"))
-  implementation(project(":utils:logging-utils"))
-  implementation(libs.slf4j)
 
   testImplementation(libs.bundles.junit5)
-  testImplementation(libs.bundles.mockito)
-  testImplementation(libs.okhttp3.mockwebserver)
 }
