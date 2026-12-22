@@ -45,6 +45,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.spark.ExceptionFailure;
@@ -1228,7 +1229,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private synchronized void onConnectEvent(SparkListenerEvent event) {
-    connectServer = true;
+    if (!connectServer) {
+      connectServer = true;
+      // onSqlFailure runs on the query's thread, so a session's analysis failure can arrive before
+      // the bus delivers the first Connect event; it belongs to that session, not the server
+      applicationRollup.clearSqlFailure();
+    }
     String eventName = event.getClass().getName();
     if (SparkConnectSession.SESSION_STARTED_EVENT.equals(eventName)) {
       String sessionId = readEventField(event, "sessionId");
@@ -1675,34 +1681,28 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private void addPropertiesTags(AgentTracer.SpanBuilder builder, Properties properties) {
-    if (properties == null) {
-      return;
-    }
-
-    for (String propertyName : properties.stringPropertyNames()) {
-      if (propertyName.startsWith(RUNTIME_TAGS_PREFIX)) {
-        String value = properties.getProperty(propertyName);
-        String key = propertyName.substring(RUNTIME_TAGS_PREFIX.length());
-
-        builder.withTag(key, value);
-      }
-    }
+    forEachRuntimeTag(properties, builder::withTag);
   }
 
   /** The {@code spark.datadog.tags.*} properties, without the prefix, as a new mutable map. */
   private Map<String, String> getRuntimeTags(Properties properties) {
     Map<String, String> tags = new HashMap<>();
+    forEachRuntimeTag(properties, tags::put);
+    return tags;
+  }
+
+  /** Passes each {@code spark.datadog.tags.*} property, without the prefix, to {@code action}. */
+  private void forEachRuntimeTag(Properties properties, BiConsumer<String, String> action) {
     if (properties == null) {
-      return tags;
+      return;
     }
     for (String propertyName : properties.stringPropertyNames()) {
       if (propertyName.startsWith(RUNTIME_TAGS_PREFIX)) {
-        tags.put(
+        action.accept(
             propertyName.substring(RUNTIME_TAGS_PREFIX.length()),
             properties.getProperty(propertyName));
       }
     }
-    return tags;
   }
 
   private long stageSpanKey(int stageId, int attemptId) {
