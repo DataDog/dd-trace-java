@@ -17,6 +17,7 @@ testJvmConstraints {
 }
 
 addTestSuiteForDir("latestDepTest", "test")
+addTestSuiteForDir("latest22Test", "test")
 
 dependencies {
   compileOnly group: 'jakarta.websocket', name: 'jakarta.websocket-client-api', version: '2.0.0'
@@ -24,16 +25,25 @@ dependencies {
 
   testRuntimeOnly project(":dd-java-agent:instrumentation:websocket:javax-websocket-1.0")
   testImplementation group: 'org.glassfish.tyrus', name: 'tyrus-container-inmemory', version: '2.0.0'
-  latestDepTestImplementation('org.glassfish.tyrus:tyrus-container-inmemory:2.2.+') {
-    because 'Tyrus 2.3 requires Java 21'
+
+  // Tyrus declares the WebSocket APIs as provided starting with 2.2.3.
+  latest22TestImplementation 'org.glassfish.tyrus:tyrus-container-inmemory:2.2.+'
+  latest22TestImplementation 'jakarta.websocket:jakarta.websocket-api:2.2.0'
+  latest22TestImplementation 'jakarta.websocket:jakarta.websocket-client-api:2.2.0'
+
+  latestDepTestImplementation 'org.glassfish.tyrus:tyrus-container-inmemory:[2.3.0-M2,)'
+  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-api:2.3.+'
+  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-client-api:2.3.+'
+}
+
+tasks.named('latest22Test', Test) {
+  testJvmConstraints {
+    minJavaVersion = JavaVersion.VERSION_17
   }
-  // Tyrus 2.2.3 declares the WebSocket APIs as provided.
-  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-api:2.2.0'
-  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-client-api:2.2.0'
 }
 
 tasks.named('latestDepTest', Test) {
   testJvmConstraints {
-    minJavaVersion = JavaVersion.VERSION_17
+    minJavaVersion = JavaVersion.VERSION_21
   }
 }
