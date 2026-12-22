@@ -215,8 +215,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Open Spark job ID to its Connect session. */
   private final HashMap<Integer, SparkConnectSession> jobToConnectSession = new HashMap<>();
 
-  /** True once a Spark Connect event has been seen, i.e. this is a Connect server. */
-  private boolean connectServer;
+  /**
+   * True once a Spark Connect event has been seen, i.e. this is a Connect server. Volatile because
+   * {@link #onExecutorMetricsUpdate} reads it without the lock.
+   */
+  private volatile boolean connectServer;
 
   /** True once the open-session cap has been reported. */
   private boolean connectSessionCapLogged;
@@ -1147,8 +1150,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   @Override
   public void onExecutorMetricsUpdate(SparkListenerExecutorMetricsUpdate executorMetricsUpdate) {
-    // Driver heartbeats carry no timestamp; they only drive the idle sweep. connectServer is only
-    // written on the listener bus thread, which also delivers this event.
+    // Driver heartbeats carry no timestamp; they only drive the idle sweep
     if (databricksTaskRunsEnabled || connectServer) {
       maybeSweep();
     }
