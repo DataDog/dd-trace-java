@@ -34,7 +34,7 @@ class TextMapExtractAdapterKeysTest {
 
     List<String> seen = new ArrayList<>();
     new TextMapExtractAdapter(false)
-        .forEachKeyValue(headers, TRACE_KEYS, (key, value) -> seen.add(key + "=" + value));
+        .forEachKeyValue(headers, () -> TRACE_KEYS, (key, value) -> seen.add(key + "=" + value));
 
     assertNotNull(RecordHeaderAccess.get());
     // a fetched key matching a declared name comes back as the (lower-cased) declared name
@@ -58,7 +58,7 @@ class TextMapExtractAdapterKeysTest {
     new TextMapExtractAdapter(false)
         .forEachKeyValue(
             headers,
-            CarrierKeys.builder().prefix("ot-baggage-").build(),
+            () -> CarrierKeys.builder().prefix("ot-baggage-").build(),
             (key, value) -> seen.add(key + "=" + value));
     assertEquals(singletonList("ot-baggage-user=alice"), seen);
   }
@@ -70,7 +70,7 @@ class TextMapExtractAdapterKeysTest {
     headers.add(fetched("content-type", "application/json"));
     List<String> seen = new ArrayList<>();
     new TextMapExtractAdapter(false)
-        .forEachKeyValue(headers, CarrierKeys.all(), (key, value) -> seen.add(key));
+        .forEachKeyValue(headers, CarrierKeys::all, (key, value) -> seen.add(key));
     assertEquals(asList("x-datadog-trace-id", "content-type"), seen);
   }
 
@@ -84,7 +84,7 @@ class TextMapExtractAdapterKeysTest {
     headers.add(new RecordHeader("content-type", "not base64!".getBytes(UTF_8)));
     List<String> seen = new ArrayList<>();
     new TextMapExtractAdapter(true)
-        .forEachKeyValue(headers, TRACE_KEYS, (key, value) -> seen.add(key + "=" + value));
+        .forEachKeyValue(headers, () -> TRACE_KEYS, (key, value) -> seen.add(key + "=" + value));
     assertEquals(singletonList("traceparent=00-abc-def-01"), seen);
   }
 
@@ -125,7 +125,7 @@ class TextMapExtractAdapterKeysTest {
     new TextMapExtractAdapter(false)
         .forEachKeyValue(
             headers,
-            CarrierKeys.of("traceparent", "x-r\u00e9gion"),
+            () -> CarrierKeys.of("traceparent", "x-r\u00e9gion"),
             (key, value) -> seen.add(key + "=" + value));
     assertEquals(singletonList("x-r\u00e9gion=eu"), seen);
   }

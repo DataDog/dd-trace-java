@@ -4,12 +4,16 @@ import datadog.context.Context;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 class CompositePropagator implements Propagator {
   private final Propagator[] propagators;
 
   /** The last union of the propagators' keys, with the parts it was built from. */
   private volatile KeysUnion keys;
+
+  /** {@link #keys()}, so only visitors that filter on the keys work them out. */
+  private final Supplier<CarrierKeys> keysSupplier = this::keys;
 
   CompositePropagator(Propagator[] propagators) {
     this.propagators = propagators;
@@ -66,7 +70,7 @@ class CompositePropagator implements Propagator {
   public <C> Context extract(Context context, C carrier, CarrierVisitor<C> visitor) {
     // Extract and cache the carrier key/value pairs the propagators read
     CarrierCache carrierCache = new CarrierCache();
-    visitor.forEachKeyValue(carrier, keys(), carrierCache);
+    visitor.forEachKeyValue(carrier, this.keysSupplier, carrierCache);
     // Run the multiple extractions on cache
     for (Propagator propagator : this.propagators) {
       context = propagator.extract(context, carrierCache, carrierCache);

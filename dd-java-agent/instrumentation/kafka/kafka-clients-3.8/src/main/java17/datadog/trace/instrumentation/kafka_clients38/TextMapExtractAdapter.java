@@ -12,6 +12,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentPropagation.ContextVisit
 import datadog.trace.util.Base64Decoding;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeader;
@@ -48,10 +49,10 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
    */
   @Override
   public void forEachKeyValue(
-      Headers carrier, CarrierKeys keys, BiConsumer<String, String> visitor) {
+      Headers carrier, Supplier<CarrierKeys> keys, BiConsumer<String, String> visitor) {
     visit(
         carrier,
-        keys,
+        keys.get(),
         (key, value) -> {
           visitor.accept(key, value);
           return true;

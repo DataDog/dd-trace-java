@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class CompositePropagatorKeysTest {
@@ -21,6 +22,7 @@ class CompositePropagatorKeysTest {
   static final class RecordingPropagator implements Propagator {
     CarrierKeys keys;
     final List<String> seen = new ArrayList<>();
+    int keysCalls;
 
     RecordingPropagator(CarrierKeys keys) {
       this.keys = keys;
@@ -37,6 +39,7 @@ class CompositePropagatorKeysTest {
 
     @Override
     public CarrierKeys keys() {
+      keysCalls++;
       return keys;
     }
   }
@@ -52,7 +55,10 @@ class CompositePropagatorKeysTest {
 
     @Override
     public void forEachKeyValue(
-        Map<String, String> carrier, CarrierKeys keys, BiConsumer<String, String> visitor) {
+        Map<String, String> carrier,
+        Supplier<CarrierKeys> keysSupplier,
+        BiConsumer<String, String> visitor) {
+      CarrierKeys keys = keysSupplier.get();
       lastKeys = keys;
       carrier.forEach((key, value) -> {
         if (keys.contains(key)) {
@@ -95,7 +101,8 @@ class CompositePropagatorKeysTest {
     assertSame(composite.keys(), visitor.lastKeys);
     // each propagator sees the keys any of them reads, and none that no propagator reads
     assertEquals(2, tracing.seen.size());
-    assertTrue(tracing.seen.contains("traceparent") && tracing.seen.contains("baggage"));
+    assertTrue(tracing.seen.contains("traceparent"));
+    assertTrue(tracing.seen.contains("baggage"));
     assertEquals(tracing.seen, baggage.seen);
   }
 
@@ -107,6 +114,8 @@ class CompositePropagatorKeysTest {
     composite.extract(root(), carrier(), (carrier, visitor) -> carrier.forEach(visitor));
 
     assertEquals(3, tracing.seen.size());
+    // nothing filters, so nothing worked out the keys
+    assertEquals(0, tracing.keysCalls);
   }
 
   @Test
