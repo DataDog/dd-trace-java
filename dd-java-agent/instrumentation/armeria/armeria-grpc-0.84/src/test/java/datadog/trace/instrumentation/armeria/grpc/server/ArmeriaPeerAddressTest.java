@@ -25,7 +25,9 @@ class ArmeriaPeerAddressTest {
   /** Same shape as Armeria's {@code DomainSocketAddress}, which 0.84 does not have. */
   @Test
   void skipsUnixDomainSocket() throws UnknownHostException {
-    InetAddress unixHost = InetAddress.getByAddress("unix:/tmp/server.sock", new byte[4]);
+    byte[] discardAddress = new byte[16]; // 100::, not a wildcard address
+    discardAddress[0] = 1;
+    InetAddress unixHost = InetAddress.getByAddress("unix:/tmp/server.sock", discardAddress);
 
     assertNull(ArmeriaPeerAddress.toInetPeer(new InetSocketAddress(unixHost, 1)));
   }
