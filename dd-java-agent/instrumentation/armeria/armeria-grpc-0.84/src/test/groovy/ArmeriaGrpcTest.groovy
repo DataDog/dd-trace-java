@@ -62,6 +62,8 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
   boolean appSecHeaderDone = false
   def collectedAppSecServerMethods = []
   def collectedAppSecReqMsgs = []
+  /** Peer addresses received by the requestClientSocketAddress callback. */
+  final List<Map<String, Object>> collectedAppSecPeers = synchronizedList([])
   final RecordingAppSecContext appSecContext = new RecordingAppSecContext()
   /** Names of the AppSec callbacks that returned a Flow, in call order. */
   final List<String> firedAppSecEvents = synchronizedList([])
@@ -116,6 +118,7 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
   def setup() {
     ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(appSecContext) } as Supplier<Flow>)
     ig.registerCallback(EVENTS.requestClientSocketAddress(), { reqCtx, ip, port ->
+      collectedAppSecPeers << [ip: ip, port: port]
       appSecFlow('requestClientSocketAddress')
     } as TriFunction<RequestContext, String, Integer, Flow<Void>>)
     ig.registerCallback(EVENTS.requestHeader(), { reqCtx, name, value ->
@@ -402,16 +405,20 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     collectedAppSecReqMsgs.size() == 1
     firedAppSecEvents.count { it == event } == 1
 
+    and: 'the socket peer address is reported once'
+    collectedAppSecPeers.size() == 1
+    InetAddress.getByName(collectedAppSecPeers.first().ip as String).isLoopbackAddress()
+    collectedAppSecPeers.first().port > 0
+
     and: 'only a blocking action is reported, once, as a block failure'
     appSecContext.blockFailures.get() == expectedBlockFailures
 
     cleanup:
     serverRule.stop().get()
 
-    // No requestClientSocketAddress row: ArmeriaServerCall (armeria-grpc 1.0.0, the tested version) does not
-    // override ServerCall#getAttributes(), so TRANSPORT_ATTR_REMOTE_ADDR is absent and that callback never fires.
     where:
     event                        | flow                   | expectedBlockFailures
+    'requestClientSocketAddress' | new BlockingFlow()     | 1
     'requestHeaderDone'          | new BlockingFlow()     | 1
     'grpcServerMethod'           | new BlockingFlow()     | 1
     'grpcServerRequestMessage'   | new BlockingFlow()     | 1

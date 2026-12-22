@@ -289,10 +289,17 @@ public class TracingServerInterceptor implements ServerInterceptor {
 
   private static <ReqT, RespT> void callIGCallbackClientAddress(
       CallbackProvider cbp, RequestContext ctx, ServerCall<ReqT, RespT> call) {
-    SocketAddress socketAddress = call.getAttributes().get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR);
     TriFunction<RequestContext, String, Integer, Flow<Void>> cb =
         cbp.getCallback(EVENTS.requestClientSocketAddress());
-    if (socketAddress == null || !(socketAddress instanceof InetSocketAddress) || cb == null) {
+    if (cb == null) {
+      return;
+    }
+    SocketAddress socketAddress = call.getAttributes().get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR);
+    if (socketAddress == null) {
+      // Armeria does not set the gRPC transport attribute, so ask its own request context
+      socketAddress = ArmeriaPeerAddress.current();
+    }
+    if (!(socketAddress instanceof InetSocketAddress)) {
       return;
     }
 
