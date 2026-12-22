@@ -41,6 +41,7 @@ class ClientIpAddressResolverTest {
     "public IPv6 header            | 2001:4860:4860::8888                  | 1.2.3.4         | 2001:4860:4860::8888",
     "public peer beats loopback    | ::1                                   | 1.2.3.4         | 1.2.3.4             ",
     "public peer beats CGNAT       | 100.64.0.1                            | 1.2.3.4         | 1.2.3.4             ",
+    "private header beats CGNAT    | 10.0.0.2                              | 100.64.0.1      | 10.0.0.2            ",
     "CGNAT forwarded chain         | '192.168.0.1, 100.65.0.1, 1.1.1.1'    | 8.8.8.8         | 1.1.1.1             "
   })
   void resolvesHeadersAndPeer(String header, String peer, String expected)
@@ -52,7 +53,7 @@ class ClientIpAddressResolverTest {
   @TableTest({
     "Scenario           | Address           | Private",
     "below CGNAT range  | 100.63.255.255    | false  ",
-    "CGNAT range start  | 100.64.0.1        | true   ",
+    "CGNAT range start  | 100.64.0.0        | true   ",
     "inside CGNAT range | 100.65.0.1        | true   ",
     "CGNAT range end    | 100.127.255.255   | true   ",
     "above CGNAT range  | 100.128.0.0       | false  ",
