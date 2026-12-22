@@ -24,12 +24,12 @@ dependencies {
 
   testRuntimeOnly project(":dd-java-agent:instrumentation:websocket:javax-websocket-1.0")
   testImplementation group: 'org.glassfish.tyrus', name: 'tyrus-container-inmemory', version: '2.0.0'
-  latestDepTestImplementation(group: 'org.glassfish.tyrus', name: 'tyrus-container-inmemory', version: '+') {
-    version {
-      reject '2.3.0-M1'
-    }
-    because 'Tyrus 2.3.0-M1 depends on broken Grizzly 5.0.0 POM metadata'
+  latestDepTestImplementation('org.glassfish.tyrus:tyrus-container-inmemory:2.2.+') {
+    because 'Tyrus 2.3 requires Java 21'
   }
+  // Tyrus 2.2.3 declares the WebSocket APIs as provided.
+  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-api:2.2.0'
+  latestDepTestImplementation 'jakarta.websocket:jakarta.websocket-client-api:2.2.0'
 }
 
 tasks.named('latestDepTest', Test) {
