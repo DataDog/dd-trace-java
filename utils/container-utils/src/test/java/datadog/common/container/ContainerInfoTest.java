@@ -544,6 +544,18 @@ public class ContainerInfoTest extends DDJavaSpecification {
     assertEquals("app", podIdentity.containerName);
   }
 
+  @TableTest({
+    "Scenario                           | Container ID | Cgroup inode | Has identity",
+    "container ID known                 | abc          | 0            | true        ",
+    "private cgroup namespace           |              | 19971        | true        ",
+    "host cgroup namespace or no cgroup |              | 0            | false       ",
+    "empty container ID                 | ''           | 0            | false       "
+  })
+  void hasContainerIdentityFromContainerIdOrCgroupInode(
+      String containerId, long cgroupInode, boolean expected) {
+    assertEquals(expected, ContainerInfo.hasContainerIdentity(containerId, cgroupInode));
+  }
+
   /**
    * Initializes the real lookup (environment variables read through {@code ConfigHelper}, the real
    * mountinfo): it must not throw on any host, and what it finds must be well formed.

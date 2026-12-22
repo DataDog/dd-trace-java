@@ -189,12 +189,18 @@ public class ContainerInfo {
             ConfigHelper.env(ENTITY_ID_ENV),
             ConfigHelper.env(EXTERNAL_ENV_VARIABLE),
             INSTANCE.getPodId(),
-            // a container identity is known: the container ID, or a fallback cgroup inode, which
-            // only exists outside the host cgroup namespace. False on a bare-metal or VM host and
-            // where there are no cgroups, unlike isRunningInContainer(), which is true whenever
-            // /proc/self/cgroup is readable
-            ENTITY_ID != null,
+            hasContainerIdentity(INSTANCE.getContainerId(), FALLBACK_CGROUP_INODE),
             MOUNTINFO_DEFAULT_PROCFILE);
+  }
+
+  /**
+   * Whether a container identity is known: the container ID, or a fallback cgroup inode, which only
+   * exists outside the host cgroup namespace (e.g. cgroup v2 with a private cgroup namespace).
+   * False on a bare-metal or VM host, and where there are no cgroups. Unlike {@link
+   * #isRunningInContainer()}, which is true whenever /proc/self/cgroup is readable.
+   */
+  static boolean hasContainerIdentity(@Nullable String containerId, long cgroupInode) {
+    return hasContainerId(containerId) || cgroupInode > 0;
   }
 
   /**
