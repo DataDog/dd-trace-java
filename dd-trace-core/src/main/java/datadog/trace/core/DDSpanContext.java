@@ -21,6 +21,7 @@ import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.SizingHint;
+import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TagStore;
 import datadog.trace.api.cache.DDCache;
@@ -43,6 +44,7 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.SpanKind;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
+import datadog.trace.bootstrap.instrumentation.api.TagDerivations;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.core.propagation.PropagationTags;
@@ -180,6 +182,21 @@ public class DDSpanContext
   /** This span's view of its tag stores for its internal readers; see {@link #tagView()}. */
   @GuardedBy("knownTags")
   private TagMap tagView;
+
+  /**
+   * The derived-tag formulas this span uses: its prototype's, layered over the tracer's base. A
+   * read that misses {@link #knownTags} checks {@link TagDerivations#mayProduce} with one AND.
+   */
+  @GuardedBy("knownTags")
+  private TagDerivations derivations = TagDerivations.EMPTY;
+
+  /** What the formulas have run and produced; null until a formula first runs. */
+  @GuardedBy("knownTags")
+  private DerivedTagState derivedState;
+
+  /** Tags whose values are extracted when first read; null until one is set. */
+  @GuardedBy("knownTags")
+  private DeferredTags deferredTags;
 
   /** The service name is required, otherwise the span are dropped by the agent */
   private volatile String serviceName;
@@ -505,6 +522,7 @@ public class DDSpanContext
     this.knownTags = IdStore.create(parentTags, sizingHint);
     this.customTags = HashStore.inheritedFrom(parentTags);
     this.customTagsBorrowed = this.customTags != null;
+    this.derivations = baseDerivations();
 
     // must set this before setting the service and resource names below
     this.profilingContextIntegration = profilingContextIntegration;
@@ -593,6 +611,7 @@ public class DDSpanContext
   private void internalSetServiceName(String serviceName) {
     this.serviceName = traceCollector.mapServiceName(serviceName);
     this.topLevel = isTopLevel(parentServiceName, this.serviceName);
+    afterFieldWrite();
   }
 
   public void setServiceName(final String serviceName) {
@@ -610,6 +629,7 @@ public class DDSpanContext
 
   public void setServiceNameSource(final CharSequence serviceNameSource) {
     this.serviceNameSource = serviceNameSource;
+    afterFieldWrite();
   }
 
   // TODO this logic is inconsistent with hasResourceName
@@ -714,6 +734,7 @@ public class DDSpanContext
    * prechecked by the interceptor, identical to the per-tag calls this replaces.
    */
   public void apply(@Nonnull final SpanPrototype prototype) {
+    useDerivationsOf(prototype);
     if (this.spanType == null) {
       final CharSequence spanType = prototype.spanType();
       if (spanType != null) {
@@ -740,6 +761,7 @@ public class DDSpanContext
    * why it needs different precedence than {@link #apply}.
    */
   public void applyOverwriting(@Nonnull final SpanPrototype prototype) {
+    useDerivationsOf(prototype);
     final CharSequence spanType = prototype.spanType();
     if (spanType != null) {
       setSpanType(spanType);
@@ -1048,14 +1070,342 @@ public class DDSpanContext
    * the snapshot copy. Post-processors write through the view, never through the span's setters.
    * {@link #customTagsForWrite} drops it when the span creates its own custom store. Call under the
    * {@code knownTags} lock.
+   *
+   * <p>Every bulk reader enumerates, so this first runs any derived-tag formulas that haven't run:
+   * the stores then hold every derived tag, and counts, types and repeated walks agree.
    */
   private TagMap tagView() {
+    resolveDerivedTags();
+    return storedTagView();
+  }
+
+  /** {@link #tagView} without running pending formulas: what is stored right now. */
+  private TagMap storedTagView() {
     TagMap view = this.tagView;
     if (view == null) {
       // a view handed to the post-processor chain escapes, so allocate it once per span
       this.tagView = view = TagMap.viewOf(knownTags, customTags, customTagsBorrowed);
     }
     return view;
+  }
+
+  /*
+   * Derived tags. The formulas come from the span's prototype layered over the tracer's base; the
+   * known-tag store doubles as their cache (see DerivedTagState). Every write to knownTags goes
+   * through the knownStore/knownRemove/knownPut wrappers below, so an explicit write or a change to
+   * a formula's input undoes what the formulas produced.
+   */
+
+  /** The tracer's base formulas, which every span starts with. */
+  private TagDerivations baseDerivations() {
+    CoreTracer tracer = getTracer();
+    TagDerivations base = tracer == null ? null : tracer.baseDerivations();
+    return base == null ? TagDerivations.EMPTY : base; // null from a mocked tracer
+  }
+
+  /**
+   * Switches to a prototype's formulas, layered over the base. The unchanged case, every span while
+   * derived tags are off, returns before taking the tag lock: prototypes are applied by the thread
+   * building or starting the span, the only writer of {@link #derivations}.
+   */
+  @SuppressWarnings("GuardedBy")
+  private void useDerivationsOf(SpanPrototype prototype) {
+    TagDerivations next = prototype.derivationsOver(baseDerivations());
+    if (next == this.derivations) {
+      return;
+    }
+    synchronized (knownTags) {
+      if (next == this.derivations) {
+        return;
+      }
+      this.derivations = next;
+      DerivedTagState state = this.derivedState;
+      if (state != null) {
+        state.reset(next);
+      }
+    }
+  }
+
+  /**
+   * Sets a known tag whose value is extracted from {@code source} only when something reads it, or
+   * when the span's tags are enumerated, typically by the serializer on its own thread. For values
+   * that are expensive to build and rarely read on the application thread, such as a stack trace.
+   *
+   * <p>{@code source} must be value-like: not pooled, recycled or mutated afterwards, since it is
+   * read later and possibly on another thread. The span keeps it reachable until then. {@code
+   * extractor} should capture nothing, so passing it allocates nothing.
+   *
+   * <p>Extracts immediately for an intercepted tag, or when deferred tags are off.
+   */
+  public <T> void setDeferredTag(
+      final long tagId, final T source, final Function<? super T, ?> extractor) {
+    if (!KnownTagCodec.isKnown(tagId)) {
+      return;
+    }
+    if (source == null) {
+      removeTag(tagId);
+      return;
+    }
+    CoreTracer tracer = getTracer();
+    if (tracer == null || !tracer.deferredTagsEnabled() || tagInterceptor.needsIntercept(tagId)) {
+      setTag(tagId, extractor.apply(source));
+      return;
+    }
+    synchronized (knownTags) {
+      knownRemove(tagId); // replaces an explicit value, and counts as a write for formulas
+      DeferredTags pending = this.deferredTags;
+      if (pending == null) {
+        this.deferredTags = pending = new DeferredTags();
+      }
+      pending.put(tagId, source, extractor);
+    }
+  }
+
+  /** Extracts one pending deferred tag into the store. Call under the {@code knownTags} lock. */
+  private Object extractDeferred(long tagId) {
+    DeferredTags pending = this.deferredTags;
+    Object value = pending == null ? null : pending.extract(tagId);
+    if (value != null) {
+      knownStore(tagId, value); // an explicit value, late: formulas reading it are invalidated
+    }
+    return value;
+  }
+
+  /** Extracts every pending deferred tag. Call under the {@code knownTags} lock. */
+  private void extractAllDeferred() {
+    DeferredTags pending = this.deferredTags;
+    if (pending == null) {
+      return;
+    }
+    while (!pending.isEmpty()) {
+      extractDeferred(pending.anyId());
+    }
+  }
+
+  /** Runs every pending formula. Call under the {@code knownTags} lock. */
+  private void resolveDerivedTags() {
+    extractAllDeferred(); // formulas may read deferred tags
+    if (!derivations.isEmpty()) {
+      derivedState().evaluateAll();
+    }
+  }
+
+  /**
+   * {@link #resolveDerivedTags} for the serializer. The span is finished, so if no formula has run
+   * yet there is nothing to invalidate later: the thread's reusable final pass runs them all
+   * without allocating any per-span state. Call under the {@code knownTags} lock.
+   */
+  private void resolveDerivedTagsForSerialization() {
+    extractAllDeferred(); // here, on the serializer's thread, is where deferred values belong
+    if (derivations.isEmpty()) {
+      return;
+    }
+    DerivedTagState state = this.derivedState;
+    if (state != null) {
+      state.evaluateAll();
+      return;
+    }
+    SpanFinalPass pass = FINAL_PASS.get();
+    pass.span = this;
+    try {
+      pass.run(derivations);
+    } finally {
+      pass.span = null;
+    }
+  }
+
+  private static final ThreadLocal<SpanFinalPass> FINAL_PASS =
+      ThreadLocal.withInitial(SpanFinalPass::new);
+
+  /** A thread's final pass, bound to one span at a time. */
+  private static final class SpanFinalPass extends DerivedTagState.FinalPass {
+    DDSpanContext span;
+
+    @Override
+    Object storedValue(long tagId) {
+      return span.knownTags.load(tagId);
+    }
+
+    @Override
+    void storeDerived(long tagId, Object value) {
+      span.knownTags.store(tagId, value);
+    }
+
+    @Override
+    String ownerServiceName() {
+      return span.serviceName;
+    }
+
+    @Override
+    CharSequence ownerIntegrationName() {
+      return span.integrationName;
+    }
+
+    @Override
+    CharSequence ownerServiceNameSource() {
+      return span.serviceNameSource;
+    }
+  }
+
+  /**
+   * Whether a known tag's stored value came from a formula, not an explicit write. For the
+   * post-processors that formulas are replacing, which must leave derived values alone.
+   */
+  public boolean isDerivedTag(long tagId) {
+    synchronized (knownTags) {
+      DerivedTagState state = this.derivedState;
+      return state != null && state.isDerived(tagId);
+    }
+  }
+
+  /** Whether one of this span's formulas produces a tag. */
+  public boolean derivesTag(long tagId) {
+    synchronized (knownTags) {
+      return derivations.mayProduce(tagId) && derivations.indexOf(tagId) >= 0;
+    }
+  }
+
+  private DerivedTagState derivedState() {
+    DerivedTagState state = this.derivedState;
+    if (state == null) {
+      this.derivedState = state = new SpanDerivedTagState(derivations);
+    }
+    return state;
+  }
+
+  /** A known tag's value: stored, else computed by a formula. The read path's one extra step. */
+  private Object loadKnown(long tagId) {
+    Object value = knownTags.load(tagId);
+    if (value != null) {
+      return value;
+    }
+    DeferredTags pending = this.deferredTags;
+    boolean mayBeDeferred = pending != null && pending.mayHold(tagId);
+    if (!mayBeDeferred && !derivations.mayProduce(tagId)) {
+      return null;
+    }
+    synchronized (knownTags) { // reentrant: most readers already hold it
+      if (mayBeDeferred) {
+        value = extractDeferred(tagId);
+        if (value != null) {
+          return value;
+        }
+      }
+      if (derivations.mayProduce(tagId)) {
+        derivedState().evaluateFor(tagId);
+        value = knownTags.load(tagId);
+      }
+      return value;
+    }
+  }
+
+  private void afterKnownWrite(long tagId) {
+    DeferredTags pending = this.deferredTags;
+    if (pending != null) {
+      pending.remove(tagId); // an explicit write or removal replaces a pending value
+    }
+    DerivedTagState state = this.derivedState;
+    if (state != null) {
+      state.onWrite(tagId);
+    }
+  }
+
+  private void afterFieldWrite() {
+    DerivedTagState state = this.derivedState;
+    if (state == null) {
+      return; // no formula has run: nothing to undo
+    }
+    synchronized (knownTags) {
+      state.onFieldWrite();
+    }
+  }
+
+  private void knownStore(long tagId, Object value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, CharSequence value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, boolean value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, int value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, long value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, float value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownStore(long tagId, double value) {
+    knownTags.store(tagId, value);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownRemove(long tagId) {
+    knownTags.remove(tagId);
+    afterKnownWrite(tagId);
+  }
+
+  private void knownPut(TagMap.EntryReader entryReader) {
+    long tagId = entryReader.tagId();
+    knownTags.put(entryReader);
+    afterKnownWrite(tagId);
+  }
+
+  /** The derived-tag state, reading and writing this span's store and fields directly. */
+  private final class SpanDerivedTagState extends DerivedTagState {
+    SpanDerivedTagState(TagDerivations table) {
+      super(table);
+    }
+
+    @Override
+    Object storedValue(long tagId) {
+      return knownTags.load(tagId);
+    }
+
+    @Override
+    Object visibleValue(long tagId) {
+      return loadKnown(tagId);
+    }
+
+    @Override
+    void storeDerived(long tagId, Object value) {
+      knownTags.store(tagId, value);
+    }
+
+    @Override
+    void removeDerived(long tagId) {
+      knownTags.remove(tagId);
+    }
+
+    @Override
+    String ownerServiceName() {
+      return DDSpanContext.this.serviceName;
+    }
+
+    @Override
+    CharSequence ownerIntegrationName() {
+      return DDSpanContext.this.integrationName;
+    }
+
+    @Override
+    CharSequence ownerServiceNameSource() {
+      return DDSpanContext.this.serviceNameSource;
+    }
   }
 
   /** Adopts any custom store the view created. Call under the {@code knownTags} lock. */
@@ -1108,7 +1458,7 @@ public class DDSpanContext
 
   private void routeRemoval(long key, String tag) {
     if (key != 0) {
-      knownTags.remove(key);
+      knownRemove(key);
     } else {
       removeCustomTag(tag);
     }
@@ -1127,7 +1477,7 @@ public class DDSpanContext
     if (value == null) {
       routeRemoval(key, tag);
     } else if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1138,7 +1488,7 @@ public class DDSpanContext
     if (value == null) {
       routeRemoval(key, tag);
     } else if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1146,7 +1496,7 @@ public class DDSpanContext
 
   private void routeSet(long key, String tag, int value) {
     if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1154,7 +1504,7 @@ public class DDSpanContext
 
   private void routeSet(long key, String tag, long value) {
     if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1162,7 +1512,7 @@ public class DDSpanContext
 
   private void routeSet(long key, String tag, float value) {
     if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1170,7 +1520,7 @@ public class DDSpanContext
 
   private void routeSet(long key, String tag, double value) {
     if (key != 0) {
-      knownTags.store(key, value);
+      knownStore(key, value);
     } else {
       customTagsForWrite().store(tag, value);
     }
@@ -1289,7 +1639,7 @@ public class DDSpanContext
   /** Stores {@code entry}, sharing its Entry where the store keeps Entry objects. */
   private void routePut(TagMap.EntryReader entryReader) {
     if (entryReader.tagId() != 0) {
-      knownTags.put(entryReader); // no Entry built for a dense store, or for a flyweight from one
+      knownPut(entryReader); // no Entry built for a dense store, or for a flyweight from one
     } else {
       TagMap.Entry entry = entryReader.entry();
       if (entry != null) { // a reader with no entry is a no-op, as for TagMap.set
@@ -1322,7 +1672,7 @@ public class DDSpanContext
       spanKindOrdinal = SPAN_KIND_UNSET;
     }
     synchronized (knownTags) {
-      knownTags.remove(tagId);
+      knownRemove(tagId);
     }
   }
 
@@ -1395,7 +1745,7 @@ public class DDSpanContext
     }
     if (!tagInterceptor.needsIntercept(tagId) || !tagInterceptor.interceptTag(this, tagId, value)) {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1410,7 +1760,7 @@ public class DDSpanContext
     }
     if (!tagInterceptor.needsIntercept(tagId) || !tagInterceptor.interceptTag(this, tagId, value)) {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1423,7 +1773,7 @@ public class DDSpanContext
       this.setBox(tagId, value);
     } else {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1436,7 +1786,7 @@ public class DDSpanContext
       this.setBox(tagId, value);
     } else {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1449,7 +1799,7 @@ public class DDSpanContext
       this.setBox(tagId, value);
     } else {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1462,7 +1812,7 @@ public class DDSpanContext
       this.setBox(tagId, value);
     } else {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1475,7 +1825,7 @@ public class DDSpanContext
       this.setBox(tagId, value);
     } else {
       synchronized (knownTags) {
-        knownTags.store(tagId, value);
+        knownStore(tagId, value);
       }
     }
   }
@@ -1508,7 +1858,7 @@ public class DDSpanContext
   private void setBox(long tagId, Object box) {
     if (!tagInterceptor.interceptTag(this, tagId, box)) {
       synchronized (knownTags) {
-        knownTags.store(tagId, box);
+        knownStore(tagId, box);
       }
     }
   }
@@ -1712,7 +2062,7 @@ public class DDSpanContext
   public Object load(String tag) {
     long key = KnownTagCodec.keyOf(tag);
     if (key != 0) {
-      return knownTags.load(key);
+      return loadKnown(key);
     }
     HashStore custom = customTags;
     TagMap.Entry entry = custom == null ? null : custom.getEntry(tag);
@@ -1723,7 +2073,7 @@ public class DDSpanContext
   public String loadString(String tag) {
     long key = KnownTagCodec.keyOf(tag);
     if (key != 0) {
-      return knownTags.loadString(key);
+      return loadString(key);
     }
     HashStore custom = customTags;
     TagMap.Entry entry = custom == null ? null : custom.getEntry(tag);
@@ -1732,12 +2082,21 @@ public class DDSpanContext
 
   @Override
   public Object load(long tagId) {
-    return knownTags.load(tagId);
+    return loadKnown(tagId);
   }
 
   @Override
   public String loadString(long tagId) {
-    return knownTags.loadString(tagId);
+    String value = knownTags.loadString(tagId);
+    if (value != null) {
+      return value;
+    }
+    DeferredTags pending = this.deferredTags;
+    if (!derivations.mayProduce(tagId) && (pending == null || !pending.mayHold(tagId))) {
+      return null;
+    }
+    Object derived = loadKnown(tagId);
+    return derived == null ? null : derived.toString();
   }
 
   @Override
@@ -1752,9 +2111,9 @@ public class DDSpanContext
   @Override
   public void store(long tagId, Object value) {
     if (value == null) {
-      knownTags.remove(tagId);
+      knownRemove(tagId);
     } else {
-      knownTags.store(tagId, value);
+      knownStore(tagId, value);
     }
   }
 
@@ -1775,6 +2134,160 @@ public class DDSpanContext
   public Object unsafeGetTag(final String tag) {
     Object value = load(tag);
     return value != null ? value : unsafeGetDirectionScopedTag(tag);
+  }
+
+  /**
+   * Bulk {@link #unsafeGetTag} over a prebuilt {@link TagLookup}: the string form of each of its
+   * tags this span holds, in an array parallel to the lookup's names, or null when it holds none of
+   * them -- the array is allocated on the first hit, so a span holding none of the tags costs no
+   * allocation. Same resolution as {@code unsafeGetTag}: known tags by id, custom tags by name,
+   * then the direction-scoped fallback for this span's kind. Unlocked, like {@code unsafeGetTag}.
+   */
+  @Nullable
+  public String[] unsafeGetTagStrings(TagLookup lookup) {
+    return unsafeGetTagStrings(lookup, null);
+  }
+
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup)} into a caller's array, which a reader reuses across
+   * spans: found values are written at their indexes and the others are left as they were.
+   *
+   * @param out the array to fill, cleared by the caller, or null to allocate on the first hit
+   */
+  @Nullable
+  public String[] unsafeGetTagStrings(TagLookup lookup, @Nullable String[] out) {
+    return readTagStrings(lookup, out, true);
+  }
+
+  /**
+   * {@link #unsafeGetTagStrings(TagLookup, String[])} without running formulas: a derived tag is
+   * read only if a formula already stored it. Deferred tags are still extracted. For a reader that
+   * computes the derived tags itself, from {@link #detachDerivations}.
+   */
+  @Nullable
+  public String[] unsafeGetStoredTagStrings(TagLookup lookup, @Nullable String[] out) {
+    return readTagStrings(lookup, out, false);
+  }
+
+  @Nullable
+  private String[] readTagStrings(TagLookup lookup, @Nullable String[] out, boolean derive) {
+    int n = lookup.size();
+    out = knownTags.loadStrings(lookup, out);
+    if ((derive && !derivations.isEmpty()) || deferredTags != null) {
+      // A tag the store doesn't hold may still be derived or deferred: produce just the ones the
+      // lookup asks for, so a reader such as client-side stats triggers only what it needs.
+      DeferredTags pending = this.deferredTags;
+      for (int i = 0; i < n; i++) {
+        long tagId = lookup.id(i);
+        if (tagId == 0 || (out != null && out[i] != null)) {
+          continue;
+        }
+        boolean derived = derive && derivations.mayProduce(tagId);
+        if (derived || (pending != null && pending.mayHold(tagId))) {
+          Object value = derived ? loadKnown(tagId) : loadStoredOrDeferred(tagId);
+          if (value != null) {
+            if (out == null) {
+              out = new String[n];
+            }
+            out[i] = value.toString();
+          }
+        }
+      }
+    }
+    HashStore custom = customTags;
+    if (custom != null && lookup.hasCustom()) {
+      for (int k = 0, customs = lookup.customCount(); k < customs; k++) {
+        int i = lookup.customIndex(k);
+        TagMap.Entry entry = custom.getEntry(lookup.name(i));
+        if (entry != null) {
+          if (out == null) {
+            out = new String[n];
+          }
+          out[i] = entry.stringValue();
+        }
+      }
+    }
+    if (lookup.hasDirectional()) {
+      int direction = directionOfKind(spanKindOrdinal);
+      if (direction != KnownTagCodec.DIRECTION_UNKNOWN) {
+        for (int k = 0, directionals = lookup.directionalCount(); k < directionals; k++) {
+          int i = lookup.directionalIndex(k);
+          if (out == null || out[i] == null) {
+            long tagId = lookup.directionalId(i, direction);
+            if (tagId != 0) {
+              Object value = knownTags.load(tagId);
+              if (value != null) {
+                if (out == null) {
+                  out = new String[n];
+                }
+                out[i] = value.toString();
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The lock guarding this span's tags; see {@link CoreSpan#tagLock}. */
+  Object tagLock() {
+    return knownTags;
+  }
+
+  /**
+   * The formulas this span uses: its prototype's, over the tracer's base. Read by the span's own
+   * thread, such as at publish, so unlocked: only that thread switches them.
+   */
+  @SuppressWarnings("GuardedBy")
+  public TagDerivations derivationsTable() {
+    return derivations;
+  }
+
+  /** A known tag's stored value, extracting it if deferred, but never running a formula. */
+  private Object loadStoredOrDeferred(long tagId) {
+    Object value = knownTags.load(tagId);
+    if (value != null) {
+      return value;
+    }
+    DeferredTags pending = this.deferredTags;
+    if (pending == null || !pending.mayHold(tagId)) {
+      return null;
+    }
+    synchronized (knownTags) {
+      return extractDeferred(tagId);
+    }
+  }
+
+  /**
+   * Captures what this span's formulas need to produce {@code wanted} later, on another thread,
+   * without running any of them here: see {@link TagDerivations#capturePlan}. Call once the span is
+   * done changing, such as at publish; later writes aren't seen.
+   *
+   * @param wanted the known tags a reader will want; the same array instance on each call keeps the
+   *     plan cached
+   * @return the capture, or null when no wanted tag is derived or a formula can't run detached, in
+   *     which case read the tags from the span as usual
+   */
+  @Nullable
+  public DetachedDerivations detachDerivations(long[] wanted) {
+    synchronized (knownTags) {
+      TagDerivations table = this.derivations;
+      if (table.isEmpty()) {
+        return null;
+      }
+      TagDerivations.CapturePlan plan = table.capturePlan(wanted);
+      if (plan == null || !plan.hasFormulas()) {
+        return null;
+      }
+      long[] ids = plan.ids();
+      Object[] values = new Object[ids.length];
+      for (int i = 0; i < ids.length; ++i) {
+        values[i] = loadStoredOrDeferred(ids[i]);
+      }
+      return new DetachedDerivations(
+          table, ids, values, serviceName, integrationName, serviceNameSource);
+    }
   }
 
   /**
@@ -1815,8 +2328,16 @@ public class DDSpanContext
 
   @Deprecated
   public TagMap getTags() {
+    return getTags(true);
+  }
+
+  /**
+   * @param resolveDerived whether to run pending formulas first; false for diagnostics such as
+   *     {@link #toString}, which must not change when formulas run
+   */
+  private TagMap getTags(boolean resolveDerived) {
     synchronized (knownTags) {
-      TagMap tags = tagView().copy();
+      TagMap tags = (resolveDerived ? tagView() : storedTagView()).copy();
 
       tags.put(DDTags.THREAD_ID, threadId);
       // maintain previously observable type of the thread name :|
@@ -1877,6 +2398,10 @@ public class DDSpanContext
   }
 
   void earlyProcessTags(AppendableSpanLinks links) {
+    CoreTracer tracer = getTracer();
+    if (tracer != null && tracer.skipEagerTagProcessing()) {
+      return; // formulas produce these tags when something reads them
+    }
     synchronized (knownTags) {
       TagsPostProcessorFactory.eagerProcessor().processTags(this, this, links);
     }
@@ -1908,7 +2433,8 @@ public class DDSpanContext
     // - creating an extra wrapper object that would create significant allocation
     // - implementing an interface to read the spans that require making the read method public
     synchronized (knownTags) {
-      TagMap tags = tagView();
+      resolveDerivedTagsForSerialization();
+      TagMap tags = storedTagView();
 
       // Tags
       TagsPostProcessorFactory.lazyProcessor().processTags(tags, this, restrictedSpan);
@@ -2092,6 +2618,7 @@ public class DDSpanContext
   @Override
   public void setIntegrationName(CharSequence integrationName) {
     this.integrationName = integrationName;
+    afterFieldWrite();
   }
 
   @Override
@@ -2123,7 +2650,7 @@ public class DDSpanContext
     }
 
     synchronized (knownTags) {
-      s.append(" tags=").append(new TreeMap<>(getTags()));
+      s.append(" tags=").append(new TreeMap<>(getTags(false)));
     }
     return s.toString();
   }

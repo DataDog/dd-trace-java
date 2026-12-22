@@ -20,6 +20,7 @@ import datadog.common.queue.Queues;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
+import datadog.trace.api.TagLookup;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
@@ -31,6 +32,7 @@ import datadog.trace.core.SpanKindFilter;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.otlp.metrics.OtlpStatsMetricWriter;
 import datadog.trace.util.AgentTaskScheduler;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -39,11 +41,13 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import javax.annotation.Nullable;
 import org.jctools.queues.MessagePassingQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class ClientStatsAggregator implements MetricsAggregator, EventListener {
+public final class ClientStatsAggregator
+    implements MetricsAggregator, EventListener, TraceCapture.Capturer {
 
   private static final Logger log = LoggerFactory.getLogger(ClientStatsAggregator.class);
 
@@ -78,6 +82,21 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   private final Set<String> ignoredResources;
   private final Thread thread;
   private final MessagePassingQueue<InboxItem> inbox;
+
+  /**
+   * Experimental: the aggregator thread captures each counted span's stats fields, instead of the
+   * finishing thread building a {@link SpanSnapshot} per span. The finishing thread keeps only the
+   * error check that {@code forceKeep} needs. See {@link TraceCapture}.
+   */
+  private final boolean backgroundCapture =
+      Boolean.getBoolean("dd.trace.experimental.stats.background.capture");
+
+  /** Reused peer-tag values for background capture; touched only by the aggregator thread. */
+  private String[] peerTagValuesBuffer = new String[0];
+
+  /** Reused additional-tag values for background capture; aggregator thread only. */
+  private final String[] additionalTagValuesBuffer;
+
   private final Sink sink;
   private final MetricWriter metricWriter;
   private final Aggregator aggregator;
@@ -273,6 +292,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
       boolean includeEndpointInMetrics) {
     this.ignoredResources = ignoredResources;
     this.additionalTagsSchema = additionalTagsSchema;
+    this.additionalTagValuesBuffer = new String[additionalTagsSchema.size()];
     this.includeEndpointInMetrics = includeEndpointInMetrics;
     this.otlpStatsExportEnabled = metricWriter instanceof OtlpStatsMetricWriter;
     this.inbox = Queues.mpscArrayQueue(queueSize);
@@ -289,7 +309,8 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
             timeUnit,
             healthMetric,
             additionalTagsSchema,
-            this::resetCardinalityHandlers);
+            this::resetCardinalityHandlers,
+            this);
     this.thread = newAgentThread(METRICS_AGGREGATOR, aggregator);
     this.reportingInterval = reportingInterval;
     this.reportingIntervalTimeUnit = timeUnit;
@@ -408,23 +429,60 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
       // ignoredResources is fixed for the lifetime of the aggregator and typically empty; hoist the
       // check so the common case skips both the lookup and the getResourceName() call per span.
       final boolean hasIgnoredResources = !ignoredResources.isEmpty();
-      for (CoreSpan<?> span : trace) {
+      int limit = trace.size();
+      for (int i = 0; i < limit; i++) {
+        CoreSpan<?> span = trace.get(i);
         boolean isTopLevel = span.isTopLevel();
         if (shouldComputeMetric(span, isTopLevel)) {
           if (hasIgnoredResources) {
             final CharSequence resourceName = span.getResourceName();
             if (resourceName != null && ignoredResources.contains(resourceName.toString())) {
               // skip publishing all children
+              limit = i;
               break;
             }
           }
           counted++;
-          forceKeep |= publish(span, isTopLevel, peerTagSchema);
+          if (backgroundCapture) {
+            // force keep keys if there are errors; the aggregator thread captures the rest
+            forceKeep |= span.getError() > 0;
+          } else {
+            forceKeep |= publish(span, isTopLevel, peerTagSchema);
+          }
         }
+      }
+      if (backgroundCapture && counted > 0) {
+        offerForCapture(trace, limit, peerTagSchema);
       }
       healthMetrics.onClientStatTraceComputed(counted, trace.size(), !forceKeep);
     }
     return forceKeep;
+  }
+
+  /** Posts a whole trace for the aggregator thread to capture; see {@link TraceCapture}. */
+  private void offerForCapture(
+      List<? extends CoreSpan<?>> trace, int limit, PeerTagSchema peerTagSchema) {
+    if (inbox.size() >= inbox.capacity()
+        || !inbox.offer(new TraceCapture(trace, limit, peerTagSchema))) {
+      healthMetrics.onStatsInboxFull();
+    }
+  }
+
+  // TraceCapture.Capturer: called only on the aggregator thread.
+
+  @Override
+  public boolean counts(CoreSpan<?> span, boolean isTopLevel) {
+    return shouldComputeMetric(span, isTopLevel);
+  }
+
+  @Override
+  public void capture(
+      CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema, SpanSnapshot into) {
+    String[] peerBuffer = this.peerTagValuesBuffer;
+    if (peerBuffer.length < peerTagSchema.size()) {
+      this.peerTagValuesBuffer = peerBuffer = new String[peerTagSchema.size()];
+    }
+    fill(span, isTopLevel, peerTagSchema, into, peerBuffer, additionalTagValuesBuffer);
   }
 
   private boolean shouldComputeMetric(CoreSpan<?> span, boolean isTopLevel) {
@@ -435,12 +493,186 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   }
 
   private boolean publish(CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema) {
+    if (tagResults) {
+      return publishEntry(span, isTopLevel, peerTagSchema);
+    }
     boolean error = span.getError() > 0;
     // size() is approximate on jctools MPSC queues but good enough for a fast-path overflow check.
     if (inbox.size() >= inbox.capacity()) {
       healthMetrics.onStatsInboxFull();
       return error;
     }
+    SpanSnapshot snapshot = new SpanSnapshot();
+    fill(span, isTopLevel, peerTagSchema, snapshot, null, null);
+    if (!inbox.offer(snapshot)) {
+      healthMetrics.onStatsInboxFull();
+    }
+    // force keep keys if there are errors
+    return error;
+  }
+
+  /**
+   * Experimental: post each counted span as a {@link StatsEntry}, one {@link
+   * datadog.trace.core.TagResult} capture whose derived tags are computed on the aggregator thread,
+   * instead of a {@link SpanSnapshot} built here.
+   */
+  private final boolean tagResults = Boolean.getBoolean("dd.trace.experimental.stats.tag.results");
+
+  private boolean publishEntry(CoreSpan<?> span, boolean isTopLevel, PeerTagSchema peerTagSchema) {
+    boolean error = span.getError() > 0;
+    if (inbox.size() >= inbox.capacity()) {
+      healthMetrics.onStatsInboxFull();
+      return error;
+    }
+    String spanKind = span.getSpanKindString();
+    if (spanKind == null) {
+      spanKind = "";
+    }
+    long tagAndDuration =
+        span.getDurationNano() | (error ? ERROR_TAG : 0L) | (isTopLevel ? TOP_LEVEL_TAG : 0L);
+    StatsEntry.Layout layout = layoutFor(peerTagSchemaFor(spanKind, peerTagSchema));
+    if (!inbox.offer(new StatsEntry(span, layout, spanKind, isSynthetic(span), tagAndDuration))) {
+      healthMetrics.onStatsInboxFull();
+    }
+    return error;
+  }
+
+  /** The old path's snapshot, built from the span on this thread; for tests. */
+  @VisibleForTesting
+  SpanSnapshot snapshotInline(CoreSpan<?> span) {
+    PeerTagSchema schema =
+        cachedPeerTagSchema != null ? cachedPeerTagSchema : bootstrapPeerTagSchema();
+    SpanSnapshot snapshot = new SpanSnapshot();
+    fill(span, span.isTopLevel(), schema, snapshot, null, null);
+    return snapshot;
+  }
+
+  /** The entry {@link #publishEntry} would post, captured from the span; for tests. */
+  @VisibleForTesting
+  StatsEntry entryFor(CoreSpan<?> span) {
+    PeerTagSchema schema =
+        cachedPeerTagSchema != null ? cachedPeerTagSchema : bootstrapPeerTagSchema();
+    String spanKind = span.getSpanKindString();
+    if (spanKind == null) {
+      spanKind = "";
+    }
+    boolean error = span.getError() > 0;
+    long tagAndDuration =
+        span.getDurationNano()
+            | (error ? ERROR_TAG : 0L)
+            | (span.isTopLevel() ? TOP_LEVEL_TAG : 0L);
+    return new StatsEntry(
+        span,
+        layoutFor(peerTagSchemaFor(spanKind, schema)),
+        spanKind,
+        isSynthetic(span),
+        tagAndDuration);
+  }
+
+  /** The layout for a peer schema: one each for none, the internal schema, and the current one. */
+  private StatsEntry.Layout layoutFor(@Nullable PeerTagSchema schema) {
+    StatsEntry.Layout[] layouts = this.layouts;
+    for (StatsEntry.Layout layout : layouts) {
+      if (layout.schema == schema) {
+        return layout;
+      }
+    }
+    StatsEntry.Layout layout =
+        new StatsEntry.Layout(
+            includeEndpointInMetrics,
+            otlpStatsExportEnabled
+                ? GRPC_STATUS_CODE_KEYS
+                : new String[] {InstrumentationTags.GRPC_STATUS_CODE},
+            schema,
+            additionalTagsSchema,
+            HTTP_METHOD,
+            HTTP_ENDPOINT,
+            HTTP_ROUTE);
+    StatsEntry.Layout[] next = Arrays.copyOf(layouts, Math.min(layouts.length + 1, 4));
+    if (layouts.length >= 4) {
+      System.arraycopy(layouts, 1, next, 0, 3); // drop the oldest: a replaced peer schema
+    }
+    next[next.length - 1] = layout;
+    this.layouts = next;
+    return layout;
+  }
+
+  private volatile StatsEntry.Layout[] layouts = new StatsEntry.Layout[0];
+
+  // TraceCapture.Capturer: called only on the aggregator thread.
+  @Override
+  public void expand(StatsEntry entry, SpanSnapshot into) {
+    StatsEntry.Layout layout = entry.layout;
+    String httpMethod = null;
+    String httpEndpoint = null;
+    if (includeEndpointInMetrics) {
+      httpMethod = entry.getString(layout.method);
+      httpEndpoint = entry.getString(layout.endpoint);
+      // OTLP path falls back to http.route, as fill() does
+      if (otlpStatsExportEnabled && httpEndpoint == null) {
+        httpEndpoint = entry.getString(layout.route);
+      }
+    }
+    CharSequence spanType = entry.spanType;
+    String grpcStatusCode = null;
+    if (otlpStatsExportEnabled) {
+      for (int k = 0; k < layout.grpcCount && grpcStatusCode == null; k++) {
+        grpcStatusCode = entry.getString(layout.grpcOffset + k);
+      }
+    } else if (spanType != null && RPC.contentEquals(spanType)) {
+      grpcStatusCode = entry.getString(layout.grpcOffset);
+    }
+    PeerTagSchema schema = layout.schema;
+    String[] peerTagValues = null;
+    if (schema != null) {
+      String[] buffer = this.peerTagValuesBuffer;
+      if (buffer.length < schema.size()) {
+        this.peerTagValuesBuffer = buffer = new String[schema.size()];
+      }
+      Arrays.fill(buffer, null);
+      for (int i = 0; i < schema.size(); i++) {
+        buffer[i] = entry.getString(layout.peerOffset + i);
+      }
+      peerTagValues = buffer; // an all-null buffer canonicalizes as a null array, as in capture()
+    }
+    String[] additional = this.additionalTagValuesBuffer;
+    Arrays.fill(additional, null);
+    for (int i = 0; i < layout.additionalCount; i++) {
+      additional[i] = entry.getString(layout.additionalOffset + i);
+    }
+    into.set(
+        entry.resourceName,
+        entry.serviceName(),
+        entry.operationName,
+        entry.serviceNameSource(),
+        spanType,
+        entry.httpStatusCode,
+        entry.synthetic,
+        entry.traceRoot,
+        entry.spanKind,
+        schema,
+        peerTagValues,
+        httpMethod,
+        httpEndpoint,
+        grpcStatusCode,
+        additional,
+        entry.tagAndDuration);
+  }
+
+  /**
+   * Captures a span's stats fields into {@code into}: on the producer for a posted snapshot, or on
+   * the aggregator thread for its reused one. With buffers, tag values are read into them instead
+   * of into arrays allocated on the first hit; a buffer with no values found canonicalizes the same
+   * as a null array.
+   */
+  private void fill(
+      CoreSpan<?> span,
+      boolean isTopLevel,
+      PeerTagSchema peerTagSchema,
+      SpanSnapshot into,
+      @Nullable String[] peerBuffer,
+      @Nullable String[] additionalBuffer) {
+    boolean error = span.getError() > 0;
     // Extract HTTP method and endpoint only if the feature is enabled
     String httpMethod = null;
     String httpEndpoint = null;
@@ -478,38 +710,35 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
 
     PeerTagSchema spanPeerTagSchema = peerTagSchemaFor(spanKind, peerTagSchema);
     String[] peerTagValues =
-        spanPeerTagSchema == null ? null : capturePeerTagValues(span, spanPeerTagSchema);
+        spanPeerTagSchema == null
+            ? null
+            : captureTagValues(span, spanPeerTagSchema.lookup, peerBuffer);
     if (peerTagValues == null) {
       // capture returned no non-null values -- drop the schema reference so the consumer doesn't
       // bother iterating an all-null array.
       spanPeerTagSchema = null;
     }
 
-    String[] additionalTagValues = captureAdditionalTagValues(span);
+    String[] additionalTagValues =
+        captureTagValues(span, additionalTagsSchema.lookup, additionalBuffer);
 
-    SpanSnapshot snapshot =
-        new SpanSnapshot(
-            span.getResourceName(),
-            span.getServiceName(),
-            span.getOperationName(),
-            span.getServiceNameSource(),
-            spanType,
-            span.getHttpStatusCode(),
-            isSynthetic(span),
-            span.getParentId() == 0,
-            spanKind,
-            spanPeerTagSchema,
-            peerTagValues,
-            httpMethod,
-            httpEndpoint,
-            grpcStatusCode,
-            additionalTagValues,
-            tagAndDuration);
-    if (!inbox.offer(snapshot)) {
-      healthMetrics.onStatsInboxFull();
-    }
-    // force keep keys if there are errors
-    return error;
+    into.set(
+        span.getResourceName(),
+        span.getServiceName(),
+        span.getOperationName(),
+        span.getServiceNameSource(),
+        spanType,
+        span.getHttpStatusCode(),
+        isSynthetic(span),
+        span.getParentId() == 0,
+        spanKind,
+        spanPeerTagSchema,
+        peerTagValues,
+        httpMethod,
+        httpEndpoint,
+        grpcStatusCode,
+        additionalTagValues,
+        tagAndDuration);
   }
 
   /** Returns the first non-null span tag among {@code keys}, in order, or {@code null} if none. */
@@ -521,16 +750,6 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
       }
     }
     return null;
-  }
-
-  /**
-   * Captures the span's additional-metric-tag values into a {@code String[]} parallel to {@code
-   * additionalTagsSchema.names}. Returns {@code null} when no additional tags are configured or
-   * none of the configured keys are set on the span. Raw values only -- length cap and
-   * canonicalization run on the aggregator thread.
-   */
-  private String[] captureAdditionalTagValues(CoreSpan<?> span) {
-    return captureTagValues(span, additionalTagsSchema.names);
   }
 
   /**
@@ -650,26 +869,19 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   }
 
   /**
-   * Captures the span's peer tag values into a {@code String[]} parallel to {@code schema.names}.
-   * Returns {@code null} when none of the configured peer tags are set on the span.
+   * One bulk read per span over a schema's prebuilt lookup, instead of a lookup per name: the peer
+   * tags, or the additional metric tags (raw values only -- length cap and canonicalization run on
+   * the aggregator thread). Without a buffer, the values array is allocated only when a tag is
+   * found, so a span holding none of them allocates nothing, and null means none are set. With a
+   * buffer, it is cleared and filled, and returned whether or not anything was found.
    */
-  private static String[] capturePeerTagValues(CoreSpan<?> span, PeerTagSchema schema) {
-    return captureTagValues(span, schema.names);
-  }
-
-  private static String[] captureTagValues(CoreSpan<?> span, String[] names) {
-    int n = names.length;
-    String[] values = null;
-    for (int i = 0; i < n; i++) {
-      Object v = span.unsafeGetTag(names[i]);
-      if (v != null) {
-        if (values == null) {
-          values = new String[n];
-        }
-        values[i] = v.toString();
-      }
+  private static String[] captureTagValues(
+      CoreSpan<?> span, TagLookup lookup, @Nullable String[] buffer) {
+    if (buffer == null) {
+      return span.unsafeGetTagStrings(lookup);
     }
-    return values;
+    Arrays.fill(buffer, null);
+    return span.unsafeGetTagStrings(lookup, buffer);
   }
 
   private static boolean isSynthetic(CoreSpan<?> span) {
