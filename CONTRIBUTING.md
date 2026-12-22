@@ -21,8 +21,9 @@ Check [Adding a New Configuration](docs/add_new_configurations.md) for instructi
 
 ### Agent instruction changes
 
-For changes to `AGENTS.md` or other agent guidance, follow the
-[instruction review and validation guide](.llm-validation/README.md).
+When you change agent guidance, add or update a matching eval in the same PR, run it with the
+LLM Validation Platform, and link the report. See the
+[agent guidance eval guide](.llm-validation/README.md#changing-agent-guidance).
 Check conventions, context growth, and whether detailed guidance belongs in a skill or scoped documentation.
 
 ### Development environment quick check

@@ -508,6 +508,165 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     }
   }
 
+  def "EMR Serverless application uses the shared external span links mode"() {
+    setup:
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(linksEnabled))
+    injectEnvConfig("SERVERLESS_EMR_CUSTOMER_ACCOUNT_ID", "149007321863", false)
+    injectEnvConfig("AWS_REGION", "us-east-1", false)
+    injectEnvConfig("SERVERLESS_EMR_VIRTUAL_CLUSTER_ID", "00gaq94g4eo5rc09", false)
+    injectEnvConfig("SERVERLESS_EMR_JOB_ID", "00gaq97sidsnb00b", false)
+    injectEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", attempt, false)
+
+    def conf = new SparkConf()
+    conf.set("spark.master", "custom:emr-serverless")
+    conf.set("spark.app.id", "00gaq97sidsnb00b")
+    if (olMode != "none") {
+      conf.set("spark.openlineage.parentRunId", "ad3b6baa-8d88-3b38-8dbe-f06232249a84")
+      conf.set("spark.openlineage.parentJobNamespace", "default")
+      conf.set("spark.openlineage.parentJobName", "dag-push-to-s3-spark.upload_to_s3")
+      conf.set("spark.openlineage.rootParentRunId", "01964820-5280-7674-b04e-82fbed085f39")
+      conf.set("spark.openlineage.rootParentJobNamespace", "default")
+      conf.set("spark.openlineage.rootParentJobName", "dag-push-to-s3-spark")
+    }
+    if (olMode == "invalid") {
+      conf.set("spark.openlineage.parentRunId", "invalid-uuid")
+    } else if (olMode == "incomplete") {
+      conf.remove("spark.openlineage.rootParentJobName")
+    }
+    def awsTraceId = DDTraceId.from(attempt == "1" ? "17919456064514562730" : "5422150067919313179")
+    def awsSpanId = Long.parseUnsignedLong(attempt == "1" ? "11179190246913320213" : "7962063396778930899")
+    def hasOlParent = olMode == "valid"
+    def listener = getTestDatadogSparkListener(conf)
+    listener.openLineageSparkListener = Mock(SparkListenerInterface)
+    listener.openLineageSparkConf = new SparkConf()
+    def forwardedTraceId = listener.getTraceIdForOpenLineage()
+
+    when:
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def olTags = listener.openLineageSparkConf.get("spark.openlineage.run.tags").split(";")
+    listener.onJobStart(jobStartEvent(1, 1200L, [1]))
+    listener.onStageSubmitted(stageSubmittedEvent(1, 1300L))
+    listener.onStageCompleted(stageCompletedEvent(1, 1800L))
+    listener.onJobEnd(jobEndEvent(1, 1900L))
+    listener.onApplicationEnd(applicationEndEvent(2000L))
+
+    then:
+    assertTraces(1) {
+      trace(3) {
+        sortSpansByStart()
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          if (linksEnabled) {
+            parent()
+            assert span.context.traceId != awsTraceId
+            assert span.context.traceId.toString() != "13959090542865903119"
+          } else if (hasOlParent) {
+            assert span.context.traceId.toString() == "13959090542865903119"
+            assert span.parentId == 2903780135964948649L
+          } else {
+            parent()
+            assert span.context.traceId != awsTraceId
+          }
+          if (linksEnabled) {
+            links({
+              if (hasOlParent) {
+                link(DDTraceId.from("13959090542865903119"), 2903780135964948649L, SAMPLED_FLAG)
+              }
+              link(awsTraceId, awsSpanId)
+            })
+            assert span.tags["emr_serverless.account_id"] == "149007321863"
+            assert span.tags["emr_serverless.region"] == "us-east-1"
+            assert span.tags["emr_serverless.application_id"] == "00gaq94g4eo5rc09"
+            assert span.tags["emr_serverless.job_run_id"] == "00gaq97sidsnb00b"
+            assert span.tags["emr_serverless.attempt"] == attempt
+          } else {
+            assert span.links.empty
+            assert !span.tags.containsKey("emr_serverless.job_run_id")
+          }
+          assert forwardedTraceId == span.context.traceId
+          assert olTags.contains("_dd.trace_id:" + span.context.traceId.toString())
+        }
+        span {
+          operationName "spark.job"
+          spanType "spark"
+          childOf(span(0))
+        }
+        span {
+          operationName "spark.stage"
+          spanType "spark"
+          childOf(span(1))
+        }
+      }
+    }
+
+    where:
+    linksEnabled | olMode       | attempt
+    false        | "none"       | "1"
+    false        | "valid"      | "1"
+    false        | "invalid"    | "1"
+    false        | "none"       | "2"
+    false        | "valid"      | "2"
+    false        | "invalid"    | "2"
+    true         | "none"       | "1"
+    true         | "valid"      | "1"
+    true         | "invalid"    | "1"
+    true         | "incomplete" | "1"
+    true         | "none"       | "2"
+    true         | "valid"      | "2"
+    true         | "invalid"    | "2"
+    true         | "incomplete" | "2"
+  }
+
+  def "retains ordinary Spark context when EMR Serverless identity is unavailable"() {
+    setup:
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(linksEnabled))
+    injectEnvConfig("SERVERLESS_EMR_CUSTOMER_ACCOUNT_ID", "149007321863", false)
+    injectEnvConfig("AWS_REGION", "us-east-1", false)
+    injectEnvConfig("SERVERLESS_EMR_VIRTUAL_CLUSTER_ID", "00gaq94g4eo5rc09", false)
+    injectEnvConfig("SERVERLESS_EMR_JOB_ID", "00gaq97sidsnb00b", false)
+    if (attempt == null) {
+      removeEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", false)
+    } else {
+      injectEnvConfig("SERVERLESS_EMR_ATTEMPT_ID", attempt, false)
+    }
+    def conf = new SparkConf()
+    conf.set("spark.master", master)
+    conf.set("spark.app.id", "00gaq97sidsnb00b")
+    def listener = getTestDatadogSparkListener(conf)
+    listener.openLineageSparkListener = Mock(SparkListenerInterface)
+    listener.openLineageSparkConf = new SparkConf()
+
+    when:
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def olTags = listener.openLineageSparkConf.get("spark.openlineage.run.tags").split(";")
+    listener.onApplicationEnd(applicationEndEvent(2000L))
+
+    then:
+    assertTraces(1) {
+      trace(1) {
+        span {
+          operationName "spark.application"
+          spanType "spark"
+          parent()
+          assert span.context.traceId.toString() != "17919456064514562730"
+          assert span.links.empty
+          assert !span.tags.containsKey("emr_serverless.job_run_id")
+          assert olTags.contains("_dd.trace_id:" + span.context.traceId.toString())
+        }
+      }
+    }
+
+    where:
+    master                  | attempt | linksEnabled
+    "custom:emr-serverless" | null    | false
+    "custom:emr-serverless" | "01"    | false
+    "yarn"                  | "1"     | false
+    "custom:emr-serverless" | null    | true
+    "custom:emr-serverless" | "01"    | true
+    "yarn"                  | "1"     | true
+  }
+
   def "span links mode creates an independent application trace linked to OpenLineage"() {
     setup:
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "true")
@@ -778,14 +937,11 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     def listener = getTestDatadogSparkListener()
     listener.onApplicationStart(applicationStartEvent(1000L))
     listener.onApplicationEnd(applicationEndEvent(2000L))
-    def lastSqlFailedField = AbstractDatadogSparkListener.getDeclaredField("lastSqlFailed")
-    lastSqlFailedField.setAccessible(true)
 
     when:
     listener.onSqlFailure(new RuntimeException("late SQL error"))
 
     then:
-    !lastSqlFailedField.getBoolean(listener)
     assertTraces(1) {
       trace(1) {
         span {

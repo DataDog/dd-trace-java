@@ -6,7 +6,7 @@ This lists and describes the repository GitHub actions, how to maintain and test
 
 ### add-milestone-to-pull-requests [🔗](add-milestone-to-pull-requests.yaml)
 
-_Trigger:_ When a PR targeting `master` or a patch release (`release/vM.N.x`) branch is closed.
+_Trigger:_ When a PR targeting `master` or a patch release (`release/vM.N.x`) branch, directly or through its stack, is closed.
 
 _Action:_ Attach the corresponding milestone to the closed pull request (if not set).
 

@@ -7,6 +7,8 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.im
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.api.KnownTags.AMQP_DELIVERY_MODE;
+import static datadog.trace.api.KnownTags.MESSAGE_SIZE;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithExchange;
@@ -169,11 +171,11 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onPeerConnection(span, connection.getAddress());
       PRODUCER_DECORATE.onPublish(span, exchange, routingKey);
-      span.setTag("message.size", body == null ? 0 : body.length);
+      span.setTag(MESSAGE_SIZE, body == null ? 0 : body.length);
 
       final Integer deliveryMode = props != null ? props.getDeliveryMode() : null;
       if (deliveryMode != null) {
-        span.setTag("amqp.delivery_mode", deliveryMode);
+        span.setTag(AMQP_DELIVERY_MODE, deliveryMode);
       }
 
       return activateSpan(span);

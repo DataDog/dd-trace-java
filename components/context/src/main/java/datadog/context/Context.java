@@ -64,6 +64,17 @@ public interface Context extends ContextHandle {
   }
 
   /**
+   * Manually attaches this context to the current execution unit.
+   *
+   * <p>Use this when implementing APIs that leave scope closure to the user.
+   *
+   * @return a scope to be closed when the context is invalid.
+   */
+  default ContextScope manualAttach() {
+    return manager().manualAttach(this);
+  }
+
+  /**
    * Saves this context and the current execution unit's flags for a later {@link #swap}.
    *
    * <p>The current context and flags stay unchanged. A checkpoint does not keep a trace open. If
@@ -130,12 +141,11 @@ public interface Context extends ContextHandle {
   /**
    * Enables or disables context capture for asynchronous propagation in the current execution unit.
    *
-   * <p>Attaching a different context enables capture. Closing that scope restores the previous
-   * flag. Attaching the current context leaves the flag unchanged, and closing that scope does not
-   * restore it.
+   * <p>Attaching a different context re-enables capture, unless it's a manual attach which inherits
+   * the current setting. Closing that scope restores the previous setting.
    *
-   * <p>To disable capture outside an attached scope, save the previous flag and restore it in
-   * {@code finally}.
+   * <p>To disable capture outside an attached scope, save the previous flag and restore it in a
+   * {@code finally} block.
    *
    * <p>See {@link #swap()} for capture flag behavior across swaps.
    *
