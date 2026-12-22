@@ -2,6 +2,8 @@ package datadog.trace.core.propagation;
 
 import static datadog.trace.bootstrap.ActiveSubsystems.APPSEC_ACTIVE;
 import static datadog.trace.bootstrap.instrumentation.api.ContextVisitors.stringValuesMap;
+import static java.util.Collections.emptyList;
+import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -18,12 +20,9 @@ import datadog.trace.test.util.DDJavaSpecification;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -36,20 +35,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  * propagation tests turn it on, which makes every extractor keep all keys.
  */
 class ExtractorKeysForkedTest extends DDJavaSpecification {
-
-  private boolean origAppSecActive;
-
-  @BeforeEach
-  void enableAppSec() {
-    // client IP headers are read only with AppSec (or AI Guard) active
-    this.origAppSecActive = APPSEC_ACTIVE;
-    APPSEC_ACTIVE = true;
-  }
-
-  @AfterEach
-  void restoreAppSec() {
-    APPSEC_ACTIVE = this.origAppSecActive;
-  }
 
   static Iterable<?> styles() {
     List<Object> styles = new ArrayList<>();
@@ -71,7 +56,7 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
 
   private static HttpCodec.Extractor extractor(Style style) {
     return ConsumedHeaderTagMappingTest.buildExtractorWithHeaderTags(
-        style.factory, Collections.singletonMap("x-custom-header", "tag.custom"));
+        style.factory, singletonMap("x-custom-header", "tag.custom"));
   }
 
   private static String describe(TagContext context) {
@@ -102,9 +87,16 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
       }
     });
 
-    assertEquals(
-        describe(extractor.extract(headers, stringValuesMap())),
-        describe(extractor.extract(filtered, stringValuesMap())));
+    // client IP headers are read only with AppSec (or AI Guard) active
+    boolean origAppSecActive = APPSEC_ACTIVE;
+    APPSEC_ACTIVE = true;
+    try {
+      assertEquals(
+          describe(extractor.extract(headers, stringValuesMap())),
+          describe(extractor.extract(filtered, stringValuesMap())));
+    } finally {
+      APPSEC_ACTIVE = origAppSecActive;
+    }
   }
 
   @ParameterizedTest(name = "{0}")
@@ -154,7 +146,7 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
         }
       }
     }
-    assertEquals(Collections.emptyList(), missing, "header names missing from the keys");
+    assertEquals(emptyList(), missing, "header names missing from the keys");
   }
 
   /** A {@code static final String *_KEY} constant naming a header. */
@@ -178,9 +170,7 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
   void keysFollowTraceConfigChanges() {
     assumeFalse(ContextInterpreter.LOG_EXTRACT_HEADER_NAMES);
     DynamicConfig<DynamicConfig.Snapshot> dynamicConfig =
-        DynamicConfig.create()
-            .setHeaderTags(Collections.singletonMap("x-first", "tag.first"))
-            .apply();
+        DynamicConfig.create().setHeaderTags(singletonMap("x-first", "tag.first")).apply();
     HttpCodec.Extractor extractor =
         W3CHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig);
 
@@ -190,8 +180,8 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
 
     dynamicConfig
         .initial()
-        .setHeaderTags(Collections.singletonMap("x-second", "tag.second"))
-        .setBaggageMapping(Collections.singletonMap("x-baggage-header", "item"))
+        .setHeaderTags(singletonMap("x-second", "tag.second"))
+        .setBaggageMapping(singletonMap("x-baggage-header", "item"))
         .apply();
     CarrierKeys second = extractor.keys();
 

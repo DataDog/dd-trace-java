@@ -87,6 +87,20 @@ class CarrierKeysTest {
   }
 
   @Test
+  void aKeyMayHoldNonAsciiBytesAfterAMatchedPrefix() {
+    CarrierKeys keys = CarrierKeys.builder().prefix("ot-baggage-").build();
+    assertTrue(keys.containsAscii(bytes("ot-baggage-\u00e9")));
+    assertTrue(keys.contains("ot-baggage-\u00e9"));
+  }
+
+  /** Lower-casing U+0130 lengthens it, so the key is matched by its lower-cased spelling. */
+  @Test
+  void aKeyLengthenedByLowerCasingMatchesItsLowerCasedName() {
+    CarrierKeys keys = CarrierKeys.of("x-i\u0307");
+    assertTrue(keys.contains("X-\u0130"));
+  }
+
+  @Test
   void allAndNone() {
     assertTrue(CarrierKeys.all().isAll());
     assertTrue(CarrierKeys.all().contains("anything"));

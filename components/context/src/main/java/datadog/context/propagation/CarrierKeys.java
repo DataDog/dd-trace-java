@@ -1,5 +1,7 @@
 package datadog.context.propagation;
 
+import static java.util.Arrays.asList;
+
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -91,7 +93,7 @@ public final class CarrierKeys {
 
   /** Exactly these names. */
   public static CarrierKeys of(String... names) {
-    return builder().names(Arrays.asList(names)).build();
+    return builder().names(asList(names)).build();
   }
 
   public static Builder builder() {
@@ -117,6 +119,15 @@ public final class CarrierKeys {
     if (all) {
       return true;
     }
+    if (matches(key)) {
+      return true;
+    }
+    // Lower-casing lengthens U+0130 (to "i\u0307"), the one char it does, so such a key can match a
+    // lower-cased name of another length; that name is non-ASCII, so ASCII-only keys skip this.
+    return nonAscii && key.indexOf('\u0130') >= 0 && matches(key.toLowerCase(Locale.ROOT));
+  }
+
+  private boolean matches(String key) {
     int length = key.length();
     if (length < namesByLength.length) {
       String[] names = namesByLength[length];
@@ -138,8 +149,9 @@ public final class CarrierKeys {
 
   /**
    * {@link #contains(String)} for a key given as the ASCII bytes between {@code key}'s position and
-   * limit, without decoding it. Reads only; the buffer's position is left as it is. A key with
-   * non-ASCII bytes matches no name or prefix.
+   * limit, without decoding it. Reads only; the buffer's position is left as it is. Only ASCII
+   * names and prefixes match, so a key matches a name only if it is all ASCII, but the rest of a
+   * key after a matched prefix may hold any bytes.
    */
   public boolean containsAscii(ByteBuffer key) {
     return all || nameAscii(key) != null || hasPrefixAscii(key);
@@ -206,7 +218,11 @@ public final class CarrierKeys {
     return false;
   }
 
-  /** Whether the ASCII bytes between {@code key}'s position and limit start with a prefix. */
+  /**
+   * Whether the bytes between {@code key}'s position and limit start with a prefix, ignoring ASCII
+   * case. Only the prefix's bytes are compared, so they must be ASCII; the rest of the key may hold
+   * any bytes.
+   */
   public boolean hasPrefixAscii(ByteBuffer key) {
     int start = key.position();
     int length = key.remaining();
@@ -255,7 +271,7 @@ public final class CarrierKeys {
     List<String> names = new ArrayList<>();
     for (String[] sameLength : namesByLength) {
       if (sameLength != null) {
-        names.addAll(Arrays.asList(sameLength));
+        names.addAll(asList(sameLength));
       }
     }
     return "CarrierKeys{names=" + names + ", prefixes=" + Arrays.toString(prefixes) + "}";
@@ -298,10 +314,10 @@ public final class CarrierKeys {
       }
       for (String[] sameLength : keys.namesByLength) {
         if (sameLength != null) {
-          names.addAll(Arrays.asList(sameLength));
+          names.addAll(asList(sameLength));
         }
       }
-      prefixes.addAll(Arrays.asList(keys.prefixes));
+      prefixes.addAll(asList(keys.prefixes));
       return this;
     }
 
