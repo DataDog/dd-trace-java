@@ -3,8 +3,10 @@ package datadog.trace.core.propagation;
 import static datadog.trace.api.ProductTraceSource.UNSET;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromSpanContext;
+import static datadog.trace.core.propagation.HttpCodec.CACHED_CARRIER_VISITOR;
 
 import datadog.context.Context;
+import datadog.context.propagation.CachedCarrier;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
 import datadog.context.propagation.Propagator;
@@ -65,7 +67,7 @@ public class TracingPropagator implements Propagator {
     if (context == null || carrier == null || visitor == null) {
       return context;
     }
-    TagContext spanContext = this.extractor.extract(carrier, toContextVisitor(visitor));
+    TagContext spanContext = this.extractor.extract(carrier, toContextVisitor(carrier, visitor));
     // If the extraction fails, return the original context
     if (spanContext == null) {
       return context;
@@ -74,11 +76,15 @@ public class TracingPropagator implements Propagator {
     return context.with(fromSpanContext(spanContext));
   }
 
+  @SuppressWarnings("unchecked")
   private static <C> AgentPropagation.ContextVisitor<C> toContextVisitor(
-      CarrierVisitor<C> visitor) {
+      C carrier, CarrierVisitor<C> visitor) {
     if (visitor instanceof AgentPropagation.ContextVisitor) {
       return (AgentPropagation.ContextVisitor<C>) visitor;
     }
-    return (carrier, classifier) -> visitor.forEachKeyValue(carrier, classifier::accept);
+    if (carrier instanceof CachedCarrier && visitor == carrier) {
+      return (AgentPropagation.ContextVisitor<C>) CACHED_CARRIER_VISITOR;
+    }
+    return (c, classifier) -> visitor.forEachKeyValue(c, classifier::accept);
   }
 }

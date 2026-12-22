@@ -4,6 +4,7 @@ import static datadog.trace.api.DDTags.PARENT_ID;
 import static datadog.trace.api.TracePropagationStyle.TRACECONTEXT;
 import static datadog.trace.core.propagation.DatadogHttpCodec.SPAN_ID_KEY;
 
+import datadog.context.propagation.CachedCarrier;
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
 import datadog.trace.api.DD128bTraceId;
@@ -50,6 +51,15 @@ public class HttpCodec {
   static final String FASTLY_CLIENT_IP_KEY = "fastly-client-ip";
   static final String CF_CONNECTING_IP_KEY = "cf-connecting-ip";
   static final String CF_CONNECTING_IP_V6_KEY = "cf-connecting-ipv6";
+
+  static final AgentPropagation.ContextVisitor<CachedCarrier> CACHED_CARRIER_VISITOR =
+      (carrier, classifier) -> {
+        for (int i = 0, n = carrier.pairCount(); i < n; i++) {
+          if (!classifier.accept(carrier.key(i), carrier.value(i))) {
+            return;
+          }
+        }
+      };
 
   public interface Injector {
     <C> void inject(final DDSpanContext context, final C carrier, final CarrierSetter<C> setter);
@@ -219,8 +229,13 @@ public class HttpCodec {
         final C carrier, final AgentPropagation.ContextVisitor<C> getter) {
       ExtractedContext context = null;
       TagContext partialContext = null;
-      // Extract and cache all headers in advance
-      ExtractionCache<C> extractionCache = new ExtractionCache<>(carrier, getter);
+      // Reuse already-buffered carrier to avoid double buffering; otherwise cache headers once
+      final CachedCarrier cached;
+      if (carrier instanceof CachedCarrier && getter == CACHED_CARRIER_VISITOR) {
+        cached = (CachedCarrier) carrier;
+      } else {
+        cached = new ExtractionCache(carrier, getter);
+      }
 
       for (final Extractor extractor : this.extractors) {
         TagContext extracted;
@@ -229,18 +244,18 @@ public class HttpCodec {
           W3CHttpCodec.TraceContextExtractor traceContextExtractor =
               (W3CHttpCodec.TraceContextExtractor) extractor;
           W3CHttpCodec.TraceContextMerge merge =
-              traceContextExtractor.extractForMerge(extractionCache, extractionCache);
+              traceContextExtractor.extractForMerge(cached, CACHED_CARRIER_VISITOR);
           if (merge == null) {
             continue;
           }
           if (traceIdMatch(context.getTraceId(), merge.traceId)) {
-            applyTraceContextToFirstContext(context, merge, extractionCache);
+            applyTraceContextToFirstContext(context, merge, cached);
             continue;
           }
           // A mismatched trace context becomes a span link, which needs all of it
           extracted = traceContextExtractor.completeExtraction();
         } else {
-          extracted = extractor.extract(extractionCache, extractionCache);
+          extracted = extractor.extract(cached, CACHED_CARRIER_VISITOR);
         }
         // Check if context is valid
         if (extracted instanceof ExtractedContext) {
@@ -289,13 +304,12 @@ public class HttpCodec {
      *
      * @param firstContext The first valid context found.
      * @param traceContext The trace context to apply.
-     * @param extractionCache The extraction cache to get quick access to any extra information.
-     * @param <C> The carrier type.
+     * @param cached The cached carrier to get quick access to any extra information.
      */
-    private <C> void applyTraceContextToFirstContext(
+    private void applyTraceContextToFirstContext(
         ExtractedContext firstContext,
         W3CHttpCodec.TraceContextMerge traceContext,
-        ExtractionCache<C> extractionCache) {
+        CachedCarrier cached) {
       // Propagate newly extracted W3C tracestate to first valid context
       firstContext
           .getPropagationTags()
@@ -307,28 +321,38 @@ public class HttpCodec {
         // Add last parent ID as a span tag (check W3C first, else Datadog)
         CharSequence lastParentId = traceContext.tracestate.getLastParentId();
         if (lastParentId == null) {
-          lastParentId = extractionCache.getDatadogSpanIdHex();
+          lastParentId = findDatadogSpanIdHex(cached);
         }
         if (lastParentId != null) {
           firstContext.putTag(PARENT_ID, lastParentId.toString());
         }
       }
     }
+
+    private static String findDatadogSpanIdHex(CachedCarrier cached) {
+      // Scan backwards to match last-valid-header semantics
+      for (int i = cached.pairCount() - 1; i >= 0; i--) {
+        if (SPAN_ID_KEY.equalsIgnoreCase(cached.key(i))) {
+          String value = cached.value(i);
+          if (value != null) {
+            try {
+              // Parse numeric header value to format it as 16 hexadecimal character format
+              return DDSpanId.toHexStringPadded(DDSpanId.from(value));
+            } catch (NumberFormatException ignored) {
+            }
+          }
+        }
+      }
+      return null;
+    }
   }
 
-  private static class ExtractionCache<C>
-      implements AgentPropagation.KeyClassifier,
-          AgentPropagation.ContextVisitor<ExtractionCache<?>> {
+  private static final class ExtractionCache
+      implements AgentPropagation.KeyClassifier, CachedCarrier {
     /** Cached context key-values (even indexes are header names, odd indexes are header values). */
-    private final List<String> keysAndValues;
+    private final ArrayList<String> keysAndValues;
 
-    /**
-     * The parent span identifier from {@link DatadogHttpCodec#SPAN_ID_KEY} header formatted as 16
-     * hexadecimal characters, {@code null} if absent or invalid.
-     */
-    private String datadogSpanIdHex;
-
-    public ExtractionCache(C carrier, AgentPropagation.ContextVisitor<C> getter) {
+    <C> ExtractionCache(C carrier, AgentPropagation.ContextVisitor<C> getter) {
       this.keysAndValues = new ArrayList<>(32);
       getter.forEachKey(carrier, this);
     }
@@ -337,30 +361,22 @@ public class HttpCodec {
     public boolean accept(String key, String value) {
       this.keysAndValues.add(key);
       this.keysAndValues.add(value);
-      cacheDatadogSpanId(key, value);
       return true;
     }
 
-    private void cacheDatadogSpanId(String key, String value) {
-      if (SPAN_ID_KEY.equalsIgnoreCase(key)) {
-        try {
-          // Parse numeric header value to format it as 16 hexadecimal character format
-          this.datadogSpanIdHex = DDSpanId.toHexStringPadded(DDSpanId.from(value));
-        } catch (NumberFormatException ignored) {
-        }
-      }
-    }
-
-    private String getDatadogSpanIdHex() {
-      return this.datadogSpanIdHex;
+    @Override
+    public int pairCount() {
+      return this.keysAndValues.size() >>> 1;
     }
 
     @Override
-    public void forEachKey(ExtractionCache<?> carrier, AgentPropagation.KeyClassifier classifier) {
-      List<String> keysAndValues = carrier.keysAndValues;
-      for (int i = 0; i < keysAndValues.size(); i += 2) {
-        classifier.accept(keysAndValues.get(i), keysAndValues.get(i + 1));
-      }
+    public String key(int index) {
+      return this.keysAndValues.get(index << 1);
+    }
+
+    @Override
+    public String value(int index) {
+      return this.keysAndValues.get((index << 1) + 1);
     }
   }
 
