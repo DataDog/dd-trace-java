@@ -1,10 +1,11 @@
 package datadog.trace.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.api.KnownTags;
 import datadog.trace.common.writer.ListWriter;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,11 +74,13 @@ class DDSpanSetMetricByIdTest extends DDCoreJavaSpecification {
 
   @Test
   void anUnknownIdIsIgnored() {
+    Map<String, Object> before = new HashMap<>(span.getTags());
+
     span.setMetric(0L, 1);
     span.setMetric(0L, 1L);
     span.setMetric(0L, 1F);
     span.setMetric(0L, 1D);
 
-    assertNull(span.getTag(KnownTags.PEER_PORT_NAME));
+    assertEquals(before, new HashMap<>(span.getTags()));
   }
 }

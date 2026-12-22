@@ -70,25 +70,21 @@ public abstract class NameKeyedAgentSpan implements AgentSpan {
 
   @Override
   public final AgentSpan setMetric(long tagId, int value) {
-    String name = KnownTagCodec.nameOf(tagId);
-    return name == null ? this : setMetric(name, value);
+    return AgentSpan.super.setMetric(tagId, value);
   }
 
   @Override
   public final AgentSpan setMetric(long tagId, long value) {
-    String name = KnownTagCodec.nameOf(tagId);
-    return name == null ? this : setMetric(name, value);
+    return AgentSpan.super.setMetric(tagId, value);
   }
 
   @Override
   public final AgentSpan setMetric(long tagId, float value) {
-    String name = KnownTagCodec.nameOf(tagId);
-    return name == null ? this : setMetric(name, value);
+    return AgentSpan.super.setMetric(tagId, value);
   }
 
   @Override
   public final AgentSpan setMetric(long tagId, double value) {
-    String name = KnownTagCodec.nameOf(tagId);
-    return name == null ? this : setMetric(name, value);
+    return AgentSpan.super.setMetric(tagId, value);
   }
 }
