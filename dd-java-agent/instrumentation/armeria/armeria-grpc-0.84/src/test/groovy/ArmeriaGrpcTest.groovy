@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.linecorp.armeria.client.Clients
 import com.linecorp.armeria.common.SessionProtocol
 import com.linecorp.armeria.common.grpc.GrpcSerializationFormats
+import com.linecorp.armeria.server.DecoratingHttpServiceFunction
 import com.linecorp.armeria.server.Server
 import com.linecorp.armeria.server.ServerBuilder
 import com.linecorp.armeria.server.grpc.GrpcService
@@ -385,6 +386,11 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
                 responseObserver.onCompleted()
               }
             }).build())
+          // Application code that resolves the host name: AppSec must still get the IP
+          sb.decorator({ delegate, ctx, req ->
+            ctx.remoteAddress().getHostName()
+            delegate.serve(ctx, req)
+          } as DecoratingHttpServiceFunction)
         }
       }
     serverRule.configure(Server.builder().requestTimeout(timeoutDuration()))
@@ -407,8 +413,9 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
 
     and: 'the socket peer address is reported once'
     collectedAppSecPeers.size() == 1
-    InetAddress.getByName(collectedAppSecPeers.first().ip as String).isLoopbackAddress()
+    collectedAppSecPeers.first().ip in ['127.0.0.1', '0:0:0:0:0:0:0:1']
     collectedAppSecPeers.first().port > 0
+    collectedAppSecPeers.first().port != serverRule.httpPort()
 
     and: 'only a blocking action is reported, once, as a block failure'
     appSecContext.blockFailures.get() == expectedBlockFailures

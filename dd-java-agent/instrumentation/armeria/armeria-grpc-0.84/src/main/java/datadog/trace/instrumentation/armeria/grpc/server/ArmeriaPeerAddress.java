@@ -1,10 +1,12 @@
 package datadog.trace.instrumentation.armeria.grpc.server;
 
 import static com.linecorp.armeria.common.RequestContext.mapCurrent;
+import static java.util.function.Function.identity;
 
 import com.linecorp.armeria.common.RequestContext;
 import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
@@ -20,6 +22,9 @@ import org.slf4j.LoggerFactory;
 final class ArmeriaPeerAddress {
   private static final Logger log = LoggerFactory.getLogger(ArmeriaPeerAddress.class);
 
+  /** Port of every Unix domain socket address in Armeria. */
+  private static final int DOMAIN_SOCKET_PORT = 1;
+
   /** Null when the method cannot be looked up. */
   @Nullable
   private static final MethodHandle REMOTE_ADDRESS =
@@ -28,40 +33,41 @@ final class ArmeriaPeerAddress {
 
   private ArmeriaPeerAddress() {}
 
-  /** Returns the peer address of the current Armeria request, or null if it is not available. */
+  /** Returns the remote address of the current Armeria request, or null if it is not available. */
   @Nullable
-  static InetSocketAddress current() {
+  static Object current() {
     if (REMOTE_ADDRESS == null) {
       return null;
     }
     try {
-      return mapCurrent(ArmeriaPeerAddress::fromContext, null);
-    } catch (Throwable t) {
+      RequestContext context = mapCurrent(identity(), null);
+      return context == null ? null : (Object) REMOTE_ADDRESS.invoke(context);
+    } catch (Throwable t) { // declared by MethodHandle.invoke
+      // The peer address is optional: never let a failed lookup reach the application call
       log.debug("Could not get the peer address from the Armeria request context", t);
       return null;
     }
   }
 
-  @Nullable
-  private static InetSocketAddress fromContext(RequestContext context) {
-    try {
-      return toInetPeer((Object) REMOTE_ADDRESS.invoke(context));
-    } catch (Throwable t) {
-      log.debug("Could not read the remote address of the Armeria request", t);
-      return null;
-    }
-  }
-
   /**
-   * Returns the address if it is an IP peer, or null otherwise. Armeria models Unix domain sockets
-   * as an {@code InetSocketAddress} whose host is {@code unix:<path>}, so those are skipped too.
+   * Returns the address if it is a known IP peer, or null otherwise. Armeria uses an {@code
+   * InetSocketAddress} with port 1 for two other cases, which are skipped: {@code 0.0.0.0} for an
+   * unknown peer, and the host {@code unix:<path>} for a Unix domain socket.
    */
   @Nullable
   static InetSocketAddress toInetPeer(@Nullable Object address) {
     if (!(address instanceof InetSocketAddress)) {
       return null;
     }
-    InetSocketAddress inetAddress = (InetSocketAddress) address;
-    return inetAddress.getHostString().startsWith("unix:") ? null : inetAddress;
+    InetSocketAddress peer = (InetSocketAddress) address;
+    InetAddress ip = peer.getAddress();
+    if (ip == null || ip.isAnyLocalAddress()) {
+      return null;
+    }
+    // Check the port first: getHostString() formats the IP again for a regular peer
+    if (peer.getPort() == DOMAIN_SOCKET_PORT && peer.getHostString().startsWith("unix:")) {
+      return null;
+    }
+    return peer;
   }
 }
