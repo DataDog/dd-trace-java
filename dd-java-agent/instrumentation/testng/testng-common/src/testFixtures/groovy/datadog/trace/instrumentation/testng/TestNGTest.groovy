@@ -374,18 +374,20 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
       testNG.setParallel(parallelMode)
     }
 
+    Throwable runError = null
     try {
       testNG.run()
-      if (expectSuccess && testNG.hasFailure()) {
-        throw new AssertionError("Expected successful execution, but reported status is failed")
-      }
-      if (!expectSuccess && !testNG.hasFailure()) {
-        throw new AssertionError("Expected failed execution, but reported status is successful")
-      }
     } catch (Throwable t) {
-      if (expectSuccess) {
-        throw new AssertionError("Expected successful execution, got error", t)
-      }
+      runError = t
+    }
+    if (expectSuccess && runError != null) {
+      throw new AssertionError("Expected successful execution, got error", runError)
+    }
+    if (expectSuccess && testNG.hasFailure()) {
+      throw new AssertionError("Expected successful execution, but reported status is failed")
+    }
+    if (!expectSuccess && runError == null && !testNG.hasFailure()) {
+      throw new AssertionError("Expected failed execution, but reported status is successful")
     }
 
     TestEventsHandlerHolder.stop()

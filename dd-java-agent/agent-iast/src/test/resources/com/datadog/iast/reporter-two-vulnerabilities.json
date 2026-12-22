@@ -1,0 +1,28 @@
+{
+  "vulnerabilities": [
+    {
+      "evidence": { "value":"MD5" },
+      "hash":1042880134,
+      "location": {
+        "spanId":123456,
+        "line":1,
+        "path":"foo",
+        "method": "foo",
+        "stackId":"1"
+      },
+      "type":"WEAK_HASH"
+    },
+    {
+      "evidence": {"value":"MD4"},
+      "hash":748468584,
+      "location": {
+        "spanId":123456,
+        "line":2,
+        "path":"foo",
+        "method": "foo",
+        "stackId":"2"
+      },
+      "type":"WEAK_HASH"
+    }
+  ]
+}

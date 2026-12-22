@@ -555,6 +555,14 @@
         "aliases": []
       }
     ],
+    "DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES": [
       {
         "version": "A",
@@ -1682,6 +1690,14 @@
         "version": "B",
         "type": "boolean",
         "default": "true",
+        "aliases": []
+      }
+    ],
+    "DD_EXTERNAL_ENV": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
         "aliases": []
       }
     ],
@@ -6006,9 +6022,9 @@
     ],
     "DD_TRACE_EXPERIMENTAL_DENSE_TAGS_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "false",
+        "default": "true",
         "aliases": []
       }
     ],
@@ -7602,6 +7618,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_JDBC_ENABLED", "DD_INTEGRATION_JDBC_ENABLED"]
+      }
+    ],
+    "DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
       }
     ],
     "DD_TRACE_JDBC_PREPARED_STATEMENT_CLASS_NAME": [
@@ -9738,6 +9762,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_REDIS_ENABLED", "DD_INTEGRATION_REDIS_ENABLED"]
+      }
+    ],
+    "DD_TRACE_REDIS_POOL_VALIDATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED", "DD_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED"]
       }
     ],
     "DD_TRACE_REJECTED_EXECUTION_HANDLER_ENABLED": [
@@ -12230,7 +12262,7 @@
     ],
     "OTEL_TRACES_EXPORTER": [
       {
-        "version": "C",
+        "version": "G",
         "type": "string",
         "default": null,
         "aliases": []
