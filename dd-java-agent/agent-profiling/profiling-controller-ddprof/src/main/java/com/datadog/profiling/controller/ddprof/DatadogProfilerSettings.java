@@ -11,7 +11,14 @@ public class DatadogProfilerSettings extends ProfilerSettingsSupport {
   private final DatadogProfiler datadogProfiler;
 
   public DatadogProfilerSettings(DatadogProfiler datadogProfiler) {
-    super(ConfigProvider.getInstance(), null, false);
+    this(datadogProfiler, null);
+  }
+
+  /**
+   * @param uploadPeriodSeconds the upload period of the recording, or null for the configured one
+   */
+  public DatadogProfilerSettings(DatadogProfiler datadogProfiler, Integer uploadPeriodSeconds) {
+    super(ConfigProvider.getInstance(), null, false, uploadPeriodSeconds);
     this.datadogProfiler = datadogProfiler;
   }
 
