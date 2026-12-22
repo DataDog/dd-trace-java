@@ -196,10 +196,10 @@ class KnownTagsTest {
    * name of two of them, so it has no direction-free id; id to name never needs context.
    */
   @TableTest({
-    "scenario           | id               | datadog     | otel       ",
-    "server's own port  | server.port      | server.port | server.port",
-    "remote server port | peer.server.port | peer.port   | server.port",
-    "remote client port | peer.client.port | peer.port   | client.port"
+    "scenario           | id                       | datadog     | otel       ",
+    "server's own port  | server.port              | server.port | server.port",
+    "remote server port | network.destination.port | peer.port   | server.port",
+    "remote client port | client.port              | peer.port   | client.port"
   })
   void aConceptHasFixedNames(String id, String datadog, String otel) {
     long tagId = conceptId(id);
@@ -222,15 +222,15 @@ class KnownTagsTest {
    * server, client, producer or consumer span.
    */
   @TableTest({
-    "scenario              | name        | kind | datadog          | write            | otel            ",
-    "peer.port on server   | peer.port   | 1    | peer.client.port | peer.client.port |                 ",
-    "peer.port on client   | peer.port   | 2    | peer.server.port | peer.server.port |                 ",
-    "peer.port on consumer | peer.port   | 4    | peer.server.port | peer.server.port |                 ",
-    "peer.port on internal | peer.port   | 5    |                  |                  |                 ",
-    "server.port on server | server.port | 1    | server.port      | server.port      | server.port     ",
-    "server.port on client | server.port | 2    |                  |                  | peer.server.port",
-    "client.port on server | client.port | 1    |                  |                  | peer.client.port",
-    "a plain name          | my.tag      | 2    |                  |                  |                 "
+    "scenario              | name        | kind | datadog                  | write                    | otel                    ",
+    "peer.port on server   | peer.port   | 1    | client.port              | client.port              |                         ",
+    "peer.port on client   | peer.port   | 2    | network.destination.port | network.destination.port |                         ",
+    "peer.port on consumer | peer.port   | 4    | network.destination.port | network.destination.port |                         ",
+    "peer.port on internal | peer.port   | 5    |                          |                          |                         ",
+    "server.port on server | server.port | 1    | server.port              | server.port              | server.port             ",
+    "server.port on client | server.port | 2    |                          |                          | network.destination.port",
+    "client.port on server | client.port | 1    |                          |                          | client.port             ",
+    "a plain name          | my.tag      | 2    |                          |                          |                         "
   })
   void aSharedNameResolvesByKind(String name, int kind, String datadog, String write, String otel) {
     assertEquals(datadog, idName(KnownTagCodec.datadogIdOf(name, kind)));
@@ -241,7 +241,7 @@ class KnownTagsTest {
   @Test
   void theConceptsSharingANameAreListed() {
     assertArrayEquals(
-        new long[] {KnownTags.PEER_CLIENT_PORT, KnownTags.PEER_SERVER_PORT},
+        new long[] {KnownTags.CLIENT_PORT, KnownTags.NETWORK_DESTINATION_PORT},
         KnownTagCodec.conceptsNamed(Tags.PEER_PORT));
     assertArrayEquals(
         new long[] {KnownTags.SERVER_PORT}, KnownTagCodec.conceptsNamed("server.port"));
@@ -252,10 +252,10 @@ class KnownTagsTest {
     switch (id) {
       case "server.port":
         return KnownTags.SERVER_PORT;
-      case "peer.server.port":
-        return KnownTags.PEER_SERVER_PORT;
+      case "network.destination.port":
+        return KnownTags.NETWORK_DESTINATION_PORT;
       default:
-        return KnownTags.PEER_CLIENT_PORT;
+        return KnownTags.CLIENT_PORT;
     }
   }
 
@@ -265,10 +265,10 @@ class KnownTagsTest {
       return null;
     } else if (tagId == KnownTags.SERVER_PORT) {
       return "server.port";
-    } else if (tagId == KnownTags.PEER_SERVER_PORT) {
-      return "peer.server.port";
-    } else if (tagId == KnownTags.PEER_CLIENT_PORT) {
-      return "peer.client.port";
+    } else if (tagId == KnownTags.NETWORK_DESTINATION_PORT) {
+      return "network.destination.port";
+    } else if (tagId == KnownTags.CLIENT_PORT) {
+      return "client.port";
     }
     return KnownTagCodec.nameOf(tagId);
   }
@@ -417,7 +417,7 @@ class KnownTagsTest {
     TagMap.Entry custom = TagMap.Entry.newAnyEntry("my.custom.tag", "value");
     assertEquals("my.custom.tag", custom.openTelemetryTag(KnownTagCodec.DIRECTION_OUTBOUND));
 
-    TagMap.Entry serverPort = TagMap.Entry.newAnyEntry(KnownTags.PEER_SERVER_PORT, 443);
+    TagMap.Entry serverPort = TagMap.Entry.newAnyEntry(KnownTags.NETWORK_DESTINATION_PORT, 443);
     assertEquals("server.port", serverPort.openTelemetryTag(KnownTagCodec.DIRECTION_OUTBOUND));
     assertEquals("peer.port", serverPort.tag());
   }

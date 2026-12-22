@@ -227,8 +227,8 @@ class OtlpTraceJsonCollectorTest {
         exportedServerPorts(
             "client",
             span -> {
-              span.setTag(KnownTags.PEER_SERVER_PORT, 8080);
-              span.setTag(KnownTags.PEER_SERVER_PORT, 443);
+              span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 8080);
+              span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 443);
             });
 
     assertEquals(1, ports.size(), "got " + ports);
@@ -243,7 +243,8 @@ class OtlpTraceJsonCollectorTest {
   @Test
   void aConsumersBrokerPortIsTheServerPort() throws IOException {
     List<Object> ports =
-        exportedServerPorts("consumer", span -> span.setTag(KnownTags.PEER_SERVER_PORT, 5672));
+        exportedServerPorts(
+            "consumer", span -> span.setTag(KnownTags.NETWORK_DESTINATION_PORT, 5672));
 
     assertEquals(1, ports.size(), "got " + ports);
     assertEquals("5672", String.valueOf(ports.get(0)));

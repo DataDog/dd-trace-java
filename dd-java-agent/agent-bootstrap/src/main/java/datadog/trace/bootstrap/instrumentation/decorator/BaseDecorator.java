@@ -239,7 +239,7 @@ public abstract class BaseDecorator {
    * mean either.
    */
   protected long peerPortTag() {
-    return KnownTags.PEER_SERVER_PORT;
+    return KnownTags.NETWORK_DESTINATION_PORT;
   }
 
   /**

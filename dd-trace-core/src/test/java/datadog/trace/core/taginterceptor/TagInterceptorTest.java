@@ -1113,8 +1113,8 @@ class TagInterceptorTest extends DDCoreJavaSpecification {
   void splitByTagsOnASharedNameMatchesEachConceptWithIt() {
     TagInterceptor interceptor = splittingInterceptor(Tags.PEER_PORT);
 
-    assertTrue(interceptor.needsIntercept(KnownTags.PEER_SERVER_PORT));
-    assertTrue(interceptor.needsIntercept(KnownTags.PEER_CLIENT_PORT));
+    assertTrue(interceptor.needsIntercept(KnownTags.NETWORK_DESTINATION_PORT));
+    assertTrue(interceptor.needsIntercept(KnownTags.CLIENT_PORT));
     assertFalse(interceptor.needsIntercept(KnownTags.SERVER_PORT));
     assertTrue(interceptor.needsInterceptCustomTag(Tags.PEER_PORT));
   }
