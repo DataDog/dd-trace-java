@@ -280,6 +280,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public void onPendingWriteAround() {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onPendingWriteAround();
+    }
+  }
+
+  @Override
   public void onLongRunningUpdate(final int dropped, final int write, final int expired) {
     for (HealthMetrics delegate : delegates) {
       delegate.onLongRunningUpdate(dropped, write, expired);

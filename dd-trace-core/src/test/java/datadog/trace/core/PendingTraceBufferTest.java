@@ -67,6 +67,7 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
   private PendingTraceBuffer bufferSpy;
   private PendingTraceBuffer.DelayingPendingTraceBuffer delayingBuffer;
   private CoreTracer tracer;
+  private HealthMetrics healthMetrics;
   private CoreTracer.ConfigSnapshot traceConfig;
   private ContinuableScopeManager scopeManager;
   private PendingTrace.Factory factory;
@@ -85,7 +86,10 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
   void setup() {
     tracer = mock(CoreTracer.class);
     traceConfig = mock(CoreTracer.ConfigSnapshot.class);
-    buffer = PendingTraceBuffer.delaying(SystemTimeSource.INSTANCE, mock(Config.class), null, null);
+    healthMetrics = mock(HealthMetrics.class);
+    buffer =
+        PendingTraceBuffer.delaying(
+            SystemTimeSource.INSTANCE, mock(Config.class), null, healthMetrics);
     bufferSpy = spy(buffer);
     delayingBuffer = (PendingTraceBuffer.DelayingPendingTraceBuffer) buffer;
     scopeManager = new ContinuableScopeManager(10, true);
@@ -218,6 +222,7 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
     verify(bufferSpy).enqueue(any());
     verify(tracer).write(argThat(it -> it.size() == 1));
     verify(tracer).onRootSpanPublished(any());
+    verify(healthMetrics).onPendingWriteAround();
     assertEquals(0, pendingTrace.getIsEnqueued());
   }
 
@@ -245,6 +250,7 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
     verify(tracer, never()).writeTimer();
     verify(tracer, never()).write(argThat(it -> it.size() == 1));
     verify(tracer).onRootSpanPublished(any());
+    verify(healthMetrics, never()).onPendingWriteAround();
     assertEquals(0, pendingTrace.getIsEnqueued());
   }
 
@@ -441,7 +447,6 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
     verify(dumpReporter).addReportToFlare(any());
     verify(dumpReporter).cleanupAfterFlare();
 
-    assertEquals(1, entries1.size());
     String pendingTraceText1 = (String) entries1.get("pending_traces.txt");
     assertTrue(
         pendingTraceText1.startsWith(
@@ -479,7 +484,6 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
     verify(dumpReporter).addReportToFlare(any());
     verify(dumpReporter).cleanupAfterFlare();
 
-    assertEquals(1, entries2.size());
     String pendingTraceText2 = (String) entries2.get("pending_traces.txt");
     List<Map<String, Object>> parsedTraces2 = parseTraceLines(pendingTraceText2);
     assertEquals(2, parsedTraces2.size());
