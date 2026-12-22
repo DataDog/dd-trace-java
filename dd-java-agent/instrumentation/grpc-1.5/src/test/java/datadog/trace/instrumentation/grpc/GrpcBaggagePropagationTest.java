@@ -15,7 +15,7 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
-import datadog.trace.instrumentation.grpc.client.ClientCallImplInstrumentation;
+import datadog.trace.instrumentation.grpc.client.GrpcClientCallAdvice;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import example.GreeterGrpc;
 import example.Helloworld.Request;
@@ -91,7 +91,7 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
     Metadata headers = new Metadata();
     try (ContextScope ignored = BaggageContext.create(withBaggage).attach()) {
       assertNull(activeSpan());
-      ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
+      GrpcClientCallAdvice.InjectContext.before(headers);
     }
     assertEquals(withBaggage ? HEADER : null, headers.get(BAGGAGE));
     assertNull(headers.get(Metadata.Key.of("traceparent", ASCII_STRING_MARSHALLER)));
@@ -118,7 +118,7 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
     Metadata headers = new Metadata();
     AgentSpan span = blackhole ? blackholeSpan() : noopSpan();
     try (ContextScope ignored = BaggageContext.create(true).with(span).attach()) {
-      ClientCallImplInstrumentation.StartContextPropagationAdvice.before(headers);
+      GrpcClientCallAdvice.InjectContext.before(headers);
       assertEquals(USER_ID, currentUser());
     }
     assertNull(headers.get(BAGGAGE));

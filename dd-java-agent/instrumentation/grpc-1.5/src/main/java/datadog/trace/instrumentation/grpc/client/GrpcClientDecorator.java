@@ -67,10 +67,15 @@ public class GrpcClientDecorator extends ClientDecorator {
   }
 
   private UTF8BytesString messageType(MethodDescriptor.Marshaller<?> marshaller) {
-    return marshaller instanceof MethodDescriptor.ReflectableMarshaller
-        ? MESSAGE_TYPES.get(
-            ((MethodDescriptor.ReflectableMarshaller<?>) marshaller).getMessageClass())
-        : null;
+    if (marshaller instanceof MethodDescriptor.ReflectableMarshaller) {
+      try {
+        return MESSAGE_TYPES.get(
+            ((MethodDescriptor.ReflectableMarshaller<?>) marshaller).getMessageClass());
+      } catch (UnsupportedOperationException ignored) {
+        // Vert.x JSON marshallers can expose a prototype without a message class.
+      }
+    }
+    return null;
   }
 
   @Override
@@ -111,6 +116,17 @@ public class GrpcClientDecorator extends ClientDecorator {
     span.setResourceName(method.getFullMethodName());
     afterStart(span);
     return span;
+  }
+
+  public AgentSpan startMessage(AgentSpan clientSpan) {
+    if (clientSpan == null || !OPERATION_NAME.equals(clientSpan.getOperationName())) {
+      return null;
+    }
+    AgentSpan messageSpan =
+        startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
+            .setTag("message.type", clientSpan.getTag("response.type"));
+    afterStart(messageSpan);
+    return messageSpan;
   }
 
   public <C> void injectContext(Context context, final C request, CarrierSetter<C> setter) {

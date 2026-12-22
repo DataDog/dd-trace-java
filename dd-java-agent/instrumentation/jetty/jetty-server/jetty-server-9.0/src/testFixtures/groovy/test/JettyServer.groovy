@@ -20,10 +20,11 @@ import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 
 class JettyServer implements WebsocketServer {
   def port = 0
-  final server = new Server(0) // select random open port
+  final server
   def websocketAvailable = true
 
-  JettyServer(AbstractHandler handler, final boolean usePojoWebsocketHandler = false) {
+  JettyServer(AbstractHandler handler, final boolean usePojoWebsocketHandler = false, final Server server = new Server(0) /* select random open port */) {
+    this.server = server
     server.setHandler(handler)
     def endpointClass = usePojoWebsocketHandler ? PojoEndpoint : WsEndpoint
     try {

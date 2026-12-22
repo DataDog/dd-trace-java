@@ -42,11 +42,12 @@ Then read the check files that apply to the diff:
 
 | File | Checks | Load |
 |---|---|---|
-| `references/checks/memory.md` | #3 unbounded memory, J5 cardinality-sensitive aggregator, J6 weak-ref strengthening, J13 large retained `byte[]` | always |
-| `references/checks/allocation.md` | #1 per-call allocation, #7 escape defeated, J1 EA, J4 GC → tail latency; defensive copies, capturing lambdas, `Optional`/boxing | always |
+| `references/checks/memory.md` | #3 unbounded memory, J5 cardinality-sensitive aggregator, J6 weak-ref strengthening, J13 large retained `byte[]`, J15 JVM-wide interning of parsed input | always |
+| `references/checks/allocation.md` | #1 per-call allocation, #7 escape defeated, J1 EA, J4 GC → tail latency, J16 shared sentinel / shared-bytecode traversal defeats EA; defensive copies, capturing lambdas, `Optional`/boxing | always |
 | `references/checks/repeat-work.md` | #2 repeat work, J8 backtracking regex; regex compile, `String.format`, `Config.get()`, Streams | always |
 | `references/checks/critical-path.md` | #4 deferrable work, #6 FFI crossing, J3 JNI + virtual-thread pinning | always |
 | `references/checks/collections.md` | wrong collection type, mis-sizing, concurrency choice | always |
+| `references/checks/concurrency.md` | J17 lock → compare-and-set on an immutable snapshot | always |
 | `references/checks/startup.md` | premain-reachable startup cost | always |
 | `references/checks/product-off.md` | J14 work for an optional product that's off | always |
 | `references/checks/dispatch.md` | #5 polymorphic dispatch, J2 megamorphic (**parked**) | always |
@@ -57,7 +58,8 @@ Then read the check files that apply to the diff:
 
 Each check reads as: **pattern** — *expensive when (the interprocedural condition to trace)* —
 confidence — severity — fix. J7, J9, J10 and J11 route an *existing* #1/#2/#3 finding to a landed reusable
-fix — they are not new triggers. Don't raise a finding you wouldn't have raised anyway.
+fix — they are not new triggers. Don't raise a finding you wouldn't have raised anyway. J17 is
+the exception: it is a trigger in its own right, by policy (prefer compare-and-set over locks).
 
 ## Workflow
 
@@ -103,8 +105,8 @@ using `references/hotness.md`.
 
 **Unchanged code is in scope if the diff changes what it costs** — it now runs more often,
 under a new lock, or on the application thread. Flag it as *carried in by this change*
-(see `references/hotness.md`). **Propagation and header paths: bump severity one notch**
-(see `references/hotness.md` § Hot-path map).
+(see `references/hotness.md`). Propagation and header paths are on the per-span core, so the
+core raise in `references/posture.md` § Severity applies to them.
 
 ### Step 3 — Apply the checks
 
@@ -146,7 +148,7 @@ When providing suggestions as code review comments, prefix the comments with "pe
 - **Confidence:** flag-with-confidence | flag-as-measure
 - **Reachability:** <hot from X via A→B→C, no guard on that path>
 - **Rubric check:** <#N / JN>
-- **Severity:** SEV-<n>
+- **Severity:** P<n>
 - **Fix / verify-with:** <the actionable fix, or "verify with an allocation profiler">
 
 ## Correctly suppressed (not flagged)
@@ -158,7 +160,7 @@ but at class-init (cold), not per-call — and why the posture suppresses them>
 crossing (#6/J3)", "string-literal tag keys are JVM-interned — no per-call alloc">
 
 ## Summary
-<count + severity spread; e.g. "4 confirmed hot-path findings, all SEV-2/3
+<count + severity spread; e.g. "4 confirmed hot-path findings, all P3
 (allocation/CPU); 1 cold-path lookalike correctly suppressed">
 ```
 

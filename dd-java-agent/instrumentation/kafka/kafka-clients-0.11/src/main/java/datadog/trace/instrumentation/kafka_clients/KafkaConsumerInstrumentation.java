@@ -16,6 +16,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
+import datadog.trace.instrumentation.kafka_common.StreamsPollPhase;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -58,28 +59,6 @@ public final class KafkaConsumerInstrumentation extends InstrumenterModule.Traci
   @Override
   public String instrumentedType() {
     return "org.apache.kafka.clients.consumer.ConsumerRecords";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".KafkaConsumerInfo",
-      packageName + ".KafkaConsumerInstrumentationHelper",
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".TracingIterableDelegator",
-      packageName + ".TracingIterable",
-      packageName + ".TracingIterator",
-      packageName + ".TracingList",
-      packageName + ".TracingListIterator",
-      packageName + ".TextMapInjectAdapter",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
   }
 
   @Override
@@ -157,7 +136,8 @@ public final class KafkaConsumerInstrumentation extends InstrumenterModule.Traci
     public static void wrap(
         @Advice.Return(readOnly = false) Iterator<ConsumerRecord<?, ?>> iterator,
         @Advice.This ConsumerRecords records) {
-      if (iterator != null) {
+      // see StreamsPollPhase: Kafka Streams reading the records for its own bookkeeping
+      if (iterator != null && !StreamsPollPhase.isActive()) {
         KafkaConsumerInfo kafkaConsumerInfo =
             InstrumentationContext.get(ConsumerRecords.class, KafkaConsumerInfo.class).get(records);
         String group = KafkaConsumerInstrumentationHelper.extractGroup(kafkaConsumerInfo);

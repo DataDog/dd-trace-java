@@ -20,15 +20,14 @@ import datadog.trace.api.IdStore;
 import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.ProcessTags;
+import datadog.trace.api.SizingHint;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TagStore;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.datastreams.PathwayContext;
-import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.RequestContext;
-import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.api.llmobs.LLMObsPropagationValues;
 import datadog.trace.api.sampling.PrioritySampling;
@@ -36,7 +35,6 @@ import datadog.trace.api.sampling.SamplingMechanism;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AppendableSpanLinks;
 import datadog.trace.bootstrap.instrumentation.api.Baggage;
-import datadog.trace.bootstrap.instrumentation.api.ClientIpAddressData;
 import datadog.trace.bootstrap.instrumentation.api.ProfilerContext;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
@@ -47,10 +45,7 @@ import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.taginterceptor.TagInterceptor;
 import datadog.trace.core.tagprocessor.TagsPostProcessorFactory;
-import datadog.trace.util.TagsHelper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.io.Closeable;
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -61,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import javax.annotation.concurrent.GuardedBy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,8 +69,7 @@ import org.slf4j.LoggerFactory;
  * across Span boundaries and (2) any Datadog fields that are needed to identify or contextualize
  * the associated Span instance
  */
-public class DDSpanContext
-    implements AgentSpanContext, RequestContext, TraceSegment, ProfilerContext, TagStore {
+public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStore {
   private static final Logger log = LoggerFactory.getLogger(DDSpanContext.class);
 
   public static final String PRIORITY_SAMPLING_KEY = "_sampling_priority_v1";
@@ -205,21 +200,11 @@ public class DDSpanContext
   /** The origin of the trace. (eg. Synthetics, CI App) */
   private volatile CharSequence origin;
 
-  /** RequestContext data for the InstrumentationGateway */
-  private final Object requestContextDataAppSec;
-
-  private final Object requestContextDataIast;
-  private final Object ciVisibilityContextData;
-
   private final boolean disableSamplingMechanismValidation;
 
   private final PropagationTags propagationTags;
 
   private volatile PathwayContext pathwayContext;
-
-  private volatile BlockResponseFunction blockResponseFunction;
-
-  private volatile ClientIpAddressData clientIpAddressData;
 
   private final ProfilingContextIntegration profilingContextIntegration;
   private final boolean injectBaggageAsTags;
@@ -384,6 +369,10 @@ public class DDSpanContext
         null);
   }
 
+  /**
+   * Without a sizing hint: for tests and benchmarks that build contexts directly. The tracer uses
+   * the constructor that takes one.
+   */
   public DDSpanContext(
       final DDTraceId traceId,
       final long spanId,
@@ -436,7 +425,8 @@ public class DDSpanContext
         injectBaggageAsTags,
         injectLinksAsTags,
         readThroughParent,
-        parentId == DDSpanId.ZERO ? PARENT_ORIGIN_NONE : PARENT_ORIGIN_LOCAL);
+        parentId == DDSpanId.ZERO ? PARENT_ORIGIN_NONE : PARENT_ORIGIN_LOCAL,
+        null);
   }
 
   public DDSpanContext(
@@ -465,7 +455,8 @@ public class DDSpanContext
       final boolean injectBaggageAsTags,
       final boolean injectLinksAsTags,
       final TagMap readThroughParent,
-      final byte parentOrigin) {
+      final byte parentOrigin,
+      @Nullable final SizingHint sizingHint) {
 
     assert traceCollector != null;
     this.traceCollector = traceCollector;
@@ -485,16 +476,19 @@ public class DDSpanContext
     }
     this.w3cBaggage = w3cBaggage;
 
-    this.requestContextDataAppSec = requestContextDataAppSec;
-    this.requestContextDataIast = requestContextDataIast;
-    this.ciVisibilityContextData = CiVisibilityContextData;
+    if (requestContextDataAppSec != null
+        || requestContextDataIast != null
+        || CiVisibilityContextData != null) {
+      traceCollector.initRequestContextData(
+          requestContextDataAppSec, requestContextDataIast, CiVisibilityContextData);
+    }
 
     assert pathwayContext != null;
     this.pathwayContext = pathwayContext;
 
     // Reads through to the frozen tracer-level tags, if any.
     TagMap parentTags = TagMap.readThroughParent(readThroughParent);
-    this.knownTags = IdStore.create(parentTags);
+    this.knownTags = IdStore.create(parentTags, sizingHint);
     this.customTags = HashStore.inheritedFrom(parentTags);
     this.customTagsBorrowed = this.customTags != null;
 
@@ -983,7 +977,7 @@ public class DDSpanContext
   }
 
   public RequestContext getRequestContext() {
-    return this;
+    return traceCollector;
   }
 
   @Override
@@ -1095,7 +1089,7 @@ public class DDSpanContext
 
   /** Removes {@code tag}, known or custom. Call under the {@code knownTags} lock. */
   private void routeRemoval(String tag) {
-    routeRemoval(KnownTagCodec.keyOf(tag), tag);
+    routeRemoval(KnownTagCodec.idOf(tag), tag);
   }
 
   private void routeRemoval(long key, String tag) {
@@ -1238,7 +1232,7 @@ public class DDSpanContext
 
   public void setMetric(final CharSequence key, final int value) {
     String tag = key.toString();
-    long tagId = KnownTagCodec.keyOf(tag);
+    long tagId = KnownTagCodec.idOf(tag);
     synchronized (knownTags) {
       routeSet(tagId, tag, value);
     }
@@ -1246,7 +1240,7 @@ public class DDSpanContext
 
   public void setMetric(final CharSequence key, final long value) {
     String tag = key.toString();
-    long tagId = KnownTagCodec.keyOf(tag);
+    long tagId = KnownTagCodec.idOf(tag);
     synchronized (knownTags) {
       routeSet(tagId, tag, value);
     }
@@ -1254,7 +1248,7 @@ public class DDSpanContext
 
   public void setMetric(final CharSequence key, final float value) {
     String tag = key.toString();
-    long tagId = KnownTagCodec.keyOf(tag);
+    long tagId = KnownTagCodec.idOf(tag);
     synchronized (knownTags) {
       routeSet(tagId, tag, value);
     }
@@ -1262,7 +1256,7 @@ public class DDSpanContext
 
   public void setMetric(final CharSequence key, final double value) {
     String tag = key.toString();
-    long tagId = KnownTagCodec.keyOf(tag);
+    long tagId = KnownTagCodec.idOf(tag);
     synchronized (knownTags) {
       routeSet(tagId, tag, value);
     }
@@ -1344,7 +1338,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (null == value) {
@@ -1360,7 +1354,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (null == value) {
@@ -1509,7 +1503,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1524,7 +1518,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1539,7 +1533,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1554,7 +1548,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1569,7 +1563,7 @@ public class DDSpanContext
     if (null == tag) {
       return;
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTag(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1640,7 +1634,7 @@ public class DDSpanContext
     } else if (!map.isEmpty()) {
       synchronized (knownTags) {
         for (final Map.Entry<String, ?> tag : map.entrySet()) {
-          long tagId = KnownTagCodec.keyOf(tag.getKey());
+          long tagId = KnownTagCodec.idOf(tag.getKey());
           boolean intercepted =
               tagId != 0
                   ? tagInterceptor.interceptTag(this, tagId, tag.getValue())
@@ -1654,19 +1648,19 @@ public class DDSpanContext
   }
 
   void unsafeSetTag(final String tag, final Object value) {
-    routeSet(KnownTagCodec.keyOf(tag), tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final CharSequence value) {
-    routeSet(KnownTagCodec.keyOf(tag), tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final byte value) {
-    routeSet(KnownTagCodec.keyOf(tag), tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   void unsafeSetTag(final String tag, final double value) {
-    routeSet(KnownTagCodec.keyOf(tag), tag, value);
+    routeSet(KnownTagCodec.idOf(tag), tag, value);
   }
 
   Object getTag(final String key) {
@@ -1691,6 +1685,33 @@ public class DDSpanContext
     }
   }
 
+  /**
+   * Id-keyed {@link #getTag(String)}, with the same special cases: {@code http.status_code} and
+   * {@code span.kind} are kept outside the store, and {@code http.url} keeps its String type. All
+   * three are intercepted tags, so for a constant id the checks fold away. A directional
+   * OpenTelemetry id ({@code KnownTags.Inbound} / {@code Outbound}) already names the Datadog tag,
+   * so the name path's direction-scoped fallback isn't needed.
+   */
+  Object getTag(final long tagId) {
+    if (!KnownTagCodec.isKnown(tagId)) {
+      return null;
+    }
+    if (KnownTagCodec.isIntercepted(tagId)) {
+      if (tagId == KnownTags.HTTP_STATUS_CODE) {
+        return 0 == httpStatusCode ? null : (int) httpStatusCode;
+      }
+      if (tagId == KnownTags.SPAN_KIND) {
+        return getSpanKindString();
+      }
+    }
+    Object value;
+    synchronized (knownTags) {
+      value = knownTags.load(tagId);
+    }
+    // maintain previously observable type of http url :|
+    return value == null ? null : tagId == KnownTags.HTTP_URL ? value.toString() : value;
+  }
+
   /*
    * TagStore: the span's tags as stored, loaded and stored with no locking, interception or
    * interpretation -- the storage beneath the span, as a Map was beneath a TagMap. A span isn't
@@ -1702,7 +1723,7 @@ public class DDSpanContext
 
   @Override
   public Object load(String tag) {
-    long key = KnownTagCodec.keyOf(tag);
+    long key = KnownTagCodec.idOf(tag);
     if (key != 0) {
       return knownTags.load(key);
     }
@@ -1713,7 +1734,7 @@ public class DDSpanContext
 
   @Override
   public String loadString(String tag) {
-    long key = KnownTagCodec.keyOf(tag);
+    long key = KnownTagCodec.idOf(tag);
     if (key != 0) {
       return knownTags.loadString(key);
     }
@@ -1737,7 +1758,7 @@ public class DDSpanContext
     if (value == null) {
       routeRemoval(tag);
     } else {
-      routeSet(KnownTagCodec.keyOf(tag), tag, value);
+      routeSet(KnownTagCodec.idOf(tag), tag, value);
     }
   }
 
@@ -1780,7 +1801,7 @@ public class DDSpanContext
     if (direction == KnownTagCodec.DIRECTION_UNKNOWN) {
       return null;
     }
-    long tagId = KnownTagCodec.directionalKeyOf(tag, direction);
+    long tagId = KnownTagCodec.directionalIdOf(tag, direction);
     if (tagId == 0) {
       return null;
     }
@@ -1859,6 +1880,15 @@ public class DDSpanContext
     }
   }
 
+  /**
+   * Feeds this span's known-tag count back into its operation's {@link SizingHint}, held by its
+   * dense store, so later spans of the operation are presized. A best-effort racy max; with the
+   * dense store off this does nothing.
+   */
+  void recordDenseSize() {
+    knownTags.recordSize();
+  }
+
   void earlyProcessTags(AppendableSpanLinks links) {
     synchronized (knownTags) {
       TagsPostProcessorFactory.eagerProcessor().processTags(this, this, links);
@@ -1912,6 +1942,10 @@ public class DDSpanContext
           tags.set(SPAN_EVENTS, eventsTag);
         }
       }
+
+      // Tune the operation's sizing hint now that every tag, serialization-time ones included, is
+      // present. CoreTracer.write has already recorded the span without them.
+      recordDenseSize();
 
       // Baggage
       Map<String, String> baggageItemsWithPropagationTags;
@@ -2107,68 +2141,8 @@ public class DDSpanContext
     return s.toString();
   }
 
-  /** RequestContext Implementation */
-  @Override
-  public Object getData(RequestContextSlot slot) {
-    if (slot == RequestContextSlot.APPSEC) {
-      return this.requestContextDataAppSec;
-    } else if (slot == RequestContextSlot.CI_VISIBILITY) {
-      return this.ciVisibilityContextData;
-    } else if (slot == RequestContextSlot.IAST) {
-      return this.requestContextDataIast;
-    }
-    return null;
-  }
-
-  @Override
-  public void close() throws IOException {
-    Exception exc = null;
-    if (this.requestContextDataAppSec instanceof Closeable) {
-      try {
-        ((Closeable) this.requestContextDataAppSec).close();
-      } catch (IOException | RuntimeException e) {
-        exc = e;
-      }
-    }
-    if (this.requestContextDataIast instanceof Closeable) {
-      try {
-        ((Closeable) this.requestContextDataIast).close();
-      } catch (IOException | RuntimeException e) {
-        exc = e;
-      }
-    }
-    if (exc != null) {
-      if (exc instanceof RuntimeException) {
-        throw (RuntimeException) exc;
-      } else {
-        throw (IOException) exc;
-      }
-    }
-  }
-
-  @Override
   public TraceSegment getTraceSegment() {
-    return this;
-  }
-
-  @Override
-  public void setBlockResponseFunction(BlockResponseFunction blockResponseFunction) {
-    getRootSpanContextOrThis().blockResponseFunction = blockResponseFunction;
-  }
-
-  @Override
-  public BlockResponseFunction getBlockResponseFunction() {
-    return getRootSpanContextOrThis().blockResponseFunction;
-  }
-
-  @Override
-  public void setClientIpAddressData(final ClientIpAddressData clientIpAddressData) {
-    getRootSpanContextOrThis().clientIpAddressData = clientIpAddressData;
-  }
-
-  @Override
-  public ClientIpAddressData getClientIpAddressData() {
-    return getRootSpanContextOrThis().clientIpAddressData;
+    return traceCollector;
   }
 
   public PropagationTags getPropagationTags() {
@@ -2180,82 +2154,14 @@ public class DDSpanContext
     return getPropagationTags().getExtractedLLMObsValues();
   }
 
-  /** TraceSegment Implementation */
-  @Override
-  public void setTagTop(String key, Object value, boolean sanitize) {
-    getRootSpanContextOrThis().setTagCurrent(key, value, sanitize);
-  }
-
-  @Override
-  public Object getTagTop(String key, boolean sanitize) {
-    return getRootSpanContextOrThis().getTagCurrent(key, sanitize);
-  }
-
-  @Override
-  public void setTagCurrent(String key, Object value, boolean sanitize) {
-    if (sanitize) {
-      key = TagsHelper.sanitize(key);
-    }
-    this.setTag(key, value);
-  }
-
-  @Override
-  public Object getTagCurrent(String key, boolean sanitize) {
-    if (sanitize) {
-      key = TagsHelper.sanitize(key);
-    }
-    return this.getTag(key);
-  }
-
-  @Override
-  public void setDataTop(String key, Object value) {
-    getRootSpanContextOrThis().setDataCurrent(key, value);
-  }
-
-  @Override
-  public Object getDataTop(String key) {
-    return getRootSpanContextOrThis().getDataCurrent(key);
-  }
-
-  @Override
-  public void effectivelyBlocked() {
-    setTagTop("appsec.blocked", "true");
-  }
-
-  @Override
-  public void setDataCurrent(String key, Object value) {
-    this.setTag(getTagName(key), value);
-  }
-
-  @Override
-  public Object getDataCurrent(String key) {
-    return this.getTag(getTagName(key));
-  }
-
-  private String getTagName(String key) {
-    // TODO is this decided?
-    return "_dd." + key + ".json";
-  }
-
-  @Override
-  public void setMetaStructTop(String field, Object value) {
-    getRootSpanContextOrThis().setMetaStructCurrent(field, value);
-  }
-
+  /** Returns the meta_struct field for {@code key}, creating it if absent. */
   @SuppressWarnings("unchecked")
-  @Override
-  public <T> T getOrCreateMetaStructTop(final String key, final Function<String, T> defaultValue) {
-    final DDSpanContext top = getRootSpanContextOrThis();
-    if (top.metaStruct == EMPTY_META_STRUCT) {
+  <T> T getOrCreateMetaStruct(final String key, final Function<String, T> defaultValue) {
+    if (metaStruct == EMPTY_META_STRUCT) {
       // this will safely create the metastruct if the field has not been initialized already
-      top.setMetaStruct(key, defaultValue.apply(key));
+      setMetaStruct(key, defaultValue.apply(key));
     }
-    return (T) top.metaStruct.computeIfAbsent(key, defaultValue);
-  }
-
-  @Override
-  public void setMetaStructCurrent(String field, Object value) {
-    setMetaStruct(field, value);
+    return (T) metaStruct.computeIfAbsent(key, defaultValue);
   }
 
   @Override
