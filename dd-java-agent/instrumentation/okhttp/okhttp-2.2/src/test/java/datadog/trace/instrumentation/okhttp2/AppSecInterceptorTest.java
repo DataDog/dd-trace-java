@@ -90,10 +90,9 @@ class AppSecInterceptorTest {
     when(cbp.getCallback(EVENTS.httpClientSampling()))
         .thenReturn((ctx, requestId) -> new Flow.ResultFlow<>(Boolean.TRUE));
     when(cbp.getCallback(EVENTS.httpClientResponse()))
-        .thenReturn(
-            (ctx, clientResponse) -> {
-              throw new RuntimeException("boom");
-            });
+        .thenReturn((ctx, clientResponse) -> {
+          throw new RuntimeException("boom");
+        });
     when(AgentTracer.get().getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
 
     final Response result = interceptor.intercept(chain);
