@@ -1,17 +1,18 @@
 package datadog.trace.bootstrap.instrumentation.decorator;
 
-import static datadog.trace.api.DDTags.DECISION_MAKER_INHERITED;
-import static datadog.trace.api.DDTags.DECISION_MAKER_RESOURCE;
-import static datadog.trace.api.DDTags.DECISION_MAKER_SERVICE;
+import static datadog.trace.api.KnownTags.DD_DM_INHERITED;
+import static datadog.trace.api.KnownTags.DD_DM_RESOURCE;
+import static datadog.trace.api.KnownTags.DD_DM_SERVICE;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
+import static datadog.trace.api.KnownTags.SPAN_KIND;
+import static datadog.trace.api.KnownTags.WEBSOCKET_CLOSE_CODE;
+import static datadog.trace.api.KnownTags.WEBSOCKET_CLOSE_REASON;
+import static datadog.trace.api.KnownTags.WEBSOCKET_MESSAGE_FRAMES;
+import static datadog.trace.api.KnownTags.WEBSOCKET_MESSAGE_LENGTH;
+import static datadog.trace.api.KnownTags.WEBSOCKET_MESSAGE_RECEIVE_TIME;
+import static datadog.trace.api.KnownTags.WEBSOCKET_MESSAGE_TYPE;
+import static datadog.trace.api.KnownTags.WEBSOCKET_SESSION_ID;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_CLOSE_CODE;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_CLOSE_REASON;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_FRAMES;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_LENGTH;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_RECEIVE_TIME;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_TYPE;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_SESSION_ID;
-import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CONSUMER;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_PRODUCER;
 
@@ -156,9 +157,9 @@ public class WebsocketDecorator extends BaseDecorator {
           wsSpan = startSpan(WEBSOCKET.toString(), operationName, null);
           if (inheritSampling) {
             wsSpan.copyPropagationAndBaggage(handshakeSpan);
-            wsSpan.setTag(DECISION_MAKER_INHERITED, 1);
-            wsSpan.setTag(DECISION_MAKER_SERVICE, handshakeSpan.getServiceName());
-            wsSpan.setTag(DECISION_MAKER_RESOURCE, handshakeSpan.getResourceName());
+            wsSpan.setTag(DD_DM_INHERITED, 1);
+            wsSpan.setTag(DD_DM_SERVICE, handshakeSpan.getServiceName());
+            wsSpan.setTag(DD_DM_RESOURCE, handshakeSpan.getResourceName());
           }
         } else {
           wsSpan = startSpan(WEBSOCKET.toString(), operationName, handshakeSpan.spanContext());
@@ -173,7 +174,7 @@ public class WebsocketDecorator extends BaseDecorator {
       // carry over peer information for inferred services
       final String handshakePeerAddress = (String) handshakeSpan.getTag(Tags.PEER_HOSTNAME);
       if (handshakePeerAddress != null) {
-        wsSpan.setTag(Tags.PEER_HOSTNAME, handshakePeerAddress);
+        wsSpan.setTag(PEER_HOSTNAME, handshakePeerAddress);
       }
       if (config.isWebsocketTagSessionId()) {
         wsSpan.setTag(WEBSOCKET_SESSION_ID, handlerContext.getSessionId());
