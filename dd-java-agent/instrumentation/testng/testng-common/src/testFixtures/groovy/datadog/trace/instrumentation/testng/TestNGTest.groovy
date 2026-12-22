@@ -17,17 +17,6 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
 
   static currentTestNGVersion = TestNGUtils.getTestNGVersion()
 
-  static final String ASSERTION_ERROR_TYPE = detectAssertionErrorType()
-
-  private static String detectAssertionErrorType() {
-    try {
-      org.testng.Assert.assertTrue(false)
-    } catch (Throwable t) {
-      return t.class.name
-    }
-    throw new IllegalStateException("org.testng.Assert.assertTrue(false) did not throw")
-  }
-
   def "test automation exclusions preserve a blocking failure and execute once"() {
     given:
     TestAutomationExcluded.executions = 0
@@ -402,11 +391,6 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     }
 
     TestEventsHandlerHolder.stop()
-  }
-
-  @Override
-  def assertSpansData(String testcaseName, Map<String, String> replacements, List<String> ignoredTags) {
-    return super.assertSpansData(testcaseName, ["content.meta.['error.type']": ASSERTION_ERROR_TYPE] + replacements, ignoredTags)
   }
 
   private void runXmlSuites(List<XmlSuite> suites, String parallelMode = null) {
