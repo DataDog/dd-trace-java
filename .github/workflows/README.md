@@ -6,7 +6,7 @@ This lists and describes the repository GitHub actions, how to maintain and test
 
 ### add-milestone-to-pull-requests [🔗](add-milestone-to-pull-requests.yaml)
 
-_Trigger:_ When a PR targeting `master` or a patch release (`release/vM.N.x`) branch is closed.
+_Trigger:_ When a PR targeting `master` or a patch release (`release/vM.N.x`) branch, directly or through its stack, is closed.
 
 _Action:_ Attach the corresponding milestone to the closed pull request (if not set).
 
@@ -40,18 +40,14 @@ _Actions:_
 
 _Recovery:_ Update the pull request or add a comment to trigger the action again.
 
-### enforce-datadog-merge-queue [🔗](enforce-datadog-merge-queue.yaml)
+### check-pull-request-size [🔗](check-pull-request-size.yaml)
 
-_Trigger:_ When creating or updating a pull request, or when a pull request is added to GitHub merge queue.
+_Trigger:_ When creating or updating a pull request targeting `master` or a patch release (`release/vM.N.x`) branch, or when labels are updated. Draft pull requests are skipped.
 
-_Actions:_
+_Action:_ Fail the pull request if it adds 1000 lines or more, then comment asking to split it into smaller stacked pull requests.
+Deleted lines, moved code, test code and resources, and Gradle lock files files are not counted.
 
-* Pass the `Merge queue check` status check on pull requests so they remain in a mergeable state,
-* When a pull request is enqueued in GitHub merge queue, post a `/merge` comment to trigger the Datadog merge queue,
-* Fail the `Merge queue check` status check on merge groups to prevent GitHub from merging directly.
-
-_Recovery:_ The workflow is expected to fail to block GitHub merge queue.
-This redirects GitHub's "Merge when ready" button to the Datadog merge queue system.
+_Recovery:_ Split the pull request into smaller stacked pull requests. To override this check entirely, add the `tag: override pr size check` label to the PR. Remove the label to re-enable the check.
 
 ### create-release-branch [🔗](create-release-branch.yaml)
 

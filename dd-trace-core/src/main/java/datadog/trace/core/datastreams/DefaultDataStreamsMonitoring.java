@@ -49,6 +49,7 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.jctools.queues.MessagePassingQueue;
@@ -60,6 +61,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   static final long FEATURE_CHECK_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(5);
   static final long MAX_TRANSACTION_CONTAINER_SIZE = 1024 * 512;
+  private static final String TRANSACTION_BUCKET_KEY = "";
 
   private static final StatsPoint REPORT =
       new StatsPoint(DataStreamsTags.EMPTY, 0, 0, 0, 0, 0, 0, 0, null);
@@ -118,7 +120,11 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
         timeSource,
         traceConfigSupplier,
         new MsgPackDatastreamsPayloadWriter(
-            sink, config.getWellKnownTags(), DDTraceCoreInfo.VERSION, config.getPrimaryTag()),
+            sink,
+            config.getWellKnownTags(),
+            DDTraceCoreInfo.VERSION,
+            config.getPrimaryTag(),
+            traceConfigSupplier),
         Config.get().getDataStreamsBucketDurationNanoseconds());
   }
 
@@ -185,8 +191,14 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   @Override
   public void trackTransaction(String transactionId, String checkpointName) {
-    inbox.offer(
-        new TransactionInfo(transactionId, timeSource.getCurrentTimeNanos(), checkpointName));
+    if (transactionId == null || checkpointName == null) {
+      return;
+    }
+    TransactionInfo transactionInfo =
+        new TransactionInfo(transactionId, timeSource.getCurrentTimeNanos(), checkpointName);
+    if (transactionInfo.isValid()) {
+      inbox.offer(transactionInfo);
+    }
   }
 
   @Override
@@ -215,7 +227,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
-  private static String getThreadServiceName() {
+  @Override
+  public String getThreadServiceName() {
     return serviceNameOverride.get();
   }
 
@@ -248,6 +261,12 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   @Override
   public void trackBacklog(DataStreamsTags tags, long value) {
+    // With Data Streams off the inbox would only drop it
+    if (!traceConfigSupplier.get().isDataStreamsEnabled()) {
+      return;
+    }
+    // hash here rather than on the inbox thread, which also processes checkpoints and flushes
+    tags.getHash();
     inbox.offer(new Backlog(tags, value, timeSource.getCurrentTimeNanos(), getThreadServiceName()));
   }
 
@@ -259,6 +278,10 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       boolean isSuccess,
       boolean isKey,
       String operation) {
+    // With Data Streams off the inbox would only drop it
+    if (!traceConfigSupplier.get().isDataStreamsEnabled()) {
+      return;
+    }
     inbox.offer(
         new SchemaRegistryUsage(
             topic,
@@ -392,7 +415,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     private StatsBucket getStatsBucket(final long timestamp, final String serviceNameOverride) {
       long bucket = currentBucket(timestamp);
       Map<String, StatsBucket> statsBucketMap =
-          timeToBucket.computeIfAbsent(bucket, startTime -> new HashMap<>(1));
+          timeToBucket.computeIfAbsent(bucket, startTime -> new HashMap<>(2));
       return statsBucketMap.computeIfAbsent(
           serviceNameOverride, s -> new StatsBucket(bucket, bucketDurationNanos));
     }
@@ -406,8 +429,6 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
       agentSupportsDataStreams = features.supportsDataStreams();
       checkDynamicConfig();
-      // only load extractors on startup
-      updateExtractorsFromConfig();
 
       if (!configSupportsDataStreams) {
         log.debug("Data streams is disabled");
@@ -426,7 +447,11 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
             continue;
           }
 
-          if (payload == REPORT) {
+          // Acknowledge test resets even when Data Streams is disabled.
+          if (payload instanceof ClearRequest) {
+            timeToBucket.clear();
+            ((ClearRequest) payload).countDown();
+          } else if (payload == REPORT) {
             checkDynamicConfig();
 
             if (supportsDataStreams) {
@@ -439,7 +464,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
               flush(Long.MAX_VALUE);
             }
             break;
-          } else if (supportsDataStreams) {
+          } else if (supportsDataStreams || refreshDynamicConfig()) {
             if (payload instanceof StatsPoint) {
               StatsPoint statsPoint = (StatsPoint) payload;
               StatsBucket statsBucket =
@@ -453,14 +478,22 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
               statsBucket.addBacklog(backlog);
             } else if (payload instanceof TransactionInfo) {
               TransactionInfo transactionInfo = (TransactionInfo) payload;
-              StatsBucket statsBucket = getStatsBucket(transactionInfo.getTimestamp(), "");
+              long bucket = currentBucket(transactionInfo.getTimestamp());
+              Map<String, StatsBucket> statsBucketMap =
+                  timeToBucket.computeIfAbsent(bucket, startTime -> new HashMap<>(2));
+              StatsBucket statsBucket =
+                  statsBucketMap.computeIfAbsent(
+                      TRANSACTION_BUCKET_KEY, s -> new StatsBucket(bucket, bucketDurationNanos));
               statsBucket.addTransaction(transactionInfo);
-              // we want to force flush when the transaction payload gets too big
-              // with 512kb and approx 20 bytes per transaction we're looking at ~26k
-              // transaction/sec
-              // this should be enough for 99.9% of the users
+              // Flush the overflowing bucket immediately; scheduled flush() skips the current
+              // window.
               if (statsBucket.getTransactions().getSize() >= MAX_TRANSACTION_CONTAINER_SIZE) {
-                inbox.offer(REPORT);
+                statsBucketMap.remove(TRANSACTION_BUCKET_KEY);
+                if (statsBucketMap.isEmpty()) {
+                  timeToBucket.remove(bucket);
+                }
+                log.debug("Flushing overflowing transaction bucket ({})", bucket);
+                payloadWriter.writePayload(Collections.singletonList(statsBucket), "");
               }
             } else if (payload instanceof SchemaRegistryUsage) {
               SchemaRegistryUsage usage = (SchemaRegistryUsage) payload;
@@ -475,6 +508,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
               statsBucket.addKafkaConfig(configReport);
             }
           }
+        } catch (InterruptedException e) {
+          currentThread.interrupt();
+          break;
         } catch (Exception e) {
           log.debug("Error monitoring data streams", e);
         }
@@ -519,8 +555,33 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   }
 
   @Override
+  @VisibleForTesting
   public void clear() {
-    timeToBucket.clear();
+    if (!thread.isAlive() || Thread.currentThread() == thread) {
+      timeToBucket.clear();
+      return;
+    }
+
+    // Keep bucket mutations on the consumer, and wait for earlier writes before resetting the
+    // writer.
+    ClearRequest request = new ClearRequest();
+    if (!inbox.offer(request)) {
+      throw new IllegalStateException("Data streams inbox is full during reset");
+    }
+    try {
+      if (!request.await(5, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("Timed out resetting data streams monitoring");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted resetting data streams monitoring", e);
+    }
+  }
+
+  private static final class ClearRequest extends CountDownLatch implements InboxItem {
+    private ClearRequest() {
+      super(1);
+    }
   }
 
   @VisibleForTesting
@@ -545,12 +606,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
-  /* updateExtractorsFromConfig can be called to update extractors at runtime */
+  /** Loads the transaction extractors from config; called when Data Streams becomes enabled. */
   private void updateExtractorsFromConfig() {
-    if (!supportsDataStreams) {
-      return;
-    }
-
     List<DataStreamsTransactionExtractor> extractors =
         traceConfigSupplier.get().getDataStreamsTransactionExtractors();
     if (extractors == null) {
@@ -575,7 +632,22 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   private void checkDynamicConfig() {
     configSupportsDataStreams = traceConfigSupplier.get().isDataStreamsEnabled();
+    updateSupportsDataStreams();
+  }
+
+  /** Recomputes {@link #supportsDataStreams}, loading extractors when it turns on. */
+  private void updateSupportsDataStreams() {
+    boolean wasSupported = supportsDataStreams;
     supportsDataStreams = agentSupportsDataStreams && configSupportsDataStreams;
+    if (supportsDataStreams && !wasSupported) {
+      updateExtractorsFromConfig();
+    }
+  }
+
+  /** Re-reads the live config so items enqueued right after a remote enable are not dropped. */
+  private boolean refreshDynamicConfig() {
+    checkDynamicConfig();
+    return supportsDataStreams;
   }
 
   private void checkFeatures() {
@@ -592,7 +664,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
           "Agent upgrade detected. Not enabling data streams because it is disabled by config");
     }
 
-    supportsDataStreams = agentSupportsDataStreams && configSupportsDataStreams;
+    updateSupportsDataStreams();
 
     nextFeatureCheck = timeSource.getCurrentTimeNanos() + FEATURE_CHECK_INTERVAL_NANOS;
   }

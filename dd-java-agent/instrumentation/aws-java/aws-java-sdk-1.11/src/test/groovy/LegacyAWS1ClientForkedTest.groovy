@@ -45,6 +45,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 class LegacyAWS1ClientForkedTest extends InstrumentationSpecification {
@@ -53,6 +54,7 @@ class LegacyAWS1ClientForkedTest extends InstrumentationSpecification {
   void configurePreAgent() {
     super.configurePreAgent()
     injectSysConfig("aws-sdk.legacy.tracing.enabled", "true")
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "true")
   }
 
   private static final CREDENTIALS_PROVIDER_CHAIN = new AWSCredentialsProviderChain(
@@ -227,7 +229,7 @@ class LegacyAWS1ClientForkedTest extends InstrumentationSpecification {
             <ResponseMetadata><RequestId>27daac76-34dd-47df-bd01-1f6e873584a0</RequestId></ResponseMetadata>
         </SendMessageResponse>
       """ | "/SendMessageResponse/SendMessageResult"
-    "SNS"        | "Publish"           | "sns"          | "POST" | "/"                   | AmazonSNSClientBuilder.standard().withEndpointConfiguration(endpoint).withCredentials(credentialsProvider).build()                                 | { c -> c.publish(new PublishRequest("arn:aws:sns::123:some-topic", "")) }       | ["aws.topic.name": "some-topic", "topicname": "some-topic"]  | """
+    "SNS"        | "Publish"           | "sns"          | "POST" | "/"                   | AmazonSNSClientBuilder.standard().withEndpointConfiguration(endpoint).withCredentials(credentialsProvider).build()                                 | { c -> c.publish(new PublishRequest("arn:aws:sns::123:some-topic", "")) }       | ["aws.topic.name": "some-topic", "topicname": "some-topic", "aws.topic.arn": "arn:aws:sns::123:some-topic"]  | """
         <PublishResponse xmlns="https://sns.amazonaws.com/doc/2010-03-31/">
             <PublishResult>
                 <MessageId>567910cd-659e-55d4-8ccb-5aaf14679dc0</MessageId>
@@ -449,5 +451,13 @@ class LegacyAWS1ClientForkedTest extends InstrumentationSpecification {
 
     cleanup:
     server.close()
+  }
+}
+
+class ContextSwapLegacyAWS1ClientForkedTest extends LegacyAWS1ClientForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(LEGACY_CONTEXT_MANAGER_ENABLED, "false")
   }
 }

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.communication.serialization.ByteBufferConsumer;
 import datadog.communication.serialization.FlushingBuffer;
-import datadog.communication.serialization.GrowableBuffer;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.trace.common.writer.ddagent.TraceMapperTestBridge;
 import datadog.trace.common.writer.ddagent.TraceMapperV0_5;
@@ -35,7 +34,7 @@ class TraceMapperTest extends DDCoreJavaSpecification {
                 .withTag("elasticsearch.version", "7.0")
                 .start();
     span.setBaggageItem("baggage", "item");
-    span.spanContext().setDataTop("mydata", "[1,2,3]");
+    span.spanContext().getTraceSegment().setDataTop("mydata", "[1,2,3]");
     List<DDSpan> trace = Collections.singletonList(span);
 
     TraceMapperV0_5 traceMapper = new TraceMapperV0_5();
@@ -47,8 +46,8 @@ class TraceMapperTest extends DDCoreJavaSpecification {
     // only top-level statements in Spock then-blocks are power assertions;
     // expressions inside for-loops are not, so we only assert the critical outcomes
     assertNotNull(sink.captured);
-    GrowableBuffer dictionaryBuffer = TraceMapperTestBridge.getDictionary(traceMapper);
-    ByteBuffer dictionaryBytes = dictionaryBuffer.slice();
+    FlushingBuffer dictionaryBuffer = TraceMapperTestBridge.getDictionary(traceMapper);
+    ByteBuffer dictionaryBytes = dictionaryBuffer.completedMessages();
     Map<String, String> meta = new HashMap<>();
 
     try (MessageUnpacker dictionaryUnpacker = MessagePack.newDefaultUnpacker(dictionaryBytes)) {

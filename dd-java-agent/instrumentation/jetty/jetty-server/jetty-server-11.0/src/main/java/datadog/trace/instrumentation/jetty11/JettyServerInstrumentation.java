@@ -2,6 +2,8 @@ package datadog.trace.instrumentation.jetty11;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
+import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 
 import com.google.auto.service.AutoService;
@@ -44,23 +46,6 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
-      packageName + ".RequestURIDataAdapter",
-      packageName + ".JettyServerAdvice",
-      packageName + ".JettyServerAdvice$ContextTrackingAdvice",
-      packageName + ".JettyServerAdvice$HandleAdvice",
-      packageName + ".JettyServerAdvice$ResetAdvice",
-      "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-    };
-  }
-
-  @Override
   public void typeAdvice(TypeTransformer transformer) {
     transformer.applyAdvice(new HttpChannelHandleVisitorWrapper());
   }
@@ -73,6 +58,12 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         packageName + ".JettyServerAdvice$HandleAdvice");
     transformer.applyAdvice(
         named("recycle").and(takesNoArguments()), packageName + ".JettyServerAdvice$ResetAdvice");
+    transformer.applyAdvice(
+        named("onCompleted").and(takesNoArguments()),
+        packageName + ".JettyServerAdvice$CompletionFailureAdvice");
+    transformer.applyAdvice(
+        named("abort").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
+        packageName + ".JettyServerAdvice$AbortAdvice");
   }
 
   public static class HttpChannelHandleVisitorWrapper implements AsmVisitorWrapper {

@@ -19,6 +19,7 @@ import io.valkey.Connection;
 import io.valkey.Protocol;
 import io.valkey.ValkeyClientDecorator;
 import io.valkey.commands.ProtocolCommand;
+import java.nio.charset.StandardCharsets;
 import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
@@ -32,13 +33,6 @@ public final class ValkeyInstrumentation extends InstrumenterModule.Tracing
   @Override
   public String instrumentedType() {
     return "io.valkey.Connection";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      "io.valkey.ValkeyClientDecorator",
-    };
   }
 
   @Override
@@ -66,7 +60,8 @@ public final class ValkeyInstrumentation extends InstrumenterModule.Tracing
       if (command instanceof Protocol.Command) {
         DECORATE.onStatement(span, ((Protocol.Command) command).name());
       } else {
-        DECORATE.onStatement(span, new String(command.getRaw()));
+        // Raw command bytes declare no charset; use Valkey's default UTF-8 for their display text.
+        DECORATE.onStatement(span, new String(command.getRaw(), StandardCharsets.UTF_8));
       }
       return activateSpan(span);
     }

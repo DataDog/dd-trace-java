@@ -1,7 +1,6 @@
 package datadog.smoketest;
 
 import datadog.environment.JavaVirtualMachine;
-import datadog.environment.OperatingSystem;
 import datadog.trace.civisibility.CiVisibilitySmokeTest;
 import datadog.trace.util.ComparableVersion;
 import java.io.IOException;
@@ -14,14 +13,20 @@ import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.gradle.internal.impldep.org.apache.commons.io.FileUtils;
+import org.gradle.util.GradleVersion;
+import org.gradle.wrapper.Download;
+import org.gradle.wrapper.GradleUserHomeLookup;
+import org.gradle.wrapper.Install;
+import org.gradle.wrapper.PathAssembler;
+import org.gradle.wrapper.WrapperConfiguration;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
@@ -32,6 +37,9 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
 
   private static final Properties TOOL_VERSIONS = loadToolVersions();
   protected static final String LATEST_GRADLE_VERSION = toolVersion("gradle.latest");
+
+  // Gradle's default timeout is 10s
+  private static final int GRADLE_DISTRIBUTION_NETWORK_TIMEOUT = 30_000;
 
   // test resources use this instead of ".gradle" to avoid unwanted evaluation
   private static final String GRADLE_TEST_RESOURCE_EXTENSION = ".gradleTest";
@@ -44,6 +52,8 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
   private static final int TEMP_DIR_CLEANUP_RETRIES = 10;
   private static final long TEMP_DIR_CLEANUP_RETRY_DELAY_MILLIS = 200;
 
+  private final Map<String, Path> installedDistributions = new HashMap<>();
+
   @TempDir protected Path projectFolder;
 
   protected final MockBackend mockBackend = new MockBackend();
@@ -53,9 +63,61 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
     mockBackend.reset();
   }
 
+  @AfterEach
+  void reportForkedJvmCrashes() {
+    reportJvmCrashLogs(projectFolder);
+  }
+
   @AfterAll
   void closeMockBackend() throws Exception {
     mockBackend.close();
+  }
+
+  /**
+   * Sometimes Gradle Test Kit or the wrapper fails because it cannot download the required Gradle
+   * distribution due to intermittent network issues. This method performs the download manually (if
+   * needed) with increased timeout (30s vs default 10s) into the outer Gradle user home. Retry
+   * logic (3 retries) is already present in {@code org.gradle.wrapper.Install}.
+   *
+   * @return path to the unpacked Gradle installation directory, or {@code null} if pre-installation
+   *     failed
+   */
+  protected Path ensureDependenciesDownloaded(String gradleVersion) {
+    Path cached = installedDistributions.get(gradleVersion);
+    if (cached != null && Files.isDirectory(cached)) {
+      return cached;
+    }
+    try {
+      org.gradle.wrapper.Logger logger = new org.gradle.wrapper.Logger(false);
+      Download download =
+          new Download(
+              logger,
+              "Gradle Tooling API",
+              GradleVersion.current().getVersion(),
+              GRADLE_DISTRIBUTION_NETWORK_TIMEOUT);
+
+      // Gradle TestKit installs distributions in the Gradle user home of the current JVM
+      java.io.File userHomeDir = GradleUserHomeLookup.gradleUserHome();
+      java.io.File projectDir = projectFolder.toFile();
+      Install install = new Install(logger, download, new PathAssembler(userHomeDir, projectDir));
+
+      WrapperConfiguration configuration = new WrapperConfiguration();
+      configuration.setDistribution(GradleDistribution.uriFor(gradleVersion));
+      configuration.setNetworkTimeout(GRADLE_DISTRIBUTION_NETWORK_TIMEOUT);
+
+      // This will download distribution (if not downloaded yet to userHomeDir) and verify its SHA.
+      java.io.File distDir = install.createDist(configuration);
+      if (distDir != null && distDir.isDirectory()) {
+        Path distPath = distDir.toPath();
+        installedDistributions.put(gradleVersion, distPath);
+        return distPath;
+      }
+    } catch (Exception e) {
+      System.out.println(
+          "Failed to install Gradle distribution, will proceed to run test kit hoping for the best: "
+              + e);
+    }
+    return null;
   }
 
   /**
@@ -89,44 +151,6 @@ public abstract class AbstractGradleTest extends CiVisibilitySmokeTest {
               + directory
               + " after stopping Gradle daemons; leaving it for the OS to reap. "
               + "A Gradle daemon likely still holds a file handle on it.");
-    }
-  }
-
-  /** Kills the Gradle daemons whose logs live under {@code testKitDir}, on a best-effort basis. */
-  protected static void killGradleDaemonsIn(Path testKitDir) {
-    if (testKitDir == null || !Files.exists(testKitDir)) {
-      return;
-    }
-    boolean windows = OperatingSystem.isWindows();
-    try (Stream<Path> files = Files.walk(testKitDir)) {
-      files
-          .filter(Files::isRegularFile)
-          .forEach(
-              file -> {
-                String name = file.getFileName().toString();
-                if (!name.startsWith("daemon-") || !name.endsWith(".out.log")) {
-                  return;
-                }
-                String pid =
-                    name.substring("daemon-".length(), name.length() - ".out.log".length());
-                if (!pid.matches("\\d+")) {
-                  // skip the UUID fallback Gradle uses when the PID is unavailable
-                  return;
-                }
-                ProcessBuilder kill =
-                    windows
-                        ? new ProcessBuilder("taskkill", "/F", "/PID", pid)
-                        : new ProcessBuilder("kill", pid);
-                try {
-                  kill.redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                  Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                  // best effort — the daemon may already be stopped
-                }
-              });
-    } catch (Exception e) {
-      // best effort — failing to enumerate daemon logs must not fail the test run
     }
   }
 

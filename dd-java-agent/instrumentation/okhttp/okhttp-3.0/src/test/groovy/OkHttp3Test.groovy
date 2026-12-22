@@ -1,5 +1,9 @@
+import datadog.appsec.api.blocking.BlockingException
 import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
+import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
+import datadog.trace.api.gateway.RequestContextSlot
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.instrumentation.okhttp3.OkHttpClientDecorator
 import okhttp3.*
 import okhttp3.internal.http.HttpMethod
@@ -63,6 +67,38 @@ abstract class OkHttp3Test extends HttpClientTest {
     false
   }
 
+  // uses a synchronous call on purpose to assert the BlockingException it throws; the async case,
+  // where the callback gets an IOException instead, is covered in OkHttp3AsyncTest (APPSEC-72004)
+  def "test appsec client redirect blocking"() {
+    given:
+    final client = getClient()
+    final request = new Request.Builder()
+      .url(server.address.resolve('/redirect').toURL())
+      .headers(Headers.of(['X-AppSec-Test': 'true', 'Location': '/json']))
+      .build()
+
+    when:
+    def (ctx, blocked) = runUnderAppSecTrace {
+      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as IGCallbacks.Context
+      appSec.blockRequestUrlSuffix = '/json'
+      try {
+        client.newCall(request).execute()
+        return null
+      } catch (final BlockingException e) {
+        return e
+      }
+    }
+
+    then:
+    blocked instanceof BlockingException
+    ctx.requests.size() == 2
+    ctx.requests[1].url.endsWith('/json')
+    ctx.responses.size() == 1
+    ctx.responses[0].status == 302
+    // the blocked redirect must not keep its connection allocated
+    client.connectionPool().connectionCount() == client.connectionPool().idleConnectionCount()
+  }
+
   def "request to agent not traced"() {
     when:
     def status = doRequest(method, url, ["Datadog-Meta-Lang": "java"])
@@ -108,4 +144,23 @@ class OkHttp3V0ForkedTest extends OkHttp3Test {
 
 @Timeout(5)
 class OkHttp3V1ForkedTest extends OkHttp3Test implements TestingGenericHttpNamingConventions.ClientV1 {
+}
+
+@Timeout(5)
+class OkHttp3OtelSemanticsForkedTest extends OkHttp3Test implements TestingOtelHttpSemantics {
+
+  @Override
+  int version() {
+    return 0
+  }
+
+  @Override
+  String service() {
+    return null
+  }
+
+  @Override
+  String operation() {
+    return "okhttp.request"
+  }
 }

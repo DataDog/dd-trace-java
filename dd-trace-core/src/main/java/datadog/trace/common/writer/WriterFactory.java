@@ -23,6 +23,7 @@ import datadog.trace.common.sampling.Sampler;
 import datadog.trace.common.sampling.SingleSpanSampler;
 import datadog.trace.common.writer.ddagent.DDAgentApi;
 import datadog.trace.common.writer.ddagent.Prioritization;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.common.writer.ddintake.DDEvpProxyApi;
 import datadog.trace.common.writer.ddintake.DDIntakeApi;
 import datadog.trace.common.writer.ddintake.DDIntakeTrackTypeResolver;
@@ -38,6 +39,23 @@ import org.slf4j.LoggerFactory;
 public class WriterFactory {
 
   private static final Logger log = LoggerFactory.getLogger(WriterFactory.class);
+
+  /**
+   * A new span budget for one writer, registered with health metrics: the configured limit, or
+   * unlimited when {@code prioritization} doesn't use one. Each writer gets its own, so with
+   * several writers a stalled one can't fill the budget of a healthy one; the trace objects are
+   * shared between their queues, so the spans held stay bounded by one budget's worth per writer.
+   */
+  static SpanBudget spanBudget(
+      final Prioritization prioritization, final Config config, final HealthMetrics healthMetrics) {
+    SpanBudget budget = prioritization.spanBudget(config.getTraceWriterSpanBudget());
+    healthMetrics.onSpanBudget(budget);
+    return budget;
+  }
+
+  private static Prioritization prioritization(final Config config) {
+    return config.getEnumValue(PRIORITIZATION_TYPE, Prioritization.class, FAST_LANE);
+  }
 
   public static Writer createWriter(
       final Config config,
@@ -78,6 +96,9 @@ public class WriterFactory {
           .compression(config.getOtlpTracesCompression())
           .timeoutMillis(config.getOtlpTracesTimeout())
           .spanSamplingRules(singleSpanSampler)
+          .healthMetrics(healthMetrics)
+          // OTLP always uses FAST_LANE, so it has a budget whatever the configured prioritization
+          .spanBudget(spanBudget(FAST_LANE, config, healthMetrics))
           .flushIntervalMilliseconds(flushIntervalMilliseconds)
           .build();
     }
@@ -90,8 +111,7 @@ public class WriterFactory {
       configuredType = datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
     }
 
-    Prioritization prioritization =
-        config.getEnumValue(PRIORITIZATION_TYPE, Prioritization.class, FAST_LANE);
+    Prioritization prioritization = prioritization(config);
     if (ENSURE_TRACE == prioritization) {
       log.info(
           "Using 'EnsureTrace' prioritization type. (Do not use this type if your application is running in production mode)");
@@ -112,6 +132,7 @@ public class WriterFactory {
       TraceProcessingWorker worker =
           new TraceProcessingWorker(
               1024,
+              spanBudget(prioritization, config, healthMetrics),
               healthMetrics,
               dispatcher,
               DroppingPolicy.DISABLED,
@@ -135,6 +156,13 @@ public class WriterFactory {
       }
     }
 
+    // In Lambda the execution environment can freeze as soon as the handler returns, before a
+    // writer's periodic flush timer next fires -- flush synchronously so buffered events (e.g.
+    // LLM Observability spans) aren't lost when that happens.
+    boolean isServerlessDefault =
+        config.isAgentConfiguredUsingDefault()
+            && ServerlessInfo.get().isRunningInServerlessEnvironment();
+
     RemoteWriter remoteWriter;
     if (DD_INTAKE_WRITER_TYPE.equals(configuredType)) {
       final TrackType trackType = DDIntakeTrackTypeResolver.resolve(config);
@@ -146,8 +174,10 @@ public class WriterFactory {
               .addTrack(trackType, remoteApi)
               .prioritization(prioritization)
               .healthMetrics(healthMetrics)
+              .spanBudget(spanBudget(prioritization, config, healthMetrics))
               .monitoring(commObjects.monitoring)
               .singleSpanSampler(singleSpanSampler)
+              .alwaysFlush(isServerlessDefault)
               .flushIntervalMilliseconds(flushIntervalMilliseconds);
 
       if (config.isCiVisibilityEnabled()) {
@@ -168,8 +198,7 @@ public class WriterFactory {
 
     } else { // configuredType == DDAgentWriter
       boolean alwaysFlush = false;
-      if (config.isAgentConfiguredUsingDefault()
-          && ServerlessInfo.get().isRunningInServerlessEnvironment()) {
+      if (isServerlessDefault) {
         if (!ServerlessInfo.get().hasExtension()) {
           log.info(
               "Detected serverless environment. Serverless extension has not been detected, using PrintingWriter");
@@ -187,7 +216,7 @@ public class WriterFactory {
               commObjects.agentUrl,
               featuresDiscovery,
               commObjects.monitoring,
-              config.isTracerMetricsEnabled());
+              config.isNativeTracerMetricsEnabled());
 
       // Register whichever sampler applies agent published rates, regardless of what wraps it.
       final RateByServiceTraceSampler agentRateSampler = sampler.agentSampler();
@@ -210,6 +239,7 @@ public class WriterFactory {
               .droppingPolicy(droppingPolicy)
               .prioritization(prioritization)
               .healthMetrics(healthMetrics)
+              .spanBudget(spanBudget(prioritization, config, healthMetrics))
               .monitoring(commObjects.monitoring)
               .alwaysFlush(alwaysFlush)
               .spanSamplingRules(singleSpanSampler)

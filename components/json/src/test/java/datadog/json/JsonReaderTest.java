@@ -1,9 +1,11 @@
 package datadog.json;
 
+import static datadog.json.SafeJsonStructure.MAX_DEPTH;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -44,6 +47,51 @@ class JsonReaderTest {
       reader.endObject();
     } catch (IOException e) {
       fail("Failed to read JSON object", e);
+    }
+  }
+
+  @Test
+  void testEndOfDocument() throws IOException {
+    try (JsonReader reader = new JsonReader("{\"a\":1} \n")) {
+      assertFalse(reader.isEndOfDocument());
+      reader.nextValue();
+      assertTrue(reader.isEndOfDocument(), "only whitespace is left");
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{} x", "{}}", "{}{}", "{}\u0000"})
+  void testNotEndOfDocumentAfterOtherContent(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.nextValue();
+      assertFalse(reader.isEndOfDocument());
+    }
+  }
+
+  @Test
+  void testMaxDepthRejectsDeeperNesting() throws IOException {
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH))) {
+      assertNotNull(reader.nextValue(), "up to the max depth");
+    }
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH + 1))) {
+      assertThrows(IllegalStateException.class, reader::nextValue);
+    }
+  }
+
+  @Test
+  void testSkipValueMaxDepthRejectsDeeperNesting() throws IOException {
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH))) {
+      assertDoesNotThrow(reader::skipValue, "up to the max depth");
+    }
+    try (JsonReader reader = new JsonReader(nestedArrays(MAX_DEPTH + 1))) {
+      assertThrows(IllegalStateException.class, reader::skipValue);
+    }
+  }
+
+  @Test
+  void testNoMaxDepthWhenLenient() throws IOException {
+    try (JsonReader reader = new JsonReader(new StringReader(nestedArrays(200)), false)) {
+      assertNotNull(reader.nextValue());
     }
   }
 
@@ -97,7 +145,7 @@ class JsonReaderTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"{\"key\":value}"})
+  @ValueSource(strings = {"{\"key\":value}", "{\"key\":nope}", "{\"key\":nul}"})
   void testInvalidObjectValue(String json) {
     assertThrows(
         IOException.class,
@@ -172,6 +220,19 @@ class JsonReaderTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"nope", "nul", "n", "NULL", "[nope]", "{\"key\":nope}"})
+  void testInvalidNullValue(String json) {
+    assertThrows(
+        IOException.class,
+        () -> {
+          try (JsonReader reader = new JsonReader(json)) {
+            reader.nextValue();
+          }
+        },
+        "Failed to detect invalid null value");
+  }
+
   @Test
   void testReadBoolean() {
     assertDoesNotThrow(
@@ -204,7 +265,8 @@ class JsonReaderTest {
 
   @Test
   void testStringEscaping() {
-    String json = "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\"]";
+    String json =
+        "[\"\\\"\",\"\\\\\",\"\\/\",\"\\b\",\"\\f\",\"\\n\",\"\\r\",\"\\t\",\"\\u00C9\",\"\\u00e9\"]";
     try (JsonReader reader = new JsonReader(json)) {
       reader.beginArray();
       assertEquals("\"", reader.nextString());
@@ -216,10 +278,114 @@ class JsonReaderTest {
       assertEquals("\r", reader.nextString());
       assertEquals("\t", reader.nextString());
       assertEquals("É", reader.nextString());
+      assertEquals("é", reader.nextString());
       reader.endArray();
     } catch (IOException e) {
       fail("Failed to read escaped JSON strings", e);
     }
+  }
+
+  @Test
+  void testSkipValue() {
+    String json =
+        "{\"a\":{\"b\":[1,-2.5e3,true,false,null,\"x\\\"y\\\\\",{\"c\":\"\\u00C9\"}],\"d\":{}},\"e\":[],\"f\":\"z\",\"g\":\"kept\"}";
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.beginObject();
+      assertEquals("a", reader.nextName());
+      reader.skipValue();
+      assertEquals("e", reader.nextName());
+      reader.skipValue();
+      assertEquals("f", reader.nextName());
+      reader.skipValue();
+      assertEquals("g", reader.nextName());
+      assertEquals("kept", reader.nextString());
+      assertNull(reader.nextName());
+      reader.endObject();
+    } catch (IOException e) {
+      fail("Failed to skip JSON values", e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "\"bar\"",
+        "\"\"",
+        "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\"",
+        "\"\\u00C9\\u00e9\"",
+        "\"]}\"",
+        "0",
+        "-1",
+        "3456789123",
+        "3.142",
+        "-2.5e3",
+        "1E+2",
+        "true",
+        "false",
+        "null",
+        "{}",
+        "[]",
+        "{\"a\":1}",
+        "[1,[2,[3]]]",
+        "{\"a\":{\"b\":[{},\"]\"]}}",
+        " \n { \"a\" : [ 1 , 2 ] } "
+      })
+  void testSkipValidValue(String value) {
+    assertDoesNotThrow(() -> readValue(value), "Invalid test value");
+    String json = "[" + value + ",\"next\"]";
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.beginArray();
+      reader.skipValue();
+      assertEquals("next", reader.nextString());
+      assertFalse(reader.hasNext());
+      reader.endArray();
+    } catch (IOException e) {
+      fail("Failed to skip JSON value " + value, e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "}",
+        "]",
+        // strings
+        "\"unterminated",
+        "\"\\x\"",
+        "\"\\u12\"",
+        "\"\\u+0C9\"",
+        "\"\\uGHIJ\"",
+        "\"\\u\uFF10\uFF10C9\"",
+        "\"a\u0001b\"",
+        // literals
+        "nope",
+        "nul",
+        "tru",
+        "fals",
+        // numbers
+        "-",
+        "1.",
+        "1e",
+        // objects and arrays
+        "{",
+        "[",
+        "[1,",
+        "[1,]",
+        "[1,,2]",
+        "{\"a\":1,,\"b\":2}",
+        "{1:2}",
+        "{\"a\"}",
+        "{\"a\":}",
+        "{\"a\":nope}",
+        "{\"a\":[1,2}",
+        "{\"a\":{\"b\":1]}",
+        "[\"\\x\"]"
+      })
+  void testSkipInvalidValue(String json) {
+    assertThrows(IOException.class, () -> readValue(json), "Invalid test value");
+    assertThrows(
+        IOException.class, () -> skipValue(json), "Failed to detect invalid JSON while skipping");
   }
 
   @ParameterizedTest
@@ -234,7 +400,11 @@ class JsonReaderTest {
         "3.142",
         "{}",
         "[]",
-        "\"\\uGHIJ\""
+        "\"\\uGHIJ\"",
+        "\"\\u12\"",
+        "\"\\u+0C9\"",
+        "\"\\u-0C9\"",
+        "\"\\u\uFF10\uFF10C9\""
       })
   void testInvalidString(String json) {
     assertThrows(
@@ -325,6 +495,18 @@ class JsonReaderTest {
     assertThrows(IllegalArgumentException.class, () -> new JsonReader(null, false).close());
   }
 
+  private Object readValue(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      return reader.nextValue();
+    }
+  }
+
+  private void skipValue(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      reader.skipValue();
+    }
+  }
+
   private boolean readBoolean(String json) throws IOException {
     try (JsonReader reader = new JsonReader(json)) {
       return reader.nextBoolean();
@@ -347,5 +529,17 @@ class JsonReaderTest {
     try (JsonReader reader = new JsonReader(json)) {
       return reader.nextDouble();
     }
+  }
+
+  /** {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2. */
+  private static String nestedArrays(int depth) {
+    StringBuilder json = new StringBuilder(2 * depth);
+    for (int i = 0; i < depth; i++) {
+      json.append('[');
+    }
+    for (int i = 0; i < depth; i++) {
+      json.append(']');
+    }
+    return json.toString();
   }
 }

@@ -5,7 +5,9 @@ import static datadog.trace.core.propagation.ptags.W3CPTagsCodec.isUnchangedInhe
 
 import datadog.trace.api.Config;
 import datadog.trace.api.ProductTraceSource;
+import datadog.trace.api.llmobs.LLMObsPropagationValues;
 import datadog.trace.core.propagation.ptags.PTagsFactory;
+import datadog.trace.core.propagation.ptags.W3CTracestate;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -23,7 +25,11 @@ import java.util.Map;
  */
 public abstract class PropagationTags {
 
-  public static final class SamplingState {
+  /**
+   * An immutable snapshot of the trace's sampling decision. Not final only so that a fresh
+   * probability decision can defer building its OpenTelemetry tracestate until it's read.
+   */
+  public static class SamplingState {
     private static final byte OTEL_POSITION_UNKNOWN = 0;
     private static final byte OTEL_POSITION_PRESERVED = 1;
     private static final byte OTEL_POSITION_REPLACED = 2;
@@ -56,6 +62,7 @@ public abstract class PropagationTags {
       return tracestate;
     }
 
+    /** The {@code ot} tracestate member, which a subclass may build on first read. */
     public CharSequence getOtelTraceState() {
       return otelTraceState;
     }
@@ -69,7 +76,11 @@ public abstract class PropagationTags {
     }
 
     public boolean preservesInheritedOtelPosition() {
-      if (tracestate == null || otelTraceState == null) {
+      if (tracestate == null) {
+        return false;
+      }
+      CharSequence otelTraceState = getOtelTraceState();
+      if (otelTraceState == null) {
         return false;
       }
       byte position = otelPosition;
@@ -111,6 +122,12 @@ public abstract class PropagationTags {
     PropagationTags empty();
 
     PropagationTags fromHeaderValue(HeaderType headerType, String value);
+
+    /**
+     * Like {@link #fromHeaderValue} for {@link HeaderType#DATADOG}, starting from the trace's
+     * extracted {@code samplingPriority} so it doesn't have to be applied as a later update.
+     */
+    PropagationTags fromDatadogHeaderValue(String value, int samplingPriority);
 
     /**
      * Returns a fresh PropagationTags that re-encodes only the non-{@code dd} vendor sections of
@@ -172,10 +189,14 @@ public abstract class PropagationTags {
    */
   public abstract void updateW3CTracestate(String tracestate);
 
-  /** Updates the original W3C tracestate header from {@code source}. */
-  public void updateW3CTracestateFrom(PropagationTags source) {
-    updateW3CTracestate(source.getW3CTracestate());
-  }
+  /**
+   * Takes the W3C tracestate from a trace context extracted alongside this one.
+   *
+   * @param source the trace context's tracestate
+   * @param overridingPriority the trace context's priority when it overrides the tracestate's own
+   *     ({@code s}), otherwise {@link datadog.trace.api.sampling.PrioritySampling#UNSET}
+   */
+  public abstract void updateW3CTracestateFrom(W3CTracestate source, int overridingPriority);
 
   /**
    * Constructs a header value that includes valid propagated _dd.p.* tags and possibly a new
@@ -195,6 +216,22 @@ public abstract class PropagationTags {
 
   public abstract String headerValue(
       HeaderType headerType, CharSequence lastParentIdOverride, SamplingState samplingState);
+
+  /**
+   * Like {@link #headerValue(HeaderType, CharSequence, SamplingState)} but also writes the {@code
+   * _dd.p.llmobs_*} tags from {@code llmObsValues}.
+   *
+   * <p>Threaded in for the same reason as {@code lastParentIdOverride}: these values belong to the
+   * span being injected, while these tags can be shared by every span in a local trace, so holding
+   * them here would let concurrent injections serialize each other's LLM Observability context. A
+   * {@code null} {@code llmObsValues} writes the values that arrived on the inbound headers, which
+   * is what a service forwarding a request without an LLMObs span of its own should propagate.
+   */
+  public abstract String headerValue(
+      HeaderType headerType,
+      CharSequence lastParentIdOverride,
+      LLMObsPropagationValues llmObsValues,
+      SamplingState samplingState);
 
   /**
    * Fills a provided tagMap with valid propagated _dd.p.* tags and possibly a new sampling decision
@@ -243,6 +280,29 @@ public abstract class PropagationTags {
    * overrides any inbound OPM.
    */
   public abstract void updateOrgPropagationMarker(CharSequence opm);
+
+  /**
+   * Returns the LLM Observability values that arrived on the inbound headers as {@code
+   * _dd.p.llmobs_*}, or {@code null} if none did. Individual fields are {@code null} when their tag
+   * was absent, and carry the value as the application wrote it, with any {@code tracestate}
+   * substitutions undone.
+   *
+   * <p>This reads what was <em>extracted</em>, never what a local injection staged over it. The two
+   * live in the same object — an extracted context's tags become the local root's — but only the
+   * extracted half is a statement about the caller. A local LLMObs span's tags stay staged until
+   * the next injection resets them, so a sibling span opened in that window would otherwise read a
+   * finished span's attribution as if it had come from upstream.
+   *
+   * <p>Two fields carry more than their name suggests. The LLMObs trace id is distinct from the APM
+   * trace id: an LLMObs trace spans only the services that produce LLMObs spans, so it survives
+   * intermediate hops that start a new APM trace and it stays stable when one APM trace carries
+   * several LLMObs traces; it is carried on the wire as an unsigned 128-bit <em>decimal</em>
+   * integer, the format dd-trace-py writes and parses. And the sample rate is the one that produced
+   * the accompanying sampling decision ({@code "1"} retained, {@code "0"} dropped) upstream, not
+   * this service's configured rate — honouring the pair keeps a distributed LLMObs trace whole
+   * across services configured at different rates, which re-rolling locally would not.
+   */
+  public abstract LLMObsPropagationValues getExtractedLLMObsValues();
 
   public HashMap<String, String> createTagMap() {
     HashMap<String, String> result = new HashMap<>();

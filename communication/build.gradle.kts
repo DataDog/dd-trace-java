@@ -1,6 +1,7 @@
 plugins {
   `java-library`
   id("dd-trace-java.module.internal-library")
+  id("dd-trace-java.conventions.testing.groovy")
 }
 
 description = "communication"
@@ -11,7 +12,8 @@ dependencies {
   api(project(":remote-config:remote-config-api"))
   implementation(project(":remote-config:remote-config-core"))
   implementation(project(":internal-api"))
-  implementation(project(":utils:container-utils"))
+  // ContainerInfo is part of the OkHttpUtils API
+  api(project(":utils:container-utils"))
   implementation(project(":utils:filesystem-utils"))
   implementation(project(":utils:socket-utils"))
   implementation(project(":utils:version-utils"))
@@ -38,6 +40,7 @@ extra["excludedClassesCoverage"] = listOf(
   "okhttp3.internal.PatchUtil.1",
   "okhttp3.internal.PatchUtil.2",
   "okhttp3.internal.platform.PatchPlatform",
+  "okhttp3.internal.http2.PatchHttp2Connection*",
   "datadog.communication.ddagent.ExternalAgentLauncher",
   "datadog.communication.ddagent.NoopFeaturesDiscovery",
   "datadog.communication.ddagent.ExternalAgentLauncher.NamedPipeHealthCheck",

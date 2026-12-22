@@ -1,10 +1,25 @@
 package datadog.trace.core;
 
+import static datadog.trace.bootstrap.instrumentation.api.Tags.COMPONENT;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_INSTANCE;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_OPERATION;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_STATEMENT;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_TYPE;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.DB_USER;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_METHOD;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_URL;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.PEER_HOSTNAME;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.PEER_PORT;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CLIENT;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 
+import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -60,6 +75,14 @@ import org.openjdk.jmh.infra.Blackhole;
  * drop is the TagMap 1.0 shared-Entry default flip; the ~1.61 drop is the interceptor/links
  * cluster. Net 1.53 &rarr; 1.64 is -20% to -31% per arm.
  *
+ * <p><b>Note — baseline reset.</b> The table below was measured on a <em>bare</em> ({@code
+ * CoreTracer.builder().build()}) tracer. As of this commit the fork is production-shaped ({@code
+ * dd.service}/{@code dd.env}/{@code dd.version} + 6 global {@code dd.tags}), which enlarges {@code
+ * mergedTracerTags} — the trace-level bundle every span merges — so tag-scaling wins are actually
+ * exercised. That raises absolute B/op across all arms, so the numbers below are a <em>pre-config
+ * baseline, not comparable</em> to runs on this branch onward; re-baseline going forward rather
+ * than stitching new points onto this curve.
+ *
  * <pre>
  * ver    bareStart bareBuild webServer viaBuilder jdbcClient
  * 1.53      1330.7    1331.1    2058.7     2434.7     1821.3
@@ -102,7 +125,20 @@ import org.openjdk.jmh.infra.Blackhole;
 @BenchmarkMode(Mode.Throughput)
 @Threads(8)
 @OutputTimeUnit(MICROSECONDS)
-@Fork(value = 3, jvmArgsAppend = "-DTEST_LOG_LEVEL=warn")
+@Fork(
+    value = 3,
+    jvmArgsAppend = {
+      "-DTEST_LOG_LEVEL=warn",
+      // A CI Visibility environment would run agent discovery despite the paused communications.
+      "-Ddd.civisibility.enabled=false",
+      // Production-shaped tracer config so mergedTracerTags is a realistically-sized shared bundle
+      // (env + 6 global DD_TAGS + runtime-id/language) — the trace-level tags every span merges.
+      // A bare tracer leaves it near-empty, hiding any win that scales with tags-per-span.
+      "-Ddd.service=petclinic",
+      "-Ddd.env=staging",
+      "-Ddd.version=1.2.3",
+      "-Ddd.tags=team:apm,dc:us1,cluster:prod-1,owner:tracing,tier:backend,region:us-east-1"
+    })
 public class SpanCreationBenchmark {
   private static final String INSTRUMENTATION_NAME = "bench";
   private static final String SERVER_OPERATION_NAME = "servlet.request";
@@ -147,21 +183,27 @@ public class SpanCreationBenchmark {
   public void setup(Blackhole blackhole) {
     // DropWriter keeps finish() from pulling in serialization / agent I/O, so -prof gc reflects
     // span creation + tagging + PendingTrace completion only.
-    this.tracer = CoreTracer.builder().writer(new DropWriter(blackhole)).build();
+    // Paused and never resumed: no agent discovery, so client-side stats stay off whether or not a
+    // local agent is running, and B/op doesn't depend on the machine.
+    this.tracer =
+        CoreTracer.builder()
+            .writer(new DropWriter(blackhole))
+            .sharedCommunicationObjects(new SharedCommunicationObjects(true))
+            .build();
     this.webProto =
         SpanPrototype.builder()
             .initInstrumentationName(INSTRUMENTATION_NAME)
             .initOperationName(SERVER_OPERATION_NAME)
             .initComponentOnly(COMPONENT_VALUE)
-            .initKind(Tags.SPAN_KIND_SERVER)
+            .initKind(SPAN_KIND_SERVER)
             .build();
     this.jdbcProto =
         SpanPrototype.builder()
             .initInstrumentationName(INSTRUMENTATION_NAME)
             .initOperationName(JDBC_OPERATION_NAME)
             .initComponentOnly(DB_COMPONENT_VALUE)
-            .initKind(Tags.SPAN_KIND_CLIENT)
-            .initTag(Tags.DB_TYPE, DB_TYPE_VALUE)
+            .initKind(SPAN_KIND_CLIENT)
+            .initTag(DB_TYPE, DB_TYPE_VALUE)
             .build();
   }
 
@@ -188,13 +230,13 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void webServerSpan() {
     AgentSpan span = tracer.buildSpan(INSTRUMENTATION_NAME, SERVER_OPERATION_NAME).start();
-    span.setTag(Tags.COMPONENT, COMPONENT_VALUE);
-    span.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
-    span.setTag(Tags.HTTP_METHOD, HTTP_METHOD_VALUE);
-    span.setTag(Tags.HTTP_ROUTE, HTTP_ROUTE_VALUE);
-    span.setTag(Tags.HTTP_URL, HTTP_URL_VALUE);
-    span.setTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE);
-    span.setTag(Tags.PEER_PORT, PEER_PORT_VALUE);
+    span.setTag(COMPONENT, COMPONENT_VALUE);
+    span.setTag(SPAN_KIND, SPAN_KIND_SERVER);
+    span.setTag(HTTP_METHOD, HTTP_METHOD_VALUE);
+    span.setTag(HTTP_ROUTE, HTTP_ROUTE_VALUE);
+    span.setTag(HTTP_URL, HTTP_URL_VALUE);
+    span.setTag(HTTP_STATUS, HTTP_STATUS_VALUE);
+    span.setTag(PEER_PORT, PEER_PORT_VALUE);
     span.finish();
   }
 
@@ -211,13 +253,13 @@ public class SpanCreationBenchmark {
     AgentSpan span =
         tracer
             .buildSpan(INSTRUMENTATION_NAME, SERVER_OPERATION_NAME)
-            .withTag(Tags.COMPONENT, COMPONENT_VALUE)
-            .withTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER)
-            .withTag(Tags.HTTP_METHOD, HTTP_METHOD_VALUE)
-            .withTag(Tags.HTTP_ROUTE, HTTP_ROUTE_VALUE)
-            .withTag(Tags.HTTP_URL, HTTP_URL_VALUE)
-            .withTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE)
-            .withTag(Tags.PEER_PORT, PEER_PORT_VALUE)
+            .withTag(COMPONENT, COMPONENT_VALUE)
+            .withTag(SPAN_KIND, SPAN_KIND_SERVER)
+            .withTag(HTTP_METHOD, HTTP_METHOD_VALUE)
+            .withTag(HTTP_ROUTE, HTTP_ROUTE_VALUE)
+            .withTag(HTTP_URL, HTTP_URL_VALUE)
+            .withTag(HTTP_STATUS, HTTP_STATUS_VALUE)
+            .withTag(PEER_PORT, PEER_PORT_VALUE)
             .start();
     span.finish();
   }
@@ -226,15 +268,15 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void jdbcClientSpan() {
     AgentSpan span = tracer.buildSpan(INSTRUMENTATION_NAME, JDBC_OPERATION_NAME).start();
-    span.setTag(Tags.COMPONENT, DB_COMPONENT_VALUE);
-    span.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_CLIENT);
-    span.setTag(Tags.DB_TYPE, DB_TYPE_VALUE);
-    span.setTag(Tags.DB_INSTANCE, DB_INSTANCE_VALUE);
-    span.setTag(Tags.DB_USER, DB_USER_VALUE);
-    span.setTag(Tags.DB_OPERATION, DB_OPERATION_VALUE);
-    span.setTag(Tags.DB_STATEMENT, DB_STATEMENT_VALUE);
-    span.setTag(Tags.PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
-    span.setTag(Tags.PEER_PORT, DB_PEER_PORT_VALUE);
+    span.setTag(COMPONENT, DB_COMPONENT_VALUE);
+    span.setTag(SPAN_KIND, SPAN_KIND_CLIENT);
+    span.setTag(DB_TYPE, DB_TYPE_VALUE);
+    span.setTag(DB_INSTANCE, DB_INSTANCE_VALUE);
+    span.setTag(DB_USER, DB_USER_VALUE);
+    span.setTag(DB_OPERATION, DB_OPERATION_VALUE);
+    span.setTag(DB_STATEMENT, DB_STATEMENT_VALUE);
+    span.setTag(PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
+    span.setTag(PEER_PORT, DB_PEER_PORT_VALUE);
     span.finish();
   }
 
@@ -247,11 +289,11 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void webServerSpanViaPrototype() {
     AgentSpan span = tracer.buildSpan(webProto, null).start(); // null -> prototype's operationName
-    span.setTag(Tags.HTTP_METHOD, HTTP_METHOD_VALUE);
-    span.setTag(Tags.HTTP_ROUTE, HTTP_ROUTE_VALUE);
-    span.setTag(Tags.HTTP_URL, HTTP_URL_VALUE);
-    span.setTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE);
-    span.setTag(Tags.PEER_PORT, PEER_PORT_VALUE);
+    span.setTag(HTTP_METHOD, HTTP_METHOD_VALUE);
+    span.setTag(HTTP_ROUTE, HTTP_ROUTE_VALUE);
+    span.setTag(HTTP_URL, HTTP_URL_VALUE);
+    span.setTag(HTTP_STATUS, HTTP_STATUS_VALUE);
+    span.setTag(PEER_PORT, PEER_PORT_VALUE);
     span.finish();
   }
 
@@ -263,12 +305,29 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void jdbcClientSpanViaPrototype() {
     AgentSpan span = tracer.buildSpan(jdbcProto, null).start();
-    span.setTag(Tags.DB_INSTANCE, DB_INSTANCE_VALUE);
-    span.setTag(Tags.DB_USER, DB_USER_VALUE);
-    span.setTag(Tags.DB_OPERATION, DB_OPERATION_VALUE);
-    span.setTag(Tags.DB_STATEMENT, DB_STATEMENT_VALUE);
-    span.setTag(Tags.PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
-    span.setTag(Tags.PEER_PORT, DB_PEER_PORT_VALUE);
+    span.setTag(DB_INSTANCE, DB_INSTANCE_VALUE);
+    span.setTag(DB_USER, DB_USER_VALUE);
+    span.setTag(DB_OPERATION, DB_OPERATION_VALUE);
+    span.setTag(DB_STATEMENT, DB_STATEMENT_VALUE);
+    span.setTag(PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
+    span.setTag(PEER_PORT, DB_PEER_PORT_VALUE);
+    span.finish();
+  }
+
+  /**
+   * JDBC-client-shaped span via {@code singleSpanBuilder(SpanPrototype, ...)}: the thread's
+   * reusable builder carries the prototype. Compare against {@link #jdbcClientSpanViaPrototype} (a
+   * fresh multi-span builder) and {@link #jdbcClientSpanViaPrototypeStartSpan} (no builder).
+   */
+  @Benchmark
+  public void jdbcClientSpanViaPrototypeSingleSpanBuilder() {
+    AgentSpan span = tracer.singleSpanBuilder(jdbcProto, null).start();
+    span.setTag(DB_INSTANCE, DB_INSTANCE_VALUE);
+    span.setTag(DB_USER, DB_USER_VALUE);
+    span.setTag(DB_OPERATION, DB_OPERATION_VALUE);
+    span.setTag(DB_STATEMENT, DB_STATEMENT_VALUE);
+    span.setTag(PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
+    span.setTag(PEER_PORT, DB_PEER_PORT_VALUE);
     span.finish();
   }
 
@@ -282,11 +341,11 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void webServerSpanViaPrototypeStartSpan() {
     AgentSpan span = tracer.startSpan(webProto, null); // null -> prototype's operationName
-    span.setTag(Tags.HTTP_METHOD, HTTP_METHOD_VALUE);
-    span.setTag(Tags.HTTP_ROUTE, HTTP_ROUTE_VALUE);
-    span.setTag(Tags.HTTP_URL, HTTP_URL_VALUE);
-    span.setTag(Tags.HTTP_STATUS, HTTP_STATUS_VALUE);
-    span.setTag(Tags.PEER_PORT, PEER_PORT_VALUE);
+    span.setTag(HTTP_METHOD, HTTP_METHOD_VALUE);
+    span.setTag(HTTP_ROUTE, HTTP_ROUTE_VALUE);
+    span.setTag(HTTP_URL, HTTP_URL_VALUE);
+    span.setTag(HTTP_STATUS, HTTP_STATUS_VALUE);
+    span.setTag(PEER_PORT, PEER_PORT_VALUE);
     span.finish();
   }
 
@@ -294,12 +353,12 @@ public class SpanCreationBenchmark {
   @Benchmark
   public void jdbcClientSpanViaPrototypeStartSpan() {
     AgentSpan span = tracer.startSpan(jdbcProto, null);
-    span.setTag(Tags.DB_INSTANCE, DB_INSTANCE_VALUE);
-    span.setTag(Tags.DB_USER, DB_USER_VALUE);
-    span.setTag(Tags.DB_OPERATION, DB_OPERATION_VALUE);
-    span.setTag(Tags.DB_STATEMENT, DB_STATEMENT_VALUE);
-    span.setTag(Tags.PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
-    span.setTag(Tags.PEER_PORT, DB_PEER_PORT_VALUE);
+    span.setTag(DB_INSTANCE, DB_INSTANCE_VALUE);
+    span.setTag(DB_USER, DB_USER_VALUE);
+    span.setTag(DB_OPERATION, DB_OPERATION_VALUE);
+    span.setTag(DB_STATEMENT, DB_STATEMENT_VALUE);
+    span.setTag(PEER_HOSTNAME, DB_PEER_HOSTNAME_VALUE);
+    span.setTag(PEER_PORT, DB_PEER_PORT_VALUE);
     span.finish();
   }
 }

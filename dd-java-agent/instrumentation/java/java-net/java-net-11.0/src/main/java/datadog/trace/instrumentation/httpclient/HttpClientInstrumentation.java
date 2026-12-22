@@ -51,18 +51,6 @@ public class HttpClientInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".BodyHandlerWrapper",
-      packageName + ".BodyHandlerWrapper$BodySubscriberWrapper",
-      packageName + ".BodyHandlerWrapper$SubscriptionWrapper",
-      packageName + ".CompletableFutureWrapper",
-      packageName + ".JavaNetClientDecorator",
-      packageName + ".ResponseConsumer"
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()

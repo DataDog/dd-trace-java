@@ -6,25 +6,38 @@ import org.springframework.beans.factory.annotation.Autowired
 import static datadog.trace.agent.test.base.HttpServerTest.websocketCloseSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketReceiveSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketSendSpan
+import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATION_ASYNC
+import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_RECEIVE_TIME
 
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.test.asserts.TraceAssert
+import datadog.trace.agent.test.asserts.TagsAssert
+import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
+import datadog.trace.api.Config
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.KnownTags
+import datadog.trace.api.config.GeneralConfig
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.bootstrap.instrumentation.api.URIUtils
 import datadog.trace.core.DDSpan
+import dd.trace.instrumentation.springwebflux.server.CorsController
 import dd.trace.instrumentation.springwebflux.server.EchoHandlerFunction
+import dd.trace.instrumentation.springwebflux.server.ErrorPathController
 import dd.trace.instrumentation.springwebflux.server.FooModel
+import dd.trace.instrumentation.springwebflux.server.FunctionalRoutesComponent
 import dd.trace.instrumentation.springwebflux.server.SpringWebFluxTestApplication
 import dd.trace.instrumentation.springwebflux.server.TestController
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.HttpMethod
 import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.web.reactive.function.BodyExtractors
 import org.springframework.web.reactive.function.BodyInserters
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.server.HandlerFilterFunction
+import org.springframework.web.server.MethodNotAllowedException
 import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
 import reactor.netty.http.HttpProtocol
@@ -55,6 +68,9 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
   protected void configurePreAgent() {
     super.configurePreAgent()
     injectSysConfig(TRACE_ANNOTATION_ASYNC, "true")
+    if (this instanceof TestingOtelHttpSemantics) {
+      injectSysConfig(GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED, "true")
+    }
   }
 
   def "Basic GET test #testName"() {
@@ -84,14 +100,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 200
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -135,6 +151,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
 
     "annotation API without parameters"  | "/foo"               | "/foo"                 | "getFooModel"   | new FooModel(0L, "DEFAULT").toString()
     "annotation API with one parameter"  | "/foo/1"             | "/foo/{id}"            | "getFooModel"   | new FooModel(1L, "pass").toString()
+    "annotation API with query"          | "/foo/1?view=full"   | "/foo/{id}"            | "getFooModel"   | new FooModel(1L, "pass").toString()
     "annotation API with two parameters" | "/foo/2/world"       | "/foo/{id}/{name}"     | "getFooModel"   | new FooModel(2L, "world").toString()
     "annotation API delayed response"    | "/foo-delayed"       | "/foo-delayed"         | "getFooDelayed" | new FooModel(3L, "delayed").toString()
   }
@@ -166,14 +183,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 200
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -300,7 +317,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
       }
       trace(2) {
         span {
-          resourceName "404"
+          resourceName Config.get().isTraceOtelSemanticsEnabled() ? "GET" : "404"
           operationName "netty.request"
           spanType DDSpanTypes.HTTP_SERVER
           childOf(traceParent)
@@ -309,8 +326,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 404
             "$Tags.HTTP_USER_AGENT" String
@@ -366,14 +382,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "POST"
             "$Tags.HTTP_STATUS" 202
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/echo"
+            "$NORMALIZED_ROUTE_TAG" "/echo"
             defaultTags(true)
           }
         }
@@ -433,14 +449,17 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 500
+            if (Config.get().isTraceOtelSemanticsEnabled()) {
+              "$DDTags.ERROR_TYPE" "500"
+            }
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+            "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
             defaultTags(true)
           }
         }
@@ -486,6 +505,214 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
     "annotation API fail Mono" | "/foo-failmono/1"   | "/foo-failmono/{id}"   | "getFooFailMono"
   }
 
+  def "Functional API #testName"() {
+    setup:
+    String url = "http://localhost:$port$urlPath"
+    when:
+    def response = client.get().uri(url).exchange().block()
+
+    then:
+    response.statusCode().value() == 200
+    response.body(BodyExtractors.toMono(String)).block() == expectedResponseBody
+    assertTraces(2) {
+      def traceParent
+      sortSpansByStart()
+      trace(2) {
+        clientSpan(it, null, "http.request", "spring-webflux-client", "GET", URI.create(url))
+        traceParent = clientSpan(it, span(0), "netty.client.request", "netty-client", "GET", URI.create(url))
+      }
+      trace(2) {
+        span {
+          resourceName "GET $route"
+          operationName "netty.request"
+          spanType DDSpanTypes.HTTP_SERVER
+          childOf(traceParent)
+          tags {
+            "$Tags.COMPONENT" "netty"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            "$Tags.PEER_HOST_IPV4" "127.0.0.1"
+            "$Tags.PEER_PORT" Integer
+            this.serverUrlTags(it, url)
+            "$Tags.HTTP_METHOD" "GET"
+            "$Tags.HTTP_STATUS" 200
+            "$Tags.HTTP_USER_AGENT" String
+            "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
+            "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
+            "$Tags.HTTP_ROUTE" route
+            "$NORMALIZED_ROUTE_TAG" route
+            defaultTags(true)
+          }
+        }
+        span {
+          resourceName handlerName
+          operationName handlerName
+          spanType DDSpanTypes.HTTP_SERVER
+          childOf(span(0))
+          tags {
+            "$Tags.COMPONENT" "spring-webflux-controller"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            "request.predicate" predicate
+            "handler.type" { String tagVal ->
+              return tagVal.startsWith(handlerTypePrefix)
+            }
+            defaultTags()
+          }
+        }
+      }
+    }
+
+    // Nested routes get their full route from the best-matching pattern set by RouterFunctionMapping,
+    // while request.predicate holds only the inner predicate. A filtered route's handler is the
+    // lambda returned by HandlerFilterFunction.apply, so the span is named after it.
+    where:
+    testName         | urlPath       | route            | handlerName                        | predicate                  | handlerTypePrefix                  | expectedResponseBody
+    "nested route"   | "/nested/1"   | "/nested/{id}"   | "FunctionalRoutesComponent.lambda" | "(GET && /{id})"           | FunctionalRoutesComponent.name     | "nested 1"
+    "filtered route" | "/filtered/2" | "/filtered/{id}" | "HandlerFilterFunction.lambda"     | "(GET && /filtered/{id})"  | HandlerFilterFunction.name         | "filtered 2"
+  }
+
+  def "Annotated API error resolved to #status: #testName"() {
+    setup:
+    String url = "http://localhost:$port$urlPath"
+    when:
+    def response = client.method(HttpMethod.valueOf(method)).uri(url).exchange().block()
+
+    then:
+    response.statusCode().value() == status
+    assertTraces(2) {
+      def traceParent
+      sortSpansByStart()
+      trace(2) {
+        clientSpan(it, null, "http.request", "spring-webflux-client", method, URI.create(url), status, true)
+        traceParent = clientSpan(it, span(0), "netty.client.request", "netty-client", method, URI.create(url), status, true)
+      }
+      trace(2) {
+        span {
+          if (route != null) {
+            resourceName "$method $route"
+          } else {
+            // no route: the resource falls back to the request path
+            resourceName Config.get().isTraceOtelSemanticsEnabled() ? method : "$method $urlPath"
+          }
+          operationName "netty.request"
+          spanType DDSpanTypes.HTTP_SERVER
+          errored false
+          childOf(traceParent)
+          tags {
+            "$Tags.COMPONENT" "netty"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            "$Tags.PEER_HOST_IPV4" "127.0.0.1"
+            "$Tags.PEER_PORT" Integer
+            this.serverUrlTags(it, url)
+            "$Tags.HTTP_METHOD" method
+            "$Tags.HTTP_STATUS" status
+            "$Tags.HTTP_USER_AGENT" String
+            "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
+            "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
+            if (route != null) {
+              "$Tags.HTTP_ROUTE" route
+              "$NORMALIZED_ROUTE_TAG" route
+            }
+            defaultTags(true)
+          }
+        }
+        span {
+          resourceName handlerName
+          operationName handlerName
+          spanType DDSpanTypes.HTTP_SERVER
+          childOf(span(0))
+          errored handlerError != null
+          tags {
+            "$Tags.COMPONENT" "spring-webflux-controller"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            if (route != null) {
+              "handler.type" ErrorPathController.name
+            }
+            if (handlerError != null) {
+              errorTags(handlerError, String)
+            }
+            defaultTags()
+          }
+        }
+      }
+    }
+
+    where:
+    testName                                 | method | urlPath            | route                 | handlerName                        | status | handlerError
+    "exception handled by @ExceptionHandler" | "GET"  | "/handled-error/1" | "/handled-error/{id}" | "ErrorPathController.handledError" | 400    | null
+    "ResponseStatusException"                | "GET"  | "/status-error/1"  | "/status-error/{id}"  | "ErrorPathController.statusError"  | 409    | ResponseStatusException
+    "no handler for the method"              | "POST" | "/foo"             | null                  | "DispatcherHandler.handle"         | 405    | MethodNotAllowedException
+  }
+
+  def "Request answered by Spring without a controller method: #testName"() {
+    setup:
+    String url = "http://localhost:$port$urlPath"
+    when:
+    def response = client.options().uri(url).headers { h ->
+      requestHeaders.each { name, value ->
+        h.set(name, value)
+      }
+    }.exchange().block()
+
+    then:
+    response.statusCode().value() == 200
+    response.headers().asHttpHeaders().getFirst(responseHeader)?.contains(responseHeaderValue)
+    assertTraces(2) {
+      def traceParent
+      sortSpansByStart()
+      trace(2) {
+        clientSpan(it, null, "http.request", "spring-webflux-client", "OPTIONS", URI.create(url))
+        traceParent = clientSpan(it, span(0), "netty.client.request", "netty-client", "OPTIONS", URI.create(url))
+      }
+      trace(2) {
+        span {
+          // no route: the resource falls back to the request path
+          resourceName Config.get().isTraceOtelSemanticsEnabled() ? "OPTIONS" : serverResource
+          operationName "netty.request"
+          spanType DDSpanTypes.HTTP_SERVER
+          errored false
+          childOf(traceParent)
+          tags {
+            "$Tags.COMPONENT" "netty"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            "$Tags.PEER_HOST_IPV4" "127.0.0.1"
+            "$Tags.PEER_PORT" Integer
+            this.serverUrlTags(it, url)
+            "$Tags.HTTP_METHOD" "OPTIONS"
+            "$Tags.HTTP_STATUS" 200
+            "$Tags.HTTP_USER_AGENT" String
+            "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
+            "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
+            defaultTags(true)
+          }
+        }
+        span {
+          resourceName handlerName
+          operationName handlerName
+          spanType DDSpanTypes.HTTP_SERVER
+          childOf(span(0))
+          errored false
+          tags {
+            "$Tags.COMPONENT" "spring-webflux-controller"
+            "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
+            if (handlerType != null) {
+              "handler.type" handlerType
+            }
+            defaultTags()
+          }
+        }
+      }
+    }
+
+    // OPTIONS on a GET-only mapping is handled by Spring's internal HttpOptionsHandler.
+    // Current limitation: a CORS preflight gets no route and keeps the DispatcherHandler.handle
+    // name, although it matched /cors/{id}. DispatcherHandler answers it without running a handler
+    // adapter, which is where the route is set. Spring MVC preflights are named.
+    where:
+    testName           | urlPath   | requestHeaders                                                                       | responseHeader                 | responseHeaderValue           | serverResource    | handlerName                 | handlerType
+    "implicit OPTIONS" | "/foo"    | [:]                                                                                  | "Allow"                        | "GET"                         | "OPTIONS /foo"    | "HttpOptionsHandler.handle" | "org.springframework.web.reactive.result.method.RequestMappingInfoHandlerMapping\$HttpOptionsHandler"
+    "CORS preflight"   | "/cors/1" | ["Origin": CorsController.ALLOWED_ORIGIN, "Access-Control-Request-Method": "GET"] | "Access-Control-Allow-Origin" | CorsController.ALLOWED_ORIGIN | "OPTIONS /cors/?" | "DispatcherHandler.handle"  | null
+  }
+
   def "Redirect test"() {
     setup:
     String url = "http://localhost:$port/double-greet-redirect"
@@ -524,14 +751,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 307
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/double-greet-redirect"
+            "$NORMALIZED_ROUTE_TAG" "/double-greet-redirect"
             defaultTags(true)
           }
         }
@@ -570,14 +797,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" finalUrl
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, finalUrl)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 200
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/double-greet"
+            "$NORMALIZED_ROUTE_TAG" "/double-greet"
             defaultTags(true)
           }
         }
@@ -630,14 +857,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
               "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
               "$Tags.PEER_HOST_IPV4" "127.0.0.1"
               "$Tags.PEER_PORT" Integer
-              "$Tags.HTTP_URL" url
-              "$Tags.HTTP_HOSTNAME" "localhost"
+              this.serverUrlTags(it, url)
               "$Tags.HTTP_METHOD" "GET"
               "$Tags.HTTP_STATUS" 200
               "$Tags.HTTP_USER_AGENT" String
               "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
               "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
               "$Tags.HTTP_ROUTE" "$urlPathWithVariables"
+              "$NORMALIZED_ROUTE_TAG" "$urlPathWithVariables"
               defaultTags(true)
             }
           }
@@ -692,7 +919,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
       def traceParent
       sortSpansByStart()
       trace(2) {
-        clientSpan(it, null, "http.request", "spring-webflux-client", "GET", URI.create(url), null, false, null, false,
+        clientSpan(it, null, "http.request", "spring-webflux-client", "GET", URI.create(url), null, false, false,
         ["message": "The subscription was cancelled", "event": "cancelled"])
         traceParent = clientSpan(it, span(0), "netty.client.request", "netty-client", "GET", URI.create(url), null)
       }
@@ -707,13 +934,13 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/very-delayed"
+            "$NORMALIZED_ROUTE_TAG" "/very-delayed"
             defaultTags(true)
           }
         }
@@ -762,14 +989,14 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.SPAN_KIND" Tags.SPAN_KIND_SERVER
             "$Tags.PEER_HOST_IPV4" "127.0.0.1"
             "$Tags.PEER_PORT" Integer
-            "$Tags.HTTP_URL" url
-            "$Tags.HTTP_HOSTNAME" "localhost"
+            this.serverUrlTags(it, url)
             "$Tags.HTTP_METHOD" "GET"
             "$Tags.HTTP_STATUS" 101
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
             "$Tags.HTTP_ROUTE" "/websocket"
+            "$NORMALIZED_ROUTE_TAG" "/websocket"
             defaultTags()
           }
         }
@@ -788,7 +1015,7 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
       }
       trace(2) {
         sortSpansByStart()
-        websocketReceiveSpan(it, handshake, msgType, size, chunks)
+        websocketReceiveSpan(it, handshake, msgType, size, chunks, [(WEBSOCKET_MESSAGE_RECEIVE_TIME): Number])
         websocketSendSpan(it, handshake, msgType, size, chunks)
       }
       trace(1) {
@@ -802,6 +1029,21 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
   }
 
 
+  void serverUrlTags(TagsAssert tags, String url) {
+    def uri = URI.create(url)
+    if (Config.get().isTraceOtelSemanticsEnabled()) {
+      tags.tag(KnownTags.HTTP_HOSTNAME_NAME, uri.host)
+      tags.tag(KnownTags.SERVER_PORT_NAME, uri.port)
+      tags.tag(KnownTags.URL_PATH_NAME, uri.path)
+      tags.tag(KnownTags.URL_SCHEME_NAME, uri.scheme)
+      tags.tag(KnownTags.URL_QUERY_NAME, uri.rawQuery)
+    } else {
+      tags.tag(Tags.HTTP_URL, url)
+      tags.tag(Tags.HTTP_HOSTNAME, uri.host)
+      tags.tag(DDTags.HTTP_QUERY, uri.query)
+    }
+  }
+
   def clientSpan(
   TraceAssert trace,
   Object parentSpan,
@@ -811,12 +1053,13 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
   URI uri,
   Integer status = 200,
   boolean error = false,
-  Throwable exception = null,
-  boolean tagQueryString = false,
+  boolean tagQueryString = Config.get().isHttpClientTagQueryString(),
   Map<String, Serializable> extraTags = null) {
     def ret
 
-    def expectedQuery = tagQueryString ? uri.query : null
+    def otelSemantics = Config.get().isTraceOtelSemanticsEnabled()
+    def statusError = otelSemantics && status != null && status >= 400
+    def expectedQuery = otelSemantics || tagQueryString ? uri.query : null
     def expectedUrl = URIUtils.buildURL(uri.scheme, uri.host, uri.port, uri.path)
     if (expectedQuery != null && !expectedQuery.empty) {
       expectedUrl = "$expectedUrl?$expectedQuery"
@@ -829,26 +1072,36 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
         childOf((DDSpan) parentSpan)
       }
       operationName operation
+      if (otelSemantics) {
+        resourceName method
+      }
       spanType DDSpanTypes.HTTP_CLIENT
-      errored error
+      errored error || statusError
       measured true
       tags {
         "$Tags.COMPONENT" component
         "$Tags.SPAN_KIND" Tags.SPAN_KIND_CLIENT
-        "$Tags.PEER_HOSTNAME" uri.host
-        "$Tags.PEER_HOST_IPV4" { it == null || it == "127.0.0.1" } // Optional
-        "$Tags.PEER_PORT" { it == null || it == uri.port }
+        if (!otelSemantics || component == "netty-client") {
+          // Netty also decorates the underlying socket connection.
+          "$Tags.PEER_HOSTNAME" uri.host
+          "$Tags.PEER_HOST_IPV4" { it == null || it == "127.0.0.1" } // Optional
+          "$Tags.PEER_PORT" { it == null || it == uri.port }
+        }
+        if (otelSemantics) {
+          "$Tags.PEER_HOSTNAME" uri.host
+          "$Tags.PEER_PORT" uri.port
+        }
         "$Tags.HTTP_URL" expectedUrl
         "$Tags.HTTP_METHOD" method
         if (status) {
           "$Tags.HTTP_STATUS" status
         }
-        if (tagQueryString) {
+        if (!otelSemantics && tagQueryString) {
           "$DDTags.HTTP_QUERY" expectedQuery
           "$DDTags.HTTP_FRAGMENT" { it == null || it == uri.fragment } // Optional
         }
-        if (exception) {
-          errorTags(exception.class, exception.message)
+        if (statusError) {
+          "$DDTags.ERROR_TYPE" status.toString()
         }
         peerServiceFrom(Tags.PEER_HOSTNAME)
         defaultTags()
@@ -859,6 +1112,9 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
     }
     return ret
   }
+}
+
+class SpringWebfluxOtelSemanticsForkedTest extends SpringWebfluxHttp11Test implements TestingOtelHttpSemantics {
 }
 
 class SpringWebfluxHttp2UpgradeTest extends SpringWebfluxHttp11Test {

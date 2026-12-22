@@ -3,6 +3,10 @@ plugins {
   id 'dd-trace-java.module.bootstrap-component'
 }
 
+testJvmConstraints {
+  allowReflectiveAccessToJdk = false
+}
+
 // Most of the classes are just object model
 // Those which needs test coverage, test classes are in agent-debugger project
 // to avoid pull dependencies
@@ -14,4 +18,5 @@ dependencies {
   implementation libs.instrument.java
   implementation project(':internal-api')
   testImplementation libs.bundles.mockito
+  testImplementation project(':utils:test-utils')
 }

@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap;
 
 import static datadog.environment.JavaVirtualMachine.isHotspot;
+import static datadog.environment.JavaVirtualMachine.isIbm8;
 import static datadog.environment.JavaVirtualMachine.isJavaVersionAtLeast;
 import static datadog.environment.JavaVirtualMachine.isOracleJDK8;
 import static datadog.trace.api.Config.isExplicitlyDisabled;
@@ -28,6 +29,7 @@ import datadog.instrument.utils.ClassLoaderValue;
 import datadog.metrics.api.statsd.StatsDClientManager;
 import datadog.trace.api.Config;
 import datadog.trace.api.Platform;
+import datadog.trace.api.ProductActivation;
 import datadog.trace.api.WithGlobalTracer;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.config.AppSecConfig;
@@ -35,6 +37,7 @@ import datadog.trace.api.config.CiVisibilityConfig;
 import datadog.trace.api.config.CrashTrackingConfig;
 import datadog.trace.api.config.CwsConfig;
 import datadog.trace.api.config.DebuggerConfig;
+import datadog.trace.api.config.FeatureFlaggingConfig;
 import datadog.trace.api.config.GeneralConfig;
 import datadog.trace.api.config.IastConfig;
 import datadog.trace.api.config.JmxFetchConfig;
@@ -44,7 +47,6 @@ import datadog.trace.api.config.RemoteConfigConfig;
 import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.api.config.TracerConfig;
 import datadog.trace.api.config.UsmConfig;
-import datadog.trace.api.featureflag.config.FeatureFlaggingConfig;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.gateway.SubscriptionService;
 import datadog.trace.api.git.EmbeddedGitInfoBuilder;
@@ -53,6 +55,7 @@ import datadog.trace.api.intake.Intake;
 import datadog.trace.api.profiling.ProfilingEnablement;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.benchmark.StaticEventLogger;
+import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.config.provider.StableConfigSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
@@ -72,6 +75,9 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.security.CodeSource;
 import java.util.EnumSet;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.SimpleTimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.PatternSyntaxException;
@@ -120,8 +126,9 @@ public class Agent {
     PROFILING(ProfilingConfig.PROFILING_ENABLED, false),
     APPSEC(AppSecConfig.APPSEC_ENABLED, false),
     IAST(IastConfig.IAST_ENABLED, false),
-    REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED, true),
-    DEPRECATED_REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIG_ENABLED, true),
+    // Off by default in AWS Lambda: the Datadog Lambda extension serves no Remote Configuration
+    REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED, !isAwsLambdaRuntime()),
+    DEPRECATED_REMOTE_CONFIG(RemoteConfigConfig.REMOTE_CONFIG_ENABLED, !isAwsLambdaRuntime()),
     CWS(CwsConfig.CWS_ENABLED, false),
     CIVISIBILITY(CiVisibilityConfig.CIVISIBILITY_ENABLED, false),
     CIVISIBILITY_AGENTLESS(CiVisibilityConfig.CIVISIBILITY_AGENTLESS_ENABLED, false),
@@ -134,7 +141,8 @@ public class Agent {
     AGENTLESS_LOG_SUBMISSION(GeneralConfig.AGENTLESS_LOG_SUBMISSION_ENABLED, false),
     APP_LOGS_COLLECTION(GeneralConfig.APP_LOGS_COLLECTION_ENABLED, false),
     LLMOBS(LlmObsConfig.LLMOBS_ENABLED, false),
-    LLMOBS_AGENTLESS(LlmObsConfig.LLMOBS_AGENTLESS_ENABLED, false);
+    LLMOBS_AGENTLESS(LlmObsConfig.LLMOBS_AGENTLESS_ENABLED, false),
+    FEATURE_FLAGS(FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED, true);
 
     private final String configKey;
     private final String systemProp;
@@ -176,8 +184,6 @@ public class Agent {
   private static boolean jmxFetchEnabled = true;
   private static boolean profilingEnabled = false;
   private static boolean crashTrackingEnabled = false;
-  private static boolean appSecEnabled;
-  private static boolean appSecFullyDisabled;
   private static boolean remoteConfigEnabled = true;
   private static boolean iastEnabled = false;
   private static boolean iastFullyDisabled;
@@ -256,6 +262,12 @@ public class Agent {
       return;
     }
 
+    if (isIbm8()) {
+      // Signed JAR verification can look up calendar data while holding the SignerInfo lock.
+      // Initialize the locale provider lookup before an agent thread can lock a provider JAR.
+      new GregorianCalendar(new SimpleTimeZone(0, "GMT"), Locale.ROOT);
+    }
+
     if (!isSupportedAppSecArch()) {
       log.debug(
           "OS and architecture ({}/{}) not supported by AppSec, dd.appsec.enabled will default to false",
@@ -268,13 +280,9 @@ public class Agent {
     profilingEnabled = isFeatureEnabled(AgentFeature.PROFILING);
     crashTrackingEnabled = isFeatureEnabled(AgentFeature.CRASH_TRACKING);
     usmEnabled = isFeatureEnabled(AgentFeature.USM);
-    appSecEnabled = isFeatureEnabled(AgentFeature.APPSEC);
-    appSecFullyDisabled = isFullyDisabled(AgentFeature.APPSEC);
     iastEnabled = isFeatureEnabled(AgentFeature.IAST);
-    iastFullyDisabled = isIastFullyDisabled(appSecEnabled);
-    remoteConfigEnabled =
-        isFeatureEnabled(AgentFeature.REMOTE_CONFIG)
-            || isFeatureEnabled(AgentFeature.DEPRECATED_REMOTE_CONFIG);
+    iastFullyDisabled = isIastFullyDisabled(isFeatureEnabled(AgentFeature.APPSEC));
+    remoteConfigEnabled = isRemoteConfigEnabled();
     cwsEnabled = isFeatureEnabled(AgentFeature.CWS);
     telemetryEnabled = isFeatureEnabled(AgentFeature.TELEMETRY);
     dynamicInstrumentationEnabled = isFeatureEnabled(AgentFeature.DYNAMIC_INSTRUMENTATION);
@@ -283,7 +291,7 @@ public class Agent {
     agentlessLogSubmissionEnabled = isFeatureEnabled(AgentFeature.AGENTLESS_LOG_SUBMISSION);
     appLogsCollectionEnabled = isFeatureEnabled(AgentFeature.APP_LOGS_COLLECTION);
     llmObsEnabled = isFeatureEnabled(AgentFeature.LLMOBS);
-    featureFlaggingEnabled = isFeatureFlaggingEnabled();
+    featureFlaggingEnabled = isFeatureEnabled(AgentFeature.FEATURE_FLAGS);
 
     // setup writers when llmobs is enabled to accomodate apm and llmobs
     if (llmObsEnabled) {
@@ -429,6 +437,8 @@ public class Agent {
             CLASSLOADER_CLEAN_FREQUENCY_SECONDS,
             CLASSLOADER_CLEAN_FREQUENCY_SECONDS,
             TimeUnit.SECONDS);
+
+    ObjectStoreCleaner.schedule();
 
     StaticEventLogger.end("Agent.start");
   }
@@ -693,6 +703,7 @@ public class Agent {
       // included in the first poll.
       maybeStartDebugger(instrumentation, scoClass, sco);
       maybeStartFeatureFlagging(scoClass, sco);
+      maybeStartProfilingRemoteConfig(scoClass, sco);
       maybeStartRemoteConfig(scoClass, sco);
       maybeStartAiGuard();
 
@@ -1147,7 +1158,7 @@ public class Agent {
       log.debug("Error starting AppSec Event Tracker", e);
     }
 
-    if (!(appSecEnabled || (remoteConfigEnabled && !appSecFullyDisabled))) {
+    if (!shouldStartAppSec(remoteConfigEnabled)) {
       return;
     }
 
@@ -1161,6 +1172,22 @@ public class Agent {
     }
 
     StaticEventLogger.end("AppSec");
+  }
+
+  static boolean shouldStartAppSec(boolean remoteConfigEnabled) {
+    Config config = Config.get();
+    ProductActivation activation = config.getAppSecActivation();
+    // Both checks concern DD_REMOTE_CONFIGURATION_ENABLED (legacy: DD_REMOTE_CONFIG_ENABLED).
+    // remoteConfigEnabled is Agent's bootstrap decision: it ignores DD_TRACE_CONFIG and
+    // controls poller startup in maybeStartRemoteConfig().
+    // config.isRemoteConfigEnabled() is the effective setting, including DD_TRACE_CONFIG,
+    // and controls poller creation in SharedCommunicationObjects.configurationPoller().
+    // Inactive AppSec needs both creation and startup to be allowed. A config file can
+    // disable polling even when remoteConfigEnabled is true, so both checks are required.
+    return activation == ProductActivation.FULLY_ENABLED
+        || (activation == ProductActivation.ENABLED_INACTIVE
+            && remoteConfigEnabled
+            && config.isRemoteConfigEnabled());
   }
 
   private static void startAppSec(SubscriptionService ss, Class<?> scoClass, Object sco) {
@@ -1489,33 +1516,96 @@ public class Agent {
    * {@see com.datadog.profiling.ddprof.DatadogProfilingIntegration} must not be modified to depend
    * on JFR.
    */
-  private static ProfilingContextIntegration createProfilingContextIntegration() {
-    if (Config.get().isProfilingEnabled()) {
-      if (Config.get().isDatadogProfilerEnabled() && !OperatingSystem.isWindows()) {
-        try {
-          return (ProfilingContextIntegration)
-              AGENT_CLASSLOADER
-                  .loadClass("com.datadog.profiling.ddprof.DatadogProfilingIntegration")
-                  .getDeclaredConstructor()
-                  .newInstance();
-        } catch (Throwable t) {
-          log.debug("ddprof-based profiling context labeling not available. {}", t.getMessage());
+  static ProfilingContextIntegration createProfilingContextIntegration() {
+    Config config = Config.get();
+    // Windows is already excluded by Config (isDatadogProfilerSafeAndConfigured), so only AWS
+    // Lambda needs to be excluded here: it has no ddprof native library support, same as
+    // startProfilingAgent().
+    if (!isAwsLambdaRuntime()) {
+      if (config.isDatadogProfilerEnabled()) {
+        // The profiler itself is running: load ddprof now, and let ProfilingAgent.run() register
+        // the process context as it always has.
+        ProfilingContextIntegration integration = loadDdprofContextIntegration(AGENT_CLASSLOADER);
+        if (integration != null) {
+          return integration;
         }
+      } else if (!config.isProfilingEnabled() && config.isOtelThreadContextEnabled()) {
+        // No profiler, we only want the context exposed: loading ddprof pulls in the native
+        // library and touches java.nio.file, which must not happen on the primordial premain
+        // thread, so it is deferred.
+        // The explicit !isProfilingEnabled() guard (redundant with isOtelThreadContextEnabled()'s
+        // own isDatadogProfilerSafeAndConfigured() factor) keeps this branch provably unreachable
+        // whenever profiling is enabled, so the JFR-events fallback below is never skipped.
+        return deferDdprofContextIntegration(AGENT_CLASSLOADER);
       }
-      if (Config.get().isProfilingTimelineEventsEnabled()) {
-        // important: note that this will not initialise JFR until onStart is called
-        try {
-          return (ProfilingContextIntegration)
-              AGENT_CLASSLOADER
-                  .loadClass("com.datadog.profiling.controller.openjdk.JFREventContextIntegration")
-                  .getDeclaredConstructor()
-                  .newInstance();
-        } catch (Throwable t) {
-          log.debug("JFR event-based profiling context labeling not available. {}", t.getMessage());
-        }
+    }
+    if (config.isProfilingEnabled() && config.isProfilingTimelineEventsEnabled()) {
+      // important: note that this will not initialise JFR until onStart is called
+      try {
+        return (ProfilingContextIntegration)
+            AGENT_CLASSLOADER
+                .loadClass("com.datadog.profiling.controller.openjdk.JFREventContextIntegration")
+                .getDeclaredConstructor()
+                .newInstance();
+      } catch (Throwable t) {
+        log.debug("JFR event-based profiling context labeling not available. {}", t.getMessage());
       }
     }
     return ProfilingContextIntegration.NoOp.INSTANCE;
+  }
+
+  /**
+   * Loads the ddprof-based profiling context integration on the calling thread, for when the
+   * Datadog profiler is running. Returns {@code null} when it isn't available, so the caller can
+   * fall back to another integration.
+   */
+  static ProfilingContextIntegration loadDdprofContextIntegration(final ClassLoader classLoader) {
+    try {
+      return newDdprofContextIntegration(classLoader);
+    } catch (Throwable t) {
+      log.debug("ddprof-based profiling context labeling not available. {}", t.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * Returns a placeholder integration that loads the ddprof-based one off the calling thread and
+   * registers the OTel process context alongside it. Only used when the profiler isn't running:
+   * otherwise {@code ProfilingAgent.run()} registers the process context itself.
+   */
+  static ProfilingContextIntegration deferDdprofContextIntegration(final ClassLoader classLoader) {
+    DeferredProfilingContextIntegration deferred =
+        new DeferredProfilingContextIntegration(
+            "ddprof",
+            () -> {
+              // Process context registration must not depend on the trace-context integration
+              // below: it already catches its own failures, and must still run (for CWS/eBPF)
+              // even when constructing DatadogProfilingIntegration throws.
+              registerProcessContext(classLoader);
+              return newDdprofContextIntegration(classLoader);
+            });
+    deferred.scheduleInitialization();
+    return deferred;
+  }
+
+  private static ProfilingContextIntegration newDdprofContextIntegration(
+      final ClassLoader classLoader) throws ReflectiveOperationException {
+    return (ProfilingContextIntegration)
+        classLoader
+            .loadClass("com.datadog.profiling.ddprof.DatadogProfilingIntegration")
+            .getDeclaredConstructor()
+            .newInstance();
+  }
+
+  private static void registerProcessContext(final ClassLoader classLoader) {
+    try {
+      classLoader
+          .loadClass("com.datadog.profiling.agent.ProcessContext")
+          .getMethod("register", ConfigProvider.class)
+          .invoke(null, ConfigProvider.getInstance());
+    } catch (Throwable t) {
+      log.debug("Process context registration not available. {}", t.getMessage());
+    }
   }
 
   private static boolean startProfilingAgent(
@@ -1558,15 +1648,49 @@ public class Agent {
 
   private static void initProfilerContext() {
     log.debug("Scheduling profiler context initialization");
-    WithGlobalTracer.registerOrExecute(
-        tracer -> {
-          log.debug("Initializing profiler context integration");
-          tracer.getProfilingContext().onStart();
-        });
+    WithGlobalTracer.registerOrExecute(tracer -> {
+      log.debug("Initializing profiler context integration");
+      tracer.getProfilingContext().onStart();
+    });
   }
 
   private static boolean isAwsLambdaRuntime() {
     return !EnvironmentVariables.getOrDefault("AWS_LAMBDA_FUNCTION_NAME", "").isEmpty();
+  }
+
+  private static void maybeStartProfilingRemoteConfig(final Class<?> scoClass, final Object sco) {
+    // only profiling enabled with 'ready' is driven by remote config: checked before calling into
+    // the profiling
+    // agent, whose lock its initialization holds
+    if (!profilingEnabled
+        || isAwsLambdaRuntime()
+        || Config.get().getProfilingEnablement() != ProfilingEnablement.READY) {
+      return;
+    }
+
+    StaticEventLogger.begin("Profiling Remote Config");
+
+    try {
+      final Class<?> profilingAgentClass =
+          AGENT_CLASSLOADER.loadClass("com.datadog.profiling.agent.ProfilingAgent");
+      final Method startRemoteConfigMethod =
+          profilingAgentClass.getMethod("startRemoteConfig", scoClass);
+      startRemoteConfigMethod.invoke(null, sco);
+    } catch (final Throwable e) {
+      log.warn("Not starting profiling remote config", e);
+    }
+
+    StaticEventLogger.end("Profiling Remote Config");
+  }
+
+  /**
+   * Returns whether Remote Configuration is enabled under either setting name. Like the other
+   * startup checks, this ignores the {@code DD_TRACE_CONFIG} properties file. Must be kept in sync
+   * with Config.
+   */
+  static boolean isRemoteConfigEnabled() {
+    return isFeatureEnabled(AgentFeature.REMOTE_CONFIG)
+        || isFeatureEnabled(AgentFeature.DEPRECATED_REMOTE_CONFIG);
   }
 
   private static void shutdownProfilingAgent(final boolean sync) {
@@ -1728,45 +1852,6 @@ public class Agent {
       // false unless it's explicitly set to "true"
       return Boolean.parseBoolean(featureEnabled) || "1".equals(featureEnabled);
     }
-  }
-
-  private static boolean isFeatureFlaggingEnabled() {
-    final Boolean providerEnabled =
-        featureFlaggingBooleanSetting(FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED);
-    final String configurationSource =
-        featureFlaggingSetting(FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE);
-    final Boolean legacyProviderEnabled =
-        featureFlaggingBooleanSetting(FeatureFlaggingConfig.EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED);
-
-    return FeatureFlaggingConfig.resolveConfiguration(
-            providerEnabled, configurationSource, legacyProviderEnabled)
-        .isEnabled();
-  }
-
-  @SuppressFBWarnings(
-      value = "NP_BOOLEAN_RETURN_NULL",
-      justification = "A null value preserves the distinction between absent and explicitly false")
-  private static Boolean featureFlaggingBooleanSetting(final String configKey) {
-    final String value = featureFlaggingSetting(configKey);
-    if (value == null) {
-      return null;
-    }
-    return Boolean.parseBoolean(value) || "1".equals(value);
-  }
-
-  private static String featureFlaggingSetting(final String configKey) {
-    final String systemProperty = propertyNameToSystemPropertyName(configKey);
-    String value = SystemProperties.get(systemProperty);
-    if (value == null) {
-      value = getStableConfig(FLEET, configKey);
-    }
-    if (value == null) {
-      value = ddGetEnv(systemProperty);
-    }
-    if (value == null) {
-      value = getStableConfig(LOCAL, configKey);
-    }
-    return value;
   }
 
   /**

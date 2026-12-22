@@ -50,6 +50,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.mockwebserver.MockResponse;
@@ -71,6 +72,7 @@ public abstract class BaseIntegrationTest {
   protected static final String SNAPSHOT_UPLOAD_URL_PATH = "/debugger/v2/input";
   protected static final String DIAGNOSTICS_URL_PATH = "/debugger/v1/diagnostics";
   protected static final int REQUEST_WAIT_TIMEOUT = 10;
+  protected static final int TARGET_STARTUP_TIMEOUT = 30;
   private static final Path LOG_FILE_BASE =
       Paths.get(
           buildDirectory(),
@@ -112,6 +114,8 @@ public abstract class BaseIntegrationTest {
   protected final List<Consumer<DecodedTrace>> traceListeners = new ArrayList<>();
   protected final List<Consumer<ProbeStatus>> probeStatusListeners = new ArrayList<>();
   protected int batchSize = 1; // to verify each snapshot upload one by one
+  protected final List<String> removableJvmArgs = new ArrayList<>();
+  protected final List<String> additionalJvmArgs = new ArrayList<>();
 
   @BeforeAll
   static void setupAll() throws Exception {
@@ -147,7 +151,8 @@ public abstract class BaseIntegrationTest {
 
   protected ProcessBuilder createProcessBuilder(Path logFilePath, String... params) {
     List<String> commandParams = getDebuggerCommandParams();
-    commandParams.add("-Ddd.trace.enabled=false");
+    commandParams.removeAll(removableJvmArgs);
+    commandParams.addAll(additionalJvmArgs);
     return ProcessBuilderHelper.createProcessBuilder(
         commandParams, logFilePath, getAppClass(), params);
   }
@@ -168,6 +173,7 @@ public abstract class BaseIntegrationTest {
             "-Ddatadog.slf4j.simpleLogger.log.datadog.remoteconfig=debug",
             "-Ddd.jmxfetch.start-delay=0",
             "-Ddd.jmxfetch.enabled=false",
+            "-Ddd.trace.enabled=false", // tracer disabled by default
             "-Ddd.dynamic.instrumentation.enabled=true",
             "-Ddd.remote_config.poll_interval.seconds=1",
             "-Ddd.trace.agent.url=http://localhost:" + datadogAgentServer.getPort(),
@@ -337,33 +343,36 @@ public abstract class BaseIntegrationTest {
     AtomicBoolean installed = new AtomicBoolean();
     AtomicBoolean emitting = new AtomicBoolean();
     AtomicBoolean result = new AtomicBoolean();
-    registerProbeStatusListener(
-        probeStatus -> {
-          if (probeStatus.getDiagnostics().getProbeId().equals(probeId)) {
-            if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.RECEIVED) {
-              received.set(true);
-            }
-            if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.INSTALLED) {
-              installed.set(true);
-            }
-            if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.EMITTING) {
-              emitting.set(true);
-            }
-            result.set(received.get() && installed.get() && emitting.get());
-          }
-        });
+    registerProbeStatusListener(probeStatus -> {
+      if (probeStatus.getDiagnostics().getProbeId().equals(probeId)) {
+        if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.RECEIVED) {
+          received.set(true);
+        }
+        if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.INSTALLED) {
+          installed.set(true);
+        }
+        if (probeStatus.getDiagnostics().getStatus() == ProbeStatus.Status.EMITTING) {
+          emitting.set(true);
+        }
+        result.set(received.get() && installed.get() && emitting.get());
+      }
+    });
     return result;
   }
 
   protected void processRequests(BooleanSupplier conditionOfDone, Supplier<String> timeoutMessage)
       throws InterruptedException {
-    long start = System.currentTimeMillis();
+    long start = -1;
     try {
       RecordedRequest request;
       do {
-        request = datadogAgentServer.takeRequest(REQUEST_WAIT_TIMEOUT, TimeUnit.SECONDS);
+        request = takeAgentRequest();
         if (request == null) {
           throw new RuntimeException(timeoutMessage.get());
+        }
+        if (start < 0) {
+          // start the overall budget only once the target process is up and talking to us
+          start = System.currentTimeMillis();
         }
         LOG.info("processRequests path={}", request.getPath());
         for (RequestType requestType : RequestType.values()) {
@@ -393,14 +402,25 @@ public abstract class BaseIntegrationTest {
     } while (request != null);
   }
 
+  /**
+   * Takes the next request received by the mock agent. Until the target process has sent its first
+   * request, waits up to {@link #TARGET_STARTUP_TIMEOUT} instead of {@link #REQUEST_WAIT_TIMEOUT}:
+   * JVM and agent startup can take over 10 seconds on loaded CI runners.
+   */
+  private RecordedRequest takeAgentRequest() throws InterruptedException {
+    int timeout =
+        datadogAgentServer.getRequestCount() == 0 ? TARGET_STARTUP_TIMEOUT : REQUEST_WAIT_TIMEOUT;
+    return datadogAgentServer.takeRequest(timeout, TimeUnit.SECONDS);
+  }
+
   protected RecordedRequest retrieveRequest(Predicate<RecordedRequest> filterRequest)
       throws InterruptedException {
     long ts = System.nanoTime();
     RecordedRequest request;
     do {
-      request = datadogAgentServer.takeRequest(REQUEST_WAIT_TIMEOUT, TimeUnit.SECONDS);
+      request = takeAgentRequest();
       if (request == null) {
-        LOG.info("retreiveRequest request==null => timeout 10 sec");
+        LOG.info("retreiveRequest request==null => timeout");
       } else {
         LOG.info("retreiveRequest request!=null path={} testing...", request.getPath());
       }
@@ -597,21 +617,23 @@ public abstract class BaseIntegrationTest {
 
   protected static boolean logHasErrors(Path logFilePath, Function<String, Boolean> checker) {
     try {
-      long errorLines =
-          Files.lines(logFilePath)
-              .filter(
-                  it ->
-                      it.contains(" ERROR ")
-                          || it.contains("ASSERTION FAILED")
-                          || it.contains("Error:")
-                          || checker.apply(it))
-              .peek(System.out::println)
-              .count();
-      boolean hasErrors = errorLines > 0;
-      if (hasErrors) {
-        LOG.info("Test application log is containing errors. See full run logs in {}", logFilePath);
+      try (Stream<String> lines = Files.lines(logFilePath)) {
+        long errorLines =
+            lines
+                .filter(it ->
+                    it.contains(" ERROR ")
+                        || it.contains("ASSERTION FAILED")
+                        || it.contains("Error:")
+                        || checker.apply(it))
+                .peek(System.out::println)
+                .count();
+        boolean hasErrors = errorLines > 0;
+        if (hasErrors) {
+          LOG.info(
+              "Test application log is containing errors. See full run logs in {}", logFilePath);
+        }
+        return hasErrors;
       }
-      return hasErrors;
     } catch (IOException e) {
       throw new RuntimeException(e);
     }

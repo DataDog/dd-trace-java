@@ -77,8 +77,7 @@ class Rcte1TestVectorsSpecification extends DDJavaSpecification {
   void setup() {
     Supplier<String> urlSupplier = URL::toString;
     poller =
-        new DefaultConfigurationPoller(
-            Config.get(), "0.0.0", "containerid", "entityid", urlSupplier, okHttpClient, scheduler);
+        new DefaultConfigurationPoller(Config.get(), "0.0.0", urlSupplier, okHttpClient, scheduler);
   }
 
   private static String getFileContents(String baseFileName) throws IOException {
@@ -96,11 +95,10 @@ class Rcte1TestVectorsSpecification extends DDJavaSpecification {
   private void stubScheduling() {
     when(scheduler.scheduleAtFixedRate(
             any(), eq(poller), eq(0L), eq((long) DEFAULT_POLL_PERIOD), eq(TimeUnit.MILLISECONDS)))
-        .thenAnswer(
-            invocation -> {
-              task = invocation.getArgument(0);
-              return scheduled;
-            });
+        .thenAnswer(invocation -> {
+          task = invocation.getArgument(0);
+          return scheduled;
+        });
   }
 
   @Test
@@ -118,11 +116,10 @@ class Rcte1TestVectorsSpecification extends DDJavaSpecification {
     assertNotNull(task);
 
     when(okHttpClient.newCall(any(Request.class)))
-        .thenAnswer(
-            invocation -> {
-              request = invocation.getArgument(0);
-              return call;
-            });
+        .thenAnswer(invocation -> {
+          request = invocation.getArgument(0);
+          return call;
+        });
     when(call.execute()).thenReturn(buildOKResponse(getFileContents("validOneFile")));
 
     task.run(poller);
@@ -151,11 +148,10 @@ class Rcte1TestVectorsSpecification extends DDJavaSpecification {
     assertNotNull(task);
 
     when(okHttpClient.newCall(any(Request.class)))
-        .thenAnswer(
-            invocation -> {
-              request = invocation.getArgument(0);
-              return call;
-            });
+        .thenAnswer(invocation -> {
+          request = invocation.getArgument(0);
+          return call;
+        });
     when(call.execute())
         .thenReturn(buildOKResponse(getFileContents(baseFileName)))
         .thenReturn(buildOKResponse("validOneFile"));

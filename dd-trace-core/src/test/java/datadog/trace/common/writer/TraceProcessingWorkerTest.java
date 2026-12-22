@@ -1,6 +1,8 @@
 package datadog.trace.common.writer;
 
+import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_DROP;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_KEEP;
+import static datadog.trace.common.writer.ddagent.Prioritization.ENSURE_TRACE;
 import static datadog.trace.common.writer.ddagent.Prioritization.FAST_LANE;
 import static datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult.ENQUEUED_FOR_SERIALIZATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,7 +15,9 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.bootstrap.instrumentation.api.SpanPostProcessor;
 import datadog.trace.common.sampling.SingleSpanSampler;
+import datadog.trace.common.writer.ddagent.FlushEvent;
 import datadog.trace.common.writer.ddagent.PrioritizationStrategy.PublishResult;
+import datadog.trace.common.writer.ddagent.SpanBudget;
 import datadog.trace.core.CoreSpan;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDSpanContext;
@@ -23,8 +27,13 @@ import datadog.trace.test.junit.utils.converter.PrioritySamplingConverter;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -145,6 +154,57 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       assertTrue(flushed);
       assertEquals(1, flushCount.get());
       assertTrue(worker.getPrimaryQueue().isEmpty());
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Test 3b: a flush should dispatch the secondary queue before completing
+  // -------------------------------------------------------------------------
+
+  /**
+   * The flush marker is only offered to the primary queue, so a trace on the secondary queue has to
+   * be swept into the dispatcher before the flush completes — otherwise {@code close()} interrupts
+   * the serializer thread and the trace is never dispatched. Sampled-out APM traces can afford
+   * that, but with APM tracing disabled the dropped trace also carries the LLM Observability spans.
+   */
+  @Test
+  void testAFlushShouldDispatchTheSecondaryQueueBeforeCompleting() {
+    List<String> calls = Collections.synchronizedList(new ArrayList<>());
+    PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
+    doAnswer(
+            inv -> {
+              calls.add("addTrace");
+              return null;
+            })
+        .when(dispatcher)
+        .addTrace(any());
+    doAnswer(
+            inv -> {
+              calls.add("flush");
+              return null;
+            })
+        .when(dispatcher)
+        .flush();
+
+    try (TraceProcessingWorker worker =
+        new TraceProcessingWorker(
+            10,
+            mock(HealthMetrics.class),
+            dispatcher,
+            () -> false,
+            FAST_LANE,
+            100,
+            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+            null)) {
+      List<DDSpan> trace = Collections.singletonList(mock(DDSpan.class));
+      worker.getSecondaryQueue().offer(trace);
+      worker.start();
+      boolean flushed = worker.flush(10, TimeUnit.SECONDS);
+
+      assertTrue(flushed);
+      assertTrue(worker.getSecondaryQueue().isEmpty());
+      // the trace reached the dispatcher, and it did so before the flush was reported complete
+      assertEquals(Arrays.asList("addTrace", "flush"), calls);
     }
   }
 
@@ -611,5 +671,189 @@ class TraceProcessingWorkerTest extends DDJavaSpecification {
       assertEquals(expectedSpans, spansCount.get());
       assertEquals(sampledSingleSpans, sampledSpansCount.get());
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Test 10: flush times out when the queue is full and the serializer is blocked
+  // -------------------------------------------------------------------------
+
+  @Test
+  void testFlushTimesOutWhenQueueIsFullAndSerializerIsBlocked() throws Exception {
+    CountDownLatch flushStarted = new CountDownLatch(1);
+    CountDownLatch releaseFlush = new CountDownLatch(1);
+    PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
+    doAnswer(
+            inv -> {
+              flushStarted.countDown();
+              releaseFlush.await();
+              return null;
+            })
+        .when(dispatcher)
+        .flush();
+    TraceProcessingWorker worker =
+        new TraceProcessingWorker(
+            2,
+            mock(HealthMetrics.class),
+            dispatcher,
+            () -> false,
+            FAST_LANE,
+            0, // disable periodic flushes
+            TimeUnit.SECONDS,
+            null);
+    ExecutorService caller = Executors.newSingleThreadExecutor();
+    try {
+      // block the serializer inside a flush, then fill the primary queue behind it
+      assertTrue(worker.getPrimaryQueue().offer(new FlushEvent(new CountDownLatch(1))));
+      worker.start();
+      assertTrue(flushStarted.await(5, TimeUnit.SECONDS));
+      while (worker.getPrimaryQueue().offer(Collections.singletonList(mock(DDSpan.class)))) {
+        // fill the queue
+      }
+
+      // the flush marker can't be enqueued, so the flush must give up once its timeout elapses
+      Future<Boolean> flushed = caller.submit(() -> worker.flush(100, TimeUnit.MILLISECONDS));
+      assertFalse(flushed.get(5, TimeUnit.SECONDS));
+    } finally {
+      releaseFlush.countDown();
+      worker.close();
+      caller.shutdownNow();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Test 11: flush succeeds when the serializer starts after the flush begins
+  // -------------------------------------------------------------------------
+
+  @Test
+  void testFlushSucceedsWhenSerializerStartsAfterFlushBegins() throws Exception {
+    AtomicInteger flushCount = new AtomicInteger();
+    TraceProcessingWorker worker =
+        new TraceProcessingWorker(
+            10,
+            mock(HealthMetrics.class),
+            flushCountingPayloadDispatcher(flushCount),
+            () -> false,
+            FAST_LANE,
+            100,
+            TimeUnit.SECONDS, // prevent heartbeats from helping the flush happen
+            null);
+    ExecutorService caller = Executors.newSingleThreadExecutor();
+    try {
+      // the agent can delay starting the writer (e.g. on IBM JDK 8) past a short-lived app's exit
+      Future<Boolean> flushed = caller.submit(() -> worker.flush(10, TimeUnit.SECONDS));
+      while (worker.getPrimaryQueue().isEmpty() && !flushed.isDone()) {
+        Thread.yield();
+      }
+      worker.start();
+
+      assertTrue(flushed.get(5, TimeUnit.SECONDS));
+      assertEquals(1, flushCount.get());
+    } finally {
+      worker.close();
+      caller.shutdownNow();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Span budget: a stalled agent holds the serializer, the budget bounds spans
+  // -------------------------------------------------------------------------
+
+  @Test
+  void testSpanBudgetBoundsSpansHeldWhileTheSerializerIsStalled() throws Exception {
+    CountDownLatch stalled = new CountDownLatch(1);
+    CountDownLatch agentRecovers = new CountDownLatch(1);
+    PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
+    doAnswer(
+            inv -> {
+              // models a send blocked on an unresponsive agent
+              stalled.countDown();
+              agentRecovers.await();
+              return null;
+            })
+        .when(dispatcher)
+        .addTrace(any());
+    int spanLimit = 1000;
+    SpanBudget budget = FAST_LANE.spanBudget(spanLimit);
+    try (TraceProcessingWorker worker =
+        new TraceProcessingWorker(
+            1024,
+            budget,
+            mock(HealthMetrics.class),
+            dispatcher,
+            () -> false,
+            FAST_LANE,
+            100,
+            TimeUnit.SECONDS,
+            null)) {
+      worker.start();
+      DDSpan root = mock(DDSpan.class);
+      assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(root, SAMPLER_KEEP, trace(1)));
+      assertTrue(stalled.await(10, TimeUnit.SECONDS));
+
+      // small kept traces fill to their cutoff, then shed
+      int admittedSmall = 0;
+      for (int i = 0; i < 100; i++) {
+        if (worker.publish(root, SAMPLER_KEEP, trace(10)) == ENQUEUED_FOR_SERIALIZATION) {
+          admittedSmall++;
+        }
+      }
+      assertTrue(admittedSmall < 100, "small traces should shed under the budget");
+      assertEquals(
+          PublishResult.DROPPED_SPAN_BUDGET_SAMPLED_OUT,
+          worker.publish(root, SAMPLER_DROP, trace(1)));
+
+      // a large trace still gets in past the point small ones were shed
+      assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(root, SAMPLER_KEEP, trace(200)));
+      assertTrue(budget.used() <= spanLimit);
+
+      // trace count capacity was never the limit
+      assertTrue(worker.getRemainingCapacity() > 900);
+
+      agentRecovers.countDown();
+      long deadline = System.currentTimeMillis() + 10_000;
+      while (budget.used() > 0 && System.currentTimeMillis() < deadline) {
+        Thread.sleep(10);
+      }
+      assertEquals(0, budget.used());
+    }
+  }
+
+  private static List<DDSpan> trace(int spans) {
+    return Collections.nCopies(spans, mock(DDSpan.class));
+  }
+
+  @Test
+  void testPrioritizationThatDoesNotUseABudgetGetsAnUnlimitedOne() throws Exception {
+    // ENSURE_TRACE never counts traces against a budget, while the serializer still releases to the
+    // worker's budget: given a limited one, releases would push it below zero
+    SpanBudget shared = SpanBudget.of(10);
+    PayloadDispatcherImpl dispatcher = mock(PayloadDispatcherImpl.class);
+    CountDownLatch serialized = new CountDownLatch(1);
+    doAnswer(
+            inv -> {
+              serialized.countDown();
+              return null;
+            })
+        .when(dispatcher)
+        .addTrace(any());
+    try (TraceProcessingWorker worker =
+        new TraceProcessingWorker(
+            10,
+            shared,
+            mock(HealthMetrics.class),
+            dispatcher,
+            () -> false,
+            ENSURE_TRACE,
+            0,
+            TimeUnit.SECONDS,
+            null)) {
+      worker.start();
+      List<DDSpan> trace = trace(50);
+      assertEquals(ENQUEUED_FOR_SERIALIZATION, worker.publish(trace.get(0), SAMPLER_KEEP, trace));
+      assertTrue(serialized.await(5, TimeUnit.SECONDS));
+      Thread.sleep(20);
+    }
+
+    assertEquals(0, shared.used());
   }
 }

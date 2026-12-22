@@ -1,6 +1,5 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
-  id 'idea'
 }
 
 tracerJava {
@@ -12,7 +11,6 @@ tracerJava {
 }
 
 testJvmConstraints {
-  minJavaVersion = JavaVersion.VERSION_11
   // Zulu has backported profiling support
   forceJdk = ['ZULU8']
 }
@@ -34,15 +32,5 @@ dependencies {
       "Uses public jdk.jfr APIs (Java 11+) at Java 8 bytecode"
       )
     it.options.compilerArgs.addAll(['-Xlint:all,-processing,-options,-path'])
-  }
-}
-
-tasks.named("test", Test) {
-  useJUnitPlatform()
-}
-
-idea {
-  module {
-    jdkName = '11'
   }
 }

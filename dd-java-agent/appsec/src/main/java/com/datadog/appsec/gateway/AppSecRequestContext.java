@@ -15,8 +15,12 @@ import com.datadog.ddwaf.WafMetrics;
 import datadog.trace.api.Config;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.endpoint.EndpointResolver;
+import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.http.StoredBodySupplier;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
+import datadog.trace.api.telemetry.RuleType;
+import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.util.Numbers;
 import datadog.trace.util.stacktrace.StackTraceEvent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -209,6 +213,20 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
   private volatile boolean keepOpenForApiSecurityPostProcessing;
   private volatile Long apiSecurityEndpointHash;
 
+  /**
+   * RASP blocking actions waiting for their commit outcome, keyed by action identity ({@link
+   * Flow.Action.RequestBlockingAction} has no equals/hashCode). Created lazily on the first
+   * registration because RASP blocks are rare; never exposed outside this class.
+   */
+  private volatile ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock>
+      pendingRaspBlocks;
+
+  /**
+   * Set by {@link #drainPendingRaspBlocks()}: a RASP block registered after the drain is reported
+   * as failure right away, since no later close() is guaranteed to drain it.
+   */
+  private volatile boolean raspBlocksDrained;
+
   private final AtomicInteger httpClientRequestCount = new AtomicInteger(0);
   private final Set<Long> sampledHttpClientRequests = new HashSet<>();
 
@@ -304,6 +322,77 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
     setWafRequestBlockFailure();
   }
 
+  /**
+   * Registers a RASP blocking action whose {@code rasp.rule.match} outcome is not known yet. The
+   * outcome is resolved by {@link #reportBlockOutcome} when a sink tries to commit the blocking
+   * response, or reported as failure by {@link #close()} if no commit attempt has started by then
+   * (see {@link #reportBlockCommitStarted} and {@link #drainPendingRaspBlocks()}). A registration
+   * after that drain is reported as failure right away. Null arguments are ignored.
+   */
+  public void registerPendingRaspBlock(
+      Flow.Action.RequestBlockingAction action, RuleType ruleType) {
+    if (action == null || ruleType == null) {
+      return;
+    }
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
+    if (pending == null) {
+      synchronized (this) {
+        pending = pendingRaspBlocks;
+        if (pending == null) {
+          pending = new ConcurrentHashMap<>(4);
+          pendingRaspBlocks = pending;
+        }
+      }
+    }
+    PendingRaspBlock block = new PendingRaspBlock(ruleType);
+    pending.put(action, block);
+    // Re-check after the put: a drain that ran concurrently may have missed this entry. Whoever
+    // removes the entry (this thread, the drain or reportBlockOutcome) emits it, exactly once.
+    if (raspBlocksDrained) {
+      abandon(pending, action, block);
+    }
+  }
+
+  /**
+   * Marks the commit of a pending RASP blocking action as in progress: from now on {@link #close()}
+   * leaves it to {@link #reportBlockOutcome}, which the caller always invokes afterwards. Ignored
+   * if the action was never registered or was already abandoned by {@link #close()}.
+   */
+  @Override
+  public void reportBlockCommitStarted(Flow.Action.RequestBlockingAction action) {
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
+    if (pending == null || action == null) {
+      return;
+    }
+    PendingRaspBlock block = pending.get(action);
+    if (block != null) {
+      block.compareAndSet(false, true);
+    }
+  }
+
+  /**
+   * Resolves the {@code rasp.rule.match} outcome of a pending RASP blocking action: success when
+   * committed (optimistic for asynchronous BlockResponseFunctions), failure otherwise. This also
+   * works after {@link #close()} for a commit that was in progress during the drain. Actions that
+   * were never registered (non-RASP blocks) or were already resolved are ignored.
+   */
+  @Override
+  public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
+    if (pending == null || action == null) {
+      return;
+    }
+    PendingRaspBlock block = pending.remove(action);
+    if (block != null) {
+      WafMetricCollector.get()
+          .raspRuleMatch(
+              block.ruleType, committed ? RaspBlockOutcome.SUCCESS : RaspBlockOutcome.FAILURE);
+    }
+  }
+
   public void setWafRateLimited() {
     this.wafRateLimited = true;
   }
@@ -393,7 +482,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
       if (wafContextClosed) {
         return null;
       }
-      if (createMetrics) {
+      if (!metricsReady(createMetrics, isRasp)) {
         if (wafMetrics == null) {
           this.wafMetrics = new WafMetrics();
         }
@@ -408,6 +497,24 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
       this.wafContext = curWafContext;
       return curWafContext;
     }
+  }
+
+  /**
+   * Returns the request's open {@link WafContext} without locking, or {@code null} when it does not
+   * exist yet, is closed, or still lacks metrics that {@link #getOrCreateWafContext} would create.
+   * On {@code null}, callers fall back to {@link #getOrCreateWafContext}.
+   */
+  public WafContext getWafContextIfReady(boolean createMetrics, boolean isRasp) {
+    WafContext curWafContext = this.wafContext;
+    if (curWafContext == null || wafContextClosed) {
+      return null;
+    }
+    return metricsReady(createMetrics, isRasp) ? curWafContext : null;
+  }
+
+  /** Whether the metrics a WAF call with these flags needs already exist. */
+  private boolean metricsReady(boolean createMetrics, boolean isRasp) {
+    return !createMetrics || (wafMetrics != null && (!isRasp || raspMetrics != null));
   }
 
   public void closeWafContext() {
@@ -774,6 +881,7 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
     if (!requestEndCalled) {
       log.debug(SEND_TELEMETRY, "Request end event was not called before close");
     }
+    drainPendingRaspBlocks();
     // For API Security, we sometimes keep contexts open for late processing. In that case, this
     // flag needs to be
     // later reset by the API Security post-processor and close must be called again.
@@ -791,6 +899,58 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
       this.requestHeaders = null;
       this.responseHeaders = null;
       this.derivatives.set(null);
+    }
+  }
+
+  /**
+   * Reports every RASP blocking action still pending, and whose commit is not in progress, as
+   * failure. These are blocks whose commit was never attempted through the default {@code
+   * BlockResponseFunction} overload: the sink had no BlockResponseFunction, or the APPSEC slot was
+   * missing on the request context. A commit in progress (for instance, a synchronous commit whose
+   * response completion ends the request and calls close() before it returns) is skipped: the
+   * overload always reports its outcome afterwards. No blocking response was committed, so failure
+   * is the outcome by design. Known divergence: on these paths the sink never calls {@link
+   * #reportBlockFailure()}, so {@code waf.requests} {@code block_failure} stays unset while {@code
+   * rasp.rule.match} reports failure (see APPSEC-72550). Entries are removed, so a second close()
+   * emits nothing.
+   */
+  private void drainPendingRaspBlocks() {
+    raspBlocksDrained = true;
+    ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending =
+        pendingRaspBlocks;
+    if (pending == null) {
+      return;
+    }
+    for (Map.Entry<Flow.Action.RequestBlockingAction, PendingRaspBlock> entry :
+        pending.entrySet()) {
+      abandon(pending, entry.getKey(), entry.getValue());
+    }
+  }
+
+  /**
+   * Reports a pending RASP block as failure unless its commit is in progress. The claim on the
+   * entry and its removal make the outcome exactly-once against a concurrent commit start or {@link
+   * #reportBlockOutcome}.
+   */
+  private static void abandon(
+      ConcurrentHashMap<Flow.Action.RequestBlockingAction, PendingRaspBlock> pending,
+      Flow.Action.RequestBlockingAction action,
+      PendingRaspBlock block) {
+    if (block.compareAndSet(false, true) && pending.remove(action, block)) {
+      WafMetricCollector.get().raspRuleMatch(block.ruleType, RaspBlockOutcome.FAILURE);
+    }
+  }
+
+  /**
+   * Outcome state of a pending RASP block. The flag is the claim: set either by the commit start
+   * (the commit is in progress and {@link #reportBlockOutcome} resolves it) or by the drain (the
+   * block was abandoned and is reported as failure), whichever comes first.
+   */
+  private static final class PendingRaspBlock extends AtomicBoolean {
+    final RuleType ruleType;
+
+    PendingRaspBlock(RuleType ruleType) {
+      this.ruleType = ruleType;
     }
   }
 
@@ -863,57 +1023,56 @@ public class AppSecRequestContext implements DataBundle, Closeable, AppSecContex
     if (data == null || data.isEmpty()) return;
 
     // Initialize or update derivatives atomically
-    derivatives.updateAndGet(
-        current -> {
-          Map<String, Object> updated = current != null ? new HashMap<>(current) : new HashMap<>();
+    derivatives.updateAndGet(current -> {
+      Map<String, Object> updated = current != null ? new HashMap<>(current) : new HashMap<>();
 
-          // Process each attribute according to the specification
-          for (Map.Entry<String, Object> entry : data.entrySet()) {
-            String attributeKey = entry.getKey();
-            Object attributeConfig = entry.getValue();
+      // Process each attribute according to the specification
+      for (Map.Entry<String, Object> entry : data.entrySet()) {
+        String attributeKey = entry.getKey();
+        Object attributeConfig = entry.getValue();
 
-            if (attributeConfig instanceof Map) {
-              @SuppressWarnings("unchecked")
-              Map<String, Object> config = (Map<String, Object>) attributeConfig;
+        if (attributeConfig instanceof Map) {
+          @SuppressWarnings("unchecked")
+          Map<String, Object> config = (Map<String, Object>) attributeConfig;
 
-              // Check if it's a literal value schema
-              if (config.containsKey("value")) {
-                Object literalValue = config.get("value");
-                if (literalValue != null) {
-                  // Preserve the original type - don't convert to string
-                  updated.put(attributeKey, literalValue);
-                  log.debug(
-                      "Added literal attribute: {} = {} (type: {})",
-                      attributeKey,
-                      literalValue,
-                      literalValue.getClass().getSimpleName());
-                }
-              }
-              // Check if it's a request data schema
-              else if (config.containsKey("address")) {
-                String address = (String) config.get("address");
-                @SuppressWarnings("unchecked")
-                List<String> keyPath = (List<String>) config.get("key_path");
-                @SuppressWarnings("unchecked")
-                List<String> transformers = (List<String>) config.get("transformers");
-
-                Object extractedValue = extractValueFromRequestData(address, keyPath, transformers);
-                if (extractedValue != null) {
-                  // For extracted values, convert to string as they come from request data
-                  updated.put(attributeKey, extractedValue.toString());
-                  log.debug("Added extracted attribute: {} = {}", attributeKey, extractedValue);
-                }
-              }
-            } else {
-              // Handle plain string/numeric values
-              updated.put(attributeKey, attributeConfig);
-              log.debug("Added direct attribute: {} = {}", attributeKey, attributeConfig);
+          // Check if it's a literal value schema
+          if (config.containsKey("value")) {
+            Object literalValue = config.get("value");
+            if (literalValue != null) {
+              // Preserve the original type - don't convert to string
+              updated.put(attributeKey, literalValue);
+              log.debug(
+                  "Added literal attribute: {} = {} (type: {})",
+                  attributeKey,
+                  literalValue,
+                  literalValue.getClass().getSimpleName());
             }
           }
+          // Check if it's a request data schema
+          else if (config.containsKey("address")) {
+            String address = (String) config.get("address");
+            @SuppressWarnings("unchecked")
+            List<String> keyPath = (List<String>) config.get("key_path");
+            @SuppressWarnings("unchecked")
+            List<String> transformers = (List<String>) config.get("transformers");
 
-          // Unmodifiable: readers may hold this instance indefinitely.
-          return unmodifiableMap(updated);
-        });
+            Object extractedValue = extractValueFromRequestData(address, keyPath, transformers);
+            if (extractedValue != null) {
+              // For extracted values, convert to string as they come from request data
+              updated.put(attributeKey, extractedValue.toString());
+              log.debug("Added extracted attribute: {} = {}", attributeKey, extractedValue);
+            }
+          }
+        } else {
+          // Handle plain string/numeric values
+          updated.put(attributeKey, attributeConfig);
+          log.debug("Added direct attribute: {} = {}", attributeKey, attributeConfig);
+        }
+      }
+
+      // Unmodifiable: readers may hold this instance indefinitely.
+      return unmodifiableMap(updated);
+    });
   }
 
   /**

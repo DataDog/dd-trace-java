@@ -1,8 +1,9 @@
 package datadog.trace.instrumentation.liberty20;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
+import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DD_LIBERTY_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.liberty20.LibertyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -32,18 +33,6 @@ public class ResponseFinishInstrumentation extends InstrumenterModule.Tracing
 
   public ResponseFinishInstrumentation() {
     super("liberty");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".HttpServletExtractAdapter",
-      packageName + ".HttpServletExtractAdapter$Request",
-      packageName + ".HttpServletExtractAdapter$Response",
-      packageName + ".LibertyDecorator",
-      packageName + ".LibertyDecorator$LibertyBlockResponseFunction",
-      packageName + ".RequestURIDataAdapter",
-    };
   }
 
   @Override
@@ -89,10 +78,13 @@ public class ResponseFinishInstrumentation extends InstrumenterModule.Tracing
       IExtendedRequest req = resp.getRequest();
       try {
         Object contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
-        if (contextObj instanceof Context) {
+        // only finish the context started by Liberty: another instrumentation finishes its own
+        if (contextObj instanceof Context
+            && contextObj == req.getAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE)) {
           context = (Context) contextObj;
           req.setAttribute(DD_CONTEXT_ATTRIBUTE, null);
-          AgentSpan span = fromContext(context);
+          req.setAttribute(DD_LIBERTY_CONTEXT_ATTRIBUTE, null);
+          AgentSpan span = spanFromContext(context);
           if (span != null) {
             DECORATE.onSRTResponse(span, resp);
           }
@@ -110,7 +102,7 @@ public class ResponseFinishInstrumentation extends InstrumenterModule.Tracing
       if (context == null) {
         return;
       }
-      AgentSpan span = fromContext(context);
+      AgentSpan span = spanFromContext(context);
       if (span != null) {
         DECORATE.beforeFinish(context);
         span.finish();

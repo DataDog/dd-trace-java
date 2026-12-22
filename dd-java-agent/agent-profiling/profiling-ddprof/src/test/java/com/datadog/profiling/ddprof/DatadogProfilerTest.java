@@ -1,11 +1,16 @@
 package com.datadog.profiling.ddprof;
 
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import com.datadog.profiling.controller.OngoingRecording;
 import com.datadog.profiling.utils.ProfilingMode;
@@ -56,15 +61,18 @@ class DatadogProfilerTest {
       return;
     }
 
+    assertFalse(DatadogProfiler.isRecordingActive());
     OngoingRecording recording = profiler.start();
     if (recording != null) {
       try {
+        assertTrue(DatadogProfiler.isRecordingActive());
         long cumulative = 0L;
         for (int i = 0; i < 5000; i++) {
           cumulative ^= UUID.randomUUID().getLeastSignificantBits();
         }
         log.info("calculated: {}", cumulative);
         RecordingData data = profiler.stop(recording);
+        assertFalse(DatadogProfiler.isRecordingActive());
         assertNotNull(data);
         IItemCollection events = JfrLoaderToolkit.loadEvents(data.getStream());
         assertTrue(events.hasItems());
@@ -103,9 +111,8 @@ class DatadogProfilerTest {
 
   private static Stream<Arguments> profilingModes() {
     return IntStream.range(0, 1 << 4)
-        .mapToObj(
-            x ->
-                Arguments.of((x & 0x1000) != 0, (x & 0x100) != 0, (x & 0x10) != 0, (x & 0x1) != 0));
+        .mapToObj(x ->
+            Arguments.of((x & 0x1000) != 0, (x & 0x100) != 0, (x & 0x10) != 0, (x & 0x1) != 0));
   }
 
   @Test
@@ -119,6 +126,94 @@ class DatadogProfilerTest {
         DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
 
     assertTrue(startCmd(profiler).contains(",fjmethodid=false"));
+  }
+
+  @Test
+  void testStartCmdExperimentalOptionsExtendAndOverrideDerivedOptions() throws Exception {
+    assertDoesNotThrow(
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+
+    Properties props = new Properties();
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "cpu=7m,nativemem=131072");
+    // wall clock is disabled by default on J9, so opt in explicitly to keep the derived-option
+    // assertions JVM-independent
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED, "true");
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_LOG_LEVEL, "DEBUG");
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+
+    Path targetFile = Paths.get("/tmp/target.jfr");
+    String cmd = profiler.cmdStartProfiling(targetFile);
+    assertTrue(cmd.startsWith("start,jfr,file=" + targetFile.toAbsolutePath()));
+    int explicitCpuOption = cmd.lastIndexOf(",cpu=7m");
+    assertTrue(explicitCpuOption >= 0);
+    assertEquals(explicitCpuOption, cmd.indexOf(",cpu="));
+    assertTrue(cmd.contains(",wall="));
+    assertTrue(cmd.contains(",loglevel=DEBUG"));
+    assertTrue(cmd.endsWith(",cpu=7m,nativemem=131072"));
+    assertTrue(profiler.enabledModes().contains(ProfilingMode.NATIVEMEM));
+  }
+
+  @Test
+  void testExperimentalEventOptionOverridesDerivedCpuOption() throws Exception {
+    assertDoesNotThrow(
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+
+    Properties props = new Properties();
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "event=cycles");
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+
+    String cmd = startCmd(profiler);
+    assertFalse(cmd.contains(",cpu="), cmd);
+    assertTrue(cmd.endsWith(",event=cycles"), cmd);
+    assertTrue(profiler.enabledModes().contains(ProfilingMode.CPU));
+  }
+
+  @Test
+  void testExperimentalNoopEventDisablesCpuMode() throws Exception {
+    assertDoesNotThrow(
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+
+    Properties props = new Properties();
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_SCHEDULING_EVENT, "cycles");
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "event=noop");
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+
+    String cmd = startCmd(profiler);
+    assertFalse(cmd.contains(",event=cycles"), cmd);
+    assertTrue(cmd.endsWith(",event=noop"), cmd);
+    assertFalse(profiler.enabledModes().contains(ProfilingMode.CPU));
+  }
+
+  @Test
+  void testExperimentalMemoryOptionUpdatesEnabledModes() throws Exception {
+    assertDoesNotThrow(
+        () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
+
+    Properties props = new Properties();
+    props.put(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, "false");
+    props.put(ProfilingConfig.PROFILING_HEAP_ENABLED, "false");
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "memory=262144b:a");
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+
+    assertTrue(profiler.enabledModes().contains(ProfilingMode.ALLOCATION));
+    assertFalse(profiler.enabledModes().contains(ProfilingMode.MEMLEAK));
+    String cmd = startCmd(profiler);
+    assertTrue(cmd.endsWith(",memory=262144b:a"), cmd);
+    assertEquals(cmd.indexOf(",memory="), cmd.lastIndexOf(",memory="), cmd);
+
+    props.put(ProfilingConfig.PROFILING_ALLOCATION_ENABLED, "true");
+    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_OPTIONS, "memory=262144b:l:0.1");
+    profiler = DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
+
+    assertFalse(profiler.enabledModes().contains(ProfilingMode.ALLOCATION));
+    assertTrue(profiler.enabledModes().contains(ProfilingMode.MEMLEAK));
+    cmd = startCmd(profiler);
+    assertTrue(cmd.endsWith(",memory=262144b:l:0.1"), cmd);
+    assertEquals(cmd.indexOf(",memory="), cmd.lastIndexOf(",memory="), cmd);
   }
 
   @Test
@@ -595,6 +690,70 @@ class DatadogProfilerTest {
             + " it doesn't overwrite the span-derived value just written to an app-owned offset");
     profiler.clearSpanContext();
     profiler.clearContextValue("foo");
+  }
+
+  @Test
+  void reconfigureChangesStartCommand() throws Exception {
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(configProvider(true, false, false, false));
+    Path targetFile = Paths.get("/tmp/target.jfr");
+    String cpuCommand = profiler.cmdStartProfiling(targetFile);
+    assertTrue(cpuCommand.contains(",cpu="), cpuCommand);
+    assertFalse(cpuCommand.contains(",wall="), cpuCommand);
+
+    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
+
+    String wallCommand = profiler.cmdStartProfiling(targetFile);
+    assertFalse(wallCommand.contains(",cpu="), wallCommand);
+    assertTrue(wallCommand.contains(",wall="), wallCommand);
+    assertTrue(profiler.enabledModes().contains(ProfilingMode.WALL));
+    assertFalse(profiler.enabledModes().contains(ProfilingMode.CPU));
+  }
+
+  @Test
+  void failedStartWhateverTheFailureAllowsALaterStart() throws Exception {
+    DatadogProfiler profiler =
+        spy(DatadogProfiler.newInstance(configProvider(true, false, false, false)));
+    doThrow(new IllegalArgumentException("bad option")).when(profiler).executeProfilerCmd(any());
+
+    assertThrows(IllegalArgumentException.class, profiler::newRecording);
+
+    // the failed start doesn't keep the profiler from being reconfigured, or started again
+    assertDoesNotThrow(
+        () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+    assertThrows(IllegalArgumentException.class, profiler::newRecording);
+  }
+
+  @Test
+  void restartWithNewConfiguration() throws Exception {
+    DatadogProfiler profiler =
+        DatadogProfiler.newInstance(configProvider(true, false, false, false));
+    if (profiler.isActive()) {
+      log.warn("Datadog profiler is already running. Skipping the test.");
+      return;
+    }
+
+    OngoingRecording first = profiler.start();
+    assertNotNull(first);
+    try {
+      assertThrows(
+          IllegalStateException.class,
+          () -> profiler.reconfigure(configProvider(false, true, false, false), emptyMap()));
+    } finally {
+      first.stop().release();
+      first.close();
+    }
+
+    profiler.reconfigure(configProvider(false, true, false, false), emptyMap());
+    OngoingRecording second = profiler.start();
+    assertNotNull(second);
+    try {
+      assertTrue(profiler.isActive());
+      assertTrue(profiler.enabledModes().contains(ProfilingMode.WALL));
+    } finally {
+      second.stop().release();
+      second.close();
+    }
   }
 
   private static ConfigProvider configProvider(

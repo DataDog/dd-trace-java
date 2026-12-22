@@ -7,8 +7,6 @@ import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.instrumentation.testng.TestEventsHandlerHolder;
 import datadog.trace.instrumentation.testng.TestNGInstrumentation;
-import datadog.trace.instrumentation.testng.TestNGUtils;
-import datadog.trace.util.Strings;
 import java.util.List;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.method.MethodDescription;
@@ -18,8 +16,6 @@ import org.testng.annotations.CustomAttribute;
 @AutoService(InstrumenterModule.class)
 public class TestNGOrderInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
-  private final String parentPackageName = Strings.getPackageName(TestNGUtils.class.getName());
 
   public TestNGOrderInstrumentation() {
     super("ci-visibility", "testng", "test-order");
@@ -50,16 +46,6 @@ public class TestNGOrderInstrumentation extends InstrumenterModule.CiVisibility
     transformer.applyAdvice(
         MethodDescription::isConstructor,
         TestNGOrderInstrumentation.class.getName() + "$InsertInterceptorAdvice");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      parentPackageName + ".TestNGClassListener",
-      parentPackageName + ".TestNGUtils",
-      parentPackageName + ".TestEventsHandlerHolder",
-      packageName + ".FailFastOrderInterceptor",
-    };
   }
 
   public static class InsertInterceptorAdvice {

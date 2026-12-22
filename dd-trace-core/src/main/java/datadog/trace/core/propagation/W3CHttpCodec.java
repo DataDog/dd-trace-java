@@ -1,6 +1,7 @@
 package datadog.trace.core.propagation;
 
 import static datadog.trace.api.TracePropagationStyle.TRACECONTEXT;
+import static datadog.trace.api.internal.util.LongStringUtils.parseUnsignedLongHexOrZero;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_DROP;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_KEEP;
 import static datadog.trace.core.propagation.HttpCodec.firstHeaderValue;
@@ -17,13 +18,15 @@ import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.internal.VisibleForTesting;
-import datadog.trace.api.internal.util.LongStringUtils;
+import datadog.trace.api.llmobs.LLMObsInternal;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.api.sampling.SamplingMechanism;
+import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
 import datadog.trace.core.DDSpanContext;
 import datadog.trace.core.propagation.PropagationTags.SamplingState;
+import datadog.trace.core.propagation.ptags.W3CTracestate;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -92,7 +95,10 @@ class W3CHttpCodec {
       // shared state, so concurrent sibling injects can't race on it.
       String tracestate =
           propagationTags.headerValue(
-              W3C, DDSpanId.toHexStringPadded(context.getSpanId()), samplingState);
+              W3C,
+              DDSpanId.toHexStringPadded(context.getSpanId()),
+              LLMObsInternal.propagationValuesFor(context),
+              samplingState);
       if (tracestate != null && !tracestate.isEmpty()) {
         setter.set(carrier, TRACE_STATE_KEY, tracestate);
       }
@@ -114,7 +120,55 @@ class W3CHttpCodec {
 
   public static HttpCodec.Extractor newExtractor(
       Config config, Supplier<TraceConfig> traceConfigSupplier) {
-    return new TagContextExtractor(traceConfigSupplier, () -> new W3CContextInterpreter(config));
+    return new TraceContextExtractor(traceConfigSupplier, config);
+  }
+
+  /**
+   * Whether the trace context's priority, from the {@code traceparent} sampled flag, overrides the
+   * tracestate's own Datadog priority ({@code s}).
+   */
+  static boolean overridesTracestatePriority(int traceparentPriority, int tracestatePriority) {
+    return (traceparentPriority == SAMPLER_DROP && tracestatePriority > 0)
+        || (traceparentPriority == SAMPLER_KEEP && tracestatePriority <= 0)
+        || tracestatePriority == PrioritySampling.UNSET;
+  }
+
+  /** What merging a trace context into a context extracted before it reads from it. */
+  static final class TraceContextMerge {
+    final DDTraceId traceId;
+    final long spanId;
+    final W3CTracestate tracestate;
+
+    /** The traceparent priority when it overrides the tracestate's, otherwise UNSET. */
+    final int overridingPriority;
+
+    private TraceContextMerge(
+        DDTraceId traceId, long spanId, W3CTracestate tracestate, int overridingPriority) {
+      this.traceId = traceId;
+      this.spanId = spanId;
+      this.tracestate = tracestate;
+      this.overridingPriority = overridingPriority;
+    }
+  }
+
+  static final class TraceContextExtractor extends TagContextExtractor {
+    private TraceContextExtractor(Supplier<TraceConfig> traceConfigSupplier, Config config) {
+      super(traceConfigSupplier, () -> new W3CContextInterpreter(config));
+    }
+
+    /**
+     * Extracts only what merging into another extracted context needs, without building propagation
+     * tags. Returns null where {@link #extract} wouldn't return an {@link ExtractedContext}.
+     */
+    <C> TraceContextMerge extractForMerge(
+        final C carrier, final AgentPropagation.ContextVisitor<C> getter) {
+      return ((W3CContextInterpreter) interpret(carrier, getter)).buildForMerge();
+    }
+
+    /** Builds the whole context that {@link #extractForMerge} last returned the merge parts of. */
+    TagContext completeExtraction() {
+      return interpreter().build();
+    }
   }
 
   private static class W3CContextInterpreter extends ContextInterpreter {
@@ -158,9 +212,7 @@ class W3CHttpCodec {
       char first = Character.toLowerCase(key.charAt(0));
       switch (first) {
         case 'f':
-          if (handledForwarding(key, value)) {
-            return true;
-          }
+          handledForwarding(key, value);
           break;
         case 'o':
           lowerCaseKey = toLowerCase(key);
@@ -178,14 +230,10 @@ class W3CHttpCodec {
           }
           break;
         case 'u':
-          if (handledUserAgent(key, value)) {
-            return true;
-          }
+          handledUserAgent(key, value);
           break;
         case 'x':
-          if (handledXForwarding(key, value)) {
-            return true;
-          }
+          handledXForwarding(key, value);
           break;
         default:
       }
@@ -213,9 +261,7 @@ class W3CHttpCodec {
           return false;
         }
       } else {
-        if (handledIpHeaders(key, value)) {
-          return true;
-        }
+        handledIpHeaders(key, value);
         if (handleTags(key, value)) {
           return true;
         }
@@ -263,60 +309,124 @@ class W3CHttpCodec {
      */
     @Override
     protected TagContext build() {
-      // If there is neither a traceparent nor a tracestate header, then ignore this
-      if (traceparentHeader == null && tracestateHeader == null) {
-        onlyTagContext();
-      }
-      if (valid && fullContext) {
-        try {
-          if (traceparentHeader == null && tracestateHeader != null) {
-            throw new IllegalStateException(
-                "Found no traceparent header but tracestate header '" + tracestateHeader + "'");
+      if (canBuildFullContext()) {
+        if (parseRequiredTraceParent()) {
+          try {
+            parseTraceStateHeader(tracestateHeader);
+          } catch (RuntimeException e) {
+            onlyTagContext();
+            log.debug("Exception when building context", e);
           }
-          // Now we know that we have at least a traceparent header
-          parseTraceParentHeader(traceparentHeader);
-          parseTraceStateHeader(tracestateHeader);
-        } catch (RuntimeException e) {
+        } else {
           onlyTagContext();
-          log.debug("Exception when building context", e);
         }
       }
       return super.build();
     }
 
-    void parseTraceParentHeader(String tp) {
+    /** Whether a full context may be built, which needs a traceparent or tracestate header. */
+    private boolean canBuildFullContext() {
+      if (traceparentHeader == null && tracestateHeader == null) {
+        onlyTagContext();
+      }
+      return valid && fullContext;
+    }
+
+    /**
+     * Parses the traceparent header, which a tracestate header is invalid without, returning
+     * whether it is valid.
+     */
+    private boolean parseRequiredTraceParent() {
+      if (traceparentHeader == null) {
+        log.debug(
+            "Ignoring tracestate header without a traceparent header: '{}'", tracestateHeader);
+        return false;
+      }
+      return parseTraceParent(traceparentHeader);
+    }
+
+    /**
+     * Validates the traceparent and reads its parts, returning {@code false} if it is malformed.
+     * Malformed traceparent headers are common, so this does not throw: an exception per request is
+     * costly.
+     */
+    private boolean parseTraceParent(String tp) {
       int length = tp == null ? 0 : tp.length();
       if (length < TRACE_PARENT_LENGTH) {
-        throw new IllegalStateException("The length of traceparent '" + tp + "' is too short");
+        log.debug("Ignoring invalid traceparent '{}': too short", tp);
+        return false;
       }
-      long version = LongStringUtils.parseUnsignedLongHex(tp, 0, 2, true);
-      if (version == 255) {
-        throw new IllegalStateException("Illegal version number " + tp.substring(0, 2));
+      // zero is also what malformed hex parses to, so a zero part that may be zero is checked
+      long version = parseUnsignedLongHexOrZero(tp, 0, 2, true);
+      if ((version == 0 && !isAllZeros(tp, 0, 2)) || version == 255) {
+        log.debug("Ignoring invalid traceparent '{}': illegal version", tp);
+        return false;
       } else if (version == 0 && length > TRACE_PARENT_LENGTH) {
-        throw new IllegalStateException("The length of traceparent '" + tp + "' is too long");
+        log.debug("Ignoring invalid traceparent '{}': too long", tp);
+        return false;
       }
-      DDTraceId traceId = DD128bTraceId.fromHex(tp, TRACE_PARENT_TID_START, 32, true);
-      if (traceId.toLong() == 0) {
-        throw new IllegalStateException(
-            "Illegal all zero 64 bit trace id "
-                + tp.substring(TRACE_PARENT_TID_START, TRACE_PARENT_TID_END));
+      long traceIdHigh = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_TID_START, 16, true);
+      if (traceIdHigh == 0 && !isAllZeros(tp, TRACE_PARENT_TID_START, 16)) {
+        log.debug("Ignoring invalid traceparent '{}': illegal trace id", tp);
+        return false;
       }
-      this.traceId = traceId;
-      this.spanId = DDSpanId.fromHex(tp, TRACE_PARENT_SID_START, 16, true);
+      long traceIdLow = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_TID_START + 16, 16, true);
+      if (traceIdLow == 0) {
+        log.debug("Ignoring invalid traceparent '{}': illegal or all zero 64 bit trace id", tp);
+        return false;
+      }
+      this.traceId = DD128bTraceId.from(traceIdHigh, traceIdLow);
+      this.spanId = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_SID_START, 16, true);
       if (this.spanId == 0) {
-        throw new IllegalStateException(
-            "Illegal all zero span id "
-                + tp.substring(TRACE_PARENT_SID_START, TRACE_PARENT_SID_END));
+        log.debug("Ignoring invalid traceparent '{}': illegal or all zero span id", tp);
+        return false;
       }
       if (version != 0 && length > TRACE_PARENT_LENGTH && tp.charAt(TRACE_PARENT_LENGTH) != '-') {
-        throw new IllegalStateException("Illegal character after flags in '" + tp + "'");
+        log.debug("Ignoring invalid traceparent '{}': illegal character after flags", tp);
+        return false;
       }
-      long flags = LongStringUtils.parseUnsignedLongHex(tp, TRACE_PARENT_FLAGS_START, 2, true);
+      long flags = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_FLAGS_START, 2, true);
+      if (flags == 0 && !isAllZeros(tp, TRACE_PARENT_FLAGS_START, 2)) {
+        log.debug("Ignoring invalid traceparent '{}': illegal flags", tp);
+        return false;
+      }
       if ((flags & TRACE_PARENT_FLAGS_SAMPLED) != 0) {
         this.samplingPriority = SAMPLER_KEEP;
       } else {
         this.samplingPriority = SAMPLER_DROP;
       }
+      return true;
+    }
+
+    private static boolean isAllZeros(String s, int start, int len) {
+      for (int i = start, end = start + len; i < end; i++) {
+        if (s.charAt(i) != '0') {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** Like {@link #build()}, but for {@link TraceContextExtractor#extractForMerge}. */
+    TraceContextMerge buildForMerge() {
+      if (!canBuildFullContext()) {
+        return null;
+      }
+      if (!parseRequiredTraceParent()) {
+        return null;
+      }
+      W3CTracestate tracestate;
+      try {
+        tracestate = W3CTracestate.parse(tracestateHeader);
+      } catch (RuntimeException e) {
+        log.debug("Exception when building context", e);
+        return null;
+      }
+      int overridingPriority =
+          overridesTracestatePriority(samplingPriority, tracestate.getSamplingPriority())
+              ? samplingPriority
+              : PrioritySampling.UNSET;
+      return new TraceContextMerge(traceId, spanId, tracestate, overridingPriority);
     }
 
     void parseTraceStateHeader(String tracestate) {
@@ -328,9 +438,7 @@ class W3CHttpCodec {
       this.lastParentId = this.propagationTags.getLastParentId();
       int ptagsPriority = this.propagationTags.getSamplingPriority();
       int contextPriority = this.samplingPriority;
-      if ((contextPriority == SAMPLER_DROP && ptagsPriority > 0)
-          || (contextPriority == SAMPLER_KEEP && ptagsPriority <= 0)
-          || ptagsPriority == PrioritySampling.UNSET) {
+      if (overridesTracestatePriority(contextPriority, ptagsPriority)) {
         // Override Datadog sampling priority with W3C one
         this.propagationTags.updateTraceSamplingPriority(
             contextPriority, SamplingMechanism.EXTERNAL_OVERRIDE);

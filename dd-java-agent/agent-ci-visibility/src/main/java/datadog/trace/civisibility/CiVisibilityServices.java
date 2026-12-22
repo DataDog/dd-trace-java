@@ -102,14 +102,15 @@ public class CiVisibilityServices {
     gitInfoProvider.registerGitInfoBuilder(new CIProviderGitInfoBuilder(config, environment));
     gitInfoProvider.registerGitInfoBuilder(
         new CILocalGitInfoBuilder(gitClientFactory, GIT_FOLDER_NAME));
-    gitInfoProvider.registerGitInfoBuilder(new GitClientGitInfoBuilder(config, gitClientFactory));
+    gitInfoProvider.registerGitInfoBuilder(
+        new GitClientGitInfoBuilder(config, gitClientFactory, ciProviderInfoFactory));
 
     if (processHierarchy.isChild()) {
       InetSocketAddress signalServerAddress = processHierarchy.getSignalServerAddress();
       this.signalClientFactory = new SignalClient.Factory(signalServerAddress, config);
 
       RepoIndexProvider indexFetcher = new RepoIndexFetcher(signalClientFactory);
-      this.repoIndexProviderFactory = (repoRoot) -> indexFetcher;
+      this.repoIndexProviderFactory = repoRoot -> indexFetcher;
 
     } else {
       this.signalClientFactory = null;

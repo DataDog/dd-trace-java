@@ -4,7 +4,9 @@ import static datadog.environment.JavaVirtualMachine.isJavaVersion;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
+import datadog.context.ContextHandle;
 import datadog.trace.api.Config;
+import datadog.trace.api.GenericClassValue;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
@@ -31,6 +33,18 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
  * context listener, so we simply swap in on mount and out on unmount.
  */
 public final class VirtualThreadState {
+  private static final ClassValue<Boolean> PROPAGATE_CONTEXT =
+      GenericClassValue.of(type -> {
+        String name = type.getName();
+        return !name.equals("jdk.internal.net.http.HttpClientImpl$SelectorManager")
+            && !name.startsWith("java.lang.VirtualThread$$Lambda/");
+      });
+
+  /** Internal selector and virtual-thread timeout tasks do not consume the creating context. */
+  public static boolean shouldPropagateContext(Runnable task) {
+    return PROPAGATE_CONTEXT.get(task.getClass());
+  }
+
   // CWS observes scope changes through listeners, so retain context swaps on mount and unmount.
   private static final boolean USE_PER_MOUNT_CONTEXT =
       isJavaVersion(21)
@@ -38,13 +52,13 @@ public final class VirtualThreadState {
           || Config.get().isCwsEnabled();
 
   /** The virtual thread's saved context (scope stack snapshot). */
-  private Context context;
+  private ContextHandle context;
 
   /** Prevents the enclosing context scope from completing before the virtual thread finishes. */
   private final ContextContinuation continuation;
 
   /** The carrier thread's saved context, set between mount and unmount. */
-  private Context previousContext;
+  private ContextHandle previousContext;
 
   public VirtualThreadState(Context context, ContextContinuation continuation) {
     this.context = context;

@@ -1,12 +1,18 @@
 package datadog.trace.core.datastreams;
 
+import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoring.FEATURE_CHECK_INTERVAL_NANOS;
+import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoring.MAX_TRANSACTION_CONTAINER_SIZE;
+import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.getThread;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.getThreadState;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoringTestBridge.isInboxEmpty;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,18 +30,24 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
+import datadog.trace.api.datastreams.DataStreamsTransactionExtractor;
+import datadog.trace.api.datastreams.DataStreamsTransactionTracker.TransactionSourceReader;
 import datadog.trace.api.datastreams.KafkaConfigReport;
 import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.SchemaRegistryUsage;
 import datadog.trace.api.datastreams.StatsPoint;
+import datadog.trace.api.datastreams.TransactionInfoTestBridge;
 import datadog.trace.api.experimental.DataStreamsContextCarrier;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.common.metrics.EventListener;
 import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDCoreJavaSpecification;
+import datadog.trace.core.datastreams.DataStreamsTransactionExtractors.DataStreamsTransactionExtractorImpl;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -43,7 +55,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -143,6 +160,47 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.close();
   }
 
+  @TableTest({
+    "scenario | enabledInConfig | queued",
+    "dsm off  | false           | false ",
+    "dsm on   | true            | true  "
+  })
+  void backlogsAndSchemaUsageAreOnlyQueuedWithDataStreamsOn(
+      boolean enabledInConfig, boolean queued) {
+    TraceConfig traceConfig = stubTraceConfig(enabledInConfig);
+
+    DefaultDataStreamsMonitoring dataStreams = unstartedDataStreams(traceConfig);
+    dataStreams.trackBacklog(
+        DataStreamsTags.createWithPartition("kafka_commit", "topic", "0", "cluster", "group"), 1);
+    assertEquals(!queued, isInboxEmpty(dataStreams), "backlog");
+
+    dataStreams = unstartedDataStreams(traceConfig);
+    dataStreams.reportSchemaRegistryUsage("topic", "cluster", 1, true, false, "serialize");
+    assertEquals(!queued, isInboxEmpty(dataStreams), "schema registry usage");
+  }
+
+  /** The inbox thread also processes checkpoints and flushes, so the caller hashes the backlog. */
+  @Test
+  void aBacklogIsHashedBeforeItsQueued() {
+    DefaultDataStreamsMonitoring dataStreams = unstartedDataStreams(stubTraceConfig(true));
+    HashRecordingTags tags = new HashRecordingTags("kafka_commit", null, null);
+
+    dataStreams.trackBacklog(tags, 1);
+
+    assertSame(Thread.currentThread(), tags.firstHashThread);
+  }
+
+  /** Not started, so nothing drains what's queued. */
+  private static DefaultDataStreamsMonitoring unstartedDataStreams(TraceConfig traceConfig) {
+    return new DefaultDataStreamsMonitoring(
+        mock(Sink.class),
+        stubFeatures(true),
+        new ControllableTimeSource(),
+        () -> traceConfig,
+        mock(DatastreamsPayloadWriter.class),
+        DEFAULT_BUCKET_DURATION_NANOS);
+  }
+
   @Test
   void contextCarrierAdapterTest() {
     CustomContextCarrier carrier = new CustomContextCarrier();
@@ -160,6 +218,67 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
         });
 
     assertEquals(keyValue, extracted[0]);
+  }
+
+  @Test
+  void clearWaitsForPendingWritesAndDiscardsQueuedPoints() throws Exception {
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    TraceConfig traceConfig = stubTraceConfig(true);
+    CountDownLatch writing = new CountDownLatch(1);
+    CountDownLatch releaseWrite = new CountDownLatch(1);
+    CapturingPayloadWriter writer =
+        new CapturingPayloadWriter() {
+          @Override
+          public void writePayload(Collection<StatsBucket> payload, String serviceNameOverride) {
+            writing.countDown();
+            try {
+              assertTrue(releaseWrite.await(5, SECONDS));
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              throw new AssertionError(e);
+            }
+            super.writePayload(payload, serviceNameOverride);
+          }
+        };
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            mock(Sink.class),
+            stubFeatures(true),
+            timeSource,
+            () -> traceConfig,
+            writer,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    dataStreams.start();
+    try {
+      DataStreamsTags tags =
+          DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
+      dataStreams.add(new StatsPoint(tags, 1, 0, 0, 0, 0, 0, 0, null));
+      timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+      dataStreams.report();
+      assertTrue(writing.await(5, SECONDS));
+
+      dataStreams.add(
+          new StatsPoint(tags, 2, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+      Future<?> cleared = executor.submit(dataStreams::clear);
+      assertThrows(TimeoutException.class, () -> cleared.get(100, TimeUnit.MILLISECONDS));
+      releaseWrite.countDown();
+      cleared.get(5, SECONDS);
+      writer.buckets.clear();
+
+      dataStreams.add(
+          new StatsPoint(tags, 3, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+      timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+      dataStreams.report();
+      awaitBuckets(dataStreams, writer, 1);
+      Collection<StatsGroup> groups = writer.buckets.get(0).getGroups();
+      assertEquals(1, groups.size());
+      assertEquals(3L, groups.iterator().next().getHash());
+    } finally {
+      releaseWrite.countDown();
+      executor.shutdownNow();
+      dataStreams.close();
+    }
   }
 
   @Test
@@ -733,6 +852,96 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertTrue(payloadWriter.buckets.isEmpty());
 
     // cleanup
+    payloadWriter.close();
+    dataStreams.close();
+  }
+
+  @Test
+  void dynamicEnableLoadsTransactionExtractors() throws InterruptedException {
+    DDAgentFeaturesDiscovery features = stubFeatures(true);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    boolean[] dsmEnabled = new boolean[] {false};
+    TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
+    when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
+    List<DataStreamsTransactionExtractor> extractors = new ArrayList<>();
+    extractors.add(
+        new DataStreamsTransactionExtractorImpl("produce", KAFKA_PRODUCE_HEADERS, "txn"));
+    when(traceConfig.getDataStreamsTransactionExtractors()).thenReturn(extractors);
+    TransactionSourceReader headerReader = (source, headerName) -> "txn-1";
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    awaitIdle(dataStreams);
+
+    // no transaction tracked while data streams is off
+    AgentSpan spanWhileOff = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanWhileOff, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanWhileOff, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
+
+    // enabled by remote config
+    dsmEnabled[0] = true;
+    dataStreams.report();
+    awaitIdle(dataStreams);
+
+    AgentSpan span = mock(AgentSpan.class);
+    dataStreams.trackTransaction(span, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(span).setTag(Tags.DSM_TRANSACTION_ID, "txn-1");
+    verify(span).setTag(Tags.DSM_TRANSACTION_CHECKPOINT, "produce");
+
+    awaitIdle(dataStreams);
+    timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.report();
+
+    awaitBuckets(dataStreams, payloadWriter, 1);
+    assertFalse(payloadWriter.buckets.get(0).getTransactions().isEmpty());
+
+    // cleanup
+    payloadWriter.close();
+    dataStreams.close();
+  }
+
+  @Test
+  void oneShotItemEnqueuedRightAfterDynamicEnableIsNotDropped() throws InterruptedException {
+    DDAgentFeaturesDiscovery features = stubFeatures(true);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    boolean[] dsmEnabled = new boolean[] {false};
+    TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
+    when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    awaitIdle(dataStreams);
+
+    // enabled by remote config, item enqueued before the next report tick
+    dsmEnabled[0] = true;
+    dataStreams.reportKafkaConsumerGroupMember("cluster-1", "test-group", "member-1", 1, "range");
+    awaitIdle(dataStreams);
+    timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.report();
+
+    awaitBuckets(dataStreams, payloadWriter, 1);
+    List<KafkaConfigReport> kafkaConfigs = payloadWriter.buckets.get(0).getKafkaConfigs();
+    assertEquals(1, kafkaConfigs.size());
+    assertEquals("member-1", kafkaConfigs.get(0).getMemberId());
+
     payloadWriter.close();
     dataStreams.close();
   }
@@ -1628,6 +1837,110 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.setCheckpoint(span, mock(DataStreamsContext.class));
 
     verify(span, never()).setTag(eq(DDTags.PATHWAY_HASH), any(String.class));
+  }
+
+  @Test
+  void overflowingTransactionBucketFlushesImmediatelyWithoutFloodingInbox()
+      throws InterruptedException {
+    TransactionInfoTestBridge.resetCache();
+    DDAgentFeaturesDiscovery features = stubFeatures(true);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    TraceConfig traceConfig = stubTraceConfig(true);
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    try {
+      // Add a regular stats point in the current window to ensure only the overflowing
+      // transaction bucket is flushed early.
+      DataStreamsTags tags =
+          DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
+      dataStreams.add(
+          new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+
+      char[] chars = new char[255];
+      Arrays.fill(chars, 't');
+      String longId = new String(chars);
+      int bytesPerTx = 1 + Long.BYTES + 1 + 255;
+      int txToOverflow = (int) ((MAX_TRANSACTION_CONTAINER_SIZE + bytesPerTx - 1) / bytesPerTx);
+
+      // Pace batches well below the 1024-slot inbox so no items are dropped on offer.
+      for (int i = 0; i < txToOverflow; i++) {
+        dataStreams.trackTransaction(longId, "overflow-checkpoint");
+        if ((i + 1) % 256 == 0) {
+          awaitIdle(dataStreams);
+        }
+      }
+
+      // Current window must flush immediately without advancing time or calling report().
+      awaitBuckets(dataStreams, payloadWriter, 1);
+      StatsBucket overflowBucket = payloadWriter.buckets.get(0);
+      assertTrue(overflowBucket.getTransactions().getSize() >= MAX_TRANSACTION_CONTAINER_SIZE);
+      assertEquals(txToOverflow * bytesPerTx, overflowBucket.getTransactions().getSize());
+      assertTrue(overflowBucket.getGroups().isEmpty());
+
+      // Additional transactions in the same window go into a fresh bucket and do not re-flush.
+      for (int i = 0; i < 5; i++) {
+        dataStreams.trackTransaction("after-" + i, "overflow-checkpoint");
+      }
+      awaitIdle(dataStreams);
+      assertEquals(1, payloadWriter.buckets.size());
+
+      // Advancing past the current window flushes both the new transaction bucket and the stats.
+      timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+      dataStreams.report();
+      awaitBuckets(dataStreams, payloadWriter, 3);
+
+      long remainingTxBytes = 0;
+      int statsGroups = 0;
+      for (int i = 1; i < payloadWriter.buckets.size(); i++) {
+        StatsBucket bucket = payloadWriter.buckets.get(i);
+        remainingTxBytes += bucket.getTransactions().getSize();
+        statsGroups += bucket.getGroups().size();
+      }
+      assertTrue(remainingTxBytes > 0);
+      assertEquals(1, statsGroups);
+    } finally {
+      payloadWriter.close();
+      dataStreams.close();
+    }
+  }
+
+  @Test
+  void inboxProcessorExitsWhenInterruptedDuringSleep() throws InterruptedException {
+    DDAgentFeaturesDiscovery features = stubFeatures(true);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    TraceConfig traceConfig = stubTraceConfig(true);
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    try {
+      awaitIdle(dataStreams);
+      Thread worker = getThread(dataStreams);
+      worker.interrupt();
+      worker.join(2000);
+      assertFalse(worker.isAlive());
+    } finally {
+      payloadWriter.close();
+      dataStreams.close();
+    }
   }
 
   static class CustomContextCarrier implements DataStreamsContextCarrier {

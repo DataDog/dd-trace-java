@@ -201,8 +201,9 @@ abstract class Aws2KinesisDataStreamsTest extends VersionedNamingTestBase {
             "aws.requestId" "$requestId"
             "aws.stream.name" "somestream"
             "streamname" "somestream"
-            "$DDTags.PATHWAY_HASH" {
-              String
+            "aws.stream.arn" "arnprefix:stream/somestream"
+            if (dsmDirection == "out") {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom("aws.stream.name")
             checkPeerService = true
@@ -347,8 +348,9 @@ abstract class Aws2KinesisDataStreamsTest extends VersionedNamingTestBase {
             "aws.requestId" "$requestId"
             "aws.stream.name" "somestream"
             "streamname" "somestream"
-            "$DDTags.PATHWAY_HASH" {
-              String
+            "aws.stream.arn" "arnprefix:stream/somestream"
+            if (dsmDirection == "out") {
+              "$DDTags.PATHWAY_HASH" String
             }
             peerServiceFrom("aws.stream.name")
             defaultTags(false, true)

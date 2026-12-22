@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
@@ -493,6 +494,67 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
     span.finish();
   }
 
+  @Test
+  void rootSpanHasNoParentOrigin() {
+    DDSpan span = (DDSpan) tracer.buildSpan("test", "root").start();
+
+    assertEquals(DDSpanContext.PARENT_ORIGIN_NONE, span.spanContext().getParentOrigin());
+    span.finish();
+  }
+
+  @Test
+  void childOfLocalSpanHasLocalParentOrigin() {
+    DDSpan root = (DDSpan) tracer.buildSpan("test", "root").start();
+    DDSpan child = (DDSpan) tracer.buildSpan("test", "child").asChildOf(root.spanContext()).start();
+
+    assertEquals(DDSpanContext.PARENT_ORIGIN_LOCAL, child.spanContext().getParentOrigin());
+    child.finish();
+    root.finish();
+  }
+
+  @Test
+  void childOfExtractedContextHasRemoteParentOrigin() {
+    DDSpan span =
+        (DDSpan) tracer.buildSpan("test", "server").asChildOf(remoteParentContext()).start();
+
+    assertEquals(DDSpanContext.PARENT_ORIGIN_REMOTE, span.spanContext().getParentOrigin());
+    span.finish();
+  }
+
+  @Test
+  void childOfTagContextWithoutTraceHasNoParentOrigin() {
+    DDSpan span = (DDSpan) tracer.buildSpan("test", "server").asChildOf(new TagContext()).start();
+
+    assertEquals(DDSpanContext.PARENT_ORIGIN_NONE, span.spanContext().getParentOrigin());
+    span.finish();
+  }
+
+  @Test
+  @WithConfig(key = "trace.propagation.behavior.extract", value = "restart")
+  void remoteParentDroppedOnRestartHasNoParentOrigin() {
+    DDSpan span =
+        (DDSpan) tracer.buildSpan("test", "server").asChildOf(remoteParentContext()).start();
+
+    assertEquals(DDSpanId.ZERO, span.getParentId());
+    assertEquals(DDSpanContext.PARENT_ORIGIN_NONE, span.spanContext().getParentOrigin());
+    span.finish();
+  }
+
+  private static ExtractedContext remoteParentContext() {
+    return new ExtractedContext(
+        DDTraceId.ONE,
+        2,
+        PrioritySampling.SAMPLER_KEEP,
+        null,
+        0,
+        Collections.<String, String>emptyMap(),
+        Collections.<String, Object>emptyMap(),
+        null,
+        PropagationTags.factory().empty(),
+        null,
+        DATADOG);
+  }
+
   @TableTest({
     "scenario      | origin      | tagMap      ",
     "empty tag map |             | [:]         ",
@@ -557,8 +619,9 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
     assertEquals(expectedTags, span.getTags());
   }
 
+  /** A local child can't set the trace's request data, even where the root left a slot empty. */
   @Test
-  void canOverwriteRequestContextDataWithBuilderFromEmpty() {
+  void requestContextDataFromBuilderIsIgnoredOnALocalChild() {
     AgentSpan span1 = tracer.startSpan("test", "span1");
 
     assertNull(span1.getRequestContext().getData(RequestContextSlot.APPSEC));
@@ -574,16 +637,17 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
             .withRequestContextData(RequestContextSlot.IAST, "override")
             .start();
 
-    assertEquals("override", span2.getRequestContext().getData(RequestContextSlot.APPSEC));
-    assertEquals("override", span2.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
-    assertEquals("override", span2.getRequestContext().getData(RequestContextSlot.IAST));
+    assertSame(span1.getRequestContext(), span2.getRequestContext());
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.APPSEC));
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
+    assertNull(span1.getRequestContext().getData(RequestContextSlot.IAST));
 
     span2.finish();
     span1.finish();
   }
 
   @Test
-  void canOverwriteRequestContextDataWithBuilder() {
+  void requestContextDataIsSharedByLocalTrace() {
     TagContext context =
         new TagContext()
             .withCiVisibilityContextData("value")
@@ -606,13 +670,31 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
             .withRequestContextData(RequestContextSlot.IAST, "override")
             .start();
 
-    assertEquals("override", span3.getRequestContext().getData(RequestContextSlot.APPSEC));
-    assertEquals("override", span3.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
-    assertEquals("override", span3.getRequestContext().getData(RequestContextSlot.IAST));
+    assertEquals("value", span3.getRequestContext().getData(RequestContextSlot.APPSEC));
+    assertEquals("value", span3.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
+    assertEquals("value", span3.getRequestContext().getData(RequestContextSlot.IAST));
 
     span3.finish();
     span2.finish();
     span1.finish();
+  }
+
+  @Test
+  void requestContextDataFromBuilderStartsNewTrace() {
+    AgentSpan span =
+        tracer
+            .buildSpan("test", "span")
+            .asChildOf(new TagContext())
+            .withRequestContextData(RequestContextSlot.APPSEC, "appsec")
+            .withRequestContextData(RequestContextSlot.CI_VISIBILITY, "civis")
+            .withRequestContextData(RequestContextSlot.IAST, "iast")
+            .start();
+
+    assertEquals("appsec", span.getRequestContext().getData(RequestContextSlot.APPSEC));
+    assertEquals("civis", span.getRequestContext().getData(RequestContextSlot.CI_VISIBILITY));
+    assertEquals("iast", span.getRequestContext().getData(RequestContextSlot.IAST));
+
+    span.finish();
   }
 
   private Map<String, Object> productTags() {

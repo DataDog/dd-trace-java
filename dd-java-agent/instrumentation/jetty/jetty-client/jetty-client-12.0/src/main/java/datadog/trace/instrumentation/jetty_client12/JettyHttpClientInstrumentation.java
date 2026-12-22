@@ -28,18 +28,13 @@ public class JettyHttpClientInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String instrumentedType() {
-    return "org.eclipse.jetty.client.transport.HttpRequest";
+  public String muzzleDirective() {
+    return "jetty-client";
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JettyClientDecorator",
-      packageName + ".HeadersInjectAdapter",
-      packageName + ".SpanFinishingCompleteListener",
-      packageName + ".CallbackWrapper",
-    };
+  public String instrumentedType() {
+    return "org.eclipse.jetty.client.transport.HttpRequest";
   }
 
   @Override

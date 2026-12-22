@@ -11,7 +11,6 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.instrumentation.testng.TestNGClassListener;
 import datadog.trace.instrumentation.testng.TestNGInstrumentation;
 import datadog.trace.instrumentation.testng.TestNGUtils;
-import datadog.trace.util.Strings;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.matcher.ElementMatcher;
 import org.testng.IMethodInstance;
@@ -22,8 +21,6 @@ import org.testng.annotations.DataProvider;
 @AutoService(InstrumenterModule.class)
 public class TestNGClassListenerInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
-  private final String commonPackageName = Strings.getPackageName(TestNGUtils.class.getName());
 
   public TestNGClassListenerInstrumentation() {
     super("ci-visibility", "testng", "testng-6");
@@ -54,15 +51,6 @@ public class TestNGClassListenerInstrumentation extends InstrumenterModule.CiVis
             .and(takesArgument(0, named("org.testng.ITestClass")))
             .and(takesArgument(1, named("org.testng.IMethodInstance"))),
         TestNGClassListenerInstrumentation.class.getName() + "$InvokeAfterClassAdvice");
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      commonPackageName + ".TestNGUtils",
-      commonPackageName + ".TestNGClassListener",
-      commonPackageName + ".TracingListener"
-    };
   }
 
   @Override

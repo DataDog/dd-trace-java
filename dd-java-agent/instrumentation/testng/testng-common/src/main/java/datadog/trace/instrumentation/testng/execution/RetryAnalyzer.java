@@ -62,4 +62,25 @@ public class RetryAnalyzer implements IRetryAnalyzer {
   public TestExecutionTracker getExecutionTracker() {
     return executionPolicy;
   }
+
+  public static void modifyStatus(ITestResult result) {
+    IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
+    if (!(retryAnalyzer instanceof RetryAnalyzer)) {
+      // test execution policies not injected
+      return;
+    }
+    RetryAnalyzer ddRetryAnalyzer = (RetryAnalyzer) retryAnalyzer;
+
+    if (result.getStatus() == ITestResult.FAILURE
+        && ddRetryAnalyzer.getAndResetSuppressFailures()) {
+      // "failed but within success percentage"
+      result.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
+    } else if (result.isSuccess() && ddRetryAnalyzer.shouldPropagateFailure()) {
+      // mark status as failed to propagate an earlier failure suppressed by TestNG
+      result.setStatus(ITestResult.FAILURE);
+      result.setThrowable(
+          new AssertionError(
+              "Datadog: propagating test failure based on aggregated execution results"));
+    }
+  }
 }

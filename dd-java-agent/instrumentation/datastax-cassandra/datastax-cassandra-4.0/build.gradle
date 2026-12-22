@@ -1,5 +1,6 @@
 plugins {
   id 'dd-trace-java.module.instrumentation'
+  id 'dd-trace-java.instrumentation.netty-concurrent-tests'
   id 'dd-trace-java.testcontainers'
 }
 
@@ -9,6 +10,13 @@ muzzle {
     module = "java-driver-core"
     versions = "[4.0,]"
     assertInverse = true
+  }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "com.datastax.oss"
+    module = "java-driver-core"
+    versions = "4.0.0"
   }
 }
 
@@ -21,6 +29,7 @@ testJvmConstraints {
 addTestSuiteForDir('latestDepTest', 'test')
 
 dependencies {
+  testImplementation libs.bundles.mockito
   testContainerImage(image('cassandra:4', 'test.cassandra.image'))
 
   compileOnly group: 'com.datastax.oss', name: 'java-driver-core', version: '4.0.0'

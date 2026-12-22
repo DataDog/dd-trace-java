@@ -7,8 +7,8 @@ import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourc
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.InstrumenterConfig;
+import datadog.trace.api.KnownTags;
 import datadog.trace.api.ProductActivation;
 import datadog.trace.api.appsec.HttpClientRequest;
 import datadog.trace.api.datastreams.DataStreamsTransactionExtractor;
@@ -23,9 +23,11 @@ import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
-import datadog.trace.bootstrap.instrumentation.api.URIUtils;
+import datadog.trace.bootstrap.instrumentation.api.OtelHttpSemantics;
+import datadog.trace.bootstrap.instrumentation.api.TagExtractor;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
+import datadog.trace.bootstrap.instrumentation.api.http.DatadogClientUrl;
+import datadog.trace.bootstrap.instrumentation.api.http.OtelClientUrl;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.BitSet;
@@ -42,6 +44,9 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
   private static final String DD_CLIENT_LIBRARY_LANGUAGE_HEADER_NAME = "DD-Client-Library-Language";
 
   private static final BitSet CLIENT_ERROR_STATUSES = Config.get().getHttpClientErrorStatuses();
+  protected static final boolean OTEL_SEMANTICS = Config.get().isTraceOtelSemanticsEnabled();
+  private static final TagExtractor<URI> URL_TAGS =
+      OTEL_SEMANTICS ? OtelClientUrl.INSTANCE : DatadogClientUrl.INSTANCE;
 
   private static final UTF8BytesString DEFAULT_RESOURCE_NAME = UTF8BytesString.create("/");
 
@@ -97,6 +102,9 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
             }
           };
 
+  // kept in a field so that doOnResponse does not allocate a method reference per response
+  private final BiFunction<RESPONSE, String, String> responseHeaderGetter = this::getResponseHeader;
+
   public final void onRequest(final AgentSpan span, final REQUEST request) {
     try {
       doOnRequest(span, request);
@@ -118,7 +126,11 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
               DSM_TRANSACTION_SOURCE_READER);
 
       String method = method(request);
-      span.setTag(Tags.HTTP_METHOD, method);
+      if (OTEL_SEMANTICS) {
+        OtelHttpSemantics.setRequestMethod(span, method);
+      } else {
+        span.setTag(KnownTags.HTTP_METHOD, method);
+      }
 
       if (CLIENT_TAG_HEADERS) {
         for (Map.Entry<String, String> headerTag :
@@ -130,24 +142,23 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
         }
       }
 
-      // Copy of HttpServerDecorator url handling
+      boolean resourceNameSet = false;
       try {
         final URI url = url(request);
         if (url != null) {
           onURI(span, url);
-          span.setTag(
-              Tags.HTTP_URL,
-              URIUtils.lazyValidURL(url.getScheme(), url.getHost(), url.getPort(), url.getPath()));
-          if (Config.get().isHttpClientTagQueryString()) {
-            span.setTag(DDTags.HTTP_QUERY, url.getQuery());
-            span.setTag(DDTags.HTTP_FRAGMENT, url.getFragment());
-          }
+          span.setTagsFrom(url, URL_TAGS);
+          // Explicit path mappings take precedence over the default name in either semantic mode.
           if (shouldSetResourceName()) {
-            HTTP_RESOURCE_DECORATOR.withClientPath(span, method, url.getPath());
+            String path = url.getPath();
+            if (path != null) {
+              HTTP_RESOURCE_DECORATOR.withClientPath(span, method, path);
+              resourceNameSet = true;
+            }
           }
           // SSRF exploit prevention check
           onHttpClientRequest(span, url.toString());
-        } else if (shouldSetResourceName()) {
+        } else if (!OTEL_SEMANTICS && shouldSetResourceName()) {
           span.setResourceName(DEFAULT_RESOURCE_NAME);
         }
       } catch (final BlockingException e) {
@@ -155,8 +166,17 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
       } catch (final Exception e) {
         log.debug("Error tagging url", e);
       } finally {
+        if (!resourceNameSet) {
+          setOtelResourceNameFallback(span, method);
+        }
         ssrfIastCheck(request);
       }
+    }
+  }
+
+  private void setOtelResourceNameFallback(AgentSpan span, String method) {
+    if (OTEL_SEMANTICS && shouldSetResourceName()) {
+      OtelHttpSemantics.setMethodResourceName(span, method);
     }
   }
 
@@ -172,21 +192,47 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
 
   protected void doOnResponse(final AgentSpan span, final RESPONSE response) {
     if (response != null) {
-      final int status = status(response);
-      if (status > UNSET_STATUS) {
-        span.setHttpStatusCode(status);
-        if (CLIENT_ERROR_STATUSES.get(status)) {
-          span.setError(true);
-        }
-      }
+      onResponseStatus(span, status(response));
+      onResponseHeaders(span, response, responseHeaderGetter);
+    }
+  }
 
-      if (CLIENT_TAG_HEADERS) {
-        for (Map.Entry<String, String> headerTag :
-            traceConfig(span).getResponseHeaderTags().entrySet()) {
-          String headerValue = getResponseHeader(response, headerTag.getKey());
-          if (null != headerValue) {
-            span.setTag(headerTag.getValue(), headerValue);
-          }
+  /**
+   * Tags the HTTP status code and flags the span as an error when the status is one of the
+   * configured client error statuses. Shared by {@link #doOnResponse} and by decorators that only
+   * learn the status from somewhere else than a {@code RESPONSE}, such as an exception.
+   *
+   * @return {@code true} if the status is a configured client error status
+   */
+  protected final boolean onResponseStatus(final AgentSpan span, final int status) {
+    if (status > UNSET_STATUS) {
+      span.setHttpStatusCode(status);
+      if (CLIENT_ERROR_STATUSES.get(status)) {
+        span.setError(true);
+        if (OTEL_SEMANTICS) {
+          OtelHttpSemantics.setErrorType(span, status);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tags the configured response headers, reading them from {@code carrier} with {@code getter}.
+   * Shared by {@link #doOnResponse} and by decorators that get the response headers from somewhere
+   * else than a {@code RESPONSE}, such as an exception.
+   */
+  protected final <CARRIER> void onResponseHeaders(
+      final AgentSpan span,
+      final CARRIER carrier,
+      final BiFunction<CARRIER, String, String> getter) {
+    if (CLIENT_TAG_HEADERS && carrier != null) {
+      for (Map.Entry<String, String> headerTag :
+          traceConfig(span).getResponseHeaderTags().entrySet()) {
+        String headerValue = getter.apply(carrier, headerTag.getKey());
+        if (null != headerValue) {
+          span.setTag(headerTag.getValue(), headerValue);
         }
       }
     }
@@ -264,8 +310,10 @@ public abstract class HttpClientDecorator<REQUEST, RESPONSE> extends UriBasedCli
       BlockResponseFunction brf = ctx.getBlockResponseFunction();
       if (brf != null) {
         Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) action;
-        brf.tryCommitBlockingResponse(ctx.getTraceSegment(), rba);
+        brf.tryCommitBlockingResponse(ctx, rba);
       }
+      // Thrown even without a BlockResponseFunction: RASP must abort the SSRF attempt even when
+      // no blocking response can be committed.
       throw new BlockingException("Blocked request (for SSRF attempt)");
     }
   }

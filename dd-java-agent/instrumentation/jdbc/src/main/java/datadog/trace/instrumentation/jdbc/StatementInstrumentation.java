@@ -3,10 +3,9 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DBM_TRACE_INJECTED;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
@@ -25,6 +24,7 @@ import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
 import java.sql.Connection;
@@ -61,13 +61,6 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JDBCDecorator", packageName + ".SQLCommenter",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         nameStartsWith("execute").and(takesArgument(0, String.class)).and(isPublic()),
@@ -78,7 +71,7 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.Argument(value = 0, readOnly = false) String sql,
-        @Advice.AllArguments() Object[] args,
+        @Advice.AllArguments Object[] args,
         @Advice.This final Statement statement) {
       // TODO consider matching known non-wrapper implementations to avoid this check
       final int callDepth = CallDepthThreadLocalMap.incrementCallDepth(Statement.class);
@@ -133,7 +126,7 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
                 traceParent = W3CTraceParent.from(span);
               }
               // set the dbm trace injected tag on the span
-              span.setTag(DBM_TRACE_INJECTED, true);
+              span.setTag(DD_DBM_TRACE_INJECTED, true);
             }
           }
           // For SQL Server and Oracle, trace context is propagated via
@@ -157,16 +150,10 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
             appendComment = true;
           }
 
-          final String dbService;
-          if (isOracle) {
-            String oracleService = DECORATE.getDbService(dbInfo);
-            if (oracleService != null) {
-              oracleService =
-                  traceConfig(span).getServiceMapping().getOrDefault(oracleService, oracleService);
-            }
-            dbService = oracleService;
-          } else {
-            dbService = span.getServiceName();
+          String dbService = isOracle ? null : span.getServiceName();
+          if (dbService == null) {
+            // Oracle, or a muted pool check: its BlackHoleSpan has no service name
+            dbService = DECORATE.commentDbService(span, dbInfo);
           }
           sql =
               SQLCommenter.inject(

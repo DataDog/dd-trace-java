@@ -37,19 +37,6 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".ExtractAdapter",
-      packageName + ".ExtractAdapter$Request",
-      packageName + ".ExtractAdapter$Response",
-      packageName + ".JettyDecorator",
-      packageName + ".RequestURIDataAdapter",
-      "datadog.trace.instrumentation.jetty.JettyBlockResponseFunction",
-      "datadog.trace.instrumentation.jetty.JettyBlockingHelper",
-    };
-  }
-
-  @Override
   public Reference[] additionalMuzzleReferences() {
     return new Reference[] {
       new Reference.Builder("org.eclipse.jetty.server.AbstractHttpConnection")
@@ -107,7 +94,7 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
         Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) action;
         BlockResponseFunction brf = requestContext.getBlockResponseFunction();
         if (brf != null) {
-          return brf.tryCommitBlockingResponse(requestContext.getTraceSegment(), rba);
+          return brf.tryCommitBlockingResponse(requestContext, rba);
         }
       }
 

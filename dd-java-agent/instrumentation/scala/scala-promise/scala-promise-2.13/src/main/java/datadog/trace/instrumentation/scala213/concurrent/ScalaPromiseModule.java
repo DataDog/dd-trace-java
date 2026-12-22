@@ -14,7 +14,6 @@ import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,11 +40,6 @@ public final class ScalaPromiseModule extends InstrumenterModule.ContextTracking
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {"datadog.trace.instrumentation.scala.PromiseHelper"};
-  }
-
-  @Override
   public Map<ExcludeFilter.ExcludeType, ? extends Collection<String>> excludedClasses() {
     // force other instrumentations (e.g. Runnable) not to deal with this type
     Map<ExcludeFilter.ExcludeType, Collection<String>> map = new HashMap<>();
@@ -61,8 +55,7 @@ public final class ScalaPromiseModule extends InstrumenterModule.ContextTracking
     final InstrumenterConfig config = InstrumenterConfig.get();
     // Only enable this if integrations have been enabled and the extra "integration"
     // scala_promise_completion_priority has been enabled specifically
-    if (config.isIntegrationEnabled(
-        Collections.singletonList("scala_promise_completion_priority"), false)) {
+    if (config.isScalaPromiseCompletionPriorityEnabled()) {
       ret.add(new DefaultPromiseInstrumentation());
       ret.add(new PromiseObjectInstrumentation());
     }

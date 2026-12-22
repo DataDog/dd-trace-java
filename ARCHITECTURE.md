@@ -34,6 +34,47 @@ to send collected telemetry.
 4. **Product subsystems start** — Each enabled product is started via its own `*System.start()` method,
    receiving shared communication objects.
 
+## Choosing how to store and propagate state
+
+Choose the mechanism that matches the scope and lifetime of your product's state:
+
+| Intent | Mechanism |
+|---|---|
+| Propagate product state with execution inside the JVM, including across threads | [`Context`](components/context/src/main/java/datadog/context/Context.java) |
+| Associate product data with a specific Java object and its lifetime | `ContextStore` via [`InstrumentationContext`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstrumentationContext.java) in instrumentation; `ObjectStore` elsewhere |
+| Share global instances across classloaders, such as between injected helper classes | [`InstanceStore`](dd-java-agent/agent-bootstrap/src/main/java/datadog/trace/bootstrap/InstanceStore.java) |
+| Associate product data with a specific classloader | `datadog.instrument.utils.ClassLoaderValue` |
+| Keep state local to a thread | JDK `ThreadLocal` |
+| Associate data with a specific `Class` | JDK `ClassValue` |
+
+Use one shared `ContextKey` per product, holding a mutable state object for that product. Keep the product's
+individual fields in that object rather than creating a context key for each field. Create the key once and reuse
+it: keys are compared by identity, and creating additional keys increases the storage needed by contexts.
+The state type can implement `ImplicitContextKeyed` to encapsulate the product's single shared key.
+`Context` itself is immutable. Capturing a context shares the product state object; it does not copy it.
+Mutations affect that shared object and require appropriate synchronization across threads.
+
+Use scopes to attach context during execution and continuations to capture and resume it for asynchronous work.
+A `ThreadLocal` alone does not propagate state across threads.
+
+For object associations, instrumentation uses `ContextStore`; other product code uses `ObjectStore`.
+`Context` can also be attached to carrier objects, but its purpose is to carry execution context. See
+[Context Stores](docs/how_instrumentations_work.md#context-stores) for obtaining stores, passing them to helpers,
+and the separation between the two APIs.
+
+`ContextStore` and `ObjectStore` values must not strongly reference their keys, directly or indirectly: the
+weak-map fallback holds values strongly, so such references keep keys alive.
+
+`InstanceStore.of(type)` shares a store only among callers using the same `Class` object, typically a type loaded
+by a common parent classloader. Separate copies of a type loaded by different classloaders get separate stores.
+Use constant string keys to identify the shared instances. Entries are held strongly until explicitly removed or
+the associated class becomes collectible. A store associated with a long-lived parent class must avoid retaining
+application classloaders or their classes, directly or indirectly.
+
+`ClassLoaderValue` is provided by `dd-instrument-java`. Its values must not strongly reference their associated
+classloader, directly or indirectly, because that would prevent unloading. The agent periodically cleans up
+entries for collected classloaders.
+
 ## Codemap
 
 ### `dd-java-agent/`
@@ -64,7 +105,8 @@ to `.classdata` to prevent unintended loading. See [`docs/how_to_work_with_gradl
 
 - **`agent-tooling/`** — Instrumentation framework. Key types:
   - `InstrumenterModule` — Base class for all instrumentation modules. Declares a target system
-    (Tracing, AppSec, IAST, Profiling, CiVisibility, USM, etc.) and one or more instrumentations.
+    (Tracing, AppSec, IAST, Profiling, CiVisibility, USM, FeatureFlags, etc.) and one or more
+    instrumentations.
   - `Instrumenter` — Type matching interface: `ForSingleType`, `ForKnownTypes`,
     `ForTypeHierarchy`, `ForBootstrap`.
   - `muzzle/` — Build-time and runtime safety checks. Verifies that expected types and methods
@@ -151,7 +193,13 @@ by domain: `TracerConfig`, `GeneralConfig`, `AppSecConfig`, `ProfilingConfig`, `
 
 Internal shared API across all agent modules (not public). Like `dd-trace-core`, grew organically
 and now hosts interfaces for many products beyond tracing. New product APIs should go in
-`products/` or `components/`. 
+`products/` or `components/`.
+
+Gradle consumers depend on `:internal-api`. Shared sources live in `internal-api-common`
+and compile with the Gradle daemon's JDK using `--release 8`. The `internal-api-8` module
+uses the JDK 8 compiler for classes that reference `sun.misc` APIs. The agent also bundles
+`internal-api-9`, which provides implementations selected on Java 9 and later.
+Gradle consumers request shared test fixtures with `testFixtures(project(":internal-api"))`.
 
 Core tracing abstractions:
 
@@ -229,9 +277,8 @@ Current products:
 
 - `metrics/` — StatsD client and monitoring abstraction. Provides `Monitoring` interface with
   counters, timers, and histograms for internal agent metrics collection.
-- `feature-flagging/` — Server-side feature flag evaluation driven by remote configuration.
-  Implements the OpenFeature SDK, handles the Unified Feature Control (UFC) protocol,
-  and tracks flag exposure per user/session.
+- `feature-flagging/` — Agent services for the [`dd-openfeature/`](#dd-openfeature) SDK:
+  remote configuration, event delivery through the Datadog Agent, and span enrichment.
 
 ### `communication/`
 
@@ -278,6 +325,12 @@ Legacy OpenTracing compatibility library. Publishes a standalone JAR artifact (`
 that implements the `io.opentracing.Tracer` interface by wrapping the Datadog `CoreTracer`.
 This is a pure library for manual instrumentation only — there is no auto-instrumentation or
 bytecode advice.
+
+### `dd-openfeature/`
+
+Feature Flags OpenFeature provider. Publishes a standalone JAR artifact (`dd-openfeature.jar`, Java 11+)
+that works without the agent. When the agent is attached, an instrumentation connects it to the
+`products/feature-flagging/` agent services.
 
 ### `dd-smoke-tests/`
 

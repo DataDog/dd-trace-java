@@ -13,7 +13,7 @@ import com.google.common.io.Files
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.base.HttpServer
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
-import datadog.trace.api.DDTags
+import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
 import datadog.trace.instrumentation.servlet3.TestServlet3
 import org.apache.catalina.Context
 import org.apache.catalina.Engine
@@ -211,9 +211,7 @@ abstract class TomcatServletTest extends AbstractServletTest<Embedded, Context> 
           childOfPrevious()
           tags {
             "component" "java-web-servlet-response"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
-            }
+            // The HTTP server span carries the pathway hash for the redirect.
             defaultTags()
           }
         }
@@ -343,4 +341,7 @@ class TomcatServletV1ForkedTest extends TomcatServletTest implements TestingGene
   boolean testProcessTags() {
     true
   }
+}
+
+class TomcatServletOtelSemanticsForkedTest extends TomcatServletTest implements TestingGenericHttpNamingConventions.ServerV0, TestingOtelHttpSemantics {
 }

@@ -7,13 +7,18 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.im
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
+import static datadog.trace.api.KnownTags.AMQP_DELIVERY_MODE;
+import static datadog.trace.api.KnownTags.MESSAGE_SIZE;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithExchange;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CONSUMER_DECORATE;
@@ -39,6 +44,7 @@ import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.Consumer;
 import com.rabbitmq.client.GetResponse;
 import com.rabbitmq.client.MessageProperties;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -73,15 +79,6 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
     return implementsInterface(named(hierarchyMarkerType()))
         // Class is added to ignores trie, but it's not final so just being safe
         .and(not(extendsClass(named("reactor.rabbitmq.ChannelProxy"))));
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".RabbitDecorator",
-      packageName + ".TextMapInjectAdapter",
-      packageName + ".TracedDelegatingConsumer",
-    };
   }
 
   @Override
@@ -174,11 +171,11 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       PRODUCER_DECORATE.afterStart(span);
       PRODUCER_DECORATE.onPeerConnection(span, connection.getAddress());
       PRODUCER_DECORATE.onPublish(span, exchange, routingKey);
-      span.setTag("message.size", body == null ? 0 : body.length);
+      span.setTag(MESSAGE_SIZE, body == null ? 0 : body.length);
 
       final Integer deliveryMode = props != null ? props.getDeliveryMode() : null;
       if (deliveryMode != null) {
-        span.setTag("amqp.delivery_mode", deliveryMode);
+        span.setTag(AMQP_DELIVERY_MODE, deliveryMode);
       }
 
       return activateSpan(span);
@@ -206,8 +203,11 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final String routingKey,
         @Advice.Argument(value = 4, readOnly = false) AMQP.BasicProperties props,
         @Advice.Argument(5) final byte[] body) {
-      AgentSpan span = activeSpan();
-      if (span == null) return;
+      Context context = currentContext();
+      if (context == rootContext()) {
+        return;
+      }
+      AgentSpan span = spanFromContext(context);
       Config config = Config.get();
       final boolean isDefaultExchange = exchange == null || exchange.isEmpty();
       final String destination = isDefaultExchange ? routingKey : exchange;
@@ -220,18 +220,25 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       // We need to copy the BasicProperties and provide a header map we can modify
       Map<String, Object> headers = props.getHeaders();
       headers = (headers == null) ? new HashMap<String, Object>() : new HashMap<>(headers);
-      if (TIME_IN_QUEUE_ENABLED) {
-        RabbitDecorator.injectTimeInQueueStart(headers);
+      if (span != null) {
+        if (TIME_IN_QUEUE_ENABLED) {
+          RabbitDecorator.injectTimeInQueueStart(headers);
+        }
+        // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
+        if (traceConfig().isDataStreamsEnabled()) {
+          final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
+          DataStreamsTags tags;
+          if (isDefaultExchange && hasRoutingKey) {
+            tags = create("rabbitmq", OUTBOUND, RabbitDsmNames.normalize(routingKey));
+          } else {
+            tags =
+                createWithExchange(
+                    "rabbitmq", OUTBOUND, RabbitDsmNames.normalize(exchange), hasRoutingKey);
+          }
+          context = context.with(DataStreamsContext.fromTags(tags));
+        }
       }
-      final boolean hasRoutingKey = routingKey != null && !routingKey.isEmpty();
-      DataStreamsTags tags;
-      if (isDefaultExchange && hasRoutingKey) {
-        tags = create("rabbitmq", OUTBOUND, routingKey);
-      } else {
-        tags = createWithExchange("rabbitmq", OUTBOUND, exchange, hasRoutingKey);
-      }
-      DataStreamsContext dsmContext = DataStreamsContext.fromTags(tags);
-      defaultPropagator().inject(span.with(dsmContext), headers, SETTER);
+      defaultPropagator().inject(context, headers, SETTER);
       props =
           new AMQP.BasicProperties(
               props.getContentType(),

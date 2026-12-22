@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.springamqp;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
@@ -12,6 +11,7 @@ import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.ExcludeFilterProvider;
@@ -37,11 +37,6 @@ public class AbstractMessageListenerContainerInstrumentation extends Instrumente
   @Override
   public String instrumentedType() {
     return "org.springframework.amqp.rabbit.listener.AbstractMessageListenerContainer";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {packageName + ".RabbitListenerDecorator"};
   }
 
   @Override
@@ -73,13 +68,15 @@ public class AbstractMessageListenerContainerInstrumentation extends Instrumente
         if (null != state) {
           ContextContinuation continuation = state.getAndResetContinuation();
           if (null != continuation) {
+            Context context;
             try (ContextScope scope = continuation.resume()) {
               AgentSpan span = startSpan("rabbitmq-amqp", AMQP_CONSUME);
               span.setMeasured(true);
               DECORATE.afterStart(span);
               DECORATE.onConsume(span, message.getMessageProperties().getConsumerQueue());
-              return activateSpan(span);
+              context = scope.context().with(span);
             }
+            return context.attach();
           }
         }
       }

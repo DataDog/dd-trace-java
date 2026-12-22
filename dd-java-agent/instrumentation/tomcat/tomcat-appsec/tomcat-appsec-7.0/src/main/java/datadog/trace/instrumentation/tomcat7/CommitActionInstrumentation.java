@@ -15,6 +15,7 @@ import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
+import datadog.trace.instrumentation.tomcat.BlockFailureReporter;
 import datadog.trace.instrumentation.tomcat.ExtractAdapter;
 import datadog.trace.instrumentation.tomcat.TomcatDecorator;
 import net.bytebuddy.asm.Advice;
@@ -65,21 +66,6 @@ public class CommitActionInstrumentation extends InstrumenterModule.AppSec
         CommitActionInstrumentation.class.getName() + "$ProcessCommitActionAdvice");
   }
 
-  @Override
-  public String[] helperClassNames() {
-    String pkg = "datadog.trace.instrumentation.tomcat";
-    return new String[] {
-      pkg + ".ExtractAdapter",
-      pkg + ".ExtractAdapter$Request",
-      pkg + ".ExtractAdapter$Response",
-      pkg + ".ExtractAdapter$CoyoteResponse",
-      pkg + ".TomcatDecorator",
-      pkg + ".TomcatDecorator$TomcatBlockResponseFunction",
-      pkg + ".TomcatBlockingHelper",
-      pkg + ".RequestURIDataAdapter",
-    };
-  }
-
   static class ProcessCommitActionAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class, skipOn = Advice.OnNonDefaultValue.class)
     static boolean /* skip body */ before(
@@ -121,7 +107,7 @@ public class CommitActionInstrumentation extends InstrumenterModule.AppSec
         Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) action;
         BlockResponseFunction brf = requestContext.getBlockResponseFunction();
         if (brf != null) {
-          brf.tryCommitBlockingResponse(requestContext.getTraceSegment(), rba);
+          BlockFailureReporter.tryCommitAndReport(requestContext, rba);
           thiz.action(ActionCode.CLOSE, null);
           return true;
         }

@@ -1,21 +1,26 @@
 package datadog.trace.agent.test.base
 
 
+import datadog.appsec.api.blocking.BlockingContentType
 import datadog.trace.agent.test.asserts.TagsAssert
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.agent.test.server.http.HttpProxy
+import datadog.trace.api.Config
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.KnownTags
 import datadog.trace.api.appsec.HttpClientRequest
 import datadog.trace.api.appsec.HttpClientResponse
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.api.datastreams.DataStreamsContext
+import datadog.trace.api.datastreams.DataStreamsTags
 import datadog.trace.api.gateway.Events
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
 import datadog.trace.api.gateway.RequestContextSlot
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
+import datadog.trace.bootstrap.instrumentation.api.OtelHttpSemantics
 import datadog.trace.bootstrap.instrumentation.api.TagContext
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.bootstrap.instrumentation.api.URIUtils
@@ -48,11 +53,14 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   protected static final int READ_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(5) as int
   protected static final BASIC_AUTH_KEY = "custom_authorization_header"
   protected static final BASIC_AUTH_VAL = "plain text auth token"
-  protected static final DSM_EDGE_TAGS = DataStreamsContext.forHttpClient().tags()
+  /** Expected DSM tags for HTTP client checkpoints, built from the current base hash. */
+  protected static DataStreamsTags dsmEdgeTags() {
+    DataStreamsContext.forHttpClient().tags()
+  }
 
   @AutoCleanup
   @Shared
-  def server = httpServer {
+  def server = httpServer(testServerIdleTimeoutMillis()) {
     handlers {
       prefix("success") {
         handleDistributedRequest()
@@ -111,9 +119,13 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     }
   }
 
+  protected Long testServerIdleTimeoutMillis() {
+    return null
+  }
+
   @AutoCleanup
   @Shared
-  def proxy = new HttpProxy()
+  def proxy = new HttpProxy(server.secureAddress)
 
   @Shared
   ProxySelector proxySelector
@@ -122,6 +134,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
 
   @Override
   boolean isDataStreamsEnabled() {
+    true
+  }
+
+  protected boolean expectsPathwayHash() {
     true
   }
 
@@ -139,7 +155,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   }
 
   def setupSpec() {
-    List<Proxy> proxyList = Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxy.port)))
+    List<Proxy> proxyList = Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("localhost", proxy.port)))
     proxySelector = new ProxySelector() {
       @Override
       List<Proxy> select(URI uri) {
@@ -207,7 +223,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -253,7 +269,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -304,7 +320,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -327,6 +343,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     then:
     status == 200
     assertTraces(2) {
+      sortSpansByStart()
       trace(size(2)) {
         sortSpansByStart()
         basicSpan(it, "parent")
@@ -341,7 +358,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -366,6 +383,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     then:
     status == 500
     assertTraces(2) {
+      sortSpansByStart()
       trace(size(2)) {
         sortSpansByStart()
         basicSpan(it, "parent")
@@ -380,7 +398,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -406,6 +424,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     then:
     status == 401
     assertTraces(2) {
+      sortSpansByStart()
       trace(size(2)) {
         sortSpansByStart()
         basicSpan(it, "parent")
@@ -420,7 +439,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -455,7 +474,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -490,7 +509,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -538,7 +557,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
   }
@@ -588,7 +607,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -628,7 +647,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -666,7 +685,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -730,7 +749,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -757,6 +776,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     and:
     assertTraces(1) {
       trace(2) {
+        sortSpansByStart()
         basicSpan(it, "parent", null, thrownException)
         clientSpan(it, span(0), method, false, false, uri, null, true, thrownException)
       }
@@ -824,7 +844,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -854,7 +874,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -889,7 +909,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         it.parentHash == 0
       }
       verifyAll(first) {
-        getTags() == DSM_EDGE_TAGS
+        getTags() == dsmEdgeTags()
       }
     }
 
@@ -990,10 +1010,14 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
   boolean ignorePeer = false,
   Map<String, Serializable> extraTags = null) {
 
+    def otelSemantics = Config.get().isTraceOtelSemanticsEnabled()
     def expectedQuery = tagQueryString ? uri.query : null
     def expectedUrl = URIUtils.buildURL(uri.scheme, uri.host, uri.port, uri.path)
     if (expectedQuery != null && !expectedQuery.empty) {
       expectedUrl = "$expectedUrl?$expectedQuery"
+    }
+    if (otelSemantics && emitsUrlFragment() && uri.rawFragment != null) {
+      expectedUrl = "$expectedUrl#$uri.rawFragment"
     }
     trace.span {
       if (parentSpan == null) {
@@ -1005,9 +1029,9 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         serviceName uri.host
       }
       operationName operation()
-      resourceName "$method $uri.path"
+      resourceName otelSemantics ? OtelHttpSemantics.spanNameMethod(method) : "$method $uri.path"
       spanType DDSpanTypes.HTTP_CLIENT
-      errored error
+      errored otelSemantics && status != null && status >= 400 ? true : error
       measured true
       tags {
         "$Tags.COMPONENT" component
@@ -1019,31 +1043,38 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
           it == null || it == "127.0.0.1" || ignorePeer
         } // Optional
         "$Tags.PEER_PORT" {
-          it == null || it == uri.port || it == proxy.port || it == 443 || ignorePeer
+          otelSemantics
+          ? it == OtelHttpSemantics.serverPort(uri)
+          : (it == null || it == uri.port || it == proxy.port || it == 443 || ignorePeer)
         }
         "$Tags.HTTP_URL" expectedUrl
         "$Tags.HTTP_METHOD" method
         if (status) {
           "$Tags.HTTP_STATUS" status
         }
-        if (tagQueryString) {
+        if (otelSemantics) {
+          "$KnownTags.HTTP_QUERY_STRING_NAME" null
+          "$DDTags.HTTP_FRAGMENT" null
+        } else if (tagQueryString) {
           "$DDTags.HTTP_QUERY" expectedQuery
           "$DDTags.HTTP_FRAGMENT" {
             it == null || it == uri.fragment
           } // Optional
         }
-        if ({
-          isDataStreamsEnabled()
-        }) {
-          "$DDTags.PATHWAY_HASH" {
-            String
-          }
+        if (this.isDataStreamsEnabled() && this.expectsPathwayHash()) {
+          "$DDTags.PATHWAY_HASH" String
         }
         if (exception) {
           this.assertErrorTags(it, exception)
+        } else if (otelSemantics && status != null && status >= 400) {
+          "$DDTags.ERROR_TYPE" status.toString()
         }
-        peerServiceFrom(Tags.PEER_HOSTNAME)
-        defaultTags()
+        if (otelSemantics) {
+          defaultTagsNoPeerService()
+        } else {
+          peerServiceFrom(Tags.PEER_HOSTNAME)
+          defaultTags()
+        }
         if (extraTags) {
           it.addTags(extraTags)
         }
@@ -1095,6 +1126,10 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     true
   }
 
+  boolean emitsUrlFragment() {
+    true
+  }
+
   boolean testAppSecClientRequest() {
     false
   }
@@ -1120,6 +1155,8 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
       boolean hasAppSecData
       List<HttpClientRequest> requests = []
       List<HttpClientResponse> responses = []
+      /** When set, a downstream request whose URL ends with this suffix is blocked. */
+      String blockRequestUrlSuffix
     }
 
     final BiFunction<RequestContext, Long, Flow<Boolean>> httpClientBodySamplingCb = {
@@ -1135,8 +1172,26 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
         context.hasAppSecData = true
         context.requests.add(req)
       }
+      if (context?.blockRequestUrlSuffix != null && req.url?.endsWith(context.blockRequestUrlSuffix)) {
+        return blockingFlow()
+      }
       Flow.ResultFlow.empty()
     } as BiFunction<RequestContext, HttpClientRequest, Flow<Void>>
+
+    private static Flow<Void> blockingFlow() {
+      final action = new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO)
+      return new Flow<Void>() {
+        @Override
+        Flow.Action getAction() {
+          action
+        }
+
+        @Override
+        Void getResult() {
+          null
+        }
+      }
+    }
 
     final BiFunction<RequestContext, HttpClientResponse, Flow<Void>> httpClientResponseCb = {
       RequestContext rqCtxt, HttpClientResponse res ->

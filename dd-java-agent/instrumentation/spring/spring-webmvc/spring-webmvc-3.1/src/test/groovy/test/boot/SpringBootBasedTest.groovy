@@ -29,6 +29,7 @@ import test.SetupSpecHelper
 import javax.servlet.http.HttpServletRequest
 import javax.servlet.http.HttpServletResponse
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.EXCEPTION
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.FORWARDED
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.LOGIN
@@ -39,6 +40,7 @@ import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.PATH_P
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.REDIRECT
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.SUCCESS
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.WEBSOCKET
+import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG
 
 class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext> {
 
@@ -168,6 +170,11 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
   }
 
   @Override
+  Serializable expectedNormalizedRoute(ServerEndpoint endpoint) {
+    normalizedRouteOf("/$servletContext", expectedServerSpanRoute(endpoint))
+  }
+
+  @Override
   Map<String, Serializable> expectedExtraServerTags(ServerEndpoint endpoint) {
     ["servlet.path": endpoint.path, "servlet.context": "/$servletContext"] + extraServerTags
   }
@@ -255,6 +262,36 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
     where:
     method = "GET"
     body = null
+  }
+
+  def 'test blocking of request for matrix parameters'() {
+    // This pins the unchanged blocking behavior for TemplateAndMatrixVariablesInstrumentation's
+    // matrix-variable path. reportBlockFailure() itself is not observable through this black-box
+    // HTTP test because spring-webmvc does not own its own BlockResponseFunction: it delegates to
+    // the underlying container's (Tomcat here), whose contract always returns true for a genuine
+    // attempt.
+    setup:
+    assumeTrue(testBlocking())
+
+    def request = request(MATRIX_PARAM, 'GET', null)
+      .header(IG_PARAMETERS_BLOCK_HEADER, 'true')
+      .build()
+
+    when:
+    def response = client.newCall(request).execute()
+
+    then:
+    response.code() == 413
+    response.header('Content-type') =~ /(?i)\Aapplication\/json(?:;\s?charset=utf-8)?\z/
+    response.body().charStream().text.contains('"title":"You\'ve been blocked"')
+    TEST_WRITER.waitForTraces(1)
+    def trace = TEST_WRITER.get(0)
+    def rootSpan = trace.find {
+      it.parentId == 0
+    }
+    rootSpan != null
+    rootSpan.tags['http.status_code'] == 413
+    rootSpan.tags['appsec.blocked'] == 'true'
   }
 
   def 'template var is pushed to IG'() {
@@ -460,6 +497,7 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
           tags {
             "$Tags.COMPONENT" 'java-web-servlet-dispatcher'
             "$Tags.HTTP_ROUTE" '/error'
+            "$NORMALIZED_ROUTE_TAG" "/$servletContext/error"
             'servlet.context' "/$servletContext"
             'servlet.path' '/not-found'
             "$DDTags.PATHWAY_HASH" String
@@ -562,10 +600,11 @@ class SpringBootBasedTest extends HttpServerTest<ConfigurableApplicationContext>
             "$Tags.HTTP_STATUS" SUCCESS.status
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_ROUTE" "/success"
+            "$NORMALIZED_ROUTE_TAG" "/boot-context/success"
             "servlet.context" "/boot-context"
             "servlet.path" "/success"
-            if ({ isDataStreamsEnabled() }) {
-              "$DDTags.PATHWAY_HASH" { String }
+            if (this.isDataStreamsEnabled()) {
+              "$DDTags.PATHWAY_HASH" String
             }
             defaultTags()
           }

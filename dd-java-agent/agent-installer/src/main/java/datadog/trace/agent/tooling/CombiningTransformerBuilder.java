@@ -212,8 +212,9 @@ public final class CombiningTransformerBuilder
       }
     }
 
-    if (member instanceof Instrumenter.CanShortcutTypeMatching
-        && !((Instrumenter.CanShortcutTypeMatching) member).onlyMatchKnownTypes()) {
+    if (member instanceof Instrumenter.HasKnownHierarchy
+        || (member instanceof Instrumenter.CanShortcutTypeMatching
+            && !((Instrumenter.CanShortcutTypeMatching) member).onlyMatchKnownTypes())) {
       matchers.add(
           new MatchRecorder.ForHierarchy(transformationId, (Instrumenter.ForTypeHierarchy) member));
     }
@@ -243,7 +244,7 @@ public final class CombiningTransformerBuilder
     }
     if (null != contextRequestRewriter) {
       registerContextStoreInjection(member, contextStore);
-      // rewrite context store access to call FieldBackedContextStores with assigned store-id
+      // rewrite context store access to use assigned store-id
       advice.add(contextRequestRewriter);
     }
 

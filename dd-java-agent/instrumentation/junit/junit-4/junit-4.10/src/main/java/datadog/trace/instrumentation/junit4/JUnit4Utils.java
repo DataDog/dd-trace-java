@@ -168,6 +168,7 @@ public abstract class JUnit4Utils {
     boolean isJunitParamsTestCase =
         runWith != null && "junitparams.JUnitParamsRunner".equals(runWith.value().getName());
     int junitParamsStartIdx;
+    int parameterizedStartIdx;
     if (isJunitParamsTestCase && (junitParamsStartIdx = methodName.indexOf('(')) >= 0) {
       // assuming this is a parameterized test case that uses use pl.pragmatists.JUnitParams
       // in that case method name will have the following structure:
@@ -195,8 +196,10 @@ public abstract class JUnit4Utils {
           }
         }
       }
-    } else if (methodName.contains("[")) {
-      methodName = testNameNormalizerRegex.matcher(methodName).replaceAll("");
+    } else if ((parameterizedStartIdx = methodName.indexOf('[')) >= 0) {
+      // Java method names cannot contain '[', but parameter labels can contain brackets or
+      // newlines.
+      methodName = methodName.substring(0, parameterizedStartIdx);
     }
 
     try {
@@ -387,7 +390,10 @@ public abstract class JUnit4Utils {
   }
 
   public static TestFrameworkInstrumentation runnerToFramework(Runner runner) {
-    String runnerClassName = runner.getClass().getName();
+    return runnerClassNameToFramework(runner.getClass().getName());
+  }
+
+  private static TestFrameworkInstrumentation runnerClassNameToFramework(String runnerClassName) {
     if ("datadog.trace.agent.test.SpockRunner".equals(runnerClassName)) {
       return TestFrameworkInstrumentation.SPOCK;
     } else if (runnerClassName.startsWith("com.intuit.karate")) {
@@ -401,9 +407,17 @@ public abstract class JUnit4Utils {
     }
   }
 
+  @Nullable
   public static TestFrameworkInstrumentation classToFramework(Class<?> testClass) {
-    Runner runner = Request.aClass(testClass).getRunner();
-    return runnerToFramework(runner);
+    try {
+      RunWith runWith = testClass.getAnnotation(RunWith.class);
+      if (runWith == null) {
+        return TestFrameworkInstrumentation.JUNIT4;
+      }
+      return runnerClassNameToFramework(runWith.value().getName());
+    } catch (TypeNotPresentException | LinkageError e) {
+      return null;
+    }
   }
 
   public static List<Description> getClassChildren(Class<?> testClass) {
