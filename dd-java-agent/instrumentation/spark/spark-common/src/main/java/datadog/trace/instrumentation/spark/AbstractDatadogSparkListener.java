@@ -107,8 +107,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private static final long MIN_STALE_RUN_MS = 3_600_000L;
 
   /** Spark Connect's inactive-session timeout (Spark 4.0+; 3.5 uses a fixed hour). */
-  private static final String CONNECT_SESSION_TIMEOUT =
+  // Package-private for tests
+  static final String CONNECT_SESSION_TIMEOUT =
       "spark.connect.session.manager.defaultSessionTimeout";
+
+  /** Spark's default for {@link #CONNECT_SESSION_TIMEOUT}, and Spark 3.5's fixed timeout. */
+  private static final long DEFAULT_CONNECT_SESSION_TIMEOUT_MS = 3_600_000L;
 
   volatile SparkListenerInterface openLineageSparkListener = null;
   public volatile SparkConf openLineageSparkConf = null;
@@ -1182,37 +1186,62 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   /**
    * Closes Connect sessions whose close event was lost: no running job and no activity for {@link
-   * #connectSessionStaleAfterMs}. A later job of a swept session starts a new session span.
+   * #connectSessionStaleAfterMs}. Like Databricks task runs, a session with running jobs but no
+   * open stage is also closed after a longer wait, in case its job end events were lost too. A
+   * later job of a swept session starts a new session span.
    */
   // Package-private for tests
   synchronized void sweepStaleConnectSessions(long wallNowMs) {
     if (applicationEnded || connectSessions.isEmpty() || connectSessionStaleAfterMs < 0) {
       return;
     }
-    // SparkConnectSession does not override equals, so this set compares by identity
-    Set<SparkConnectSession> busy = new HashSet<>(jobToConnectSession.values());
+    long busyStaleAfterMs = Math.max(2 * connectSessionStaleAfterMs, MIN_STALE_RUN_MS);
+
+    Set<Integer> jobsWithOpenStage = new HashSet<>();
+    for (long stageSpanKey : stageSpans.keySet()) {
+      Integer jobId = stageToJob.get((int) (stageSpanKey >> 32));
+      if (jobId != null) {
+        jobsWithOpenStage.add(jobId);
+      }
+    }
+    // SparkConnectSession does not override equals, so these sets compare by identity
+    Set<SparkConnectSession> busy = new HashSet<>();
+    Set<SparkConnectSession> withOpenStage = new HashSet<>();
+    for (Map.Entry<Integer, SparkConnectSession> job : jobToConnectSession.entrySet()) {
+      busy.add(job.getValue());
+      if (jobsWithOpenStage.contains(job.getKey())) {
+        withOpenStage.add(job.getValue());
+      }
+    }
+
     List<SparkConnectSession> stale = new ArrayList<>();
     for (SparkConnectSession session : connectSessions.values()) {
-      if (!busy.contains(session)
-          && wallNowMs - session.lastActivityMs() >= connectSessionStaleAfterMs) {
+      long idleForMs = wallNowMs - session.lastActivityMs();
+      if (busy.contains(session)
+          ? !withOpenStage.contains(session) && idleForMs >= busyStaleAfterMs
+          : idleForMs >= connectSessionStaleAfterMs) {
         stale.add(session);
       }
     }
     for (SparkConnectSession session : stale) {
       closeConnectSession(session, session.lastActivityMs(), "stale");
+      jobToConnectSession.values().removeIf(s -> s == session);
     }
   }
 
-  /**
-   * Twice Spark Connect's session timeout (60 minutes unless set), or -1 if sessions never expire.
-   */
+  /** Twice Spark Connect's session timeout, or -1 if sessions never expire. */
   private static long connectSessionStaleAfterMs(SparkConf sparkConf) {
     long timeoutMs;
     try {
-      timeoutMs = sparkConf.getTimeAsMs(CONNECT_SESSION_TIMEOUT, "60m");
+      timeoutMs =
+          sparkConf.getTimeAsMs(CONNECT_SESSION_TIMEOUT, DEFAULT_CONNECT_SESSION_TIMEOUT_MS + "ms");
     } catch (RuntimeException e) {
-      log.debug("Invalid {}; using 60m", CONNECT_SESSION_TIMEOUT, e);
-      timeoutMs = 60 * 60 * 1000L;
+      log.debug(
+          "Invalid {}; using {} ms",
+          CONNECT_SESSION_TIMEOUT,
+          DEFAULT_CONNECT_SESSION_TIMEOUT_MS,
+          e);
+      timeoutMs = DEFAULT_CONNECT_SESSION_TIMEOUT_MS;
     }
     return timeoutMs < 0 ? -1 : 2 * timeoutMs;
   }

@@ -348,11 +348,14 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void aSessionWithARunningJobIsNotSwept() throws Exception {
+  void aSessionWithARunningStageIsNotSwept() throws Exception {
     TestSparkListener listener = connectListener();
     listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
-    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    Properties props = sessionJobProps("alice", SESSION_A);
+    listener.onJobStart(jobStart(1, 3_000, props, 10));
+    listener.onStageSubmitted(stageSubmitted(10, 3_100, props));
     listener.sweepStaleConnectSessions(3_000 + 10 * HOUR_MS);
+    listener.onStageCompleted(stageCompleted(10, 3_900));
     listener.onJobEnd(jobSucceeded(1, 4_000));
     listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
     writer.waitForTraces(2);
@@ -364,9 +367,28 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void aSessionWhoseJobEndIsAlsoLostIsSweptAfterALongerWait() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    // Neither the job end nor the session close arrives.
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+
+    listener.sweepStaleConnectSessions(3_000 + 4 * HOUR_MS - 1);
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
+
+    listener.sweepStaleConnectSessions(3_000 + 4 * HOUR_MS);
+    writer.waitForTraces(1);
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
+    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
   void theSweepFollowsTheServerSessionTimeout() throws Exception {
     SparkConf conf = new SparkConf(false);
-    conf.set("spark.connect.session.manager.defaultSessionTimeout", "10m");
+    conf.set(AbstractDatadogSparkListener.CONNECT_SESSION_TIMEOUT, "10m");
     TestSparkListener listener = connectListener(conf);
     listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
     listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
@@ -383,7 +405,7 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   @Test
   void sessionsThatNeverExpireAreNotSwept() throws Exception {
     SparkConf conf = new SparkConf(false);
-    conf.set("spark.connect.session.manager.defaultSessionTimeout", "-1");
+    conf.set(AbstractDatadogSparkListener.CONNECT_SESSION_TIMEOUT, "-1");
     TestSparkListener listener = connectListener(conf);
     listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
     listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
