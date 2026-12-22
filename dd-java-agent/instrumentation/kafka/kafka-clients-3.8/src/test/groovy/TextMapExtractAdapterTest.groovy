@@ -1,13 +1,13 @@
 import com.google.common.io.BaseEncoding
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation
 import datadog.trace.instrumentation.kafka_clients38.TextMapExtractAdapter
 import java.nio.charset.StandardCharsets
 import org.apache.kafka.common.header.Headers
 import org.apache.kafka.common.header.internals.RecordHeader
 import org.apache.kafka.common.header.internals.RecordHeaders
+import spock.lang.Specification
 
-class TextMapExtractAdapterTest extends InstrumentationSpecification {
+class TextMapExtractAdapterTest extends Specification {
 
   def "check can decode base64 mangled headers"() {
     given:
