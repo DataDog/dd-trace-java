@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import datadog.context.propagation.CarrierKeys;
 import datadog.trace.api.datastreams.PathwayContext;
+import datadog.trace.util.AsciiSequence;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
@@ -176,6 +177,31 @@ public final class RecordHeaderAccess {
         value = header.value();
       }
       return value == null ? null : new String(value, UTF_8);
+    } catch (RuntimeException | Error e) {
+      throw e;
+    } catch (Throwable e) {
+      throw new AssertionError("Kafka value getter threw a checked exception", e);
+    }
+  }
+
+  /**
+   * The header's value as a view of its bytes, without copying or decoding them, or null if it
+   * can't be viewed: no value, non-ASCII bytes, or no accessible array. The view shares the
+   * record's buffer (the whole fetch buffer), so it must not outlive the extraction ({@link
+   * AsciiSequence}).
+   */
+  CharSequence asciiValueView(RecordHeader header) {
+    try {
+      byte[] value = (byte[]) VALUE_GETTER.invokeExact(header);
+      if (value != null) {
+        return AsciiSequence.ofAscii(value, 0, value.length);
+      }
+      ByteBuffer buffer = (ByteBuffer) VALUE_BUFFER_GETTER.invokeExact(header);
+      if (buffer == null || !buffer.hasArray()) {
+        return null;
+      }
+      return AsciiSequence.ofAscii(
+          buffer.array(), buffer.arrayOffset() + buffer.position(), buffer.remaining());
     } catch (RuntimeException | Error e) {
       throw e;
     } catch (Throwable e) {
