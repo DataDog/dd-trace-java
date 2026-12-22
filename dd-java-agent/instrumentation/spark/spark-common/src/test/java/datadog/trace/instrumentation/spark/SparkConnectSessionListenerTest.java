@@ -5,6 +5,12 @@ import static datadog.trace.api.DDTags.ERROR_TYPE;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAME;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAMESPACE;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_RUN_ID;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAME;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_RUN_ID;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.applicationStart;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.executorAdded;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.jobFailed;
@@ -49,6 +55,8 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   private static final String SESSION_A = "8d3c1c2e-2f3e-4b8a-9c61-0e6d1f5a7b01";
   private static final String SESSION_B = "0b6f7a52-5d0c-4f8e-a1d3-6c2e9b4f8a02";
   private static final String SESSION_IDLE = "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a03";
+  private static final String OL_PARENT_RUN_ID = "ad3b6baa-8d88-3b38-8dbe-f06232249a84";
+  private static final String OL_ROOT_PARENT_JOB_NAME = "dag-push-to-s3-spark";
   private static final long MINUTE_MS = 60_000L;
   private static final long HOUR_MS = 60 * MINUTE_MS;
 
@@ -301,6 +309,29 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void anAnalysisFailureBeforeTheFirstConnectEventDoesNotFailTheServerApplication()
+      throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onApplicationStart(applicationStart("connect-server"));
+    listener.onJobStart(jobStart(1, 2_500, new Properties()));
+    listener.onJobEnd(jobSucceeded(1, 2_600));
+    // The query thread reports the failure before the bus delivers the session's start event.
+    listener.onSqlFailure(new RuntimeException("[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_700));
+    listener.onOtherEvent(
+        new SparkListenerConnectOperationFailed(
+            operationTag("alice", SESSION_A), 2_800, "[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    listener.finishApplication(9_000, null, 0, null);
+    // The server's own job is in its trace, and the session ran no job.
+    writer.waitForTraces(1);
+
+    DDSpan server = onlySpan(allReportedSpans(writer), "spark.application");
+    assertNull(server.getTag("spark_connect.session_id"));
+    assertFalse(server.isError());
+  }
+
+  @Test
   void aSessionJobAfterTheApplicationEndsDoesNotOpenASession() throws Exception {
     TestSparkListener listener = connectListener();
     listener.onApplicationStart(applicationStart("connect-server"));
@@ -458,8 +489,8 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
     assertEquals(parent.getSpanId(), appA.getParentId());
     assertEquals(appA.getTraceId(), jobSpan(all, 1).getTraceId());
     assertEquals(appA.getSpanId(), jobSpan(all, 1).getParentId());
-    assertEquals("ad3b6baa-8d88-3b38-8dbe-f06232249a84", appA.getTag("openlineage_parent_run_id"));
-    assertEquals("dag-push-to-s3-spark", appA.getTag("openlineage_root_parent_job_name"));
+    assertEquals(OL_PARENT_RUN_ID, appA.getTag("openlineage_parent_run_id"));
+    assertEquals(OL_ROOT_PARENT_JOB_NAME, appA.getTag("openlineage_root_parent_job_name"));
 
     DDSpan appB = appForSession(apps, SESSION_B);
     assertEquals(0, appB.getParentId());
@@ -522,12 +553,12 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
 
   /** The six keys the Airflow OpenLineage provider sets, here on a Connect session. */
   private static Properties withOpenlineageParent(Properties props) {
-    props.setProperty("spark.openlineage.parentRunId", "ad3b6baa-8d88-3b38-8dbe-f06232249a84");
-    props.setProperty("spark.openlineage.parentJobNamespace", "default");
-    props.setProperty("spark.openlineage.parentJobName", "dag-push-to-s3-spark.upload_to_s3");
-    props.setProperty("spark.openlineage.rootParentRunId", "01964820-5280-7674-b04e-82fbed085f39");
-    props.setProperty("spark.openlineage.rootParentJobNamespace", "default");
-    props.setProperty("spark.openlineage.rootParentJobName", "dag-push-to-s3-spark");
+    props.setProperty(OPENLINEAGE_PARENT_RUN_ID, OL_PARENT_RUN_ID);
+    props.setProperty(OPENLINEAGE_PARENT_JOB_NAMESPACE, "default");
+    props.setProperty(OPENLINEAGE_PARENT_JOB_NAME, "dag-push-to-s3-spark.upload_to_s3");
+    props.setProperty(OPENLINEAGE_ROOT_PARENT_RUN_ID, "01964820-5280-7674-b04e-82fbed085f39");
+    props.setProperty(OPENLINEAGE_ROOT_PARENT_JOB_NAMESPACE, "default");
+    props.setProperty(OPENLINEAGE_ROOT_PARENT_JOB_NAME, OL_ROOT_PARENT_JOB_NAME);
     return props;
   }
 

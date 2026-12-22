@@ -1003,8 +1003,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     final ControllableTimeSource source = new ControllableTimeSource();
   }
 
-  // Event builders for Spark 2.4 / Scala 2.12 (the spark-common test classpath).
-
   private static Properties taskProps(String jobId, String jobRunId, String taskRunId) {
     Properties p = new Properties();
     p.setProperty("spark.databricks.job.id", jobId);
