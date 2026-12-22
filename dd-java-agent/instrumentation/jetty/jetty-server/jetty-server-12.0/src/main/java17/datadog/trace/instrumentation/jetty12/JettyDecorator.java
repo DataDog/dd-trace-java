@@ -1,11 +1,11 @@
 package datadog.trace.instrumentation.jetty12;
 
+import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
 import static datadog.trace.bootstrap.ActiveSubsystems.APPSEC_ACTIVE;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_IGNORE_COMMIT_ATTRIBUTE;
 
 import datadog.context.Context;
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -179,7 +179,7 @@ public class JettyDecorator extends HttpServerDecorator<Request, Request, Respon
       final Request.AuthenticationState authenticationState =
           Request.getAuthenticationState(request);
       if (authenticationState != null && authenticationState.getUserPrincipal() != null) {
-        span.setTag(DDTags.USER_NAME, authenticationState.getUserPrincipal().getName());
+        span.setTag(USER_PRINCIPAL, authenticationState.getUserPrincipal().getName());
       }
     }
     Object ex = request.getAttribute("jakarta.servlet.error.exception");

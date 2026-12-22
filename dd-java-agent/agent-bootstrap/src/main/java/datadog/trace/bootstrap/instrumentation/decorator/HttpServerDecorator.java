@@ -316,23 +316,23 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
       if (shouldTagIps) {
         String forwarded = extracted.getForwarded();
         if (forwarded != null) {
-          span.setTag(Tags.HTTP_FORWARDED, forwarded);
+          span.setTag(KnownTags.HTTP_FORWARDED, forwarded);
         }
         String forwardedProto = extracted.getXForwardedProto();
         if (forwardedProto != null) {
-          span.setTag(Tags.HTTP_FORWARDED_PROTO, forwardedProto);
+          span.setTag(KnownTags.HTTP_FORWARDED_PROTO, forwardedProto);
         }
         String forwardedHost = extracted.getXForwardedHost();
         if (forwardedHost != null) {
-          span.setTag(Tags.HTTP_FORWARDED_HOST, forwardedHost);
+          span.setTag(KnownTags.HTTP_FORWARDED_HOST, forwardedHost);
         }
         String forwardedIp = extracted.getXForwardedFor();
         if (forwardedIp != null) {
-          span.setTag(Tags.HTTP_FORWARDED_IP, forwardedIp);
+          span.setTag(KnownTags.HTTP_FORWARDED_IP, forwardedIp);
         }
         String forwardedPort = extracted.getXForwardedPort();
         if (forwardedPort != null) {
-          span.setTag(Tags.HTTP_FORWARDED_PORT, forwardedPort);
+          span.setTag(KnownTags.HTTP_FORWARDED_PORT, forwardedPort);
         }
       }
       String userAgent = extracted.getUserAgent();
@@ -828,10 +828,10 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
         return true;
       }
       if (!endpointScanSeen && HEADER_ENDPOINT_SCAN.equalsIgnoreCase(key)) {
-        span.setTag(Tags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN, value);
+        span.setTag(KnownTags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN, value);
         endpointScanSeen = true;
       } else if (!securityTestSeen && HEADER_SECURITY_TEST.equalsIgnoreCase(key)) {
-        span.setTag(Tags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST, value);
+        span.setTag(KnownTags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST, value);
         securityTestSeen = true;
       }
       // Stop iteration once both markers found, capping work on pathological header counts.

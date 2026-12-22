@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Update smoke test latest versions
     env:
-      MIN_DEPENDENCY_AGE_HOURS: 48
+      MIN_DEPENDENCY_AGE_HOURS: 49
     permissions:
       contents: read
       id-token: write # Required for OIDC token federation
@@ -180,7 +180,7 @@ jobs:
 
           # Motivation
 
-          Keep smoke tests running against the latest eligible stable versions of build tools without adopting releases in their first 48 hours.
+          Keep smoke tests current while giving new build tool releases time to mature.
 
           # Contributor Checklist
 

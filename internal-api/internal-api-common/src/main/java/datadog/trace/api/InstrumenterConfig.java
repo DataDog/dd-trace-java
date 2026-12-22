@@ -72,6 +72,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.INSTRUMENTATIO
 import static datadog.trace.api.config.TraceInstrumentationConfig.INTEGRATIONS_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JAX_RS_ADDITIONAL_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_CONNECTION_CLASS_NAME;
+import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_POOL_REPORT_VALIDATION_SPANS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_POOL_WAITING_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.JDBC_PREPARED_STATEMENT_CLASS_NAME;
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
@@ -197,6 +198,7 @@ public class InstrumenterConfig {
   private final String jdbcPreparedStatementClassName;
   private final String jdbcConnectionClassName;
   private final boolean jdbcPoolWaitingEnabled;
+  private final boolean jdbcPoolReportValidationSpans;
   private final boolean captureQueryParameters;
 
   private final String httpURLConnectionClassName;
@@ -358,6 +360,8 @@ public class InstrumenterConfig {
         configProvider.getString(JDBC_PREPARED_STATEMENT_CLASS_NAME, "");
     jdbcConnectionClassName = configProvider.getString(JDBC_CONNECTION_CLASS_NAME, "");
     jdbcPoolWaitingEnabled = configProvider.getBoolean(JDBC_POOL_WAITING_ENABLED, false);
+    jdbcPoolReportValidationSpans =
+        configProvider.getBoolean(JDBC_POOL_REPORT_VALIDATION_SPANS, false);
     captureQueryParameters =
         configProvider.getBoolean(
             TRACE_CAPTURE_QUERY_PARAMETERS, DEFAULT_TRACE_CAPTURE_QUERY_PARAMETERS);
@@ -631,6 +635,11 @@ public class InstrumenterConfig {
     return jdbcPoolWaitingEnabled;
   }
 
+  /** Whether connection pools' liveness checks keep their spans; they're muted by default. */
+  public boolean isJdbcPoolReportValidationSpans() {
+    return jdbcPoolReportValidationSpans;
+  }
+
   public boolean isCaptureQueryParameters() {
     return captureQueryParameters;
   }
@@ -901,6 +910,8 @@ public class InstrumenterConfig {
         + '\''
         + ", jdbcPoolWaitingEnabled="
         + jdbcPoolWaitingEnabled
+        + ", jdbcPoolReportValidationSpans="
+        + jdbcPoolReportValidationSpans
         + ", captureQueryParameters="
         + captureQueryParameters
         + ", httpURLConnectionClassName='"
