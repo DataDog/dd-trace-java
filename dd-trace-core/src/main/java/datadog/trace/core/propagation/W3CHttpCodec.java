@@ -353,34 +353,42 @@ class W3CHttpCodec {
     private boolean parseTraceParent(String tp) {
       int length = tp == null ? 0 : tp.length();
       if (length < TRACE_PARENT_LENGTH) {
-        return rejectTraceParent(tp, "too short");
+        log.debug("Ignoring invalid traceparent '{}': too short", tp);
+        return false;
       }
       // zero is also what malformed hex parses to, so a zero part that may be zero is checked
       long version = parseUnsignedLongHexOrZero(tp, 0, 2, true);
       if ((version == 0 && !isAllZeros(tp, 0, 2)) || version == 255) {
-        return rejectTraceParent(tp, "illegal version");
+        log.debug("Ignoring invalid traceparent '{}': illegal version", tp);
+        return false;
       } else if (version == 0 && length > TRACE_PARENT_LENGTH) {
-        return rejectTraceParent(tp, "too long");
+        log.debug("Ignoring invalid traceparent '{}': too long", tp);
+        return false;
       }
       long traceIdHigh = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_TID_START, 16, true);
       if (traceIdHigh == 0 && !isAllZeros(tp, TRACE_PARENT_TID_START, 16)) {
-        return rejectTraceParent(tp, "illegal trace id");
+        log.debug("Ignoring invalid traceparent '{}': illegal trace id", tp);
+        return false;
       }
       long traceIdLow = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_TID_START + 16, 16, true);
       if (traceIdLow == 0) {
-        return rejectTraceParent(tp, "illegal or all zero 64 bit trace id");
+        log.debug("Ignoring invalid traceparent '{}': illegal or all zero 64 bit trace id", tp);
+        return false;
       }
       this.traceId = DD128bTraceId.from(traceIdHigh, traceIdLow);
       this.spanId = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_SID_START, 16, true);
       if (this.spanId == 0) {
-        return rejectTraceParent(tp, "illegal or all zero span id");
+        log.debug("Ignoring invalid traceparent '{}': illegal or all zero span id", tp);
+        return false;
       }
       if (version != 0 && length > TRACE_PARENT_LENGTH && tp.charAt(TRACE_PARENT_LENGTH) != '-') {
-        return rejectTraceParent(tp, "illegal character after flags");
+        log.debug("Ignoring invalid traceparent '{}': illegal character after flags", tp);
+        return false;
       }
       long flags = parseUnsignedLongHexOrZero(tp, TRACE_PARENT_FLAGS_START, 2, true);
       if (flags == 0 && !isAllZeros(tp, TRACE_PARENT_FLAGS_START, 2)) {
-        return rejectTraceParent(tp, "illegal flags");
+        log.debug("Ignoring invalid traceparent '{}': illegal flags", tp);
+        return false;
       }
       if ((flags & TRACE_PARENT_FLAGS_SAMPLED) != 0) {
         this.samplingPriority = SAMPLER_KEEP;
@@ -388,11 +396,6 @@ class W3CHttpCodec {
         this.samplingPriority = SAMPLER_DROP;
       }
       return true;
-    }
-
-    private static boolean rejectTraceParent(String tp, String reason) {
-      log.debug("Ignoring invalid traceparent '{}': {}", tp, reason);
-      return false;
     }
 
     private static boolean isAllZeros(String s, int start, int len) {
