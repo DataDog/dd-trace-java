@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor.Invocation;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
@@ -56,10 +57,8 @@ class ScopeDiagnosticsExtensionTest {
     extension.beforeAll(context);
 
     Invocation<Void> harnessSetup = mock(Invocation.class);
-    ReflectiveInvocationContext<Method> harnessContext = mock(ReflectiveInvocationContext.class);
-    when(harnessContext.getExecutable())
-        .thenReturn(AbstractInstrumentationTest.class.getDeclaredMethod("initAll"));
-    extension.interceptBeforeAllMethod(harnessSetup, harnessContext, context);
+    Method initAll = AbstractInstrumentationTest.class.getDeclaredMethod("initAll", TestInfo.class);
+    extension.interceptBeforeAllMethod(harnessSetup, invocationContext(initAll), context);
 
     ContextContinuation continuation = Context.root().capture();
     ScopeDiagnostics.recordCapture(
@@ -73,9 +72,8 @@ class ScopeDiagnosticsExtensionTest {
     RuntimeException setupFailure = new RuntimeException("suite setup failed");
     Invocation<Void> failingSetup = mock(Invocation.class);
     doThrow(setupFailure).when(failingSetup).proceed();
-    ReflectiveInvocationContext<Method> failingContext = mock(ReflectiveInvocationContext.class);
-    when(failingContext.getExecutable())
-        .thenReturn(FailingFixture.class.getDeclaredMethod("failSuiteSetup"));
+    ReflectiveInvocationContext<Method> failingContext =
+        invocationContext(FailingFixture.class.getDeclaredMethod("failSuiteSetup"));
 
     RuntimeException thrown =
         assertThrows(
@@ -99,10 +97,8 @@ class ScopeDiagnosticsExtensionTest {
     extension.beforeAll(context);
 
     Invocation<Void> harnessSetup = mock(Invocation.class);
-    ReflectiveInvocationContext<Method> harnessContext = mock(ReflectiveInvocationContext.class);
-    when(harnessContext.getExecutable())
-        .thenReturn(AbstractInstrumentationTest.class.getDeclaredMethod("initAll"));
-    extension.interceptBeforeAllMethod(harnessSetup, harnessContext, context);
+    Method initAll = AbstractInstrumentationTest.class.getDeclaredMethod("initAll", TestInfo.class);
+    extension.interceptBeforeAllMethod(harnessSetup, invocationContext(initAll), context);
     recordLeak();
 
     // Suite setup uses the class exclusion even when the test method enforces leaks.
@@ -110,10 +106,11 @@ class ScopeDiagnosticsExtensionTest {
     extension.afterEach(context);
     recordLeak();
 
-    when(harnessContext.getExecutable())
-        .thenReturn(AbstractInstrumentationTest.class.getDeclaredMethod("tearDownAll"));
     Invocation<Void> harnessCleanup = mock(Invocation.class);
-    extension.interceptAfterAllMethod(harnessCleanup, harnessContext, context);
+    extension.interceptAfterAllMethod(
+        harnessCleanup,
+        invocationContext(AbstractInstrumentationTest.class.getDeclaredMethod("tearDownAll")),
+        context);
   }
 
   @ParameterizedTest
@@ -132,12 +129,19 @@ class ScopeDiagnosticsExtensionTest {
     }
   }
 
+  @SuppressWarnings("unchecked")
+  private static ReflectiveInvocationContext<Method> invocationContext(Method method) {
+    ReflectiveInvocationContext<Method> context = mock(ReflectiveInvocationContext.class);
+    when(context.getExecutable()).thenReturn(method);
+    return context;
+  }
+
   private static ExtensionContext selectiveContext(String methodName) throws Exception {
+    Method method = SelectiveFixture.class.getDeclaredMethod(methodName);
     ExtensionContext context = mock(ExtensionContext.class);
     when(context.getTestClass()).thenReturn(Optional.of(SelectiveFixture.class));
     doReturn(SelectiveFixture.class).when(context).getRequiredTestClass();
-    when(context.getElement())
-        .thenReturn(Optional.of(SelectiveFixture.class.getDeclaredMethod(methodName)));
+    when(context.getElement()).thenReturn(Optional.of(method));
     return context;
   }
 
