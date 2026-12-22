@@ -151,6 +151,34 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void aDriverExceptionFailsTheSessionsItEnds() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.finishApplication(9_000, new OutOfMemoryError("driver out of memory"), 0, null);
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertTrue(app.isError());
+    assertEquals("driver out of memory", app.getTag(ERROR_MSG));
+  }
+
+  @Test
+  void aDriverExitCodeFailsTheSessionsItEnds() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.finishApplication(9_000, null, 137, "killed");
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertTrue(app.isError());
+    assertEquals("Spark Application Failed with exit code 137", app.getTag(ERROR_TYPE));
+  }
+
+  @Test
   void aSessionSeenOnlyThroughItsJobsStartsAtItsFirstJob() throws Exception {
     TestSparkListener listener = connectListener();
     listener.onApplicationStart(applicationStart("connect-server"));
