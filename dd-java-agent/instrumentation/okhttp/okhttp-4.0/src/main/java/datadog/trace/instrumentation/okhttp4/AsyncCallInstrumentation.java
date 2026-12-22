@@ -1,12 +1,17 @@
 package datadog.trace.instrumentation.okhttp4;
 
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.cancelTask;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.capture;
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Map;
@@ -36,6 +41,17 @@ public final class AsyncCallInstrumentation extends InstrumenterModule.ContextTr
     super("okhttp", "okhttp-4");
   }
 
+  /**
+   * Captures only when the instrumentation that consumes the capture (java-concurrent's {@code
+   * RunnableInstrumentation}) is enabled; otherwise nothing would release the continuation.
+   */
+  @Override
+  public boolean isEnabled() {
+    return super.isEnabled()
+        && InstrumenterConfig.get()
+            .isIntegrationEnabled(asList("java_concurrent", "runnable"), defaultEnabled());
+  }
+
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
@@ -52,6 +68,11 @@ public final class AsyncCallInstrumentation extends InstrumenterModule.ContextTr
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$Construct");
+    // 5.x can fail a call without handing it to the executor (for instance, once the executor has
+    // shut down), so run() never consumes the capture; see the okhttp-3.0 module's
+    // DispatcherReleaseInstrumentation for the other rejection paths.
+    transformer.applyAdvice(
+        named("failRejected$okhttp").and(takesArguments(1)), getClass().getName() + "$Rejected");
   }
 
   public static final class Construct {
@@ -60,6 +81,13 @@ public final class AsyncCallInstrumentation extends InstrumenterModule.ContextTr
       // AdviceUtils.capture is a no-op when async propagation is disabled or there's no active
       // span — same behavior as the rest of the concurrent instrumentation.
       capture(InstrumentationContext.get(Runnable.class, State.class), asyncCall);
+    }
+  }
+
+  public static final class Rejected {
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void release(@Advice.This Runnable asyncCall) {
+      cancelTask(InstrumentationContext.get(Runnable.class, State.class), asyncCall);
     }
   }
 }

@@ -1,12 +1,14 @@
 package datadog.trace.instrumentation.okhttp3;
 
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.AdviceUtils.capture;
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
 import java.util.Map;
@@ -24,6 +26,17 @@ public final class AsyncCallInstrumentation extends InstrumenterModule.ContextTr
   public String muzzleDirective() {
     // 3.x only: okhttp3.RealCall$AsyncCall relocated in 4.x (handled by the okhttp-4.0 module).
     return "okhttp-async-3";
+  }
+
+  /**
+   * Captures only when the instrumentation that consumes the capture (java-concurrent's {@code
+   * RunnableInstrumentation}) is enabled; otherwise nothing would release the continuation.
+   */
+  @Override
+  public boolean isEnabled() {
+    return super.isEnabled()
+        && InstrumenterConfig.get()
+            .isIntegrationEnabled(asList("java_concurrent", "runnable"), defaultEnabled());
   }
 
   @Override

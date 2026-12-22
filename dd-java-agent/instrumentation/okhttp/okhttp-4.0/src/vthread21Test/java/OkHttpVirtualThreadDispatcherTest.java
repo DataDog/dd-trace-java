@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import okhttp3.Call;
@@ -398,6 +399,34 @@ class OkHttpVirtualThreadDispatcherTest extends AbstractInstrumentationTest {
     } finally {
       parentSpan.finish();
     }
+  }
+
+  /**
+   * A call the dispatcher's executor rejects never runs, so the continuation captured at {@code
+   * enqueue()} must still be released; with strict trace writes, a leaked one keeps the enqueuing
+   * trace from being written.
+   */
+  @Test
+  void rejectedDispatch_releasesTheCapturedContinuation() throws Exception {
+    ExecutorService dispatcherExecutor = Executors.newVirtualThreadPerTaskExecutor();
+    dispatcherExecutor.shutdown(); // a virtual-thread executor rejects without a handler
+    OkHttpClient client = buildClient(dispatcherExecutor);
+    CountDownLatch failed = new CountDownLatch(1);
+    AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
+    try (ContextScope ignored = AgentTracer.activateSpan(parentSpan)) {
+      Request request = new Request.Builder().url(baseUrl + "/ok").build();
+      try {
+        client.newCall(request).enqueue(countdownCallback(failed));
+      } catch (RejectedExecutionException e) {
+        failed.countDown(); // older OkHttp 3 versions let the rejection escape enqueue()
+      }
+      assertTrue(failed.await(10, TimeUnit.SECONDS), "the rejected call should fail");
+    } finally {
+      parentSpan.finish();
+    }
+
+    writer.waitForTraces(1);
+    assertNotNull(findByOp(writer.get(0), "parent"), "the enqueuing trace should be written");
   }
 
   private static OkHttpClient buildClient(ExecutorService dispatcherExecutor) {

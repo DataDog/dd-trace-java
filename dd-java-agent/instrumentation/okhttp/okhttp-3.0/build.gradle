@@ -27,6 +27,14 @@ muzzle {
     module = "okhttp"
     versions = "[3.0,4.0)"
   }
+  // DispatcherFinishedInstrumentation: okhttp3.Dispatcher keeps its name in every major, and the
+  // advice references only java.lang.Runnable, so there is nothing to assert outside the range.
+  pass {
+    name = 'okhttp-dispatcher'
+    group = "com.squareup.okhttp3"
+    module = "okhttp"
+    versions = "[3.0,)"
+  }
   pass {
     name = 'async-propagation-suppression'
     skipFromReport = true
