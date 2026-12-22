@@ -145,6 +145,67 @@ class TestSuiteSlotShardingTest : GradleFixture() {
   }
 
   @Test
+  fun `tests reached only through coverage tasks run in the project slot`() {
+    setupAggregate("core")
+    writeFile(
+      "core/build.gradle.kts",
+      """
+      plugins {
+        java
+        jacoco
+      }
+
+      tasks.test {
+        actions.clear()
+        doLast { println("EXECUTED " + path) }
+      }
+      val latest = recordingTest("latestDepTest", sourceSets.test.get())
+      tasks.register("allLatestDepTests") { dependsOn(latest) }
+      // Disabled to schedule the coverage dependencies without resolving the JaCoCo tool or agent.
+      tasks.withType<Test>().configureEach {
+        extensions.configure<JacocoTaskExtension> { isEnabled = false }
+      }
+      tasks.jacocoTestReport {
+        enabled = false
+        dependsOn(tasks.test)
+      }
+      tasks.jacocoTestCoverageVerification { enabled = false }
+      """ + recordingTestHelper,
+    )
+    writeJavaSource("Sample", "class Sample {}", "test", "core")
+
+    assertThat(executedTests(run("ciLatestDepTest", "-PcheckCoverage", "-Pslot=1/2")))
+      .containsExactlyInAnyOrder(":core:test", ":core:latestDepTest")
+    assertThat(executedTests(run("ciLatestDepTest", "-PcheckCoverage", "-Pslot=2/2"))).isEmpty()
+  }
+
+  @Test
+  fun `tests requested alongside an aggregate run exactly once across slots`() {
+    setupAggregate("one", "two")
+    writeSettings(
+      """
+      rootProject.name = "ci-sharding"
+      include(":one", ":two", ":outside")
+      """,
+    )
+    setupDefaultTestProject("one")
+    setupDefaultTestProject("two")
+    setupDefaultTestProject("outside")
+    val targets = arrayOf("ciTest", ":two:test", ":outside:test", "--rerun-tasks")
+    val expected = listOf(":one:test", ":two:test", ":outside:test")
+
+    val totalSlots = 3
+    val bySlot = (1..totalSlots).associateWith { executedTests(run(*targets, "-Pslot=$it/$totalSlots")) }
+    assertThat(bySlot.values.flatten()).containsExactlyInAnyOrderElementsOf(expected)
+    // The aggregate places :one and :two via round-robin; :outside uses its project hash slot.
+    assertThat(bySlot.getValue(1)).contains(":one:test")
+    assertThat(bySlot.getValue(2)).contains(":two:test")
+    assertThat(bySlot.getValue(slotFor(":outside", totalSlots))).contains(":outside:test")
+
+    assertThat(executedTests(run(*targets, "-Pslot=1/1"))).containsExactlyInAnyOrderElementsOf(expected)
+  }
+
+  @Test
   fun `default suite and suites sharing setup are grouped and non-split projects stay lazy`() {
     setupAggregate("multi", "plain")
     writeFile(

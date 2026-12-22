@@ -171,9 +171,9 @@ private sealed interface ShardUnit {
 /**
  * Creates a single aggregate root task that depends on matching subproject tasks.
  *
- * When a slot is active, matching units are distributed by stratified round-robin: Testcontainers
+ * When one of several slots is active, matching units are distributed by stratified round-robin: Testcontainers
  * units first, then regular test-bearing units, then empty lifecycle tasks, sorted alphabetically
- * by key within each stratum. With [suiteSharding] and several active slots, a project whose
+ * by key within each stratum. With [suiteSharding], a project whose
  * aggregate runs suites besides its default one is split into suite groups (see [testShardGroups]).
  * JaCoCo projects keep project placement for their coverage tasks and execution data. Git filtering
  * selects the same project aggregates either way.
@@ -212,11 +212,13 @@ private fun Project.createRootTask(
       return true
     }
 
-    fun wireCoverage(subproject: Project) {
-      if (subproject.checksCoverage(checkCoverage, checkCoverageOnFirstTestJvm, testJvm)) {
-        subproject.tasks.findByName("jacocoTestReport")?.let { dependsOn(it) }
-        subproject.tasks.findByName("jacocoTestCoverageVerification")?.let { dependsOn(it) }
-      }
+    fun coverageTasks(subproject: Project): List<Task> = if (subproject.checksCoverage(checkCoverage, checkCoverageOnFirstTestJvm, testJvm)) {
+      listOfNotNull(
+        subproject.tasks.findByName("jacocoTestReport"),
+        subproject.tasks.findByName("jacocoTestCoverageVerification"),
+      )
+    } else {
+      emptyList()
     }
 
     if (activeSlot == null) {
@@ -228,12 +230,10 @@ private fun Project.createRootTask(
         if (aggregate != null) {
           dependsOn(aggregate)
         }
-        wireCoverage(subproject)
+        dependsOn(coverageTasks(subproject))
       }
       return@register
     }
-
-    sharding.recordAggregate(rootTaskPath)
 
     val units = mutableListOf<ShardUnit>()
     for (subproject in matchingSubprojects) {
@@ -242,7 +242,6 @@ private fun Project.createRootTask(
       val hasTests = if (suiteSharding != null) testTaskNames.any(suiteSharding.runs) else hasAggregate
       val isTestcontainers = subproject.path in sharding.testcontainersProjects
       val splitSuites = suiteSharding != null &&
-        activeSlot.total > 1 &&
         hasAggregate &&
         subproject.path !in sharding.jacocoProjects &&
         // Judged on registered names, so projects that stay whole do not realize their Test tasks on other runners.
@@ -282,28 +281,23 @@ private fun Project.createRootTask(
     units.forEachIndexed { index, unit ->
       when (unit) {
         is ShardUnit.ProjectUnit -> {
-          if (!activeSlot.selectsIndex(index, "Project ${unit.key}")) {
-            return@forEachIndexed
+          val selected = activeSlot.selectsIndex(index, "Project ${unit.key}")
+          val aggregate = if (selected) unit.subproject.tasks.findByName(subProjTaskName) else null
+          val rootTasks = if (selected && (aggregate == null || isAffectedByGit(aggregate))) {
+            listOfNotNull(aggregate) + coverageTasks(unit.subproject)
+          } else {
+            emptyList()
           }
-          val aggregate = unit.subproject.tasks.findByName(subProjTaskName)
-          if (aggregate != null && !isAffectedByGit(aggregate)) {
-            return@forEachIndexed
-          }
-          if (aggregate != null) {
-            dependsOn(aggregate)
-            sharding.recordProjectAggregate(rootTaskPath, unit.subproject.path, aggregate.path)
-          }
-          wireCoverage(unit.subproject)
+          dependsOn(rootTasks)
+          val runs = suiteSharding?.runs ?: { true }
+          sharding.recordProject(rootTaskPath, unit.subproject.path, selected, runs, rootTasks.map { it.path })
         }
 
         is ShardUnit.SuiteGroupUnit -> {
           val selected = activeSlot.selectsIndex(index, "Test suite group ${unit.key}")
-          val affected = affectedByAggregate.getOrPut(unit.aggregate) { isAffectedByGit(unit.aggregate) }
-          if (!affected) {
-            return@forEachIndexed
-          }
           sharding.recordGroup(rootTaskPath, unit.key, unit.group, selected)
-          if (selected) {
+          val affected = affectedByAggregate.getOrPut(unit.aggregate) { isAffectedByGit(unit.aggregate) }
+          if (affected && selected) {
             dependsOn(unit.group.filter { it in unit.children })
           }
         }

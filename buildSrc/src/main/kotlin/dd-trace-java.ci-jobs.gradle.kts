@@ -22,21 +22,12 @@ private val testSharding = registerTestSharding().also { sharding ->
     pluginManager.withPlugin("jacoco") { sharding.jacocoProjects.add(path) }
     pluginManager.withPlugin("dd-trace-java.testcontainers") { sharding.testcontainersProjects.add(path) }
   }
-  sharding.slot?.let { slot ->
-    // Scheduled root aggregates place tests via stratified round-robin; direct invocations use the project hash slot.
-    val hasScheduledAggregate = sharding.hasScheduledAggregate
+  if (sharding.slot != null) {
     val selectedTests = sharding.selectedTests
     allprojects {
-      val inHashSlot = slot.slotFor(path) == slot.selected
       tasks.withType<Test>().configureEach {
         val testPath = path
-        onlyIf("Project or test suite is in selected slot") {
-          if (hasScheduledAggregate.get()) {
-            testPath in selectedTests.get()
-          } else {
-            inHashSlot
-          }
-        }
+        onlyIf("Project or test suite is in selected slot") { testPath in selectedTests.get() }
       }
     }
   }

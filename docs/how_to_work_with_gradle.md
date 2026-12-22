@@ -1233,8 +1233,8 @@ runs suites besides its default one (`test` or `latestDepTest`, with their forke
 split by suite group instead. A group holds a suite and its forked companion, tests linked by
 `dependsOn` or `finalizedBy`, and tests sharing an explicit setup task of the project, such as an
 application build. JaCoCo projects keep project placement for their coverage tasks and execution
-data. Direct test invocations (without a scheduled root aggregate) fall back to hash-based
-project slots.
+data. Tests that no scheduled root aggregate places, such as directly requested ones, fall back to
+hash-based project slots. A single slot (`-Pslot=1/1`) runs everything.
 
 Tests linked only through inferred dependencies, such as one test consuming another's outputs,
 fail the build with the list of links: declare them with `dependsOn` or `finalizedBy` so both

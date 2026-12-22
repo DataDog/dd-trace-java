@@ -7,7 +7,6 @@ import org.gradle.api.execution.TaskExecutionGraph
 import org.gradle.api.file.FileCollection
 import org.gradle.api.logging.Logging
 import org.gradle.api.model.ObjectFactory
-import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.SourceSetContainer
@@ -110,8 +109,10 @@ internal fun parseSlot(slot: String): Slot? {
 /**
  * Suite placement state shared by the root aggregates of one build.
  *
- * Root aggregates record their groups while they are configured. Only the aggregates that end up
- * in the task graph count: [selectedTests] is set once the graph is ready, and has no value before.
+ * Root aggregates record their placements while they are configured. Only the aggregates that end up
+ * in the task graph count: [selectedTests] is set once the graph is ready, and is empty before.
+ *
+ * @property slot the active slot, or `null` when tests are not sliced
  */
 internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   /** Paths of the projects applying JaCoCo, which keep project placement for their coverage data. */
@@ -120,28 +121,31 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   /** Paths of the projects applying Testcontainers, stratified separately during round-robin sharding. */
   val testcontainersProjects = mutableSetOf<String>()
 
-  /** Whether at least one root aggregate task is scheduled in the task graph. */
-  val hasScheduledAggregate: Property<Boolean> = objects.property(Boolean::class.java).apply { finalizeValueOnRead() }
-
-  /** Test paths allowed to run on this runner by the scheduled root aggregates. */
+  /** Paths of the scheduled tests allowed to run on this runner. */
   val selectedTests: SetProperty<String> = objects.setProperty(String::class.java).apply { finalizeValueOnRead() }
 
-  private val recordedAggregates = mutableSetOf<String>()
+  /**
+   * A whole project placed by a root aggregate.
+   *
+   * @property runs selects, by name, the Test tasks the root aggregate places with the project
+   * @property rootTasks paths of the project tasks the root aggregate depends on
+   */
+  private class ProjectPlacement(
+    val projectPath: String,
+    val selected: Boolean,
+    val runs: (String) -> Boolean,
+    val rootTasks: List<String>,
+  )
+
+  private val projectsByAggregate = mutableMapOf<String, MutableList<ProjectPlacement>>()
   private val selectedByAggregate = mutableMapOf<String, MutableSet<String>>()
-  private val selectedProjectAggregatesByAggregate = mutableMapOf<String, MutableList<Pair<String, String>>>()
   private val groupKeysByAggregate = mutableMapOf<String, MutableMap<String, String>>()
 
-  fun recordAggregate(aggregatePath: String) {
-    recordedAggregates.add(aggregatePath)
-  }
-
-  fun recordProjectAggregate(aggregatePath: String, projectPath: String, projectAggregatePath: String) {
-    recordedAggregates.add(aggregatePath)
-    selectedProjectAggregatesByAggregate.getOrPut(aggregatePath) { mutableListOf() }.add(projectPath to projectAggregatePath)
+  fun recordProject(aggregatePath: String, projectPath: String, selected: Boolean, runs: (String) -> Boolean, rootTasks: List<String>) {
+    projectsByAggregate.getOrPut(aggregatePath) { mutableListOf() }.add(ProjectPlacement(projectPath, selected, runs, rootTasks))
   }
 
   fun recordGroup(aggregatePath: String, key: String, group: Set<Test>, selected: Boolean) {
-    recordedAggregates.add(aggregatePath)
     val groupKeys = groupKeysByAggregate.getOrPut(aggregatePath) { mutableMapOf() }
     group.forEach { groupKeys[it.path] = key }
     if (selected) {
@@ -149,26 +153,34 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
     }
   }
 
-  fun onTaskGraphReady(graph: TaskExecutionGraph) {
-    val scheduledAggregates = recordedAggregates.filter(graph::hasTask)
-    hasScheduledAggregate.set(scheduledAggregates.isNotEmpty())
-    hasScheduledAggregate.finalizeValue()
+  /**
+   * Selects the scheduled tests to run in [slot]. Tests placed by a scheduled root aggregate follow
+   * that placement. Other tests, such as directly requested ones, use the hash slot of their project.
+   */
+  fun onTaskGraphReady(graph: TaskExecutionGraph, slot: Slot) {
+    val groupKeys = groupKeysByAggregate.filterKeys(graph::hasTask).values
+    val projects = projectsByAggregate.filterKeys(graph::hasTask).values.flatten()
+    val projectsByPath = projects.groupBy { it.projectPath }
 
-    val selected = mutableSetOf<String>()
-    selectedByAggregate.filterKeys(graph::hasTask).values.forEach(selected::addAll)
+    // Tests the selected aggregates and coverage tasks lead to, whatever their names.
+    val selected = selectedByAggregate.filterKeys(graph::hasTask).values.flatMapTo(mutableSetOf()) { it }
+    val tasksByPath = graph.allTasks.associateBy { it.path }
+    for (project in projects) {
+      val rootTasks = project.rootTasks.mapNotNull(tasksByPath::get)
+      collectSameProjectTests(rootTasks, project.projectPath, graph, selected)
+    }
 
-    val projectAggregates = selectedProjectAggregatesByAggregate.filterKeys(graph::hasTask).values.flatten()
-    if (projectAggregates.isNotEmpty()) {
-      val tasksByPath = graph.allTasks.associateBy { it.path }
-      for ((projectPath, projectAggregatePath) in projectAggregates) {
-        val task = tasksByPath[projectAggregatePath] ?: continue
-        collectSameProjectTests(task, projectPath, graph, selected)
+    for (test in graph.allTasks.filterIsInstance<Test>()) {
+      val projectPath = test.project.path
+      val placements = projectsByPath[projectPath].orEmpty().filter { it.runs(test.name) }
+      val isPlaced = placements.isNotEmpty() || groupKeys.any { test.path in it }
+      if (if (isPlaced) placements.any { it.selected } else slot.slotFor(projectPath) == slot.selected) {
+        selected.add(test.path)
       }
     }
     selectedTests.set(selected)
     selectedTests.finalizeValue()
 
-    val groupKeys = groupKeysByAggregate.filterKeys(graph::hasTask).values
     if (groupKeys.isNotEmpty()) {
       checkSuiteLinks(graph, groupKeys)
     }
@@ -213,16 +225,15 @@ internal class TestSharding(val slot: Slot?, objects: ObjectFactory) {
   }
 }
 
-/** Collects Test tasks in [projectPath] reachable from [root] in the execution graph. */
+/** Collects Test tasks in [projectPath] reachable from [roots] in the execution graph. */
 private fun collectSameProjectTests(
-  root: Task,
+  roots: List<Task>,
   projectPath: String,
   graph: TaskExecutionGraph,
   out: MutableSet<String>,
 ) {
   val visited = mutableSetOf<Task>()
-  val pending = ArrayDeque<Task>()
-  pending.add(root)
+  val pending = ArrayDeque(roots)
   while (pending.isNotEmpty()) {
     val task = pending.removeFirst()
     if (!visited.add(task)) {
@@ -248,10 +259,13 @@ private fun testsReachedThrough(task: Task, memo: MutableMap<Task, Set<Test>>, l
 
 /** Registers the [TestSharding] extension on the root project and its task graph hook. */
 internal fun Project.registerTestSharding(): TestSharding {
-  val slot = providers.gradleProperty("slot").orNull?.let(::parseSlot)
+  // A single slot runs everything, so it needs no slicing.
+  val slot = providers.gradleProperty("slot").orNull?.let(::parseSlot)?.takeIf { it.total > 1 }
   val sharding = TestSharding(slot, objects)
   extensions.add(TestSharding::class.java, "testSharding", sharding)
-  gradle.taskGraph.whenReady { sharding.onTaskGraphReady(this) }
+  if (slot != null) {
+    gradle.taskGraph.whenReady { sharding.onTaskGraphReady(this, slot) }
+  }
   return sharding
 }
 
