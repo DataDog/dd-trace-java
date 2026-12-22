@@ -47,11 +47,24 @@ final class SparkConnectSession {
   /** {@code spark.datadog.tags.*} values shared by every job of the session so far. */
   private Map<String, String> commonTags;
 
+  /** Latest event time seen for the session: its start, its jobs, and its failed operations. */
+  private long lastActivityMs;
+
   SparkConnectSession(String sessionId, String userId, long startTimeMs, int currentExecutorCount) {
     this.sessionId = sessionId;
     this.userId = userId;
     this.startTimeMs = startTimeMs;
     this.rollup = new SparkApplicationRollup(currentExecutorCount);
+    this.lastActivityMs = startTimeMs;
+  }
+
+  /** Records activity at {@code timeMs}; events can reach the bus slightly out of time order. */
+  void touch(long timeMs) {
+    lastActivityMs = Math.max(lastActivityMs, timeMs);
+  }
+
+  long lastActivityMs() {
+    return lastActivityMs;
   }
 
   /** Reserves the session span's identity at the session's first job. */
