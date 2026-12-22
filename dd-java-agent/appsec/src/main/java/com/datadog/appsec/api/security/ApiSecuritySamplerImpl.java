@@ -62,6 +62,13 @@ public class ApiSecuritySamplerImpl implements ApiSecuritySampler {
 
   @Override
   public boolean preSampleRequest(final @Nonnull AppSecRequestContext ctx, final String framework) {
+    // No HTTP method was published (e.g. gRPC), so the request can never be sampled and must not
+    // count as a missing route
+    final String method = ctx.getMethod();
+    if (method == null) {
+      return false;
+    }
+
     String route = ctx.getRoute();
 
     // If route is absent, use http.endpoint as fallback (RFC-1076)
@@ -83,10 +90,6 @@ public class ApiSecuritySamplerImpl implements ApiSecuritySampler {
       }
     }
 
-    final String method = ctx.getMethod();
-    if (method == null) {
-      return false;
-    }
     final int statusCode = ctx.getResponseStatus();
     if (statusCode <= 0) {
       return false;
