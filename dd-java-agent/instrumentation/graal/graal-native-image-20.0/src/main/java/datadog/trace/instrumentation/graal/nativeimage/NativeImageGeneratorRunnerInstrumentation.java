@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.graal.nativeimage;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
 import datadog.environment.SystemProperties;
@@ -35,14 +34,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
     public static void onEnter(@Advice.Argument(value = 0, readOnly = false) String[] args) {
       int oldLength = args.length;
 
-      // attempt to extract configured image name, so we can use it for the service name
-      for (int i = 0; i < oldLength; i++) {
-        if (args[i].startsWith("-H:Name=")) {
-          String name = args[i].substring(8);
-          CapturedEnvironment.get().getProperties().put(SERVICE_NAME, name);
-          break;
-        }
-      }
+      // use the image name and main class for the service name and process tags
+      CapturedEnvironment.get().captureNativeImageArgs(Arrays.asList(args));
 
       // !!! Important - if you add more args entries here, make sure to update the array copy below
       args =
@@ -214,14 +207,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
   public static class ExtractedArgsAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void onExit(@Advice.Return List<String> expandedArgs) {
-      // GraalVM 22.x supports arg files, so repeat image name check after expansion
-      for (int i = 0; i < expandedArgs.size(); i++) {
-        if (expandedArgs.get(i).startsWith("-H:Name=")) {
-          String name = expandedArgs.get(i).substring(8);
-          CapturedEnvironment.get().getProperties().put(SERVICE_NAME, name);
-          break;
-        }
-      }
+      // GraalVM 22.x supports arg files, so repeat the check after expansion
+      CapturedEnvironment.get().captureNativeImageArgs(expandedArgs);
     }
   }
 }

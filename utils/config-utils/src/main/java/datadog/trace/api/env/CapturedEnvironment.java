@@ -25,7 +25,6 @@ public class CapturedEnvironment {
       mainClass = JavaVirtualMachine.getMainClass();
     }
 
-    @VisibleForTesting
     ProcessInfo(String mainClass, File jarFile) {
       this.mainClass = mainClass;
       this.jarFile = jarFile;
@@ -49,6 +48,36 @@ public class CapturedEnvironment {
 
   public ProcessInfo getProcessInfo() {
     return processInfo;
+  }
+
+  /**
+   * Replaces the details of the native-image builder with those of the application being built.
+   *
+   * @param builderArgs the arguments passed to the native-image builder
+   */
+  public void captureNativeImageArgs(final Iterable<String> builderArgs) {
+    for (final String arg : builderArgs) {
+      final String imageName = hostedOption(arg, "-H:Name");
+      if (imageName != null) {
+        properties.put(GeneralConfig.SERVICE_NAME, imageName);
+      }
+      final String mainClass = hostedOption(arg, "-H:Class");
+      if (mainClass != null) {
+        processInfo = new ProcessInfo(mainClass, null);
+      }
+    }
+  }
+
+  /**
+   * Returns the value of {@code arg} if it sets {@code option}, otherwise {@code null}. GraalVM may
+   * record where an option came from: {@code -H:Name@explicit image name=app}.
+   */
+  private static String hostedOption(final String arg, final String option) {
+    if (!arg.startsWith(option + "=") && !arg.startsWith(option + "@")) {
+      return null;
+    }
+    final int separator = arg.indexOf('=');
+    return separator < 0 || separator == arg.length() - 1 ? null : arg.substring(separator + 1);
   }
 
   @VisibleForTesting
