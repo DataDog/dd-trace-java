@@ -1,5 +1,15 @@
 package datadog.trace.core;
 
+import static datadog.trace.api.KnownTags.HTTP_METHOD;
+import static datadog.trace.api.KnownTags.HTTP_METHOD_NAME;
+import static datadog.trace.api.KnownTags.HTTP_ROUTE;
+import static datadog.trace.api.KnownTags.HTTP_ROUTE_NAME;
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE;
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE_NAME;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME_NAME;
+import static datadog.trace.api.KnownTags.SPAN_KIND;
+import static datadog.trace.api.KnownTags.SPAN_KIND_NAME;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 import datadog.trace.api.KnownTags;
@@ -44,15 +54,12 @@ public class GetTagBenchmark {
    * bucket. A power-of-two length lets the index wrap with a mask.
    */
   private static final String[] KNOWN_HELD = {
-    KnownTags.SPAN_KIND_NAME,
-    KnownTags.HTTP_ROUTE_NAME,
-    KnownTags.PEER_HOSTNAME_NAME,
-    KnownTags.HTTP_STATUS_CODE_NAME
+    SPAN_KIND_NAME, HTTP_ROUTE_NAME, PEER_HOSTNAME_NAME, HTTP_STATUS_CODE_NAME
   };
 
   /** {@link #KNOWN_HELD} by id, in the same order. */
   private static final long[] KNOWN_HELD_IDS = {
-    KnownTags.SPAN_KIND, KnownTags.HTTP_ROUTE, KnownTags.PEER_HOSTNAME, KnownTags.HTTP_STATUS_CODE
+    SPAN_KIND, HTTP_ROUTE, PEER_HOSTNAME, HTTP_STATUS_CODE
   };
 
   private int next;
@@ -60,12 +67,12 @@ public class GetTagBenchmark {
 
   @Setup
   public void setup() {
-    nonConstantTagId = KnownTags.HTTP_ROUTE;
+    nonConstantTagId = HTTP_ROUTE;
     span = (DDSpan) TRACER.startSpan("benchmark", "get.tag");
-    span.setTag(KnownTags.SPAN_KIND_NAME, "client");
-    span.setTag(KnownTags.HTTP_ROUTE_NAME, "/users/{id}");
-    span.setTag(KnownTags.PEER_HOSTNAME_NAME, "db.example");
-    span.setTag(KnownTags.HTTP_STATUS_CODE_NAME, 200);
+    span.setTag(SPAN_KIND_NAME, "client");
+    span.setTag(HTTP_ROUTE_NAME, "/users/{id}");
+    span.setTag(PEER_HOSTNAME_NAME, "db.example");
+    span.setTag(HTTP_STATUS_CODE_NAME, 200);
     span.setTag("my.custom.tag", "custom");
     span.setTag("my.other.tag", 42);
   }
@@ -77,7 +84,7 @@ public class GetTagBenchmark {
 
   @Benchmark
   public Object knownTag_getTag() {
-    return span.getTag(KnownTags.HTTP_ROUTE_NAME);
+    return span.getTag(HTTP_ROUTE_NAME);
   }
 
   @Benchmark
@@ -98,17 +105,17 @@ public class GetTagBenchmark {
   /** A known tag the span doesn't hold: a clear slot bit can answer without a probe. */
   @Benchmark
   public Object missingKnownTag_getTag() {
-    return span.getTag(KnownTags.HTTP_METHOD_NAME);
+    return span.getTag(HTTP_METHOD_NAME);
   }
 
   @Benchmark
   public Object missingKnownTag_unsafeGetTag() {
-    return span.unsafeGetTag(KnownTags.HTTP_METHOD_NAME);
+    return span.unsafeGetTag(HTTP_METHOD_NAME);
   }
 
   @Benchmark
   public Object knownTag_unsafeGetTag() {
-    return span.unsafeGetTag(KnownTags.HTTP_ROUTE_NAME);
+    return span.unsafeGetTag(HTTP_ROUTE_NAME);
   }
 
   /** Every known tag the span holds, in turn; see {@link #KNOWN_HELD}. */
@@ -129,7 +136,7 @@ public class GetTagBenchmark {
 
   @Benchmark
   public Object knownTag_getTagById() {
-    return span.getTag(KnownTags.HTTP_ROUTE);
+    return span.getTag(HTTP_ROUTE);
   }
 
   @Benchmark
@@ -148,27 +155,27 @@ public class GetTagBenchmark {
 
   @Benchmark
   public Object missingKnownTag_getTagById() {
-    return span.getTag(KnownTags.HTTP_METHOD);
+    return span.getTag(HTTP_METHOD);
   }
 
   @Benchmark
   public Object spanKind_getTag() {
-    return span.getTag(KnownTags.SPAN_KIND_NAME);
+    return span.getTag(SPAN_KIND_NAME);
   }
 
   @Benchmark
   public Object spanKind_getTagById() {
-    return span.getTag(KnownTags.SPAN_KIND);
+    return span.getTag(SPAN_KIND);
   }
 
   @Benchmark
   public Object httpStatusCode_getTag() {
-    return span.getTag(KnownTags.HTTP_STATUS_CODE_NAME);
+    return span.getTag(HTTP_STATUS_CODE_NAME);
   }
 
   @Benchmark
   public Object httpStatusCode_getTagById() {
-    return span.getTag(KnownTags.HTTP_STATUS_CODE);
+    return span.getTag(HTTP_STATUS_CODE);
   }
 
   /** {@link #knownTags_cycle_getTag} by id; the ids come from an array, so none is constant. */

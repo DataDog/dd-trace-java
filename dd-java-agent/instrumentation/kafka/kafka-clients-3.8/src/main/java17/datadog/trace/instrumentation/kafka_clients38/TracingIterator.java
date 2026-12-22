@@ -161,7 +161,7 @@ public class TracingIterator implements Iterator<ConsumerRecord<?, ?>> {
                 val.headers(),
                 Utils.DSM_TRANSACTION_SOURCE_READER);
       }
-    } catch (final Exception e) {
+    } catch (final Exception | LinkageError | AssertionError e) {
       log.debug("Error starting new record span", e);
     }
   }

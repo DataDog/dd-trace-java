@@ -228,10 +228,12 @@ public interface AgentSpan
   /**
    * Id-keyed {@link #getTag(String)}: the caller passes a {@code KnownTags} id instead of a name.
    * The default resolves the id to its name and delegates, which is correct for every
-   * implementation; the core span overrides it to skip the name lookup.
+   * implementation; the core span overrides it to skip the name lookup. An id with no name, such as
+   * {@code 0} for an unregistered tag, has no tag.
    */
   default Object getTag(long tagId) {
-    return getTag(KnownTagCodec.nameOf(tagId));
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? null : getTag(name);
   }
 
   @Override
