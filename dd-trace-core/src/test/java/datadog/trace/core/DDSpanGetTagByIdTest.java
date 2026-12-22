@@ -35,10 +35,10 @@ class DDSpanGetTagByIdTest extends DDCoreJavaSpecification {
   @Test
   void readsATagSetByName() {
     span.setTag("peer.hostname", "db.internal");
-    span.setTag("peer.port", 5432);
+    span.setTag("db.command.results.count", 12);
 
     assertEquals("db.internal", span.getTag(KnownTags.PEER_HOSTNAME));
-    assertEquals(5432, span.getTag(KnownTags.PEER_PORT));
+    assertEquals(12, span.getTag(KnownTags.DB_COMMAND_RESULTS_COUNT));
   }
 
   @Test
