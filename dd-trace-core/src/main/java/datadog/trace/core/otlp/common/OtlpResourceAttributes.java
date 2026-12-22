@@ -212,10 +212,16 @@ public final class OtlpResourceAttributes {
   /**
    * Builds {@code k8s.pod.uid}, {@code k8s.container.name} and {@code container.id}, or {@code
    * datadog.container.cgroup_inode} when the container ID is unknown. An attribute the user already
-   * set as a global tag under the same OTel key is left to the user's value. Each attribute is
-   * checked on its own, and Datadog spellings such as {@code container_id} or {@code
-   * kube_container_name} are not checked: the Agent only reads the OTel keys. To leave the
-   * container identity to the user, set {@code DD_METRICS_OTEL_CONTAINER_IDENTITY=pod}.
+   * set as a global tag under the same OTel key is left to the user's value; each attribute is
+   * checked on its own.
+   *
+   * <p>Datadog spellings such as {@code container_id} or {@code kube_container_name} are not
+   * checked. The Agent looks the container up only from the OTel keys, and copies a Datadog
+   * spelling onto the metrics as a plain tag. So a user overriding the container should set {@code
+   * container.id}, which the Agent then uses to find all the container tags. A user who sets {@code
+   * container_id} and wants only that value should also set {@code
+   * DD_METRICS_OTEL_CONTAINER_IDENTITY=pod}; otherwise the metrics also carry the {@code
+   * container_id} the Agent derives from the attributes added here.
    */
   static Map<String, Object> metricsResourceAttributes(
       Map<String, ?> globalTags,
