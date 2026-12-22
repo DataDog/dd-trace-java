@@ -64,14 +64,6 @@ class OtlpResourceAttributesTest {
   }
 
   @Test
-  void nothingWhenIdentityIsNone() {
-    Properties properties = new Properties();
-    properties.setProperty(METRICS_OTEL_CONTAINER_IDENTITY, "none");
-
-    assertEquals(attrs(), metricsResourceAttributes(Config.get(properties)));
-  }
-
-  @Test
   void podUidAloneIsAdded() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID),

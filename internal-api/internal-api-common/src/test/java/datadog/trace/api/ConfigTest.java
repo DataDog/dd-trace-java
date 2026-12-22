@@ -1191,13 +1191,12 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario              | value   | expected",
-    "all by default        |         | ALL     ",
-    "all                   | all     | ALL     ",
-    "pod                   | pod     | POD     ",
-    "none                  | none    | NONE    ",
-    "case-insensitive      | Pod     | POD     ",
-    "unknown value ignored | podonly | ALL     "
+    "scenario              | value | expected",
+    "all by default        |       | ALL     ",
+    "all                   | all   | ALL     ",
+    "pod                   | pod   | POD     ",
+    "case-insensitive      | Pod   | POD     ",
+    "unknown value ignored | none  | ALL     "
   })
   void metricsOtelContainerIdentityDefaultsToAll(
       String value, OtlpConfig.ContainerIdentity expected) throws Exception {

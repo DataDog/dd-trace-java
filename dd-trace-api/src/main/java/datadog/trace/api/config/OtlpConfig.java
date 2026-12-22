@@ -68,10 +68,8 @@ public final class OtlpConfig {
   public enum ContainerIdentity {
     /** The pod UID and the container identity: pod and container tags. */
     ALL,
-    /** Only the pod UID: pod tags through the Datadog Agent, no container tags. */
-    POD,
-    /** Nothing: the tracer neither looks up nor sends any pod or container identity. */
-    NONE
+    /** Only the pod UID: pod tags, no container tags. */
+    POD
   }
 
   private OtlpConfig() {}

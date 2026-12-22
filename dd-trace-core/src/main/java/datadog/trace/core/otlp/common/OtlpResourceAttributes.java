@@ -2,6 +2,7 @@ package datadog.trace.core.otlp.common;
 
 import static datadog.communication.ddagent.TracerVersion.TRACER_VERSION;
 import static datadog.trace.api.DDTags.SDK_OTLP_EXPORT;
+import static datadog.trace.api.config.OtlpConfig.ContainerIdentity.POD;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.LONG_ATTRIBUTE;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ARRAY_ATTRIBUTE;
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
@@ -178,18 +179,13 @@ public final class OtlpResourceAttributes {
    * Builds the extra resource attributes for the OTLP metrics export: the Kubernetes pod UID and
    * the container identity, so the Agent can add the pod and container tags. See {@link
    * #metricsResourceAttributes(Map, String, String, String, long)}. {@link
-   * Config#getMetricsOtelContainerIdentity()} limits it to the pod UID ({@code POD}) or turns it
-   * off ({@code NONE}); only what is sent is looked up.
+   * Config#getMetricsOtelContainerIdentity()} can limit it to the pod UID ({@code POD}); then the
+   * container identity is not looked up.
    */
   static Map<String, Object> metricsResourceAttributes(Config config) {
-    switch (config.getMetricsOtelContainerIdentity()) {
-      case NONE:
-        return emptyMap();
-      case POD:
-        return metricsResourceAttributes(
-            config.getGlobalTags(), ContainerInfo.getPodUid(), null, null, 0);
-      default:
-        break;
+    if (config.getMetricsOtelContainerIdentity() == POD) {
+      return metricsResourceAttributes(
+          config.getGlobalTags(), ContainerInfo.getPodUid(), null, null, 0);
     }
     return metricsResourceAttributes(
         config.getGlobalTags(),
@@ -204,8 +200,8 @@ public final class OtlpResourceAttributes {
    * datadog.container.cgroup_inode} when the container ID is unknown. An attribute the user already
    * set as a global tag under the same OTel key is left to the user's value. Each attribute is
    * checked on its own, and Datadog spellings such as {@code container_id} or {@code
-   * kube_container_name} are not checked: the Agent only reads the OTel keys. To send only the
-   * user's values, set {@code DD_METRICS_OTEL_CONTAINER_IDENTITY=none}.
+   * kube_container_name} are not checked: the Agent only reads the OTel keys. To leave the
+   * container identity to the user, set {@code DD_METRICS_OTEL_CONTAINER_IDENTITY=pod}.
    */
   static Map<String, Object> metricsResourceAttributes(
       Map<String, ?> globalTags,
