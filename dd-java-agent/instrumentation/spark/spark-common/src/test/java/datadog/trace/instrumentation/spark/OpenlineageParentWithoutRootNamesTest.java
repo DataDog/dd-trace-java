@@ -2,6 +2,10 @@ package datadog.trace.instrumentation.spark;
 
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAME;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAMESPACE;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_PARENT_RUN_ID;
+import static datadog.trace.instrumentation.spark.OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_RUN_ID;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.applicationStart;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.jobStart;
 import static datadog.trace.instrumentation.spark.SparkTestEvents.jobSucceeded;
@@ -98,10 +102,9 @@ class OpenlineageParentWithoutRootNamesTest extends AbstractInstrumentationTest 
   }
 
   private static void setFourKeys(BiConsumer<String, String> set) {
-    set.accept(OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAMESPACE, "default");
-    set.accept(
-        OpenlineageParentContext.OPENLINEAGE_PARENT_JOB_NAME, "dag-push-to-s3-spark.upload_to_s3");
-    set.accept(OpenlineageParentContext.OPENLINEAGE_PARENT_RUN_ID, PARENT_RUN_ID);
-    set.accept(OpenlineageParentContext.OPENLINEAGE_ROOT_PARENT_RUN_ID, ROOT_PARENT_RUN_ID);
+    set.accept(OPENLINEAGE_PARENT_JOB_NAMESPACE, "default");
+    set.accept(OPENLINEAGE_PARENT_JOB_NAME, "dag-push-to-s3-spark.upload_to_s3");
+    set.accept(OPENLINEAGE_PARENT_RUN_ID, PARENT_RUN_ID);
+    set.accept(OPENLINEAGE_ROOT_PARENT_RUN_ID, ROOT_PARENT_RUN_ID);
   }
 }

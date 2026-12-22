@@ -452,8 +452,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   /**
-   * Returns the OpenLineage parent to use for an application span. With span links enabled, only a
-   * complete, nonzero context suitable for an external link is kept.
+   * Returns the OpenLineage parent to use for an application or Connect session span. With span
+   * links enabled, only a complete, nonzero context suitable for an external link is kept.
    *
    * <p>The legacy parent factory intentionally keeps its historical validation behavior. The
    * enabled topology is stricter because a partial external context must never prevent the local
