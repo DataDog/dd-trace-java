@@ -194,15 +194,6 @@ public final class JvmOtlpRuntimeMetrics {
     }
 
     try {
-      // Ensure OtelMetricStorage can serialize io.opentelemetry.api Attributes recorded below;
-      // the otel-shim registers an equivalent reader on its own class-loader, but agent-jmxfetch
-      // does not depend on the shim — so we register one here for our Attributes class-loader.
-      OtelMetricStorage.registerAttributeReader(
-          Attributes.class.getClassLoader(),
-          (attributes, visitor) ->
-              ((Attributes) attributes)
-                  .forEach((a, v) -> visitor.visitAttribute(a.getType().ordinal(), a.getKey(), v)));
-
       Attributes legacyJmxAttributes = buildLegacyJmxAttributes();
       MemoryAttributes memoryAttributes = new MemoryAttributes(legacyJmxAttributes);
       ThreadMXBean threadBean = ManagementFactory.getThreadMXBean();

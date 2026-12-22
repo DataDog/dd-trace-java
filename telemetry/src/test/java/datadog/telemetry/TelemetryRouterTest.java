@@ -51,7 +51,8 @@ class TelemetryRouterTest {
   @BeforeEach
   void setup() {
     agentTelemetryClient = TelemetryClient.buildAgentClient(okHttpClient, AGENT_URL, NEVER_RETRY);
-    intakeTelemetryClient = new TelemetryClient(okHttpClient, NEVER_RETRY, INTAKE_URL, API_KEY);
+    intakeTelemetryClient =
+        new TelemetryClient(okHttpClient, NEVER_RETRY, INTAKE_URL, API_KEY, false);
     router =
         new TelemetryRouter(
             ddAgentFeaturesDiscovery, agentTelemetryClient, intakeTelemetryClient, false);

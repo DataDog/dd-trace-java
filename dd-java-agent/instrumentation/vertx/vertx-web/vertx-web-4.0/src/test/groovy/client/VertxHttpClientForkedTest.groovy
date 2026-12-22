@@ -92,7 +92,7 @@ class VertxHttpClientForkedTest extends HttpClientTest implements TestingNettyHt
     assertTraces(1) {
       trace(size(1)) {
         clientSpan(it, null, method, false, false, url, null, true, null, false,
-          ["error.stack": { String },
+          ["error.stack": String,
             "error.message": { String s -> s.startsWith("The timeout period of ${timeout}ms has been exceeded")},
             "error.type": { String s -> s.endsWith("NoStackTraceTimeoutException")}])
       }

@@ -12,6 +12,7 @@ import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.instrumentation.jetty.JettyRequestCompletion;
 import net.bytebuddy.asm.Advice;
 import org.eclipse.jetty.server.HttpChannel;
 import org.eclipse.jetty.server.Request;
@@ -80,28 +81,34 @@ public class JettyServerAdvice {
     }
   }
 
-  /**
-   * Jetty ensures that connections are reset immediately after the response is sent. This provides
-   * a reliable point to finish the server span at the last possible moment.
-   */
+  /** Finishes the server span when Jetty resets the channel after sending the response. */
   public static class ResetAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void stopSpan(@Advice.This final HttpChannel channel) {
-      Request req = channel.getRequest();
-      Object contextObj = req.getAttribute(DD_CONTEXT_ATTRIBUTE);
-      if (contextObj instanceof Context) {
-        final Context context = (Context) contextObj;
-        final AgentSpan span = fromContext(context);
-        if (span != null) {
-          DECORATE.onResponse(span, channel);
-          DECORATE.beforeFinish(context);
-          span.finish();
-        }
-      }
+      DECORATE.finishSpan(channel, null);
     }
 
     private void muzzleCheck(HttpChannel connection) {
       connection.run();
+    }
+  }
+
+  public static class CompletionFailureAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(@Advice.This HttpChannel channel, @Advice.Thrown Throwable failure) {
+      if (failure != null) {
+        JettyRequestCompletion.recordFailure(channel.getRequest(), failure);
+      }
+    }
+  }
+
+  public static class AbortAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void onExit(
+        @Advice.This HttpChannel channel, @Advice.Argument(0) Throwable failure) {
+      if (failure != null) {
+        DECORATE.finishSpan(channel, failure);
+      }
     }
   }
 }

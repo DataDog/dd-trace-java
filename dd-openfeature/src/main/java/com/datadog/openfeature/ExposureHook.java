@@ -4,6 +4,7 @@ import static com.datadog.openfeature.internal.evaluation.MetadataKeys.ALLOCATIO
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.DO_LOG;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.EXPOSURE_CACHE_HIT;
 import static com.datadog.openfeature.internal.evaluation.MetadataKeys.FEATURE_PREFIX;
+import static com.datadog.openfeature.internal.evaluation.MetadataKeys.allocationKey;
 import static java.util.Collections.emptyMap;
 import static java.util.Objects.requireNonNull;
 
@@ -36,6 +37,10 @@ import org.slf4j.LoggerFactory;
  * OpenFeature client. Inside a {@code MultiProvider} they run only with OpenFeature SDK 1.23.0 or
  * later. With an older SDK, Datadog receives no exposures from a provider inside a {@code
  * MultiProvider}, and {@code shouldSend()} is true for every exposure.
+ *
+ * <p>Evaluations through a provider built with {@link Provider.Options#exposuresEnabled(boolean)
+ * exposuresEnabled(false)} are not exposures: {@link Evaluation#isExposure()} and {@link
+ * Evaluation#shouldSend()} are false.
  *
  * <p>The callback runs on the evaluation thread: hand the data to a background queue instead of
  * writing it from the callback. An exception from the callback does not affect the evaluation. The
@@ -130,8 +135,7 @@ public final class ExposureHook implements Hook<Object> {
      *     when it failed or returned the default value.
      */
     public String getAllocationKey() {
-      final Object allocationKey = metadata().get(ALLOCATION_KEY);
-      return allocationKey instanceof String ? (String) allocationKey : null;
+      return allocationKey(metadata());
     }
 
     /**

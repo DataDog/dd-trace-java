@@ -1,7 +1,11 @@
 package datadog.trace.instrumentation.testng7;
 
+import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
+import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
+import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -10,9 +14,10 @@ import datadog.trace.api.Config;
 import datadog.trace.instrumentation.testng.TestNGUtils;
 import datadog.trace.instrumentation.testng.TracingListener;
 import datadog.trace.instrumentation.testng.execution.RetryAnalyzer;
-import datadog.trace.util.Strings;
 import java.util.Collections;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.matcher.ElementMatcher;
 import org.testng.IRetryAnalyzer;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
@@ -22,8 +27,6 @@ import org.testng.internal.TestListenerHelper;
 @AutoService(InstrumenterModule.class)
 public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibility
     implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
-  private final String commonPackageName = Strings.getPackageName(TestNGUtils.class.getName());
 
   public TestNGExecutionInstrumentation() {
     super("ci-visibility", "testng", "test-retry");
@@ -45,20 +48,22 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
         named("shouldRetryTestMethod").and(takesArgument(1, named("org.testng.ITestResult"))),
         TestNGExecutionInstrumentation.class.getName() + "$ExecutionAdvice");
 
-    transformer.applyAdvice(
-        named("runTestResultListener").and(takesArgument(0, named("org.testng.ITestResult"))),
-        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusAdvice");
-  }
+    ElementMatcher.Junction<MethodDescription> twoArgRunTestResultListener =
+        named("runTestResultListener")
+            .and(takesArguments(2))
+            .and(takesArgument(1, named("org.testng.ITestResult")));
 
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      commonPackageName + ".TestNGUtils",
-      commonPackageName + ".TestEventsHandlerHolder",
-      commonPackageName + ".TestNGClassListener",
-      commonPackageName + ".execution.RetryAnalyzer",
-      commonPackageName + ".TracingListener",
-    };
+    transformer.applyAdvice(
+        named("runTestResultListener")
+            .and(takesArguments(1))
+            .and(takesArgument(0, named("org.testng.ITestResult")))
+            // TestNG 7.13+ delegates the 1-arg overload to the 2-arg overload
+            .and(isDeclaredBy(not(declaresMethod(twoArgRunTestResultListener)))),
+        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusAdvice");
+
+    transformer.applyAdvice(
+        twoArgRunTestResultListener,
+        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusTwoArgsAdvice");
   }
 
   public static class ExecutionAdvice {
@@ -110,24 +115,15 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
     @SuppressWarnings("bytebuddy-exception-suppression")
     @Advice.OnMethodEnter
     public static void modifyStatus(@Advice.Argument(0) final ITestResult result) {
-      IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
-      if (!(retryAnalyzer instanceof RetryAnalyzer)) {
-        // test execution policies not injected
-        return;
-      }
-      RetryAnalyzer ddRetryAnalyzer = (RetryAnalyzer) retryAnalyzer;
+      RetryAnalyzer.modifyStatus(result);
+    }
+  }
 
-      if (result.getStatus() == ITestResult.FAILURE
-          && ddRetryAnalyzer.getAndResetSuppressFailures()) {
-        // "failed but within success percentage"
-        result.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
-      } else if (result.isSuccess() && ddRetryAnalyzer.shouldPropagateFailure()) {
-        // mark status as failed to propagate an earlier failure suppressed by TestNG
-        result.setStatus(ITestResult.FAILURE);
-        result.setThrowable(
-            new AssertionError(
-                "Datadog: propagating test failure based on aggregated execution results"));
-      }
+  public static class ModifyStatusTwoArgsAdvice {
+    @SuppressWarnings("bytebuddy-exception-suppression")
+    @Advice.OnMethodEnter
+    public static void modifyStatus(@Advice.Argument(1) final ITestResult result) {
+      RetryAnalyzer.modifyStatus(result);
     }
   }
 }

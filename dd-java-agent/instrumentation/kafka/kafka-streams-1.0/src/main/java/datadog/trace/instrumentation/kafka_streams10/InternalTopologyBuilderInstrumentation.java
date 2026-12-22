@@ -25,14 +25,6 @@ public class InternalTopologyBuilderInstrumentation extends InstrumenterModule.T
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".StreamingContextUpdater",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext"
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(named("build")).and(isPrivate()).and(takesArguments(1)),
