@@ -109,6 +109,33 @@ class InstrumenterConfigTest {
             .isIntegrationShortcutMatchingEnabled(integrationNames, defaultEnabled));
   }
 
+  @Test
+  void akkaSchedulerDisabledByDefault() {
+    assertFalse(InstrumenterConfig.get().isAkkaSchedulerEnabled());
+    assertTrue(InstrumenterConfig.get().toString().contains("akkaSchedulerEnabled=false"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void akkaSchedulerSystemProperty(boolean enabled) {
+    injectSysConfig("trace.akka.scheduler.enabled", Boolean.toString(enabled));
+    assertEquals(enabled, InstrumenterConfig.get().isAkkaSchedulerEnabled());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "TRACE_AKKA_SCHEDULER_ENABLED",
+        "TRACE_INTEGRATION_AKKA_SCHEDULER_ENABLED",
+        "INTEGRATION_AKKA_SCHEDULER_ENABLED"
+      })
+  void akkaSchedulerEnvironmentAliases(String key) {
+    injectEnvConfig(key, "true");
+    assertTrue(InstrumenterConfig.get().isAkkaSchedulerEnabled());
+    injectEnvConfig(key, "false");
+    assertFalse(InstrumenterConfig.get().isAkkaSchedulerEnabled());
+  }
+
   private static boolean randomIntegrationEnabled() {
     return InstrumenterConfig.get().isIntegrationEnabled(singletonList("random"), true);
   }

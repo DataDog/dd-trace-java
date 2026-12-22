@@ -88,6 +88,7 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_USE_U
 import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_FIELD_INJECTION;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_MAP_PER_STORE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.SERIALVERSIONUID_FIELD_INJECTION;
+import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_AKKA_SCHEDULER_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATIONS;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ANNOTATION_ASYNC;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS;
@@ -204,6 +205,7 @@ public class InstrumenterConfig {
   private final String httpURLConnectionClassName;
   private final String axisTransportClassName;
   private final boolean websocketTracingEnabled;
+  private final boolean akkaSchedulerEnabled;
   private final boolean pekkoSchedulerEnabled;
 
   private final String akkaForkJoinTaskName;
@@ -437,6 +439,7 @@ public class InstrumenterConfig {
     this.websocketTracingEnabled =
         configProvider.getBoolean(
             TRACE_WEBSOCKET_MESSAGES_ENABLED, DEFAULT_WEBSOCKET_MESSAGES_ENABLED);
+    this.akkaSchedulerEnabled = configProvider.getBoolean(TRACE_AKKA_SCHEDULER_ENABLED, false);
     this.pekkoSchedulerEnabled = configProvider.getBoolean(TRACE_PEKKO_SCHEDULER_ENABLED, false);
 
     agentlessLogSubmissionEnabled =
@@ -780,6 +783,10 @@ public class InstrumenterConfig {
     return websocketTracingEnabled;
   }
 
+  public boolean isAkkaSchedulerEnabled() {
+    return akkaSchedulerEnabled;
+  }
+
   public boolean isPekkoSchedulerEnabled() {
     return pekkoSchedulerEnabled;
   }
@@ -977,6 +984,8 @@ public class InstrumenterConfig {
         + additionalJaxRsAnnotations
         + ", websocketTracingEnabled="
         + websocketTracingEnabled
+        + ", akkaSchedulerEnabled="
+        + akkaSchedulerEnabled
         + ", pekkoSchedulerEnabled="
         + pekkoSchedulerEnabled
         + ", rumEnabled="
