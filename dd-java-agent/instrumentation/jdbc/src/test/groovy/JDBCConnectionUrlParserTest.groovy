@@ -1,10 +1,10 @@
 import static datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionUrlParser.extractDBInfo
 
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo
 import spock.lang.Shared
+import spock.lang.Specification
 
-class JDBCConnectionUrlParserTest extends InstrumentationSpecification {
+class JDBCConnectionUrlParserTest extends Specification {
 
   @Shared
   def stdProps = {
