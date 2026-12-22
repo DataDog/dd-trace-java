@@ -64,6 +64,7 @@ public abstract class NameKeyedAgentSpan implements AgentSpan {
 
   @Override
   public final Object getTag(long tagId) {
-    return getTag(KnownTagCodec.nameOf(tagId));
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? null : getTag(name);
   }
 }
