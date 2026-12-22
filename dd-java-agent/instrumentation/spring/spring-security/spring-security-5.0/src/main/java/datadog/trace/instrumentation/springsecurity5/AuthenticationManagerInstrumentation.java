@@ -11,9 +11,11 @@ import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.ActiveSubsystems;
+import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 
@@ -46,15 +48,33 @@ public class AuthenticationManagerInstrumentation extends InstrumenterModule.App
         getClass().getName() + "$AuthenticationManagerAdvice");
   }
 
+  /**
+   * Only the outermost call is reported: a {@code ProviderManager} delegates to its parent (the
+   * default Spring Boot wiring), so one login would otherwise be handled once per level.
+   */
   public static class AuthenticationManagerAdvice {
 
-    @Advice.OnMethodExit(onThrowable = AuthenticationException.class, suppress = Throwable.class)
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static int onEnter() {
+      return CallDepthThreadLocalMap.incrementCallDepth(AuthenticationManager.class);
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void onExit(
-        @Advice.Argument(value = 0, readOnly = false) Authentication authentication,
+        @Advice.Enter final int depth,
+        @Advice.Argument(0) final Authentication authentication,
         @Advice.Return final Authentication result,
-        @Advice.Thrown final AuthenticationException throwable) {
+        @Advice.Thrown final Throwable throwable) {
+      if (depth > 0) {
+        return;
+      }
+      CallDepthThreadLocalMap.reset(AuthenticationManager.class);
+      if (throwable != null && !(throwable instanceof AuthenticationException)) {
+        return;
+      }
       if (ActiveSubsystems.APPSEC_ACTIVE) {
-        SpringSecurityUserEventDecorator.DECORATE.onLogin(authentication, throwable, result);
+        SpringSecurityUserEventDecorator.DECORATE.onLogin(
+            authentication, (AuthenticationException) throwable, result);
       }
     }
   }

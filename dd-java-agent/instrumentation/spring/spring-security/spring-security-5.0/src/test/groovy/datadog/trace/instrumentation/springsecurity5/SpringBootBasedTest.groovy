@@ -8,6 +8,7 @@ import com.datadog.appsec.AppSecHttpServerTest
 import com.datadog.appsec.gateway.AppSecRequestContext
 import datadog.trace.agent.test.base.HttpServer
 import datadog.trace.api.config.AppSecConfig
+import datadog.trace.api.telemetry.WafMetricCollector
 import datadog.trace.core.DDSpan
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -17,6 +18,13 @@ import okhttp3.RequestBody
 import org.springframework.boot.SpringApplication
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.security.authentication.AuthenticationProvider
+import org.springframework.security.authentication.BadCredentialsException
+import org.springframework.security.authentication.ProviderManager
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider
+import org.springframework.security.core.Authentication
+import org.springframework.security.provisioning.InMemoryUserDetailsManager
 import spock.lang.Shared
 
 import static datadog.trace.agent.test.utils.OkHttpUtils.clientBuilder
@@ -212,6 +220,72 @@ class SpringBootBasedTest extends AppSecHttpServerTest<ConfigurableApplicationCo
     span.getTag('appsec.events.users.login.failure.usr.exists') == null
   }
 
+
+  def "test failed login with empty username is counted once"() {
+    setup:
+    final collector = WafMetricCollector.get()
+    collector.prepareMetrics()
+    collector.drain() // discard counts left by other tests
+    RequestBody formBody = new FormBody.Builder()
+      .add("username", "")
+      .add("password", "some_password")
+      .build()
+
+    def request = request(LOGIN, "POST", formBody).build()
+
+    when:
+    def response = client.newCall(request).execute()
+    TEST_WRITER.waitForTraces(1)
+    collector.prepareMetrics()
+    final missingLogins = collector.drain().findAll { it.metricName == 'instrum.user_auth.missing_user_login' }
+
+    then:
+    response.code() == LOGIN.status
+    // Spring Boot nests ProviderManagers, so the login crosses two instrumented authenticate calls
+    missingLogins.size() == 1
+    missingLogins[0].value == 1
+    missingLogins[0].tags == ['framework:spring_security', 'event_type:login_failure']
+  }
+
+  def "test login is still reported after an unexpected exception on the same thread"() {
+    setup:
+    final collector = WafMetricCollector.get()
+    collector.prepareMetrics()
+    collector.drain() // discard counts left by other tests
+    final broken = new ProviderManager([
+      new AuthenticationProvider() {
+        Authentication authenticate(Authentication authentication) {
+          throw new IllegalStateException('unexpected')
+        }
+
+        boolean supports(Class<?> authentication) {
+          true
+        }
+      }
+    ] as List<AuthenticationProvider>)
+    final dao = new DaoAuthenticationProvider()
+    dao.userDetailsService = new InMemoryUserDetailsManager()
+    final working = new ProviderManager([dao] as List<AuthenticationProvider>)
+
+    when:
+    try {
+      broken.authenticate(new UsernamePasswordAuthenticationToken('admin', 'admin'))
+    } catch (IllegalStateException ignored) {
+      // the advice must still reset its call depth on this path
+    }
+    try {
+      working.authenticate(new UsernamePasswordAuthenticationToken('', 'some_password'))
+    } catch (BadCredentialsException ignored) {
+      // expected
+    }
+    collector.prepareMetrics()
+    final missingLogins = collector.drain().findAll { it.metricName == 'instrum.user_auth.missing_user_login' }
+
+    then:
+    missingLogins.size() == 1
+    missingLogins[0].value == 1
+    missingLogins[0].tags == ['framework:spring_security', 'event_type:login_failure']
+  }
 
   def "test success login"() {
     setup:
