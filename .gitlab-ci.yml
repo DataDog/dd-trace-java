@@ -285,20 +285,19 @@ default:
       fi
     - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xms$GRADLE_MEMORY_MIN -Xmx$GRADLE_MEMORY_MAX -XX:ErrorFile=/tmp/hs_err_pid%p.log -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp'"
     - export GRADLE_ARGS=" --build-cache --stacktrace --no-daemon --parallel --max-workers=$GRADLE_WORKERS"
-    # Force fresh Gradle task execution for SKIP_BUILD_CACHE=true or [ci: SKIP_BUILD_CACHE].
-    # Ignore the commit-message option in publication stages; the explicit variable still applies.
+    # Force fresh Gradle task execution for SKIP_BUILD_CACHE=true or the `ci: cache skip` PR label.
+    # Ignore the label in publication stages; the explicit variable still applies.
     - |
       if [ "$SKIP_BUILD_CACHE" = "true" ] || {
         [ "$CI_JOB_STAGE" != "publish" ] &&
         [ "$CI_JOB_STAGE" != "publish-release-artifacts" ] &&
-        printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bSKIP_BUILD_CACHE\b[^]]*\]' > /dev/null
+        printf ',%s,' "${PR_CI_LABELS:-}" | grep -q ',cache:skip,'
       }; then
         export GRADLE_ARGS="$GRADLE_ARGS --no-build-cache --rerun-tasks"
       fi
-    # Match master's test selection and execution for RERUN_TESTS=true or [ci: RERUN_TESTS].
+    # Match master's test selection and execution for RERUN_TESTS=true or the `ci: tests rerun` PR label.
     - |
-      if [ "$RERUN_TESTS" = "true" ] ||
-        printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bRERUN_TESTS\b[^]]*\]' > /dev/null; then
+      if [ "$RERUN_TESTS" = "true" ] || printf ',%s,' "${PR_CI_LABELS:-}" | grep -q ',tests:rerun,'; then
         export RERUN_TESTS=true
         export GRADLE_ARGS="$GRADLE_ARGS -Prerun.tests"
       fi
@@ -368,12 +367,18 @@ dd-octo-sts-pre-release-check:
     max: 2
     when: always
 
+# Gives a job the `ci:` PR labels as PR_CI_LABELS. Optional, as fetch_ci_labels only runs on branches.
+.fetch_ci_labels_need: &fetch_ci_labels_need
+  job: fetch_ci_labels
+  optional: true
+
 build:
   needs:
     - job: maven-central-pre-release-check
       optional: true
     - job: dd-octo-sts-pre-release-check
       optional: true
+    - *fetch_ci_labels_need
   extends: .gradle_build
   variables:
     CACHE_TYPE: "lib"
@@ -399,7 +404,7 @@ build:
 
 build_tests:
   extends: .gradle_build
-  needs: []
+  needs: [ *fetch_ci_labels_need ]
   variables:
     <<: *tier_xl_variables
     DEPENDENCY_CACHE_POLICY: pull
@@ -547,7 +552,7 @@ publish-artifacts-to-s3:
 spotless:
   extends: .gradle_build
   stage: tests
-  needs: []
+  needs: [ *fetch_ci_labels_need ]
   variables:
     GRADLE_MEMORY_MAX: 6G
     CACHE_TYPE: "spotless"
@@ -560,7 +565,7 @@ spotless:
 check-instrumentation-naming:
   extends: .gradle_build
   stage: tests
-  needs: [ ]
+  needs: [ *fetch_ci_labels_need ]
   script:
     - ./gradlew --version
     - run_gradle checkInstrumentationNaming $GRADLE_ARGS
@@ -586,7 +591,7 @@ test-mirror-community-pr:
 config-inversion-linter:
   extends: .gradle_build
   stage: tests
-  needs: []
+  needs: [ *fetch_ci_labels_need ]
   script:
     - ./gradlew --version
     - run_gradle checkConfigurations $GRADLE_ARGS
@@ -595,7 +600,7 @@ test_published_artifacts:
   extends: .gradle_build
   image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}7 # Needs Java7 for some tests
   stage: tests
-  needs: [ build ]
+  needs: [ build, *fetch_ci_labels_need ]
   variables:
     CACHE_TYPE: "lib"
   script:
@@ -626,7 +631,7 @@ test_published_artifacts:
 validate_build:
   extends: .gradle_build
   stage: tests
-  needs: [ build ]
+  needs: [ build, *fetch_ci_labels_need ]
   variables:
     CACHE_TYPE: "lib"
   parallel:
@@ -670,7 +675,7 @@ validate_build:
 
 .check_job:
   extends: .gradle_build
-  needs: [ build ]
+  needs: [ build, *fetch_ci_labels_need ]
   stage: tests
   variables:
     CACHE_TYPE: "lib"
@@ -706,7 +711,7 @@ validate_build:
 
 check_build_src:
   extends: .check_job
-  needs: []
+  needs: [ *fetch_ci_labels_need ]
   variables:
     GRADLE_TARGET: ":buildSrc:build :build-logic:check"
 
@@ -750,6 +755,7 @@ muzzle:
         matrix:
           - GRADLE_TARGET: ":instrumentationTest"
             CACHE_TYPE: "inst"
+    - *fetch_ci_labels_need
   stage: tests
   rules:
     - when: on_success
@@ -895,7 +901,7 @@ muzzle-dep-report:
 .test_job_amd64:
   extends: .test_job_common
   tags: [ "docker-in-docker:amd64" ] # use docker-in-docker runner for testcontainers
-  needs: [ build_tests ]
+  needs: [ build_tests, *fetch_ci_labels_need ]
   stage: tests
   rules:
     # Run all JVMs on master.
@@ -904,11 +910,14 @@ muzzle-dep-report:
     # Enable for default test JVMs or for NON_DEFAULT_JVMS
     - if: '$NON_DEFAULT_JVMS == "true"'
       when: on_success
-    # [ci: NON_DEFAULT_JVMS] with any other parameters in the commit message.
-    - if: '$CI_COMMIT_MESSAGE =~ /\[ci:[^\]]*\bNON_DEFAULT_JVMS\b[^\]]*\]/'
-      when: on_success
     - if: '$testJvm =~ $DEFAULT_TEST_JVMS'
       when: on_success
+    # Otherwise, on branches, apply_ci_labels starts the jobs selected by the `ci:` PR labels.
+    # allow_failure keeps unstarted jobs from blocking the pipeline; verify_ci_labels fails it instead.
+    - &ci_label_rule
+      if: '$CI_COMMIT_BRANCH'
+      when: manual
+      allow_failure: true
 
 .test_job_arm64:
   extends: .test_job_common
@@ -918,20 +927,22 @@ muzzle-dep-report:
   needs:
     - job: build
       artifacts: false
+    - *fetch_ci_labels_need
   variables:
-    DEFAULT_TEST_JVMS: /^(11|17|21|25|tip)$/
     TEST_JVM_ARGS: "-Xshare:off"
+  # On branches, every arm64 job is manual: the `ci: arch arm64` PR label starts the default JVMs (see
+  # arm64_default_jvms in .gitlab/ci_labels.sh) and the ones added by `ci: jvm` labels.
   rules:
     # Java 8 is excluded from the arm64 test matrix for all distributions.
     # Java 8 JVMs are very slow on AARCH64.
     - if: '$testJvm =~ /^(8|oracle8|zulu8|semeru8|ibm8)$/'
       when: never
     # Java 11 is opt-in on arm64; HotSpot has very slow class retransformation.
-    # Vendor JVMs still follow the non-default JVM selection rules below.
-    - if: '$testJvm == "11" && $CI_COMMIT_MESSAGE =~ /\[ci:[^\]]*\bJAVA11\b[^\]]*\]/'
-      when: on_success
+    # Only a `ci: jvm` PR label for a Java 11 JVM starts it, on branches.
+    - if: '$testJvm =~ /11$/ && $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != "master"'
+      when: manual
       allow_failure: true
-    - if: '$testJvm =~ /11$/ && $CI_COMMIT_MESSAGE !~ /\[ci:[^\]]*\bJAVA11\b[^\]]*\]/'
+    - if: '$testJvm =~ /11$/'
       when: never
     # Keep arm64 tests non-blocking on master until the suite is stable.
     - if: '$CI_COMMIT_BRANCH == "master"'
@@ -941,18 +952,7 @@ muzzle-dep-report:
     - if: '$NON_DEFAULT_JVMS == "true"'
       when: on_success
       allow_failure: true
-    # On feature branches/PRs, [ci: ARM64] in the commit message runs the default JVM subset,
-    # and [ci: ARM64, NON_DEFAULT_JVMS] runs all eligible JVMs. [ci: NON_DEFAULT_JVMS] alone only affects amd64.
-    - if: '$CI_COMMIT_MESSAGE =~ /\[ci:[^\]]*\bARM64\b[^\]]*\]/ && $CI_COMMIT_MESSAGE =~ /\[ci:[^\]]*\bNON_DEFAULT_JVMS\b[^\]]*\]/'
-      when: on_success
-      allow_failure: true
-    - if: '$CI_COMMIT_MESSAGE =~ /\[ci:[^\]]*\bARM64\b[^\]]*\]/ && $testJvm =~ $DEFAULT_TEST_JVMS'
-      when: on_success
-      allow_failure: true
-    # Otherwise keep the default JVM subset available for manual runs.
-    - if: '$testJvm =~ $DEFAULT_TEST_JVMS'
-      when: manual
-      allow_failure: true
+    - *ci_label_rule
   cache:
     - key: dependency-$CACHE_TYPE
       paths:
@@ -1036,6 +1036,7 @@ test_base:
         matrix:
           - GRADLE_TARGET: ":baseTest"
             CACHE_TYPE: "base"
+    - *fetch_ci_labels_need
   variables:
     GRADLE_TARGET: ":baseTest"
     CACHE_TYPE: "base"
@@ -1084,6 +1085,7 @@ test_inst_latest:
         matrix:
           - GRADLE_TARGET: ":instrumentationLatestDepTest"
             CACHE_TYPE: "latestdep"
+    - *fetch_ci_labels_need
   variables:
     <<: *tier_l_variables
     DOCKER_LOOPBACK_SIZE: "40G"
@@ -1120,6 +1122,7 @@ test_flaky:
     - *master_only
     - if: $RUN_FLAKY_TESTS == "true"
       when: on_success
+    - *ci_label_rule
   parallel:
     matrix:
       - GRADLE_TARGET: [":baseTest", ":smokeTest", ":debuggerTest"]
@@ -1140,6 +1143,7 @@ test_flaky_inst:
     - *master_only
     - if: $RUN_FLAKY_TESTS == "true"
       when: on_success
+    - *ci_label_rule
   parallel: 6
 
 test_profiling:
@@ -1153,6 +1157,7 @@ test_profiling:
         matrix:
           - GRADLE_TARGET: ":profilingTest"
             CACHE_TYPE: "profiling"
+    - *fetch_ci_labels_need
   variables:
     GRADLE_TARGET: ":profilingTest"
     CACHE_TYPE: "profiling"
@@ -1209,6 +1214,7 @@ test_smoke:
           - GRADLE_TARGET: ":smokeTest"
             CACHE_TYPE: "smoke"
             MAVEN_OPTS: "-Xms256M -Xmx1024M"
+    - *fetch_ci_labels_need
   variables:
     <<: *tier_l_variables
     GRADLE_TARGET: "stageMainDist :smokeTest"
@@ -1275,9 +1281,6 @@ test_smoke_graalvm_arm64:
     GRADLE_TARGET: "stageMainDist :dd-smoke-test:spring-boot-3.0-native:test :dd-smoke-test:quarkus-native:test :dd-smoke-tests:native-image-jmx:test"
     CACHE_TYPE: "smoke"
     CI_NO_SPLIT: "true"
-    # With GraalVM as the default, the arm64 rules run these tests automatically on master
-    # and make them manual on PRs unless the commit message contains [ci: ARM64].
-    DEFAULT_TEST_JVMS: /^graalvm(17|21|25)$/
   parallel:
     matrix:
       - testJvm: ["graalvm17", "graalvm21", "graalvm25"]
@@ -1291,6 +1294,76 @@ test_smoke_semeru8_debugger:
     CACHE_TYPE: "smoke"
     NON_DEFAULT_JVMS: "true"
     testJvm: "semeru8"
+
+# Apply the `ci:` PR labels: GitLab creates the optional test jobs as manual jobs on branches, and
+# apply_ci_labels starts the selected ones, or cancels the pipeline for `ci: skip`.
+.ci_labels_rules: &ci_labels_rules
+  - if: '$POPULATE_CACHE'
+    when: never
+  - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH !~ /^(master|release\/)/'
+    when: on_success
+
+.set_gitlab_api_token: &set_gitlab_api_token
+  # The token is only needed when a `ci:` label is set. The BTI CI API mints a short-lived project access token
+  # (api scope), see https://datadoghq.atlassian.net/wiki/spaces/DEVX/pages/5421924354
+  # TODO: move to ddci-api once it provides tokens, as bti-ci-api is deprecated.
+  - |
+    if [ -n "${PR_CI_LABELS:-}" ]; then
+      curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused -o /tmp/authanywhere "https://binaries.ddbuild.io/dd-source/authanywhere/LATEST/authanywhere-linux-amd64"
+      chmod +x /tmp/authanywhere
+      BTI_AUTH_HEADER=$(/tmp/authanywhere --audience rapid-devex-ci)
+      export GITLAB_API_TOKEN=$(curl -fsS --retry 5 --retry-delay 2 --retry-connrefused -H "$BTI_AUTH_HEADER" \
+        "https://bti-ci-api.us1.ddbuild.io/internal/ci/gitlab/token?owner=DataDog&repository=dd-trace-java" \
+        | jq -r .token)
+    fi
+
+fetch_ci_labels:
+  image: registry.ddbuild.io/images/dd-octo-sts-ci-base:2025.06-1
+  stage: build
+  needs: []
+  id_tokens:
+    DDOCTOSTS_ID_TOKEN:
+      aud: dd-octo-sts
+  rules: *ci_labels_rules
+  before_script:
+    - dd-octo-sts token --scope DataDog/dd-trace-java --policy self.gitlab.github-access.read > github-token.txt
+    - gh auth login --with-token < github-token.txt
+  script:
+    - .gitlab/ci_labels.sh fetch
+  after_script:
+    - dd-octo-sts revoke -t $(cat github-token.txt) || true
+  artifacts:
+    reports:
+      dotenv: ci_labels.env
+  retry:
+    max: 2
+    when: [ runner_system_failure, stuck_or_timeout_failure, scheduler_failure, api_failure ]
+
+apply_ci_labels:
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  # Not in the build stage, so polling for the selected jobs never delays the stages before tests.
+  stage: tests
+  needs: [ fetch_ci_labels ]
+  rules: *ci_labels_rules
+  # Selected jobs become playable only when their needs (build_tests) complete.
+  timeout: 75m
+  script:
+    - *set_gitlab_api_token
+    - .gitlab/ci_labels.sh apply
+
+verify_ci_labels:
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: test-summary
+  # No needs, so it waits for every started test job; dependencies only fetch PR_CI_LABELS.
+  dependencies: [ fetch_ci_labels ]
+  rules:
+    - if: '$POPULATE_CACHE'
+      when: never
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH !~ /^(master|release\/)/'
+      when: always
+  script:
+    - *set_gitlab_api_token
+    - .gitlab/ci_labels.sh verify
 
 aggregate_test_counts:
   image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
