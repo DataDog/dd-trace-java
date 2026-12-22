@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -745,7 +746,7 @@ abstract class LambdaHandlerInstrumentationTest extends AbstractInstrumentationT
   void endInvocationSentWhenTraceStillPendingAtHandlerExit() throws IOException {
     // The extension returns no trace context, so the lambda span is a local root
     // with no sampling priority until the trace is written.
-    AtomicReference<Boolean> endCalled = new AtomicReference<>(false);
+    AtomicBoolean endCalled = new AtomicBoolean();
     AtomicReference<String> endSamplingPriority = new AtomicReference<>();
     JavaTestHttpServer extension =
         JavaTestHttpServer.httpServer(s ->
@@ -762,10 +763,8 @@ abstract class LambdaHandlerInstrumentationTest extends AbstractInstrumentationT
             }));
     LambdaHandler.setExtensionBaseUrl(extension.getAddress().toString());
     try {
-      // The handler leaves a child span unfinished, so the trace still has a
-      // pending reference when the lambda span finishes and the trace is only
-      // buffered (no sampling decision yet). Before the fix, notifyEndInvocation
-      // saw a null priority and never sent /lambda/end-invocation (issue #14101).
+      // The handler leaves a child span unfinished, so the trace is only buffered (no sampling
+      // decision yet) when the lambda span finishes.
       new HandlerStreamingWithPendingChild()
           .handleRequest(
               new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)),
