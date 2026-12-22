@@ -304,7 +304,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @ValueSource(booleans = {false, true})
   @WithConfig(key = DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, value = "true")
   @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
-  void injectedNotebookParentsPropagateThroughRealSparkLocalProperties(boolean links)
+  void injectedNotebookContextPropagatesThroughRealSparkLocalProperties(boolean links)
       throws Exception {
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(links));
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
@@ -324,18 +324,21 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     DDSpan sql = onlySpan(all, "spark.sql");
     DDSpan job = onlySpan(all, "spark.job");
     DDSpan top = links ? onlySpan(all, "spark.application") : sql;
-    assertEquals(root.getTraceId(), top.getTraceId());
-    assertEquals(root.getSpanId(), top.getParentId());
-    assertTrue(top.getLinks().isEmpty());
     if (links) {
+      assertNotEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(0L, top.getParentId());
+      assertLink(top, root.getTraceId(), root.getSpanId());
       assertEquals(top.getSpanId(), sql.getParentId());
       assertEquals("databricks_notebook_run", top.getTag("_dd.spark.application_scope"));
     } else {
+      assertEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(root.getSpanId(), top.getParentId());
+      assertTrue(top.getLinks().isEmpty());
       assertTrue(spans(all, "spark.application").isEmpty());
     }
     assertEquals(sql.getSpanId(), job.getParentId());
     for (DDSpan span : Arrays.asList(top, sql, job)) {
-      assertEquals(root.getTraceId(), span.getTraceId());
+      assertEquals(top.getTraceId(), span.getTraceId());
       assertEquals("1234", span.getTag("databricks_job_id"));
       assertEquals("9012", span.getTag("databricks_task_run_id"));
       assertEquals("42", span.getTag("databricks_notebook_workflow_job_id"));

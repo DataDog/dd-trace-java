@@ -940,7 +940,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
 
   @ParameterizedTest
   @EnumSource(ParentMode.class)
-  void injectedChildrenJoinRootTraceAndCarryNotebookTags(ParentMode mode) throws Exception {
+  void injectedChildrenFollowLinkModeAndCarryNotebookTags(ParentMode mode) throws Exception {
     configureParentMode(mode, true);
     TestListener listener = notebookListener(true);
     Properties props = withSql(taskProps("42", JOB_RUN_ID, "1"), 1L);
@@ -957,12 +957,15 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     DDSpan sql = onlySpan(all, "spark.sql");
     List<DDSpan> jobs = spans(all, "spark.job");
     DDSpan top = mode == ParentMode.LEGACY ? sql : onlySpan(all, "spark.application");
-    assertEquals(root.getTraceId(), top.getTraceId());
-    assertEquals(root.getSpanId(), top.getParentId());
-    assertTrue(top.getLinks().isEmpty());
     if (mode == ParentMode.LEGACY) {
+      assertEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(root.getSpanId(), top.getParentId());
+      assertTrue(top.getLinks().isEmpty());
       assertTrue(spans(all, "spark.application").isEmpty());
     } else {
+      assertNotEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(0L, top.getParentId());
+      assertLink(top, root);
       assertEquals("databricks_notebook_run", top.getTag("_dd.spark.application_scope"));
       assertEquals(top.getSpanId(), sql.getParentId());
     }
@@ -971,7 +974,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
         mode == ParentMode.LEGACY ? root.getSpanId() : top.getSpanId(), jobs.get(1).getParentId());
     for (DDSpan span : all) {
       if (!"spark.stage".contentEquals(span.getOperationName())) {
-        assertEquals(root.getTraceId(), span.getTraceId());
+        assertEquals(top.getTraceId(), span.getTraceId());
         assertNotebookTags(span, "42", "77");
         assertEquals("https://" + HOST + "/jobs/42/runs/1?o=99", span.getTag("databricks_run_url"));
         assertEquals(
@@ -999,6 +1002,11 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     writer.waitForTraces(mode == ParentMode.LEGACY ? 2 : 4);
 
     List<DDSpan> all = allReportedSpans();
+    if (mode != ParentMode.LEGACY) {
+      List<DDSpan> applications = spans(all, "spark.application");
+      assertEquals(2, applications.size());
+      assertNotEquals(applications.get(0).getTraceId(), applications.get(1).getTraceId());
+    }
     for (String workflow : Arrays.asList("42", "43")) {
       boolean isFirst = workflow.equals("42");
       DatabricksParentContext root =
@@ -1011,14 +1019,22 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
               .collect(Collectors.toList());
       assertEquals(mode == ParentMode.LEGACY ? 1 : 2, child.size());
       DDSpan top = onlySpan(child, mode == ParentMode.LEGACY ? "spark.job" : "spark.application");
-      assertEquals(root.getTraceId(), top.getTraceId());
-      assertEquals(root.getSpanId(), top.getParentId());
+      if (mode == ParentMode.LEGACY) {
+        assertEquals(root.getTraceId(), top.getTraceId());
+        assertEquals(root.getSpanId(), top.getParentId());
+        assertTrue(top.getLinks().isEmpty());
+      } else {
+        assertNotEquals(root.getTraceId(), top.getTraceId());
+        assertEquals(0L, top.getParentId());
+        assertLink(top, root);
+      }
       assertEquals(isFirst, top.isError());
       if (isFirst) {
         assertEquals("child failed", top.getTag(DDTags.ERROR_MSG));
       }
       for (DDSpan span : child) {
-        assertEquals(root.getTraceId(), span.getTraceId());
+        assertEquals(top.getTraceId(), span.getTraceId());
+        assertEquals(isFirst, span.isError());
         assertEquals(isFirst ? "77" : "777", span.getTag("databricks_notebook_run_id"));
         assertEquals(isFirst ? "44" : "444", span.getTag("databricks_job_id"));
       }

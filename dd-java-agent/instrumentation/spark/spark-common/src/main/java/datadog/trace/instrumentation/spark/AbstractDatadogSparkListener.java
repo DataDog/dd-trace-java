@@ -1195,9 +1195,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         new DatabricksTaskRun(
             key,
             key.injectedParent != null ? key.injectedParent : key.toParentContext(),
-            key.injectedParent != null
-                ? key.injectedParent.getTraceId()
-                : idGenerationStrategy.generateTraceId(),
+            idGenerationStrategy.generateTraceId(),
             idGenerationStrategy.generateSpanId(),
             properties,
             firstActivityMs,
@@ -1260,15 +1258,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     AgentTracer.SpanBuilder builder =
         buildSparkSpan("spark.application", run.firstJobProperties)
             .withSpanId(run.spanId())
-            .withStartTimestamp(run.firstActivityMs() * 1000);
-    if (run.key.injectedParent != null) {
-      builder.asChildOf(run.key.injectedParent);
-    } else {
-      // span ID 0: a root with the pre-allocated trace ID, whatever span is active
-      builder
-          .asChildOf(new PredeterminedTraceIdContext(run.traceId()))
-          .withLink(SpanLink.from(run.databricksContext));
-    }
+            .withStartTimestamp(run.firstActivityMs() * 1000)
+            // span ID 0: a root with the pre-allocated trace ID, whatever span is active
+            .asChildOf(new PredeterminedTraceIdContext(run.traceId()))
+            .withLink(SpanLink.from(run.databricksContext));
     addApplicationTags(builder);
     captureJobParameters(builder, run.firstJobProperties);
     addDatabricksTaskRunTags(builder, run.firstJobProperties, run);

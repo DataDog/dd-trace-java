@@ -32,12 +32,14 @@ the Databricks task and no `spark.application` span is emitted.
 
 `DD_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED` defaults to `false` and is independent of both
 flags above. When enabled, Spark local properties `spark.datadog.databricks.root_job_id`,
-`root_job_run_id` and `root_task_run_id` (all with the same prefix) can parent a child notebook's
-Spark work to its root Databricks task execution. All three values must contain only ASCII digits,
+`root_job_run_id` and `root_task_run_id` (all with the same prefix) associate a child notebook's
+Spark work with its root Databricks task execution. All three values must contain only ASCII digits,
 and the root job ID must differ from `spark.databricks.job.id`. Missing or invalid values keep the
 existing topology; root notebooks are unchanged. With span links enabled, the child's
-`spark.application` joins the root trace instead of linking to it. Without span links, no application
-span is added: top-level `spark.sql` / `spark.job` spans join the root trace directly.
+`spark.application` remains the root of its own independently generated trace, with exactly one span
+link to the root task's `databricks.task.execution` context from the injected IDs. It is not parented
+to the root task. Without span links, no application span is added: top-level `spark.sql` / `spark.job`
+spans join the root trace directly.
 
 Injected children carry `notebook_path`, root Databricks IDs, and the throwaway job ID in
 `databricks_notebook_workflow_job_id`. Optional properties under the same prefix, `run_id` and
