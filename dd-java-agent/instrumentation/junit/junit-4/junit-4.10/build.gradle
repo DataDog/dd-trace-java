@@ -20,8 +20,8 @@ muzzle {
 kotlin {
   compilerOptions {
     jvmTarget = JvmTarget.JVM_1_8
-    apiVersion = KotlinVersion.KOTLIN_1_6
-    languageVersion = KotlinVersion.KOTLIN_1_6
+    apiVersion = KotlinVersion.KOTLIN_1_9
+    languageVersion = KotlinVersion.KOTLIN_1_9
   }
 }
 

@@ -30,8 +30,8 @@ muzzle {
 kotlin {
   compilerOptions {
     jvmTarget = JvmTarget.JVM_1_8
-    apiVersion = KotlinVersion.KOTLIN_1_6
-    languageVersion = KotlinVersion.KOTLIN_1_6
+    apiVersion = KotlinVersion.KOTLIN_1_9
+    languageVersion = KotlinVersion.KOTLIN_1_9
   }
 }
 
@@ -65,9 +65,8 @@ dependencies {
   coroutines18TestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.8.1"
 
   latestDepTestImplementation libs.kotlin
-  // Coroutines 1.12 requires Kotlin 2.3 metadata support. Stay on 1.11 until the compiler is upgraded.
-  latestDepTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.+"
-  latestDepTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.11.+"
+  latestDepTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.+"
+  latestDepTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.+"
   latestDepTestImplementation testFixtures(project(':dd-java-agent:instrumentation:kotlin-coroutines-1.3'))
 
   testFixturesCompileOnly(libs.bundles.groovy)
