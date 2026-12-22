@@ -6273,8 +6273,8 @@ public class Config {
   /**
    * Which identity the OTLP metrics resource carries: {@code ALL} (default) adds the Kubernetes pod
    * UID ({@code k8s.pod.uid}) and the container identity ({@code k8s.container.name}, and {@code
-   * container.id} or the cgroup inode); {@code POD} only the pod UID, without looking up the
-   * container. OTel API metrics carry no {@code runtime-id}, so a {@code container_id} tag gives
+   * container.id} or the cgroup inode); {@code POD} only the pod UID, and drops the container
+   * identity. OTel API metrics carry no {@code runtime-id}, so a {@code container_id} tag gives
    * them one series per container.
    */
   public OtlpConfig.ContainerIdentity getMetricsOtelContainerIdentity() {
