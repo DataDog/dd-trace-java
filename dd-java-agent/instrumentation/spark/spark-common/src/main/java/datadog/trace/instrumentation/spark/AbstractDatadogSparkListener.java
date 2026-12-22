@@ -116,6 +116,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Spark's default for {@link #CONNECT_SESSION_TIMEOUT}, and Spark 3.5's fixed timeout. */
   private static final long DEFAULT_CONNECT_SESSION_TIMEOUT_MS = 3_600_000L;
 
+  /** The least time without activity before the sweep closes a Connect session. */
+  private static final long MIN_CONNECT_SESSION_STALE_MS = 24 * 3_600_000L;
+
   volatile SparkListenerInterface openLineageSparkListener = null;
   public volatile SparkConf openLineageSparkConf = null;
 
@@ -226,10 +229,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private boolean connectSessionCapLogged;
 
   /**
-   * How long a Connect session with no running job can go without activity before the sweep closes
-   * it, or -1 to never sweep. Spark posts {@code SessionClosed} when it expires a session, so the
-   * sweep only catches close events that the listener bus dropped. Spark also counts RPCs that run
-   * no job as activity, so the sweep waits twice Spark's session timeout.
+   * How long a Connect session with no running stage can go without activity before the sweep
+   * closes it, or -1 to never sweep. Spark posts {@code SessionClosed} when it expires a session,
+   * so the sweep only catches close events that the listener bus dropped. Connect queries can run
+   * for hours, and Spark counts RPCs that run no job as activity, so the sweep waits at least a
+   * day, or twice Spark's session timeout if that is longer.
    */
   private final long connectSessionStaleAfterMs;
 
@@ -1212,18 +1216,16 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   /**
-   * Closes Connect sessions whose close event was lost: no running job and no activity for {@link
-   * #connectSessionStaleAfterMs}. Like Databricks task runs, a session with running jobs but no
-   * open stage is also closed after a longer wait, in case its job end events were lost too. A
-   * later job of a swept session starts a new session span.
+   * Closes Connect sessions whose close event was lost: no running stage and no activity for {@link
+   * #connectSessionStaleAfterMs}. A session with running jobs but no open stage is closed too, in
+   * case its job end events were lost as well. A later job of a swept session starts a new session
+   * span.
    */
   // Package-private for tests
   synchronized void sweepStaleConnectSessions(long wallNowMs) {
     if (applicationEnded || connectSessions.isEmpty() || connectSessionStaleAfterMs < 0) {
       return;
     }
-    long busyStaleAfterMs = Math.max(2 * connectSessionStaleAfterMs, MIN_STALE_RUN_MS);
-
     Set<Integer> jobsWithOpenStage = new HashSet<>();
     for (long stageSpanKey : stageSpans.keySet()) {
       Integer jobId = stageToJob.get(stageIdOf(stageSpanKey));
@@ -1231,11 +1233,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         jobsWithOpenStage.add(jobId);
       }
     }
-    // SparkConnectSession does not override equals, so these sets compare by identity
-    Set<SparkConnectSession> busy = new HashSet<>();
+    // SparkConnectSession does not override equals, so this set compares by identity
     Set<SparkConnectSession> withOpenStage = new HashSet<>();
     for (Map.Entry<Integer, SparkConnectSession> job : jobToConnectSession.entrySet()) {
-      busy.add(job.getValue());
       if (jobsWithOpenStage.contains(job.getKey())) {
         withOpenStage.add(job.getValue());
       }
@@ -1244,9 +1244,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     List<SparkConnectSession> stale = new ArrayList<>();
     for (SparkConnectSession session : connectSessions.values()) {
       long idleForMs = wallNowMs - session.lastActivityMs();
-      if (busy.contains(session)
-          ? !withOpenStage.contains(session) && idleForMs >= busyStaleAfterMs
-          : idleForMs >= connectSessionStaleAfterMs) {
+      if (!withOpenStage.contains(session) && idleForMs >= connectSessionStaleAfterMs) {
         stale.add(session);
       }
     }
@@ -1256,7 +1254,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
   }
 
-  /** Twice Spark Connect's session timeout, or -1 if sessions never expire. */
+  /**
+   * Twice Spark Connect's session timeout but at least {@link #MIN_CONNECT_SESSION_STALE_MS}, or -1
+   * if sessions never expire.
+   */
   private static long readConnectSessionStaleAfterMs(SparkConf sparkConf) {
     long timeoutMs;
     try {
@@ -1270,7 +1271,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
           e);
       timeoutMs = DEFAULT_CONNECT_SESSION_TIMEOUT_MS;
     }
-    return timeoutMs < 0 ? -1 : 2 * timeoutMs;
+    return timeoutMs < 0 ? -1 : Math.max(2 * timeoutMs, MIN_CONNECT_SESSION_STALE_MS);
   }
 
   /** Closes idle task runs, and stale ones whose end events were lost. */
@@ -1369,6 +1370,15 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         session.touch(connectEventTimeMs(event));
         String error = readEventField(event, "errorMessage");
         session.rollup.sqlExecutionFailed(getErrorMessageWithoutStackTrace(error), error);
+      }
+    } else {
+      // Any other operation event is session activity, including driver-only commands that start
+      // no job
+      SparkConnectSession session =
+          connectSessions.get(
+              SparkConnectSession.sessionIdFromJobTag(readEventField(event, "jobTag")));
+      if (session != null) {
+        session.touch(connectEventTimeMs(event));
       }
     }
   }
