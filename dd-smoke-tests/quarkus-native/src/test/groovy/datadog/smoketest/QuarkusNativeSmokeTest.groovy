@@ -1,5 +1,6 @@
 package datadog.smoketest
 
+import datadog.trace.agent.test.utils.PortUtils
 import datadog.trace.test.agent.decoder.DecodedSpan
 import datadog.trace.test.util.ThreadUtils
 import okhttp3.Request
@@ -7,9 +8,13 @@ import spock.lang.Shared
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
+
+  // Only set when running the executable, never when building it
+  private static final String EXTERNAL_ENV = 'it-false,cn-quarkus-native,pu-smoke-test'
 
   // Enable trace payload decoding so tests can assert on span tags (e.g. _dd.base_service),
   // not just trace shape.
@@ -37,6 +42,7 @@ abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
     ])
     command.addAll(additionalArguments())
     ProcessBuilder processBuilder = new ProcessBuilder(command)
+    processBuilder.environment().put('DD_EXTERNAL_ENV', EXTERNAL_ENV)
     processBuilder.directory(new File(buildDirectory))
   }
 
@@ -99,8 +105,59 @@ abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
     }
   }
 
-  void doAndValidateRequest(int id) {
-    String url = "http://localhost:$httpPort/$endpointName?id=$id"
+  def "origin detection uses the environment of the running application"() {
+    expect:
+    // Guards against APMS-21333: ContainerInfo reads the container ID, entity ID and external env
+    // in its static initializer, which must not run while the image is being built.
+    doAndValidateRequest(1)
+    waitForTraceCount(1) >= 1
+    lastTraceRequestHeaders.get('Datadog-External-Env') == EXTERNAL_ENV
+  }
+
+  def "process tags describe the running application"() {
+    expect:
+    // svc.auto is only present when the service name was not configured, as in the image builder
+    doAndValidateRequest(1)
+    waitForSpan(defaultPoll) { DecodedSpan span ->
+      def processTags = span.meta.get('_dd.tags.process')
+      processTags?.contains('svc.user:true') && !processTags.contains('svc.auto:')
+    }
+  }
+
+  def "each process has its own runtime id"() {
+    setup:
+    int secondPort = PortUtils.randomOpenPort()
+    List<String> command = [System.getProperty('datadog.smoketest.quarkus.native.executable')]
+    command.addAll(nativeJavaProperties)
+    command.add("-Dquarkus.http.port=${secondPort}".toString())
+    def second = new ProcessBuilder(command)
+      .directory(new File(buildDirectory))
+      .redirectErrorStream(true)
+      .redirectOutput(new File(buildDirectory, "reports/second-${getClass().simpleName}.log"))
+      .start()
+    PortUtils.waitForPortToOpen(secondPort, 30, TimeUnit.SECONDS, second)
+
+    when:
+    doAndValidateRequest(1)
+    doAndValidateRequest(2, secondPort)
+
+    then:
+    defaultPoll.eventually {
+      def runtimeIds = decodeTraces.collectMany { it.spans }
+      .collect { it.meta.get('runtime-id') }
+      .findAll { it != null } as Set
+      assert runtimeIds.size() == 2
+    }
+
+    cleanup:
+    second?.destroy()
+    if (second != null && !second.waitFor(10, TimeUnit.SECONDS)) {
+      second.destroyForcibly()
+    }
+  }
+
+  void doAndValidateRequest(int id, int port = httpPort) {
+    String url = "http://localhost:$port/$endpointName?id=$id"
     def request = new Request.Builder().url(url).get().build()
     def response = client.newCall(request).execute()
     def responseBodyStr = response.body().string()

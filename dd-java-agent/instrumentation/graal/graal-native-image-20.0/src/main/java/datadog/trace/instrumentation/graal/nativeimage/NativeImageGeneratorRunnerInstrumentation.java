@@ -83,6 +83,10 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "com.datadog.profiling.controller.openjdk.events.QueueTimeEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.TimelineEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.SmapEntryEvent:build_time,"
+              // Quarkus initializes every class at build time unless told otherwise. Classes that
+              // hold process, container or endpoint details must be initialized in the running
+              // application, or every instance reports the details of the image builder.
+              + "datadog.common.container.ContainerInfo:run_time,"
               + "datadog.context.ContextKey:build_time,"
               + "datadog.context.ContextProviders$ProvidedManager:build_time,"
               + "datadog.environment.JavaVirtualMachine:rerun,"
@@ -91,8 +95,15 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.instrument.fieldinject.GlobalObjectStore:build_time,"
               + "datadog.instrument.fieldinject.GlobalObjectStore$LookupKey:build_time,"
               + "datadog.instrument.fieldinject.GlobalObjectStore$LookupKeyCache:build_time,"
+              + "datadog.trace.agent.core.otlp.common.OtlpResourceJson:run_time,"
+              + "datadog.trace.agent.core.otlp.common.OtlpResourceProto:run_time,"
+              + "datadog.trace.agent.core.otlp.logs.OtlpLogsService:run_time,"
+              + "datadog.trace.agent.core.otlp.metrics.OtlpMetricsService:run_time,"
               + "datadog.trace.agent.core.tagprocessor.TagsPostProcessorFactory$Lazy:run_time,"
               + "datadog.trace.api.Config:rerun,"
+              // rerun, not run_time: logging Config in a debug build initializes these holders
+              + "datadog.trace.api.Config$HostNameHolder:rerun,"
+              + "datadog.trace.api.Config$RuntimeIdHolder:rerun,"
               + "datadog.trace.api.Platform:rerun,"
               + "datadog.trace.api.Platform$Captured:build_time,"
               + "datadog.trace.api.env.CapturedEnvironment:build_time,"
@@ -115,6 +126,7 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.IdGenerationStrategy:build_time,"
               + "datadog.trace.api.MethodFilterConfigParser:build_time,"
               + "datadog.trace.api.WithGlobalTracer:build_time,"
+              + "datadog.trace.api.ProcessTags$Lazy:run_time,"
               + "datadog.trace.api.ProductActivation:build_time,"
               + "datadog.trace.api.PropagationStyle:build_time,"
               + "datadog.trace.api.ResolverCacheConfig$1:build_time,"
