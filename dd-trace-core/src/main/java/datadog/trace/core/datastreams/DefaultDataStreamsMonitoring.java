@@ -265,6 +265,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     if (!traceConfigSupplier.get().isDataStreamsEnabled()) {
       return;
     }
+    // hash here rather than on the inbox thread, which also processes checkpoints and flushes
+    tags.getHash();
     inbox.offer(new Backlog(tags, value, timeSource.getCurrentTimeNanos(), getThreadServiceName()));
   }
 
