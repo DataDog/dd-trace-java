@@ -13,6 +13,7 @@ import datadog.common.container.ContainerInfo;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.TagMap;
+import datadog.trace.api.config.OtlpConfig.ContainerIdentity;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -179,20 +180,33 @@ public final class OtlpResourceAttributes {
    * Builds the extra resource attributes for the OTLP metrics export: the Kubernetes pod UID and
    * the container identity, so the Agent can add the pod and container tags. See {@link
    * #metricsResourceAttributes(Map, String, String, String, long)}. {@link
-   * Config#getMetricsOtelContainerIdentity()} can limit it to the pod UID ({@code POD}); then the
-   * container identity is not looked up.
+   * Config#getMetricsOtelContainerIdentity()} can limit it to the pod UID ({@code POD}).
    */
   static Map<String, Object> metricsResourceAttributes(Config config) {
-    if (config.getMetricsOtelContainerIdentity() == POD) {
-      return metricsResourceAttributes(
-          config.getGlobalTags(), ContainerInfo.getPodUid(), null, null, 0);
-    }
     return metricsResourceAttributes(
+        config.getMetricsOtelContainerIdentity(),
         config.getGlobalTags(),
         ContainerInfo.getPodUid(),
         ContainerInfo.getContainerName(),
         ContainerInfo.get().getContainerId(),
         ContainerInfo.getFallbackCgroupInode());
+  }
+
+  /**
+   * Same as {@link #metricsResourceAttributes(Map, String, String, String, long)}, with the
+   * container identity dropped when {@code identity} is {@code POD}.
+   */
+  static Map<String, Object> metricsResourceAttributes(
+      ContainerIdentity identity,
+      Map<String, ?> globalTags,
+      @Nullable String podUid,
+      @Nullable String containerName,
+      @Nullable String containerId,
+      long cgroupInode) {
+    if (identity == POD) {
+      return metricsResourceAttributes(globalTags, podUid, null, null, 0);
+    }
+    return metricsResourceAttributes(globalTags, podUid, containerName, containerId, cgroupInode);
   }
 
   /**

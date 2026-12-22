@@ -534,7 +534,7 @@ public class ContainerInfoTest extends DDJavaSpecification {
   }
 
   @Test
-  void podIdentitySkipsMountinfoOutsideAContainer() throws IOException {
+  void podIdentitySkipsMountinfoWithoutContainerIdentity() throws IOException {
     Path mountinfo = writeMountinfo("probe");
 
     ContainerInfo.PodIdentity podIdentity =
@@ -542,18 +542,6 @@ public class ContainerInfoTest extends DDJavaSpecification {
 
     assertNull(podIdentity.podUid);
     assertEquals("app", podIdentity.containerName);
-  }
-
-  @TableTest({
-    "Scenario                           | Container ID | Cgroup inode | Has identity",
-    "container ID known                 | abc          | 0            | true        ",
-    "private cgroup namespace           |              | 19971        | true        ",
-    "host cgroup namespace or no cgroup |              | 0            | false       ",
-    "empty container ID                 | ''           | 0            | false       "
-  })
-  void hasContainerIdentityFromContainerIdOrCgroupInode(
-      String containerId, long cgroupInode, boolean expected) {
-    assertEquals(expected, ContainerInfo.hasContainerIdentity(containerId, cgroupInode));
   }
 
   /**

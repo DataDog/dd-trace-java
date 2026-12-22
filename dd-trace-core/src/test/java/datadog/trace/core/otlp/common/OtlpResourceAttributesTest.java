@@ -1,16 +1,15 @@
 package datadog.trace.core.otlp.common;
 
-import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CONTAINER_IDENTITY;
+import static datadog.trace.api.config.OtlpConfig.ContainerIdentity.ALL;
+import static datadog.trace.api.config.OtlpConfig.ContainerIdentity.POD;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResourceAttributes;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import datadog.trace.api.Config;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
@@ -52,15 +51,19 @@ class OtlpResourceAttributesTest {
 
   @Test
   void onlyPodUidWhenIdentityIsPod() {
-    Properties properties = new Properties();
-    properties.setProperty(METRICS_OTEL_CONTAINER_IDENTITY, "pod");
+    assertEquals(
+        attrs("k8s.pod.uid", POD_UID),
+        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L));
+    assertEquals(
+        attrs("k8s.pod.uid", POD_UID),
+        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", null, 19971L));
+  }
 
-    // holds on any host; the pod UID, when this JVM has one, is the only attribute left
-    Map<String, Object> attributes = metricsResourceAttributes(Config.get(properties));
-
-    assertFalse(attributes.containsKey("k8s.container.name"));
-    assertFalse(attributes.containsKey("container.id"));
-    assertFalse(attributes.containsKey("datadog.container.cgroup_inode"));
+  @Test
+  void podAndContainerIdentityWhenIdentityIsAll() {
+    assertEquals(
+        attrs("k8s.pod.uid", POD_UID, "k8s.container.name", "app", "container.id", CONTAINER_ID),
+        metricsResourceAttributes(ALL, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L));
   }
 
   @Test

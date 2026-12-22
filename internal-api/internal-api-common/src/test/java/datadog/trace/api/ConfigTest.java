@@ -1198,8 +1198,8 @@ class ConfigTest {
     "case-insensitive      | Pod   | POD     ",
     "unknown value ignored | none  | ALL     "
   })
-  void metricsOtelContainerIdentityDefaultsToAll(
-      String value, OtlpConfig.ContainerIdentity expected) throws Exception {
+  void metricsOtelContainerIdentityIsParsed(String value, OtlpConfig.ContainerIdentity expected)
+      throws Exception {
     if (value != null) {
       System.setProperty(PREFIX + METRICS_OTEL_CONTAINER_IDENTITY, value);
     }

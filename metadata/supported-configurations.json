@@ -1613,14 +1613,6 @@
         "aliases": []
       }
     ],
-    "DD_EXTERNAL_ENV": [
-      {
-        "version": "A",
-        "type": "string",
-        "default": null,
-        "aliases": []
-      }
-    ],
     "DD_FEATURE_FLAGS_ENABLED": [
       {
         "version": "A",

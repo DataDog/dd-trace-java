@@ -189,18 +189,12 @@ public class ContainerInfo {
             ConfigHelper.env(ENTITY_ID_ENV),
             ConfigHelper.env(EXTERNAL_ENV_VARIABLE),
             INSTANCE.getPodId(),
-            hasContainerIdentity(INSTANCE.getContainerId(), FALLBACK_CGROUP_INODE),
+            // a container identity is known: the container ID, or a fallback cgroup inode, which
+            // only exists outside the host cgroup namespace. False on a bare-metal or VM host and
+            // where there are no cgroups, unlike isRunningInContainer(), which is true whenever
+            // /proc/self/cgroup is readable
+            ENTITY_ID != null,
             MOUNTINFO_DEFAULT_PROCFILE);
-  }
-
-  /**
-   * Whether a container identity is known: the container ID, or a fallback cgroup inode, which only
-   * exists outside the host cgroup namespace (e.g. cgroup v2 with a private cgroup namespace).
-   * False on a bare-metal or VM host, and where there are no cgroups. Unlike {@link
-   * #isRunningInContainer()}, which is true whenever /proc/self/cgroup is readable.
-   */
-  static boolean hasContainerIdentity(@Nullable String containerId, long cgroupInode) {
-    return hasContainerId(containerId) || cgroupInode > 0;
   }
 
   /**
@@ -537,19 +531,19 @@ public class ContainerInfo {
     /**
      * Takes the pod UID from {@code DD_ENTITY_ID}, the {@code pu-} entry of {@code
      * DD_EXTERNAL_ENV}, or the cgroup, and the container name from the {@code cn-} entry. Reads
-     * {@code mountinfo} only for what is still missing, and only when {@code inContainer}.
+     * {@code mountinfo} only for what is still missing, and only when {@code hasContainerIdentity}.
      */
     static PodIdentity resolve(
         @Nullable String entityIdEnv,
         @Nullable String externalEnv,
         @Nullable String cgroupPodId,
-        boolean inContainer,
+        boolean hasContainerIdentity,
         Path mountinfo) {
       String podUid =
           firstValidPodUid(
               entityIdEnv, externalEnvValue(externalEnv, EXTERNAL_ENV_POD_UID_PREFIX), cgroupPodId);
       String containerName = externalEnvValue(externalEnv, EXTERNAL_ENV_CONTAINER_NAME_PREFIX);
-      if (!inContainer || (podUid != null && containerName != null)) {
+      if (!hasContainerIdentity || (podUid != null && containerName != null)) {
         return new PodIdentity(podUid, containerName);
       }
       PodIdentity mounted = fromMountinfo(mountinfo);
