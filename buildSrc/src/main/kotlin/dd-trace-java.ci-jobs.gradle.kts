@@ -1,4 +1,5 @@
 import datadog.gradle.plugin.ci.CHANGED_FILES_BY_PROJECT
+import datadog.gradle.plugin.ci.isInSelectedSlot
 import datadog.gradle.plugin.ci.registerTestSharding
 import org.gradle.api.tasks.testing.Test
 import java.io.File
@@ -16,7 +17,7 @@ if (project != rootProject) {
   logger.error("This plugin has been applied on a non-root project: ${project.path}")
 }
 
-private val testSharding = registerTestSharding().also { sharding ->
+registerTestSharding().also { sharding ->
   allprojects {
     // Deferred callbacks, so they see plugins whichever order they are applied in.
     pluginManager.withPlugin("jacoco") { sharding.jacocoProjects.add(path) }
@@ -124,11 +125,10 @@ if (gitBaseRefProvider.isPresent) {
 }
 
 tasks.register("runMuzzle") {
-  val muzzleSubprojects = subprojects
-    .filter { p -> p.plugins.hasPlugin("java") && p.plugins.hasPlugin("dd-trace-java.muzzle") }
-    .sortedBy { it.path }
-  val selected = testSharding.slot?.let { slot ->
-    muzzleSubprojects.filterIndexed { index, p -> slot.selectsIndex(index, "Muzzle project ${p.path}") }
-  } ?: muzzleSubprojects
-  dependsOn(selected.map { p -> "${p.path}:muzzle" })
+  val muzzleSubprojects = subprojects.filter { p ->
+    p.plugins.hasPlugin("java") &&
+      p.plugins.hasPlugin("dd-trace-java.muzzle") &&
+      p.isInSelectedSlot.get()
+  }
+  dependsOn(muzzleSubprojects.map { p -> "${p.path}:muzzle" })
 }

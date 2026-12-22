@@ -1225,20 +1225,22 @@ src/
 
 ### CI Slots and Parallelization
 
-With `-Pslot=X/Y`, the root `*Test`, `*LatestDepTest`, `*Check`, and `runMuzzle` aggregates
-distribute their work across slots via stratified round-robin: Testcontainers suites are spread
-first, followed by regular test-bearing units, sorted alphabetically by key within each stratum
-so sibling modules land on different slots. A project whose `*Test` or `*LatestDepTest` aggregate
-runs suites besides its default one (`test` or `latestDepTest`, with their forked companions) is
-split by suite group instead. A group holds a suite and its forked companion, tests linked by
-`dependsOn` or `finalizedBy`, and tests sharing an explicit setup task of the project, such as an
-application build. JaCoCo projects keep project placement for their coverage tasks and execution
-data. Tests that no scheduled root aggregate places, such as directly requested ones, fall back to
-hash-based project slots. A single slot (`-Pslot=1/1`) runs everything.
+With `-Pslot=X/Y`, Gradle assigns projects to slots by hashing their project paths. This applies
+to `runMuzzle`, all `*Check` tasks, direct test invocations and the non-instrumentation test
+aggregates. A single slot (`-Pslot=1/1`) runs everything.
 
-Tests linked only through inferred dependencies, such as one test consuming another's outputs,
-fail the build with the list of links: declare them with `dependsOn` or `finalizedBy` so both
-tests share a slot.
+Only `instrumentationTest` and `instrumentationLatestDepTest` opt into suite sharding. Request
+either aggregate by its full name as the only root task to distribute work by round-robin.
+Multiple root tasks (for example, `instrumentationTest instrumentationCheck`) use the project
+hash so a shared test is scheduled on just one runner. Explicit subproject task paths can
+accompany the sharded root task.
+
+Suite sharding places Testcontainers groups first, followed by regular groups, sorted by key
+within each category. A group includes a suite and its forked companion, tests linked by
+`dependsOn` or `finalizedBy`, and tests sharing an explicit project setup task such as an
+application build. JaCoCo projects stay together for coverage. If Gradle infers dependencies
+between test groups, the build reports the links. Declare those links with `dependsOn` or
+`finalizedBy` so the tests share a slot.
 
 ```bash
 # Run suites assigned to slot 2 out of 4
@@ -1251,8 +1253,8 @@ tests share a slot.
 ./gradlew test
 ```
 
-Assignments are deterministic for a given slot count. Git change tracking selects the
-same affected project aggregates before their suites are distributed across slots.
+Assignments are deterministic for a given set of groups and slot count. With Git change tracking,
+each slot checks only the project aggregates for which it owns work.
 
 ### Git Change Tracking
 

@@ -75,11 +75,16 @@ class TestSuiteSlotShardingTest : GradleFixture() {
     val legacySlot = 2
     val unaffectedSlot = 3
     val bySlot = (1..totalSlots).associateWith {
-      val result = run(*targets, *gitArgs, "-Pslot=$it/$totalSlots")
+      val args = arrayOf("--rerun-tasks", "--no-build-cache", *gitArgs, "-Pslot=$it/$totalSlots")
+      val result = run("ciTest", *args)
+      val latest = run(":ciLatestDepTest", *args)
       if (it != unaffectedSlot) {
         assertThat(result.output).doesNotContain("CONFIGURED :unaffected:test")
       }
-      executedTests(result)
+      if (gitFiltering && it != siblingSlot && it != legacySlot) {
+        assertThat(result.output).doesNotContain("Selecting :inst:allTests", "Skipping :inst:allTests")
+      }
+      executedTests(result) + executedTests(latest)
     }
     // List comparison checks both the union and that each action ran exactly once.
     assertThat(bySlot.values.flatten()).containsExactlyInAnyOrderElementsOf(baseline)
@@ -95,25 +100,64 @@ class TestSuiteSlotShardingTest : GradleFixture() {
   }
 
   @Test
-  fun `sharded checks use round-robin and direct tests use the project hash slot`() {
+  fun `checks and direct tests use the project hash slot`() {
     setupAggregate("modA", "modB")
     setupDefaultTestProject("modA")
     setupDefaultTestProject("modB")
 
     val totalSlots = 8
-    // ciCheck assigns :modA to slot 1 and :modB to slot 2 via round-robin.
-    val checkResult = run("ciCheck", "-Pslot=1/$totalSlots")
+    val projectSlot = slotFor(":modA", totalSlots)
+    val checkResult = run("ciCheck", "-Pslot=$projectSlot/$totalSlots")
     assertThat(executedTests(checkResult)).containsExactly(":modA:test")
     assertThat(checkResult.task(":modB:check")).isNull()
 
-    // Direct test invocations without a scheduled aggregate fall back to the project hash slot.
-    val projectSlot = slotFor(":modA", totalSlots)
     val otherSlot = (projectSlot % totalSlots) + 1
     assertThat(executedTests(run(":modA:test", "-Pslot=$projectSlot/$totalSlots", "--rerun-tasks")))
       .containsExactly(":modA:test")
     val wrongSlotResult = run(":modA:test", "-Pslot=$otherSlot/$totalSlots", "--rerun-tasks")
     assertThat(executedTests(wrongSlotResult)).isEmpty()
     assertThat(wrongSlotResult.task(":modA:test")?.outcome).isEqualTo(SKIPPED)
+  }
+
+  @TableTest(
+    """
+    Scenario               | Targets
+    default test           | plainTest
+    default latest         | plainLatestDepTest
+    default with check     | plainTest plainCheck
+    test with check        | :ciTest ciCheck
+    latest with check      | :ciCheck ciLatestDepTest
+    linked test and latest | ciTest :ciLatestDepTest
+    """,
+  )
+  fun `default and overlapping aggregates schedule each test only on its project slot`(targets: String) {
+    setupAggregate("multi")
+    writeFile(
+      "multi/build.gradle.kts",
+      """
+      plugins { java }
+
+      val extraSuite = recordingTest("extraTest", sourceSets.test.get())
+      val latest = recordingTest("latestDepTest", sourceSets.test.get()) { dependsOn(extraSuite) }
+      tasks.register("allTests") { dependsOn(extraSuite) }
+      tasks.register("allLatestDepTests") { dependsOn(latest) }
+      tasks.check { dependsOn(extraSuite, latest) }
+      tasks.test { enabled = false }
+      """ + recordingTestHelper,
+    )
+    writeJavaSource("Sample", "class Sample {}", "test", "multi")
+    val expected = if (targets == "plainTest") listOf(":multi:extraTest") else listOf(":multi:extraTest", ":multi:latestDepTest")
+    val totalSlots = 3
+    for (slot in 1..totalSlots) {
+      val result = run(*targets.split(" ").toTypedArray(), "--rerun-tasks", "-Pslot=$slot/$totalSlots")
+      if (slot == slotFor(":multi", totalSlots)) {
+        assertThat(executedTests(result)).containsExactlyElementsOf(expected)
+      } else {
+        assertThat(executedTests(result)).isEmpty()
+        assertThat(result.task(":multi:extraTest")).isNull()
+        assertThat(result.task(":multi:latestDepTest")).isNull()
+      }
+    }
   }
 
   @Test
@@ -497,7 +541,8 @@ class TestSuiteSlotShardingTest : GradleFixture() {
 
       plugins { id("dd-trace-java.ci-jobs") }
 
-      testAggregate("ci", listOf($projectPaths))
+      testAggregate("ci", listOf($projectPaths), shardBySuite = true)
+      testAggregate("plain", listOf($projectPaths))
       """,
     )
   }

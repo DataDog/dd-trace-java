@@ -157,7 +157,6 @@ private sealed interface ShardUnit {
   }
 
   data class SuiteGroupUnit(
-    val subproject: Project,
     val aggregate: Task,
     val children: Set<Task>,
     val group: Set<Test>,
@@ -171,7 +170,7 @@ private sealed interface ShardUnit {
 /**
  * Creates a single aggregate root task that depends on matching subproject tasks.
  *
- * When one of several slots is active, matching units are distributed by stratified round-robin: Testcontainers
+ * Projects use their path hash unless [suiteSharding] is enabled. In that case, round-robin places Testcontainers
  * units first, then regular test-bearing units, then empty lifecycle tasks, sorted alphabetically
  * by key within each stratum. With [suiteSharding], a project whose
  * aggregate runs suites besides its default one is split into suite groups (see [testShardGroups]).
@@ -221,8 +220,11 @@ private fun Project.createRootTask(
       emptyList()
     }
 
-    if (activeSlot == null) {
+    if (activeSlot == null || suiteSharding == null) {
       matchingSubprojects.forEach { subproject ->
+        if (activeSlot != null && !activeSlot.selects(subproject.path, "Project ${subproject.path}")) {
+          return@forEach
+        }
         val aggregate = subproject.tasks.findByName(subProjTaskName)
         if (aggregate != null && !isAffectedByGit(aggregate)) {
           return@forEach
@@ -238,11 +240,10 @@ private fun Project.createRootTask(
     val units = mutableListOf<ShardUnit>()
     for (subproject in matchingSubprojects) {
       val hasAggregate = subProjTaskName in subproject.tasks.names
-      val testTaskNames = if (suiteSharding != null) subproject.tasks.withType(Test::class.java).names else emptySet()
-      val hasTests = if (suiteSharding != null) testTaskNames.any(suiteSharding.runs) else hasAggregate
+      val testTaskNames = subproject.tasks.withType(Test::class.java).names
+      val hasTests = testTaskNames.any(suiteSharding.runs)
       val isTestcontainers = subproject.path in sharding.testcontainersProjects
-      val splitSuites = suiteSharding != null &&
-        hasAggregate &&
+      val splitSuites = hasAggregate &&
         subproject.path !in sharding.jacocoProjects &&
         // Judged on registered names, so projects that stay whole do not realize their Test tasks on other runners.
         suiteSharding.hasExtraSuite(testTaskNames)
@@ -258,7 +259,7 @@ private fun Project.createRootTask(
             } else {
               "${subproject.path}:${group.minOf { it.suiteName }}"
             }
-            units.add(ShardUnit.SuiteGroupUnit(subproject, aggregate, children, group, key, isTestcontainers))
+            units.add(ShardUnit.SuiteGroupUnit(aggregate, children, group, key, isTestcontainers))
           }
           continue
         }
@@ -289,15 +290,13 @@ private fun Project.createRootTask(
             emptyList()
           }
           dependsOn(rootTasks)
-          val runs = suiteSharding?.runs ?: { true }
-          sharding.recordProject(rootTaskPath, unit.subproject.path, selected, runs, rootTasks.map { it.path })
+          sharding.recordProject(rootTaskPath, unit.subproject.path, selected, suiteSharding.runs, rootTasks.map { it.path })
         }
 
         is ShardUnit.SuiteGroupUnit -> {
           val selected = activeSlot.selectsIndex(index, "Test suite group ${unit.key}")
           sharding.recordGroup(rootTaskPath, unit.key, unit.group, selected)
-          val affected = affectedByAggregate.getOrPut(unit.aggregate) { isAffectedByGit(unit.aggregate) }
-          if (affected && selected) {
+          if (selected && affectedByAggregate.getOrPut(unit.aggregate) { isAffectedByGit(unit.aggregate) }) {
             dependsOn(unit.group.filter { it in unit.children })
           }
         }
@@ -318,25 +317,40 @@ fun Project.testAggregate(
   baseTaskName: String,
   includePrefixes: List<String>,
   excludePrefixes: List<String> = emptyList(),
-  forceCoverage: Boolean = false
+  forceCoverage: Boolean = false,
+  shardBySuite: Boolean = false,
 ) {
   // The aggregates read the slot and git state this plugin sets up.
   pluginManager.apply("dd-trace-java.ci-jobs")
+
+  // Multiple root tasks can reach the same test (for example through check). Decide before
+  // wiring dependencies so every aggregate uses the same project hash in that case.
+  val suiteTask = if (shardBySuite) {
+    gradle.startParameter.taskNames
+      .map { it.removePrefix(":") }
+      .filterNot { ':' in it }
+      .distinct()
+      .singleOrNull()
+  } else {
+    null
+  }
+  val test = "${baseTaskName}Test"
+  val latest = "${baseTaskName}LatestDepTest"
   createRootTask(
-    "${baseTaskName}Test",
+    test,
     "allTests",
     includePrefixes,
     excludePrefixes,
     forceCoverage,
-    SuiteSharding(::isAllTestsTask, defaultSuite = "test"),
+    if (suiteTask == test) SuiteSharding(::isAllTestsTask, defaultSuite = "test") else null,
   )
   createRootTask(
-    "${baseTaskName}LatestDepTest",
+    latest,
     "allLatestDepTests",
     includePrefixes,
     excludePrefixes,
     forceCoverage,
-    SuiteSharding(::isAllLatestDepTestsTask, defaultSuite = "latestDepTest"),
+    if (suiteTask == latest) SuiteSharding(::isAllLatestDepTestsTask, defaultSuite = "latestDepTest") else null,
   )
   createRootTask("${baseTaskName}Check", "check", includePrefixes, excludePrefixes, forceCoverage)
 }
