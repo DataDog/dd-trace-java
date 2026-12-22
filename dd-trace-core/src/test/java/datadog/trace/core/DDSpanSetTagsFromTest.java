@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import datadog.trace.api.DDTags;
 import datadog.trace.api.KnownTags;
@@ -14,6 +15,7 @@ import datadog.trace.bootstrap.instrumentation.api.TagContributor;
 import datadog.trace.bootstrap.instrumentation.api.TagExtractor;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.common.writer.ListWriter;
+import datadog.trace.core.taginterceptor.TagInterceptor;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -129,6 +131,29 @@ class DDSpanSetTagsFromTest extends DDCoreJavaSpecification {
       assertTrue(span.isMeasured());
     } finally {
       span.finish();
+    }
+  }
+
+  /** As DDSpan.setTag does, an int status sets the status field before any interceptor runs. */
+  @Test
+  void anIntStatusSetsTheStatusFieldEvenIfTheInterceptorLeavesIt() {
+    CoreTracer plain =
+        tracerBuilder()
+            .writer(new ListWriter())
+            .tagInterceptor(mock(TagInterceptor.class)) // intercepts nothing
+            .build();
+    try {
+      DDSpan byId = (DDSpan) plain.startSpan("test-instr", "status.by-id");
+      DDSpan byName = (DDSpan) plain.startSpan("test-instr", "status.by-name");
+      byId.setTagsFrom((TagContributor) target -> target.setTag(KnownTags.HTTP_STATUS_CODE, 503));
+      byName.setTagsFrom((TagContributor) target -> target.setTag(Tags.HTTP_STATUS, 404));
+
+      assertEquals(503, byId.getHttpStatusCode());
+      assertEquals(404, byName.getHttpStatusCode());
+      byId.finish();
+      byName.finish();
+    } finally {
+      plain.close();
     }
   }
 

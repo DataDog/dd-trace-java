@@ -786,11 +786,8 @@ public class DDSpanContext
       map.forEach(
           this,
           (ctx, tagEntry) -> {
-            if (ctx.isPresent(tagEntry)) {
-              return;
-            }
-            if (!ctx.tagInterceptor.interceptTag(ctx, tagEntry)) {
-              ctx.routePut(tagEntry);
+            if (!ctx.isPresent(tagEntry)) {
+              ctx.setTagHoldingLock(tagEntry);
             }
           });
     }
@@ -1593,23 +1590,20 @@ public class DDSpanContext
     }
   }
 
-  /*
-   * The *HoldingLock variants: the same tag semantics as setTag / removeTag / getTag (a null value
-   * removes, the tag interceptor runs), for a caller that already holds the knownTags lock, so a
-   * batch takes the lock once. Only HeldSpanData calls them, during setTagsFrom.
+  /**
+   * The {@code *HoldingLock} methods have the same tag semantics as setTag / removeTag / getTag (a
+   * null value removes, the tag interceptor runs), but the caller must already hold the knownTags
+   * lock, so a batch takes the lock once. HeldSpanData calls them during setTagsFrom, and the bulk
+   * writers call {@link #setTagHoldingLock(TagMap.EntryReader)}.
    */
-
   void setTagHoldingLock(final String tag, final Object value) {
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    if (null == tag) {
-      return;
-    }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
-    } else if (null == value) {
+    } else if (value == null) {
       removeTagHoldingLock(tag);
     } else if (!tagInterceptor.interceptCustomTag(this, tag, value)) {
       customTagsForWrite().store(tag, value); // already known to be custom
@@ -1620,13 +1614,10 @@ public class DDSpanContext
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    if (null == tag) {
-      return;
-    }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
-    } else if (null == value) {
+    } else if (value == null) {
       removeTagHoldingLock(tag);
     } else if (!tagInterceptor.interceptCustomTag(this, tag, value)) {
       customTagsForWrite().store(tag, value); // already known to be custom
@@ -1637,11 +1628,10 @@ public class DDSpanContext
     if (!KnownTagCodec.isKnown(tagId)) {
       return;
     }
-    if (null == value) {
+    if (value == null) {
       removeTagHoldingLock(tagId);
-      return;
-    }
-    if (!tagInterceptor.needsIntercept(tagId) || !tagInterceptor.interceptTag(this, tagId, value)) {
+    } else if (!tagInterceptor.needsIntercept(tagId)
+        || !tagInterceptor.interceptTag(this, tagId, value)) {
       knownTags.store(tagId, value);
     }
   }
@@ -1650,11 +1640,10 @@ public class DDSpanContext
     if (!KnownTagCodec.isKnown(tagId)) {
       return;
     }
-    if (null == value) {
+    if (value == null) {
       removeTagHoldingLock(tagId);
-      return;
-    }
-    if (!tagInterceptor.needsIntercept(tagId) || !tagInterceptor.interceptTag(this, tagId, value)) {
+    } else if (!tagInterceptor.needsIntercept(tagId)
+        || !tagInterceptor.interceptTag(this, tagId, value)) {
       knownTags.store(tagId, value);
     }
   }
@@ -1729,9 +1718,6 @@ public class DDSpanContext
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    if (null == tag) {
-      return;
-    }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
@@ -1744,9 +1730,6 @@ public class DDSpanContext
   void setTagHoldingLock(final String tag, final int value) {
     if (tag == null) {
       return; // as the unlocked setters do
-    }
-    if (null == tag) {
-      return;
     }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
@@ -1761,9 +1744,6 @@ public class DDSpanContext
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    if (null == tag) {
-      return;
-    }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
@@ -1777,9 +1757,6 @@ public class DDSpanContext
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    if (null == tag) {
-      return;
-    }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
@@ -1792,9 +1769,6 @@ public class DDSpanContext
   void setTagHoldingLock(final String tag, final double value) {
     if (tag == null) {
       return; // as the unlocked setters do
-    }
-    if (null == tag) {
-      return;
     }
     final long tagId = KnownTagCodec.keyOf(tag);
     if (tagId != 0) {
@@ -1838,8 +1812,9 @@ public class DDSpanContext
 
   /**
    * Applies {@code extractor} to {@code source} holding the tag lock once for the whole call: the
-   * extractor's writes go through a {@link HeldSpanData}, which keeps the span's tag semantics but
-   * doesn't lock again. Kept small so it inlines and each call site sees its exact extractor type.
+   * extractor's writes go through a {@link HeldSpanData}, which keeps the span's tag semantics
+   * without locking again (reading {@code span.kind} can still re-enter the reentrant lock). Kept
+   * small so it inlines and each call site sees its exact extractor type.
    */
   <T> void setTagsFrom(final T source, final TagExtractor<T> extractor) {
     synchronized (knownTags) {
@@ -1914,6 +1889,10 @@ public class DDSpanContext
 
     @Override
     public SpanData setTag(String key, int value) {
+      // As DDSpan.setTag(String, int): the status field is set before any interceptor runs.
+      if (Tags.HTTP_STATUS.equals(key)) {
+        span().setHttpStatusCode((short) value);
+      }
       span().setTagHoldingLock(key, value);
       return this;
     }
@@ -1972,6 +1951,10 @@ public class DDSpanContext
 
     @Override
     public SpanData setTag(long tagId, int value) {
+      // As DDSpan.setTag(long, int): the status field is set before any interceptor runs.
+      if (tagId == KnownTags.HTTP_STATUS_CODE) {
+        span().setHttpStatusCode((short) value);
+      }
       span().setTagHoldingLock(tagId, value);
       return this;
     }
@@ -2038,13 +2021,7 @@ public class DDSpanContext
         // forEach out-performs the iterator of TagMap
         // Taking advantage of ability to pass through other context arguments
         // to avoid using a capturing lambda
-        map.forEach(
-            this,
-            (ctx, tagEntry) -> {
-              if (!ctx.tagInterceptor.interceptTag(ctx, tagEntry)) {
-                ctx.routePut(tagEntry);
-              }
-            });
+        map.forEach(this, (ctx, tagEntry) -> ctx.setTagHoldingLock(tagEntry));
       } else {
         routePutAll(map);
       }
@@ -2058,19 +2035,10 @@ public class DDSpanContext
 
     synchronized (knownTags) {
       for (final TagMap.EntryChange entryChange : ledger) {
-        String tag = entryChange.tag();
         if (entryChange.isRemoval()) {
-          if (tagEquals(tag, Tags.SPAN_KIND)) {
-            // mirror removeTag(String): keep the cached ordinal in sync with the tags
-            spanKindOrdinal = SPAN_KIND_UNSET;
-          }
-          routeRemoval(tag);
+          removeTagHoldingLock(entryChange.tag());
         } else {
-          TagMap.Entry entry = (TagMap.Entry) entryChange;
-
-          if (!tagInterceptor.interceptTag(this, entry)) {
-            routePut(entry);
-          }
+          setTagHoldingLock((TagMap.Entry) entryChange);
         }
       }
     }
