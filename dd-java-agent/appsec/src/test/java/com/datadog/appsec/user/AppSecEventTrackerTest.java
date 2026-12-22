@@ -485,6 +485,27 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
     verify(appSecContext, times(1)).reportBlockFailure();
   }
 
+  @Test
+  void blockingOnALoginThrowsWhenTheCommitThrows() {
+    Flow.Action.RequestBlockingAction action =
+        new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
+    when(loginEvent.apply(isA(RequestContext.class), eq(LOGIN_SUCCESS), eq(USER_LOGIN)))
+        .thenReturn(new ActionFlow<>(action));
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw new IllegalStateException("commit");
+        };
+    when(requestContext.getBlockResponseFunction()).thenReturn(brf);
+    AppSecContext appSecContext = mock(AppSecContext.class);
+    when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(appSecContext);
+
+    assertThrows(
+        BlockingException.class,
+        () -> tracker.onLoginSuccessEvent(SDK, USER_LOGIN, USER_ID, METADATA));
+
+    verify(appSecContext, times(1)).reportBlockFailure();
+  }
+
   @ParameterizedTest(name = "commit succeeds: {0}")
   @ValueSource(booleans = {true, false})
   void blockingOnALoginCommitsBlockingResponse(boolean commitResult) {

@@ -137,6 +137,26 @@ class BlockingServiceImplTest extends DDJavaSpecification {
   }
 
   @Test
+  void tryCommitBlockingResponseWithCommitThatThrows() {
+    // setup
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw new IllegalStateException("commit");
+        };
+    TraceSegment mts = mock(TraceSegment.class);
+    AppSecRequestContext appSecCtx = mock(AppSecRequestContext.class);
+    registerTracerWithActiveRequestContext(mockRequestContext(appSecCtx, mts, brf));
+
+    // when
+    boolean res = assertDoesNotThrow(() -> bs.tryCommitBlockingResponse(405, HTML, emptyMap()));
+
+    // then
+    assertFalse(res);
+    verify(mts, never()).effectivelyBlocked();
+    verify(appSecCtx).reportBlockFailure();
+  }
+
+  @Test
   void tryCommitBlockingResponseWithoutBlockingResponseFunction() {
     // setup
     TraceSegment mts = mock(TraceSegment.class);

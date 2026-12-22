@@ -43,6 +43,19 @@ class AppSecBlockingHelperTest {
   }
 
   @Test
+  void reportsOneBlockFailureWhenCommitThrows() {
+    TestAppSecContext appSecCtx = new TestAppSecContext();
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw new IllegalStateException("commit");
+        };
+
+    assertFalse(tryCommitOrReportFailure(new TestRequestContext(appSecCtx, brf), RBA));
+
+    assertEquals(1, appSecCtx.blockFailures);
+  }
+
+  @Test
   void reportsNoBlockFailureWhenCommitSucceeds() {
     TestAppSecContext appSecCtx = new TestAppSecContext();
     TestBlockResponseFunction brf = new TestBlockResponseFunction(true);

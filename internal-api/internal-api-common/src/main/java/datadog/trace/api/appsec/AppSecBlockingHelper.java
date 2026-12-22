@@ -16,28 +16,37 @@ public final class AppSecBlockingHelper {
 
   /**
    * Tries to commit the blocking response. If the request has no {@link BlockResponseFunction}, or
-   * the commit returns false, the block is reported through {@link
-   * AppSecContext#reportBlockFailure()}. An error while reporting a missing {@link
-   * BlockResponseFunction} is only logged, so the caller can always continue with the block.
+   * the commit returns false or throws, the block is reported through {@link
+   * AppSecContext#reportBlockFailure()}. Exceptions of the commit and of the report are only
+   * logged, so the caller can always continue with the block.
    *
-   * @return the result of the commit, or false if there is no {@link BlockResponseFunction}
+   * @return the result of the commit, or false if there is no {@link BlockResponseFunction} or the
+   *     commit throws
    */
   public static boolean tryCommitOrReportFailure(
       RequestContext ctx, Flow.Action.RequestBlockingAction action) {
     BlockResponseFunction brf = ctx.getBlockResponseFunction();
     if (brf != null) {
-      // This overload already reports a commit that returns false.
-      return brf.tryCommitBlockingResponse(ctx, action);
+      try {
+        // This overload already reports a commit that returns false, but not one that throws.
+        return brf.tryCommitBlockingResponse(ctx, action);
+      } catch (Exception e) {
+        log.debug("Failed to commit blocking response", e);
+      }
     }
+    reportBlockFailure(ctx);
+    return false;
+  }
+
+  /** Reporting is best effort: it must never prevent the caller from blocking. */
+  private static void reportBlockFailure(RequestContext ctx) {
     try {
       Object appSecCtx = ctx.getData(RequestContextSlot.APPSEC);
       if (appSecCtx instanceof AppSecContext) {
         ((AppSecContext) appSecCtx).reportBlockFailure();
       }
     } catch (RuntimeException e) {
-      // Reporting is best effort: it must never prevent the caller from blocking.
       log.debug("Failed to report block failure", e);
     }
-    return false;
   }
 }
