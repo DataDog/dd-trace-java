@@ -11,7 +11,7 @@ public enum ProfilingEnablement {
   DISABLED(false),
   AUTO(true),
   INJECTED(true),
-  ARMED(true);
+  READY(true);
 
   private static final Logger logger = LoggerFactory.getLogger(Profiling.class);
 
@@ -59,8 +59,9 @@ public enum ProfilingEnablement {
         return ENABLED;
       case "auto":
         return AUTO;
-      case "armed":
-        return ARMED;
+      case "ready":
+      case "armed": // deprecated alias of "ready", kept for backwards compatibility
+        return READY;
       default:
         return DISABLED;
     }
@@ -74,7 +75,8 @@ public enum ProfilingEnablement {
       case "false":
       case "true":
       case "auto":
-      case "armed":
+      case "ready":
+      case "armed": // deprecated alias of "ready", kept for backwards compatibility
         return;
       // values 1 and 0 are accepted for backwards compatibility
       case "1":
@@ -82,7 +84,7 @@ public enum ProfilingEnablement {
         return;
       default:
         logger.warn(
-            "Invalid value for 'dd.profiling.enabled' (DD_PROFILING_ENABLED) detected: {}. Valid values are 'true', 'false', 'auto' and 'armed'.",
+            "Invalid value for 'dd.profiling.enabled' (DD_PROFILING_ENABLED) detected: {}. Valid values are 'true', 'false', 'auto' and 'ready'.",
             value);
     }
   }

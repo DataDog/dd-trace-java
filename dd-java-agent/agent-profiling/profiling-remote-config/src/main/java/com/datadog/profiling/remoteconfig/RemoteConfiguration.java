@@ -78,10 +78,10 @@ public final class RemoteConfiguration {
    *     {@code profilers} section, as the shared {@code APM_PROFILING} product may carry others,
    *     the section is not an object, or it sets features but none that this tracer knows validly,
    *     e.g. only invalid values, typos, or features of a newer tracer, which are reported. Taking
-   *     such a section for one that sets no feature would start an armed profiler with the local
-   *     configuration, and would replace an older configuration of the same priority. An empty
-   *     section is a configuration that sets no feature, and a section that sets known features
-   *     ignores the unknown ones
+   *     such a section for one that sets no feature would start a profiler enabled with 'ready'
+   *     with the local configuration, and would replace an older configuration of the same
+   *     priority. An empty section is a configuration that sets no feature, and a section that sets
+   *     known features ignores the unknown ones
    */
   static RemoteConfiguration parse(Map<String, Object> payload, List<String> problems) {
     if (!payload.containsKey("profilers")) {

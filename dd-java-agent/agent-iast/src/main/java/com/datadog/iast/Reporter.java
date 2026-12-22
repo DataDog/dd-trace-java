@@ -13,6 +13,7 @@ import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -165,7 +166,7 @@ public class Reporter {
    */
   protected static class HashBasedDeduplication implements Predicate<Vulnerability> {
 
-    private static final int DEFAULT_MAX_SIZE = 1000;
+    @VisibleForTesting static final int DEFAULT_MAX_SIZE = 1000;
 
     private final int maxSize;
 
