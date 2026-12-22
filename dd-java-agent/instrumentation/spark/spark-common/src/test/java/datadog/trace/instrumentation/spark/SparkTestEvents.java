@@ -40,7 +40,7 @@ final class SparkTestEvents {
     return p;
   }
 
-  static StageInfo stageInfo(int stageId) {
+  private static StageInfo stageInfo(int stageId) {
     return new StageInfo(
         stageId,
         0,
