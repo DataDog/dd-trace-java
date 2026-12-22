@@ -297,6 +297,29 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void anAnalysisFailureBeforeTheFirstConnectEventDoesNotFailTheServerApplication()
+      throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onApplicationStart(applicationStart("connect-server"));
+    listener.onJobStart(jobStart(1, 2_500, new Properties()));
+    listener.onJobEnd(jobSucceeded(1, 2_600));
+    // The query thread reports the failure before the bus delivers the session's start event.
+    listener.onSqlFailure(new RuntimeException("[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_700));
+    listener.onOtherEvent(
+        new SparkListenerConnectOperationFailed(
+            operationTag("alice", SESSION_A), 2_800, "[TABLE_OR_VIEW_NOT_FOUND] missing"));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    listener.finishApplication(9_000, null, 0, null);
+    // The server's own job is in its trace, and the session ran no job.
+    writer.waitForTraces(1);
+
+    DDSpan server = onlySpan(allReportedSpans(writer), "spark.application");
+    assertNull(server.getTag("spark_connect.session_id"));
+    assertFalse(server.isError());
+  }
+
+  @Test
   void aSessionJobAfterTheApplicationEndsDoesNotOpenASession() throws Exception {
     TestSparkListener listener = connectListener();
     listener.onApplicationStart(applicationStart("connect-server"));
