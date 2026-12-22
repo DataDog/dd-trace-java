@@ -222,6 +222,51 @@ class ExtractorKeysForkedTest extends DDJavaSpecification {
         new HttpCodec.CompoundExtractor(parts, false).keys().contains("x-datadog-parent-id"));
   }
 
+  @Test
+  void mergingFromHeaderConstantsMatchesInterpretingEveryKey() {
+    assumeFalse(ContextInterpreter.LOG_EXTRACT_HEADER_NAMES);
+    DynamicConfig<DynamicConfig.Snapshot> dynamicConfig = DynamicConfig.create().apply();
+    List<HttpCodec.Extractor> parts = new ArrayList<>();
+    parts.add(DatadogHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    parts.add(W3CHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    HttpCodec.CompoundExtractor compound = new HttpCodec.CompoundExtractor(parts, false);
+
+    // every traceparent against every tracestate, Datadog headers matching, mismatching or absent
+    List<Map<String, String>> corpus = CompoundExtractionGoldenTest.corpus(true);
+    for (Map<String, String> headers : corpus) {
+      // a String carrier runs the trace context interpreter over every key
+      String interpreted = describe(compound.extract(headers, stringValuesMap()));
+      // the composite propagator's cache knows each key's constant, so the merge reads the trace
+      // context headers straight from it
+      String fromConstants =
+          describe(compound.extract(new Indexed(headers, compound.keys()), WITH_HEADERS));
+      assertEquals(interpreted, fromConstants, headers.toString());
+    }
+  }
+
+  /** Repeated tracestate headers are joined, as the interpreter joins them. */
+  @Test
+  void mergingFromHeaderConstantsJoinsRepeatedTracestateHeaders() {
+    assumeFalse(ContextInterpreter.LOG_EXTRACT_HEADER_NAMES);
+    DynamicConfig<DynamicConfig.Snapshot> dynamicConfig = DynamicConfig.create().apply();
+    List<HttpCodec.Extractor> parts = new ArrayList<>();
+    parts.add(DatadogHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    parts.add(W3CHttpCodec.newExtractor(Config.get(), dynamicConfig::captureTraceConfig));
+    HttpCodec.CompoundExtractor compound = new HttpCodec.CompoundExtractor(parts, false);
+
+    Map<String, String> headers = new LinkedHashMap<>();
+    headers.put("x-datadog-trace-id", "123");
+    headers.put("x-datadog-parent-id", "456");
+    headers.put("traceparent", "00-0000000000000000000000000000007b-00000000000001c9-01");
+    headers.put("tracestate", "foo=bar");
+    headers.put("TraceState", "dd=s:2;p:00000000000001c9");
+    headers.put("TRACESTATE", "baz=qux");
+
+    assertEquals(
+        describe(compound.extract(headers, stringValuesMap())),
+        describe(compound.extract(new Indexed(headers, compound.keys()), WITH_HEADERS)));
+  }
+
   /** A carrier that knows each key's header constant, as the composite propagator's cache does. */
   static final class Indexed implements IndexedCarrier {
     final List<String> keys = new ArrayList<>();
