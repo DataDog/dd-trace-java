@@ -1685,6 +1685,33 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     }
   }
 
+  /**
+   * Id-keyed {@link #getTag(String)}, with the same special cases: {@code http.status_code} and
+   * {@code span.kind} are kept outside the store, and {@code http.url} keeps its String type. All
+   * three are intercepted tags, so for a constant id the checks fold away. A directional
+   * OpenTelemetry id ({@code KnownTags.Inbound} / {@code Outbound}) already names the Datadog tag,
+   * so the name path's direction-scoped fallback isn't needed.
+   */
+  Object getTag(final long tagId) {
+    if (!KnownTagCodec.isKnown(tagId)) {
+      return null;
+    }
+    if (KnownTagCodec.isIntercepted(tagId)) {
+      if (tagId == KnownTags.HTTP_STATUS_CODE) {
+        return 0 == httpStatusCode ? null : (int) httpStatusCode;
+      }
+      if (tagId == KnownTags.SPAN_KIND) {
+        return getSpanKindString();
+      }
+    }
+    Object value;
+    synchronized (knownTags) {
+      value = knownTags.load(tagId);
+    }
+    // maintain previously observable type of http url :|
+    return value == null ? null : tagId == KnownTags.HTTP_URL ? value.toString() : value;
+  }
+
   /*
    * TagStore: the span's tags as stored, loaded and stored with no locking, interception or
    * interpretation -- the storage beneath the span, as a Map was beneath a TagMap. A span isn't
