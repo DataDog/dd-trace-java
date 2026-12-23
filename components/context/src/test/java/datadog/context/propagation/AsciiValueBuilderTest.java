@@ -65,6 +65,18 @@ class AsciiValueBuilderTest {
     assertThrows(IllegalArgumentException.class, () -> new AsciiValueBuilder(4).append("café"));
   }
 
+  /** A rejected append leaves the builder as it was, so it can keep being used. */
+  @Test
+  void aRejectedAppendLeavesTheBuilderUnchanged() {
+    AsciiValueBuilder builder = new AsciiValueBuilder(8).append("ab");
+    assertThrows(IllegalArgumentException.class, () -> builder.append('\u00e9'));
+    assertThrows(IllegalArgumentException.class, () -> builder.append("x\u00e9y"));
+    builder.append('c');
+
+    assertEquals("abc", builder.toString());
+    assertArrayEquals("abc".getBytes(US_ASCII), builder.toBytes());
+  }
+
   @Test
   void setsAStringByDefault() {
     StringBuilder set = new StringBuilder();

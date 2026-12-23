@@ -27,16 +27,19 @@ public final class AsciiValueBuilder implements CharSequence {
 
   public AsciiValueBuilder append(char c) {
     ensureCapacity(1);
-    bytes[length++] = ascii(c);
+    byte b = ascii(c); // validate first, so a rejected char leaves the length unchanged
+    bytes[length++] = b;
     return this;
   }
 
+  /** Appends {@code value}; if it has a non-ASCII char, nothing is appended. */
   public AsciiValueBuilder append(CharSequence value) {
     int count = value.length();
     ensureCapacity(count);
     for (int i = 0; i < count; i++) {
-      bytes[length++] = ascii(value.charAt(i));
+      bytes[length + i] = ascii(value.charAt(i));
     }
+    length += count; // only once every char is valid
     return this;
   }
 
