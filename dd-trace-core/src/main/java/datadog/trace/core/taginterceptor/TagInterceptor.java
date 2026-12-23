@@ -472,14 +472,14 @@ public class TagInterceptor {
 
   private boolean interceptHttpStatusCode(DDSpanContext span, Object statusCode) {
     if (statusCode instanceof Number) {
-      span.setHttpStatusCode(((Number) statusCode).shortValue());
+      span.setHttpStatusCodeTag(((Number) statusCode).longValue());
       if (shouldSet404ResourceName && span.getHttpStatusCode() == 404) {
         span.setResourceName(NOT_FOUND_RESOURCE_NAME, ResourceNamePriorities.HTTP_404);
       }
       return true;
     }
     try {
-      span.setHttpStatusCode(Short.parseShort(String.valueOf(statusCode)));
+      span.setHttpStatusCodeTag(Long.parseLong(String.valueOf(statusCode)));
       if (shouldSet404ResourceName && span.getHttpStatusCode() == 404) {
         span.setResourceName(NOT_FOUND_RESOURCE_NAME, ResourceNamePriorities.HTTP_404);
       }
