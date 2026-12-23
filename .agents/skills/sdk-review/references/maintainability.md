@@ -131,9 +131,9 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 ### MAINT-5.4: Use named constants and expressions in test data, not resolved literals
 - Flag any of these:
   - a resolved value where a named constant exists: a wrapper's `MIN_VALUE`/`MAX_VALUE` (`2147483647` for `Integer.MAX_VALUE`), an enum's ordinal for its constant, `20480` for `20 << 10`;
-  - a boundary production code defines (a range start, a tier or bucket edge) restated as a literal; reference the production constant, so the test can't drift from it;
+  - a boundary production code defines (a range start, a tier or bucket edge) restated as a literal in a test that checks something else; reference the production constant, so the test can't drift from it;
   - timeouts: a bare timeout repeated across `eventually` calls, or different timeouts with no stated reason; name one.
-- Not when: the test checks an external contract's limit (a spec or protocol bound, such as W3C's 32 tracestate members). Keep the contract's value there, derived from the contract, so a change to the production constant can't silently change what the test expects.
+- Not when: the test verifies the boundary value itself, whether it's an SDK-defined limit (such as a 2 MiB report cap) or an external contract's limit (a spec or protocol bound, such as W3C's 32 tracestate members). Keep the expected value independent of the production constant, so an accidental change to that constant fails the test instead of changing both sides of the assertion.
 - ❌ `eventually(() -> assertFalse(REQUESTS.isEmpty()), 5000);`
 - ✅ `eventually(() -> assertFalse(REQUESTS.isEmpty()), POLL_TIMEOUT_MS);`
 
