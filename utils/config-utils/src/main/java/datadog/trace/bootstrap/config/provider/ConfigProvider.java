@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -566,6 +565,9 @@ public final class ConfigProvider {
   /**
    * Keeps settings of the native-image builder as defaults for the running application. They have
    * the lowest priority, so anything set at run time overrides them.
+   *
+   * <p>The {@link #BUILD_TIME_DEFAULTS} are copied to {@link CapturedEnvironment} because {@link
+   * OtelEnvironmentConfigSource} needs them while it is being created.
    */
   public static void captureBuildTimeSettings() {
     ConfigProvider builderConfig = withoutCollector();
@@ -610,18 +612,18 @@ public final class ConfigProvider {
     List<ConfigProvider.Source> sources = new ArrayList<>();
     sources.add(new SystemPropertiesConfigSource());
     sources.add(StableConfigSource.FLEET);
-    sources.add(ciEnvironmentSource);
+    if (ciEnvironmentSource != null) {
+      sources.add(ciEnvironmentSource);
+    }
     sources.add(new EnvironmentConfigSource());
-    sources.add(propertiesSource);
+    if (propertiesSource != null) {
+      sources.add(propertiesSource);
+    }
     sources.add(new OtelEnvironmentConfigSource());
     sources.add(StableConfigSource.LOCAL);
     Collections.addAll(sources, buildTimeSources);
     sources.add(new CapturedEnvironmentConfigSource());
-    return new ConfigProvider(filterNonNull(sources.toArray(new Source[0])));
-  }
-
-  private static ConfigProvider.Source[] filterNonNull(ConfigProvider.Source... values) {
-    return Arrays.stream(values).filter(Objects::nonNull).toArray(Source[]::new);
+    return new ConfigProvider(sources.toArray(new Source[0]));
   }
 
   public static ConfigProvider withoutCollector() {

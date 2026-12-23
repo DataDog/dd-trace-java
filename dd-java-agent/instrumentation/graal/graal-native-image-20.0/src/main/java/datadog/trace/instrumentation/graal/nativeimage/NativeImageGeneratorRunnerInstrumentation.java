@@ -141,6 +141,7 @@ public final class NativeImageGeneratorRunnerInstrumentation
               // application
               + "datadog.trace.bootstrap.config.provider.ConfigProvider$Singleton:rerun,"
               + "datadog.trace.bootstrap.config.provider.PropertiesConfigSource:build_time,"
+              // rerun, because the builder and the running application both create a ConfigProvider
               + "datadog.trace.bootstrap.config.provider.civisibility.CiEnvironmentVariables:rerun,"
               + "datadog.trace.bootstrap.config.provider.CapturedEnvironmentConfigSource:build_time,"
               + "datadog.trace.bootstrap.config.provider.EnvironmentConfigSource:build_time,"
