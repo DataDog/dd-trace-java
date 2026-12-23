@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import com.google.auto.service.AutoService;
@@ -40,7 +40,7 @@ public final class HikariConcurrentBagHandoffQueueInstrumentation extends Instru
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(named("handoffQueue"));
+    return declaresField(field("handoffQueue"));
   }
 
   @Override

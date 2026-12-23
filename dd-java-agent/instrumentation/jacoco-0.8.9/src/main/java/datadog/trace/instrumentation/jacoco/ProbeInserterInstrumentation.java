@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.jacoco;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.method;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.declaresField;
 import static net.bytebuddy.matcher.ElementMatchers.declaresMethod;
@@ -66,29 +67,12 @@ public class ProbeInserterInstrumentation extends InstrumenterModule.CiVisibilit
                     .and(nameEndsWith(".asm.MethodVisitor"))
                     .and(
                         declaresMethod(
-                            named("visitMethodInsn")
-                                .and(takesArguments(5))
-                                .and(takesArgument(0, int.class))
-                                .and(takesArgument(1, String.class))
-                                .and(takesArgument(2, String.class))
-                                .and(takesArgument(3, String.class))
-                                .and(takesArgument(4, boolean.class))))
-                    .and(
-                        declaresMethod(
-                            named("visitInsn")
-                                .and(takesArguments(1))
-                                .and(takesArgument(0, int.class))))
-                    .and(
-                        declaresMethod(
-                            named("visitIntInsn")
-                                .and(takesArguments(2))
-                                .and(takesArgument(0, int.class))
-                                .and(takesArgument(1, int.class))))
-                    .and(
-                        declaresMethod(
-                            named("visitLdcInsn")
-                                .and(takesArguments(1))
-                                .and(takesArgument(0, Object.class))))));
+                            method(
+                                "visitMethodInsn",
+                                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)?")))
+                    .and(declaresMethod(method("visitInsn", "(I)?")))
+                    .and(declaresMethod(method("visitIntInsn", "(II)?")))
+                    .and(declaresMethod(method("visitLdcInsn", "(Ljava/lang/Object;)?")))));
   }
 
   @Override

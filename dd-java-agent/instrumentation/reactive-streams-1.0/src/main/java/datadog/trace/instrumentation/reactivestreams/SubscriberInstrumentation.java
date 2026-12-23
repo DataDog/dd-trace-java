@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.reactivestreams;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -27,7 +28,7 @@ public class SubscriberInstrumentation
 
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresMethod(isMethod().and(namedOneOf("onNext", "onError", "onComplete")));
+    return declaresMethod(methodNamed("onNext", "onError", "onComplete"));
   }
 
   @Override

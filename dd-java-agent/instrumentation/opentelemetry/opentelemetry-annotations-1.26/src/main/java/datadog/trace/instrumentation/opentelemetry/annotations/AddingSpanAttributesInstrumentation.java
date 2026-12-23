@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.opentelemetry.annotations;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresMethod;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.isAnnotatedWith;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.methodAnnotatedWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.hasParameters;
 import static net.bytebuddy.matcher.ElementMatchers.whereAny;
@@ -34,7 +35,7 @@ public class AddingSpanAttributesInstrumentation extends InstrumenterModule.Trac
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return declaresMethod(isAnnotatedWith(named(hierarchyMarkerType())));
+    return declaresMethod(methodAnnotatedWith(hierarchyMarkerType()));
   }
 
   @Override

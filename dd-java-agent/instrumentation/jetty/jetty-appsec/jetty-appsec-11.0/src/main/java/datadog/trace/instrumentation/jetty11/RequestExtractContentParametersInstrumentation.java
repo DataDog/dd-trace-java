@@ -1,9 +1,9 @@
 package datadog.trace.instrumentation.jetty11;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.MemberPattern.field;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static net.bytebuddy.matcher.ElementMatchers.fieldType;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
@@ -54,11 +54,8 @@ public class RequestExtractContentParametersInstrumentation extends Instrumenter
   // are handled transparently because GetFilenamesAdvice reads it with typing=DYNAMIC.
   @Override
   public ElementMatcher<TypeDescription> structureMatcher() {
-    return declaresField(
-            named("_contentParameters").and(fieldType(named("org.eclipse.jetty.util.MultiMap"))))
-        .and(
-            declaresField(
-                named("_dispatcherType").and(fieldType(named("jakarta.servlet.DispatcherType")))));
+    return declaresField(field("_contentParameters", "Lorg/eclipse/jetty/util/MultiMap;"))
+        .and(declaresField(field("_dispatcherType", "Ljakarta/servlet/DispatcherType;")));
   }
 
   @Override
