@@ -108,6 +108,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         DECORATE.onConnection(span, connectionContext);
         DECORATE.onPreparedStatement(span, queryInfo);
         DECORATE.withBaseHash(span, dbInfo, oracleServiceHash);
+        DECORATE.withStatementHash(span, dbInfo, queryInfo);
 
         return activateSpan(span);
       } catch (SQLException e) {
