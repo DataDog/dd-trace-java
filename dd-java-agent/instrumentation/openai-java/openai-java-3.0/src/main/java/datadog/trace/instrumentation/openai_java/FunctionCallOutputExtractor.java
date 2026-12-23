@@ -73,11 +73,16 @@ public class FunctionCallOutputExtractor {
    * <ul>
    *   <li>Version 3.x: {@code output()} returns {@code String}.
    *   <li>Version 4.0+: {@code output()} returns {@code Output}.
+   *   <li>Version 5.0+: {@code output()} returns {@code Optional<Output>}.
    * </ul>
    */
   public static String getOutputAsString(ResponseInputItem.FunctionCallOutput functionCallOutput) {
     try {
       Object output = METHOD_HANDLES.invoke(OUTPUT_METHOD, functionCallOutput);
+      // In v5.0+, output() returns Optional<Output>
+      if (output instanceof Optional) {
+        output = ((Optional<?>) output).orElse(null);
+      }
 
       if (output == null) {
         return null;
