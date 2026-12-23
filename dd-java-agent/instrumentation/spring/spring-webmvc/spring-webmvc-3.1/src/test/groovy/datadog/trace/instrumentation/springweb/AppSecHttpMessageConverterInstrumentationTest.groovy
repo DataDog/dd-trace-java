@@ -140,7 +140,7 @@ class AppSecHttpMessageConverterInstrumentationTest extends InstrumentationSpeci
     TagContext ctx = new TagContext().withRequestContextDataAppSec(appSecContext)
     def blockedSpan = AgentTracer.startSpan('test', 'test-blocked-span', ctx)
     def blockedScope = AgentTracer.activateSpan(blockedSpan)
-    def blockedReqCtx = blockedSpan.spanContext() as RequestContext
+    def blockedReqCtx = blockedSpan.getRequestContext()
     blockedReqCtx.setBlockResponseFunction(new FixedOutcomeBlockResponseFunction(commitSucceeds))
     ss.reset()
     ss.registerCallback(event, { RequestContext c, Object body ->

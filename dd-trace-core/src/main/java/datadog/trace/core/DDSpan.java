@@ -637,6 +637,11 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
   }
 
   @Override
+  public Object getTag(final long tagId) {
+    return context.getTag(tagId);
+  }
+
+  @Override
   @SuppressWarnings("unchecked")
   public <U> U unsafeGetTag(CharSequence name, U defaultValue) {
     Object tag = unsafeGetTag(name);
