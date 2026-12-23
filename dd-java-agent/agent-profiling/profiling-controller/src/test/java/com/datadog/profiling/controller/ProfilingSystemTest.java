@@ -54,6 +54,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.profiling.ProfilingSnapshot;
+import datadog.trace.api.profiling.ProfilingUploadPeriod;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
 import datadog.trace.api.telemetry.ProductChange;
@@ -1900,5 +1901,50 @@ public class ProfilingSystemTest {
   private void startProfilingSystem(final ProfilingSystem system) throws Exception {
     system.start();
     await().until(system::isStarted);
+  }
+
+  @Test
+  public void testSetUploadPeriodAppliesFromTheNextStart() throws Exception {
+    final List<Long> periods = new ArrayList<>();
+    final ProfilingSystem system =
+        new ProfilingSystem(
+            configProvider,
+            controllerFactory,
+            listener,
+            Duration.ofMillis(10),
+            Duration.ZERO,
+            Duration.ofMillis(300),
+            true,
+            () ->
+                new AgentTaskScheduler(PROFILER_RECORDING_SCHEDULER) {
+                  @Override
+                  public <T> Scheduled<T> scheduleAtFixedRate(
+                      Task<T> task, T target, long initialDelay, long period, TimeUnit unit) {
+                    periods.add(unit.toMillis(period));
+                    return null;
+                  }
+                },
+            threadLocalRandom);
+
+    system.start();
+    assertThrows(IllegalStateException.class, () -> system.setUploadPeriod(Duration.ofSeconds(5)));
+    system.stop(false);
+    system.setUploadPeriod(Duration.ofSeconds(5));
+    system.start();
+    system.stop(false);
+    // back to the period the system was created with
+    system.setUploadPeriod(null);
+    system.start();
+    system.stop(false);
+
+    assertEquals(asList(300L, 5000L, 300L), periods);
+    // the profiles record the period of their recording
+    final ArgumentCaptor<ControllerContext.Snapshot> snapshots =
+        ArgumentCaptor.forClass(ControllerContext.Snapshot.class);
+    verify(controller, times(3))
+        .createRecording(eq(ProfilingSystem.RECORDING_NAME), snapshots.capture());
+    assertEquals(5, snapshots.getAllValues().get(1).getUploadPeriodSeconds());
+    assertThrows(IllegalArgumentException.class, () -> system.setUploadPeriod(Duration.ZERO));
+    ProfilingUploadPeriod.reset();
   }
 }

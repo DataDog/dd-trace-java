@@ -45,21 +45,45 @@ public class ControllerContext {
     private final boolean isDatadogProfilerEnabled;
     private final String datadogProfilerUnavailableReason;
     private final Set<ProfilingMode> datadogProfilingModes;
+    private final Integer uploadPeriodSeconds;
 
     public Snapshot(ControllerContext context) {
       this(
           context.isDatadogProfilerEnabled,
           EnumSet.copyOf(context.datadogProfilingModes),
-          context.datadogProfilerUnavailableReason);
+          context.datadogProfilerUnavailableReason,
+          null);
     }
 
     private Snapshot(
         boolean isDatadogProfilerEnabled,
         Set<ProfilingMode> datadogProfilingModes,
-        String datadogProfilerFailureReason) {
+        String datadogProfilerFailureReason,
+        Integer uploadPeriodSeconds) {
       this.isDatadogProfilerEnabled = isDatadogProfilerEnabled;
       this.datadogProfilingModes = datadogProfilingModes;
       this.datadogProfilerUnavailableReason = datadogProfilerFailureReason;
+      this.uploadPeriodSeconds = uploadPeriodSeconds;
+    }
+
+    /**
+     * @param uploadPeriodSeconds how often the recording is uploaded, in seconds
+     * @return a copy of this snapshot with the given upload period
+     */
+    public Snapshot withUploadPeriodSeconds(int uploadPeriodSeconds) {
+      return new Snapshot(
+          isDatadogProfilerEnabled,
+          datadogProfilingModes,
+          datadogProfilerUnavailableReason,
+          uploadPeriodSeconds);
+    }
+
+    /**
+     * @return how often the recording is uploaded, in seconds, or null if not known, in which case
+     *     it is the configured one
+     */
+    public Integer getUploadPeriodSeconds() {
+      return uploadPeriodSeconds;
     }
 
     public boolean isDatadogProfilerEnabled() {

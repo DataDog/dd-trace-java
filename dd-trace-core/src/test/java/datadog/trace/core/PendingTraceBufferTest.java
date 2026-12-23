@@ -540,8 +540,6 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
             false,
             "fakeType",
             trace,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty());
@@ -565,8 +563,6 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
             false,
             "fakeType",
             traceCollector,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty());
