@@ -20,13 +20,14 @@ public class QueueTimerHelper {
     // in graal native image
     private static final PerRecordingRateLimiter RATE_LIMITER =
         new PerRecordingRateLimiter(
-            Duration.of(500, ChronoUnit.MILLIS),
-            10_000, // hard limit on queue events
-            Duration.ofSeconds(
-                ConfigProvider.getInstance()
-                    .getInteger(
-                        ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-                        ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT)));
+                Duration.of(500, ChronoUnit.MILLIS),
+                10_000, // hard limit on queue events
+                Duration.ofSeconds(
+                    ConfigProvider.getInstance()
+                        .getInteger(
+                            ProfilingConfig.PROFILING_UPLOAD_PERIOD,
+                            ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT)))
+            .followUploadPeriod();
   }
 
   /** Whether queue timing can safely start. */

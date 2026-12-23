@@ -37,6 +37,16 @@ public class DatadogProfilerOngoingRecording implements OngoingRecording {
 
   DatadogProfilerOngoingRecording(DatadogProfiler datadogProfiler, String recordingName)
       throws UnsupportedEnvironmentException {
+    this(datadogProfiler, recordingName, null);
+  }
+
+  /**
+   * @param uploadPeriodSeconds the upload period recorded in the profiles, or null for the
+   *     configured one
+   */
+  DatadogProfilerOngoingRecording(
+      DatadogProfiler datadogProfiler, String recordingName, Integer uploadPeriodSeconds)
+      throws UnsupportedEnvironmentException {
     log.debug("Creating new recording: {}", recordingName);
     recording = datadogProfiler.start();
     if (recording == null) {
@@ -44,7 +54,9 @@ public class DatadogProfilerOngoingRecording implements OngoingRecording {
     }
     log.debug("Recording {} started", recordingName);
     this.configMemento =
-        JavaVirtualMachine.isJ9() ? new DatadogProfilerSettings(datadogProfiler) : null;
+        JavaVirtualMachine.isJ9()
+            ? new DatadogProfilerSettings(datadogProfiler, uploadPeriodSeconds)
+            : null;
   }
 
   @Override

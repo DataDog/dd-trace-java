@@ -18,7 +18,7 @@ import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.MULTI_
 import static datadog.trace.bootstrap.instrumentation.api.WriterConstants.OTLP_WRITER_TYPE;
 import static datadog.trace.common.writer.TraceGenerator.generateRandomTraces;
 import static datadog.trace.common.writer.ddagent.PayloadVerifiers.assertEqualsWithNullAsEmpty;
-import static datadog.trace.common.writer.ddagent.V1PayloadReader.newStringTable;
+import static datadog.trace.common.writer.ddagent.V1PayloadReader.newDuplicateRejectingStringTable;
 import static datadog.trace.common.writer.ddagent.V1PayloadReader.readAttributes;
 import static datadog.trace.common.writer.ddagent.V1PayloadReader.readBinary;
 import static datadog.trace.common.writer.ddagent.V1PayloadReader.readFirstChunk;
@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
@@ -63,6 +64,7 @@ import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.common.writer.Payload;
 import datadog.trace.common.writer.TraceGenerator.PojoSpan;
 import datadog.trace.common.writer.ddagent.V1PayloadReader.ChunkField;
+import datadog.trace.common.writer.ddagent.V1PayloadReader.DuplicateRejectingStringTable;
 import datadog.trace.common.writer.ddagent.V1PayloadReader.PayloadField;
 import datadog.trace.common.writer.ddagent.V1PayloadReader.SpanField;
 import datadog.trace.common.writer.ddagent.V1PayloadReader.V1SpanEvent;
@@ -277,7 +279,7 @@ class TraceMapperV1PayloadTest {
             "rum");
 
     byte[] encoded = serializeV1Payload(span);
-    List<String> stringTable = newStringTable();
+    DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
 
     try (MessageUnpacker unpacker = MessagePack.newDefaultUnpacker(encoded)) {
       int payloadFieldCount = unpacker.unpackMapHeader();
@@ -356,7 +358,7 @@ class TraceMapperV1PayloadTest {
     long parentId = Long.MIN_VALUE + 456L;
 
     byte[] encoded = serializeV1Payload(spanWithIds(spanId, parentId));
-    List<String> stringTable = newStringTable();
+    DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
 
     Long actualSpanId = null;
     Long actualParentId = null;
@@ -633,6 +635,73 @@ class TraceMapperV1PayloadTest {
     assertEquals(2, attributes.size());
   }
 
+  @Test
+  void loneSurrogatesDoNotEmitDuplicateStreamingStrings() throws IOException {
+    // Span 1 introduces lone surrogates, a literal replacement character, and a literal '?'.
+    Map<String, Object> firstTags = new HashMap<>();
+    firstTags.put("lone.high", "\uD800");
+    firstTags.put("lone.low", "\uDC00");
+    firstTags.put("prefixed.lone", "x\uD800");
+    firstTags.put("prefixed.question", "x?");
+    // A cut through an emoji leaves a lone high surrogate.
+    firstTags.put("truncated.emoji.a", "ab\uD83D\uDE00".substring(0, 3));
+    firstTags.put("truncated.emoji.b", "ab\uD83C\uDF89".substring(0, 3));
+    firstTags.put("valid.emoji", "\uD83D\uDE00");
+    firstTags.put("literal.replacement.first", "r\uFFFD");
+    firstTags.put("after", "shared-after");
+
+    // Span 2 verifies cross-span deduplication in both directions (lone->replacement and
+    // replacement->lone) and confirms subsequent string-table indices stay aligned.
+    Map<String, Object> secondTags = new HashMap<>();
+    secondTags.put("literal.replacement.second", "\uFFFD");
+    secondTags.put("lone.matching.replacement", "r\uDC00");
+    secondTags.put("truncated.question", "ab?");
+    secondTags.put("after", "shared-after");
+
+    List<V1PayloadReader.V1Span> spans =
+        readFirstChunk(serializeV1Payload(asList(span(firstTags, 0), span(secondTags, 0))))
+            .getSpans();
+
+    assertEquals(2, spans.size());
+    Map<String, Object> firstAttributes = spans.get(0).getAttributes();
+    assertEquals("\uFFFD", firstAttributes.get("lone.high"));
+    assertEquals("\uFFFD", firstAttributes.get("lone.low"));
+    assertEquals("x\uFFFD", firstAttributes.get("prefixed.lone"));
+    assertEquals("x?", firstAttributes.get("prefixed.question"));
+    assertEquals("ab\uFFFD", firstAttributes.get("truncated.emoji.a"));
+    assertEquals("ab\uFFFD", firstAttributes.get("truncated.emoji.b"));
+    assertEquals("\uD83D\uDE00", firstAttributes.get("valid.emoji"));
+    assertEquals("r\uFFFD", firstAttributes.get("literal.replacement.first"));
+    assertEquals("shared-after", firstAttributes.get("after"));
+
+    Map<String, Object> secondAttributes = spans.get(1).getAttributes();
+    assertEquals("\uFFFD", secondAttributes.get("literal.replacement.second"));
+    assertEquals("r\uFFFD", secondAttributes.get("lone.matching.replacement"));
+    assertEquals("ab?", secondAttributes.get("truncated.question"));
+    assertEquals("shared-after", secondAttributes.get("after"));
+  }
+
+  @Test
+  void preEncodedAttributeWithLoneSurrogateIsReEncodedAsReplacement() throws IOException {
+    UTF8BytesString validEmoji = UTF8BytesString.create("ok-\uD83D\uDE00");
+    UTF8BytesString loneSurrogate = UTF8BytesString.create("bad-\uD800");
+    Map<String, Object> tags = new HashMap<>();
+    tags.put("valid", validEmoji);
+    tags.put("lone", loneSurrogate);
+    tags.put("question", "bad-?");
+    tags.put("replacement", "bad-\uFFFD");
+
+    SpiedSerialization serialized = serializeV1PayloadWithSpy(span(tags, 0));
+
+    verify(serialized.packer).writeUTF8(validEmoji);
+    verify(serialized.packer, never()).writeUTF8(loneSurrogate);
+    Map<String, Object> attributes = readFirstSpan(serialized.payload).getAttributes();
+    assertEquals("ok-\uD83D\uDE00", attributes.get("valid"));
+    assertEquals("bad-\uFFFD", attributes.get("lone"));
+    assertEquals("bad-?", attributes.get("question"));
+    assertEquals("bad-\uFFFD", attributes.get("replacement"));
+  }
+
   private static final class PayloadVerifier implements ByteBufferConsumer {
 
     private final List<List<PojoSpan>> expectedTraces;
@@ -665,7 +734,7 @@ class TraceMapperV1PayloadTest {
             return;
           }
 
-          List<String> stringTable = newStringTable();
+          DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
           int payloadFieldCount = unpacker.unpackMapHeader();
           assertEquals(EXPECTED_PAYLOAD_FIELD_IDS.size(), payloadFieldCount);
 
@@ -700,7 +769,9 @@ class TraceMapperV1PayloadTest {
   }
 
   private static void verifyChunk(
-      MessageUnpacker unpacker, List<PojoSpan> expectedTrace, List<String> stringTable)
+      MessageUnpacker unpacker,
+      List<PojoSpan> expectedTrace,
+      DuplicateRejectingStringTable stringTable)
       throws IOException {
     int chunkFieldCount = unpacker.unpackMapHeader();
     assertEquals(6, chunkFieldCount);
@@ -757,7 +828,9 @@ class TraceMapperV1PayloadTest {
   }
 
   private static void verifySpans(
-      MessageUnpacker unpacker, List<PojoSpan> expectedTrace, List<String> stringTable)
+      MessageUnpacker unpacker,
+      List<PojoSpan> expectedTrace,
+      DuplicateRejectingStringTable stringTable)
       throws IOException {
     int spanCount = unpacker.unpackArrayHeader();
     assertEquals(expectedTrace.size(), spanCount);
@@ -768,7 +841,7 @@ class TraceMapperV1PayloadTest {
   }
 
   private static void verifySpan(
-      MessageUnpacker unpacker, PojoSpan expectedSpan, List<String> stringTable)
+      MessageUnpacker unpacker, PojoSpan expectedSpan, DuplicateRejectingStringTable stringTable)
       throws IOException {
     int spanFieldCount = unpacker.unpackMapHeader();
     assertEquals(EXPECTED_SPAN_FIELD_IDS.size(), spanFieldCount);

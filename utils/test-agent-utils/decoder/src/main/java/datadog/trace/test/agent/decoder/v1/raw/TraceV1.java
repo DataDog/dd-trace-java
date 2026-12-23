@@ -25,7 +25,8 @@ public class TraceV1 implements DecodedTrace {
    * @param stringTable the shared string table for streaming string decoding
    * @return array of decoded traces
    */
-  public static DecodedTrace[] unpackTraces(MessageUnpacker unpacker, List<String> stringTable) {
+  static DecodedTrace[] unpackTraces(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) {
     try {
       int size = unpacker.unpackArrayHeader();
       if (size < 0) {
@@ -45,8 +46,8 @@ public class TraceV1 implements DecodedTrace {
     }
   }
 
-  private static TraceV1 unpackChunk(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  private static TraceV1 unpackChunk(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int fieldCount = unpacker.unpackMapHeader();
     DecodedSpan[] spans = new DecodedSpan[0];
     Integer samplingPriority = null;
