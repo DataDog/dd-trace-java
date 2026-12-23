@@ -142,7 +142,11 @@ public class DDAgentFeaturesDiscovery implements DroppingPolicy {
   private synchronized void discoverIfOutdated(final long maxElapsedMs) {
     final long now = System.currentTimeMillis();
     final long elapsed = now - discoveryState.lastTimeDiscovered;
-    if (elapsed > maxElapsedMs) {
+    // '>=' so a forced discover() (maxElapsedMs == 0) is never skipped when it lands in the same
+    // millisecond as the previous discovery — two discovers within one millisecond used to
+    // silently drop the second one, which intermittently failed tests and callers that
+    // re-discover immediately.
+    if (elapsed >= maxElapsedMs) {
       final State newState = new State();
       doDiscovery(newState);
       newState.lastTimeDiscovered = now;
