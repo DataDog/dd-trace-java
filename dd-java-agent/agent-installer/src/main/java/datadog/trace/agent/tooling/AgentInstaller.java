@@ -271,6 +271,9 @@ public class AgentInstaller {
       return transformerBuilder.installOn(inst);
     } finally {
       SharedTypePools.endInstall();
+      if (InstrumenterConfig.get().isResolverMemoizingEnabled()) {
+        MemoizedMatchers.endInstall();
+      }
     }
   }
 
