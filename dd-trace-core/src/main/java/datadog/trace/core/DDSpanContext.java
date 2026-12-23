@@ -1586,7 +1586,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (value == null) {
@@ -1600,7 +1600,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (value == null) {
@@ -1704,7 +1704,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1717,7 +1717,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1730,7 +1730,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1743,7 +1743,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
@@ -1756,7 +1756,7 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     if (tag == null) {
       return; // as the unlocked setters do
     }
-    final long tagId = KnownTagCodec.keyOf(tag);
+    final long tagId = KnownTagCodec.idOf(tag);
     if (tagId != 0) {
       setTagHoldingLock(tagId, value);
     } else if (!tagInterceptor.needsInterceptCustomTag(tag)
