@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import datadog.trace.api.Config;
 import datadog.trace.api.KnownTags;
 import datadog.trace.bootstrap.instrumentation.api.SpanData;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -62,7 +63,8 @@ class PeerAddressTest {
   @Test
   @WithConfig(key = "trace.peer.hostname.enabled", value = "false")
   void hostnameDisabledSkipsHostname() throws Exception {
-    PeerAddress.RESOLVED.extract(ipv4(), span);
+    // RESOLVED reads the config once, so build the extractor from this test's config
+    PeerAddress.resolved(Config.get()).extract(ipv4(), span);
 
     verify(span).setTag(KnownTags.PEER_IPV4, "10.0.0.1");
     verifyNoMoreInteractions(span);

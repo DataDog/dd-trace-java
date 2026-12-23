@@ -16,22 +16,31 @@ import java.net.InetAddress;
  * peer.hostname}.
  */
 public final class PeerAddress implements TagExtractor<InetAddress> {
-  /** For an address that was resolved from a hostname. */
-  public static final PeerAddress RESOLVED = new PeerAddress(true);
+  /**
+   * For an address that was resolved from a hostname: sets {@code peer.hostname} when peer
+   * hostnames are enabled, which is read once, here, rather than per span.
+   */
+  public static final PeerAddress RESOLVED = resolved(Config.get());
 
   /** For an address that wasn't resolved: no {@code peer.hostname}. */
   public static final PeerAddress UNRESOLVED = new PeerAddress(false);
 
-  private final boolean resolved;
+  /** Whether to set {@code peer.hostname}. */
+  private final boolean hostname;
 
-  private PeerAddress(boolean resolved) {
-    this.resolved = resolved;
+  private PeerAddress(boolean hostname) {
+    this.hostname = hostname;
+  }
+
+  /** The extractor for a resolved address under {@code config}. */
+  static PeerAddress resolved(Config config) {
+    return new PeerAddress(config.isPeerHostNameEnabled());
   }
 
   @Override
   public void extract(InetAddress address, SpanData span) {
     String ip = address.getHostAddress();
-    if (resolved && Config.get().isPeerHostNameEnabled()) {
+    if (hostname) {
       span.setTag(KnownTags.PEER_HOSTNAME, hostName(address, ip));
     }
     if (address instanceof Inet4Address) {
