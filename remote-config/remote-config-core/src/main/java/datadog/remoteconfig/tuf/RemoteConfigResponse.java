@@ -2,20 +2,25 @@ package datadog.remoteconfig.tuf;
 
 import com.squareup.moshi.Json;
 import com.squareup.moshi.JsonAdapter;
+import com.squareup.moshi.JsonDataException;
 import com.squareup.moshi.JsonReader;
+import com.squareup.moshi.JsonWriter;
 import com.squareup.moshi.Moshi;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +49,8 @@ public class RemoteConfigResponse {
 
     public Factory(Moshi moshi) {
       this.adapterRC = moshi.adapter(RemoteConfigResponse.class);
-      this.adapterTargets = moshi.adapter(Targets.class);
+      this.adapterTargets =
+          moshi.newBuilder().add(long.class, STRICT_LONG).build().adapter(Targets.class);
     }
 
     public Optional<RemoteConfigResponse> fromInputStream(InputStream inputStream) {
@@ -57,10 +63,7 @@ public class RemoteConfigResponse {
         byte[] targetsJsonDecoded =
             Base64.getDecoder().decode(targetsJsonBase64.getBytes(StandardCharsets.ISO_8859_1));
         if (targetsJsonDecoded.length > 0) {
-          response.targets =
-              adapterTargets.fromJson(
-                  Okio.buffer(Okio.source(new ByteArrayInputStream(targetsJsonDecoded))));
-          response.targets.targetsSignedUntyped = extractUntypedSignedField(targetsJsonDecoded);
+          response.targets = parseTargets(targetsJsonDecoded);
         }
         response.targetsJson = null;
         return Optional.of(response);
@@ -71,21 +74,110 @@ public class RemoteConfigResponse {
       }
     }
 
-    private Map<String, Object> extractUntypedSignedField(byte[] targetsJsonDecoded)
-        throws IOException {
+    /**
+     * Parses the targets document once and derives the typed {@link Targets} from that same tree,
+     * so the typed targets and the untyped {@code signed} map always hold the same metadata.
+     *
+     * <p>Malformed documents are rejected: duplicate keys at any depth, trailing data, and a root
+     * that is not a JSON object.
+     */
+    private Targets parseTargets(byte[] targetsJsonDecoded) throws IOException {
       JsonReader reader =
           JsonReader.of(Okio.buffer(Okio.source(new ByteArrayInputStream(targetsJsonDecoded))));
-      reader.beginObject();
-      while (reader.peek() == JsonReader.Token.NAME) {
-        String curName = reader.nextName();
-        if (curName.equals("signed")) {
-          return (Map<String, Object>) reader.readJsonValue();
-        } else {
-          reader.skipValue();
-        }
+      Object root = readJsonValue(reader);
+      if (reader.peek() != JsonReader.Token.END_DOCUMENT) {
+        throw new IllegalArgumentException("targets has trailing data after the JSON object");
       }
-      return null;
+      if (!(root instanceof Map)) {
+        throw new IllegalArgumentException("targets is not a JSON object");
+      }
+      Map<?, ?> rootMap = (Map<?, ?>) root;
+      Targets targets = adapterTargets.fromJsonValue(rootMap);
+      @SuppressWarnings("unchecked")
+      Map<String, Object> signedUntyped = (Map<String, Object>) rootMap.get("signed");
+      targets.targetsSignedUntyped = signedUntyped;
+      return targets;
     }
+
+    /**
+     * Reads a JSON value into maps, lists, strings, numbers, booleans and nulls.
+     *
+     * <p>Unlike {@link JsonReader#readJsonValue()}, a duplicate key is rejected even when its first
+     * value is null, and integers are kept as exact {@link Long} values instead of doubles.
+     */
+    private static Object readJsonValue(JsonReader reader) throws IOException {
+      switch (reader.peek()) {
+        case BEGIN_OBJECT:
+          Map<String, Object> map = new LinkedHashMap<>();
+          reader.beginObject();
+          while (reader.hasNext()) {
+            String name = reader.nextName();
+            if (map.containsKey(name)) {
+              throw new JsonDataException(
+                  "Map key '" + name + "' has multiple values at path " + reader.getPath());
+            }
+            map.put(name, readJsonValue(reader));
+          }
+          reader.endObject();
+          return map;
+        case BEGIN_ARRAY:
+          List<Object> list = new ArrayList<>();
+          reader.beginArray();
+          while (reader.hasNext()) {
+            list.add(readJsonValue(reader));
+          }
+          reader.endArray();
+          return list;
+        case STRING:
+          return reader.nextString();
+        case NUMBER:
+          return readNumber(reader);
+        case BOOLEAN:
+          return reader.nextBoolean();
+        case NULL:
+          return reader.nextNull();
+        default:
+          throw new JsonDataException(
+              "Expected a value but was " + reader.peek() + " at path " + reader.getPath());
+      }
+    }
+
+    private static Number readNumber(JsonReader reader) throws IOException {
+      String literal = reader.nextString();
+      try {
+        return Long.valueOf(literal);
+      } catch (NumberFormatException notALong) {
+        double value = Double.parseDouble(literal);
+        if (Double.isInfinite(value)) {
+          throw new JsonDataException(
+              "Number " + literal + " is out of range at path " + reader.getPath());
+        }
+        return value;
+      }
+    }
+
+    /**
+     * Reads {@code long} fields from the exact number literal, rejecting fractions and values out
+     * of range instead of truncating them.
+     */
+    private static final JsonAdapter<Long> STRICT_LONG =
+        new JsonAdapter<Long>() {
+          @Override
+          public Long fromJson(JsonReader reader) throws IOException {
+            String literal = reader.nextString();
+            try {
+              return new BigDecimal(literal).longValueExact();
+            } catch (ArithmeticException | NumberFormatException e) {
+              throw new JsonDataException(
+                  "Expected a long but was " + literal + " at path " + reader.getPath());
+            }
+          }
+
+          @Override
+          public void toJson(JsonWriter writer, Long value) throws IOException {
+            writer.value(value);
+          }
+        };
   }
 
   public Targets.ConfigTarget getTarget(String configKey) {
