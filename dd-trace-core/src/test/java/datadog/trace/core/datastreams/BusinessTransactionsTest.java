@@ -61,6 +61,8 @@ public class BusinessTransactionsTest extends DDCoreJavaSpecification {
     assertTrue(BusinessTransactions.parse(null).isEmpty());
     assertTrue(BusinessTransactions.parse(" ").isEmpty());
     assertTrue(BusinessTransactions.parse("/orders,POST orders,POST").isEmpty());
+    assertTrue(BusinessTransactions.parse("POST /a b,,").isEmpty());
+    assertEquals("GET /a", BusinessTransactions.parse("GET   /a ,").match("GET", "/a"));
     BusinessTransactions transactions = BusinessTransactions.parse("nope,GET /ok");
     assertFalse(transactions.isEmpty());
     assertEquals("GET /ok", transactions.match("GET", "/ok"));

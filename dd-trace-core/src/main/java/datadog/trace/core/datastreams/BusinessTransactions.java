@@ -1,5 +1,6 @@
 package datadog.trace.core.datastreams;
 
+import datadog.trace.api.DDSpanId;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.api.datastreams.TransactionInfo;
@@ -27,13 +28,15 @@ final class BusinessTransactions {
       return new BusinessTransactions(Collections.emptyList());
     }
     List<Route> routes = new ArrayList<>();
-    for (String entry : config.split(",")) {
-      String[] parts = entry.trim().split("\\s+");
-      if (parts.length != 2 || !parts[1].startsWith("/")) {
+    for (String rawEntry : split(config, ',')) {
+      String entry = rawEntry.trim();
+      int space = entry.indexOf(' ');
+      String path = space > 0 ? entry.substring(space + 1).trim() : "";
+      if (!path.startsWith("/") || path.indexOf(' ') >= 0) {
         log.warn("Ignoring invalid business transaction '{}', expected '<METHOD> /path'", entry);
         continue;
       }
-      routes.add(new Route(parts[0].toUpperCase(Locale.ROOT), parts[1]));
+      routes.add(new Route(entry.substring(0, space).toUpperCase(Locale.ROOT), path));
     }
     return new BusinessTransactions(routes);
   }
@@ -63,7 +66,7 @@ final class BusinessTransactions {
 
   static TransactionInfo record(StatsPoint point) {
     DataStreamsTags tags = point.getTags();
-    String id = String.format("%016x", point.getTransactionId());
+    String id = DDSpanId.toHexStringPadded(point.getTransactionId());
     if (point.getTransactionPath() != null) {
       String name = value(tags.getBusinessTransaction());
       return new TransactionInfo(
@@ -86,7 +89,18 @@ final class BusinessTransactions {
 
   private static String[] segments(String path) {
     int end = path.length() > 1 && path.endsWith("/") ? path.length() - 1 : path.length();
-    return path.substring(0, end).split("/", -1);
+    return split(path.substring(0, end), '/').toArray(new String[0]);
+  }
+
+  private static List<String> split(String value, char separator) {
+    List<String> parts = new ArrayList<>();
+    int start = 0;
+    for (int i = value.indexOf(separator); i >= 0; i = value.indexOf(separator, start)) {
+      parts.add(value.substring(start, i));
+      start = i + 1;
+    }
+    parts.add(value.substring(start));
+    return parts;
   }
 
   private static final class Route {
