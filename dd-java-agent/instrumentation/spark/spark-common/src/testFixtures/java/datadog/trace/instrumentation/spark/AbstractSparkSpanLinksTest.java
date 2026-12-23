@@ -315,6 +315,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     spark.sparkContext().setLocalProperty("spark.datadog.databricks.root_task_run_id", "9012");
     spark.sparkContext().setLocalProperty("spark.datadog.databricks.run_id", "777");
     spark.sparkContext().setLocalProperty("spark.databricks.notebook.path", "/Shared/child");
+    String runUrl = "https://workspace.example.com/jobs/42/runs/1?o=99";
+    spark.sparkContext().setLocalProperty("spark.datadog.tags.databricks_run_url", runUrl);
     spark.range(0, 10).coalesce(1).count();
     stopCurrentSession();
 
@@ -344,6 +346,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
       assertEquals("42", span.getTag("databricks_notebook_workflow_job_id"));
       assertEquals("777", span.getTag("databricks_notebook_run_id"));
       assertEquals("/Shared/child", span.getTag("notebook_path"));
+      assertEquals(runUrl, span.getTag("databricks_run_url"));
+      assertNull(span.getTag("databricks_root_run_url"));
     }
   }
 

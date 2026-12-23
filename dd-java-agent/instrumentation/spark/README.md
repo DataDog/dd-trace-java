@@ -44,10 +44,10 @@ spans join the root trace directly.
 Injected children carry `notebook_path`, root Databricks IDs, and the throwaway job ID in
 `databricks_notebook_workflow_job_id`. Optional properties under the same prefix, `run_id` and
 `parent_run_id`, populate `databricks_notebook_run_id` and `databricks_notebook_parent_run_id`.
-When both Spark conf `spark.databricks.workspaceUrl` and local property
-`spark.datadog.databricks.org_id` are present, `databricks_run_url` opens
-`https://<host>/jobs/<throwawayJobId>/runs/1?o=<orgId>` and `databricks_root_run_url` opens the root
-job run. With the flag disabled, these properties are not read and existing runtime tags are unchanged.
+With the flag disabled, injected properties are not read and existing runtime tags are unchanged.
+The notebook supplies its run URL through `spark.datadog.tags.databricks_run_url`; the tracer copies
+that generic tag unchanged onto Spark spans, including `spark.application`. Generic
+`spark.datadog.tags.*` properties also work without the injected-parent flag on released tracers.
 
 Structured Streaming keeps its per-microbatch `spark.streaming_batch` traces. Streaming-only drivers
 with completed microbatches do not emit an application-lifetime `spark.application`, even when

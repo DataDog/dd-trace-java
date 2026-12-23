@@ -695,25 +695,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       AgentTracer.SpanBuilder builder, Properties properties, DatabricksParentContext parent) {
     addDatabricksIdTags(builder, parent.jobId, parent.jobRunId, parent.taskRunId);
     builder.withTag("notebook_path", properties.getProperty("spark.databricks.notebook.path"));
-    String workflowJobId = properties.getProperty("spark.databricks.job.id");
-    builder.withTag("databricks_notebook_workflow_job_id", workflowJobId);
+    builder.withTag(
+        "databricks_notebook_workflow_job_id", properties.getProperty("spark.databricks.job.id"));
     builder.withTag(
         "databricks_notebook_run_id", properties.getProperty("spark.datadog.databricks.run_id"));
     builder.withTag(
         "databricks_notebook_parent_run_id",
         properties.getProperty("spark.datadog.databricks.parent_run_id"));
-    String host = sparkConf.get("spark.databricks.workspaceUrl", null);
-    String orgId = properties.getProperty("spark.datadog.databricks.org_id");
-    if (host != null && !host.isEmpty() && orgId != null && !orgId.isEmpty()) {
-      if (workflowJobId != null) {
-        builder.withTag(
-            "databricks_run_url",
-            "https://" + host + "/jobs/" + workflowJobId + "/runs/1?o=" + orgId);
-      }
-      builder.withTag(
-          "databricks_root_run_url",
-          "https://" + host + "/jobs/" + parent.jobId + "/runs/" + parent.jobRunId + "?o=" + orgId);
-    }
   }
 
   private AgentSpan getOrCreateSqlSpan(

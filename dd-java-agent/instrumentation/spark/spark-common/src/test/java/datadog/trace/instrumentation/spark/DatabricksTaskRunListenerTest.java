@@ -94,7 +94,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   private static final String TASK_RUN_ID = "9012";
   private static final long TIMEOUT_MS = 30_000L;
   private static final String INJECTED_PREFIX = "spark.datadog.databricks.";
-  private static final String HOST = "workspace.cloud.databricks.com";
 
   private final TestClock clock = new TestClock();
 
@@ -942,7 +941,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   @EnumSource(ParentMode.class)
   void injectedChildrenFollowLinkModeAndCarryNotebookTags(ParentMode mode) throws Exception {
     configureParentMode(mode, true);
-    TestListener listener = notebookListener(true);
+    TestListener listener = notebookListener();
     Properties props = withSql(taskProps("42", JOB_RUN_ID, "1"), 1L);
     sqlStart(listener, 1L, 100_000);
     runJob(listener, 1, 100_000, 101_000, props);
@@ -976,9 +975,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
       if (!"spark.stage".contentEquals(span.getOperationName())) {
         assertEquals(top.getTraceId(), span.getTraceId());
         assertNotebookTags(span, "42", "77");
-        assertEquals("https://" + HOST + "/jobs/42/runs/1?o=99", span.getTag("databricks_run_url"));
-        assertEquals(
-            "https://" + HOST + "/jobs/44/runs/55?o=99", span.getTag("databricks_root_run_url"));
       }
     }
   }
@@ -987,7 +983,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   @EnumSource(ParentMode.class)
   void parallelChildrenKeepTheirOwnContexts(ParentMode mode) throws Exception {
     configureParentMode(mode, true);
-    TestListener listener = notebookListener(true);
+    TestListener listener = notebookListener();
     Properties first = taskProps("42", JOB_RUN_ID, "1");
     Properties second = taskProps("43", JOB_RUN_ID, "1");
     second.setProperty(INJECTED_PREFIX + "root_job_id", "444");
@@ -1042,16 +1038,19 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   }
 
   @ParameterizedTest
-  @MethodSource("missingUrlParts")
-  void missingHostOrOrgOmitsBothUrls(ParentMode mode, boolean host, String org) throws Exception {
+  @EnumSource(ParentMode.class)
+  void injectedChildrenPreserveGenericRunUrl(ParentMode mode) throws Exception {
     configureParentMode(mode, true);
-    TestListener listener = notebookListener(host);
+    SparkConf conf =
+        new SparkConf(false)
+            .set("spark.databricks.sparkContextId", "ctx")
+            .set("spark.databricks.workspaceUrl", "workspace.example.com");
+    TestListener listener = new TestListener(conf, clock.source);
     Properties props = withSql(taskProps("42", JOB_RUN_ID, "1"), 1L);
-    if (org == null) {
-      props.remove(INJECTED_PREFIX + "org_id");
-    } else {
-      props.setProperty(INJECTED_PREFIX + "org_id", org);
-    }
+    String runUrl = "https://workspace.example.com/custom/run?view=output#child";
+    props.setProperty("spark.datadog.tags.databricks_run_url", runUrl);
+    // Obsolete URL inputs must not override the notebook-supplied tag or add a root URL.
+    props.setProperty(INJECTED_PREFIX + "org_id", "99");
     props.remove(INJECTED_PREFIX + "run_id");
     props.remove(INJECTED_PREFIX + "parent_run_id");
     sqlStart(listener, 1L, 100_000);
@@ -1059,22 +1058,15 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     sqlEnd(listener, 1L, 101_500);
     listener.finishApplication(200_000, null, 0, null);
     writer.waitForTraces(mode == ParentMode.LEGACY ? 1 : 2);
-    for (DDSpan span : allReportedSpans()) {
-      assertNull(span.getTag("databricks_run_url"));
+    List<DDSpan> all = allReportedSpans();
+    DDSpan top = onlySpan(all, mode == ParentMode.LEGACY ? "spark.sql" : "spark.application");
+    assertEquals(runUrl, top.getTag("databricks_run_url"));
+    for (DDSpan span : all) {
       assertNull(span.getTag("databricks_root_run_url"));
       assertNull(span.getTag("databricks_notebook_run_id"));
       assertNull(span.getTag("databricks_notebook_parent_run_id"));
     }
-    assertEquals("44", onlySpan(allReportedSpans(), "spark.sql").getTag("databricks_job_id"));
-  }
-
-  private static Stream<Arguments> missingUrlParts() {
-    return Arrays.stream(ParentMode.values())
-        .flatMap(mode ->
-            Stream.of(
-                Arguments.of(mode, false, "99"),
-                Arguments.of(mode, true, null),
-                Arguments.of(mode, true, "")));
+    assertEquals("44", onlySpan(all, "spark.sql").getTag("databricks_job_id"));
   }
 
   @ParameterizedTest
@@ -1129,7 +1121,7 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     configureParentMode(mode, false);
     Properties props = spy(withSql(taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID), 1L));
     props.setProperty("spark.datadog.tags.notebook_path", "/generic/notebook");
-    TestListener listener = notebookListener(true);
+    TestListener listener = notebookListener();
     sqlStart(listener, 1L, 100_000);
     runJob(listener, 1, 100_000, 101_000, props);
     sqlEnd(listener, 1L, 101_500);
@@ -1157,11 +1149,8 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     injectSysConfig(DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, Boolean.toString(injected));
   }
 
-  private TestListener notebookListener(boolean host) {
+  private TestListener notebookListener() {
     SparkConf conf = new SparkConf(false).set("spark.databricks.sparkContextId", "ctx");
-    if (host) {
-      conf.set("spark.databricks.workspaceUrl", HOST);
-    }
     return new TestListener(conf, clock.source);
   }
 
@@ -1382,7 +1371,6 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     p.setProperty(INJECTED_PREFIX + "root_task_run_id", "66");
     p.setProperty(INJECTED_PREFIX + "run_id", "77");
     p.setProperty(INJECTED_PREFIX + "parent_run_id", "88");
-    p.setProperty(INJECTED_PREFIX + "org_id", "99");
     p.setProperty("spark.databricks.notebook.path", "/Shared/child");
     return p;
   }
