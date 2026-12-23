@@ -51,7 +51,8 @@ public final class UniversalFlagConfigParser {
           .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
           // StringCanonicalizer shares field names within a parse. Interning them would put flag
           // keys, variation keys and the keys of JSON values, which are customer data, in the
-          // JVM-wide string table.
+          // JVM-wide string table. Jackson still canonicalizes them in this factory's own symbol
+          // table, which outlives a parse but is size-capped.
           .disable(JsonFactory.Feature.INTERN_FIELD_NAMES)
           .build();
 
