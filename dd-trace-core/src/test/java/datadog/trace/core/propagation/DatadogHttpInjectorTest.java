@@ -214,4 +214,23 @@ class DatadogHttpInjectorTest extends AbstractHttpInjectorTest {
     assertEquals(strings, carrier);
     assertEquals(4, bytes.asBytes.size(), bytes.asBytes.toString());
   }
+
+  /**
+   * The byte path formats the trace id from its value, so an extracted id with leading zeros is
+   * sent in canonical form: the same number, but not the same raw header as the string path, which
+   * sends the id's original text.
+   */
+  @Test
+  void byteCarriersGetTheCanonicalTraceId() {
+    DDSpanContext spanContext =
+        mockSpanContext("000123", "2", USER_KEEP, null, new HashMap<>(), null);
+    Map<String, String> strings = new HashMap<>();
+    this.injector.inject(spanContext, strings, RecordingSetters.STRINGS_ONLY);
+    Map<String, String> carrier = new HashMap<>();
+
+    this.injector.inject(spanContext, carrier, new RecordingSetters.Bytes());
+
+    assertEquals("000123", strings.get(TRACE_ID_KEY));
+    assertEquals("123", carrier.get(TRACE_ID_KEY));
+  }
 }

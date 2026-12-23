@@ -62,7 +62,9 @@ class DatadogHttpCodec {
 
       // A carrier that stores bytes gets the numbers built as bytes; any other keeps the Strings,
       // including the trace id's cached one. The ids are unsigned decimal (the low 64 bits of a
-      // 128-bit trace id).
+      // 128-bit trace id). The byte path formats the trace id from its value, so an extracted id
+      // with leading zeros (000123) goes out in canonical form (123): the same id, a different raw
+      // header than the string path sends.
       final boolean bytes = setter.prefersBytes();
       if (bytes) {
         setter.setAscii(carrier, TRACE_ID_KEY, ofUnsigned(context.getTraceId().toLong()));
