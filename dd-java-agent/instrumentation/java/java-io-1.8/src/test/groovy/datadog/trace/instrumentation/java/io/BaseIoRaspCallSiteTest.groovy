@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.java.io
 
+import datadog.context.Context
 import datadog.trace.api.config.AppSecConfig
 import datadog.trace.api.config.IastConfig
 import datadog.trace.api.gateway.RequestContext
@@ -28,6 +29,8 @@ abstract class BaseIoRaspCallSiteTest extends BaseIoCallSiteTest {
     }
     tracer = Stub(AgentTracer.TracerAPI) {
       activeSpan() >> span
+      // The Context API reads the current context from the registered tracer
+      currentContext() >> Context.root()
     }
     AgentTracer.forceRegister(tracer)
   }
