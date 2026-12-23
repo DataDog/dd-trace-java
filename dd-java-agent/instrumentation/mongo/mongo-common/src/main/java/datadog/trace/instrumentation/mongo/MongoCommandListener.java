@@ -4,7 +4,6 @@ import static datadog.trace.api.Functions.UTF8_ENCODE;
 import static datadog.trace.api.KnownTags.DB_INSTANCE;
 import static datadog.trace.api.KnownTags.DB_OPERATION;
 import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
-import static datadog.trace.api.KnownTags.PEER_PORT;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
@@ -16,6 +15,7 @@ import com.mongodb.event.CommandStartedEvent;
 import com.mongodb.event.CommandSucceededEvent;
 import datadog.context.ContextScope;
 import datadog.trace.api.Config;
+import datadog.trace.api.KnownTags;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.bootstrap.ContextStore;
@@ -148,7 +148,7 @@ public final class MongoCommandListener implements CommandListener {
         // may do a DNS lookup
         ServerAddress serverAddress = event.getConnectionDescription().getServerAddress();
         span.setTag(PEER_HOSTNAME, serverAddress.getHost())
-            .setTag(PEER_PORT, serverAddress.getPort())
+            .setTag(KnownTags.PEER_SERVER_PORT, serverAddress.getPort())
             .setTag(
                 DB_OPERATION, COMMAND_NAMES.computeIfAbsent(event.getCommandName(), UTF8_ENCODE));
       }
