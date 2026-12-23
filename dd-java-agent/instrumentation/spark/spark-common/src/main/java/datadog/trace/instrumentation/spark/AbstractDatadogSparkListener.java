@@ -45,7 +45,9 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.spark.ExceptionFailure;
 import org.apache.spark.SparkConf;
@@ -196,6 +198,21 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   /** Keys of closed task runs; their later jobs are late and keep the legacy parenting. */
   private final RemoveEldestHashMap<DatabricksTaskRunKey, Boolean> closedDatabricksTaskRuns =
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
+
+  /**
+   * Open Spark Connect sessions by session ID. A Connect server is one long-lived application
+   * serving many client sessions, so each session gets its own {@code spark.application}.
+   */
+  private final HashMap<String, SparkConnectSession> connectSessions = new HashMap<>();
+
+  /** Open Spark job ID to its Connect session. */
+  private final HashMap<Integer, SparkConnectSession> jobToConnectSession = new HashMap<>();
+
+  /** True once a Spark Connect event has been seen, i.e. this is a Connect server. */
+  private boolean connectServer;
+
+  /** True once the open-session cap has been reported. */
+  private boolean connectSessionCapLogged;
 
   // Listener-bus thread only
   private long lastSweepMs;
@@ -479,7 +496,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
    * has an error signal even when no job/stage/task events fire.
    */
   public synchronized void onSqlFailure(Throwable throwable) {
-    if (applicationEnded) {
+    // On a Connect server the failure belongs to a client session, which records it from
+    // SparkListenerConnectOperationFailed; session jobs would never clear it from the server rollup
+    if (applicationEnded || connectServer) {
       return;
     }
     applicationRollup.sqlFailed(throwable.getMessage(), stackTraceToString(throwable));
@@ -522,6 +541,17 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       tracer.flush();
     }
 
+    if (!connectSessions.isEmpty()) {
+      // A driver failure also fails the sessions it ends, as the server span may not be sent
+      Predicate<AgentSpan> driverFailure =
+          span -> applyDriverFailure(span, throwable, exitCode, msg);
+      for (SparkConnectSession session : new ArrayList<>(connectSessions.values())) {
+        closeConnectSession(session, time, "shutdown", driverFailure);
+      }
+      // The flush below is not reached when every job belonged to a session
+      tracer.flush();
+    }
+
     if ((applicationSpan == null && jobCount > 0) || isRunningOnDatabricks) {
       // If the application span is not initialized, but spark jobs have been executed, all those
       // spark jobs were databricks or streaming. In this case we don't send the application span
@@ -530,17 +560,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
     initApplicationSpanIfNotInitialized();
 
-    if (throwable != null) {
-      applicationSpan.addThrowable(throwable);
-    } else if (exitCode != 0) {
-      applicationSpan.setError(true);
-      applicationSpan.setTag(
-          DDTags.ERROR_TYPE, "Spark Application Failed with exit code " + exitCode);
-
-      String errorMessage = getErrorMessageWithoutStackTrace(msg);
-      applicationSpan.setTag(DDTags.ERROR_MSG, errorMessage);
-      applicationSpan.setTag(DDTags.ERROR_STACK, msg);
-    } else {
+    if (!applyDriverFailure(applicationSpan, throwable, exitCode, msg)) {
       applicationRollup.applyFailure(applicationSpan);
     }
 
@@ -553,6 +573,27 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     // write traces synchronously:
     // as soon as the application finishes, the JVM starts to shut down
     tracer.flush();
+  }
+
+  /**
+   * Sets the driver's exception, otherwise its nonzero exit code, as the span's error.
+   *
+   * @return true iff an error was set
+   */
+  private boolean applyDriverFailure(
+      AgentSpan span, Throwable throwable, int exitCode, String msg) {
+    if (throwable != null) {
+      span.addThrowable(throwable);
+      return true;
+    }
+    if (exitCode != 0) {
+      span.setError(true);
+      span.setTag(DDTags.ERROR_TYPE, "Spark Application Failed with exit code " + exitCode);
+      span.setTag(DDTags.ERROR_MSG, getErrorMessageWithoutStackTrace(msg));
+      span.setTag(DDTags.ERROR_STACK, msg);
+      return true;
+    }
+    return false;
   }
 
   private AgentSpan getOrCreateStreamingBatchSpan(
@@ -643,7 +684,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       String batchKey,
       Properties jobProperties,
       DatabricksTaskRun run,
-      boolean lateToTaskRun) {
+      boolean lateToTaskRun,
+      SparkConnectSession connectSession) {
     AgentSpan span = sqlSpans.get(sqlExecutionId);
     if (span != null) {
       return span;
@@ -675,6 +717,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       if (lateToTaskRun) {
         spanBuilder.withTag("_dd.spark.late_to_task_run", true);
       }
+    } else if (connectSession != null) {
+      spanBuilder.asChildOf(connectSession.spanContext());
     } else {
       initApplicationSpanIfNotInitialized();
       spanBuilder.asChildOf(applicationSpan.spanContext());
@@ -713,6 +757,14 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         }
       }
     }
+    SparkConnectSession connectSession = null;
+    // After finishApplication a session opened here would never be emitted
+    if (!isRunningOnDatabricks && batchKey == null && !applicationEnded) {
+      connectSession = getConnectSession(props, jobStart.time());
+      if (connectSession != null) {
+        jobToConnectSession.put(jobStart.jobId(), connectSession);
+      }
+    }
 
     AgentTracer.SpanBuilder jobSpanBuilder =
         buildSparkSpan("spark.job", props)
@@ -725,7 +777,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     AgentSpan sqlSpan = null;
 
     if (sqlExecutionId != null) {
-      sqlSpan = getOrCreateSqlSpan(sqlExecutionId, batchKey, props, run, lateToTaskRun);
+      sqlSpan =
+          getOrCreateSqlSpan(sqlExecutionId, batchKey, props, run, lateToTaskRun, connectSession);
     }
 
     /*-
@@ -737,7 +790,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
      *                          |
      *                      spark.job
      *
-     * On Databricks with span links enabled, spark.application is the task run's own root.
+     * On Databricks with span links enabled, spark.application is the task run's own root. On a
+     * Spark Connect server, it is the job's session's own root.
      */
     if (sqlSpan != null) {
       jobSpanBuilder.asChildOf(sqlSpan.spanContext());
@@ -749,6 +803,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       addDatabricksTaskRunParent(jobSpanBuilder, props, run);
     } else if (isRunningOnDatabricks) {
       addDatabricksSpecificTags(jobSpanBuilder, props, true);
+    } else if (connectSession != null) {
+      jobSpanBuilder.asChildOf(connectSession.spanContext());
     } else {
       // In non-databricks, non-streaming env, the spark application is the local root span
       initApplicationSpanIfNotInitialized();
@@ -774,6 +830,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   @Override
   public synchronized void onJobEnd(SparkListenerJobEnd jobEnd) {
     DatabricksTaskRun run = jobToDatabricksTaskRun.remove(jobEnd.jobId());
+    SparkConnectSession connectSession = jobToConnectSession.remove(jobEnd.jobId());
     if (databricksTaskRunsEnabled) {
       if (run != null) {
         run.touch(jobEnd.time());
@@ -788,7 +845,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       return;
     }
 
-    SparkApplicationRollup rollup = run != null ? run.rollup : applicationRollup;
+    SparkApplicationRollup rollup = applicationRollupFor(run, connectSession);
     if (jobEnd.jobResult() instanceof JobFailed) {
       JobFailed jobFailed = (JobFailed) jobEnd.jobResult();
       Exception exception = jobFailed.exception();
@@ -935,7 +992,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (stageMetric != null) {
       stageMetric.computeSkew();
       stageMetric.setSpanMetrics(span);
-      (run != null ? run.rollup : applicationRollup).stageCompleted(stageMetric);
+      applicationRollupFor(run, jobToConnectSession.get(jobId)).stageCompleted(stageMetric);
 
       jobMetrics
           .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
@@ -1071,6 +1128,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         run.rollup.observeExecutorCount(currentExecutorCount);
       }
     }
+    for (SparkConnectSession session : connectSessions.values()) {
+      session.rollup.observeExecutorCount(currentExecutorCount);
+    }
 
     if (liveExecutors.size() <= MAX_COLLECTION_SIZE) {
       liveExecutors.put(executorAdded.executorId(), executorAdded);
@@ -1181,20 +1241,170 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureJobParameters(builder, run.firstJobProperties);
     addDatabricksIdTags(builder, run.key.jobId, run.key.jobRunId, run.key.taskRunId);
 
-    AgentSpan span = builder.start();
-    setDataJobsSamplingPriority(span);
-    span.setMeasured(true);
-    run.rollup.applyFailure(span);
-    run.rollup.applyMetrics(span);
-    span.setTag("_dd.spark.application_scope", "databricks_task_run");
-    span.setTag("_dd.spark.run_close_reason", reason);
-    span.finish(run.lastActivityMs() * 1000);
+    finishScopedApplicationSpan(
+        builder, run.rollup, null, "databricks_task_run", reason, run.lastActivityMs());
 
     closedDatabricksTaskRuns.put(run.key, Boolean.TRUE);
     databricksTaskRuns.remove(run.key);
     jobToDatabricksTaskRun.values().removeIf(r -> r == run);
     sqlToDatabricksTaskRun.values().removeIf(r -> r == run);
     stageToDatabricksTaskRun.values().removeIf(r -> r == run);
+  }
+
+  /** The rollup that a job's end and stage metrics count towards. */
+  private SparkApplicationRollup applicationRollupFor(
+      DatabricksTaskRun run, SparkConnectSession connectSession) {
+    if (run != null) {
+      return run.rollup;
+    }
+    return connectSession != null ? connectSession.rollup : applicationRollup;
+  }
+
+  private synchronized void onConnectEvent(SparkListenerEvent event) {
+    if (!connectServer) {
+      connectServer = true;
+      // onSqlFailure runs on the query's thread, so a session's analysis failure can arrive before
+      // the bus delivers the first Connect event; it belongs to that session, not the server
+      applicationRollup.clearSqlFailure();
+    }
+    String eventName = event.getClass().getName();
+    if (SparkConnectSession.SESSION_STARTED_EVENT.equals(eventName)) {
+      String sessionId = readEventField(event, "sessionId");
+      if (sessionId != null) {
+        getOrAddConnectSession(
+            sessionId, readEventField(event, "userId"), connectEventTimeMs(event));
+      }
+    } else if (SparkConnectSession.SESSION_CLOSED_EVENT.equals(eventName)) {
+      SparkConnectSession session = connectSessions.get(readEventField(event, "sessionId"));
+      if (session != null) {
+        closeConnectSession(session, connectEventTimeMs(event), "session_closed");
+      }
+    } else if (SparkConnectSession.OPERATION_FAILED_EVENT.equals(eventName)) {
+      // Covers failures with no failed job, such as an analysis error. Like a batch application's
+      // SQL failure, a later successful job clears it.
+      SparkConnectSession session =
+          connectSessions.get(
+              SparkConnectSession.sessionIdFromJobTag(readEventField(event, "jobTag")));
+      if (session != null) {
+        String error = readEventField(event, "errorMessage");
+        session.rollup.sqlExecutionFailed(getErrorMessageWithoutStackTrace(error), error);
+      }
+    }
+  }
+
+  /** Returns the open session, adding it if there is room; null when too many are open. */
+  private SparkConnectSession getOrAddConnectSession(
+      String sessionId, String userId, long startTimeMs) {
+    SparkConnectSession session = connectSessions.get(sessionId);
+    if (session != null) {
+      return session;
+    }
+    if (connectSessions.size() >= MAX_COLLECTION_SIZE) {
+      if (!connectSessionCapLogged) {
+        connectSessionCapLogged = true;
+        log.warn(
+            "{} Spark Connect sessions are open; jobs of new sessions are reported under the"
+                + " server-wide spark.application span",
+            MAX_COLLECTION_SIZE);
+      }
+      return null;
+    }
+    // Executors added later are observed by onExecutorAdded
+    session = new SparkConnectSession(sessionId, userId, startTimeMs, currentExecutorCount);
+    connectSessions.put(sessionId, session);
+    return session;
+  }
+
+  private static long connectEventTimeMs(SparkListenerEvent event) {
+    Long eventTime = readEventField(event, "eventTime");
+    return eventTime != null ? eventTime : System.currentTimeMillis();
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> T readEventField(SparkListenerEvent event, String accessor) {
+    try {
+      return (T) event.getClass().getMethod(accessor).invoke(event);
+    } catch (ReflectiveOperationException e) {
+      log.debug("Unable to read {} from {}", accessor, event.getClass().getName(), e);
+      return null;
+    }
+  }
+
+  /**
+   * Returns the Connect session that a job with these properties belongs to, opening its span at
+   * the session's first job. Returns null for jobs outside any session, and when too many sessions
+   * are open; those jobs keep the server-wide application span.
+   */
+  private SparkConnectSession getConnectSession(Properties properties, long jobTimeMs) {
+    String sessionId = SparkConnectSession.sessionIdFromJobProperties(properties);
+    if (sessionId == null) {
+      return null;
+    }
+    // Without a start event (the session started before this listener), it starts at this job
+    SparkConnectSession session = getOrAddConnectSession(sessionId, null, jobTimeMs);
+    if (session == null) {
+      return null;
+    }
+    if (!session.isOpen()) {
+      session.open(idGenerationStrategy.generateTraceId(), idGenerationStrategy.generateSpanId());
+    }
+    session.retainCommonTags(getRuntimeTags(properties));
+    return session;
+  }
+
+  /** Emits the session's {@code spark.application} span, if it ran a job, and forgets it. */
+  private void closeConnectSession(SparkConnectSession session, long timeMs, String reason) {
+    closeConnectSession(session, timeMs, reason, null);
+  }
+
+  /** Like the above; a failure set by {@code driverFailure} replaces the session's own. */
+  private void closeConnectSession(
+      SparkConnectSession session, long timeMs, String reason, Predicate<AgentSpan> driverFailure) {
+    connectSessions.remove(session.sessionId);
+    if (!session.isOpen()) {
+      return;
+    }
+    log.debug("Closing Spark Connect session {} ({})", session.sessionId, reason);
+    AgentTracer.SpanBuilder builder =
+        buildSparkSpan("spark.application", null)
+            // span ID 0: a root with the pre-allocated trace ID, whatever span is active
+            .asChildOf(new PredeterminedTraceIdContext(session.spanContext().getTraceId()))
+            .withSpanId(session.spanContext().getSpanId())
+            .withStartTimestamp(session.startTimeMs * 1000);
+    addApplicationTags(builder);
+    builder.withTag("spark_connect.session_id", session.sessionId);
+    if (session.userId != null) {
+      builder.withTag("spark_user", session.userId);
+    }
+    for (Map.Entry<String, String> tag : session.commonTags().entrySet()) {
+      builder.withTag(tag.getKey(), tag.getValue());
+    }
+
+    finishScopedApplicationSpan(
+        builder, session.rollup, driverFailure, "spark_connect_session", reason, timeMs);
+  }
+
+  /**
+   * Starts and finishes the {@code spark.application} span of one run within the application. A
+   * failure set by {@code driverFailure}, if given, replaces the rollup's.
+   */
+  private void finishScopedApplicationSpan(
+      AgentTracer.SpanBuilder builder,
+      SparkApplicationRollup rollup,
+      Predicate<AgentSpan> driverFailure,
+      String scope,
+      String closeReason,
+      long endMs) {
+    AgentSpan span = builder.start();
+    setDataJobsSamplingPriority(span);
+    span.setMeasured(true);
+    if (driverFailure == null || !driverFailure.test(span)) {
+      rollup.applyFailure(span);
+    }
+    rollup.applyMetrics(span);
+    span.setTag("_dd.spark.application_scope", scope);
+    span.setTag("_dd.spark.run_close_reason", closeReason);
+    span.finish(endMs * 1000);
   }
 
   @Override
@@ -1209,6 +1419,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       onSQLExecutionStart((SparkListenerSQLExecutionStart) event);
     } else if (event instanceof SparkListenerSQLExecutionEnd) {
       onSQLExecutionEnd((SparkListenerSQLExecutionEnd) event);
+    } else if (event.getClass().getName().startsWith(SparkConnectSession.EVENT_PREFIX)) {
+      onConnectEvent(event);
     }
 
     updateAdaptiveSQLPlan(event);
@@ -1499,16 +1711,26 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private void addPropertiesTags(AgentTracer.SpanBuilder builder, Properties properties) {
+    forEachRuntimeTag(properties, builder::withTag);
+  }
+
+  /** The {@code spark.datadog.tags.*} properties, without the prefix, as a new mutable map. */
+  private Map<String, String> getRuntimeTags(Properties properties) {
+    Map<String, String> tags = new HashMap<>();
+    forEachRuntimeTag(properties, tags::put);
+    return tags;
+  }
+
+  /** Passes each {@code spark.datadog.tags.*} property, without the prefix, to {@code action}. */
+  private void forEachRuntimeTag(Properties properties, BiConsumer<String, String> action) {
     if (properties == null) {
       return;
     }
-
     for (String propertyName : properties.stringPropertyNames()) {
       if (propertyName.startsWith(RUNTIME_TAGS_PREFIX)) {
-        String value = properties.getProperty(propertyName);
-        String key = propertyName.substring(RUNTIME_TAGS_PREFIX.length());
-
-        builder.withTag(key, value);
+        action.accept(
+            propertyName.substring(RUNTIME_TAGS_PREFIX.length()),
+            properties.getProperty(propertyName));
       }
     }
   }

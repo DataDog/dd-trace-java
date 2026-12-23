@@ -55,6 +55,13 @@ final class SparkApplicationRollup {
     sqlFailedStackTrace = stackTrace;
   }
 
+  /** Forgets a recorded SQL failure. */
+  void clearSqlFailure() {
+    sqlFailed = false;
+    sqlFailedMessage = null;
+    sqlFailedStackTrace = null;
+  }
+
   /**
    * Records a failed SQL execution end. Like a job failure, it is kept only when its message is
    * non-null and not a cancellation.
