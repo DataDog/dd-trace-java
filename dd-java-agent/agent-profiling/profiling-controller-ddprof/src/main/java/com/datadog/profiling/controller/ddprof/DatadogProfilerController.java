@@ -48,7 +48,8 @@ public final class DatadogProfilerController implements Controller {
   public OngoingRecording createRecording(
       @Nonnull String recordingName, ControllerContext.Snapshot context)
       throws UnsupportedEnvironmentException {
-    return new DatadogProfilerOngoingRecording(datadogProfiler, recordingName);
+    return new DatadogProfilerOngoingRecording(
+        datadogProfiler, recordingName, context == null ? null : context.getUploadPeriodSeconds());
   }
 
   @Override

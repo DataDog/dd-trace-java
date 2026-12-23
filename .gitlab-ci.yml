@@ -8,7 +8,7 @@ include:
   - local: ".gitlab/ci-visibility-tests.yml"
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-spring-petclinic-parallel.yml'
-    ref: &apm_sdks_benchmarks_sha 'a0bdd9b0fdc4538ae6e767341655950b6457ae7b' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
+    ref: &apm_sdks_benchmarks_sha 'bb0da92a0abdedebd74e47eebb85fe19b06b814e' # pinned by .github/workflows/update-apm-sdks-benchmarks-reference.yaml
   - project: 'DataDog/apm-reliability/apm-sdks-benchmarks'
     file: '.gitlab/ci-java-load-parallel.yml'
     ref: *apm_sdks_benchmarks_sha
@@ -573,6 +573,15 @@ check-codeowners:
   script:
     - python3 -m unittest discover -s tooling/tests -p 'test_check_codeowners.py'
     - python3 tooling/check_codeowners.py
+
+test-mirror-community-pr:
+  # The Java builder base includes Bash, Git, jq, and Python 3 needed by the mirror script tests.
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: tests
+  needs: []
+  script:
+    - bash -n tooling/mirror-community-pull-request.sh
+    - python3 -m unittest discover -s tooling/tests -p 'test_mirror_community_pull_request.py' -v
 
 config-inversion-linter:
   extends: .gradle_build
@@ -1355,9 +1364,6 @@ deploy_to_di_backend:manual:
     UPSTREAM_COMMIT_AUTHOR: $CI_COMMIT_AUTHOR
     UPSTREAM_COMMIT_SHORT_SHA: $CI_COMMIT_SHORT_SHA
 
-deploy_to_reliability_env:
-  needs: [ build ]
-
 # If the deploy_to_maven_central job is re-run, re-trigger the deploy_artifacts_to_github job as well so that the artifacts match.
 deploy_to_maven_central:
   extends: .gradle_build
@@ -1621,8 +1627,7 @@ update_central_configurations_version_range_v2:
       - report-partial.md
       - build/llm-validation/context-growth.md
 
-# Schedule this job every two weeks with LLMVAL_SETUP_PRESET=setup-full and
-# LLMVAL_SETUP_ENABLED=true.
+# The weekly DDCI schedule sets LLMVAL_SETUP_PRESET=setup-full and LLMVAL_SETUP_ENABLED=true.
 # Other pipelines can opt in with the same enable flag.
 "llm validation (setup smoke)":
   allow_failure: true

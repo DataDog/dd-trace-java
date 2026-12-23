@@ -555,6 +555,14 @@
         "aliases": []
       }
     ],
+    "DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES": [
       {
         "version": "A",
@@ -1685,6 +1693,14 @@
         "aliases": []
       }
     ],
+    "DD_EXTERNAL_ENV": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_FLAGGING_EVALUATION_COUNTS_ENABLED": [
       {
         "version": "A",
@@ -2127,9 +2143,9 @@
     ],
     "DD_IAST_WEAK_HASH_ALGORITHMS": [
       {
-        "version": "B",
-        "type": "string",
-        "default": "[\"SHA1\", \"SHA-1\", \"MD2\", \"RIPEMD128\", \"MD4\", \"MD5\"]",
+        "version": "G",
+        "type": "array",
+        "default": "[\"SHA1\", \"SHA-1\", \"SHA\", \"MD2\", \"MD5\", \"RIPEMD128\", \"MD4\", \"1.3.14.3.2.26\", \"OID.1.3.14.3.2.26\", \"1.2.840.113549.2.5\", \"OID.1.2.840.113549.2.5\", \"1.2.840.113549.2.2\", \"OID.1.2.840.113549.2.2\"]",
         "aliases": []
       }
     ],
@@ -5316,6 +5332,14 @@
         ]
       }
     ],
+    "DD_TRACE_CAPTURE_QUERY_PARAMETERS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_TRACE_CASSANDRA_ANALYTICS_ENABLED": [
       {
         "version": "A",
@@ -5998,9 +6022,9 @@
     ],
     "DD_TRACE_EXPERIMENTAL_DENSE_TAGS_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "false",
+        "default": "true",
         "aliases": []
       }
     ],
@@ -7594,6 +7618,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_JDBC_ENABLED", "DD_INTEGRATION_JDBC_ENABLED"]
+      }
+    ],
+    "DD_TRACE_JDBC_POOL_REPORT_VALIDATION_SPANS": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
       }
     ],
     "DD_TRACE_JDBC_PREPARED_STATEMENT_CLASS_NAME": [
@@ -9732,6 +9764,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_REDIS_ENABLED", "DD_INTEGRATION_REDIS_ENABLED"]
       }
     ],
+    "DD_TRACE_REDIS_POOL_VALIDATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED", "DD_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED"]
+      }
+    ],
     "DD_TRACE_REJECTED_EXECUTION_HANDLER_ENABLED": [
       {
         "version": "A",
@@ -10070,9 +10110,9 @@
     ],
     "DD_TRACE_RUNTIME_CONTEXT_MAP_PER_STORE": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "true",
+        "default": "false",
         "aliases": []
       }
     ],
@@ -12222,7 +12262,7 @@
     ],
     "OTEL_TRACES_EXPORTER": [
       {
-        "version": "C",
+        "version": "G",
         "type": "string",
         "default": null,
         "aliases": []
@@ -12394,9 +12434,9 @@
     ],
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": [
       {
-        "version": "B",
+        "version": "A",
         "type": "string",
-        "default": null,
+        "default": "delta",
         "aliases": []
       }
     ],

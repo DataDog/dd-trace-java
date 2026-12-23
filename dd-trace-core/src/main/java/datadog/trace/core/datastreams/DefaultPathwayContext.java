@@ -89,12 +89,16 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
-  @SuppressFBWarnings(
-      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
-      justification =
-          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
-  public synchronized void setCheckpoint(
-      DataStreamsContext context, Consumer<StatsPoint> pointConsumer) {
+  public void setCheckpoint(DataStreamsContext context, Consumer<StatsPoint> pointConsumer) {
+    // resolve the tags under the service this checkpoint is reported under, and hash them before
+    // taking the lock: child spans share a started pathway, so they'd wait on each other's hashing
+    DataStreamsTags tags = context.tagsForService(serviceNameOverride);
+    tags.getHash();
+    setCheckpoint(context, tags, pointConsumer);
+  }
+
+  private synchronized void setCheckpoint(
+      DataStreamsContext context, DataStreamsTags tags, Consumer<StatsPoint> pointConsumer) {
     long startNanos = timeSource.getCurrentTimeNanos();
     long nanoTicks = timeSource.getNanoTicks();
 
@@ -117,11 +121,11 @@ public class DefaultPathwayContext implements PathwayContext {
     }
 
     // generate node hash
-    long nodeHash = context.tags().getHash();
+    long nodeHash = tags.getHash();
     // loop protection - a node should not be chosen as parent
     // for a sequential node with the same direction, as this
     // will cause a `cardinality explosion` for hash / parentHash tag values
-    DataStreamsTags.Direction direction = context.tags().getDirectionValue();
+    DataStreamsTags.Direction direction = tags.getDirectionValue();
     if (direction == previousDirection && previousDirection != null) {
       hash = closestOppositeDirectionHash;
     } else {
@@ -132,16 +136,14 @@ public class DefaultPathwayContext implements PathwayContext {
     long newHash = generatePathwayHash(nodeHash, hash);
     long aggregationHash =
         FNV64Hash.continueHash(
-            context.tags().getAggregationHash(),
-            DataStreamsTags.longToBytes(newHash),
-            FNV64Hash.Version.v1);
+            tags.getAggregationHash(), DataStreamsTags.longToBytes(newHash), FNV64Hash.Version.v1);
 
-    long pathwayLatencyNano = nanoTicks - pathwayStartNanoTicks;
-    long edgeLatencyNano = nanoTicks - edgeStartNanoTicks;
+    long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
+    long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
 
     StatsPoint point =
         new StatsPoint(
-            context.tags(),
+            tags,
             newHash,
             hash,
             aggregationHash,

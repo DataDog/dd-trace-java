@@ -6,6 +6,9 @@ import datadog.communication.serialization.WritableFormatter;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.metrics.api.Monitoring;
 import datadog.metrics.api.Recording;
+import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.time.SystemTimeSource;
+import datadog.trace.api.time.TimeSource;
 import datadog.trace.core.CoreSpan;
 import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
@@ -14,6 +17,7 @@ import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,15 +26,29 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
 
   private static final Logger log = LoggerFactory.getLogger(PayloadDispatcherImpl.class);
 
+  /**
+   * How long the writer must have had nothing to send before an idle flush starts releasing the
+   * payload buffer's surplus chunks, so traffic that pauses between bursts keeps reusing them.
+   */
+  static final long IDLE_TRIM_DELAY_NANOS = TimeUnit.SECONDS.toNanos(2);
+
   private final RemoteApi api;
   private final RemoteMapperDiscovery mapperDiscovery;
   private final HealthMetrics healthMetrics;
   private final ExportRecorder exportRecorder;
   private final Monitoring monitoring;
+  private final TimeSource timeSource;
 
   private Recording batchTimer;
   private RemoteMapper mapper;
+  private ChunkedStreamingBuffer buffer;
   private WritableFormatter packer;
+
+  // when the last send finished, or the buffer was created: the start of any idle period
+  @SuppressFBWarnings(
+      value = "AT_NONATOMIC_64BIT_PRIMITIVE",
+      justification = "confined to the one thread that encodes traces, which also runs the flushes")
+  private long lastPayloadTicks;
 
   /**
    * Whether the buffer holds traces not yet handed over. The mapper is only re-selected between
@@ -69,18 +87,42 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       HealthMetrics healthMetrics,
       Monitoring monitoring,
       ExportRecorder exportRecorder) {
+    this(
+        mapperDiscovery, api, healthMetrics, monitoring, exportRecorder, SystemTimeSource.INSTANCE);
+  }
+
+  PayloadDispatcherImpl(
+      RemoteMapperDiscovery mapperDiscovery,
+      RemoteApi api,
+      HealthMetrics healthMetrics,
+      Monitoring monitoring,
+      ExportRecorder exportRecorder,
+      TimeSource timeSource) {
     this.mapperDiscovery = mapperDiscovery;
     this.api = api;
     this.healthMetrics = healthMetrics;
     this.exportRecorder = exportRecorder;
     this.monitoring = monitoring;
+    this.timeSource = timeSource;
   }
 
   @Override
   public void flush() {
-    if (null != packer) {
-      packer.flush();
+    if (null == packer) {
+      return;
     }
+    if (buffer.isDirty()) {
+      packer.flush();
+    } else if (timeSource.getNanoTicks() - lastPayloadTicks >= IDLE_TRIM_DELAY_NANOS) {
+      // nothing sent for a while: let the chunks a burst left behind drain while the writer is idle
+      buffer.trim();
+    }
+  }
+
+  /** The chunks the payload buffer holds, or 0 before it's created. */
+  @VisibleForTesting
+  int bufferedChunks() {
+    return null == buffer ? 0 : buffer.allocatedChunks();
   }
 
   @Override
@@ -133,10 +175,13 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
     if (mapper != null && !payloadStarted && mapperDiscovery.isOutdated()) {
       // The destination now takes another protocol: encode the next payload with a newly discovered
       // mapper. This happens between payloads, never inside the buffer's flush, so no trace is
-      // stranded in the old mapper's buffer; the flush is normally a no-op.
+      // stranded in the old mapper's buffer; the flush is normally a no-op. The old buffer is let
+      // go
+      // before discovery, so its chunks don't stay pinned if the new mapper fails to allocate.
       packer.flush();
       mapper = null;
       packer = null;
+      buffer = null;
       mapperDiscovery.discover();
     }
     if (null == mapper) {
@@ -148,7 +193,9 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
     if (null == packer && null != mapper) {
       batchTimer =
           monitoring.newTimer("tracer.trace.buffer.fill.time", "endpoint:" + mapper.endpoint());
-      packer = new MsgPackWriter(new ChunkedStreamingBuffer(mapper.messageBufferSize(), this));
+      buffer = new ChunkedStreamingBuffer(mapper.messageBufferSize(), this);
+      packer = new MsgPackWriter(buffer);
+      lastPayloadTicks = timeSource.getNanoTicks();
       batchTimer.start();
     }
   }
@@ -180,6 +227,9 @@ public class PayloadDispatcherImpl implements ChunkedBufferConsumer, PayloadDisp
       } catch (Throwable e) {
         export.failure(e);
         throw e;
+      } finally {
+        // the buffer is in use until the synchronous send returns, so the idle delay starts here
+        lastPayloadTicks = timeSource.getNanoTicks();
       }
       export.finish(response);
       mapper.reset();

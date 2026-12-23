@@ -35,6 +35,7 @@ dependencies {
   testImplementation project(':dd-java-agent:instrumentation:apache-httpclient:apache-httpclient-4.0')
   // Also include netty instrumentation because it is used by aws async client
   testImplementation project(':dd-java-agent:instrumentation:netty:netty-4.1')
+  testRuntimeOnly project(':dd-java-agent:instrumentation:netty:netty-concurrent-4.0')
   testImplementation group: 'software.amazon.awssdk', name: 'apache-client', version: '2.2.0'
   testImplementation group: 'software.amazon.awssdk', name: 'netty-nio-client', version: '2.2.0'
   testImplementation group: 'software.amazon.awssdk', name: 's3', version: '2.2.0'

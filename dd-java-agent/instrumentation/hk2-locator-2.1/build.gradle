@@ -1,0 +1,18 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+muzzle {
+  pass {
+    name = 'async-propagation-suppression'
+    skipFromReport = true
+    group = 'org.glassfish.hk2'
+    module = 'hk2-locator'
+    versions = '2.1.88'
+  }
+}
+
+dependencies {
+  testImplementation 'org.glassfish.hk2:hk2-locator:2.1.88'
+  testImplementation libs.bundles.mockito
+}

@@ -4,11 +4,14 @@ import static datadog.trace.agent.test.asserts.TagsAssert.codeOriginTags
 import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_SERVER_ERROR_STATUSES
 
 import com.google.common.util.concurrent.MoreExecutors
+import datadog.appsec.api.blocking.BlockingContentType
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.appsec.AppSecContext
 import datadog.trace.api.function.TriConsumer
+import datadog.trace.api.function.TriFunction
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
 import datadog.trace.api.gateway.RequestContextSlot
@@ -22,11 +25,13 @@ import io.grpc.BindableService
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.stub.StreamObserver
+import spock.lang.Requires
 import spock.lang.Shared
 
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.BiFunction
 import java.util.function.Function
 import java.util.function.Supplier
@@ -34,6 +39,7 @@ import java.util.function.Supplier
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.api.gateway.Events.EVENTS
+import static java.util.Collections.synchronizedList
 
 abstract class GrpcTest extends VersionedNamingTestBase {
 
@@ -44,6 +50,11 @@ abstract class GrpcTest extends VersionedNamingTestBase {
   boolean appSecHeaderDone = false
   def collectedAppSecReqMsgs = []
   def collectedAppSecServerMethods = []
+  final RecordingAppSecContext appSecContext = new RecordingAppSecContext()
+  /** Names of the AppSec callbacks that returned a Flow, in call order. */
+  final List<String> firedAppSecEvents = synchronizedList([])
+  /** Flow returned by each AppSec callback, keyed by event name; absent events return an empty Flow. */
+  volatile Map<String, Flow<Void>> appSecFlows = [:]
 
   @Override
   final String service() {
@@ -73,6 +84,11 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     false
   }
 
+  /** Whether the server side runs the grpc-1.5 server interceptor, so AppSec block failures are reported. */
+  protected boolean testAppSecBlockFailure() {
+    true
+  }
+
   @Override
   protected void configurePreAgent() {
     super.configurePreAgent()
@@ -92,22 +108,30 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     ig = AgentTracer.get().getCallbackProvider(RequestContextSlot.APPSEC)
   }
 
+  protected Flow<Void> appSecFlow(String event) {
+    firedAppSecEvents << event
+    appSecFlows.getOrDefault(event, Flow.ResultFlow.empty())
+  }
+
   def setup() {
-    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(new Object()) } as Supplier<Flow>)
+    ig.registerCallback(EVENTS.requestStarted(), { -> new Flow.ResultFlow(appSecContext) } as Supplier<Flow>)
+    ig.registerCallback(EVENTS.requestClientSocketAddress(), { reqCtx, ip, port ->
+      appSecFlow('requestClientSocketAddress')
+    } as TriFunction<RequestContext, String, Integer, Flow<Void>>)
     ig.registerCallback(EVENTS.requestHeader(), { reqCtx, name, value ->
       collectedAppSecHeaders[name] = value
     } as TriConsumer<RequestContext, String, String>)
     ig.registerCallback(EVENTS.requestHeaderDone(), {
       appSecHeaderDone = true
-      Flow.ResultFlow.empty()
+      appSecFlow('requestHeaderDone')
     } as Function<RequestContext, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerRequestMessage(), { reqCtx, obj ->
       collectedAppSecReqMsgs << obj
-      Flow.ResultFlow.empty()
+      appSecFlow('grpcServerRequestMessage')
     } as BiFunction<RequestContext, Object, Flow<Void>>)
     ig.registerCallback(EVENTS.grpcServerMethod(), { reqCtx, method ->
       collectedAppSecServerMethods << method
-      Flow.ResultFlow.empty()
+      appSecFlow('grpcServerMethod')
     } as BiFunction<RequestContext, String, Flow<Void>>)
   }
 
@@ -241,6 +265,7 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     collectedAppSecReqMsgs.first().name == name
     collectedAppSecServerMethods.size() == 1
     collectedAppSecServerMethods.first() == 'example.Greeter/SayHello'
+    appSecContext.blockFailures.get() == 0
 
     and:
     if (isDataStreamsEnabled()) {
@@ -264,6 +289,49 @@ abstract class GrpcTest extends VersionedNamingTestBase {
 
     where:
     [name, executor, repeatBuild] << requestResponseCases()
+  }
+
+  @Requires({ instance.testAppSecBlockFailure() })
+  def "test AppSec #flow.class.simpleName on #event is reported as #expectedBlockFailures block failures"() {
+    setup:
+    appSecFlows = [(event): flow]
+    def receivedNames = synchronizedList([])
+    BindableService greeter = new GreeterGrpc.GreeterImplBase() {
+        @Override
+        void sayHello(
+          final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
+          receivedNames << req.name
+          responseObserver.onNext(Helloworld.Response.newBuilder().setMessage("Hello $req.name").build())
+          responseObserver.onCompleted()
+        }
+      }
+    // request-response server: a network transport, so the client socket address callback fires
+    def server = startRequestResponseServer(greeter, MoreExecutors.directExecutor(), false)
+    def client = GreeterGrpc.newBlockingStub(server.channel)
+
+    when:
+    def response = client.sayHello(Helloworld.Request.newBuilder().setName("attack").build())
+    TEST_WRITER.waitForTraces(2)
+
+    then: 'gRPC is monitoring-only: the message still reaches the service'
+    response.message == "Hello attack"
+    receivedNames == ["attack"]
+    collectedAppSecReqMsgs.size() == 1
+    firedAppSecEvents.count { it == event } == 1
+
+    and: 'only a blocking action is reported, once, as a block failure'
+    appSecContext.blockFailures.get() == expectedBlockFailures
+
+    cleanup:
+    server?.close()
+
+    where:
+    event                        | flow                   | expectedBlockFailures
+    'requestClientSocketAddress' | new BlockingFlow()     | 1
+    'requestHeaderDone'          | new BlockingFlow()     | 1
+    'grpcServerMethod'           | new BlockingFlow()     | 1
+    'grpcServerRequestMessage'   | new BlockingFlow()     | 1
+    'grpcServerRequestMessage'   | new NonBlockingFlow()  | 0
   }
 
   def "test error - #name"() {
@@ -520,5 +588,46 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     cleanup:
     server?.close()
     responseExecutor?.shutdownNow()
+  }
+
+  /** AppSec request context stub that records block failure reports. */
+  static class RecordingAppSecContext implements AppSecContext {
+    final AtomicInteger blockFailures = new AtomicInteger()
+
+    @Override
+    boolean isManuallyKept() {
+      false
+    }
+
+    @Override
+    void reportBlockFailure() {
+      blockFailures.incrementAndGet()
+    }
+  }
+
+  /** Flow whose action asks to block the request. */
+  static class BlockingFlow implements Flow<Void> {
+    @Override
+    Flow.Action getAction() {
+      new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO)
+    }
+
+    @Override
+    Void getResult() {
+      null
+    }
+  }
+
+  /** Flow with a non-null action that does not ask to block the request. */
+  static class NonBlockingFlow implements Flow<Void> {
+    @Override
+    Flow.Action getAction() {
+      Flow.Action.Noop.INSTANCE
+    }
+
+    @Override
+    Void getResult() {
+      null
+    }
   }
 }

@@ -29,6 +29,7 @@ import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -128,6 +129,18 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private AgentSpan applicationSpan;
   private SparkListenerApplicationStart applicationStart;
+
+  /**
+   * The application-level tag writes, kept in order with repeats: the span builder replays its
+   * writes in order, and tag interceptors such as split-by-tags act on each one. They depend only
+   * on the SparkConf copy, the tracer config and {@link #applicationStart}, so a Databricks driver
+   * computes them once per start event instead of for every task run.
+   */
+  private List<Map.Entry<String, String>> applicationTags;
+
+  /** The {@link #applicationStart} that {@link #applicationTags} was computed for. */
+  private SparkListenerApplicationStart applicationTagsStart;
+
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
   // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
   // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
@@ -350,6 +363,18 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       builder.asChildOf(predeterminedTraceIdContext);
     }
 
+    if (spanLinksEnabled) {
+      EmrServerlessContext.from(sparkConf, appId)
+          .ifPresent(context -> {
+            builder.withLink(SpanLink.from(context));
+            builder.withTag("emr_serverless.account_id", context.getAccountId());
+            builder.withTag("emr_serverless.region", context.getRegion());
+            builder.withTag("emr_serverless.application_id", context.getApplicationId());
+            builder.withTag("emr_serverless.job_run_id", context.getJobRunId());
+            builder.withTag("emr_serverless.attempt", context.getAttempt());
+          });
+    }
+
     applicationSpan = builder.start();
     setDataJobsSamplingPriority(applicationSpan);
     applicationSpan.setMeasured(true);
@@ -357,33 +382,51 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   /** Adds the application-level tags, without a start timestamp or parent. */
   private void addApplicationTags(AgentTracer.SpanBuilder builder) {
+    if (applicationTags == null || applicationTagsStart != applicationStart) {
+      applicationTags = computeApplicationTags();
+      applicationTagsStart = applicationStart;
+    }
+    for (Map.Entry<String, String> tag : applicationTags) {
+      builder.withTag(tag.getKey(), tag.getValue());
+    }
+  }
+
+  private List<Map.Entry<String, String>> computeApplicationTags() {
+    List<Map.Entry<String, String>> tags = new ArrayList<>();
     if (applicationStart != null) {
-      String ddTags =
-          Config.get().getGlobalTags().entrySet().stream()
-              .sorted(Map.Entry.comparingByKey())
-              .map(e -> e.getKey() + ":" + e.getValue())
-              .collect(Collectors.joining(","));
-
-      builder
-          .withTag("application_name", applicationStart.appName())
-          .withTag("djm.tags", ddTags)
-          .withTag("spark_user", applicationStart.sparkUser());
-
+      tags.add(tag("application_name", applicationStart.appName()));
+      tags.add(
+          tag(
+              "djm.tags",
+              Config.get().getGlobalTags().entrySet().stream()
+                  .sorted(Map.Entry.comparingByKey())
+                  .map(e -> e.getKey() + ":" + e.getValue())
+                  .collect(Collectors.joining(","))));
+      tags.add(tag("spark_user", applicationStart.sparkUser()));
       if (applicationStart.appAttemptId().isDefined()) {
-        builder.withTag("app_attempt_id", applicationStart.appAttemptId().get());
+        tags.add(tag("app_attempt_id", applicationStart.appAttemptId().get()));
       }
     }
 
-    captureApplicationParameters(builder);
-    captureEmrStepId(builder);
-    captureOpenlineageJobInfo(builder);
-  }
+    for (Map.Entry<String, String> entry : SparkConfAllowList.getRedactedSparkConf(sparkConf)) {
+      tags.add(tag("config." + entry.getKey().replace(".", "_"), entry.getValue()));
+    }
+    tags.add(tag("config.spark_version", sparkVersion));
+    tags.add(tag("config.spark_serializer", serializer));
 
-  private void captureOpenlineageJobInfo(AgentTracer.SpanBuilder builder) {
+    String stepId = EmrUtils.getEmrStepId();
+    if (stepId != null) {
+      tags.add(tag("emr_step_id", stepId));
+    }
     String olAppName = sparkConf.get("spark.openlineage.appName", null);
     if (olAppName != null) {
-      builder.withTag("spark.openlineage.appName", olAppName);
+      tags.add(tag("spark.openlineage.appName", olAppName));
     }
+    return tags;
+  }
+
+  private static Map.Entry<String, String> tag(String key, String value) {
+    return new AbstractMap.SimpleImmutableEntry<>(key, value);
   }
 
   private void captureOpenlineageContextIfPresent(
@@ -1659,21 +1702,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     return currentAvailableExecutorTime;
-  }
-
-  private void captureApplicationParameters(AgentTracer.SpanBuilder builder) {
-    for (Map.Entry<String, String> entry : SparkConfAllowList.getRedactedSparkConf(sparkConf)) {
-      builder.withTag("config." + entry.getKey().replace(".", "_"), entry.getValue());
-    }
-    builder.withTag("config.spark_version", sparkVersion);
-    builder.withTag("config.spark_serializer", serializer);
-  }
-
-  private static void captureEmrStepId(AgentTracer.SpanBuilder builder) {
-    String stepId = EmrUtils.getEmrStepId();
-    if (stepId != null) {
-      builder.withTag("emr_step_id", stepId);
-    }
   }
 
   private void captureJobParameters(AgentTracer.SpanBuilder builder, Properties properties) {

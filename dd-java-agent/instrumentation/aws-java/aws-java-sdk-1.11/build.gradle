@@ -17,6 +17,13 @@ muzzle {
     versions = "[1.10.33,)"
     assertInverse = true
   }
+  pass {
+    name = "async-propagation-suppression"
+    skipFromReport = true
+    group = "com.amazonaws"
+    module = "aws-java-sdk-core"
+    versions = "1.11.0"
+  }
 }
 
 // Features used in test_1_11_106 (builder) is available since 1.11.84, but
