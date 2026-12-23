@@ -81,6 +81,15 @@ abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
     validateLogInjection(resourceName()) == totalInvocations
   }
 
+  def "tracer reports its own version"() {
+    expect:
+    // The version is read from a resource in a static initializer. When that runs while the image is
+    // being built, the resource is not found and the version is frozen as "unknown".
+    doAndValidateRequest(1)
+    waitForTraceCount(1) >= 1
+    !(lastTraceRequestHeaders.get('Datadog-Meta-Tracer-Version') in [null, '', 'unknown'])
+  }
+
   def "resolved service does not spuriously tag _dd.base_service"() {
     setup:
     def poll = new PollingConditions(timeout: 30)
