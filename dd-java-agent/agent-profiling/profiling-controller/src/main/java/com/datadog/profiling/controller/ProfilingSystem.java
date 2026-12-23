@@ -28,6 +28,7 @@ import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.profiling.ProfilerFlareLogger;
 import datadog.trace.api.profiling.ProfilingSnapshot;
+import datadog.trace.api.profiling.ProfilingUploadPeriod;
 import datadog.trace.api.profiling.RecordingData;
 import datadog.trace.api.profiling.RecordingDataListener;
 import datadog.trace.api.profiling.RecordingType;
@@ -84,7 +85,12 @@ public final class ProfilingSystem {
    */
   private final long startupDeadlineNanos;
 
-  private final Duration uploadPeriod;
+  /** The upload period the system was created with. */
+  private final Duration localUploadPeriod;
+
+  /** How often to snapshot and upload, see {@link #setUploadPeriod}. Guarded by {@link #lock}. */
+  private Duration uploadPeriod;
+
   private final boolean isStartingFirst;
 
   /** Created by {@link #init()} and kept across restarts. */
@@ -233,6 +239,7 @@ public final class ProfilingSystem {
     this.configProvider = configProvider;
     this.controllerFactory = controllerFactory;
     this.dataListener = dataListener;
+    this.localUploadPeriod = uploadPeriod;
     this.uploadPeriod = uploadPeriod;
     this.isStartingFirst = isStartingFirst;
     this.schedulerFactory = schedulerFactory;
@@ -321,16 +328,17 @@ public final class ProfilingSystem {
 
       final AgentTaskScheduler scheduler = schedulerFactory.get();
       this.scheduler = scheduler;
+      final long uploadPeriodMillis = uploadPeriod.toMillis();
       log.debug(
           "Starting profiling system: startupDelay={}ms, uploadPeriod={}ms, isStartingFirst={}, immediately={}",
           startupDelay.toMillis(),
-          uploadPeriod.toMillis(),
+          uploadPeriodMillis,
           isStartingFirst,
           immediately);
 
       if (immediately || isStartingFirst) {
         try {
-          startProfilingRecording(scheduler);
+          startProfilingRecording(scheduler, uploadPeriodMillis);
         } catch (RuntimeException e) {
           this.scheduler = null;
           scheduler.shutdown(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
@@ -342,7 +350,7 @@ public final class ProfilingSystem {
         // See https://bugs.openjdk.java.net/browse/JDK-8227011 and
         // https://bugs.openjdk.java.net/browse/JDK-8233197.
         scheduler.schedule(
-            system -> system.startProfilingRecording(scheduler),
+            system -> system.startProfilingRecording(scheduler, uploadPeriodMillis),
             this,
             Math.max(0, startupDeadlineNanos - System.nanoTime()),
             TimeUnit.NANOSECONDS);
@@ -356,7 +364,8 @@ public final class ProfilingSystem {
    * Runs on the scheduler thread, so it must not take {@link #lock}: a stop holds it while joining
    * that thread.
    */
-  private void startProfilingRecording(final AgentTaskScheduler scheduler) {
+  private void startProfilingRecording(
+      final AgentTaskScheduler scheduler, final long uploadPeriodMillis) {
     final Completion creation = new Completion();
     synchronized (recordingLock) {
       if (scheduler.isShutdown()) {
@@ -367,7 +376,13 @@ public final class ProfilingSystem {
     }
     try {
       final Instant now = Instant.now();
-      final OngoingRecording recording = controller.createRecording(RECORDING_NAME, context);
+      final int uploadPeriodSeconds = (int) TimeUnit.MILLISECONDS.toSeconds(uploadPeriodMillis);
+      // so that the samplers limit the events of each profile over the period it covers
+      ProfilingUploadPeriod.set(uploadPeriodSeconds);
+      // the upload period is recorded in the profiles, where the backend uses it
+      final OngoingRecording recording =
+          controller.createRecording(
+              RECORDING_NAME, context.withUploadPeriodSeconds(uploadPeriodSeconds));
       final boolean published;
       synchronized (recordingLock) {
         // stop() marks the scheduler as shut down before it takes the recording, under this lock,
@@ -378,8 +393,8 @@ public final class ProfilingSystem {
           scheduler.scheduleAtFixedRate(
               SnapshotRecording::snapshot,
               snapshotRecording = createSnapshotRecording(recording, now),
-              uploadPeriod.toMillis(),
-              uploadPeriod.toMillis(),
+              uploadPeriodMillis,
+              uploadPeriodMillis,
               TimeUnit.MILLISECONDS);
           started = true;
           // under the lock, which a stop takes before it reports the profiler stopped, so that the
@@ -759,6 +774,29 @@ public final class ProfilingSystem {
       controller.configure(controllerContext);
       context = controllerContext.snapshot();
       log.debug("Profiling system reconfigured");
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Sets how often the recording is snapshot and uploaded, used from the next {@link #start()}.
+   *
+   * @param uploadPeriod the period, or null for the one the system was created with
+   * @throws IllegalArgumentException if the period is not positive
+   * @throws IllegalStateException if the system is running
+   */
+  public void setUploadPeriod(Duration uploadPeriod) {
+    if (uploadPeriod != null && (uploadPeriod.isNegative() || uploadPeriod.isZero())) {
+      throw new IllegalArgumentException("Upload period must be positive.");
+    }
+    lock.lock();
+    try {
+      if (scheduler != null) {
+        throw new IllegalStateException(
+            "Profiling system upload period can't change while running");
+      }
+      this.uploadPeriod = uploadPeriod != null ? uploadPeriod : localUploadPeriod;
     } finally {
       lock.unlock();
     }
