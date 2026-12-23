@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.vertx_grpcio;
 
+import static datadog.trace.api.KnownTags.CANCELED;
 import static datadog.trace.instrumentation.grpc.server.GrpcServerDecorator.DECORATE;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -104,7 +105,7 @@ public final class VertxGrpcTracingServerInterceptor extends TracingServerInterc
           if (cancelled ? deadlineCancellation : expired) {
             DECORATE.onStatus(span, Status.DEADLINE_EXCEEDED);
           } else if (cancelled) {
-            span.setTag("canceled", true);
+            span.setTag(CANCELED, true);
           }
         }
       }

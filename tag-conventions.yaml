@@ -323,16 +323,22 @@ span_types:
       - { dd-name: message.type,         type: string, required: optional }     # on gRPC message child spans
       - { dd-name: status.code,          type: string, required: conditional }  # gRPC status code name, on close
       - { dd-name: status.description,   type: string, required: optional }
+      - { dd-name: grpc.status.code,     type: string, required: conditional }  # legacy copy of status.code
 
   rpc.client:
     extends: rpc
     span-kind: client
     include: [ peer, peer_address, outbound_peer ]
+    tags:
+      - { dd-name: request.type,  type: string, required: recommended }  # gRPC request message class
+      - { dd-name: response.type, type: string, required: recommended }  # gRPC response message class
 
   rpc.server:
     extends: rpc
     span-kind: server
     include: [ peer_address, inbound_peer ]
+    tags:
+      - { dd-name: canceled, type: boolean, required: optional }  # the call was canceled
 
   # CI Visibility: one span per test session, module, suite and test. Their span.kind is
   # test_session_end, test_module_end, test_suite_end or test, none of which has a direction.
