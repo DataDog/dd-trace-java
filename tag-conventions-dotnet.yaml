@@ -1,0 +1,339 @@
+# Tag conventions overlay for dd-trace-dotnet, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-dotnet's own span types and set-path routing.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for .NET
+# technologies, and which keys it intercepts on the set-path (routing them to a span field, the trace
+# context, or a sampling directive instead of tag storage).
+#
+# .NET already has a registry of sorts: each span type has a strongly typed tags class
+# (tracer/src/Datadog.Trace/Tagging/*.cs and a few under ClrProfiler/AutoInstrumentation/*), whose
+# [Tag("...")] / [Metric("...")] properties a source generator turns into GetTag/SetTag switches and a
+# serializer (Generated/*/TagListGenerator/*.g.cs). Every entry below cites the property's declaration.
+# Paths are relative to tracer/src/Datadog.Trace/ unless they start with tracer/src/.
+#
+# Types: a [Tag] string property is `string`; a [Tag] int? property is `int` (serialized into meta as a
+# string); a [Metric] double? property is `double` (serialized into metrics). Several numeric-looking
+# tags are string properties in .NET (kafka.partition, out.port, ...) and are declared as `string`
+# here, because that is what .NET stores; the sweep's conflict notes lists them.
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (ASP.NET Core's request extends http.server). Their tags get slots like any
+#               other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`. Several are .NET
+#               spellings of a concept the shared file names differently (out.host for peer.hostname,
+#               error.msg for error.message, db.name for db.instance); See the sweep's conflict notes.
+# tags        — keys that exist only to be routed, so the conventions do not declare them. They get
+#               ids like any other tag but belong to no span type. Each is intercepted, so it is not
+#               listed again below. Same declaration syntax as tag-conventions.yaml; refs are not
+#               allowed. Span.SetTag (Span.cs:213) is the core set-path; the OpenTracing bridge
+#               (tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:89) and the Activity/OTel bridge
+#               (Activity/OtlpHelpers.cs:497 AgentSetOtlpTag) route more keys before calling it, and
+#               those are marked "bridge only".
+# intercepted — tags declared in tag-conventions.yaml that .NET special-cases on set: routed to the trace
+#               context, remapped, parsed into a typed property, or rejected because the tags class
+#               computes them (the generated SetTag logs "Attempted to set readonly tag" and ignores the
+#               value). Span.SetTag's switch and the generated *.g.cs SetTag switches are the authority.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # ASP.NET Core request spans (aspnet_core.request), both the classic and the single-span pipeline.
+  # http.route is a read-only alias of aspnet_core.route on these classes.
+  aspnetcore.request:
+    extends: http.server
+    tags:
+      - { dd-name: aspnet_core.route,    type: string, required: conditional }  # source: Tagging/AspNetCoreTags.cs:18
+      - { dd-name: aspnet_core.endpoint, type: string, required: optional }     # endpoint routing only; source: Tagging/AspNetCoreEndpointTags.cs:12, Tagging/AspNetCoreSingleSpanTags.cs:23
+
+  # ASP.NET Core MVC action spans (aspnet_core_mvc.request), children of the request span.
+  # NOTE: .NET sets span.kind=server on these (Tagging/AspNetCoreMvcTags.cs:14-15); the shared web.handler
+  # type is internal. See the sweep's conflict notes.
+  aspnetcore.mvc:
+    extends: web.handler
+    include: [ http_route ]
+    tags:
+      - { dd-name: aspnet_core.controller, type: string, required: recommended }  # source: Tagging/AspNetCoreMvcTags.cs:20
+      - { dd-name: aspnet_core.action,     type: string, required: recommended }  # source: Tagging/AspNetCoreMvcTags.cs:23
+      - { dd-name: aspnet_core.area,       type: string, required: optional }     # source: Tagging/AspNetCoreMvcTags.cs:26
+      - { dd-name: aspnet_core.page,       type: string, required: optional }     # Razor Pages; source: Tagging/AspNetCoreMvcTags.cs:29
+      # aspnet_core.route: the http.route concept, from the shared http_route mixin. .NET names it aspnet_core.route here and aspnet.route on System.Web spans, so its name varies by integration. source: Tagging/AspNetCoreMvcTags.cs:32
+
+  # ASP.NET (System.Web) MVC and Web API spans (aspnet-mvc.request, aspnet-webapi.request). .NET models
+  # these as full web-server spans (AspNetTags extends WebTags) under the System.Web root span
+  # (AspNetRequestTags, which adds nothing beyond WebTags and code origin).
+  aspnet.mvc:
+    extends: http.server
+    tags:
+      - { dd-name: aspnet.route,      type: string, required: conditional }  # source: Tagging/AspNetTags.cs:14
+      - { dd-name: aspnet.controller, type: string, required: recommended }  # source: Tagging/AspNetTags.cs:17
+      - { dd-name: aspnet.action,     type: string, required: recommended }  # source: Tagging/AspNetTags.cs:20
+      - { dd-name: aspnet.area,       type: string, required: optional }     # source: Tagging/AspNetTags.cs:23
+
+  # WCF server spans (wcf.request): a WebTags subclass with only its component. source: Tagging/WcfTags.cs:11
+  wcf.request:
+    extends: http.server
+
+  # HttpClient / HttpWebRequest / WinHttpHandler / CurlHandler client spans (http.request).
+  httpclient.request:
+    extends: http.client
+    tags:
+      - { dd-name: http-client-handler-type, type: string, required: optional }  # the HttpMessageHandler type; source: Tagging/HttpTags.cs:39
+
+  # StackExchange.Redis / ServiceStack.Redis commands.
+  redis.command:
+    extends: db.redis
+    tags:
+      - { dd-name: redis.raw_command,       type: string, required: recommended }  # full command text (the .NET analogue of db.statement); source: ClrProfiler/AutoInstrumentation/Redis/RedisTags.cs:22
+      - { dd-name: db.redis.database_index, type: double, required: optional }     # [Metric]; shared spells it db.redis.dbIndex; source: ClrProfiler/AutoInstrumentation/Redis/RedisTags.cs:35
+
+  # MongoDB driver commands.
+  mongodb.command:
+    extends: db.mongo
+    tags:
+      - { dd-name: mongodb.query,      type: string, required: recommended }  # the query document (the .NET analogue of db.statement); source: ClrProfiler/AutoInstrumentation/MongoDb/MongoDbTags.cs:23
+      - { dd-name: mongodb.collection, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/MongoDb/MongoDbTags.cs:26
+
+  # Azure Cosmos DB requests (db.type is the constant "cosmosdb").
+  cosmosdb.request:
+    extends: db.client
+    tags:
+      - { dd-name: cosmosdb.container,                type: string, required: recommended }  # source: Tagging/CosmosDbTags.cs:25
+      - { dd-name: db.response.status_code,           type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:34
+      - { dd-name: cosmosdb.response.sub_status_code, type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:37
+      - { dd-name: cosmosdb.connection.mode,          type: string, required: optional }     # source: Tagging/CosmosDbTags.cs:43
+      # The SDK's user agent string. A one-off borrowing of the HTTP tag: Cosmos DB calls are HTTP underneath.
+      - { ref: http.useragent,                        required: optional }                   # source: Tagging/CosmosDbTags.cs:40
+
+  # Elasticsearch.Net low-level client requests (dd-trace-java has its own elasticsearch.rest overlay type).
+  elasticsearch.request:
+    extends: db.client
+    tags:
+      - { dd-name: elasticsearch.action, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/Elasticsearch/ElasticsearchTags.cs:21
+      - { dd-name: elasticsearch.method, type: string, required: recommended }  # HTTP method; source: ClrProfiler/AutoInstrumentation/Elasticsearch/ElasticsearchTags.cs:24
+      - { dd-name: elasticsearch.url,    type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/Elasticsearch/ElasticsearchTags.cs:27
+
+  # Couchbase .NET SDK operations (db.couchbase.seed.nodes is the shared tag; the rest are .NET's).
+  couchbase.operation:
+    extends: db.couchbase
+    tags:
+      - { dd-name: couchbase.operation.code,   type: string, required: recommended }  # source: Tagging/CouchbaseTags.cs:24
+      - { dd-name: couchbase.operation.bucket, type: string, required: optional }     # shared db.couchbase has `bucket`; source: Tagging/CouchbaseTags.cs:27
+      - { dd-name: couchbase.operation.key,    type: string, required: optional }     # source: Tagging/CouchbaseTags.cs:30
+
+  # Aerospike client commands.
+  aerospike.command:
+    extends: db.aerospike
+    tags:
+      # aerospike.key: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:19
+      - { dd-name: aerospike.namespace, type: string, required: optional }  # source: Tagging/AerospikeTags.cs:22
+      # aerospike.setname: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:25
+      # aerospike.userkey: declared on the shared db.aerospike type. source: Tagging/AerospikeTags.cs:28
+
+  # GraphQL.NET validate/execute spans. NOTE: .NET sets span.kind=server on them
+  # (ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:22-23).
+  graphql.execute:
+    extends: web.handler
+    tags:
+      - { dd-name: graphql.source,         type: string, required: optional }     # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:28
+      - { dd-name: graphql.operation.name, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:31
+      - { dd-name: graphql.operation.type, type: string, required: recommended }  # source: ClrProfiler/AutoInstrumentation/GraphQL/GraphQLTags.cs:34
+
+  # Hangfire job executions (span.kind internal).
+  hangfire.job:
+    extends: internal
+    tags:
+      - { dd-name: job.CreatedAt, type: string, required: optional }  # source: Tagging/HangfireTags.cs:27
+      - { dd-name: job.ID,        type: string, required: optional }  # source: Tagging/HangfireTags.cs:30
+
+mixins:
+  # dotnet_error — .NET's exception message tag, on every span an exception or error status reaches.
+  # The shared base declares error.message; .NET writes error.msg (error.type and error.stack match).
+  # dotnet_error: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: all
+    # tags:
+      # error.msg: declared on the shared base, so every span already carries it. source: Tags.cs:99; set in Span.cs:464, ExtensionMethods/SpanExtensions.cs:185
+
+  # dotnet_outbound_host — the remote host and port as .NET names them on client and messaging spans
+  # (out.host is renamed to server.address only on HttpTags). Not directional: RabbitMQ and MSMQ
+  # consumer spans set out.host too. out.port is a string property.
+  dotnet_outbound_host:
+    applies: [ http.client, db.client, rpc.client, messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: out.host, type: string, required: recommended }  # source: Tags.cs:158; e.g. Tagging/HttpTags.cs:45, Tagging/SqlTags.cs:28, Tagging/RabbitMQTags.cs:55, Tagging/GrpcTags.cs:59
+      - { dd-name: out.port, type: string, required: optional }     # source: Tags.cs:168; ClrProfiler/AutoInstrumentation/Redis/RedisTags.cs:28, ClrProfiler/AutoInstrumentation/MongoDb/MongoDbTags.cs:32, Tagging/CouchbaseTags.cs:36, Tagging/CosmosDbTags.cs:56
+
+  # dotnet_peer_service — peer.service remapping provenance, under .NET's (un-prefixed) name.
+  dotnet_peer_service:
+    applies: [ http.client, db.client, rpc.client, messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: peer.service.remapped_from, type: string, required: optional }  # source: Tags.cs:144; set in Configuration/Schema/NamingSchema.cs:64
+
+  # dotnet_web — the request's Host header, on every .NET web-server span (WebTags).
+  dotnet_web:
+    applies: [ http.server ]
+    tags:
+      - { dd-name: http.request.headers.host, type: string, required: recommended }  # source: Tagging/WebTags.cs:35; set in ExtensionMethods/SpanExtensions.cs:67
+
+  # dotnet_db — the database name, on ADO.NET, MongoDB and Cosmos DB spans (shared: db.instance).
+  dotnet_db:
+    applies: [ db.client ]
+    tags:
+      - { dd-name: db.name, type: string, required: recommended }  # source: Tags.cs:124; Tagging/SqlTags.cs:22, ClrProfiler/AutoInstrumentation/MongoDb/MongoDbTags.cs:20, Tagging/CosmosDbTags.cs:28
+
+  # dotnet_messaging_queue_time — time the message waited, on consumer spans (Kafka, Azure Service Bus,
+  # Azure Event Hubs). Shared: record.queue_time_ms (long).
+  dotnet_messaging_queue_time:
+    applies: [ messaging.consumer ]
+    tags:
+      - { dd-name: message.queue_time_ms, type: double, required: optional }  # [Metric]; source: Metrics.cs:37; Tagging/KafkaTags.cs:57, Tagging/AzureServiceBusTags.cs:60
+
+  # kafka_dotnet — Confluent.Kafka tags that .NET spells differently from the shared kafka mixin
+  # (messaging.destination.name, messaging.kafka.bootstrap.servers and kafka.group match).
+  # kafka_dotnet: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging.producer, messaging.consumer ]
+    # tags:
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as messaging.kafka.cluster_id (see legacy-names); source: Tagging/KafkaTags.cs:39
+      # kafka.partition: from the shared kafka mixin. emitted as string; the shared type is int; Java's legacy name: partition; source: Tagging/KafkaTags.cs:45
+      # kafka.offset: from the shared kafka mixin. emitted as string; the shared type is long; consumers; Java's legacy name: offset; source: Tagging/KafkaTags.cs:48
+      # kafka.tombstone: from the shared kafka mixin. emitted as string; the shared type is boolean; "true"; Java's legacy name: tombstone; source: Tagging/KafkaTags.cs:51
+
+  # msmq — System.Messaging spans: send (producer), receive/peek (consumer), purge and other queue
+  # commands (client).
+  msmq:
+    applies: [ messaging.producer, messaging.consumer, messaging.client ]
+    tags:
+      - { dd-name: msmq.command,               type: string, required: recommended }  # source: Tagging/MsmqTags.cs:24
+      - { dd-name: msmq.queue.path,            type: string, required: recommended }  # source: Tagging/MsmqTags.cs:37
+      - { dd-name: msmq.message.transactional, type: string, required: optional }     # "True"/"False"; source: Tagging/MsmqTags.cs:40
+      - { dd-name: msmq.queue.transactional,   type: string, required: optional }     # "True"/"False"; source: Tagging/MsmqTags.cs:43
+
+  # grpc_dotnet — Grpc.Net.Client / Grpc.AspNetCore / Grpc.Core spans. .NET does not set rpc.service
+  # on gRPC spans; grpc.method.service is its equivalent.
+  grpc_dotnet:
+    applies: [ rpc.client, rpc.server ]
+    tags:
+      # grpc.method.kind: declared in the shared grpc mixin. unary, server_streaming, ...; source: Tagging/GrpcTags.cs:25
+      # grpc.method.name: the shared rpc.method (see legacy-names). source: Tagging/GrpcTags.cs:28
+      - { dd-name: grpc.method.path,    type: string, required: recommended }  # source: Tagging/GrpcTags.cs:31
+      # grpc.method.package: declared in the shared grpc mixin. source: Tagging/GrpcTags.cs:34
+      # grpc.method.service: the shared rpc.service (see legacy-names). source: Tagging/GrpcTags.cs:37
+      - { dd-name: grpc.status.code,    type: string, required: conditional }  # numeric status as a string; shared: rpc.grpc.status_code (int); source: Tagging/GrpcTags.cs:40
+
+  # rpc_semconv — OTel-style RPC tags on .NET Remoting spans (rpc.service is shared).
+  # rpc_semconv: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ rpc.client, rpc.server ]
+    # tags:
+      # rpc.method: declared on the shared rpc base. source: Tagging/RemotingTags.cs:25
+      # rpc.system: declared on the shared rpc base. "dotnet_remoting"; source: Tagging/RemotingTags.cs:31
+
+  # Not modelled: _dd.code_origin.frames.0.{index,method,type,file,line,column}, which .NET declares as
+  # fixed [Tag] properties on ASP.NET Core / ASP.NET request spans (Tagging/AspNetCoreTags.cs:27-42,
+  # Tagging/AspNetRequestTags.cs). They are members of the frame-name pattern the shared code_origin
+  # mixin leaves unmodelled.
+
+tags:
+  # Span.SetTag (core set-path)
+  - { dd-name: sampling.priority, type: int }      # int or SamplingPriority enum name -> TraceContext.SetSamplingPriority(Manual); also a GetTag pseudo-key; source: Span.cs:277, Span.cs:490
+  - { dd-name: manual.keep,       type: boolean }  # -> UserKeep; source: Span.cs:296
+  - { dd-name: manual.drop,       type: boolean }  # -> UserReject; source: Span.cs:310
+  - { dd-name: _dd1.sr.eausr,     type: double }   # bool or rate -> metric; also an InstrumentationTags [Metric]; source: Span.cs:324, Tagging/InstrumentationTags.cs:15
+  - { dd-name: _dd.measured,      type: boolean }  # -> metric 1/0; source: Span.cs:361
+  - { dd-name: _dd.origin,        type: string }   # -> TraceContext.Origin; also a GetTag pseudo-key; source: Span.cs:253, Span.cs:493
+  # Azure App Service keys: reserved, the value is dropped with a warning (the serializer writes them).
+  - { dd-name: aas.site.name,                     type: string }  # source: Span.cs:263
+  - { dd-name: aas.site.kind,                     type: string }  # source: Span.cs:264
+  - { dd-name: aas.site.type,                     type: string }  # source: Span.cs:265
+  - { dd-name: aas.resource.group,                type: string }  # source: Span.cs:266
+  - { dd-name: aas.subscription.id,               type: string }  # source: Span.cs:267
+  - { dd-name: aas.resource.id,                   type: string }  # source: Span.cs:268
+  - { dd-name: aas.environment.instance_id,       type: string }  # source: Span.cs:269
+  - { dd-name: aas.environment.instance_name,     type: string }  # source: Span.cs:270
+  - { dd-name: aas.environment.os,                type: string }  # source: Span.cs:271
+  - { dd-name: aas.environment.runtime,           type: string }  # source: Span.cs:272
+  - { dd-name: aas.environment.extension_version, type: string }  # source: Span.cs:273
+  # Bridge only: core Span.SetTag stores these as plain tags.
+  - { dd-name: resource.name,   type: string }   # -> Span.ResourceName; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:95, Activity/OtlpHelpers.cs:521
+  - { dd-name: span.type,       type: string }   # -> Span.Type; OpenTracing + Activity bridges; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:98, Activity/OtlpHelpers.cs:528
+  - { dd-name: error,           type: boolean }  # -> Span.Error (value == "True"); OpenTracing bridge; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:109
+  - { dd-name: operation.name,  type: string }   # -> Span.OperationName (lower-cased); Activity bridge; source: Activity/OtlpHelpers.cs:507
+  - { dd-name: service.version, type: string }   # also sets `version`, then stored; OpenTracing bridge; source: tracer/src/Datadog.Trace.OpenTracing/OpenTracingSpan.cs:104
+  - { dd-name: analytics.event, type: boolean }  # -> _dd1.sr.eausr metric 1/0 (Go ParseBool); Activity bridge; source: Activity/OtlpHelpers.cs:535
+
+intercepted:
+  - service                  # bridge only, under its OTel name service.name -> Span.ServiceName (OpenTracingSpan.cs:101, Activity/OtlpHelpers.cs:514); core Span.SetTag("service") stores a plain tag
+  - env                      # -> TraceContext.Environment; source: Span.cs:235
+  - version                  # -> TraceContext.ServiceVersion; source: Span.cs:244
+  - peer.service             # stored, then NamingSchema.RemapPeerService; V1 tags classes treat a set as an override of the computed value; source: Span.cs:387, Configuration/Schema/NamingSchema.cs:49
+  - _dd.peer.service.source  # read-only (computed) on *V1Tags classes: set is ignored; source: Tagging/HttpTags.cs:81, Generated/net6.0/Datadog.Trace.SourceGenerators/TagListGenerator/HttpV1Tags.g.cs:40
+  - span.kind                # read-only on every InstrumentationTags subclass: set is ignored; source: Tagging/InstrumentationTags.cs:13, Generated/net6.0/Datadog.Trace.SourceGenerators/TagListGenerator/HttpTags.g.cs:128
+  - component                # read-only where the class fixes it (most classes): set is ignored; source: e.g. Tagging/AspNetCoreMvcTags.cs:17
+  - http.route               # read-only alias of aspnet_core.route on ASP.NET Core request spans: set is ignored; source: Tagging/AspNetCoreTags.cs:21, Generated/net6.0/Datadog.Trace.SourceGenerators/TagListGenerator/AspNetCoreTags.g.cs:96
+  - http.status_code         # parsed into an int? property (unparseable -> null) on IHasStatusCode classes; the Activity bridge also routes http.response.status_code here; source: Generated/net6.0/Datadog.Trace.SourceGenerators/TagListGenerator/HttpTags.g.cs:98, Activity/OtlpHelpers.cs:542
+
+# legacy-names — semantic-core concept -> the key dd-trace-dotnet actually emits for it.
+# ---------------------------------------------------------------------------
+# Keys are semantic-core equivalence-class names (semantic-core's equivalence classes, as computed in the sweep);
+# values are .NET's Datadog-mode key, so a consumer can resolve a .NET span to the concept without
+# guessing the spelling. Only the shared categories (base, http, db, messaging, rpc, peer, errors).
+# A null value means .NET emits nothing for that concept in Datadog mode. Concepts semantic-core has
+# no class for (errors, peer.service, Kafka/messaging) are in `legacy-names-no-class:` below.
+# Status of each disagreement: the sweep's conflict notes, "Update (2026-11-06)".
+legacy-names:
+  # --- keyed by canonical name: messaging and rpc ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
+  rpc.method: grpc.method.name          # gRPC only; Remoting writes rpc.method. source: Tagging/GrpcTags.cs:28
+  rpc.service: grpc.method.service       # gRPC only; .NET does not set rpc.service on gRPC spans. source: Tagging/GrpcTags.cs:37
+  messaging.kafka.cluster.id: messaging.kafka.cluster_id
+
+  # base
+  service_instance_id: runtime-id          # top-level spans only (L2)
+  process_pid: process_id                  # metric, local root; source: Metrics.cs:58
+  vcs_ref_head_revision: _dd.git.commit.sha  # NOT in the semantic-core class (it has git.commit.sha); source: Tags.cs:222
+  # http
+  http.request.method: http.method
+  http.response.status_code: http.status_code   # int? property, meta string; source: Tagging/WebTags.cs:91
+  url.full: http.url                       # client only; server http.url keeps the query and is never renamed (S2, O2)
+  aspnet_route: aspnet_core.route          # ASP.NET Core; http.route is a read-only alias; aspnet.route on System.Web
+  http.request.header: http.request.headers  # prefix family; .NET fixed member http.request.headers.host (server)
+  # peer / network (outbound unless noted)
+  server.address: out.host                 # client, db, rpc, messaging (incl. consumers); source: Tags.cs:158
+  server.port: out.port                    # string; db clients only. HTTP client: no port in Datadog mode (server.port in OTel mode); source: Tagging/HttpTags.cs:47-53
+  network.peer.port: network.destination.port  # Azure Service Bus / Event Hubs only, string; source: Tagging/AzureServiceBusTags.cs:44
+  network.peer.address: null               # .NET has no network.destination.ip; inbound network.client.ip renames to network.peer.address in OTel mode (WebTags.cs:94)
+  # db
+  db_system: db.type                       # SQL and Cosmos DB only; semantic-core canonical is db.system (S5); source: Tagging/SqlTags.cs:16
+  db_instance: db.name                     # source: Tags.cs:124
+  db_statement: redis.raw_command          # also mongodb.query; both gated on db.system in semantic-core, which .NET never sets (N13)
+  db_operation_name: null
+  db_collection_name: null                 # mongodb.collection / cosmosdb.container are not class members
+  # rpc
+  # The full method (/pkg.Service/Method) is grpc.method.path. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. Remoting writes rpc.method itself.
+  rpc.response.status_code: grpc.status.code   # decimal string; source: Grpc/GrpcCommon.cs:72
+  rpc_framework: rpc.system                # Remoting ("dotnet_remoting"); semantic-core's Datadog member rpc.framework is never emitted; source: Tagging/RemotingTags.cs:31
+  rpc.grpc.request.metadata: grpc.request.metadata    # prefix; source: Grpc/GrpcCommon.cs:16
+  rpc.grpc.response.metadata: grpc.response.metadata  # prefix; source: Grpc/GrpcCommon.cs:17
+
+# Concepts with no semantic-core class, keyed by the apm-tag-registry canonical dd_name.
+legacy-names-no-class:
+  error.msg: error.msg                     # Reg canonical (2026-10-29); semantic-core has only error.message; source: Tags.cs:99
+  _dd.peer.service.remapped_from: peer.service.remapped_from  # source: Tags.cs:144
+  kafka.partition: kafka.partition         # Reg canonical; .NET string vs Reg int
+  kafka.offset: kafka.offset               # Reg canonical; .NET string vs Reg long
+  kafka.tombstone: kafka.tombstone         # Reg canonical; .NET "true" vs Reg boolean
+  messaging.kafka.cluster.id: messaging.kafka.cluster_id  # source: Tagging/KafkaTags.cs:39
+  record.queue_time_ms: message.queue_time_ms  # Reg exception spelling; .NET double metric; source: Metrics.cs:37

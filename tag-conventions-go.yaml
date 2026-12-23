@@ -1,0 +1,367 @@
+# Tag conventions overlay for dd-trace-go, DRAFT. The build doesn't read this file.
+# ---------------------------------------------------------------------------
+# Drafted from a sweep of the tracer's source on 2026-11-06, the same way tag-conventions-java.yaml
+# describes dd-trace-java. It shows what this tracer would need from the shared tag-conventions.yaml.
+# Only tag-conventions.yaml and tag-conventions-java.yaml are inputs to the generator
+# (internal-api/build.gradle.kts), so this file is reference material and isn't validated yet.
+# Known gaps before it could be validated:
+#   - legacy-names is keyed by semantic-core class names, not yet by registry concept ids;
+#   - the tracer's own span types and routed keys reflect one reading of its source and need review
+#     by that tracer's team.
+# The comparison and conflict notes it came from are not in this repository.
+# ---------------------------------------------------------------------------
+
+# Tracer overlay for tag-conventions.yaml — dd-trace-go's own span types and set-path routing.
+# ---------------------------------------------------------------------------
+# tag-conventions.yaml is language-agnostic. What only this tracer has lives here: span types for Go
+# libraries (net/http, gin, gorilla/mux, gRPC, database/sql, pgx, go-redis, mongo-driver), Go's
+# cross-cutting tags, and which keys Span.SetTag routes to a span field or a sampling directive instead
+# of tag storage.
+#
+# Derived from a read of dd-trace-go at commit 0d940f4d93 (2026-11-06), v2 module. Paths below are
+# relative to the dd-trace-go repository root.
+#
+# span_types  — span types only this tracer has, each extending a shared one with tags only this
+#               tracer sets (gin's request extends http.server). Their tags get slots like any other.
+# mixins      — this tracer's cross-cutting tags, pushed onto span types with `applies`.
+# tags        — keys that exist only to be routed, so the conventions do not declare them. In Go the
+#               routing lives in Span.setTagLocked (the `switch key` and the value-type checks),
+#               setTagBoolLocked, setMetricLocked and setMetaInit (ddtrace/tracer/span.go). Each is
+#               intercepted, so it is not listed again below. Same declaration syntax as
+#               tag-conventions.yaml; refs are not allowed.
+# intercepted — tags declared in tag-conventions.yaml that Go also special-cases on set: routed to a span
+#               field while still being stored, mirrored into the SpanContext snapshot, or stored in the
+#               shared copy-on-write "promoted attributes" instead of the per-span meta map.
+#
+# Go-wide notes that apply to every entry (see the sweep's conflict notes):
+#   - Go has no typed setters. SetTag(key, any) stores bool as meta "true"/"false", every Go numeric
+#     type as a float64 metric (int64/uint64 beyond 2^53 fall through to a meta string), and anything
+#     else as a meta string (span.go:528-607). `type` below is what instrumentation passes.
+#   - Keys that the shared conventions spell differently (db.type vs db.system, peer.hostname vs
+#     out.host / network.destination.name, partition vs messaging.kafka.partition, ...) are declared
+#     here under Go's spelling because that is what Go emits; the sweep's conflict notes proposes the resolution.
+# ---------------------------------------------------------------------------
+
+span_types:
+  # net/http client (contrib/net/http RoundTripper): error text and the optional ClientTrace timings.
+  nethttp.client:
+    extends: http.client
+    tags:
+      # source: contrib/net/http/internal/wrap/roundtrip.go:235,247
+      - { dd-name: http.errors,                 type: string, required: optional }  # transport error or resp.Status on an error status
+      # source: contrib/net/http/internal/wrap/roundtrip.go:65,68 (only with WithClientTimings)
+      - { dd-name: http.connect.error,          type: string, required: optional }
+      - { dd-name: http.tls.error,              type: string, required: optional }
+      # source: contrib/net/http/internal/wrap/roundtrip.go:45-61 (float64 milliseconds, only with WithClientTimings)
+      - { dd-name: http.dns.duration_ms,        type: double, required: optional }
+      - { dd-name: http.connect.duration_ms,    type: double, required: optional }
+      - { dd-name: http.tls.duration_ms,        type: double, required: optional }
+      - { dd-name: http.get_conn.duration_ms,   type: double, required: optional }
+      - { dd-name: http.first_byte.duration_ms, type: double, required: optional }
+
+  # gin-gonic/gin request spans: the framework's accumulated errors.
+  gin.request:
+    extends: http.server
+    tags:
+      # source: contrib/gin-gonic/gin/gintrace.go:74
+      - { dd-name: gin.errors, type: string, required: optional }
+
+  # gin's HTML template rendering (span "gin.render.html"; span.kind unset at runtime).
+  gin.render:
+    extends: view.render
+    tags:
+      # source: contrib/gin-gonic/gin/gintrace.go:113
+      - { dd-name: go.template, type: string, required: recommended }  # the template name
+
+  # gorilla/mux request spans: the matched route's host template.
+  gorilla.mux.request:
+    extends: http.server
+    tags:
+      # source: contrib/gorilla/mux/mux.go:118
+      - { dd-name: mux.host, type: string, required: optional }
+
+  # google.golang.org/grpc server spans (interceptors and stats handler).
+  grpc.server:
+    extends: rpc.server
+    tags:
+      # source: contrib/google.golang.org/grpc/tags.go:10, grpc.go:67
+      # Go's grpc.method.name is the full method, unlike .NET, Node and Python, where it is the method's own name.
+      - { dd-name: grpc.method.name,     type: string, required: recommended }  # "/pkg.Service/Method", same value as resource
+      # source: contrib/google.golang.org/grpc/tags.go:11, server.go:106-152
+      # grpc.method.kind: declared in the shared grpc mixin. unary | client_streaming | server_streaming | bidi_streaming
+      # source: contrib/google.golang.org/grpc/tags.go:12, grpc.go:97
+      - { dd-name: grpc.code,            type: string, required: conditional }  # codes.Code.String(), e.g. "OK", "NotFound"; set on finish
+      # source: ddtrace/ext/rpc.go:36, contrib/google.golang.org/grpc/grpc.go:70
+      - { dd-name: rpc.grpc.full_method, type: string, required: recommended }
+      # source: contrib/google.golang.org/grpc/tags.go:14, server.go:186 (only with WithRequestTags)
+      - { dd-name: grpc.request,         type: string, required: optional }
+      # Name patterns, not modelled: grpc.metadata.<key> (server.go:177, WithMetadataTags) and
+      # grpc.status_details._<N> (grpc.go:102, WithErrorDetailTags).
+
+  # google.golang.org/grpc client spans. The client also sets peer.hostname (from the dial target,
+  # client.go:239) and out.host / out.port (from the resolved peer, client.go:255-266).
+  grpc.client:
+    extends: rpc.client
+    tags:
+      - { ref: grpc.method.name }
+      # grpc.method.kind: declared in the shared grpc mixin; set on streams only (client.go:234-236)
+      - { ref: grpc.code }
+      - { ref: rpc.grpc.full_method }
+
+  # database/sql (contrib/database/sql): every driver behind the database/sql wrapper.
+  go.sql:
+    extends: db.sql
+    tags:
+      # source: contrib/database/sql/conn.go:392
+      - { dd-name: sql.query_type, type: string, required: recommended }  # Query | Exec | Prepare | Begin | Commit | ...
+      # source: ddtrace/ext/db.go:12, contrib/database/sql/internal/dsn.go:73 (parsed from the DSN)
+      - { dd-name: db.name,        type: string, required: recommended }
+      # source: ddtrace/ext/db.go:10, contrib/database/sql/internal/dsn.go:72 (postgres application_name)
+      - { dd-name: db.application, type: string, required: optional }
+
+  # jackc/pgx v5 (contrib/jackc/pgx.v5), which does not go through database/sql.
+  pgx.query:
+    extends: db.sql
+    tags:
+      - { ref: db.name }               # pgx_tracer.go:440
+      # db.operation: from db.client. Its values are pgx operation types (Query, Batch, Connect), not SQL verbs. pgx_tracer.go:25,421 -- pgx's operation type (Query, Batch, Connect, ...), not the SQL verb
+      # db.statement: from db.client. pgx_tracer.go:428 -- the statement, also used as resource
+      # source: contrib/jackc/pgx.v5/pgx_tracer.go:26,209
+      - { dd-name: db.result.rows_affected,        type: long,   required: optional }
+      # source: contrib/jackc/pgx.v5/pgx_tracer.go:27,227
+      - { dd-name: db.batch.num_queries,           type: int,    required: optional }
+      # source: contrib/jackc/pgx.v5/pgx_tracer.go:28-29,287-288 (columns is a []string: SetTag fans it out to db.copy_from.columns.<i>)
+      - { dd-name: db.copy_from.tables,            type: string, required: optional }
+      - { dd-name: db.copy_from.columns,           type: string, required: optional }
+      # source: ddtrace/ext/db.go:25, contrib/jackc/pgx.v5/pgx_tracer.go:424
+      - { dd-name: db.client.connection.pool.name, type: string, required: optional }
+
+  # go-redis (contrib/redis/go-redis.v9 and contrib/go-redis/*): commands and pipelines.
+  goredis.command:
+    extends: db.redis
+    tags:
+      # source: ddtrace/ext/tags.go:30, contrib/redis/go-redis.v9/redis.go:100,111
+      - { dd-name: out.db,                  type: string, required: recommended }  # the DB index, as a string
+      # source: ddtrace/ext/db.go:63, contrib/go-redis/redis.v8/redis.go:107 (older go-redis majors only)
+      - { dd-name: db.redis.database_index, type: int,    required: optional }
+      # source: ddtrace/ext/db.go:66, contrib/redis/go-redis.v9/redis.go:163,189 (off with WithSkipRawCommand)
+      - { dd-name: redis.raw_command,       type: string, required: optional }
+      # source: contrib/redis/go-redis.v9/redis.go:160
+      - { dd-name: redis.args_length,       type: string, required: optional }  # a count, stored as a string
+      # source: contrib/redis/go-redis.v9/redis.go:186
+      - { dd-name: redis.pipeline_length,   type: string, required: optional }  # a count, stored as a string
+      # source: contrib/redis/go-redis.v9/redis.go:120 (cluster clients, instead of out.host/out.port)
+      - { dd-name: addrs,                   type: string, required: optional }
+
+  # go.mongodb.org/mongo-driver (v1 and v2). Also sets db.type "mongo" AND db.system "mongodb",
+  # db.instance, peer.hostname, network.destination.name and peer.port (a string, "27017" default).
+  mongo.query:
+    extends: db.mongo
+    tags:
+      # source: contrib/go.mongodb.org/mongo-driver.v2/mongo/mongo.go:57-63 -- the command as extended
+      # JSON, stored under the key equal to the span's operation name (default "mongodb.query", option.go:34).
+      - { dd-name: mongodb.query, type: string, required: optional }
+
+mixins:
+  # go_core — tags the Go tracer core writes on spans that the shared conventions do not declare.
+  go_core:
+    applies: all
+    tags:
+      # source: ddtrace/tracer/span.go:1475, tracer.go:1160 (metric 1 on local roots, incl. service-entry children)
+      - { dd-name: _dd.top_level,       type: int,    required: conditional }
+      # source: ddtrace/tracer/span.go:1469, tracer.go:1208 (only with DD_TRACE_REPORT_HOSTNAME)
+      - { dd-name: _dd.hostname,        type: string, required: optional }
+      # source: ddtrace/tracer/span.go:1491, spancontext.go:984 (first span of each chunk, 128-bit ids)
+      - { dd-name: _dd.p.tid,           type: string, required: conditional }
+      # source: ddtrace/tracer/span.go:1501, spancontext.go:987 (first span of each chunk)
+      - { dd-name: _dd.tags.process,    type: string, required: optional }
+      # source: ddtrace/tracer/span.go:1505, spancontext.go:992 (first span of each chunk, "false" unless OTLP export)
+      - { dd-name: _dd.sdk.otlp_export, type: string, required: recommended }
+      # source: internal/gitmetadata.go:39,135-139, ddtrace/tracer/spancontext.go:998-1007 (first span of each chunk)
+      - { dd-name: _dd.go_path,         type: string, required: optional }
+      # source: ddtrace/tracer/span.go:1477, textmap.go:698,923,929 (trace tag, on an extraction error)
+      - { dd-name: _dd.propagation_error, type: string, required: optional }
+
+  # go_sampling — sampler bookkeeping the Go tracer writes on spans.
+  go_sampling:
+    applies: all
+    tags:
+      # source: ddtrace/tracer/span.go:1464, propagating_tags.go:114-193 (propagating tag; first span of each chunk)
+      - { dd-name: _dd.p.dm,                         type: string, required: conditional }
+      # source: ddtrace/tracer/span.go:311,1470
+      - { dd-name: _dd.rule_psr,                     type: double, required: optional }
+      # source: ddtrace/tracer/span.go:313,1508
+      - { dd-name: _dd.p.ksr,                        type: string, required: optional }
+      # source: ddtrace/tracer/span.go:344,1471
+      - { dd-name: _dd.limit_psr,                    type: double, required: optional }
+      # source: ddtrace/tracer/span.go:357-360,1479-1484 (single-span sampling)
+      - { dd-name: _dd.span_sampling.mechanism,      type: int,    required: optional }
+      - { dd-name: _dd.span_sampling.rule_rate,      type: double, required: optional }
+      - { dd-name: _dd.span_sampling.max_per_second, type: double, required: optional }
+
+  # go_error — the Go tracer's extra error detail, on any span given an `error` value.
+  go_error:
+    applies: all
+    tags:
+      # source: ddtrace/ext/tags.go:94, ddtrace/tracer/span.go:791-792 (stack where SetTag(error, err) was called)
+      - { dd-name: error.handling_stack, type: string, required: optional }
+
+  # httptrace_server — tags instrumentation/httptrace puts on every server span it starts (net/http,
+  # gin, echo, chi, gorilla/mux, ...) in Datadog-semantics mode. Also: baggage.<key> per tagged baggage
+  # item (httptrace.go:132-137), a name pattern not modelled here.
+  httptrace_server:
+    applies: [ http.server ]
+    tags:
+      # source: instrumentation/httptrace/httptrace.go:114-116
+      - { dd-name: http.host, type: string, required: recommended }  # r.Host, i.e. what shared calls http.hostname
+
+  # network_destination — Go's outbound host/port tags (net/http client, pgx, mongo, elasticsearch,
+  # opensearch, consul, vault, connectrpc, mgo: 11 packages). Go's peer.service precursor.
+  # network_destination: no tags of its own any more. What it described is now shared; its notes follow.
+    # span-kind: client
+    # applies: [ http.client, db.client, rpc.client ]
+    # tags:
+      # source: ddtrace/ext/tags.go:17, contrib/net/http/internal/wrap/roundtrip.go:171
+      # network.destination.name: from the shared outbound_peer mixin
+      # source: ddtrace/ext/tags.go:33, contrib/net/http/internal/wrap/roundtrip.go:173-175, contrib/jackc/pgx.v5/pgx_tracer.go:437
+      # network.destination.port: from the shared outbound_peer mixin
+
+  # legacy_target — the older out.host / out.port spelling (database/sql, go-redis, redigo, rueidis,
+  # valkey, gocql, gRPC, opensearch: 12-13 packages). Values are strings for both (DSN or SplitHostPort).
+  legacy_target:
+    span-kind: client
+    applies: [ db.client, rpc.client ]
+    tags:
+      # source: ddtrace/ext/tags.go:14, contrib/database/sql/internal/dsn.go:74, contrib/google.golang.org/grpc/client.go:261
+      - { dd-name: out.host, type: string, required: recommended }  # a hostname, or the peer IP on gRPC clients
+      # source: ddtrace/ext/tags.go:27, contrib/database/sql/internal/dsn.go:75, contrib/google.golang.org/grpc/client.go:263
+      - { dd-name: out.port, type: string, required: optional }
+
+  # go_rpc — RPC system tags on gRPC, Twirp and Connect spans.
+  # go_rpc: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ rpc ]
+    # tags:
+      # source: ddtrace/ext/rpc.go:10, contrib/google.golang.org/grpc/grpc.go:69, contrib/twitchtv/twirp/twirp.go:69
+      # rpc.system: declared on the shared rpc base. grpc | twirp | connectrpc
+      # source: ddtrace/ext/rpc.go:18, contrib/twitchtv/twirp/twirp.go:86, contrib/connectrpc.com/connect/connect.go:375
+      # rpc.method: declared on the shared rpc base; Twirp and Connect only. Twirp and Connect only
+
+  # go_messaging — the messaging system, on Kafka (4 clients), SQS, Pub/Sub and CloudEvents spans.
+  # go_messaging: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging ]
+    # tags:
+      # source: ddtrace/ext/messaging.go:10, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:69
+      # messaging.system: declared on the shared messaging base. kafka | amazonsqs | googlepubsub
+
+  # go_kafka — Go's spelling of the Kafka partition and cluster id (confluent-kafka-go, sarama,
+  # segmentio/kafka-go, franz-go).
+  # go_kafka: no tags of its own any more. What it described is now shared; its notes follow.
+    # applies: [ messaging.producer, messaging.consumer ]
+    # tags:
+      # source: ddtrace/ext/messaging.go:29, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:87
+      # kafka.partition: from the shared kafka mixin. emitted as messaging.kafka.partition (see legacy-names)
+      # source: ddtrace/ext/messaging.go:33, contrib/confluentinc/confluent-kafka-go/kafkatrace/consumer.go:91-93
+      # messaging.kafka.cluster.id: from the shared kafka mixin. emitted as messaging.kafka.cluster_id (see legacy-names)
+
+tags:
+  # source: ddtrace/ext/tags.go:82, ddtrace/tracer/span.go:503-507,766-801
+  # bool sets/clears the error flag; an `error` value also writes error.message/type/stack/handling_stack;
+  # nil clears it; any other value sets it. Never stored.
+  - { dd-name: error,                     type: boolean }
+  # source: ddtrace/ext/tags.go:101, ddtrace/tracer/span.go:508-512 -- as `error`, but no handling stack
+  - { dd-name: error.no_stack_trace,      type: boolean }
+  # source: ddtrace/ext/tags.go:67, ddtrace/tracer/span.go:843-844 -- the operation name
+  - { dd-name: span.name,                 type: string }
+  # source: ddtrace/ext/tags.go:73, ddtrace/tracer/span.go:845-850 -- the span service (source "m").
+  # NB: the shared `service` tag's otel-name; the bare key "service" is NOT routed in Go.
+  - { dd-name: service.name,              type: string }
+  # source: ddtrace/ext/tags.go:79, ddtrace/tracer/span.go:533-549,851-852 -- also relabels the pprof endpoint
+  - { dd-name: resource.name,             type: string }
+  # source: ddtrace/ext/tags.go:70, ddtrace/tracer/span.go:853-854
+  - { dd-name: span.type,                 type: string }
+  # source: ddtrace/ext/tags.go:116, ddtrace/tracer/span.go:900-903,945-951
+  # bool true forces USER_KEEP; the numeric value 5 (samplernames.AppSec) forces an AppSec keep (Go's
+  # asm.keep). Never stored; other numerics are silently dropped, and a string is stored as a plain tag.
+  - { dd-name: manual.keep,               type: boolean }
+  # source: ddtrace/ext/tags.go:120, ddtrace/tracer/span.go:896-899 -- bool only
+  - { dd-name: manual.drop,               type: boolean }
+  # source: ddtrace/ext/tags.go:112, ddtrace/tracer/span.go:890-895 -- bool only; becomes _dd1.sr.eausr 1/0
+  - { dd-name: analytics.event,           type: boolean }
+  # source: ddtrace/tracer/span.go:952-954 -- numeric; sets the sampling priority (v1 shim compatibility)
+  - { dd-name: _sampling_priority_v1shim, type: int }
+  # source: ddtrace/tracer/span.go:594-597,862-883 -- any non-scalar value goes to meta_struct, merged
+  - { dd-name: _dd.stack,                 type: string }
+  # source: ddtrace/tracer/span.go:599-603, internal/appsec/listener/waf/tags.go:127
+  # Routed by VALUE type (internal.TraceSourceTagValue), not by key; this is its only key. ORs the
+  # product bit into the propagating tag, then falls through and also stores the value.
+  - { dd-name: _dd.p.ts,                  type: string }
+
+intercepted:
+  - component     # span.go:513-517 -- also copied to the span's integration field (telemetry), then stored
+  - _dd.svc_src   # span.go:518-526 -- an internal.ServiceOverride value sets service + source and is not stored
+  - peer.service  # span.go:833-835, spancontext.go:389-414 -- mirrored into the SpanContext snapshot
+  - env           # spancontext.go:394-411, ddtrace/tracer/internal/span_meta.go:153-200 -- snapshot + promoted attrs
+  - version       # spancontext.go:394-411, ddtrace/tracer/internal/span_meta.go:153-200 -- snapshot + promoted attrs
+  - language      # ddtrace/tracer/internal/span_meta.go:153-200, span_attributes.go:144-196 -- promoted attrs
+
+# legacy-names — the key dd-trace-go actually emits for each semantic-core concept, keyed by the
+# equivalence-class name in semantic-core's equivalence classes, as computed in the sweep (computed from
+# semantic-core's transitive Maps relationships, non-temp model). Lets a consumer that speaks
+# semantic-core concepts find Go's wire key, and shows where Go diverges from a class's other members.
+# Shared categories only (base, http, db, messaging, rpc, peer, errors). Datadog-semantics mode; the
+# OTel-semantics mode of net/http writes the OTel key instead (the sweep's conflict notes O3). A list means Go uses
+# several keys for one concept, depending on the package; the first is the most common.
+# Status per class: the sweep's conflict notes "Update (2026-11-06)".
+legacy-names:
+  # --- keyed by canonical name: messaging and rpc ---
+  # Unlike the entries below, these are keyed by the shared file's canonical names, not semantic-core
+  # class names. Semantic-core has no messaging classes, and its rpc.method class means the full
+  # method, unlike OTel's rpc.method. A list means the tracer uses more than one name for the
+  # concept, depending on the integration.
+  kafka.partition: messaging.kafka.partition
+  messaging.kafka.cluster.id: messaging.kafka.cluster_id
+
+  # --- base ---
+  service_instance_id: runtime-id          # source: ddtrace/ext/tags.go:123 (global tag, every span)
+  process_pid: process_id                  # source: ddtrace/ext/system.go:11 (metric)
+  # span_kind: the class's Datadog member is the span *type* key `type`; Go routes span.type to the span
+  # field (overlay `tags`) and writes span.kind as a plain tag, which no class covers.
+
+  # --- http ---
+  http.request.method: http.method
+  http.response.status_code: http.status_code   # meta string; metric in aws-sdk-go-v2 and vault (T1)
+  url.full: http.url                       # includes the obfuscated query and the fragment (S1)
+  aspnet_route: http.route                 # source: ddtrace/ext/tags.go:199 (the class is named after ASP.NET)
+  http.request.header: http.request.headers   # prefix: http.request.headers.<name>; source: ddtrace/ext/tags.go:59
+
+  # --- db ---
+  db_system: db.system                     # source: ddtrace/ext/db.go:22. Mongo also writes db.type="mongo" (N1)
+  db_instance: [ db.name, db.instance ]    # db.name on database/sql and pgx (an OTel key in SC); db.instance on mongo
+  db_operation_name: db.operation          # pgx only; pgx's operation type, not the SQL verb (S3)
+  db_statement: [ db.statement, mongodb.query, redis.raw_command ]  # pgx, mongo (key = span name), go-redis
+  # db_collection_name, db_response_returned_rows: not emitted (pgx's db.result.rows_affected is rows affected, not returned)
+
+  # --- messaging ---
+  # The non-temp semantic-core model has no messaging classes; Go emits messaging.system,
+  # messaging.kafka.partition and messaging.kafka.cluster_id (mixins go_messaging, go_kafka).
+
+  # --- rpc ---
+  rpc_framework: rpc.system                # source: ddtrace/ext/rpc.go:10. SC calls rpc.system the OTel key
+  # The full method (/pkg.Service/Method) is rpc.grpc.full_method, and also grpc.method.name. It needs a canonical name; semantic-core's rpc.method
+  # class means the full method, unlike OTel's rpc.method. Twirp and Connect write
+  # rpc.method itself, the method's own name as in OTel. source: contrib/google.golang.org/grpc/grpc.go:70
+  rpc.response.status_code: [ grpc.code, rpc.grpc.status_code ]  # grpc-go: codes.Code name; connectrpc: numeric metric
+  rpc.grpc.request.metadata: grpc.metadata   # class also named rpc.request.metadata; prefix grpc.metadata.<key>, not the class's grpc.request.metadata;
+                                           # source: contrib/google.golang.org/grpc/tags.go:13
+
+  # --- peer ---
+  # server.address / server.port: outbound only in Go's Datadog mode (the class also holds inbound keys).
+  server.address: [ out.host, network.destination.name, peer.hostname ]  # gRPC puts the peer IP in out.host (N2-grpc)
+  server.port: [ out.port, peer.port ]     # strings; mongo peer.port is "27017"
+  network.peer.port: network.destination.port   # int metric; net/http, pgx, connectrpc
+  # network.peer.address: Go never writes network.destination.ip; the gRPC peer IP lands in out.host instead.
+  # Inbound http.host (httptrace_server mixin) also falls in server.address; Go never writes http.hostname.
+
+  # --- errors ---
+  # No error.message/error.msg class in the non-temp model. Go emits error.message, error.type and
+  # error.stack (single-key semantic-core attributes; apm-tag-registry rules error.msg canonical).

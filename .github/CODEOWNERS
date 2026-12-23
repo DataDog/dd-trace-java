@@ -33,6 +33,7 @@
 /SUPPORT.md                 @DataDog/apm-java
 /tag-conventions.yaml       @DataDog/apm-java @DataDog/apm-lang-platform-java @DataDog/apm-sdk-capabilities
 /tag-conventions-java.yaml  @DataDog/apm-java @DataDog/apm-lang-platform-java @DataDog/apm-sdk-capabilities
+/tag-conventions-*.yaml     @DataDog/apm-java @DataDog/apm-lang-platform-java @DataDog/apm-sdk-capabilities
 /dd-smoke-tests/README.md   @DataDog/apm-java
 /docs/                      @DataDog/apm-java
 
