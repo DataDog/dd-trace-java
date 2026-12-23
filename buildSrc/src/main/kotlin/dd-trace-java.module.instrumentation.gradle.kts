@@ -78,3 +78,18 @@ tasks.withType<Test>().configureEach {
     jvmArgs("-Dtest.dd.latestDepTest=true")
   }
 }
+
+// Spring publishes milestones and release candidates to Maven Central and to repo.spring.io/milestone
+// (see gradle/repositories.gradle), so a `+` version can resolve to a pre-release.
+// Keep latestDep suites on GA Spring releases.
+val springPreRelease = Regex(".*[-.](?i)(M|RC|Alpha|Beta)\\d+.*")
+
+configurations.matching { it.name.startsWith("latestDep") }.configureEach {
+  resolutionStrategy.componentSelection.all {
+    val group = candidate.group
+    val isSpring = group == "org.springframework" || group.startsWith("org.springframework.")
+    if (isSpring && springPreRelease.matches(candidate.version)) {
+      reject("Only GA Spring releases for latestDep tests")
+    }
+  }
+}
