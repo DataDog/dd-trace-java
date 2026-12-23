@@ -973,7 +973,12 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   }
 
   private static final String[] SQL_EXECUTION_MAPS = {
-    "sqlSpans", "sqlQueries", "sqlPlans", "sqlMetrics", "sqlToDatabricksTaskRun"
+    "sqlSpans",
+    "sqlQueries",
+    "sqlPlans",
+    "sqlMetrics",
+    "sqlAccumulatorToStageID",
+    "sqlToDatabricksTaskRun"
   };
 
   @SuppressWarnings("unchecked")

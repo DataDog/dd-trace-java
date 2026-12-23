@@ -323,6 +323,41 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
   }
 
+  def "shared stages finish after the job owning their lookup ends"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    listener.onJobStart(jobStartEvent(128, 1900L, [1]))
+    listener.onStageSubmitted(stageSubmittedEvent(1, 2000L))
+    def stageSpan = listenerField(listener, "stageSpans").values().first()
+
+    when:
+    listener.onJobStart(jobStartEvent(129, 2050L, [1]))
+    listener.onJobEnd(jobFailedEvent(129, 2100L, "cancelled shared-stage job"))
+
+    then:
+    listenerField(listener, "stageToJob").isEmpty()
+    !stageSpan.isFinished()
+
+    when:
+    listener.onTaskEnd(taskEndEvent(1, 2000L, 200L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2200L, [100L]))
+
+    then:
+    stageSpan.isFinished()
+    stageSpan.getTag("spark.executor_run_time") == 200L
+    listenerField(listener, "stageSpans").isEmpty()
+    listenerField(listener, "stageProperties").isEmpty()
+    listenerField(listener, "stageMetrics").isEmpty()
+    listenerField(listener, "stageToDatabricksTaskRun").isEmpty()
+    listenerField(listener, "jobMetrics").isEmpty()
+    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+
+    cleanup:
+    listener.onJobEnd(jobEndEvent(128, 2300L))
+    listener.onApplicationEnd(applicationEndEvent(2400L))
+  }
+
   def "job end releases stage lookups even without a job span"() {
     setup:
     def listener = getTestDatadogSparkListener()

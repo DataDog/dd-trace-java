@@ -143,8 +143,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
 
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
   // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlAccumulatorToStageID,
-  // sqlToDatabricksTaskRun) drop
-  // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
+  // sqlToDatabricksTaskRun) drop their oldest entry at the cap: a lost SQLExecutionEnd would
+  // otherwise keep its entries forever.
   private final RemoveEldestHashMap<Long, AgentSpan> sqlSpans =
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<Integer, AgentSpan> jobSpans = new HashMap<>();
@@ -892,15 +892,14 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     int stageId = stageInfo.stageId();
     int stageAttemptId = stageInfo.attemptNumber();
 
+    // A shared stage can outlive the job that last claimed it. Finish its span even after
+    // job end removes that job's stage mapping.
     Integer jobId = stageToJob.get(stageId);
-    if (jobId == null) {
-      return;
-    }
 
     long stageSpanKey = stageSpanKey(stageId, stageAttemptId);
     AgentSpan span = stageSpans.remove(stageSpanKey);
     DatabricksTaskRun run = stageToDatabricksTaskRun.remove(stageSpanKey);
-    if (run == null && databricksTaskRunsEnabled) {
+    if (run == null && databricksTaskRunsEnabled && jobId != null) {
       // No recorded owner: it closed first (or never had a run), so credit the job now holding it
       run = jobToDatabricksTaskRun.get(jobId);
     }
@@ -951,9 +950,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       stageMetric.setSpanMetrics(span);
       (run != null ? run.rollup : applicationRollup).stageCompleted(stageMetric);
 
-      jobMetrics
-          .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
-          .accumulateStageMetrics(stageMetric);
+      if (jobId != null) {
+        jobMetrics
+            .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
+            .accumulateStageMetrics(stageMetric);
+      }
 
       String batchKey = getStreamingBatchKey(prop);
       if (batchKey != null) {
