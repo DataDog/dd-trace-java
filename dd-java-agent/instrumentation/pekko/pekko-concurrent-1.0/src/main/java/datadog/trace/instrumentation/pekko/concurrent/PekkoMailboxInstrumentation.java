@@ -2,19 +2,27 @@ package datadog.trace.instrumentation.pekko.concurrent;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.FORK_JOIN_TASK;
+import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
+import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
 import com.google.auto.service.AutoService;
 import datadog.context.ContextHandle;
+import datadog.trace.agent.tooling.ExcludeFilterProvider;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public class PekkoMailboxInstrumentation extends InstrumenterModule.ContextTracking
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice, ExcludeFilterProvider {
 
   public PekkoMailboxInstrumentation() {
     super("pekko_actor_mailbox", "pekko_actor", "pekko_concurrent", "java_concurrent");
@@ -23,6 +31,16 @@ public class PekkoMailboxInstrumentation extends InstrumenterModule.ContextTrack
   @Override
   public String instrumentedType() {
     return "org.apache.pekko.dispatch.Mailbox";
+  }
+
+  @Override
+  public Map<ExcludeType, List<String>> excludedClasses() {
+    // A mailbox run can process several messages, each with its own context in the envelope.
+    List<String> mailboxTasks = singletonList("org.apache.pekko.dispatch.Dispatcher$$anon$1");
+    Map<ExcludeType, List<String>> exclusions = new EnumMap<>(ExcludeType.class);
+    exclusions.put(RUNNABLE, mailboxTasks);
+    exclusions.put(FORK_JOIN_TASK, mailboxTasks);
+    return exclusions;
   }
 
   @Override
