@@ -197,7 +197,8 @@ public class BusinessTransactionsTest extends DDCoreJavaSpecification {
                   () -> traceConfig,
                   mock(DatastreamsPayloadWriter.class),
                   1_000_000_000L,
-                  routes));
+                  routes,
+                  false));
       doAnswer(
               call -> {
                 submitted.add(call.getArgument(0));

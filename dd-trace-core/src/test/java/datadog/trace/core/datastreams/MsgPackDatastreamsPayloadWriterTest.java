@@ -1,10 +1,13 @@
 package datadog.trace.core.datastreams;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.metrics.api.Histograms;
+import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.WellKnownTags;
 import datadog.trace.api.datastreams.DataStreamsTags;
@@ -12,13 +15,18 @@ import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.metrics.EventListener;
 import datadog.trace.common.metrics.Sink;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.msgpack.core.MessagePack;
+import org.msgpack.value.Value;
+import org.msgpack.value.ValueFactory;
 
 class MsgPackDatastreamsPayloadWriterTest {
 
@@ -94,6 +102,46 @@ class MsgPackDatastreamsPayloadWriterTest {
     writer.writePayload(Collections.<StatsBucket>emptyList(), null);
     assertEquals(1, sink.bytes.size());
     assertArrayEquals(expected, sink.bytes.get(0));
+  }
+
+  @Test
+  void httpEndpointsAreWrittenOnlyWhenABucketHasSome() throws IOException {
+    Histograms.register(DDSketchHistograms.FACTORY);
+    StatsBucket bucket = bucketWithGroups(1);
+    byte[] without = payloadBytes(Collections.singletonList(bucket));
+    bucket.addHttpServerCall(
+        new HttpServerCall(
+            -2, null, "GET", "/orders/{id}", null, (short) 503, true, 0, 250_000_000));
+    byte[] with = payloadBytes(Collections.singletonList(bucket));
+
+    assertEquals(-1, new String(without, ISO_8859_1).indexOf("HttpEndpoints"));
+    Map<Value, Value> fields = bucketFields(with);
+    assertEquals(bucketFields(without).size() + 1, fields.size());
+    List<Value> endpoints =
+        fields.get(ValueFactory.newString("HttpEndpoints")).asArrayValue().list();
+    assertEquals(1, endpoints.size());
+    Map<Value, Value> endpoint = endpoints.get(0).asMapValue().map();
+    assertEquals(6, endpoint.size());
+    assertEquals("18446744073709551614", endpoint.get(ValueFactory.newString("Hash")).toString());
+    assertEquals("GET", endpoint.get(ValueFactory.newString("Method")).asStringValue().asString());
+    assertEquals(
+        "/orders/{id}", endpoint.get(ValueFactory.newString("Route")).asStringValue().asString());
+    assertEquals(503, endpoint.get(ValueFactory.newString("StatusCode")).asIntegerValue().asInt());
+    assertTrue(endpoint.get(ValueFactory.newString("IsError")).asBooleanValue().getBoolean());
+    assertTrue(
+        endpoint.get(ValueFactory.newString("Duration")).asBinaryValue().asByteArray().length > 0);
+  }
+
+  private static Map<Value, Value> bucketFields(byte[] payload) throws IOException {
+    return MessagePack.newDefaultUnpacker(payload)
+        .unpackValue()
+        .asMapValue()
+        .map()
+        .get(ValueFactory.newString("Stats"))
+        .asArrayValue()
+        .get(0)
+        .asMapValue()
+        .map();
   }
 
   private static byte[] emptyPayloadBytes() {

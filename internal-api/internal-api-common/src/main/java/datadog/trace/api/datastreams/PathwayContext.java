@@ -23,6 +23,8 @@ public interface PathwayContext {
 
   StatsPoint takeHeldPoint(long spanId);
 
+  StatsPoint getHttpServerPoint();
+
   StatsPoint startBusinessTransaction(StatsPoint request, String name, String path, long id);
 
   String encode() throws IOException;

@@ -42,6 +42,11 @@ public class NoopPathwayContext implements PathwayContext {
   }
 
   @Override
+  public StatsPoint getHttpServerPoint() {
+    return null;
+  }
+
+  @Override
   public StatsPoint startBusinessTransaction(
       StatsPoint request, String name, String path, long id) {
     return request;

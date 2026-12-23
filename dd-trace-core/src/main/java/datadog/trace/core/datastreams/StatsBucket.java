@@ -20,6 +20,7 @@ public class StatsBucket {
   private final TransactionContainer transactions = new TransactionContainer(1024);
   private final Map<SchemaKey, Long> schemaRegistryUsages = new HashMap<>();
   private final List<KafkaConfigReport> kafkaConfigs = new ArrayList<>();
+  private HttpEndpointStats httpEndpoints;
 
   public StatsBucket(long startTimeNanos, long bucketDurationNanos) {
     this.startTimeNanos = startTimeNanos;
@@ -66,6 +67,17 @@ public class StatsBucket {
 
   public void addTransaction(TransactionInfo transaction) {
     transactions.add(transaction);
+  }
+
+  void addHttpServerCall(HttpServerCall call) {
+    if (httpEndpoints == null) {
+      httpEndpoints = new HttpEndpointStats();
+    }
+    httpEndpoints.add(call);
+  }
+
+  HttpEndpointStats getHttpEndpoints() {
+    return httpEndpoints;
   }
 
   public long getStartTimeNanos() {

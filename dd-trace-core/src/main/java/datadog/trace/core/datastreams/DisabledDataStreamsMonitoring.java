@@ -5,6 +5,8 @@ import datadog.context.propagation.Propagators;
 import datadog.trace.api.datastreams.NoopDataStreamsMonitoring;
 import datadog.trace.api.experimental.DataStreamsContextCarrier;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.core.DDSpan;
+import java.util.List;
 
 public final class DisabledDataStreamsMonitoring extends NoopDataStreamsMonitoring
     implements DataStreamsMonitoring {
@@ -23,6 +25,9 @@ public final class DisabledDataStreamsMonitoring extends NoopDataStreamsMonitori
 
   @Override
   public void mergePathwayContextIntoSpan(AgentSpan span, DataStreamsContextCarrier carrier) {}
+
+  @Override
+  public void reportHttpEndpoints(List<DDSpan> trace) {}
 
   @Override
   public void clear() {}

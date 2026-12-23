@@ -1420,6 +1420,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     writtenTrace.forEach(DDSpan::processServiceTags);
 
     boolean forceKeep = metricsAggregator.publish(writtenTrace);
+    dataStreamsMonitoring.reportHttpEndpoints(writtenTrace);
 
     TraceCollector traceCollector = writtenTrace.get(0).spanContext().getTraceCollector();
     traceCollector.setSamplingPriorityIfNecessary();

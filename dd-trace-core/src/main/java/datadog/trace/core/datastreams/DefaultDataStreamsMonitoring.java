@@ -18,6 +18,7 @@ import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.context.propagation.Propagator;
 import datadog.trace.api.Config;
+import datadog.trace.api.KnownTags;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.datastreams.Backlog;
 import datadog.trace.api.datastreams.DataStreamsContext;
@@ -40,6 +41,7 @@ import datadog.trace.common.metrics.OkHttpSink;
 import datadog.trace.common.metrics.Sink;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDTraceCoreInfo;
+import datadog.trace.core.SpanKindFilter;
 import datadog.trace.util.AgentTaskScheduler;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,6 +66,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   static final long MAX_TRANSACTION_CONTAINER_SIZE = 1024 * 512;
   private static final String TRANSACTION_BUCKET_KEY = "";
 
+  private static final SpanKindFilter SERVER_KIND =
+      SpanKindFilter.builder().includeServer().build();
+
   private static final StatsPoint REPORT =
       new StatsPoint(DataStreamsTags.EMPTY, 0, 0, 0, 0, 0, 0, 0, null);
   private static final StatsPoint POISON_PILL =
@@ -72,6 +77,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   private final Map<Long, Map<String, StatsBucket>> timeToBucket = new HashMap<>();
   private final MessagePassingQueue<InboxItem> inbox = Queues.mpscArrayQueue(1024);
   private final BusinessTransactions businessTransactions;
+  private final boolean httpEndpointStatsEnabled;
   private final DatastreamsPayloadWriter payloadWriter;
   private final DDAgentFeaturesDiscovery features;
   private final TimeSource timeSource;
@@ -144,7 +150,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
         traceConfigSupplier,
         payloadWriter,
         bucketDurationNanos,
-        Config.get().getDataStreamsBusinessTransactions());
+        Config.get().getDataStreamsBusinessTransactions(),
+        Config.get().isDataStreamsHttpEndpointStatsEnabled());
   }
 
   DefaultDataStreamsMonitoring(
@@ -154,8 +161,10 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       Supplier<TraceConfig> traceConfigSupplier,
       DatastreamsPayloadWriter payloadWriter,
       long bucketDurationNanos,
-      String businessTransactions) {
+      String businessTransactions,
+      boolean httpEndpointStatsEnabled) {
     this.businessTransactions = BusinessTransactions.parse(businessTransactions);
+    this.httpEndpointStatsEnabled = httpEndpointStatsEnabled;
     this.features = features;
     this.timeSource = timeSource;
     this.traceConfigSupplier = traceConfigSupplier;
@@ -396,6 +405,48 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     tagPathwayHash(span, pathwayContext);
   }
 
+  @Override
+  public void reportHttpEndpoints(List<DDSpan> trace) {
+    if (!httpEndpointStatsEnabled) {
+      return;
+    }
+    for (DDSpan span : trace) {
+      HttpServerCall call = httpServerCall(span);
+      if (call != null) {
+        inbox.offer(call);
+      }
+    }
+  }
+
+  private static HttpServerCall httpServerCall(DDSpan span) {
+    if (!span.isKind(SERVER_KIND)
+        || span.getLongRunningVersion() > 0
+        || span.getDurationNano() <= 0
+        || span.unsafeGetTag(PATHWAY_HASH) == null) {
+      return null;
+    }
+    StatsPoint checkpoint = span.spanContext().getPathwayContext().getHttpServerPoint();
+    Object method = span.unsafeGetTag(Tags.HTTP_METHOD);
+    if (checkpoint == null || method == null) {
+      return null;
+    }
+    Object route = span.unsafeGetTag(Tags.HTTP_ROUTE);
+    Object url = span.unsafeGetTag(Tags.HTTP_URL);
+    if (url == null) {
+      url = span.unsafeGetTag(KnownTags.URL_PATH_NAME);
+    }
+    return new HttpServerCall(
+        checkpoint.getHash(),
+        checkpoint.getServiceNameOverride(),
+        method.toString(),
+        route != null ? route.toString() : null,
+        url,
+        span.getHttpStatusCode(),
+        span.getError() > 0,
+        span.getStartTime(),
+        span.getDurationNano());
+  }
+
   private static long newTransactionId() {
     long id;
     do {
@@ -539,6 +590,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
               if (statsPoint.getTransactionId() != 0) {
                 statsBucket.addTransaction(BusinessTransactions.record(statsPoint));
               }
+            } else if (payload instanceof HttpServerCall) {
+              HttpServerCall call = (HttpServerCall) payload;
+              getStatsBucket(call.endNanos(), call.serviceNameOverride).addHttpServerCall(call);
             } else if (payload instanceof Backlog) {
               Backlog backlog = (Backlog) payload;
               StatsBucket statsBucket =

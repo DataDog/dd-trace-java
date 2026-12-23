@@ -6,6 +6,7 @@ import datadog.communication.serialization.ChunkedStreamingBuffer;
 import datadog.communication.serialization.Writable;
 import datadog.communication.serialization.WritableFormatter;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
+import datadog.metrics.api.Histogram;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
 import datadog.trace.api.TraceConfig;
@@ -64,6 +65,12 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
   private static final byte[] CONFIG_GENERATION_ID = "GenerationId".getBytes(ISO_8859_1);
   private static final byte[] CONFIG_MEMBER_PROTOCOL = "MemberProtocol".getBytes(ISO_8859_1);
   private static final byte[] CONFIG_ENTRIES = "Config".getBytes(ISO_8859_1);
+
+  private static final byte[] HTTP_ENDPOINTS = "HttpEndpoints".getBytes(ISO_8859_1);
+  private static final byte[] HTTP_METHOD = "Method".getBytes(ISO_8859_1);
+  private static final byte[] HTTP_ROUTE = "Route".getBytes(ISO_8859_1);
+  private static final byte[] HTTP_STATUS_CODE = "StatusCode".getBytes(ISO_8859_1);
+  private static final byte[] IS_ERROR = "IsError".getBytes(ISO_8859_1);
 
   private static final int MAX_PAYLOAD_SIZE = 5 << 20;
 
@@ -182,12 +189,14 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
       boolean hasTransactions = !bucket.getTransactions().isEmpty();
       boolean hasSchemaRegistryUsages = !bucket.getSchemaRegistryUsages().isEmpty();
       boolean hasKafkaConfigs = !bucket.getKafkaConfigs().isEmpty();
+      boolean hasHttpEndpoints = bucket.getHttpEndpoints() != null;
       writer.startMap(
           3
               + (hasBacklogs ? 1 : 0)
               + (hasTransactions ? 2 : 0)
               + (hasSchemaRegistryUsages ? 1 : 0)
-              + (hasKafkaConfigs ? 1 : 0));
+              + (hasKafkaConfigs ? 1 : 0)
+              + (hasHttpEndpoints ? 1 : 0));
 
       /* 1 */
       writer.writeUTF8(START);
@@ -220,6 +229,10 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
         writer.writeBinary(bucket.getTransactions().getData());
         writer.writeUTF8(TRANSACTION_CHECKPOINT_IDS);
         writer.writeBinary(TransactionInfo.getCheckpointIdCacheBytes());
+      }
+
+      if (hasHttpEndpoints) {
+        writeHttpEndpoints(bucket.getHttpEndpoints(), writer);
       }
     }
 
@@ -316,6 +329,34 @@ public class MsgPackDatastreamsPayloadWriter implements DatastreamsPayloadWriter
 
       packer.writeUTF8(COUNT);
       packer.writeLong(count);
+    }
+  }
+
+  private void writeHttpEndpoints(HttpEndpointStats endpoints, Writable packer) {
+    Collection<Map.Entry<HttpEndpointStats.Key, Histogram>> entries = endpoints.entries();
+    packer.writeUTF8(HTTP_ENDPOINTS);
+    packer.startArray(entries.size());
+    for (Map.Entry<HttpEndpointStats.Key, Histogram> entry : entries) {
+      HttpEndpointStats.Key key = entry.getKey();
+      packer.startMap(6);
+
+      packer.writeUTF8(HASH);
+      packer.writeUnsignedLong(key.hash);
+
+      packer.writeUTF8(HTTP_METHOD);
+      packer.writeString(key.method, null);
+
+      packer.writeUTF8(HTTP_ROUTE);
+      packer.writeString(key.route, null);
+
+      packer.writeUTF8(HTTP_STATUS_CODE);
+      packer.writeInt(key.statusCode);
+
+      packer.writeUTF8(IS_ERROR);
+      packer.writeBoolean(key.error);
+
+      packer.writeUTF8(DURATION);
+      packer.writeBinary(entry.getValue().serialize());
     }
   }
 
