@@ -2,6 +2,7 @@ package datadog.trace.lambda;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,7 +21,9 @@ import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
@@ -217,16 +220,46 @@ public class LambdaHandlerTest extends DDCoreJavaSpecification {
 
     assertEquals("true", server.getLastRequest().getHeader("x-datadog-invocation-error"));
     assertEquals(
-        "custom error message",
+        "Y3VzdG9tIGVycm9yIG1lc3NhZ2U=",
         server.getLastRequest().getHeader("x-datadog-invocation-error-msg"));
     assertEquals(
-        "java.lang.Throwable",
+        "amF2YS5sYW5nLlRocm93YWJsZQ==",
         server.getLastRequest().getHeader("x-datadog-invocation-error-type"));
     assertEquals(
         "ZXJyb3JTdGFjawogCXRlc3Q=",
         server.getLastRequest().getHeader("x-datadog-invocation-error-stack"));
     assertEquals(
         "lambda-request-123", server.getLastRequest().getHeader("lambda-runtime-aws-request-id"));
+
+    server.close();
+  }
+
+  @Test
+  void testEndInvocationSuccessWithMultiLineErrorMessage() {
+    JavaTestHttpServer server =
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h ->
+                h.post("/lambda/end-invocation", api -> api.getResponse().status(200).send())));
+    LambdaHandler.setExtensionBaseUrl(server.getAddress().toString());
+
+    DDSpan span = mock(DDSpan.class);
+    when(span.getTraceId()).thenReturn(DDTraceId.from("1234"));
+    when(span.getSpanId()).thenReturn(DDSpanId.from("5678"));
+    when(span.getSamplingPriority()).thenReturn(2);
+    when(span.getTag(DDTags.ERROR_MSG)).thenReturn("Unexpected character\n at [line: 1] \u00e9");
+    when(span.getTag(DDTags.ERROR_TYPE)).thenReturn("java.lang.IllegalStateException");
+
+    boolean notified =
+        LambdaHandler.notifyEndInvocation(span, new Object(), true, "lambda-request-123");
+
+    assertTrue(notified);
+    assertEquals("true", server.getLastRequest().getHeader("x-datadog-invocation-error"));
+    assertEquals(
+        "Unexpected character\n at [line: 1] \u00e9",
+        new String(
+            Base64.getDecoder()
+                .decode(server.getLastRequest().getHeader("x-datadog-invocation-error-msg")),
+            StandardCharsets.UTF_8));
 
     server.close();
   }
