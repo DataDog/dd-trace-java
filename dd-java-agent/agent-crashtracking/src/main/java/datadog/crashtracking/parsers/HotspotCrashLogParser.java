@@ -606,17 +606,15 @@ public final class HotspotCrashLogParser {
       // incomplete crash log
       incomplete = true;
     }
+    // when the log was cut off before its siginfo line, the header may still name the signal
+    final String signal = sigInfo != null && sigInfo.name != null ? sigInfo.name : headerSignal;
     final String kind;
     final String message;
     if (oomMessage != null) {
       kind = "OutOfMemory";
       message = oomMessage;
-    } else if (sigInfo != null && sigInfo.name != null) {
-      kind = sigInfo.name;
-      message = "Process terminated by signal " + kind;
-    } else if (headerSignal != null) {
-      // the log was cut off before its siginfo line, but its header names the signal
-      kind = headerSignal;
+    } else if (signal != null) {
+      kind = signal;
       message = "Process terminated by signal " + kind;
     } else if (headerError != null) {
       kind = "InternalError";
