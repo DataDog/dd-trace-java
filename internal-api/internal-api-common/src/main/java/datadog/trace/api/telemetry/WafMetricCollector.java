@@ -776,7 +776,11 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
                 "waf_version:" + wafVersion,
                 "event_rules_version:" + rulesVersion
               }
-              : new String[] {"rule_type:" + ruleType.type, "waf_version:" + wafVersion});
+              : new String[] {
+                "rule_type:" + ruleType.type,
+                "waf_version:" + wafVersion,
+                "event_rules_version:" + rulesVersion
+              });
     }
   }
 
@@ -834,7 +838,11 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
                 "waf_version:" + wafVersion,
                 "event_rules_version:" + rulesVersion
               }
-              : new String[] {"rule_type:" + ruleType.type, "waf_version:" + wafVersion});
+              : new String[] {
+                "rule_type:" + ruleType.type,
+                "waf_version:" + wafVersion,
+                "event_rules_version:" + rulesVersion
+              });
     }
   }
 
@@ -858,6 +866,7 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
               : new String[] {
                 "rule_type:" + ruleType.type,
                 "waf_version:" + wafVersion,
+                "event_rules_version:" + rulesVersion,
                 "waf_error:" + ddwafRunError
               });
     }
