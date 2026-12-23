@@ -42,6 +42,7 @@ import java.util.UUID;
 import org.apache.spark.SparkConf;
 import org.apache.spark.scheduler.SparkListenerExecutorRemoved;
 import org.apache.spark.sql.connect.service.SparkListenerConnectOperationFailed;
+import org.apache.spark.sql.connect.service.SparkListenerConnectOperationFinished;
 import org.apache.spark.sql.connect.service.SparkListenerConnectSessionClosed;
 import org.apache.spark.sql.connect.service.SparkListenerConnectSessionStarted;
 import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd;
@@ -57,6 +58,9 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   private static final String SESSION_IDLE = "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a03";
   private static final String OL_PARENT_RUN_ID = "ad3b6baa-8d88-3b38-8dbe-f06232249a84";
   private static final String OL_ROOT_PARENT_JOB_NAME = "dag-push-to-s3-spark";
+  private static final long MINUTE_MS = 60_000L;
+  private static final long HOUR_MS = 60 * MINUTE_MS;
+  private static final long DAY_MS = 24 * HOUR_MS;
 
   @Test
   void sessionApplicationRunsFromSessionStartToCloseWithItsSpansNested() throws Exception {
@@ -375,6 +379,156 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  void aSessionWhoseCloseEventIsLostIsSweptAfterADay() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    writer.waitForTraces(1);
+
+    // Twice Spark's default one-hour session timeout is not enough
+    listener.sweepStaleConnectSessions(4_000 + DAY_MS - 1);
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
+
+    listener.sweepStaleConnectSessions(4_000 + DAY_MS);
+    writer.waitForTraces(2);
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
+    // It ends at its last activity, not at the sweep.
+    assertEquals(MILLISECONDS.toNanos(2_000), app.getDurationNano());
+
+    // A later job of the swept session starts a new session span.
+    long laterMs = 4_000 + 2 * DAY_MS;
+    listener.onJobStart(jobStart(2, laterMs, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(2, laterMs + 1_000));
+    listener.onOtherEvent(
+        new SparkListenerConnectSessionClosed(SESSION_A, "alice", laterMs + 2_000));
+    writer.waitForTraces(4);
+    List<DDSpan> apps = spans(allReportedSpans(writer), "spark.application");
+    assertEquals(2, apps.size());
+    assertNotEquals(apps.get(0).getTraceId(), apps.get(1).getTraceId());
+
+    listener.finishApplication(laterMs + 3_000, null, 0, null);
+  }
+
+  @Test
+  void aSessionWithARunningStageIsNotSwept() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    Properties props = sessionJobProps("alice", SESSION_A);
+    listener.onJobStart(jobStart(1, 3_000, props, 10));
+    listener.onStageSubmitted(stageSubmitted(10, 3_100, props));
+    listener.sweepStaleConnectSessions(3_000 + 10 * DAY_MS);
+    listener.onStageCompleted(stageCompleted(10, 3_900));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.onOtherEvent(new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000));
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("session_closed", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void aLongJobWhoseStagesKeepRunningIsNotSweptBetweenStages() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    Properties props = sessionJobProps("alice", SESSION_A);
+    listener.onJobStart(jobStart(1, 3_000, props, 10));
+    // The job's stage ends long after the job started; the sweep lands before the next stage.
+    long stageEndMs = 3_000 + 2 * DAY_MS;
+    listener.onStageSubmitted(stageSubmitted(10, stageEndMs - 1_000, props));
+    listener.onStageCompleted(stageCompleted(10, stageEndMs));
+    listener.sweepStaleConnectSessions(stageEndMs + 1_000);
+    listener.onJobEnd(jobSucceeded(1, stageEndMs + 2_000));
+    listener.onOtherEvent(
+        new SparkListenerConnectSessionClosed(SESSION_A, "alice", stageEndMs + 3_000));
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("session_closed", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(stageEndMs + 9_000, null, 0, null);
+  }
+
+  @Test
+  void aSessionWhoseJobEndIsAlsoLostIsSweptAfterADay() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    // Neither the job end nor the session close arrives.
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+
+    listener.sweepStaleConnectSessions(3_000 + DAY_MS - 1);
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
+
+    listener.sweepStaleConnectSessions(3_000 + DAY_MS);
+    writer.waitForTraces(1);
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
+    assertEquals(MILLISECONDS.toNanos(1_000), app.getDurationNano());
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void theSweepWaitsTwiceALongerServerSessionTimeout() throws Exception {
+    SparkConf conf = new SparkConf(false);
+    conf.set(AbstractDatadogSparkListener.CONNECT_SESSION_TIMEOUT, "2d");
+    TestSparkListener listener = connectListener(conf);
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.sweepStaleConnectSessions(4_000 + 4 * DAY_MS - 1);
+    assertTrue(spans(allReportedSpans(writer), "spark.application").isEmpty());
+
+    listener.sweepStaleConnectSessions(4_000 + 4 * DAY_MS);
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("stale", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(9_000, null, 0, null);
+  }
+
+  @Test
+  void sessionsThatNeverExpireAreNotSwept() throws Exception {
+    SparkConf conf = new SparkConf(false);
+    conf.set(AbstractDatadogSparkListener.CONNECT_SESSION_TIMEOUT, "-1");
+    TestSparkListener listener = connectListener(conf);
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    listener.sweepStaleConnectSessions(4_000 + 1_000 * DAY_MS);
+    listener.finishApplication(9_000, null, 0, null);
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("shutdown", app.getTag("_dd.spark.run_close_reason"));
+  }
+
+  @Test
+  void aDriverOnlyCommandKeepsTheSessionActive() throws Exception {
+    TestSparkListener listener = connectListener();
+    listener.onOtherEvent(new SparkListenerConnectSessionStarted(SESSION_A, "alice", 2_000));
+    listener.onJobStart(jobStart(1, 3_000, sessionJobProps("alice", SESSION_A)));
+    listener.onJobEnd(jobSucceeded(1, 4_000));
+    // A command such as a catalog lookup finishes without starting a job
+    listener.onOtherEvent(
+        new SparkListenerConnectOperationFinished(
+            operationTag("alice", SESSION_A), 4_000 + 20 * HOUR_MS));
+    listener.sweepStaleConnectSessions(4_000 + DAY_MS);
+    listener.onOtherEvent(
+        new SparkListenerConnectSessionClosed(SESSION_A, "alice", 5_000 + DAY_MS));
+    writer.waitForTraces(2);
+
+    DDSpan app = onlySpan(allReportedSpans(writer), "spark.application");
+    assertEquals("session_closed", app.getTag("_dd.spark.run_close_reason"));
+
+    listener.finishApplication(6_000 + DAY_MS, null, 0, null);
+  }
+
+  @Test
   void sessionIdIsReadFromTheEndOfTheOperationTag() {
     assertEquals(SESSION_A, sessionIdFromJobTags(operationTag("alice", SESSION_A)));
     assertEquals(
@@ -454,7 +608,11 @@ class SparkConnectSessionListenerTest extends AbstractInstrumentationTest {
 
   private static TestSparkListener connectListener() {
     // `false`: do not load spark.* system properties
-    return new TestSparkListener(new SparkConf(false), SystemTimeSource.INSTANCE);
+    return connectListener(new SparkConf(false));
+  }
+
+  private static TestSparkListener connectListener(SparkConf conf) {
+    return new TestSparkListener(conf, SystemTimeSource.INSTANCE);
   }
 
   /** Job properties of a Connect session's job, with model_name and an optional query_id. */
