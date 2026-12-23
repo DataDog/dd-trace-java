@@ -2004,7 +2004,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       if (parentSpanContext != null && parentSpanContext.isRemote()) {
         // Preserve AppSec/IAST request context before dropping the remote parent: when
         // extract=IGNORE or RESTART the TagContext parent is nulled before buildSpanContext
-        // can copy requestContextDataAppSec/Iast into DDSpanContext.
+        // can hand requestContextDataAppSec/Iast to the trace collector.
         if (parentSpanContext instanceof TagContext) {
           TagContext tc = (TagContext) parentSpanContext;
           if (builderRequestContextDataAppSec == null) {
@@ -2413,6 +2413,14 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
                   !(resolvedParentSpanContext instanceof DDSpanContext), operationName)
               : null;
 
+      // Request data is trace-level: hand it to the collector rather than the span context.
+      if (requestContextDataAppSec != null
+          || requestContextDataIast != null
+          || ciVisibilityContextData != null) {
+        parentTraceCollector.initRequestContextData(
+            requestContextDataAppSec, requestContextDataIast, ciVisibilityContextData);
+      }
+
       // some attributes are inherited from the parent
       context =
           new DDSpanContext(
@@ -2431,9 +2439,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               errorFlag,
               spanType,
               parentTraceCollector,
-              requestContextDataAppSec,
-              requestContextDataIast,
-              ciVisibilityContextData,
               pathwayContext,
               tracer.disableSamplingMechanismValidation,
               propagationTags,

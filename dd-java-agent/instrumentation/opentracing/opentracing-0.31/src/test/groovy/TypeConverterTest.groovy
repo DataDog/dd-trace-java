@@ -66,8 +66,6 @@ class TypeConverterTest extends Specification {
       false,
       "fakeType",
       trace,
-      null,
-      null,
       NoopPathwayContext.INSTANCE,
       false,
       PropagationTags.factory().empty()) {

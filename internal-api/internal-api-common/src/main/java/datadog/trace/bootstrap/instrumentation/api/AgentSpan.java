@@ -28,7 +28,8 @@ public interface AgentSpan
         ImplicitContextKeyed,
         Context,
         IGSpanInfo,
-        WithAgentSpan {
+        WithAgentSpan,
+        SpanData {
 
   /**
    * Extracts the span from the current {@link Context}.
@@ -196,6 +197,32 @@ public interface AgentSpan
   /** metricEntry may be null - in which case the tags remained unchanged */
   AgentSpan setMetric(TagMap.EntryReader metricEntry);
 
+  /**
+   * Id-keyed {@code setMetric}: the caller passes a {@code KnownTags} id instead of a name. This
+   * and the long, float and double overloads resolve the id to its name and delegate, which is
+   * correct for every implementation; the core span overrides them to skip the name lookup. An id
+   * with no name, such as {@code 0} for an unregistered tag, sets nothing.
+   */
+  default AgentSpan setMetric(long tagId, int value) {
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? this : setMetric(name, value);
+  }
+
+  default AgentSpan setMetric(long tagId, long value) {
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? this : setMetric(name, value);
+  }
+
+  default AgentSpan setMetric(long tagId, float value) {
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? this : setMetric(name, value);
+  }
+
+  default AgentSpan setMetric(long tagId, double value) {
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? this : setMetric(name, value);
+  }
+
   @Override
   AgentSpan setSpanType(final CharSequence type);
 
@@ -203,6 +230,17 @@ public interface AgentSpan
   TagMap getTags();
 
   Object getTag(String key);
+
+  /**
+   * Id-keyed {@link #getTag(String)}: the caller passes a {@code KnownTags} id instead of a name.
+   * The default resolves the id to its name and delegates, which is correct for every
+   * implementation; the core span overrides it to skip the name lookup. An id with no name, such as
+   * {@code 0} for an unregistered tag, has no tag.
+   */
+  default Object getTag(long tagId) {
+    String name = KnownTagCodec.nameOf(tagId);
+    return name == null ? null : getTag(name);
+  }
 
   @Override
   AgentSpan setError(boolean error);

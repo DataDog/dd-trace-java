@@ -707,8 +707,6 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
             false,
             "",
             trace,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty());

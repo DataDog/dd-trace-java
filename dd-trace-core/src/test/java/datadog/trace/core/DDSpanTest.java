@@ -418,8 +418,6 @@ public class DDSpanTest extends DDCoreJavaSpecification {
             false,
             "fakeType",
             tracer.createTraceCollector(DDTraceId.ONE),
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty());
