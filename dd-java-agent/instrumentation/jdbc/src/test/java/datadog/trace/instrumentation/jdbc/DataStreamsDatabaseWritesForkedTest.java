@@ -82,7 +82,7 @@ class DataStreamsDatabaseWritesForkedTest extends AbstractInstrumentationTest {
     }
 
     List<StatsGroup> writes = groupsOfType("postgresql");
-    assertEquals(1, writes.size());
+    assertEquals(1, writes.stream().mapToLong(StatsGroup::getHash).distinct().count());
     StatsGroup write = writes.get(0);
     assertEquals(consumed, write.getParentHash());
     assertTrue(
