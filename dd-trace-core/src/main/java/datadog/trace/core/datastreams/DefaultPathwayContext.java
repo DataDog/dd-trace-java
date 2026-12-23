@@ -170,6 +170,39 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
+  public StatsPoint leafCheckpoint(DataStreamsContext context) {
+    DataStreamsTags tags = context.tagsForService(serviceNameOverride);
+    tags.getHash();
+    return leafCheckpoint(context, tags);
+  }
+
+  private synchronized StatsPoint leafCheckpoint(DataStreamsContext context, DataStreamsTags tags) {
+    long nanoTicks = timeSource.getNanoTicks();
+    long parentHash = 0;
+    long pathwayLatencyNano = 0;
+    long edgeLatencyNano = 0;
+    if (started) {
+      parentHash =
+          tags.getDirectionValue() == previousDirection ? closestOppositeDirectionHash : hash;
+      pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
+      edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
+    }
+    long leafHash = generatePathwayHash(tags.getHash(), parentHash);
+    return new StatsPoint(
+        tags,
+        leafHash,
+        parentHash,
+        aggregationHash(tags, leafHash),
+        timeSource.getCurrentTimeNanos(),
+        pathwayLatencyNano,
+        edgeLatencyNano,
+        context.payloadSizeBytes(),
+        serviceNameOverride,
+        transactionId,
+        null);
+  }
+
+  @Override
   public void saveStats(StatsPoint point) {
     this.savedStats = point;
   }

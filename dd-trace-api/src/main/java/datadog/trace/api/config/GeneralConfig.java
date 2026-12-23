@@ -112,6 +112,8 @@ public final class GeneralConfig {
       "data.streams.bucket_duration.seconds";
   public static final String DATA_STREAMS_BUSINESS_TRANSACTIONS =
       "data.streams.business.transactions";
+  public static final String DATA_STREAMS_DATABASE_WRITES_ENABLED =
+      "data.streams.database.writes.enabled";
   public static final String DATA_STREAMS_HTTP_ENDPOINT_STATS_ENABLED =
       "data.streams.http.endpoint.stats.enabled";
   public static final String DATA_STREAMS_TRANSACTION_EXTRACTORS =

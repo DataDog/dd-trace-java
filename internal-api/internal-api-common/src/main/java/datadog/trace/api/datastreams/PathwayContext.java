@@ -13,6 +13,8 @@ public interface PathwayContext {
 
   void setCheckpoint(DataStreamsContext context, Consumer<StatsPoint> pointConsumer);
 
+  StatsPoint leafCheckpoint(DataStreamsContext context);
+
   void saveStats(StatsPoint point);
 
   StatsPoint getSavedStats();

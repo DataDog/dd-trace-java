@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.datastreams.DataStreamsTags.Direction;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -228,8 +229,8 @@ class DataStreamsTagsTest {
   void testTagByIndexReturnsTagsInCorrectOrder() {
     DataStreamsTags tags = getTags(0);
 
-    // Hash tags (0-7): bus, direction, exchange, topic, type, subscription, kafkaClusterId,
-    // businessTransaction
+    // Hash tags (0-9): bus, direction, exchange, topic, type, subscription, kafkaClusterId,
+    // businessTransaction, databaseName, databaseHost
     assertEquals("bus:bus0", tags.tagByIndex(0));
     assertEquals("direction:out", tags.tagByIndex(1));
     assertEquals("exchange:exchange0", tags.tagByIndex(2));
@@ -241,20 +242,42 @@ class DataStreamsTagsTest {
     assertEquals(
         "business_transaction:GET /a", tags.withBusinessTransaction("GET /a").tagByIndex(7));
 
-    // Aggregation tags (8-12): datasetName, datasetNamespace, isManual, group, consumerGroup
-    assertEquals("ds.name:dataset_name0", tags.tagByIndex(8));
-    assertEquals("ds.namespace:dataset_namespace0", tags.tagByIndex(9));
-    assertEquals("manual_checkpoint:true", tags.tagByIndex(10));
-    assertEquals("group:group0", tags.tagByIndex(11));
-    assertEquals("consumer_group:consumer_group0", tags.tagByIndex(12));
+    assertNull(tags.tagByIndex(8));
+    assertNull(tags.tagByIndex(9));
 
-    // Values (13-14): partition, hasRoutingKey
-    assertEquals("partition:partition0", tags.tagByIndex(13));
-    assertEquals("has_routing_key:true", tags.tagByIndex(14));
+    // Aggregation tags (10-14): datasetName, datasetNamespace, isManual, group, consumerGroup
+    assertEquals("ds.name:dataset_name0", tags.tagByIndex(10));
+    assertEquals("ds.namespace:dataset_namespace0", tags.tagByIndex(11));
+    assertEquals("manual_checkpoint:true", tags.tagByIndex(12));
+    assertEquals("group:group0", tags.tagByIndex(13));
+    assertEquals("consumer_group:consumer_group0", tags.tagByIndex(14));
+
+    // Values (15-16): partition, hasRoutingKey
+    assertEquals("partition:partition0", tags.tagByIndex(15));
+    assertEquals("has_routing_key:true", tags.tagByIndex(16));
 
     // Out of bounds returns null
-    assertNull(tags.tagByIndex(15));
+    assertNull(tags.tagByIndex(17));
     assertNull(tags.tagByIndex(-1));
+  }
+
+  @Test
+  void databaseTagsArePartOfTheHash() {
+    DataStreamsTags orders =
+        DataStreamsTags.createWithDatabase("postgresql", OUTBOUND, "db-1", "orders");
+
+    assertTrue(
+        orders.hasAllTags(
+            new String[] {"type:postgresql", "direction:out", "db.host:db-1", "db.name:orders"}));
+    assertEquals(4, orders.nonNullSize());
+    assertHashesMatchEncodedTags(orders, getBaseHash(), null);
+    for (DataStreamsTags other :
+        Arrays.asList(
+            DataStreamsTags.createWithDatabase("postgresql", OUTBOUND, "db-2", "orders"),
+            DataStreamsTags.createWithDatabase("postgresql", OUTBOUND, "db-1", "billing"),
+            DataStreamsTags.createWithDatabase("mysql", OUTBOUND, "db-1", "orders"))) {
+      assertNotEquals(orders.getHash(), other.getHash());
+    }
   }
 
   @Test

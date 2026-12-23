@@ -9,6 +9,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DSM_DATABASE_WRITES;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.INJECT_COMMENT;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
@@ -19,6 +20,7 @@ import datadog.appsec.api.blocking.BlockingException;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
@@ -72,7 +74,8 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
     public static ContextScope onEnter(
         @Advice.Argument(value = 0, readOnly = false) String sql,
         @Advice.AllArguments Object[] args,
-        @Advice.This final Statement statement) {
+        @Advice.This final Statement statement,
+        @Advice.Local("databaseWrite") DataStreamsContext databaseWrite) {
       // TODO consider matching known non-wrapper implementations to avoid this check
       final int callDepth = CallDepthThreadLocalMap.incrementCallDepth(Statement.class);
       if (callDepth > 0) {
@@ -167,6 +170,9 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
         }
         DECORATE.onStatement(span, copy);
         DECORATE.withBaseHash(span, dbInfo, oracleServiceHash);
+        if (DSM_DATABASE_WRITES) {
+          databaseWrite = DECORATE.databaseWrite(span, dbInfo);
+        }
         return activateSpan(span);
       } catch (SQLException e) {
         // if we can't get the connection for any reason
@@ -180,13 +186,18 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void stopSpan(
-        @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+        @Advice.Enter final ContextScope scope,
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("databaseWrite") final DataStreamsContext databaseWrite) {
       CallDepthThreadLocalMap.decrementCallDepth(Statement.class);
       if (scope == null) {
         return;
       }
       AgentSpan span = spanFromScope(scope);
       DECORATE.onError(span, throwable);
+      if (databaseWrite != null && throwable == null) {
+        DECORATE.onDatabaseWrite(span, databaseWrite);
+      }
       DECORATE.beforeFinish(span);
       scope.close();
       span.finish();

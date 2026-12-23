@@ -378,6 +378,16 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
+  @Override
+  public void setLeafCheckpoint(AgentSpan span, DataStreamsContext context) {
+    PathwayContext pathwayContext = span.spanContext().getPathwayContext();
+    StatsPoint point = pathwayContext != null ? pathwayContext.leafCheckpoint(context) : null;
+    if (point != null) {
+      add(point);
+      span.setTag(PATHWAY_HASH, Long.toUnsignedString(point.getHash()));
+    }
+  }
+
   private static void tagPathwayHash(AgentSpan span, PathwayContext pathwayContext) {
     long pathwayHash = pathwayContext.getHash();
     if (pathwayHash != 0) {
