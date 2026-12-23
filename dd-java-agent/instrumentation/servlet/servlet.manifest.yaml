@@ -2,7 +2,8 @@ _v: 1
 name: servlet
 display_name: Java Servlet API
 description: Traces inbound requests, RequestDispatcher and async dispatches, and sendError/sendRedirect calls on the javax
-  Servlet API, enriches existing server spans for Jakarta Servlet, and provides IAST hooks and optional RUM response injection.
+  Servlet API, enriches existing server spans for Jakarta Servlet (and creates them on WebLogic 15+), and provides IAST hooks
+  and optional RUM response injection.
 packages:
 - name: jakarta.servlet:jakarta.servlet-api
 - name: javax.servlet:javax.servlet-api
