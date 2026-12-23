@@ -1,5 +1,6 @@
 package datadog.trace.core.datastreams;
 
+import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.Type.KAFKA_CONSUME_HEADERS;
 import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.Type.KAFKA_PRODUCE_HEADERS;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoring.FEATURE_CHECK_INTERVAL_NANOS;
 import static datadog.trace.core.datastreams.DefaultDataStreamsMonitoring.MAX_TRANSACTION_CONTAINER_SIZE;
@@ -36,6 +37,7 @@ import datadog.trace.api.datastreams.KafkaConfigReport;
 import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.datastreams.SchemaRegistryUsage;
 import datadog.trace.api.datastreams.StatsPoint;
+import datadog.trace.api.datastreams.TransactionInfo;
 import datadog.trace.api.datastreams.TransactionInfoTestBridge;
 import datadog.trace.api.experimental.DataStreamsContextCarrier;
 import datadog.trace.api.time.ControllableTimeSource;
@@ -49,6 +51,7 @@ import datadog.trace.core.datastreams.DataStreamsTransactionExtractors.DataStrea
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -907,6 +910,183 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     // cleanup
     payloadWriter.close();
     dataStreams.close();
+  }
+
+  @Test
+  void extractorsReloadWhenConfigChangesWhileDataStreamsEnabled() throws InterruptedException {
+    DDAgentFeaturesDiscovery features = stubFeatures(true);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    List<List<DataStreamsTransactionExtractor>> configured = new ArrayList<>();
+    configured.add(Collections.emptyList());
+    TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
+    when(traceConfig.isDataStreamsEnabled()).thenReturn(true);
+    when(traceConfig.getDataStreamsTransactionExtractors())
+        .thenAnswer(invocation -> configured.get(0));
+    TransactionSourceReader headerReader = (source, headerName) -> "txn-" + headerName;
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    awaitIdle(dataStreams);
+
+    AgentSpan spanBefore = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanBefore, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanBefore, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
+
+    configured.set(
+        0,
+        Collections.singletonList(
+            new DataStreamsTransactionExtractorImpl("produce", KAFKA_PRODUCE_HEADERS, "a")));
+    dataStreams.report();
+    awaitIdle(dataStreams);
+
+    AgentSpan spanAdded = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanAdded, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanAdded).setTag(Tags.DSM_TRANSACTION_ID, "txn-a");
+    verify(spanAdded).setTag(Tags.DSM_TRANSACTION_CHECKPOINT, "produce");
+
+    configured.set(
+        0,
+        Collections.singletonList(
+            new DataStreamsTransactionExtractorImpl("renamed", KAFKA_PRODUCE_HEADERS, "b")));
+    dataStreams.report();
+    awaitIdle(dataStreams);
+
+    AgentSpan spanRenamed = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanRenamed, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanRenamed).setTag(Tags.DSM_TRANSACTION_ID, "txn-b");
+    verify(spanRenamed).setTag(Tags.DSM_TRANSACTION_CHECKPOINT, "renamed");
+    verify(spanRenamed, never()).setTag(Tags.DSM_TRANSACTION_CHECKPOINT, "produce");
+
+    configured.set(0, Collections.emptyList());
+    dataStreams.report();
+    awaitIdle(dataStreams);
+
+    AgentSpan spanCleared = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanCleared, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanCleared, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
+
+    configured.set(
+        0,
+        Collections.singletonList(
+            new DataStreamsTransactionExtractorImpl("produce", KAFKA_PRODUCE_HEADERS, "a")));
+    dataStreams.report();
+    awaitIdle(dataStreams);
+    configured.set(0, null);
+    dataStreams.report();
+    awaitIdle(dataStreams);
+
+    AgentSpan spanNull = mock(AgentSpan.class);
+    dataStreams.trackTransaction(spanNull, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
+    verify(spanNull, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
+
+    assertEquals(2, dataStreams.getTransactionsTracked());
+    assertEquals(0, dataStreams.getTransactionsDroppedInboxFull());
+    assertEquals(0, dataStreams.getTransactionsDroppedCheckpointLimit());
+    assertEquals(0, dataStreams.getTransactionsDroppedUnsupported());
+
+    payloadWriter.close();
+    dataStreams.close();
+  }
+
+  @Test
+  void transactionsDroppedWhileDataStreamsUnsupportedAreCounted() throws InterruptedException {
+    DDAgentFeaturesDiscovery features = stubFeatures(false);
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    Sink sink = mock(Sink.class);
+    CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
+    TraceConfig traceConfig = stubTraceConfig(true);
+    when(traceConfig.getDataStreamsTransactionExtractors())
+        .thenReturn(
+            Collections.singletonList(
+                new DataStreamsTransactionExtractorImpl("consume", KAFKA_CONSUME_HEADERS, "id")));
+
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            sink,
+            features,
+            timeSource,
+            () -> traceConfig,
+            payloadWriter,
+            DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.start();
+    awaitIdle(dataStreams);
+
+    AgentSpan span = mock(AgentSpan.class);
+    dataStreams.trackTransaction(
+        span, KAFKA_CONSUME_HEADERS, new Object(), (source, headerName) -> "txn-1");
+    verify(span, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
+    assertEquals(1, dataStreams.getTransactionsDroppedUnsupported());
+
+    dataStreams.trackTransaction("txn-2", "manual");
+    awaitIdle(dataStreams);
+    assertEquals(2, dataStreams.getTransactionsDroppedUnsupported());
+
+    timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
+    dataStreams.report();
+    awaitIdle(dataStreams);
+    assertTrue(payloadWriter.buckets.isEmpty());
+
+    payloadWriter.close();
+    dataStreams.close();
+  }
+
+  @Test
+  void transactionsDroppedOnFullInboxAreCounted() {
+    DefaultDataStreamsMonitoring dataStreams =
+        new DefaultDataStreamsMonitoring(
+            mock(Sink.class),
+            stubFeatures(true),
+            new ControllableTimeSource(),
+            () -> stubTraceConfig(true),
+            new CapturingPayloadWriter(),
+            DEFAULT_BUCKET_DURATION_NANOS);
+
+    for (int i = 0; i < 1030; i++) {
+      dataStreams.trackTransaction("txn-" + i, "checkpoint");
+    }
+
+    assertEquals(1024, dataStreams.getTransactionsTracked());
+    assertEquals(6, dataStreams.getTransactionsDroppedInboxFull());
+    assertEquals(0, dataStreams.getTransactionsDroppedCheckpointLimit());
+  }
+
+  @Test
+  void transactionsDroppedAtCheckpointLimitAreCounted() {
+    TransactionInfoTestBridge.resetCache();
+    try {
+      for (int i = 0; i < 254; i++) {
+        dataStreamsCheckpoint("checkpoint-" + i);
+      }
+      DefaultDataStreamsMonitoring dataStreams =
+          new DefaultDataStreamsMonitoring(
+              mock(Sink.class),
+              stubFeatures(true),
+              new ControllableTimeSource(),
+              () -> stubTraceConfig(true),
+              new CapturingPayloadWriter(),
+              DEFAULT_BUCKET_DURATION_NANOS);
+
+      dataStreams.trackTransaction("txn-1", "checkpoint-0");
+      dataStreams.trackTransaction("txn-2", "checkpoint-over-limit");
+
+      assertEquals(1, dataStreams.getTransactionsTracked());
+      assertEquals(1, dataStreams.getTransactionsDroppedCheckpointLimit());
+    } finally {
+      TransactionInfoTestBridge.resetCache();
+    }
+  }
+
+  private static void dataStreamsCheckpoint(String name) {
+    assertTrue(new TransactionInfo("id", 0L, name).isValid());
   }
 
   @Test
