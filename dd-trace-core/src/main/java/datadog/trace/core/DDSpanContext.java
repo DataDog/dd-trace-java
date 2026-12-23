@@ -1272,10 +1272,10 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     }
   }
 
-  /*
-   * Id-keyed setMetric family: the String family stores a known name under its id, uninterpreted
-   * (metrics skip the tag interceptor), so these store directly. An unknown id is ignored, as on
-   * the id-keyed setTag.
+  /**
+   * Id-keyed {@code setMetric}: the name-keyed family stores a known name under its id,
+   * uninterpreted (metrics skip the tag interceptor), so this and the long, float and double
+   * overloads store directly. An unknown id is ignored, as on the id-keyed {@code setTag}.
    */
   public void setMetric(final long tagId, final int value) {
     if (KnownTagCodec.isKnown(tagId)) {
