@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.datastax.cassandra;
 
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static datadog.trace.api.KnownTags.DB_CASSANDRA_CONTACT_POINTS;
+import static datadog.trace.api.KnownTags.DB_COMMAND_CANCELLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
@@ -26,6 +27,7 @@ import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.util.AgentThreadFactory;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -248,6 +250,9 @@ public class TracingSession implements Session {
       public void run() {
         try (final ContextScope scope = activateSpan(span)) {
           beforeSpanFinish(span, future.get());
+        } catch (final CancellationException e) {
+          span.setTag(DB_COMMAND_CANCELLED, true);
+          DECORATE.beforeFinish(span);
         } catch (final InterruptedException | ExecutionException e) {
           beforeSpanFinish(span, e);
         } finally {
