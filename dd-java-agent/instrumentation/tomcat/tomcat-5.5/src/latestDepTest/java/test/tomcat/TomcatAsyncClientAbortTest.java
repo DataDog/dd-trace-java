@@ -13,7 +13,9 @@ import datadog.trace.api.DDTags;
 import datadog.trace.core.DDSpan;
 import datadog.trace.instrumentation.tomcat.TomcatDecorator;
 import jakarta.servlet.AsyncContext;
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServlet;
@@ -59,6 +61,8 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
     context.addServletMappingDecoded("/events", "events");
     Tomcat.addServlet(context, "listener", new WriteListenerServlet()).setAsyncSupported(true);
     context.addServletMappingDecoded("/listener", "listener");
+    Tomcat.addServlet(context, "upload", new UploadServlet()).setAsyncSupported(true);
+    context.addServletMappingDecoded("/upload", "upload");
     tomcat.start();
     port = tomcat.getConnector().getLocalPort();
   }
@@ -84,6 +88,13 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
   @Test
   void clientAbortDuringNonBlockingWriteKeepsTheSentStatus() throws Exception {
     readFirstEventAndReset("/listener");
+
+    assertSentStatusIsKept();
+  }
+
+  @Test
+  void clientAbortDuringNonBlockingReadKeepsTheSentStatus() throws Exception {
+    readFirstEventAndReset("/upload");
 
     assertSentStatusIsKept();
   }
@@ -123,7 +134,12 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
     Socket socket = new Socket("localhost", port);
     socket.setSoTimeout(TIMEOUT_MILLIS);
     OutputStream out = socket.getOutputStream();
-    out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\n\r\n").getBytes(US_ASCII));
+    // an unfinished upload: only half of the body is sent
+    String request =
+        path.equals("/upload")
+            ? "POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\n12345"
+            : "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    out.write(request.getBytes(US_ASCII));
     out.flush();
     return socket;
   }
@@ -209,6 +225,35 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
                 }
                 sent = true;
               }
+            }
+
+            @Override
+            public void onError(Throwable t) {}
+          });
+    }
+  }
+
+  /** Sends one event and then reads the request body with non-blocking reads. */
+  static final class UploadServlet extends HttpServlet {
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      resp.setContentType("text/event-stream");
+      AsyncContext async = req.startAsync();
+      async.setTimeout(0);
+      resp.getOutputStream().write("data: ping\n\n".getBytes(US_ASCII));
+      resp.flushBuffer();
+      ServletInputStream in = req.getInputStream();
+      in.setReadListener(
+          new ReadListener() {
+            @Override
+            public void onDataAvailable() throws IOException {
+              byte[] buffer = new byte[16];
+              while (in.isReady() && in.read(buffer) != -1) {}
+            }
+
+            @Override
+            public void onAllDataRead() {
+              async.complete();
             }
 
             @Override

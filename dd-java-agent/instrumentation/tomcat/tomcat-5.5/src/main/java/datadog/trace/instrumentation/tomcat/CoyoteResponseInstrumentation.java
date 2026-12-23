@@ -52,7 +52,7 @@ public final class CoyoteResponseInstrumentation extends InstrumenterModule.Trac
     public static void afterListener(
         @Advice.This final Response response, @Advice.Thrown final Throwable thrown) {
       if (thrown != null) {
-        TomcatDecorator.onListenerFailure(response.getRequest());
+        TomcatDecorator.onListenerFailure(response.getRequest(), thrown);
       }
     }
   }

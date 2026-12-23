@@ -18,6 +18,7 @@ import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
 import java.io.IOException;
 import java.util.Map;
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.apache.tomcat.util.http.MimeHeaders;
@@ -140,10 +141,15 @@ public class TomcatDecorator
 
   /**
    * Keeps the 500 when a read or write listener of the application fails with its own {@link
-   * IOException}. When the connection fails, Tomcat records the exception before the listener ends.
+   * IOException}. When the connection fails, Tomcat throws a {@link ClientAbortException} into the
+   * listener. For a write it also records the exception before the listener ends, in case the
+   * application replaces it.
    */
-  public static void onListenerFailure(final org.apache.coyote.Request request) {
-    if (request != null && errorException(request) == null) {
+  public static void onListenerFailure(
+      final org.apache.coyote.Request request, final Throwable thrown) {
+    if (request != null
+        && !(thrown instanceof ClientAbortException)
+        && errorException(request) == null) {
       request.setAttribute(DD_REAL_STATUS_CODE, 500);
     }
   }

@@ -35,7 +35,7 @@ public final class CoyoteRequestInstrumentation extends InstrumenterModule.Traci
     public static void afterListener(
         @Advice.This final Request request, @Advice.Thrown final Throwable thrown) {
       if (thrown != null) {
-        TomcatDecorator.onListenerFailure(request);
+        TomcatDecorator.onListenerFailure(request, thrown);
       }
     }
   }
