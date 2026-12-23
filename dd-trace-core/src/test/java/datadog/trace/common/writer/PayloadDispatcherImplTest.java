@@ -3,6 +3,7 @@ package datadog.trace.common.writer;
 import static datadog.trace.api.ProtocolVersion.V0_4;
 import static datadog.trace.api.ProtocolVersion.V0_5;
 import static datadog.trace.api.ProtocolVersion.V1_0;
+import static datadog.trace.api.config.GeneralConfig.TRACE_STATS_COMPUTATION_ENABLED;
 import static datadog.trace.common.writer.PayloadDispatcherImpl.IDLE_TRIM_DELAY_NANOS;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
 import static java.util.Arrays.asList;
@@ -41,12 +42,13 @@ import datadog.trace.core.CoreSpan;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDSpanContext;
-import datadog.trace.core.PendingTrace;
+import datadog.trace.core.TraceCollector;
 import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
 import datadog.trace.core.propagation.PropagationTags;
+import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.lang.reflect.Constructor;
 import java.nio.ByteBuffer;
@@ -60,6 +62,11 @@ import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
+// Each realSpan() builds and closes a tracer. A tracer creates its stats aggregator on a background
+// task and starts it after a random delay of at least 1 s (CoreTracer.startMetricsAggregation), so
+// a tracer closed sooner leaves a running dd-metrics-aggregator thread, and DDJavaSpecification
+// then waits 3 s for that thread after every later test in the JVM. These tests don't use stats.
+@WithConfig(key = TRACE_STATS_COMPUTATION_ENABLED, value = "false")
 class PayloadDispatcherImplTest extends DDJavaSpecification {
 
   static final MonitoringImpl monitoring =
@@ -649,37 +656,16 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
   }
 
   DDSpan realSpan() throws Exception {
-    // A real config snapshot, since serialization reads the trace's tag levels from it. Its type
-    // isn't visible from this package, so it's held as an Object and matched by name below.
+    // A real trace collector, with the tracer's config snapshot, since serialization reads the
+    // trace's tag levels from it. Not a Mockito mock: serializing the span calls the collector
+    // (getRootSpan(), getTraceConfig()), some tests add the span until a multi-MB buffer fills, and
+    // a mock captures a stack trace on every call, which made those tests take minutes on OpenJ9.
+    // The span's constructor is called directly, not DDSpan.create, so the collector doesn't
+    // register it and getRootSpan() is null, as the mock returned.
     CoreTracer tracer = CoreTracer.builder().writer(new ListWriter()).build();
-    Object traceConfig = tracer.captureTraceConfig();
+    TraceCollector trace = tracer.createTraceCollector(DDTraceId.ONE);
     tracer.close();
 
-    // getTracer() and mapServiceName() are package-private in TraceCollector; use a custom
-    // Answer to handle them at runtime without compile-time accessibility issues
-    PendingTrace trace =
-        mock(
-            PendingTrace.class,
-            invocation -> {
-              Class<?> returnType = invocation.getMethod().getReturnType();
-              if (CoreTracer.class.isAssignableFrom(returnType)) {
-                // Use RETURNS_DEFAULTS so getTagInterceptor() returns null (matching Groovy Stub
-                // behavior)
-                return mock(CoreTracer.class);
-              }
-              if (returnType.getSimpleName().equals("ConfigSnapshot")) {
-                return traceConfig;
-              }
-              if (returnType == String.class) {
-                Object[] args = invocation.getArguments();
-                // mapServiceName(String) - return the argument unchanged
-                if (args.length > 0 && args[0] instanceof String) {
-                  return args[0];
-                }
-                return "";
-              }
-              return org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
-            });
     DDSpanContext context =
         new DDSpanContext(
             DDTraceId.ONE,
