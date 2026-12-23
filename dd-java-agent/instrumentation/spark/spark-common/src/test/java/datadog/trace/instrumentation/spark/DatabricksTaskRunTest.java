@@ -78,6 +78,24 @@ class DatabricksTaskRunTest {
   }
 
   @Test
+  void firstInjectedContextWinsWithoutChangingSpanIds() {
+    DatabricksTaskRun run = newRun(1000);
+    DatabricksParentContext first = new DatabricksParentContext("4", "5", "6", 0);
+    Properties firstProperties = new Properties();
+    firstProperties.setProperty("spark.datadog.tags.notebook_path", "/first");
+    run.adoptInjectedParent(first, firstProperties);
+    run.adoptInjectedParent(new DatabricksParentContext("7", "8", "9", 0), new Properties());
+
+    assertEquals(first.getTraceId(), run.linkContext().getTraceId());
+    assertEquals(first.getSpanId(), run.linkContext().getSpanId());
+    assertEquals(first, run.injectedParent());
+    assertEquals(
+        "/first", run.applicationProperties().getProperty("spark.datadog.tags.notebook_path"));
+    assertEquals(DDTraceId.from(42), run.spanContext.getTraceId());
+    assertEquals(77L, run.spanContext.getSpanId());
+  }
+
+  @Test
   void oneArgContextKeepsZeroSpanId() {
     assertEquals(0L, new PredeterminedTraceIdContext(DDTraceId.from(42)).getSpanId());
   }

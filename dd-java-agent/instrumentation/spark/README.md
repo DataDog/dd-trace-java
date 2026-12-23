@@ -26,7 +26,8 @@ whose SQL execution is still open stays under its `spark.sql` span, otherwise it
 parented to `databricks.task` as before. The root is only sent once the run has been idle for the
 timeout, so it shows up at least one timeout after the run's last activity. Raise the timeout for
 tasks with long driver-only work between Spark jobs, so later jobs are not tagged late. Lower it
-to see traces sooner. Streaming and interactive work without job and task run IDs are unchanged.
+to see traces sooner. Without injected notebook metadata, streaming and interactive work without
+job and task run IDs are unchanged.
 With neither flag set, Databricks keeps the existing topology, where Spark spans are parented to
 the Databricks task and no `spark.application` span is emitted.
 
@@ -34,16 +35,26 @@ the Databricks task and no `spark.application` span is emitted.
 flags above. When enabled, Spark local properties `spark.datadog.databricks.root_job_id`,
 `root_job_run_id` and `root_task_run_id` (all with the same prefix) associate a child notebook's
 Spark work with its root Databricks task execution. All three values must contain only ASCII digits,
-and the root job ID must differ from `spark.databricks.job.id`. Missing or invalid values keep the
+and the root job ID must differ from the resolved child job ID (`spark.databricks.job.id`, falling
+back to `spark.jobGroup.id` or `spark.databricks.workload.id`). Missing or invalid values keep the
 existing topology; root notebooks are unchanged. With span links enabled, the child's
 `spark.application` remains the root of its own independently generated trace, with exactly one span
 link to the root task's `databricks.task.execution` context from the injected IDs. It is not parented
 to the root task. Without span links, no application span is added: top-level `spark.sql` / `spark.job`
 spans join the root trace directly.
 
-Injected children carry `notebook_path`, root Databricks IDs, and the throwaway job ID in
+In span-links mode, if the native task run ID cannot be resolved, a decimal injected `run_id` and
+the resolved child job ID identify the notebook call. Without a stable child identity, Spark keeps
+the flag-off native behavior rather than parenting under the injected root. An open run that starts
+without injected metadata adopts the first valid context received by a later job. Its trace/span
+IDs stay fixed; its application link and notebook tags use that first valid context, and later
+contexts do not replace it.
+
+Injected children carry `notebook_path`, root Databricks IDs, and the resolved throwaway job ID in
 `databricks_notebook_workflow_job_id`. Optional properties under the same prefix, `run_id` and
 `parent_run_id`, populate `databricks_notebook_run_id` and `databricks_notebook_parent_run_id`.
+A nonempty native `spark.databricks.notebook.path` takes precedence over the generic
+`spark.datadog.tags.notebook_path`; an absent or empty native path leaves the helper's tag intact.
 With the flag disabled, injected properties are not read and existing runtime tags are unchanged.
 The notebook supplies its run URL through `spark.datadog.tags.databricks_run_url`; the tracer copies
 that generic tag unchanged onto Spark spans, including `spark.application`. Generic
