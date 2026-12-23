@@ -104,9 +104,16 @@ public class LambdaHandler {
 
   public static boolean notifyEndInvocation(
       AgentSpan span, Object result, boolean isError, String lambdaRequestId) {
-    if (null == span || null == span.getSamplingPriority()) {
-      log.error(
-          "could not notify the extension as the lambda span is null or no sampling priority has been found");
+    if (null == span) {
+      log.error("could not notify the extension as the lambda span is null");
+      return false;
+    }
+    if (null == span.getSamplingPriority()) {
+      // The trace is still buffered when async work is pending, so no sampling decision was made.
+      span.forceSamplingDecision();
+    }
+    if (null == span.getSamplingPriority()) {
+      log.error("could not notify the extension as the lambda span has no sampling priority");
       return false;
     }
 
