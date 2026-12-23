@@ -162,7 +162,10 @@ class W3CHttpCodec {
      */
     <C> TraceContextMerge extractForMerge(
         final C carrier, final AgentPropagation.ContextVisitor<C> getter) {
-      return ((W3CContextInterpreter) interpret(carrier, getter)).buildForMerge();
+      W3CContextInterpreter interpreter = (W3CContextInterpreter) interpret(carrier, getter);
+      TraceContextMerge merge = interpreter.buildForMerge();
+      recordOutcome(interpreter, merge != null);
+      return merge;
     }
 
     /** Builds the whole context that {@link #extractForMerge} last returned the merge parts of. */
@@ -280,6 +283,7 @@ class W3CHttpCodec {
     }
 
     private boolean storeTraceParent(String value) {
+      headerPresent = true;
       String trimmed = trim(value);
       if (traceparentHeader != null) {
         // We should not accept multiple traceparent headers
@@ -295,6 +299,7 @@ class W3CHttpCodec {
     }
 
     private boolean storeTraceState(String value) {
+      headerPresent = true;
       String trimmed = trim(value);
       if (!trimmed.isEmpty()) {
         // Yes, this is not efficient for multiple headers, but that is hopefully not common

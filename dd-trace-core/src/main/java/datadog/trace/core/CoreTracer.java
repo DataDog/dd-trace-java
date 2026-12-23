@@ -61,6 +61,7 @@ import datadog.trace.api.interceptor.MutableSpan;
 import datadog.trace.api.interceptor.TraceInterceptor;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.api.internal.VisibleForTesting;
+import datadog.trace.api.metrics.ContextExtractionMetrics;
 import datadog.trace.api.metrics.SpanMetricRegistry;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.remoteconfig.ServiceNameCollector;
@@ -153,6 +154,8 @@ import org.slf4j.LoggerFactory;
 public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   private static final Logger log = LoggerFactory.getLogger(CoreTracer.class);
+  private static final ContextExtractionMetrics CONTEXT_EXTRACTION_METRICS =
+      ContextExtractionMetrics.getInstance();
 
   public static CoreTracerBuilder builder() {
     return new CoreTracerBuilder();
@@ -2249,6 +2252,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
           samplingPriority = extractedContext.getSamplingPriority();
           endToEndStartTime = extractedContext.getEndToEndStartTime();
           propagationTags = extractedContext.getPropagationTags();
+          CONTEXT_EXTRACTION_METRICS.onContinuedSegment();
         } else if (resolvedParentSpanContext != null) {
           traceId =
               resolvedParentSpanContext.getTraceId() == DDTraceId.ZERO
@@ -2258,6 +2262,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
           samplingPriority = resolvedParentSpanContext.getSamplingPriority();
           endToEndStartTime = 0;
           propagationTags = tracer.propagationTagsFactory.empty();
+          CONTEXT_EXTRACTION_METRICS.onNewSegment();
         } else {
           // Start a new trace
           traceId = tracer.idGenerationStrategy.generateTraceId();
@@ -2265,6 +2270,7 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
           samplingPriority = PrioritySampling.UNSET;
           endToEndStartTime = 0;
           propagationTags = tracer.propagationTagsFactory.empty();
+          CONTEXT_EXTRACTION_METRICS.onNewSegment();
         }
 
         ConfigSnapshot traceConfig;
