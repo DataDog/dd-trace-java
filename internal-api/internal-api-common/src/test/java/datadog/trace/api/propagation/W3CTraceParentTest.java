@@ -2,61 +2,32 @@ package datadog.trace.api.propagation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.tabletest.junit.TableTest;
 
 public class W3CTraceParentTest {
 
-  @ParameterizedTest(name = "{0}")
-  @MethodSource("buildProducesCorrectFormatArguments")
+  @TableTest({
+    "Scenario           | traceIdHex                       | spanIdHex        | sampled | expected                                               ",
+    "sampled            | 1                                | 2                | true    | 00-00000000000000000000000000000001-0000000000000002-01",
+    "not sampled        | 1                                | 2                | false   | 00-00000000000000000000000000000001-0000000000000002-00",
+    "W3C example        | 0af7651916cd43dd8448eb211c80319c | 00f067aa0ba902b7 | true    | 00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01",
+    "Long.MAX_VALUE ids | 7fffffffffffffff                 | 7fffffffffffffff | true    | 00-00000000000000007fffffffffffffff-7fffffffffffffff-01"
+  })
   void buildProducesCorrectFormat(
-      String scenario, DDTraceId traceId, long spanId, boolean isSampled, String expected) {
-    assertEquals(expected, W3CTraceParent.from(traceId, spanId, isSampled));
-  }
+      String traceIdHex, String spanIdHex, boolean sampled, String expected) {
+    DDTraceId traceId = DDTraceId.fromHex(traceIdHex);
+    long spanId = Long.parseUnsignedLong(spanIdHex, 16);
 
-  @ParameterizedTest(name = "{0}")
-  @MethodSource("buildProducesCorrectFormatArguments")
-  void buildAsBytesProducesTheSameValue(
-      String scenario, DDTraceId traceId, long spanId, boolean isSampled, String expected) {
-    assertEquals(expected, W3CTraceParent.build(traceId, spanId, isSampled).toString());
-  }
-
-  static Stream<Arguments> buildProducesCorrectFormatArguments() {
-    return Stream.of(
-        arguments(
-            "sampled",
-            DDTraceId.from(1),
-            2L,
-            true,
-            "00-00000000000000000000000000000001-0000000000000002-01"),
-        arguments(
-            "not sampled",
-            DDTraceId.from(1),
-            2L,
-            false,
-            "00-00000000000000000000000000000001-0000000000000002-00"),
-        arguments(
-            "W3C example",
-            DDTraceId.fromHex("0af7651916cd43dd8448eb211c80319c"),
-            0x00f067aa0ba902b7L,
-            true,
-            "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01"),
-        arguments(
-            "Long.MAX_VALUE ids",
-            DDTraceId.from(Long.MAX_VALUE),
-            Long.MAX_VALUE,
-            true,
-            "00-00000000000000007fffffffffffffff-7fffffffffffffff-01"));
+    assertEquals(expected, W3CTraceParent.from(traceId, spanId, sampled));
+    // the byte builder produces the same value
+    assertEquals(expected, W3CTraceParent.build(traceId, spanId, sampled).toString());
   }
 
   @Test
