@@ -54,6 +54,7 @@ public class DefaultPathwayContext implements PathwayContext {
   private StatsPoint savedStats;
   private StatsPoint heldPoint;
   private long heldPointSpanId;
+  private StatsPoint httpServerPoint;
   private long transactionId;
   private long hash;
   private boolean started;
@@ -161,6 +162,9 @@ public class DefaultPathwayContext implements PathwayContext {
             null);
     edgeStartNanoTicks = nanoTicks;
     hash = newHash;
+    if (context == DataStreamsContext.forHttpServer()) {
+      httpServerPoint = point;
+    }
 
     pointConsumer.accept(point);
   }
@@ -215,6 +219,15 @@ public class DefaultPathwayContext implements PathwayContext {
       value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
       justification =
           "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
+  public synchronized StatsPoint getHttpServerPoint() {
+    return httpServerPoint;
+  }
+
+  @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized StatsPoint startBusinessTransaction(
       StatsPoint request, String name, String path, long id) {
     if (transactionId != 0 || hash != request.getHash()) {
@@ -227,18 +240,20 @@ public class DefaultPathwayContext implements PathwayContext {
     pathwayStartNanos = request.getTimestampNanos();
     pathwayStartNanoTicks = edgeStartNanoTicks;
     hash = generatePathwayHash(tags.getHash(), 0);
-    return new StatsPoint(
-        tags,
-        hash,
-        0,
-        aggregationHash(tags, hash),
-        request.getTimestampNanos(),
-        0,
-        0,
-        request.getPayloadSizeBytes(),
-        serviceNameOverride,
-        id,
-        path);
+    httpServerPoint =
+        new StatsPoint(
+            tags,
+            hash,
+            0,
+            aggregationHash(tags, hash),
+            request.getTimestampNanos(),
+            0,
+            0,
+            request.getPayloadSizeBytes(),
+            serviceNameOverride,
+            id,
+            path);
+    return httpServerPoint;
   }
 
   @Override

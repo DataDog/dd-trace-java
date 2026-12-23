@@ -6,6 +6,8 @@ import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.experimental.DataStreamsContextCarrier;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.core.DDSpan;
+import java.util.List;
 
 public interface DataStreamsMonitoring extends AgentDataStreamsMonitoring, AutoCloseable {
   void start();
@@ -24,6 +26,8 @@ public interface DataStreamsMonitoring extends AgentDataStreamsMonitoring, AutoC
    * @param carrier The carrier of the {@link PathwayContext} to extract and inject.
    */
   void mergePathwayContextIntoSpan(AgentSpan span, DataStreamsContextCarrier carrier);
+
+  void reportHttpEndpoints(List<DDSpan> trace);
 
   void clear();
 

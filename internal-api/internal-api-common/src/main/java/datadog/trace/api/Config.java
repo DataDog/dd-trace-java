@@ -406,6 +406,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUSINESS_TRANSACTIONS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_HTTP_ENDPOINT_STATS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_TRANSACTION_EXTRACTORS;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_ARGS;
 import static datadog.trace.api.config.GeneralConfig.DOGSTATSD_HOST;
@@ -1441,6 +1442,7 @@ public class Config {
   private final float dataStreamsBucketDurationSeconds;
   private final String dataStreamsTransactionExtractors;
   private final String dataStreamsBusinessTransactions;
+  private final boolean dataStreamsHttpEndpointStatsEnabled;
 
   private final boolean serviceDiscoveryEnabled;
 
@@ -3385,6 +3387,8 @@ public class Config {
     dataStreamsTransactionExtractors =
         configProvider.getString(DATA_STREAMS_TRANSACTION_EXTRACTORS);
     dataStreamsBusinessTransactions = configProvider.getString(DATA_STREAMS_BUSINESS_TRANSACTIONS);
+    dataStreamsHttpEndpointStatsEnabled =
+        configProvider.getBoolean(DATA_STREAMS_HTTP_ENDPOINT_STATS_ENABLED, false);
 
     azureAppServices = configProvider.getBoolean(AZURE_APP_SERVICES, false);
     traceAgentPath = configProvider.getString(TRACE_AGENT_PATH);
@@ -5613,6 +5617,10 @@ public class Config {
 
   public String getDataStreamsBusinessTransactions() {
     return dataStreamsBusinessTransactions;
+  }
+
+  public boolean isDataStreamsHttpEndpointStatsEnabled() {
+    return dataStreamsHttpEndpointStatsEnabled;
   }
 
   public String getDataStreamsTransactionExtractors() {
