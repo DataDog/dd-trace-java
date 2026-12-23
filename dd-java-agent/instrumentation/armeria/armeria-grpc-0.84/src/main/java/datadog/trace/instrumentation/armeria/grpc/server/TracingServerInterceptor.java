@@ -38,7 +38,6 @@ import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import io.grpc.Status;
 import java.net.InetSocketAddress;
-import java.net.SocketAddress;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BiFunction;
@@ -289,15 +288,24 @@ public class TracingServerInterceptor implements ServerInterceptor {
 
   private static <ReqT, RespT> void callIGCallbackClientAddress(
       CallbackProvider cbp, RequestContext ctx, ServerCall<ReqT, RespT> call) {
-    SocketAddress socketAddress = call.getAttributes().get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR);
     TriFunction<RequestContext, String, Integer, Flow<Void>> cb =
         cbp.getCallback(EVENTS.requestClientSocketAddress());
-    if (socketAddress == null || !(socketAddress instanceof InetSocketAddress) || cb == null) {
+    if (cb == null) {
+      return;
+    }
+    Object remoteAddress = call.getAttributes().get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR);
+    if (remoteAddress == null) {
+      // Armeria does not set the gRPC transport attribute, so ask its own request context
+      remoteAddress = ArmeriaPeerAddress.current();
+    }
+    InetSocketAddress peer = ArmeriaPeerAddress.toInetPeer(remoteAddress);
+    if (peer == null) {
       return;
     }
 
-    InetSocketAddress inetSockAddr = (InetSocketAddress) socketAddress;
-    reportIgnoredBlock(ctx, cb.apply(ctx, inetSockAddr.getHostString(), inetSockAddr.getPort()));
+    // Not getHostString(): it returns a host name once anyone has called getHostName()
+    String ip = peer.getAddress().getHostAddress();
+    reportIgnoredBlock(ctx, cb.apply(ctx, ip, peer.getPort()));
   }
 
   private static void callIGCallbackHeaders(
