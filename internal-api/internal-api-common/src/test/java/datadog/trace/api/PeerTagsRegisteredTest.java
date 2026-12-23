@@ -65,9 +65,9 @@ class PeerTagsRegisteredTest {
     List<String> unresolved = new ArrayList<>();
     for (String tag : AGENT_PEER_TAGS) {
       boolean known =
-          KnownTagCodec.keyOf(tag) != 0
-              || KnownTagCodec.directionalKeyOf(tag, KnownTagCodec.DIRECTION_INBOUND) != 0
-              || KnownTagCodec.directionalKeyOf(tag, KnownTagCodec.DIRECTION_OUTBOUND) != 0;
+          KnownTagCodec.idOf(tag) != 0
+              || KnownTagCodec.directionalIdOf(tag, KnownTagCodec.DIRECTION_INBOUND) != 0
+              || KnownTagCodec.directionalIdOf(tag, KnownTagCodec.DIRECTION_OUTBOUND) != 0;
       if (!known) {
         unresolved.add(tag);
       }
