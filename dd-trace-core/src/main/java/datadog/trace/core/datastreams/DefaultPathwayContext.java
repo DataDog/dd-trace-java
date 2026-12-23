@@ -176,11 +176,19 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized long getTransactionId() {
     return transactionId;
   }
 
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized StatsPoint holdPoint(StatsPoint point, long spanId) {
     StatsPoint previous = heldPoint;
     heldPoint = point;
@@ -189,6 +197,10 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized StatsPoint takeHeldPoint(long spanId) {
     if (heldPoint == null || heldPointSpanId != spanId) {
       return null;
@@ -199,6 +211,10 @@ public class DefaultPathwayContext implements PathwayContext {
   }
 
   @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
   public synchronized StatsPoint startBusinessTransaction(
       StatsPoint request, String name, String path, long id) {
     if (transactionId != 0 || hash != request.getHash()) {
