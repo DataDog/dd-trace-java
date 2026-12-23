@@ -191,7 +191,7 @@ public final class JMSDecorator extends MessagingClientDecorator {
     final String tech = messageTechnology(message);
     if (!"sqs".equals(tech)) {
       DataStreamsTags tags = create(tech, OUTBOUND, destinationName);
-      if ("ibmmq".equals(tech) || !propagationEnabled) {
+      if (!propagationEnabled) {
         AgentTracer.get()
             .getDataStreamsMonitoring()
             .setCheckpoint(span, DataStreamsContext.fromTags(tags));
