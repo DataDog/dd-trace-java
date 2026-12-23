@@ -3,7 +3,9 @@ package datadog.trace.instrumentation.springsecurity5;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
+import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
+import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -35,6 +37,14 @@ public class UsernameNotFoundExceptionInstrumentation extends InstrumenterModule
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor().and(takesArgument(0, named("java.lang.String"))).and(isPublic()),
+        getClass().getName() + "$UsernameNotFoundExceptionAdvice");
+    // Spring Security 7 user details services throw UsernameNotFoundException.fromUsername(...),
+    // which calls a private constructor not matched above
+    transformer.applyAdvice(
+        isMethod()
+            .and(isStatic())
+            .and(named("fromUsername"))
+            .and(takesArgument(0, named("java.lang.String"))),
         getClass().getName() + "$UsernameNotFoundExceptionAdvice");
   }
 
