@@ -16,7 +16,9 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.URIDataAdapter;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
+import java.io.IOException;
 import java.util.Map;
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.apache.tomcat.util.http.MimeHeaders;
@@ -120,6 +122,45 @@ public class TomcatDecorator
       }
     }
     return status;
+  }
+
+  /**
+   * Saves the status of a committed response that Tomcat is about to replace with 500 because of an
+   * {@link IOException}. As in {@code AbstractProcessor.setErrorState}, that is almost certainly a
+   * client disconnect. Other failures keep the 500.
+   */
+  public static void saveSentStatus(final org.apache.coyote.Response response) {
+    org.apache.coyote.Request request = response.getRequest();
+    if (request == null || request.getAttribute(DD_REAL_STATUS_CODE) != null) {
+      return;
+    }
+    if (errorException(request) instanceof IOException) {
+      request.setAttribute(DD_REAL_STATUS_CODE, response.getStatus());
+    }
+  }
+
+  /**
+   * Keeps the 500 when a read or write listener of the application fails with its own {@link
+   * IOException}. When the connection fails, Tomcat throws a {@link ClientAbortException} into the
+   * listener. For a write it also records the exception before the listener ends, in case the
+   * application replaces it.
+   */
+  public static void onListenerFailure(
+      final org.apache.coyote.Request request, final Throwable thrown) {
+    if (request != null
+        && !(thrown instanceof ClientAbortException)
+        && errorException(request) == null) {
+      request.setAttribute(DD_REAL_STATUS_CODE, 500);
+    }
+  }
+
+  private static Object errorException(final org.apache.coyote.Request request) {
+    Object throwable = request.getAttribute("javax.servlet.error.exception");
+    if (throwable == null) {
+      // Servlet 5+ (Tomcat 10+)
+      throwable = request.getAttribute("jakarta.servlet.error.exception");
+    }
+    return throwable;
   }
 
   @Override
