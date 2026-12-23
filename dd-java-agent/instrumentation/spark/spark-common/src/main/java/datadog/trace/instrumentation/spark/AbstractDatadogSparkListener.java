@@ -142,7 +142,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private SparkListenerApplicationStart applicationTagsStart;
 
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
-  // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
+  // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlAccumulatorToStageID,
+  // sqlToDatabricksTaskRun) drop
   // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
   private final RemoveEldestHashMap<Long, AgentSpan> sqlSpans =
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
@@ -166,7 +167,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<String, SparkListenerExecutorAdded> liveExecutors = new HashMap<>();
 
-  private final Map<Long, Integer> accumulatorToStageID = new HashMap<>();
+  /**
+   * Accumulator ID to stage ID, per SQL execution. Keep entries across jobs for adaptive query
+   * execution, then drop them at SQL end; the cap bounds executions that never end.
+   */
+  private final RemoveEldestHashMap<Long, Map<Long, Integer>> sqlAccumulatorToStageID =
+      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
 
   private volatile boolean isStreamingJob = false;
   private final boolean isRunningOnDatabricks;
@@ -780,6 +786,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       }
     }
 
+    int endedJobId = jobEnd.jobId();
+    stageToJob.values().removeIf(jobId -> jobId == endedJobId);
+
     AgentSpan jobSpan = jobSpans.remove(jobEnd.jobId());
     if (jobSpan == null) {
       if (databricksTaskRunsEnabled) {
@@ -923,13 +932,18 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       metric.allocateAvailableExecutorTime(currentAvailableExecutorTime);
     }
 
-    for (AccumulableInfo info :
-        JavaConverters.asJavaCollection(stageInfo.accumulables().values())) {
-      accumulatorToStageID.put(info.id(), stageId);
-    }
-
     Properties prop = stageProperties.remove(stageSpanKey);
     Long sqlExecutionId = getSqlExecutionId(prop);
+
+    Map<Long, Integer> accumulatorToStageID = null;
+    if (sqlExecutionId != null) {
+      accumulatorToStageID =
+          sqlAccumulatorToStageID.computeIfAbsent(sqlExecutionId, k -> new HashMap<>());
+      for (AccumulableInfo info :
+          JavaConverters.asJavaCollection(stageInfo.accumulables().values())) {
+        accumulatorToStageID.put(info.id(), stageId);
+      }
+    }
 
     SparkAggregatedTaskMetrics stageMetric = stageMetrics.remove(stageSpanKey);
     if (stageMetric != null) {
@@ -956,7 +970,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     SparkPlanInfo sqlPlan = sqlPlans.get(sqlExecutionId);
-    if (sqlPlan != null) {
+    if (sqlPlan != null && accumulatorToStageID != null) {
       SparkSQLUtils.addSQLPlanToStageSpan(
           span, sqlPlan, accumulatorToStageID, stageMetric, stageId);
     }
@@ -1290,6 +1304,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     SparkAggregatedTaskMetrics metrics = sqlMetrics.remove(sqlEnd.executionId());
     sqlQueries.remove(sqlEnd.executionId());
     sqlPlans.remove(sqlEnd.executionId());
+    sqlAccumulatorToStageID.remove(sqlEnd.executionId());
 
     if (span != null) {
       if (metrics != null) {
