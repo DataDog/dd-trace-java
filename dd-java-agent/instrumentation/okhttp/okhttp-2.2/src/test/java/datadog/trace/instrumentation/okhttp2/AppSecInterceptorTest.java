@@ -4,6 +4,7 @@ import static datadog.trace.api.gateway.Events.EVENTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -24,6 +25,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,17 +88,21 @@ class AppSecInterceptorTest {
             .build();
     when(chain.proceed(request)).thenReturn(response);
 
+    final AtomicBoolean hookSawBody = new AtomicBoolean();
     final CallbackProvider cbp = mock(CallbackProvider.class);
     when(cbp.getCallback(EVENTS.httpClientSampling()))
         .thenReturn((ctx, requestId) -> new Flow.ResultFlow<>(Boolean.TRUE));
     when(cbp.getCallback(EVENTS.httpClientResponse()))
         .thenReturn((ctx, clientResponse) -> {
+          hookSawBody.set(clientResponse.getBody() != null);
           throw new RuntimeException("boom");
         });
     when(AgentTracer.get().getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
 
     final Response result = interceptor.intercept(chain);
 
+    // the hook ran with the captured body, so the body below is the one rebuilt after capture
+    assertTrue(hookSawBody.get(), "the throwing hook should receive the captured body");
     assertEquals(json, result.body().string());
   }
 }
