@@ -250,10 +250,12 @@ class CallSiteTransformerInvokeDynamicTest extends BaseCallSiteTest {
     assertEquals("World \u0002", callbackArguments[1]);
     assertEquals("!", callbackArguments[2]);
     assertEquals(result, callbackResult[0]);
+    // spotless:off - Keep Unicode control escapes visible in the bootstrap recipe documentation.
     // \u0001 is the place holder for the string concat arguments
     // \u0002 is used as a place holder for internal arguments, when the JDK finds an \u0001 or
     // \u0002 in the string template, it replaces the current entry with a \u0002 and introduces a
     // new boostrap argument with the pattern
+    // spotless:on
     assertEquals("\u0001\u0002\u0001\u0002\u0001", callbackConstants[0]);
     assertEquals(" \u0002 ", callbackConstants[1]);
     assertEquals(" \u0001 ", callbackConstants[2]);

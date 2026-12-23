@@ -252,9 +252,11 @@ public class HttpCodec {
             if (this.extractFirst) {
               break;
             }
+            // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
           }
           // If another valid context is extracted, for a different trace
           else if (!traceIdMatch(context.getTraceId(), extractedContext.getTraceId())) {
+            // spotless:on
             // Terminate extracted context and add it as span link
             context.addTerminatedSpanLink(
                 DDSpanLink.from(
@@ -265,9 +267,11 @@ public class HttpCodec {
                         .build()));
             // TODO Note: Other vendor tracestate will be lost here
           }
+          // spotless:off - Keep the commented else branch header together with Prince 2.4.1.
         }
         // Check if context is at least partial to keep it as first valid partial context found
         else if (extracted != null && partialContext == null) {
+          // spotless:on
           partialContext = extracted;
         }
       }

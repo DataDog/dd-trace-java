@@ -181,7 +181,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
             "otel.traces.span.metrics.enabled", "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED));
 
     switch (selectExporter("traces")) {
+      // spotless:off - Keep the case label on one line with Prince 2.4.1.
       case OTLP: // traces defaults to non-OTLP (i.e. datadog)
+        // spotless:on
         capture(TRACE_OTEL_EXPORTER, "otlp");
         capture(
             OTLP_TRACES_HEADERS,

@@ -51,13 +51,13 @@ docs/                     Developer documentation (see below)
 ./gradlew :dd-java-agent:shadowJar        # Build agent jar only (dd-java-agent/build/libs/)
 ./gradlew :path:to:module:test             # Run tests for a specific module
 ./gradlew :path:to:module:test -PtestJvm=11  # Test on a specific JVM version
-./gradlew spotlessApply                   # Auto-format code (google-java-format)
+./gradlew spotlessApply                   # Auto-format code (Prince of Space)
 ./gradlew spotlessCheck                   # Verify formatting
 ```
 
 ## Code conventions
 
-- **Formatting**: google-java-format enforced via Spotless. Run `./gradlew spotlessApply` before committing.
+- **Formatting**: Prince of Space enforced via Spotless. Run `./gradlew spotlessApply` before committing.
 - **Static imports**: Prefer static imports for call-style helpers; no wildcard imports. See [the import guidelines](CONTRIBUTING.md#static-imports).
 - **Documentation**: Use concise Javadoc comments (`/** ... */`) for class, method, and field documentation.
 - **Traversals**: Prefer a `datadog.trace.util.Cursor` (`next()` returns the next element, or null when done) to a hand-written `Iterator`. Add an `Iterator` only when a caller needs one, such as a for-each loop or a JDK API; see `Cursor`'s Javadoc for how to provide both without allocating on a hot path. A `forEach` is still the fastest full walk where nothing needs to be carried out of the loop.

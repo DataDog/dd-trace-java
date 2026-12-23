@@ -678,7 +678,9 @@ class OtlpMetricsProtoTest {
     while (!scopeMetrics.isAtEnd()) {
       int tag = scopeMetrics.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // InstrumentationScope
+          // spotless:on
           CodedInputStream scopeStream = scopeMetrics.readBytes().newCodedInput();
           while (!scopeStream.isAtEnd()) {
             int scopeTag = scopeStream.readTag();
@@ -694,10 +696,14 @@ class OtlpMetricsProtoTest {
             }
           }
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // Metric (repeated)
+          // spotless:on
           metricBlobs.add(scopeMetrics.readBytes().toByteArray());
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // schema_url
+          // spotless:on
           schemaUrl = scopeMetrics.readString();
           break;
         default:
@@ -745,17 +751,23 @@ class OtlpMetricsProtoTest {
         case 3:
           parsedUnit = metric.readString();
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 5: // Gauge
+          // spotless:on
           assertTrue(isGaugeType(expected.type), "unexpected gauge for " + expected.name);
           verifyGauge(metric.readBytes().newCodedInput(), expected);
           dataFound = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 7: // Sum
+          // spotless:on
           assertTrue(isSumType(expected.type), "unexpected sum for " + expected.name);
           verifySum(metric.readBytes().newCodedInput(), expected);
           dataFound = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 9: // Histogram
+          // spotless:on
           assertEquals(HISTOGRAM, expected.type, "unexpected histogram for " + expected.name);
           verifyHistogram(metric.readBytes().newCodedInput(), expected);
           dataFound = true;
@@ -819,20 +831,26 @@ class OtlpMetricsProtoTest {
     while (!sum.isAtEnd()) {
       int tag = sum.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // NumberDataPoint
+          // spotless:on
           assertFalse(foundDataPoint, "expected exactly one data point in sum " + expected.name);
           verifyNumberDataPoint(
               sum.readBytes().newCodedInput(), expected, /* hasStartTime= */ true);
           foundDataPoint = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // AggregationTemporality (1=DELTA, 2=CUMULATIVE)
+          // spotless:on
           int temporality = sum.readEnum();
           assertTrue(
               temporality == 1 || temporality == 2,
               "aggregation_temporality must be DELTA(1) or CUMULATIVE(2)");
           foundTemporality = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // is_monotonic
+          // spotless:on
           boolean isMonotonic = sum.readBool();
           boolean expectedMonotonic =
               expected.type == COUNTER || expected.type == OBSERVABLE_COUNTER;
@@ -862,13 +880,17 @@ class OtlpMetricsProtoTest {
     while (!histogram.isAtEnd()) {
       int tag = histogram.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 1: // HistogramDataPoint
+          // spotless:on
           assertFalse(
               foundDataPoint, "expected exactly one data point in histogram " + expected.name);
           verifyHistogramDataPoint(histogram.readBytes().newCodedInput(), expected);
           foundDataPoint = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // AggregationTemporality
+          // spotless:on
           int temporality = histogram.readEnum();
           assertTrue(
               temporality == 1 || temporality == 2,
@@ -904,17 +926,23 @@ class OtlpMetricsProtoTest {
     while (!dataPoint.isAtEnd()) {
       int tag = dataPoint.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // start_time_unix_nano (fixed64)
+          // spotless:on
           assertEquals(
               START_EPOCH_NS, dataPoint.readFixed64(), "start_time_unix_nano for " + expected.name);
           foundStartTime = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // time_unix_nano (fixed64)
+          // spotless:on
           assertEquals(
               END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for " + expected.name);
           foundEndTime = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 4: // as_double (double via fixed64 wire type)
+          // spotless:on
           double parsedDouble = dataPoint.readDouble();
           OtlpDoublePoint expectedDouble = (OtlpDoublePoint) expected.point;
           assertEquals(
@@ -923,13 +951,17 @@ class OtlpMetricsProtoTest {
               "as_double for " + expected.name);
           foundValue = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 6: // as_int (sfixed64)
+          // spotless:on
           long parsedLong = dataPoint.readSFixed64();
           OtlpLongPoint expectedLong = (OtlpLongPoint) expected.point;
           assertEquals(expectedLong.value, parsedLong, "as_int for " + expected.name);
           foundValue = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 7: // attributes (repeated KeyValue)
+          // spotless:on
           parsedAttrKeys.add(readKeyValueKey(dataPoint.readBytes().newCodedInput()));
           break;
         default:
@@ -977,44 +1009,62 @@ class OtlpMetricsProtoTest {
     while (!dataPoint.isAtEnd()) {
       int tag = dataPoint.readTag();
       switch (WireFormat.getTagFieldNumber(tag)) {
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 2: // start_time_unix_nano
+          // spotless:on
           assertEquals(
               START_EPOCH_NS, dataPoint.readFixed64(), "start_time_unix_nano for " + expected.name);
           foundStartTime = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 3: // time_unix_nano
+          // spotless:on
           assertEquals(
               END_EPOCH_NS, dataPoint.readFixed64(), "time_unix_nano for " + expected.name);
           foundEndTime = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 4: // count (fixed64)
+          // spotless:on
           assertEquals((long) hp.count, dataPoint.readFixed64(), "histogram count");
           foundCount = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 5: // sum (double via fixed64)
+          // spotless:on
           assertEquals(
               Double.doubleToRawLongBits(hp.sum),
               Double.doubleToRawLongBits(dataPoint.readDouble()),
               "histogram sum");
           foundSum = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 6: // bucket_counts (repeated fixed64)
+          // spotless:on
           parsedBucketCounts.add(dataPoint.readFixed64());
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 7: // explicit_bounds (repeated double)
+          // spotless:on
           parsedBounds.add(dataPoint.readDouble());
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 9: // attributes (repeated KeyValue)
+          // spotless:on
           parsedAttrKeys.add(readKeyValueKey(dataPoint.readBytes().newCodedInput()));
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 11: // min (double via fixed64)
+          // spotless:on
           assertEquals(
               Double.doubleToRawLongBits(hp.min),
               Double.doubleToRawLongBits(dataPoint.readDouble()),
               "histogram min");
           foundMin = true;
           break;
+        // spotless:off - Keep the case label on one line with Prince 2.4.1.
         case 12: // max (double via fixed64)
+          // spotless:on
           assertEquals(
               Double.doubleToRawLongBits(hp.max),
               Double.doubleToRawLongBits(dataPoint.readDouble()),

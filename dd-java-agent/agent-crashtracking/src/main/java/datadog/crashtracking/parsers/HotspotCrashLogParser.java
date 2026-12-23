@@ -128,7 +128,9 @@ public final class HotspotCrashLogParser {
     switch (marker) {
       case 'J':
         return "compiled";
+      // spotless:off - Keep the case label on one line with Prince 2.4.1.
       case 'A': // exists in JDK 11
+        // spotless:on
         return "aot_compiled";
       case 'j':
         return "interpreted";

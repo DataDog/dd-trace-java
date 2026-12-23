@@ -301,27 +301,39 @@ public final class JsonWriter implements Flushable, AutoCloseable {
           switch (c) {
             case '"': // Quotation mark
             case '\\': // Reverse solidus
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '/': // Solidus
+              // spotless:on
               this.writer.write('\\');
               this.writer.write(c);
               break;
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '\b': // Backspace
+              // spotless:on
               this.writer.write('\\');
               this.writer.write('b');
               break;
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '\f': // Form feed
+              // spotless:on
               this.writer.write('\\');
               this.writer.write('f');
               break;
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '\n': // Line feed
+              // spotless:on
               this.writer.write('\\');
               this.writer.write('n');
               break;
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '\r': // Carriage return
+              // spotless:on
               this.writer.write('\\');
               this.writer.write('r');
               break;
+            // spotless:off - Keep the case label on one line with Prince 2.4.1.
             case '\t': // Horizontal tab
+              // spotless:on
               this.writer.write('\\');
               this.writer.write('t');
               break;
