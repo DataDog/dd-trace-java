@@ -14,6 +14,7 @@ import datadog.trace.api.ProcessTags
 import org.apache.spark.SparkConf
 import org.apache.spark.Success$
 import org.apache.spark.executor.TaskMetrics
+import org.apache.spark.scheduler.AccumulableInfo
 import org.apache.spark.scheduler.JobSucceeded$
 import org.apache.spark.scheduler.SparkListenerApplicationEnd
 import org.apache.spark.scheduler.SparkListenerApplicationStart
@@ -29,6 +30,8 @@ import org.apache.spark.scheduler.StageInfo
 import org.apache.spark.scheduler.TaskInfo
 import org.apache.spark.scheduler.TaskLocality
 import org.apache.spark.scheduler.cluster.ExecutorInfo
+import org.apache.spark.sql.execution.SQLExecution
+import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd
 import org.apache.spark.storage.RDDInfo
 import scala.Option
 import scala.collection.immutable.HashMap
@@ -216,6 +219,127 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
       executorId,
       "some_reason"
       )
+  }
+
+  protected sqlStageSubmittedEvent(Integer stageId, Long time, Long sqlExecutionId) {
+    def stageInfo = stageSubmittedEvent(stageId, time).stageInfo()
+    def properties = new Properties()
+    properties.setProperty(SQLExecution.EXECUTION_ID_KEY(), sqlExecutionId.toString())
+    return new SparkListenerStageSubmitted(stageInfo, properties)
+  }
+
+  protected stageCompletedEvent(Integer stageId, Long time, List<Long> accumulatorIds) {
+    def stageInfo = stageCompletedEvent(stageId, time).stageInfo()
+    accumulatorIds.each { Long id ->
+      stageInfo.accumulables().put(id, new AccumulableInfo(
+        id, Option.apply("acc"), Option.empty(), Option.empty(), false, false, Option.empty()))
+    }
+    return new SparkListenerStageCompleted(stageInfo)
+  }
+
+  protected sqlExecutionEndEvent(Long executionId, Long time) {
+    // Spark 3.4 added an errorMessage parameter.
+    if (TestSparkComputation.getSparkVersion() < "3.4") {
+      return new SparkListenerSQLExecutionEnd(executionId, time)
+    }
+    return new SparkListenerSQLExecutionEnd(executionId, time, Option.empty())
+  }
+
+  protected listenerField(AbstractDatadogSparkListener listener, String name) {
+    def field = AbstractDatadogSparkListener.getDeclaredField(name)
+    field.setAccessible(true)
+    return field.get(listener)
+  }
+
+  def "SQL accumulator lookups survive jobs and are released per execution"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def accumulators = listenerField(listener, "sqlAccumulatorToStageID")
+    def stages = listenerField(listener, "stageToJob")
+
+    when:
+    listener.onJobStart(jobStartEvent(128, 1900L, [1, 2]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(1, 2000L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2100L, [100L, 101L]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(2, 2200L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(2, 2300L, [102L]))
+
+    listener.onJobStart(jobStartEvent(129, 2300L, [3]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(3, 2300L, 8L))
+    listener.onStageCompleted(stageCompletedEvent(3, 2400L, [103L]))
+    listener.onJobEnd(jobEndEvent(128, 2400L))
+
+    then:
+    accumulators == [7L: [100L: 1, 101L: 1, 102L: 2], 8L: [103L: 3]]
+    stages == [3: 129]
+
+    when:
+    // An adaptive SQL execution can submit another job after the first job ends.
+    listener.onJobStart(jobStartEvent(130, 2500L, [4]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(4, 2500L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(4, 2600L, [104L]))
+    listener.onJobEnd(jobEndEvent(130, 2700L))
+
+    then:
+    accumulators[7L] == [100L: 1, 101L: 1, 102L: 2, 104L: 4]
+    stages == [3: 129]
+
+    when:
+    listener.onOtherEvent(sqlExecutionEndEvent(7L, 2800L))
+
+    then:
+    accumulators == [8L: [103L: 3]]
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2900L))
+    listener.onOtherEvent(sqlExecutionEndEvent(8L, 3000L))
+    listener.onApplicationEnd(applicationEndEvent(3100L))
+
+    then:
+    accumulators.isEmpty()
+    stages.isEmpty()
+  }
+
+  def "RDD-only jobs do not retain accumulator lookups"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+
+    when:
+    listener.onJobStart(jobStartEvent(128, 1900L, [1]))
+    listener.onStageSubmitted(stageSubmittedEvent(1, 2000L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2100L, [100L]))
+
+    then:
+    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2200L))
+    listener.onApplicationEnd(applicationEndEvent(2300L))
+
+    then:
+    listenerField(listener, "stageToJob").isEmpty()
+    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+  }
+
+  def "job end releases stage lookups even without a job span"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    def stages = listenerField(listener, "stageToJob")
+    stages.putAll([1: 128, 2: 129])
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2000L))
+
+    then:
+    stages == [2: 129]
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2100L))
+
+    then:
+    stages.isEmpty()
   }
 
   def "compute available executor time for the whole application"() {
