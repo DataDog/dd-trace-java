@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.tabletest.junit.TableTest;
@@ -31,6 +32,31 @@ public class CapturedEnvironmentTest {
       String sunJavaCommand, Map<String, String> envVars, String expectedServiceName)
       throws IOException, InterruptedException {
     assertEquals(expectedServiceName, forkAndRunProperties(sunJavaCommand, envVars));
+  }
+
+  @TableTest({
+    "scenario      | args                                                                                    | serviceName | mainClass       ",
+    "plain         | ['-H:Name=my-app', '-H:Class=com.example.Main']                                         | my-app      | com.example.Main",
+    "with origin   | ['-H:Name@explicit image name=my-app', '-H:Class@explicit main-class=com.example.Main'] | my-app      | com.example.Main",
+    "other options | ['-H:NameSuffix=x', '-H:ClassInitialization=a.B:run_time', '-H:Name=']                  | builder     | builder.Main    "
+  })
+  void capturesNativeImageApplication(List<String> args, String serviceName, String mainClass) {
+    CapturedEnvironment environment = CapturedEnvironment.get();
+    Map<String, String> originalProperties = new HashMap<>(environment.getProperties());
+    CapturedEnvironment.ProcessInfo originalProcessInfo = environment.getProcessInfo();
+    try {
+      environment.getProperties().put(GeneralConfig.SERVICE_NAME, "builder");
+      CapturedEnvironment.useFixedProcessInfo(
+          new CapturedEnvironment.ProcessInfo("builder.Main", null));
+
+      environment.captureNativeImageArgs(args);
+
+      assertEquals(serviceName, environment.getProperties().get(GeneralConfig.SERVICE_NAME));
+      assertEquals(mainClass, environment.getProcessInfo().mainClass);
+    } finally {
+      CapturedEnvironment.useFixedEnv(originalProperties);
+      CapturedEnvironment.useFixedProcessInfo(originalProcessInfo);
+    }
   }
 
   private static String forkAndRunProperties(String arg, Map<String, String> envVars)
