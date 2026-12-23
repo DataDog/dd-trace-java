@@ -207,9 +207,9 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
   private final boolean disableSamplingMechanismValidation;
 
   /**
-   * This span's own propagation tags, when they differ from the trace's. Only a non-root span that
-   * is the target of a write (e.g. {@code _dd.p.ts}) gets one. Access via {@link
-   * #ownPropagationTags()}.
+   * This span's own propagation tags, when they differ from the trace's. A non-root span gets one
+   * when a write targets it (e.g. {@code _dd.p.ts}), or at construction when its trace already has
+   * propagation tags (a child of another tracer's span). Access via {@link #ownPropagationTags()}.
    */
   private volatile PropagationTags propagationTags;
 
