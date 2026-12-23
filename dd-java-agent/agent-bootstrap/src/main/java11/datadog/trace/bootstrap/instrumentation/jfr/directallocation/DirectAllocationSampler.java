@@ -22,6 +22,8 @@ public class DirectAllocationSampler extends WindowSampler<DirectAllocationSampl
         getSamplesPerWindow(conf),
         samplingWindowsPerRecording(conf.getProfilingUploadPeriod(), SAMPLING_WINDOW),
         DirectAllocationSampleEvent.class);
+    followUploadPeriod(
+        conf.getProfilingDirectAllocationSampleLimit(), conf.getProfilingUploadPeriod());
   }
 
   protected static int getSamplesPerWindow(final Config config) {
