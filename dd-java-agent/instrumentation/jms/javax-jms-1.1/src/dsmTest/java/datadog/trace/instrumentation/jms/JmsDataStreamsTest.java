@@ -94,7 +94,7 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
   }
 
   @Test
-  void ibmMqMessagesKeepCheckpointsWithoutPathwayProperties() throws Exception {
+  void ibmMqProduceAndConsumeLinksCheckpoints() throws Exception {
     Session producerSession = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
     MessageProducer producer =
         producerSession.createProducer(producerSession.createQueue(IBM_QUEUE));
@@ -110,13 +110,13 @@ public final class JmsDataStreamsTest extends AbstractInstrumentationTest {
       consumer.receiveNoWait();
 
       assertNotNull(received);
-      assertNull(received.getStringProperty(PATHWAY_PROPERTY));
+      assertNotNull(received.getStringProperty(PATHWAY_PROPERTY));
       writer.waitForTraces(2);
 
       StatsGroup outbound = awaitGroup("type:ibmmq", "direction:out", "topic:" + IBM_QUEUE);
       StatsGroup inbound = awaitGroup("direction:in", "topic:" + IBM_QUEUE);
       assertEquals(0L, outbound.getParentHash());
-      assertEquals(0L, inbound.getParentHash());
+      assertEquals(outbound.getHash(), inbound.getParentHash());
     } finally {
       producerSession.close();
       consumerSession.close();

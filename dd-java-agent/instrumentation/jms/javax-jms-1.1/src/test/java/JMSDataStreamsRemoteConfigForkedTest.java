@@ -24,10 +24,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Data Streams off at startup, then toggled at runtime the way remote config does. IBM MQ messages
- * get checkpoints without pathway injection; ActiveMQ messages also carry the injected pathway.
- */
+/** Data Streams off at startup, then toggled at runtime the way remote config does. */
 @WithConfig(key = "data.streams.enabled", value = "false")
 class JMSDataStreamsRemoteConfigForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmremoteconfig";
