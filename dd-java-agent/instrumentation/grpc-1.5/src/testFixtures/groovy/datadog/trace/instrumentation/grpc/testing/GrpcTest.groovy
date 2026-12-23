@@ -5,11 +5,18 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.GRPC_SERVER_ER
 
 import com.google.common.util.concurrent.MoreExecutors
 import datadog.appsec.api.blocking.BlockingContentType
+import datadog.appsec.api.blocking.BlockingException
+import datadog.appsec.api.login.EventTrackerService
+import datadog.appsec.api.login.EventTrackerV2
+import datadog.appsec.api.user.User
+import datadog.appsec.api.user.UserService
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.GlobalTracer
 import datadog.trace.api.appsec.AppSecContext
+import datadog.trace.api.appsec.AppSecEventTracker
 import datadog.trace.api.function.TriConsumer
 import datadog.trace.api.function.TriFunction
 import datadog.trace.api.gateway.Flow
@@ -334,6 +341,44 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     'grpcServerRequestMessage'   | new NonBlockingFlow()  | 0
   }
 
+  @Requires({ instance.testAppSecBlockFailure() })
+  def "test AppSec #flow.class.simpleName on SDK user is reported as #expectedBlockFailures block failures"() {
+    setup:
+    def previousEventTracker = GlobalTracer.getEventTracker()
+    AppSecEventTracker.install()
+    def receivedUserIds = synchronizedList([])
+    ig.registerCallback(EVENTS.user(), { reqCtx, userId ->
+      receivedUserIds << userId
+      flow
+    } as BiFunction<RequestContext, String, Flow<Void>>)
+    def greeter = new SetUserGreeter()
+    def server = startRequestResponseServer(greeter, MoreExecutors.directExecutor(), false)
+    def client = GreeterGrpc.newBlockingStub(server.channel)
+
+    when:
+    def response = client.sayHello(Helloworld.Request.newBuilder().setName("attack").build())
+    TEST_WRITER.waitForTraces(2)
+
+    then: 'the SDK aborts the handler only on a blocking action, and the handler can still reply'
+    response.message == "Hello attack"
+    receivedUserIds == ["u"]
+    greeter.blockingExceptions.size() == expectedBlockFailures
+
+    and: 'only a blocking action is reported, once, as a block failure'
+    appSecContext.blockFailures.get() == expectedBlockFailures
+
+    cleanup:
+    server?.close()
+    GlobalTracer.setEventTracker(previousEventTracker)
+    EventTrackerV2.setEventTrackerService(EventTrackerService.NO_OP)
+    User.setUserService(UserService.NO_OP)
+
+    where:
+    flow                  | expectedBlockFailures
+    new BlockingFlow()    | 1
+    new NonBlockingFlow() | 0
+  }
+
   def "test error - #name"() {
     setup:
     def error = status.asException()
@@ -588,6 +633,23 @@ abstract class GrpcTest extends VersionedNamingTestBase {
     cleanup:
     server?.close()
     responseExecutor?.shutdownNow()
+  }
+
+  /** Service that identifies the user through the SDK and replies even if the SDK blocks. */
+  static class SetUserGreeter extends GreeterGrpc.GreeterImplBase {
+    final List<BlockingException> blockingExceptions = synchronizedList([])
+
+    @Override
+    void sayHello(
+      final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
+      try {
+        User.setUser("u", [:])
+      } catch (BlockingException e) {
+        blockingExceptions << e
+      }
+      responseObserver.onNext(Helloworld.Response.newBuilder().setMessage("Hello $req.name").build())
+      responseObserver.onCompleted()
+    }
   }
 
   /** AppSec request context stub that records block failure reports. */

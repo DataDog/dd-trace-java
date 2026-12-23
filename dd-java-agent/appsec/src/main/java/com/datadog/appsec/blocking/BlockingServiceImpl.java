@@ -1,5 +1,7 @@
 package com.datadog.appsec.blocking;
 
+import static datadog.trace.api.appsec.AppSecBlockingHelper.tryCommitOrReportFailure;
+
 import com.datadog.appsec.event.EventProducerService;
 import com.datadog.appsec.event.ExpiredSubscriberInfoException;
 import com.datadog.appsec.event.data.KnownAddresses;
@@ -83,13 +85,12 @@ public class BlockingServiceImpl implements BlockingService {
     BlockResponseFunction blockResponseFunction = reqCtx.getBlockResponseFunction();
     if (blockResponseFunction == null) {
       log.warn("Do not know how to commit blocking response for this server");
-      return false;
+    } else {
+      log.debug("About to call block response function: {}", blockResponseFunction);
     }
-
-    log.debug("About to call block response function: {}", blockResponseFunction);
     boolean res =
-        blockResponseFunction.tryCommitBlockingResponse(
-            reqCtx.getTraceSegment(), statusCode, templateType, extraHeaders, null);
+        tryCommitOrReportFailure(
+            reqCtx, new Flow.Action.RequestBlockingAction(statusCode, templateType, extraHeaders));
     if (res) {
       TraceSegment traceSegment = reqCtx.getTraceSegment();
       if (traceSegment != null) {

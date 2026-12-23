@@ -39,6 +39,7 @@ import datadog.appsec.api.user.UserService;
 import datadog.trace.api.EventTracker;
 import datadog.trace.api.GlobalTracer;
 import datadog.trace.api.UserIdCollectionMode;
+import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.appsec.AppSecEventTracker;
 import datadog.trace.api.function.TriFunction;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -465,6 +466,7 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
    * Fail-closed invariant: {@code dispatch} must still signal a block (and the caller must still
    * throw) when there is no {@link BlockResponseFunction} to commit a response with, so a login
    * event cannot be waved through just because the integration cannot produce a blocking response.
+   * The block that could not be applied is reported as one block failure.
    */
   @Test
   void blockingOnALoginThrowsEvenWithoutABlockResponseFunction() {
@@ -473,10 +475,35 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
     when(loginEvent.apply(isA(RequestContext.class), eq(LOGIN_SUCCESS), eq(USER_LOGIN)))
         .thenReturn(new ActionFlow<>(action));
     when(requestContext.getBlockResponseFunction()).thenReturn(null);
+    AppSecContext appSecContext = mock(AppSecContext.class);
+    when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(appSecContext);
 
     assertThrows(
         BlockingException.class,
         () -> tracker.onLoginSuccessEvent(SDK, USER_LOGIN, USER_ID, METADATA));
+
+    verify(appSecContext, times(1)).reportBlockFailure();
+  }
+
+  @Test
+  void blockingOnALoginThrowsWhenTheCommitThrows() {
+    Flow.Action.RequestBlockingAction action =
+        new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
+    when(loginEvent.apply(isA(RequestContext.class), eq(LOGIN_SUCCESS), eq(USER_LOGIN)))
+        .thenReturn(new ActionFlow<>(action));
+    BlockResponseFunction brf =
+        (segment, statusCode, templateType, extraHeaders, securityResponseId) -> {
+          throw new IllegalStateException("commit");
+        };
+    when(requestContext.getBlockResponseFunction()).thenReturn(brf);
+    AppSecContext appSecContext = mock(AppSecContext.class);
+    when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(appSecContext);
+
+    assertThrows(
+        BlockingException.class,
+        () -> tracker.onLoginSuccessEvent(SDK, USER_LOGIN, USER_ID, METADATA));
+
+    verify(appSecContext, times(1)).reportBlockFailure();
   }
 
   @ParameterizedTest(name = "commit succeeds: {0}")
@@ -489,6 +516,8 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
     RecordingBlockResponseFunction brf = new RecordingBlockResponseFunction(commitResult);
     when(requestContext.getBlockResponseFunction()).thenReturn(brf);
     when(requestContext.getTraceSegment()).thenReturn(traceSegment);
+    AppSecContext appSecContext = mock(AppSecContext.class);
+    when(requestContext.getData(RequestContextSlot.APPSEC)).thenReturn(appSecContext);
 
     assertThrows(
         BlockingException.class,
@@ -498,6 +527,7 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
     assertSame(traceSegment, brf.lastSegment);
     assertEquals(action.getStatusCode(), brf.lastStatusCode);
     assertEquals(action.getBlockingContentType(), brf.lastTemplateType);
+    verify(appSecContext, times(commitResult ? 0 : 1)).reportBlockFailure();
   }
 
   @Test
