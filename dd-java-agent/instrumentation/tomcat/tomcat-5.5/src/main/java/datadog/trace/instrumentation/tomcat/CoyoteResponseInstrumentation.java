@@ -32,6 +32,9 @@ public final class CoyoteResponseInstrumentation extends InstrumenterModule.Trac
     transformer.applyAdvice(
         named("setStatus").and(takesArguments(1)).and(takesArgument(0, int.class)),
         CoyoteResponseInstrumentation.class.getName() + "$SetStatusAdvice");
+    transformer.applyAdvice(
+        named("onWritePossible").and(takesArguments(0)),
+        CoyoteResponseInstrumentation.class.getName() + "$OnWritePossibleAdvice");
   }
 
   public static class SetStatusAdvice {
@@ -40,6 +43,16 @@ public final class CoyoteResponseInstrumentation extends InstrumenterModule.Trac
         @Advice.This final Response response, @Advice.Argument(0) final int status) {
       if (status == 500 && response.isCommitted()) {
         TomcatDecorator.saveSentStatus(response);
+      }
+    }
+  }
+
+  public static class OnWritePossibleAdvice {
+    @Advice.OnMethodExit(suppress = Throwable.class, onThrowable = Throwable.class)
+    public static void afterListener(
+        @Advice.This final Response response, @Advice.Thrown final Throwable thrown) {
+      if (thrown != null) {
+        TomcatDecorator.onListenerFailure(response.getRequest());
       }
     }
   }

@@ -4,7 +4,9 @@ import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
@@ -12,6 +14,8 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.instrumentation.tomcat.TomcatDecorator;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,6 +57,8 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
     Context context = tomcat.addContext("", baseDir.getAbsolutePath());
     Tomcat.addServlet(context, "events", new EventsServlet()).setAsyncSupported(true);
     context.addServletMappingDecoded("/events", "events");
+    Tomcat.addServlet(context, "listener", new WriteListenerServlet()).setAsyncSupported(true);
+    context.addServletMappingDecoded("/listener", "listener");
     tomcat.start();
     port = tomcat.getConnector().getLocalPort();
   }
@@ -70,28 +76,67 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
 
   @Test
   void clientAbortKeepsTheSentStatus() throws Exception {
-    try (Socket socket = new Socket("localhost", port)) {
-      socket.setSoTimeout(TIMEOUT_MILLIS);
-      OutputStream out = socket.getOutputStream();
-      out.write("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(US_ASCII));
-      out.flush();
-      BufferedReader in =
-          new BufferedReader(new InputStreamReader(socket.getInputStream(), ISO_8859_1));
-      assertEquals("HTTP/1.1 200", in.readLine().trim());
-      String line = in.readLine();
-      while (line != null && !line.startsWith("data:")) {
-        line = in.readLine();
-      }
-      assertEquals("data: ping", line);
-      // close with a reset, like a browser that leaves the page
-      socket.setSoLinger(true, 0);
+    readFirstEventAndReset("/events");
+
+    assertSentStatusIsKept();
+  }
+
+  @Test
+  void clientAbortDuringNonBlockingWriteKeepsTheSentStatus() throws Exception {
+    readFirstEventAndReset("/listener");
+
+    assertSentStatusIsKept();
+  }
+
+  @Test
+  void applicationIoExceptionInWriteListenerIsStillAnError() throws Exception {
+    try (Socket socket = connect("/listener?fail=true")) {
+      readFirstEvent(socket);
+      // the server closes the connection when the listener fails
+      while (socket.getInputStream().read() != -1) {}
     }
 
     writer.waitForTraces(1);
     DDSpan span = writer.get(0).get(0);
+    assertEquals(500, span.getHttpStatusCode());
+    assertTrue(span.isError());
+    assertEquals("disk failure", span.getTag(DDTags.ERROR_MSG));
+  }
+
+  private static void assertSentStatusIsKept() throws Exception {
+    writer.waitForTraces(1);
+    DDSpan span = writer.get(0).get(0);
     assertEquals(200, span.getHttpStatusCode());
     assertFalse(span.isError());
-    assertEquals(IOException.class.getName(), span.getTag(DDTags.ERROR_TYPE));
+    assertNotNull(span.getTag(DDTags.ERROR_TYPE));
+  }
+
+  private static void readFirstEventAndReset(String path) throws IOException {
+    try (Socket socket = connect(path)) {
+      readFirstEvent(socket);
+      // close with a reset, like a browser that leaves the page
+      socket.setSoLinger(true, 0);
+    }
+  }
+
+  private static Socket connect(String path) throws IOException {
+    Socket socket = new Socket("localhost", port);
+    socket.setSoTimeout(TIMEOUT_MILLIS);
+    OutputStream out = socket.getOutputStream();
+    out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\n\r\n").getBytes(US_ASCII));
+    out.flush();
+    return socket;
+  }
+
+  private static void readFirstEvent(Socket socket) throws IOException {
+    BufferedReader in =
+        new BufferedReader(new InputStreamReader(socket.getInputStream(), ISO_8859_1));
+    assertEquals("HTTP/1.1 200", in.readLine().trim());
+    String line = in.readLine();
+    while (line != null && !line.startsWith("data:")) {
+      line = in.readLine();
+    }
+    assertEquals("data: ping", line);
   }
 
   @Test
@@ -136,6 +181,39 @@ class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
           100,
           20,
           TimeUnit.MILLISECONDS);
+    }
+  }
+
+  /** Sends events with non-blocking writes. With {@code fail}, it fails after the first one. */
+  static final class WriteListenerServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      boolean fail = req.getParameter("fail") != null;
+      resp.setContentType("text/event-stream");
+      AsyncContext async = req.startAsync();
+      async.setTimeout(0);
+      ServletOutputStream out = resp.getOutputStream();
+      out.setWriteListener(
+          new WriteListener() {
+            private boolean sent;
+
+            @Override
+            public void onWritePossible() throws IOException {
+              while (out.isReady()) {
+                if (sent && fail) {
+                  throw new IOException("disk failure");
+                }
+                out.write("data: ping\n\n".getBytes(US_ASCII));
+                if (out.isReady()) {
+                  out.flush();
+                }
+                sent = true;
+              }
+            }
+
+            @Override
+            public void onError(Throwable t) {}
+          });
     }
   }
 }

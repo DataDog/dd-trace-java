@@ -133,14 +133,28 @@ public class TomcatDecorator
     if (request == null || request.getAttribute(DD_REAL_STATUS_CODE) != null) {
       return;
     }
+    if (errorException(request) instanceof IOException) {
+      request.setAttribute(DD_REAL_STATUS_CODE, response.getStatus());
+    }
+  }
+
+  /**
+   * Keeps the 500 when a read or write listener of the application fails with its own {@link
+   * IOException}. When the connection fails, Tomcat records the exception before the listener ends.
+   */
+  public static void onListenerFailure(final org.apache.coyote.Request request) {
+    if (request != null && errorException(request) == null) {
+      request.setAttribute(DD_REAL_STATUS_CODE, 500);
+    }
+  }
+
+  private static Object errorException(final org.apache.coyote.Request request) {
     Object throwable = request.getAttribute("javax.servlet.error.exception");
     if (throwable == null) {
       // Servlet 5+ (Tomcat 10+)
       throwable = request.getAttribute("jakarta.servlet.error.exception");
     }
-    if (throwable instanceof IOException) {
-      request.setAttribute(DD_REAL_STATUS_CODE, response.getStatus());
-    }
+    return throwable;
   }
 
   @Override
