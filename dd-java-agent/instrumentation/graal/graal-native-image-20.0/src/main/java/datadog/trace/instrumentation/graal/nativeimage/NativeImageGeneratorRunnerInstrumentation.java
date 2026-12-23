@@ -83,9 +83,9 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "com.datadog.profiling.controller.openjdk.events.QueueTimeEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.TimelineEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.SmapEntryEvent:build_time,"
-              // The version resources are not found while the image is being built. Quarkus
-              // initializes
-              // every class at that point unless told otherwise, leaving the version as "unknown".
+              // The version resources are not found while the image is being built, which is when
+              // Quarkus initializes every class unless told otherwise. That would leave the version
+              // as "unknown".
               + "datadog.common.version.VersionInfo:run_time,"
               + "datadog.context.ContextKey:build_time,"
               + "datadog.context.ContextProviders$ProvidedManager:build_time,"
