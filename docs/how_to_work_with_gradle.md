@@ -1225,17 +1225,36 @@ src/
 
 ### CI Slots and Parallelization
 
-Distributes test execution across multiple CI jobs using hash-based project slotting.
+With `-Pslot=X/Y`, Gradle assigns projects to slots by hashing their project paths. This applies
+to `runMuzzle`, all `*Check` tasks, direct test invocations and the non-instrumentation test
+aggregates. A single slot (`-Pslot=1/1`) runs everything.
+
+Only `instrumentationTest` and `instrumentationLatestDepTest` opt into suite sharding. Request
+either aggregate by its full name as the only root task to distribute work by round-robin.
+Multiple root tasks (for example, `instrumentationTest instrumentationCheck`) use the project
+hash so a shared test is scheduled on just one runner. Explicit subproject task paths can
+accompany the sharded root task.
+
+Suite sharding places Testcontainers groups first, followed by regular groups, sorted by key
+within each category. A group includes a suite and its forked companion, tests linked by
+`dependsOn` or `finalizedBy`, and tests sharing an explicit project setup task such as an
+application build. JaCoCo projects stay together for coverage. If Gradle infers dependencies
+between test groups, the build reports the links. Declare those links with `dependsOn` or
+`finalizedBy` so the tests share a slot.
 
 ```bash
-# Run only projects assigned to slot 2 out of 4 parallel jobs
+# Run suites assigned to slot 2 out of 4
+./gradlew instrumentationTest -Pslot=2/4
+
+# Run the default test tasks for projects assigned to slot 2
 ./gradlew test -Pslot=2/4
 
 # Without slot parameter, all projects run
 ./gradlew test
 ```
 
-Projects are assigned to slots based on a hash of their path, ensuring consistent distribution across builds.
+Assignments are deterministic for a given set of groups and slot count. With Git change tracking,
+each slot checks only the project aggregates for which it owns work.
 
 ### Git Change Tracking
 

@@ -173,7 +173,7 @@ allprojects {
 }
 
 testAggregate("smoke", listOf(":dd-smoke-tests"), emptyList())
-testAggregate("instrumentation", listOf(":dd-java-agent:instrumentation"), emptyList())
+testAggregate("instrumentation", listOf(":dd-java-agent:instrumentation"), shardBySuite = true)
 testAggregate("profiling", listOf(":dd-java-agent:agent-profiling"), emptyList())
 // Flaky-only runs do not exercise the full suite required by the coverage thresholds.
 testAggregate(
