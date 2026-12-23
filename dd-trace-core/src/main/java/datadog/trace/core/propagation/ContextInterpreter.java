@@ -60,6 +60,10 @@ public abstract class ContextInterpreter implements AgentPropagation.KeyClassifi
   protected CharSequence origin;
   protected long endToEndStartTime;
   protected boolean valid;
+
+  /** Whether the header that carries this style's trace context was present, valid or not. */
+  protected boolean headerPresent;
+
   protected boolean fullContext;
   protected final PropagationTags.Factory propagationTagsFactory;
   protected PropagationTags propagationTags;
@@ -280,6 +284,7 @@ public abstract class ContextInterpreter implements AgentPropagation.KeyClassifi
     baggageItemCount = 0;
     baggageBytes = 0;
     valid = true;
+    headerPresent = false;
     fullContext = true;
     httpHeaders = null;
     collectIpHeaders =
@@ -328,6 +333,11 @@ public abstract class ContextInterpreter implements AgentPropagation.KeyClassifi
       }
     }
     return null;
+  }
+
+  /** Whether the header that carries this style's trace context was present, valid or not. */
+  final boolean headerPresent() {
+    return headerPresent;
   }
 
   protected void invalidateContext() {

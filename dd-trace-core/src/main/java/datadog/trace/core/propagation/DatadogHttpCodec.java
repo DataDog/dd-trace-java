@@ -181,6 +181,7 @@ class DatadogHttpCodec {
           if (null != value) {
             switch (classification) {
               case TRACE_ID:
+                headerPresent = true;
                 traceId = DDTraceId.from(firstHeaderValue(value));
                 break;
               case SPAN_ID:

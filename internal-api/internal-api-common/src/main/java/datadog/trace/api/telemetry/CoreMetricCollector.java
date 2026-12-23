@@ -2,6 +2,7 @@ package datadog.trace.api.telemetry;
 
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.metrics.BaggageMetrics;
+import datadog.trace.api.metrics.ContextExtractionMetrics;
 import datadog.trace.api.metrics.CoreCounter;
 import datadog.trace.api.metrics.LogsIntakeMetrics;
 import datadog.trace.api.metrics.SpanMetricRegistryImpl;
@@ -22,6 +23,8 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
   private static final CoreMetricCollector INSTANCE = new CoreMetricCollector();
   private final SpanMetricRegistryImpl spanMetricRegistry = SpanMetricRegistryImpl.getInstance();
   private final BaggageMetrics baggageMetrics = BaggageMetrics.getInstance();
+  private final ContextExtractionMetrics contextExtractionMetrics =
+      ContextExtractionMetrics.getInstance();
   private final StatsMetrics statsMetrics = StatsMetrics.getInstance();
   private final LogsIntakeMetrics logsIntakeMetrics =
       InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()
@@ -55,6 +58,13 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
     // and starve the collapse counters indefinitely under high instrumentation counts. Collecting
     // them up front guarantees they are emitted.
     for (TaggedCounter counter : this.statsMetrics.getTaggedCounters()) {
+      if (!collect(counter)) {
+        break;
+      }
+    }
+
+    // Context extraction outcomes and trace segments: a small, fixed set of counters
+    for (TaggedCounter counter : this.contextExtractionMetrics.getTaggedCounters()) {
       if (!collect(counter)) {
         break;
       }

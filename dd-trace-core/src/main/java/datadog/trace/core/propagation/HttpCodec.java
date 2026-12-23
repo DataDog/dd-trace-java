@@ -12,6 +12,7 @@ import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.api.metrics.ContextExtractionMetrics;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.SpanAttributes;
 import datadog.trace.bootstrap.instrumentation.api.TagContext;
@@ -255,6 +256,8 @@ public class HttpCodec {
           }
           // If another valid context is extracted, for a different trace
           else if (!traceIdMatch(context.getTraceId(), extractedContext.getTraceId())) {
+            ContextExtractionMetrics.getInstance()
+                .onMismatch(extractedContext.getPropagationStyle());
             // Terminate extracted context and add it as span link
             context.addTerminatedSpanLink(
                 DDSpanLink.from(
