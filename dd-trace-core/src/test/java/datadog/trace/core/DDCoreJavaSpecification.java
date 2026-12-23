@@ -112,6 +112,10 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
       byte prioritySampling,
       Object ciVisibilityContextData) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
+    TraceCollector collector = tracer.createTraceCollector(DDTraceId.ONE);
+    if (ciVisibilityContextData != null) {
+      collector.initRequestContextData(null, null, ciVisibilityContextData);
+    }
     DDSpanContext context =
         new DDSpanContext(
             DDTraceId.ONE,
@@ -128,10 +132,7 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
             null,
             false,
             spanType,
-            tracer.createTraceCollector(DDTraceId.ONE),
-            null,
-            null,
-            ciVisibilityContextData,
+            collector,
             NoopPathwayContext.INSTANCE,
             false,
             propagationTags,
