@@ -19,6 +19,7 @@ import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.TraceConfig;
+import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.propagation.W3CTraceParent;
 import datadog.trace.api.telemetry.LogCollector;
@@ -101,6 +102,10 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   private static final boolean FETCH_DB_METADATA_ON_QUERY =
       Config.get().isDbMetadataFetchingOnQueryEnabled();
 
+  public static final boolean DSM_DATABASE_WRITES =
+      Config.get().isDataStreamsDatabaseWritesEnabled();
+
+  private final DatabaseWrites databaseWrites = new DatabaseWrites();
   private volatile boolean warnedAboutDBMPropagationMode = false; // to log a warning only once
   private volatile boolean loggedInjectionError = false;
 
@@ -305,6 +310,16 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       dbInfo = DBInfo.DEFAULT;
     }
     return dbInfo;
+  }
+
+  public DataStreamsContext databaseWrite(final AgentSpan span, final DBInfo dbInfo) {
+    return traceConfig(span).isDataStreamsEnabled()
+        ? databaseWrites.checkpointFor(dbInfo, span.getTag(DB_OPERATION))
+        : null;
+  }
+
+  public void onDatabaseWrite(final AgentSpan span, final DataStreamsContext write) {
+    AgentTracer.get().getDataStreamsMonitoring().setLeafCheckpoint(span, write);
   }
 
   public void onStatement(AgentSpan span, final String statement) {

@@ -23,6 +23,9 @@ public class NoopDataStreamsMonitoring implements AgentDataStreamsMonitoring {
   public void setCheckpoint(AgentSpan span, DataStreamsContext context) {}
 
   @Override
+  public void setLeafCheckpoint(AgentSpan span, DataStreamsContext context) {}
+
+  @Override
   public void resolveHttpServerCheckpoint(AgentSpan span, String method, String path) {}
 
   @Override

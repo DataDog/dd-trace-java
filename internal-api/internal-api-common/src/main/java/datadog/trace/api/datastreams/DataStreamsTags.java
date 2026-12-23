@@ -24,14 +24,16 @@ public class DataStreamsTags {
   private static final int SUBSCRIPTION_INDEX = 5;
   private static final int KAFKA_CLUSTER_ID_INDEX = 6;
   private static final int BUSINESS_TRANSACTION_INDEX = 7;
-  private static final int DATASET_NAME_INDEX = 8;
-  private static final int DATASET_NAMESPACE_INDEX = 9;
-  private static final int MANUAL_INDEX = 10;
-  private static final int GROUP_INDEX = 11;
-  private static final int CONSUMER_GROUP_INDEX = 12;
-  private static final int PARTITION_INDEX = 13;
-  private static final int HAS_ROUTING_KEY_INDEX = 14;
-  private static final int TAG_COUNT = 15;
+  private static final int DATABASE_NAME_INDEX = 8;
+  private static final int DATABASE_HOST_INDEX = 9;
+  private static final int DATASET_NAME_INDEX = 10;
+  private static final int DATASET_NAMESPACE_INDEX = 11;
+  private static final int MANUAL_INDEX = 12;
+  private static final int GROUP_INDEX = 13;
+  private static final int CONSUMER_GROUP_INDEX = 14;
+  private static final int PARTITION_INDEX = 15;
+  private static final int HAS_ROUTING_KEY_INDEX = 16;
+  private static final int TAG_COUNT = 17;
 
   /**
    * Tags from here up to {@link #VALUE_TAGS_START} are aggregation tags; those before, hash tags.
@@ -61,6 +63,8 @@ public class DataStreamsTags {
   private final String type;
   private final String subscription;
   private final String businessTransaction;
+  private final String databaseName;
+  private final String databaseHost;
   // additional grouping tags
   private final String datasetName;
   private final String datasetNamespace;
@@ -87,6 +91,8 @@ public class DataStreamsTags {
   public static final String HAS_ROUTING_KEY_TAG = "has_routing_key";
   public static final String KAFKA_CLUSTER_ID_TAG = "kafka_cluster_id";
   public static final String BUSINESS_TRANSACTION_TAG = "business_transaction";
+  public static final String DATABASE_NAME_TAG = "db.name";
+  public static final String DATABASE_HOST_TAG = "db.host";
 
   private static volatile ThreadLocal<String> serviceNameOverride;
 
@@ -287,6 +293,9 @@ public class DataStreamsTags {
         topic,
         type,
         subscription,
+        null,
+        null,
+        null,
         datasetName,
         datasetNamespace,
         isManual,
@@ -295,6 +304,30 @@ public class DataStreamsTags {
         hasRoutingKey,
         kafkaClusterId,
         partition);
+  }
+
+  public static DataStreamsTags createWithDatabase(
+      String type, Direction direction, String databaseHost, String databaseName) {
+    return new DataStreamsTags(
+        BaseHash.getBaseHash(),
+        threadServiceNameOverride(),
+        null,
+        direction,
+        null,
+        null,
+        type,
+        null,
+        null,
+        databaseName,
+        databaseHost,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
   }
 
   /**
@@ -319,6 +352,9 @@ public class DataStreamsTags {
         null,
         null,
         null,
+        null,
+        null,
+        null,
         null);
   }
 
@@ -331,6 +367,9 @@ public class DataStreamsTags {
       String topic,
       String type,
       String subscription,
+      String businessTransaction,
+      String databaseName,
+      String databaseHost,
       String datasetName,
       String datasetNamespace,
       Boolean isManual,
@@ -345,7 +384,9 @@ public class DataStreamsTags {
     this.topic = topic;
     this.type = type;
     this.subscription = subscription;
-    this.businessTransaction = null;
+    this.businessTransaction = businessTransaction;
+    this.databaseName = databaseName;
+    this.databaseHost = databaseHost;
     this.datasetName = datasetName;
     this.datasetNamespace = datasetNamespace;
     this.isManual = isManual;
@@ -359,28 +400,27 @@ public class DataStreamsTags {
     this.serviceNameOverrideValue = serviceNameOverride;
   }
 
-  private DataStreamsTags(DataStreamsTags base, String businessTransaction) {
-    this.bus = base.bus;
-    this.directionValue = base.directionValue;
-    this.exchange = base.exchange;
-    this.topic = base.topic;
-    this.type = base.type;
-    this.subscription = base.subscription;
-    this.businessTransaction = businessTransaction;
-    this.datasetName = base.datasetName;
-    this.datasetNamespace = base.datasetNamespace;
-    this.isManual = base.isManual;
-    this.group = base.group;
-    this.consumerGroup = base.consumerGroup;
-    this.hasRoutingKey = base.hasRoutingKey;
-    this.kafkaClusterId = base.kafkaClusterId;
-    this.partition = base.partition;
-    this.baseHash = base.baseHash;
-    this.serviceNameOverrideValue = base.serviceNameOverrideValue;
-  }
-
   public DataStreamsTags withBusinessTransaction(String businessTransaction) {
-    return new DataStreamsTags(this, businessTransaction);
+    return new DataStreamsTags(
+        baseHash,
+        serviceNameOverrideValue,
+        bus,
+        directionValue,
+        exchange,
+        topic,
+        type,
+        subscription,
+        businessTransaction,
+        databaseName,
+        databaseHost,
+        datasetName,
+        datasetNamespace,
+        isManual,
+        group,
+        consumerGroup,
+        hasRoutingKey,
+        kafkaClusterId,
+        partition);
   }
 
   @SuppressFBWarnings(
@@ -399,8 +439,8 @@ public class DataStreamsTags {
     }
     int nonNullSize = 0;
 
-    // hashable tags are 0-7: bus, direction, exchange, topic, type, subscription, kafkaClusterId,
-    // businessTransaction
+    // hashable tags are 0-9: bus, direction, exchange, topic, type, subscription, kafkaClusterId,
+    // businessTransaction, databaseName, databaseHost
     for (int i = 0; i < AGGREGATION_TAGS_START; i++) {
       String value = valueByIndex(i);
       if (value != null) {
@@ -409,7 +449,7 @@ public class DataStreamsTags {
       }
     }
 
-    // aggregation tags are 8-12: datasetName, datasetNamespace, isManual, group, consumerGroup
+    // aggregation tags are 10-14: datasetName, datasetNamespace, isManual, group, consumerGroup
     long aggregationHash = hash;
     for (int i = AGGREGATION_TAGS_START; i < VALUE_TAGS_START; i++) {
       String value = valueByIndex(i);
@@ -419,7 +459,7 @@ public class DataStreamsTags {
       }
     }
 
-    // values are 13-14: partition, hasRoutingKey
+    // values are 15-16: partition, hasRoutingKey
     long completeHash = aggregationHash;
     for (int i = VALUE_TAGS_START; i < size(); i++) {
       String value = valueByIndex(i);
@@ -475,6 +515,10 @@ public class DataStreamsTags {
         return this.kafkaClusterId;
       case BUSINESS_TRANSACTION_INDEX:
         return this.businessTransaction;
+      case DATABASE_NAME_INDEX:
+        return this.databaseName;
+      case DATABASE_HOST_INDEX:
+        return this.databaseHost;
       case DATASET_NAME_INDEX:
         return this.datasetName;
       case DATASET_NAMESPACE_INDEX:
@@ -512,6 +556,10 @@ public class DataStreamsTags {
         return KAFKA_CLUSTER_ID_TAG;
       case BUSINESS_TRANSACTION_INDEX:
         return BUSINESS_TRANSACTION_TAG;
+      case DATABASE_NAME_INDEX:
+        return DATABASE_NAME_TAG;
+      case DATABASE_HOST_INDEX:
+        return DATABASE_HOST_TAG;
       case DATASET_NAME_INDEX:
         return DATASET_NAME_TAG;
       case DATASET_NAMESPACE_INDEX:
@@ -604,6 +652,14 @@ public class DataStreamsTags {
     return tagByIndex(BUSINESS_TRANSACTION_INDEX);
   }
 
+  public String getDatabaseName() {
+    return tagByIndex(DATABASE_NAME_INDEX);
+  }
+
+  public String getDatabaseHost() {
+    return tagByIndex(DATABASE_HOST_INDEX);
+  }
+
   public String getHasRoutingKey() {
     return tagByIndex(HAS_ROUTING_KEY_INDEX);
   }
@@ -673,6 +729,10 @@ public class DataStreamsTags {
         + getPartition()
         + "', businessTransaction='"
         + getBusinessTransaction()
+        + "', databaseName='"
+        + getDatabaseName()
+        + "', databaseHost='"
+        + getDatabaseHost()
         + "', hash='"
         + getHash()
         + "', aggregationHash='"

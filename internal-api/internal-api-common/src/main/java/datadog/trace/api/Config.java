@@ -405,6 +405,7 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUCKET_DURATION_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_BUSINESS_TRANSACTIONS;
+import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_DATABASE_WRITES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_HTTP_ENDPOINT_STATS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_STREAMS_TRANSACTION_EXTRACTORS;
@@ -1443,6 +1444,7 @@ public class Config {
   private final String dataStreamsTransactionExtractors;
   private final String dataStreamsBusinessTransactions;
   private final boolean dataStreamsHttpEndpointStatsEnabled;
+  private final boolean dataStreamsDatabaseWritesEnabled;
 
   private final boolean serviceDiscoveryEnabled;
 
@@ -3389,6 +3391,8 @@ public class Config {
     dataStreamsBusinessTransactions = configProvider.getString(DATA_STREAMS_BUSINESS_TRANSACTIONS);
     dataStreamsHttpEndpointStatsEnabled =
         configProvider.getBoolean(DATA_STREAMS_HTTP_ENDPOINT_STATS_ENABLED, false);
+    dataStreamsDatabaseWritesEnabled =
+        configProvider.getBoolean(DATA_STREAMS_DATABASE_WRITES_ENABLED, false);
 
     azureAppServices = configProvider.getBoolean(AZURE_APP_SERVICES, false);
     traceAgentPath = configProvider.getString(TRACE_AGENT_PATH);
@@ -5621,6 +5625,10 @@ public class Config {
 
   public boolean isDataStreamsHttpEndpointStatsEnabled() {
     return dataStreamsHttpEndpointStatsEnabled;
+  }
+
+  public boolean isDataStreamsDatabaseWritesEnabled() {
+    return dataStreamsDatabaseWritesEnabled;
   }
 
   public String getDataStreamsTransactionExtractors() {

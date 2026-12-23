@@ -8,6 +8,7 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.sp
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DBM_TRACE_PREPARED_STATEMENTS;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DSM_DATABASE_WRITES;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.INJECT_COMMENT;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.logMissingQueryInfo;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.logSQLException;
@@ -17,6 +18,7 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -57,7 +59,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
   public static class PreparedStatementAdvice {
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static ContextScope onEnter(@Advice.This final Statement statement) {
+    public static ContextScope onEnter(
+        @Advice.This final Statement statement,
+        @Advice.Local("databaseWrite") DataStreamsContext databaseWrite) {
       int depth = CallDepthThreadLocalMap.incrementCallDepth(Statement.class);
       if (depth > 0) {
         return null;
@@ -108,6 +112,9 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         DECORATE.onConnection(span, connectionContext);
         DECORATE.onPreparedStatement(span, queryInfo);
         DECORATE.withBaseHash(span, dbInfo, oracleServiceHash);
+        if (DSM_DATABASE_WRITES) {
+          databaseWrite = DECORATE.databaseWrite(span, dbInfo);
+        }
 
         return activateSpan(span);
       } catch (SQLException e) {
@@ -119,13 +126,18 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void stopSpan(
-        @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+        @Advice.Enter final ContextScope scope,
+        @Advice.Thrown final Throwable throwable,
+        @Advice.Local("databaseWrite") final DataStreamsContext databaseWrite) {
       CallDepthThreadLocalMap.decrementCallDepth(Statement.class);
       if (scope == null) {
         return;
       }
       AgentSpan span = spanFromScope(scope);
       DECORATE.onError(span, throwable);
+      if (databaseWrite != null && throwable == null) {
+        DECORATE.onDatabaseWrite(span, databaseWrite);
+      }
       DECORATE.beforeFinish(span);
       scope.close();
       span.finish();

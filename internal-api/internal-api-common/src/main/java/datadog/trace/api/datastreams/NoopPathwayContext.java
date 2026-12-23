@@ -19,6 +19,11 @@ public class NoopPathwayContext implements PathwayContext {
   public void setCheckpoint(DataStreamsContext context, Consumer<StatsPoint> pointConsumer) {}
 
   @Override
+  public StatsPoint leafCheckpoint(DataStreamsContext context) {
+    return null;
+  }
+
+  @Override
   public void saveStats(StatsPoint point) {}
 
   @Override

@@ -1212,6 +1212,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_STREAMS_DATABASE_WRITES_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "false",
+        "aliases": []
+      }
+    ],
     "DD_DATA_STREAMS_ENABLED": [
       {
         "version": "A",

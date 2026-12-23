@@ -5,6 +5,7 @@ import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsContext.fromTags;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
+import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.PathwayContext.PROPAGATION_KEY_BASE64;
 import static datadog.trace.util.FNV64Hash.Version.v1;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -218,6 +219,64 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertNotEquals(0L, third.getHash());
     assertEquals(55L, third.getPathwayLatencyNano());
     assertEquals(30L, third.getEdgeLatencyNano());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "in", "out", "in,out"})
+  void aLeafCheckpointLeavesTheRestOfThePathwayAsItWas(String before) throws IOException {
+    List<StatsPoint> leaves = new ArrayList<>();
+    List<StatsPoint> without = new ArrayList<>();
+    List<StatsPoint> with = new ArrayList<>();
+    String contextWithout = runPathway(before, null, without);
+    String contextWith = runPathway(before, leaves, with);
+
+    assertEquals(contextWithout, contextWith);
+    assertEquals(without.size(), with.size());
+    for (int i = 0; i < with.size(); i++) {
+      StatsPoint expected = without.get(i);
+      StatsPoint actual = with.get(i);
+      assertEquals(expected.getHash(), actual.getHash());
+      assertEquals(expected.getParentHash(), actual.getParentHash());
+      assertEquals(expected.getAggregationHash(), actual.getAggregationHash());
+      assertEquals(expected.getPathwayLatencyNano(), actual.getPathwayLatencyNano());
+      assertEquals(expected.getEdgeLatencyNano(), actual.getEdgeLatencyNano());
+    }
+
+    assertEquals(2, leaves.size());
+    boolean started = !before.isEmpty();
+    long parent = before.startsWith("in") ? without.get(0).getHash() : 0;
+    for (StatsPoint leaf : leaves) {
+      assertEquals(parent, leaf.getParentHash());
+      assertNotEquals(0L, leaf.getHash());
+      assertEquals(started ? 10L : 0L, leaf.getEdgeLatencyNano());
+    }
+    assertEquals(leaves.get(0).getHash(), leaves.get(1).getHash());
+  }
+
+  private static String runPathway(String before, List<StatsPoint> leaves, List<StatsPoint> points)
+      throws IOException {
+    ControllableTimeSource timeSource = new ControllableTimeSource();
+    DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
+    for (String direction : before.isEmpty() ? new String[0] : before.split(",")) {
+      timeSource.advance(MILLISECONDS.toNanos(5));
+      context.setCheckpoint(
+          fromTags(
+              DataStreamsTags.create(
+                  "kafka", "in".equals(direction) ? INBOUND : OUTBOUND, direction)),
+          points::add);
+    }
+    timeSource.advance(10);
+    if (leaves != null) {
+      DataStreamsTags tags =
+          DataStreamsTags.createWithDatabase("postgresql", OUTBOUND, "db-1", "orders");
+      leaves.add(context.leafCheckpoint(fromTags(tags)));
+      leaves.add(context.leafCheckpoint(fromTags(tags)));
+      assertEquals(!before.isEmpty(), context.isStarted());
+    }
+    timeSource.advance(MILLISECONDS.toNanos(5));
+    context.setCheckpoint(fromTags(DataStreamsTags.create("kafka", OUTBOUND, "next")), points::add);
+    context.setCheckpoint(DataStreamsContext.forHttpClient(), points::add);
+    return context.encode();
   }
 
   @Test
