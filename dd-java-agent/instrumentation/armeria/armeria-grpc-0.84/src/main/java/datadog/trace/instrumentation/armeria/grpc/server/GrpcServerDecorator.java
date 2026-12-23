@@ -1,12 +1,16 @@
 package datadog.trace.instrumentation.armeria.grpc.server;
 
+import static datadog.trace.api.KnownTags.LEGACY_GRPC_STATUS_CODE;
+import static datadog.trace.api.KnownTags.RPC_GRPC_STATUS_CODE;
+import static datadog.trace.api.KnownTags.STATUS_CODE;
+import static datadog.trace.api.KnownTags.STATUS_DESCRIPTION;
+
 import datadog.trace.api.Config;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ErrorPriorities;
-import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.ServerDecorator;
@@ -88,10 +92,10 @@ public class GrpcServerDecorator extends ServerDecorator {
   }
 
   public void onStatus(final AgentSpan span, final Status status) {
-    span.setTag("status.code", status.getCode().name());
-    span.setTag("grpc.status.code", status.getCode().name());
-    span.setTag(InstrumentationTags.GRPC_STATUS_CODE, status.getCode().value());
-    span.setTag("status.description", status.getDescription());
+    span.setTag(STATUS_CODE, status.getCode().name());
+    span.setTag(LEGACY_GRPC_STATUS_CODE, status.getCode().name());
+    span.setTag(RPC_GRPC_STATUS_CODE, status.getCode().value());
+    span.setTag(STATUS_DESCRIPTION, status.getDescription());
     span.setError(
         SERVER_ERROR_STATUSES.get(status.getCode().value()), ErrorPriorities.HTTP_SERVER_DECORATOR);
   }

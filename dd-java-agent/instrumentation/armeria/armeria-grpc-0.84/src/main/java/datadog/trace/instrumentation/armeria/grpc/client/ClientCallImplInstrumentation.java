@@ -2,6 +2,8 @@ package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.api.KnownTags.MESSAGE_TYPE;
+import static datadog.trace.api.KnownTags.RESPONSE_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -264,7 +266,7 @@ public final class ClientCallImplInstrumentation
       if (clientSpan != null && OPERATION_NAME.equals(clientSpan.getOperationName())) {
         AgentSpan messageSpan =
             startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
-                .setTag("message.type", clientSpan.getTag("response.type"));
+                .setTag(MESSAGE_TYPE, clientSpan.getTag(RESPONSE_TYPE));
         DECORATE.afterStart(messageSpan);
         return activateSpan(messageSpan);
       }
