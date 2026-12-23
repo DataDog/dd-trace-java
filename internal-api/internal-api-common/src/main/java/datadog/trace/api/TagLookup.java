@@ -7,7 +7,7 @@ import javax.annotation.Nullable;
  * A fixed set of tag names, resolved once, for a consumer that reads the same tags from every span
  * (client-side stats reads its peer tags from each one). Each name is resolved to its known-tag id,
  * or marked custom, and to the ids it falls back to on inbound and outbound spans (see {@link
- * KnownTagCodec#directionalKeyOf}), so reading the set costs no name resolution per span. The slot
+ * KnownTagCodec#directionalIdOf}), so reading the set costs no name resolution per span. The slot
  * bits of all of those ids are folded into one mask per level, which lets a dense store rule out
  * the whole set with a mask test: a span that holds none of the tags pays a few bit operations, not
  * a lookup per name.
@@ -84,7 +84,7 @@ public final class TagLookup {
     long span = 0L;
     long trace = 0L;
     for (int i = 0; i < n; i++) {
-      long id = KnownTagCodec.keyOf(names[i]);
+      long id = KnownTagCodec.idOf(names[i]);
       ids[i] = id;
       if (id == 0) {
         custom[customCount++] = i;
@@ -94,8 +94,8 @@ public final class TagLookup {
         bits[i] = DenseIdStore.slotBit(id);
         levels[i] = DenseIdStore.levelOf(id);
       }
-      inbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_INBOUND);
-      outbound[i] = KnownTagCodec.directionalKeyOf(names[i], KnownTagCodec.DIRECTION_OUTBOUND);
+      inbound[i] = KnownTagCodec.directionalIdOf(names[i], KnownTagCodec.DIRECTION_INBOUND);
+      outbound[i] = KnownTagCodec.directionalIdOf(names[i], KnownTagCodec.DIRECTION_OUTBOUND);
       if (inbound[i] != 0 || outbound[i] != 0) {
         directional[directionalCount++] = i;
       }

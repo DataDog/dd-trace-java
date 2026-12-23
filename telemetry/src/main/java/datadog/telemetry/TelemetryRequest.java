@@ -115,12 +115,13 @@ public class TelemetryRequest {
   }
 
   /**
-   * Whether the profiler is reported enabled when the application starts: an armed profiler is idle
-   * until remote config starts it, which the profiler reports as a product change then.
+   * Whether the profiler is reported enabled when the application starts: a profiler enabled with
+   * 'ready' is idle until remote config starts it, which the profiler reports as a product change
+   * then.
    */
   static boolean isProfilerEnabledAtStartup(
       boolean profilingEnabled, ProfilingEnablement enablement) {
-    return profilingEnabled && enablement != ProfilingEnablement.ARMED;
+    return profilingEnabled && enablement != ProfilingEnablement.READY;
   }
 
   public void writeInstallSignature() {

@@ -2233,17 +2233,10 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
         if (serviceName == null) {
           serviceName = parentServiceName;
         }
-        RequestContext requestContext =
-            ((DDSpanContext) resolvedParentSpanContext).getRequestContext();
-        if (requestContext != null) {
-          requestContextDataAppSec = requestContext.getData(RequestContextSlot.APPSEC);
-          requestContextDataIast = requestContext.getData(RequestContextSlot.IAST);
-          ciVisibilityContextData = requestContext.getData(RequestContextSlot.CI_VISIBILITY);
-        } else {
-          requestContextDataAppSec = null;
-          requestContextDataIast = null;
-          ciVisibilityContextData = null;
-        }
+        // Request-scoped product data lives on the shared trace collector
+        requestContextDataAppSec = null;
+        requestContextDataIast = null;
+        ciVisibilityContextData = null;
         propagationTags = tracer.propagationTagsFactory.empty();
       } else {
         long endToEndStartTime;
@@ -2378,14 +2371,19 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       final TagMap mergedTracerTags = traceConfig.mergedTracerTags;
       boolean mergedTracerTagsNeedsIntercept = traceConfig.mergedTracerTagsNeedsIntercept;
 
-      if (builderRequestContextDataAppSec != null) {
-        requestContextDataAppSec = builderRequestContextDataAppSec;
-      }
-      if (builderCiVisibilityContextData != null) {
-        ciVisibilityContextData = builderCiVisibilityContextData;
-      }
-      if (builderRequestContextDataIast != null) {
-        requestContextDataIast = builderRequestContextDataIast;
+      // Builder request data belongs to the span that starts the local trace. A local child can
+      // start after the root has published and the collector has released the trace's data, so
+      // data it set there would never be closed.
+      if (!(resolvedParentSpanContext instanceof DDSpanContext)) {
+        if (builderRequestContextDataAppSec != null) {
+          requestContextDataAppSec = builderRequestContextDataAppSec;
+        }
+        if (builderCiVisibilityContextData != null) {
+          ciVisibilityContextData = builderCiVisibilityContextData;
+        }
+        if (builderRequestContextDataIast != null) {
+          requestContextDataIast = builderRequestContextDataIast;
+        }
       }
 
       // a parent span ID implies a resolved parent; extracted contexts report themselves as remote

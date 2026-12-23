@@ -23,6 +23,7 @@ import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.debugger.DebuggerConfigBridge;
+import datadog.trace.api.function.StrategyConsumer;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -38,6 +39,8 @@ import datadog.trace.bootstrap.instrumentation.api.ErrorPriorities;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.SpanWrapper;
+import datadog.trace.bootstrap.instrumentation.api.TagContributor;
+import datadog.trace.bootstrap.instrumentation.api.TagExtractor;
 import datadog.trace.core.util.StackTraces;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -593,6 +596,29 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
     return this;
   }
 
+  /**
+   * Applies {@code extractor} holding the span's tag lock once for the whole call, instead of once
+   * per {@code setTag}; the extractor sees the span's usual tag semantics. Kept small so it inlines
+   * and each call site sees its exact extractor type.
+   */
+  @Override
+  @StrategyConsumer
+  public <T> DDSpan setTagsFrom(final T source, final TagExtractor<T> extractor) {
+    if (source != null) {
+      context.setTagsFrom(source, extractor);
+    }
+    return this;
+  }
+
+  /** Like {@link #setTagsFrom(Object, TagExtractor)}, for a {@link TagContributor}. */
+  @Override
+  public DDSpan setTagsFrom(final TagContributor contributor) {
+    if (contributor != null) {
+      context.setTagsFrom(contributor);
+    }
+    return this;
+  }
+
   @Override
   public AgentSpan setAllTags(Map<String, ?> map) {
     context.setAllTags(map);
@@ -609,6 +635,11 @@ public class DDSpan implements AgentSpan, CoreSpan<DDSpan>, AttachableWrapper, S
   @Override
   public Object getTag(final String tag) {
     return context.getTag(tag);
+  }
+
+  @Override
+  public Object getTag(final long tagId) {
+    return context.getTag(tagId);
   }
 
   @Override

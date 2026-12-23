@@ -79,7 +79,7 @@ class TagLookupTest {
       String[] expected = new String[names.size()];
       int expectedFound = 0;
       for (int i = 0; i < names.size(); i++) {
-        long id = KnownTagCodec.keyOf(names.get(i));
+        long id = KnownTagCodec.idOf(names.get(i));
         Object value = id == 0 ? null : store.load(id);
         if (value != null) {
           expected[i] = value.toString();
@@ -154,7 +154,7 @@ class TagLookupTest {
   @ParameterizedTest
   @MethodSource("stores")
   void namesSharingAnIdAllGetTheValue(Function<IdStore, IdStore> newStore) {
-    assertEquals(KnownTagCodec.keyOf("http.method"), KnownTagCodec.keyOf("http.request.method"));
+    assertEquals(KnownTagCodec.idOf("http.method"), KnownTagCodec.idOf("http.request.method"));
     TagLookup lookup = TagLookup.of("http.method", "http.request.method", "http.method");
     String[] expected = {"GET", "GET", "GET"};
 
@@ -213,7 +213,7 @@ class TagLookupTest {
   @Test
   void indexesOfOneTagChainInNameOrder() {
     TagLookup lookup = TagLookup.of("http.method", "peer.service", "http.request.method");
-    int first = lookup.indexOf(KnownTagCodec.keyOf("http.method"));
+    int first = lookup.indexOf(KnownTagCodec.idOf("http.method"));
     assertEquals(0, first);
     assertEquals(2, lookup.nextIndexOfSameTag(first));
     assertEquals(-1, lookup.nextIndexOfSameTag(2));

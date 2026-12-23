@@ -9,7 +9,6 @@ import datadog.trace.test.agent.decoder.DecodedSpanEvent;
 import datadog.trace.test.agent.decoder.DecodedSpanLink;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +36,7 @@ class SpanV1Test {
     packer.packInt(SpanV1.SPAN_FIELD_PARENT_ID);
     packer.packBigInteger(new BigInteger(UNSIGNED_ID));
 
-    SpanV1 span = SpanV1.unpack(unpacker(packer), new ArrayList<>());
+    SpanV1 span = SpanV1.unpack(unpacker(packer), new DuplicateRejectingStringTable());
 
     assertEquals(UNSIGNED_ID_BITS, span.getSpanId(), "span id above Long.MAX_VALUE");
     assertEquals(UNSIGNED_ID_BITS, span.getParentId(), "parent id above Long.MAX_VALUE");
@@ -61,7 +60,8 @@ class SpanV1Test {
     packer.packInt(SpanV1.LINK_FIELD_SPAN_ID);
     packer.packBigInteger(new BigInteger(UNSIGNED_ID));
 
-    List<DecodedSpanLink> links = SpanV1.unpackSpanLinks(unpacker(packer), new ArrayList<>());
+    List<DecodedSpanLink> links =
+        SpanV1.unpackSpanLinks(unpacker(packer), new DuplicateRejectingStringTable());
 
     assertEquals(1, links.size());
     assertEquals(UNSIGNED_ID_BITS, links.get(0).getSpanId(), "link span id above Long.MAX_VALUE");
@@ -73,7 +73,8 @@ class SpanV1Test {
     MessageBufferPacker packer = MessagePack.newDefaultBufferPacker();
     packer.packArrayHeader(0);
 
-    assertEquals(emptyList(), SpanV1.unpackSpanLinks(unpacker(packer), new ArrayList<>()));
+    assertEquals(
+        emptyList(), SpanV1.unpackSpanLinks(unpacker(packer), new DuplicateRejectingStringTable()));
   }
 
   @Test
@@ -102,7 +103,8 @@ class SpanV1Test {
     packer.packInt(SpanV1.INT_VALUE_TYPE);
     packer.packLong(7L);
 
-    List<DecodedSpanEvent> events = SpanV1.unpackSpanEvents(unpacker(packer), new ArrayList<>());
+    List<DecodedSpanEvent> events =
+        SpanV1.unpackSpanEvents(unpacker(packer), new DuplicateRejectingStringTable());
 
     assertEquals(1, events.size());
     DecodedSpanEvent event = events.get(0);
@@ -136,8 +138,7 @@ class SpanV1Test {
     packer.packLong(1L);
     packer.packInt(SpanV1.SPAN_FIELD_TYPE);
     packer.packInt(2);
-    List<String> stringTable = new ArrayList<>();
-    stringTable.add("");
+    DuplicateRejectingStringTable stringTable = new DuplicateRejectingStringTable();
 
     SpanV1 span = SpanV1.unpack(unpacker(packer), stringTable);
 
@@ -157,8 +158,29 @@ class SpanV1Test {
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> SpanV1.unpackSpanEvents(unpacker, new ArrayList<>()),
+        () -> SpanV1.unpackSpanEvents(unpacker, new DuplicateRejectingStringTable()),
         "missing time");
+  }
+
+  @Test
+  void rejectsDuplicateInlineStringsAcrossPayloadHeaderAndSpan() throws IOException {
+    MessageBufferPacker packer = MessagePack.newDefaultBufferPacker();
+    packer.packMapHeader(2);
+    packer.packInt(3); // Payload language name.
+    packer.packString("dup");
+    packer.packInt(MessageV1.FIELD_CHUNKS);
+    packer.packArrayHeader(1);
+    packer.packMapHeader(1);
+    packer.packInt(4); // Chunk spans.
+    packer.packArrayHeader(1);
+    packer.packMapHeader(1);
+    packer.packInt(SpanV1.SPAN_FIELD_SERVICE);
+    packer.packString("dup");
+    MessageUnpacker unpacker = unpacker(packer);
+
+    IllegalArgumentException error =
+        assertThrows(IllegalArgumentException.class, () -> MessageV1.unpack(unpacker));
+    assertEquals("Duplicate inline streaming string: dup", error.getMessage());
   }
 
   @Test
@@ -166,7 +188,9 @@ class SpanV1Test {
     MessageBufferPacker packer = MessagePack.newDefaultBufferPacker();
     packer.packArrayHeader(0);
 
-    assertEquals(emptyList(), SpanV1.unpackSpanEvents(unpacker(packer), new ArrayList<>()));
+    assertEquals(
+        emptyList(),
+        SpanV1.unpackSpanEvents(unpacker(packer), new DuplicateRejectingStringTable()));
   }
 
   private static void packAttributeKey(MessageBufferPacker packer, String key, int valueType)
@@ -180,7 +204,7 @@ class SpanV1Test {
     packer.packMapHeader(1);
     packer.packInt(SpanV1.SPAN_FIELD_SPAN_ID);
     packer.packBigInteger(id);
-    return SpanV1.unpack(unpacker(packer), new ArrayList<>()).getSpanId();
+    return SpanV1.unpack(unpacker(packer), new DuplicateRejectingStringTable()).getSpanId();
   }
 
   /** A 16-byte trace identifier whose low-order half is {@link #UNSIGNED_ID_BITS}. */

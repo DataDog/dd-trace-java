@@ -9764,6 +9764,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_REDIS_ENABLED", "DD_INTEGRATION_REDIS_ENABLED"]
       }
     ],
+    "DD_TRACE_REDIS_POOL_VALIDATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED", "DD_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED"]
+      }
+    ],
     "DD_TRACE_REJECTED_EXECUTION_HANDLER_ENABLED": [
       {
         "version": "A",
@@ -12254,7 +12262,7 @@
     ],
     "OTEL_TRACES_EXPORTER": [
       {
-        "version": "C",
+        "version": "G",
         "type": "string",
         "default": null,
         "aliases": []
