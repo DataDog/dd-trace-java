@@ -22,6 +22,8 @@ public final class OtlpConfig {
   public static final String METRICS_OTEL_CARDINALITY_LIMIT = "metrics.otel.cardinality.limit";
   public static final String METRICS_OTEL_EXPERIMENTAL_ENABLED =
       "metrics.otel.experimental.enabled";
+  // Pod and container identity on the OTLP metrics resource: see ContainerIdentity
+  public static final String METRICS_OTEL_CONTAINER_IDENTITY = "metrics.otel.container.identity";
   // OTel SDK self-monitoring metrics (otel.sdk.*), emitted through the OTLP metrics pipeline
   public static final String TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED =
       "trace.otel.sdk.self.monitoring.metrics.enabled";
@@ -60,6 +62,14 @@ public final class OtlpConfig {
     CUMULATIVE,
     DELTA,
     LOWMEMORY
+  }
+
+  /** Which Kubernetes and container identity the tracer adds to the OTLP metrics resource. */
+  public enum ContainerIdentity {
+    /** The pod UID and the container identity: pod and container tags. */
+    ALL,
+    /** Only the pod UID: pod tags, no container tags. */
+    POD
   }
 
   private OtlpConfig() {}

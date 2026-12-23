@@ -74,6 +74,7 @@ extra["excludedClassesCoverage"] = listOf(
   "datadog.trace.payloadtags.PayloadTagsData.PathAndValue",
   "datadog.trace.api.llmobs.LLMObsTags",
   "datadog.trace.api.config.OtlpConfig.Compression",
+  "datadog.trace.api.config.OtlpConfig.ContainerIdentity",
   "datadog.trace.api.config.OtlpConfig.Protocol",
   "datadog.trace.api.config.OtlpConfig.Temporality",
 )
