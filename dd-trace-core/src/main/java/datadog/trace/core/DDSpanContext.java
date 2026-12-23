@@ -538,6 +538,10 @@ public class DDSpanContext implements AgentSpanContext, ProfilerContext, TagStor
     }
     if (propagationTags != null) {
       setTag(PARENT_ID, propagationTags.getLastParentId());
+    } else if (knownTags.load(KnownTags.DD_PARENT_ID) != null) {
+      // A local child has no last parent id of its own: hide one inherited from the tracer's tags,
+      // as setting it from an empty instance did. The read keeps the common case free of setTag.
+      setTag(PARENT_ID, null);
     }
   }
 

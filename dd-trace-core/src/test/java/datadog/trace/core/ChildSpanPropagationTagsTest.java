@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.trace.api.DDTags.PARENT_ID;
 import static datadog.trace.api.TracePropagationStyle.DATADOG;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_KEEP;
 import static datadog.trace.api.sampling.PrioritySampling.USER_KEEP;
@@ -8,6 +9,7 @@ import static datadog.trace.core.CoreSpan.OWN_PROPAGATION_TAGS;
 import static datadog.trace.core.CoreSpan.ROOT_PROPAGATION_TAGS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -114,6 +116,41 @@ class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
     assertTrue(child.spanContext().hasOwnPropagationTags());
     assertEquals("probe", ownTags(child).get("_dd.p.debug"));
     assertFalse(root.spanContext().getPropagationTags().createTagMap().containsKey("_dd.p.debug"));
+  }
+
+  /** A tracer-level {@code _dd.parent_id} is hidden on local children, as on the root. */
+  @Test
+  void inheritedParentIdIsClearedOnLocalChildren() {
+    CoreTracer configured =
+        tracerBuilder()
+            .writer(new ListWriter())
+            .defaultSpanTags(Collections.singletonMap(PARENT_ID, "configured"))
+            .build();
+    try {
+      DDSpan root = (DDSpan) configured.buildSpan("test", "root").start();
+      DDSpan child =
+          (DDSpan) configured.buildSpan("test", "child").asChildOf(root.spanContext()).start();
+
+      assertNull(child.getTag(PARENT_ID));
+      assertFalse(child.spanContext().hasOwnPropagationTags());
+    } finally {
+      configured.close();
+    }
+  }
+
+  /** A child of another tracer's span keeps its own tags, built by its own tracer. */
+  @Test
+  void childOfAnotherTracersSpanHoldsItsOwnPropagationTags() {
+    CoreTracer other = tracerBuilder().writer(new ListWriter()).build();
+    try {
+      DDSpan foreignRoot = (DDSpan) other.buildSpan("test", "root").start();
+      DDSpan child = childOf(foreignRoot);
+
+      assertTrue(child.spanContext().hasOwnPropagationTags());
+      assertEquals(expectedOwnTags(child), ownTags(child));
+    } finally {
+      other.close();
+    }
   }
 
   private DDSpan extractedRoot(DDTraceId traceId, String header) {
