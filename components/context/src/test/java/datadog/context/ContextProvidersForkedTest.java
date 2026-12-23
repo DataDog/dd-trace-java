@@ -99,6 +99,11 @@ class ContextProvidersForkedTest {
           }
 
           @Override
+          public ContextScope manualAttach(@Nonnull Context context) {
+            return new NoopContextScope(root());
+          }
+
+          @Override
           public ContextHandle checkpoint(@Nonnull Context context) {
             return context;
           }
@@ -139,6 +144,10 @@ class ContextProvidersForkedTest {
 
     // NOOP manager, context will always be root
     assertTrue(manager.isCaptureEnabled());
+    try (ContextScope scope = context.manualAttach()) {
+      assertSame(root(), scope.context());
+      assertSame(root(), Context.current());
+    }
     manager.setCaptureEnabled(false); // custom manager ignores the capture flag
     assertTrue(manager.isCaptureEnabled());
     assertSame(context, context.checkpoint());

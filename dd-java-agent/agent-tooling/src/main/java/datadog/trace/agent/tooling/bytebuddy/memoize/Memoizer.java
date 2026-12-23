@@ -229,8 +229,8 @@ public final class Memoizer {
       for (AnnotationDescription ann : type.getDeclaredAnnotations()) {
         record(annotationMatcherIds, ann.getAnnotationType(), memo);
       }
-      // members are visited with flyweight outlines where possible; nearly all of them match
-      // nothing
+      // members are visited with flyweight outlines where possible;
+      // nearly all of them match nothing
       OutlineMembers.visitFields(type, memo, MATCH_FIELD);
       OutlineMembers.visitMethods(type, memo, MATCH_METHOD);
       record(type.isInterface() ? interfaceMatcherIds : classMatcherIds, type, memo);

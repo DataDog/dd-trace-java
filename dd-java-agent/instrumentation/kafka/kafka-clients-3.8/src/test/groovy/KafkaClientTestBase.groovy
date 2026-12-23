@@ -3,6 +3,7 @@ import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.test.asserts.TraceAssert
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.Config
+import datadog.trace.api.InstrumenterConfig
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.api.config.TracerConfig
 import datadog.trace.api.DDTags
@@ -27,6 +28,7 @@ import org.apache.kafka.common.header.internals.RecordHeaders
 import org.apache.kafka.common.serialization.StringSerializer
 
 import java.nio.charset.StandardCharsets
+import org.springframework.core.task.SimpleAsyncTaskExecutor
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
 import org.springframework.kafka.core.KafkaTemplate
@@ -46,6 +48,8 @@ import static datadog.trace.agent.test.asserts.TagsAssert.codeOriginTags
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan
 
 abstract class KafkaClientTestBase extends VersionedNamingTestBase {
   static final SHARED_TOPIC = "shared.topic"
@@ -172,6 +176,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
 
     // set the topic that needs to be consumed
     def containerProperties = new ContainerProperties(SHARED_TOPIC)
+    keepIterationsAlive(containerProperties)
 
     // create a Kafka MessageListenerContainer
     def container = new KafkaMessageListenerContainer<>(consumerFactory, containerProperties)
@@ -370,6 +375,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
 
     // set the topic that needs to be consumed
     def containerProperties = new ContainerProperties(SHARED_TOPIC)
+    keepIterationsAlive(containerProperties)
 
     // create a Kafka MessageListenerContainer
     def container = new KafkaMessageListenerContainer<>(consumerFactory, containerProperties)
@@ -503,6 +509,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
 
     // set the topic that needs to be consumed
     def containerProperties = new ContainerProperties(SHARED_TOPIC)
+    keepIterationsAlive(containerProperties)
 
     // create a Kafka MessageListenerContainer
     def container = new KafkaMessageListenerContainer<>(consumerFactory, containerProperties)
@@ -846,6 +853,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
 
     // set the topic that needs to be consumed
     def containerProperties = new ContainerProperties(SHARED_TOPIC)
+    keepIterationsAlive(containerProperties)
 
     // create a Kafka MessageListenerContainer
     def container = new KafkaMessageListenerContainer<>(consumerFactory, containerProperties)
@@ -1057,6 +1065,22 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
         "$InstrumentationTags.KAFKA_RECORDS_COUNT" recordCount
         defaultTags(true)
       }
+    }
+  }
+
+  private static void keepIterationsAlive(ContainerProperties containerProperties) {
+    if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
+      // Tests set a one-second iteration timeout. An outer scope prevents expiry while
+      // each listener installs its code-origin probes.
+      def listenerExecutor = new SimpleAsyncTaskExecutor("kafka-test-listener-")
+      listenerExecutor.setTaskDecorator { task ->
+        return {
+          activateSpan(noopSpan()).withCloseable {
+            task.run()
+          }
+        } as Runnable
+      }
+      containerProperties.setListenerTaskExecutor(listenerExecutor)
     }
   }
 

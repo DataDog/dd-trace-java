@@ -77,6 +77,7 @@ public final class OtlpLogsService {
     this.exporter = exporterId(config.getOtlpLogsProtocol(), sender);
   }
 
+  @VisibleForTesting
   OtlpLogsService(
       OtlpLogsCollector collector,
       OtlpSender sender,
@@ -161,7 +162,7 @@ public final class OtlpLogsService {
     try {
       OtlpPayload payload = collector.waitForLogs(intervalMillis);
       if (payload != OtlpPayload.EMPTY) {
-        int logRecordCount = collector.getLogRecordCount();
+        int logRecordCount = payload.getItemCount();
         export = exportRecorder.start(logRecordCount);
         RemoteApi.Response response = sender.send(payload);
         export.finish(response);
