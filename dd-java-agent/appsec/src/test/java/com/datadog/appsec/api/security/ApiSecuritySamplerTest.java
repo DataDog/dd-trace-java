@@ -711,6 +711,22 @@ class ApiSecuritySamplerTest extends DDJavaSpecification {
     assertEquals(singletonList("framework:unknown"), metrics.get(0).tags);
   }
 
+  @Test
+  void missingRouteMetricIsNotReportedWhenNoHttpMethodWasPublished() {
+    // given: no route, URL or method, as in gRPC server requests
+    AppSecRequestContext ctx = createContext(null, null, 200);
+    ApiSecuritySamplerImpl sampler = new ApiSecuritySamplerImpl();
+
+    // when
+    boolean preSampled = sampler.preSampleRequest(ctx, "grpc-server");
+
+    // then
+    assertFalse(preSampled);
+
+    // and
+    assertEquals(0, missingRouteMetrics().size());
+  }
+
   /** Returns the {@code api_security.missing_route} metrics reported so far. */
   private static List<WafMetric> missingRouteMetrics() {
     WafMetricCollector.get().prepareMetrics();
