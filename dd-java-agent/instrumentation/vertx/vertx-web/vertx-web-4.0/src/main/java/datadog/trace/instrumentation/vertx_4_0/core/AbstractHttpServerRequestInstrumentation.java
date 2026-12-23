@@ -47,12 +47,7 @@ public abstract class AbstractHttpServerRequestInstrumentation extends Instrumen
     transformer.applyAdvice(
         isPublic().and(isMethod()).and(named("headers")).and(takesNoArguments()),
         className + "$HeadersAdvice");
-    transformer.applyAdvice(
-        isPublic()
-            .and(isMethod())
-            .and(named("params"))
-            .and(takesNoArguments().or(takesArguments(boolean.class))),
-        className + "$ParamsAdvice");
+    instrumentParams(transformer, takesNoArguments().or(takesArguments(boolean.class)));
     transformer.applyAdvice(
         isMethod().and(takesNoArguments()).and(attributesFilter()),
         className + "$AttributesAdvice");
@@ -67,6 +62,13 @@ public abstract class AbstractHttpServerRequestInstrumentation extends Instrumen
     transformer.applyAdvice(
         isPublic().and(isMethod()).and(named("getCookie")).and(takesArgument(0, String.class)),
         className + "$GetCookieAdvice");
+  }
+
+  protected final void instrumentParams(
+      MethodTransformer transformer, ElementMatcher.Junction<MethodDescription> arguments) {
+    transformer.applyAdvice(
+        isPublic().and(isMethod()).and(named("params")).and(arguments),
+        className + "$ParamsAdvice");
   }
 
   @RequiresRequestContext(RequestContextSlot.IAST)
