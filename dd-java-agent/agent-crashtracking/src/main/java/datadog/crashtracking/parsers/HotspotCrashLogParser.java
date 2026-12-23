@@ -109,6 +109,15 @@ public final class HotspotCrashLogParser {
   private static final Pattern REGISTER_LINE_START =
       Pattern.compile("^\\s*[A-Za-z][A-Za-z0-9]*\\s*=\\s*0x");
   private static final Pattern SUBSECTION_TITLE = Pattern.compile("^\\s*[A-Za-z][\\w ]*:.+$");
+  // The error header at the top of the log, e.g. "#  SIGSEGV (0xb) at pc=0x..., pid=1, tid=2".
+  // Group 1 is the signal name. It's a fallback for logs cut off before the "siginfo:" line.
+  private static final Pattern SIGNAL_HEADER_PARSER =
+      Pattern.compile("^#\\s+([A-Z][A-Z0-9]*)\\s+\\(0x[0-9a-fA-F]+\\)\\s+at pc=");
+  // e.g. "#  Internal Error (debug.cpp:271), pid=1, tid=2" or
+  // "#  Out of Memory Error (/build/src/hotspot/os/linux/os_linux.cpp:2749), pid=1, tid=2".
+  // Group 1 is the error, group 2 the source location, which may be a full build path.
+  private static final Pattern ERROR_HEADER_PARSER =
+      Pattern.compile("^#\\s+(Internal Error|Out of Memory Error)\\s+\\(([^)]*)\\)");
   private static final Pattern COMPILED_JAVA_ADDRESS_PARSER =
       Pattern.compile("@\\s+(0x[0-9a-fA-F]+)\\s+\\[(0x[0-9a-fA-F]+)\\+(0x[0-9a-fA-F]+)\\]");
 
@@ -342,6 +351,34 @@ public final class HotspotCrashLogParser {
     return threadDescriptor;
   }
 
+  /**
+   * Returns the signal named by an error header line, or {@code null} if the line isn't a signal
+   * header. {@code INVALID}, which some JVMs report for an out of memory crash, isn't a signal.
+   */
+  static String parseHeaderSignal(String line) {
+    Matcher matcher = SIGNAL_HEADER_PARSER.matcher(line);
+    if (!matcher.find() || "INVALID".equals(matcher.group(1))) {
+      return null;
+    }
+    return matcher.group(1);
+  }
+
+  /**
+   * Returns the error and source location of an internal error header line, such as {@code
+   * "Internal Error (debug.cpp:271)"}, or {@code null} if the line isn't one. Only the file name of
+   * the location is kept: a full build path can hold arbitrary directory names, and the file name
+   * and line number are what tell one internal error apart from another.
+   */
+  static String parseHeaderError(String line) {
+    Matcher matcher = ERROR_HEADER_PARSER.matcher(line);
+    if (!matcher.find()) {
+      return null;
+    }
+    String location = matcher.group(2).trim();
+    int lastSeparator = Math.max(location.lastIndexOf('/'), location.lastIndexOf('\\'));
+    return matcher.group(1) + " (" + location.substring(lastSeparator + 1) + ")";
+  }
+
   private static List<String> parseHotspotJvmArgs(String line) {
     if (line == null || !line.startsWith(HOTSPOT_JVM_ARGS_PREFIX)) {
       return null;
@@ -358,6 +395,8 @@ public final class HotspotCrashLogParser {
     String datetimeRaw = null;
     boolean incomplete = false;
     String oomMessage = null;
+    String headerSignal = null;
+    String headerError = null;
     Map<String, String> registers = new LinkedHashMap<>();
     Map<String, String> registerToMemoryMapping = new LinkedHashMap<>();
     String currentRegisterToMemoryMapping = "";
@@ -381,6 +420,12 @@ public final class HotspotCrashLogParser {
           }
           break;
         case MESSAGE:
+          if (headerSignal == null && headerError == null && line.startsWith("#  ")) {
+            headerSignal = parseHeaderSignal(line);
+            if (headerSignal == null) {
+              headerError = parseHeaderError(line);
+            }
+          }
           if (line.toLowerCase(Locale.ROOT).contains("core dump")) {
             // break out of the message block
             state = State.HEADER;
@@ -569,6 +614,13 @@ public final class HotspotCrashLogParser {
     } else if (sigInfo != null && sigInfo.name != null) {
       kind = sigInfo.name;
       message = "Process terminated by signal " + kind;
+    } else if (headerSignal != null) {
+      // the log was cut off before its siginfo line, but its header names the signal
+      kind = headerSignal;
+      message = "Process terminated by signal " + kind;
+    } else if (headerError != null) {
+      kind = "InternalError";
+      message = "Process terminated by " + headerError;
     } else {
       kind = "InternalError";
       message = "Process terminated by Internal error";

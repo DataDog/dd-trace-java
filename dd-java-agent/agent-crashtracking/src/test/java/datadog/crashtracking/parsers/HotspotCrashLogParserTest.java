@@ -49,8 +49,56 @@ public class HotspotCrashLogParserTest {
     assertNotNull(crashLog.error.stack);
     assertNotNull(crashLog.error.stack.frames);
     assertEquals(0, crashLog.error.stack.frames.length);
+    // cut off before its siginfo line, so the signal comes from the error header
+    assertEquals("SIGSEGV", crashLog.error.kind);
+    assertEquals("Process terminated by signal SIGSEGV", crashLog.error.message);
+  }
+
+  @TableTest({
+    "scenario             | line                                                                               | expected",
+    "SIGSEGV              | '#  SIGSEGV (0xb) at pc=0x00007f37a18bc187, pid=161958, tid=2169438'               | SIGSEGV ",
+    "SIGSEGV sent by kill | '#  SIGSEGV (0xb) at pc=0x00007f011ab1ccd5 (sent by kill), pid=576034, tid=576034' | SIGSEGV ",
+    "SIGBUS               | '#  SIGBUS (0xa) at pc=0x0000000102ae422c, pid=59675, tid=0x0000000000004a03'      | SIGBUS  ",
+    "INVALID              | '#  INVALID (0xe0000000) at pc=0x0000000000000000, pid=96267, tid=0x1103'          |         ",
+    "internal error       | '#  Internal Error (debug.cpp:271), pid=74045, tid=34819'                          |         ",
+    "other message line   | '#  fatal error: OutOfMemory encountered: Java heap space'                         |         "
+  })
+  public void testParseHeaderSignal(String line, String expected) {
+    assertEquals(expected, HotspotCrashLogParser.parseHeaderSignal(line));
+  }
+
+  @TableTest({
+    "scenario             | line                                                                                                       | expected                               ",
+    "file name only       | '#  Internal Error (debug.cpp:271), pid=74045, tid=34819'                                                  | Internal Error (debug.cpp:271)         ",
+    "full build path      | '#  Internal Error (/builddir/build/BUILD/openjdk/src/hotspot/share/opto/loopopts.cpp:1234), pid=1, tid=2' | Internal Error (loopopts.cpp:1234)     ",
+    "native out of memory | '#  Out of Memory Error (/build/src/hotspot/os/linux/os_linux.cpp:2749), pid=1, tid=7'                     | Out of Memory Error (os_linux.cpp:2749)",
+    "windows path         | '#  Internal Error (c:\\build\\src\\hotspot\\share\\runtime\\os.cpp:42), pid=1, tid=2'                     | Internal Error (os.cpp:42)             ",
+    "signal header        | '#  SIGSEGV (0xb) at pc=0x00007f37a18bc187, pid=161958, tid=2169438'                                       |                                        "
+  })
+  public void testParseHeaderError(String line, String expected) {
+    assertEquals(expected, HotspotCrashLogParser.parseHeaderError(line));
+  }
+
+  @Test
+  public void testIncompleteInternalErrorKeepsItsLocation() {
+    // An internal error log cut off before its thread section, so it has no frames
+    String log =
+        "#\n"
+            + "# A fatal error has been detected by the Java Runtime Environment:\n"
+            + "#\n"
+            + "#  Internal Error (/builddir/build/BUILD/openjdk/src/hotspot/share/opto/loopopts.cpp:1234), pid=1, tid=7\n"
+            + "#  assert(n != nullptr) failed: must not be null\n"
+            + "#\n"
+            + "# JRE version: OpenJDK Runtime Environment (17.0.11+9) (build 17.0.11+9-LTS)\n"
+            + "# Core dump will be written.\n";
+
+    CrashLog crashLog = new HotspotCrashLogParser().parse(UUID.randomUUID().toString(), log);
+
+    assertTrue(crashLog.incomplete);
+    assertEquals(0, crashLog.error.stack.frames.length);
     assertEquals("InternalError", crashLog.error.kind);
-    assertEquals("Process terminated by Internal error", crashLog.error.message);
+    assertEquals(
+        "Process terminated by Internal Error (loopopts.cpp:1234)", crashLog.error.message);
   }
 
   /** macOS aarch64 uses lowercase register names: x0-x28, fp, lr, sp, pc, cpsr */
