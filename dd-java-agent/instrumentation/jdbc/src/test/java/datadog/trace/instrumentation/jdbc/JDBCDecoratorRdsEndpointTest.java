@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.SkipAgentInstallation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.jdbc.DBInfo;
 import datadog.trace.bootstrap.instrumentation.jdbc.JDBCConnectionContext;
@@ -15,6 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
+@SkipAgentInstallation
 class JDBCDecoratorRdsEndpointTest extends AbstractInstrumentationTest {
 
   @TableTest({
