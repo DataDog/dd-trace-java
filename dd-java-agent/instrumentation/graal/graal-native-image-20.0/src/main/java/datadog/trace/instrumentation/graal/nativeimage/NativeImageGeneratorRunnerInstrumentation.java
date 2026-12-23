@@ -8,6 +8,7 @@ import datadog.environment.SystemProperties;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.env.CapturedEnvironment;
+import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Arrays;
 import java.util.List;
 import net.bytebuddy.asm.Advice;
@@ -34,6 +35,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(@Advice.Argument(value = 0, readOnly = false) String[] args) {
       int oldLength = args.length;
+
+      ConfigProvider.captureBuildTimeSettings();
 
       // attempt to extract configured image name, so we can use it for the service name
       for (int i = 0; i < oldLength; i++) {
@@ -134,7 +137,12 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.bootstrap.config.provider.ConfigConverter:build_time,"
               + "datadog.trace.bootstrap.config.provider.ConfigConverter$ValueOfLookup:build_time,"
               + "datadog.trace.bootstrap.config.provider.ConfigProvider:build_time,"
-              + "datadog.trace.bootstrap.config.provider.ConfigProvider$Singleton:build_time,"
+              // rerun, so OTEL_* settings and the configuration file are read by the running
+              // application
+              + "datadog.trace.bootstrap.config.provider.ConfigProvider$Singleton:rerun,"
+              + "datadog.trace.bootstrap.config.provider.PropertiesConfigSource:build_time,"
+              // rerun, because the builder and the running application both create a ConfigProvider
+              + "datadog.trace.bootstrap.config.provider.civisibility.CiEnvironmentVariables:rerun,"
               + "datadog.trace.bootstrap.config.provider.CapturedEnvironmentConfigSource:build_time,"
               + "datadog.trace.bootstrap.config.provider.EnvironmentConfigSource:build_time,"
               + "datadog.trace.bootstrap.config.provider.OtelEnvironmentConfigSource:build_time,"

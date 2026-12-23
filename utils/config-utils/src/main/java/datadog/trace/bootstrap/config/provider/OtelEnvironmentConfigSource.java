@@ -52,6 +52,7 @@ import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigOrigin;
 import datadog.trace.api.TracePropagationStyle;
+import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.config.inversion.ConfigHelper;
 import java.io.BufferedInputStream;
@@ -292,31 +293,25 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     }
   }
 
-  private boolean traceOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + TRACE_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_TRACE_OTEL_ENABLED;
+  private boolean otelEnabled(String key, boolean defaultValue) {
+    String enabled = getDatadogProperty("dd." + key);
+    if (null == enabled) {
+      // set when building a native image
+      enabled = CapturedEnvironment.get().getProperties().get(key);
     }
+    return null != enabled ? Boolean.parseBoolean(enabled) : defaultValue;
+  }
+
+  private boolean traceOtelEnabled() {
+    return otelEnabled(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED);
   }
 
   private boolean metricsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + METRICS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_METRICS_OTEL_ENABLED;
-    }
+    return otelEnabled(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED);
   }
 
   private boolean logsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + LOGS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_LOGS_OTEL_ENABLED;
-    }
+    return otelEnabled(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED);
   }
 
   /**
