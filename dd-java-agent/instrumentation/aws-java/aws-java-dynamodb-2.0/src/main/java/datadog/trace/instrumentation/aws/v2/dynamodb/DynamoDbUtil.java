@@ -1,9 +1,9 @@
 package datadog.trace.instrumentation.aws.v2.dynamodb;
 
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DYNAMO_PRIMARY_KEY_1;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DYNAMO_PRIMARY_KEY_1_VALUE;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DYNAMO_PRIMARY_KEY_2;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DYNAMO_PRIMARY_KEY_2_VALUE;
+import static datadog.trace.api.KnownTags.DYNAMODB_PRIMARY_KEY_1;
+import static datadog.trace.api.KnownTags.DYNAMODB_PRIMARY_KEY_1_VALUE;
+import static datadog.trace.api.KnownTags.DYNAMODB_PRIMARY_KEY_2;
+import static datadog.trace.api.KnownTags.DYNAMODB_PRIMARY_KEY_2_VALUE;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.ArrayList;
@@ -51,8 +51,8 @@ public class DynamoDbUtil {
     if (keys.size() == 1) {
       // Single primary key case
       Map.Entry<String, AttributeValue> entry = keys.entrySet().iterator().next();
-      span.setTag(DYNAMO_PRIMARY_KEY_1, entry.getKey());
-      span.setTag(DYNAMO_PRIMARY_KEY_1_VALUE, extractValueAsString(entry.getValue()));
+      span.setTag(DYNAMODB_PRIMARY_KEY_1, entry.getKey());
+      span.setTag(DYNAMODB_PRIMARY_KEY_1_VALUE, extractValueAsString(entry.getValue()));
     } else {
       // Sort keys alphabetically
       List<String> keyNames = new ArrayList<>(keys.keySet());
@@ -60,13 +60,13 @@ public class DynamoDbUtil {
 
       // First key (alphabetically)
       String primaryKey1Name = keyNames.get(0);
-      span.setTag(DYNAMO_PRIMARY_KEY_1, primaryKey1Name);
-      span.setTag(DYNAMO_PRIMARY_KEY_1_VALUE, extractValueAsString(keys.get(primaryKey1Name)));
+      span.setTag(DYNAMODB_PRIMARY_KEY_1, primaryKey1Name);
+      span.setTag(DYNAMODB_PRIMARY_KEY_1_VALUE, extractValueAsString(keys.get(primaryKey1Name)));
 
       // Second key
       String primaryKey2Name = keyNames.get(1);
-      span.setTag(DYNAMO_PRIMARY_KEY_2, primaryKey2Name);
-      span.setTag(DYNAMO_PRIMARY_KEY_2_VALUE, extractValueAsString(keys.get(primaryKey2Name)));
+      span.setTag(DYNAMODB_PRIMARY_KEY_2, primaryKey2Name);
+      span.setTag(DYNAMODB_PRIMARY_KEY_2_VALUE, extractValueAsString(keys.get(primaryKey2Name)));
     }
   }
 }
