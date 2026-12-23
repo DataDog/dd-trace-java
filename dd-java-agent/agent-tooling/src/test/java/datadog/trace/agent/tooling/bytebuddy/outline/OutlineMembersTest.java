@@ -169,10 +169,8 @@ class OutlineMembersTest {
     TypeOutline pending = new TypeOutline(ClassFile.outline(bytecode));
     List<Integer> fields = new ArrayList<>();
     List<Integer> methods = new ArrayList<>();
-    OutlineMembers.visitFields(
-        pending, new BitSet(), new BitSet(), (ids, f, memo) -> fields.add(f.hashCode()));
-    OutlineMembers.visitMethods(
-        pending, new BitSet(), new BitSet(), (ids, m, memo) -> methods.add(m.hashCode()));
+    OutlineMembers.visitFields(pending, new BitSet(), (f, memo) -> fields.add(f.hashCode()));
+    OutlineMembers.visitMethods(pending, new BitSet(), (m, memo) -> methods.add(m.hashCode()));
 
     assertEquals(expectedFields, fields);
     assertEquals(expectedMethods, methods);
