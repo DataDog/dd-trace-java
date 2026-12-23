@@ -16,6 +16,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.URIDataAdapter;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
+import java.io.IOException;
 import java.util.Map;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
@@ -120,6 +121,26 @@ public class TomcatDecorator
       }
     }
     return status;
+  }
+
+  /**
+   * Saves the status of a committed response that Tomcat is about to replace with 500 because of an
+   * {@link IOException}. As in {@code AbstractProcessor.setErrorState}, that is almost certainly a
+   * client disconnect. Other failures keep the 500.
+   */
+  public static void saveSentStatus(final org.apache.coyote.Response response) {
+    org.apache.coyote.Request request = response.getRequest();
+    if (request == null || request.getAttribute(DD_REAL_STATUS_CODE) != null) {
+      return;
+    }
+    Object throwable = request.getAttribute("javax.servlet.error.exception");
+    if (throwable == null) {
+      // Servlet 5+ (Tomcat 10+)
+      throwable = request.getAttribute("jakarta.servlet.error.exception");
+    }
+    if (throwable instanceof IOException) {
+      request.setAttribute(DD_REAL_STATUS_CODE, response.getStatus());
+    }
   }
 
   @Override

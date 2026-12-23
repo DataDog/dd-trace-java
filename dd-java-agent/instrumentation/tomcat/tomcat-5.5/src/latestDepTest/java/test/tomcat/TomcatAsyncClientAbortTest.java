@@ -1,0 +1,141 @@
+package test.tomcat;
+
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.US_ASCII;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.api.DDTags;
+import datadog.trace.core.DDSpan;
+import datadog.trace.instrumentation.tomcat.TomcatDecorator;
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.file.Files;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.apache.catalina.Context;
+import org.apache.catalina.startup.Tomcat;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/**
+ * When a client disconnects from an async response, Tomcat sets the status of the committed
+ * response to 500. The server span must keep the status that was sent.
+ */
+class TomcatAsyncClientAbortTest extends AbstractInstrumentationTest {
+  private static final int TIMEOUT_MILLIS = 5000;
+
+  private static ScheduledExecutorService eventWriter;
+  private static Tomcat tomcat;
+  private static int port;
+
+  @BeforeAll
+  static void startTomcat() throws Exception {
+    eventWriter = Executors.newSingleThreadScheduledExecutor();
+    File baseDir = Files.createTempDirectory("tomcat-async-abort").toFile();
+    baseDir.deleteOnExit();
+    tomcat = new Tomcat();
+    tomcat.setBaseDir(baseDir.getAbsolutePath());
+    tomcat.setPort(0);
+    Context context = tomcat.addContext("", baseDir.getAbsolutePath());
+    Tomcat.addServlet(context, "events", new EventsServlet()).setAsyncSupported(true);
+    context.addServletMappingDecoded("/events", "events");
+    tomcat.start();
+    port = tomcat.getConnector().getLocalPort();
+  }
+
+  @AfterAll
+  static void stopTomcat() throws Exception {
+    if (eventWriter != null) {
+      eventWriter.shutdownNow();
+    }
+    if (tomcat != null) {
+      tomcat.stop();
+      tomcat.destroy();
+    }
+  }
+
+  @Test
+  void clientAbortKeepsTheSentStatus() throws Exception {
+    try (Socket socket = new Socket("localhost", port)) {
+      socket.setSoTimeout(TIMEOUT_MILLIS);
+      OutputStream out = socket.getOutputStream();
+      out.write("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(US_ASCII));
+      out.flush();
+      BufferedReader in =
+          new BufferedReader(new InputStreamReader(socket.getInputStream(), ISO_8859_1));
+      assertEquals("HTTP/1.1 200", in.readLine().trim());
+      String line = in.readLine();
+      while (line != null && !line.startsWith("data:")) {
+        line = in.readLine();
+      }
+      assertEquals("data: ping", line);
+      // close with a reset, like a browser that leaves the page
+      socket.setSoLinger(true, 0);
+    }
+
+    writer.waitForTraces(1);
+    DDSpan span = writer.get(0).get(0);
+    assertEquals(200, span.getHttpStatusCode());
+    assertFalse(span.isError());
+    assertEquals(IOException.class.getName(), span.getTag(DDTags.ERROR_TYPE));
+  }
+
+  @Test
+  void onlyIoExceptionsAfterCommitKeepTheSentStatus() {
+    assertEquals(200, savedStatus(true, new IOException("Broken pipe")));
+    assertNull(savedStatus(true, new IllegalStateException("application failure")));
+    assertNull(savedStatus(true, null));
+    assertNull(savedStatus(false, new IOException("Broken pipe")));
+  }
+
+  private static Object savedStatus(boolean committed, Throwable error) {
+    org.apache.coyote.Request request = new org.apache.coyote.Request();
+    org.apache.coyote.Response response = new org.apache.coyote.Response();
+    response.setRequest(request);
+    response.setStatus(200);
+    response.setCommitted(committed);
+    if (error != null) {
+      request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, error);
+    }
+    response.setStatus(500);
+    return request.getAttribute(TomcatDecorator.DD_REAL_STATUS_CODE);
+  }
+
+  /** Sends events from a non-container thread until the client is gone, like an SSE endpoint. */
+  static final class EventsServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) {
+      resp.setContentType("text/event-stream");
+      AsyncContext async = req.startAsync();
+      async.setTimeout(0);
+      eventWriter.scheduleAtFixedRate(
+          () -> {
+            try {
+              OutputStream out = async.getResponse().getOutputStream();
+              out.write("data: ping\n\n".getBytes(US_ASCII));
+              out.flush();
+            } catch (IOException | IllegalStateException e) {
+              throw new IllegalStateException(e); // stops this task
+            }
+          },
+          // after the container thread has left the servlet
+          100,
+          20,
+          TimeUnit.MILLISECONDS);
+    }
+  }
+}
