@@ -50,6 +50,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.jctools.queues.MessagePassingQueue;
@@ -70,6 +71,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
 
   private final Map<Long, Map<String, StatsBucket>> timeToBucket = new HashMap<>();
   private final MessagePassingQueue<InboxItem> inbox = Queues.mpscArrayQueue(1024);
+  private final BusinessTransactions businessTransactions;
   private final DatastreamsPayloadWriter payloadWriter;
   private final DDAgentFeaturesDiscovery features;
   private final TimeSource timeSource;
@@ -135,6 +137,25 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       Supplier<TraceConfig> traceConfigSupplier,
       DatastreamsPayloadWriter payloadWriter,
       long bucketDurationNanos) {
+    this(
+        sink,
+        features,
+        timeSource,
+        traceConfigSupplier,
+        payloadWriter,
+        bucketDurationNanos,
+        Config.get().getDataStreamsBusinessTransactions());
+  }
+
+  DefaultDataStreamsMonitoring(
+      Sink sink,
+      DDAgentFeaturesDiscovery features,
+      TimeSource timeSource,
+      Supplier<TraceConfig> traceConfigSupplier,
+      DatastreamsPayloadWriter payloadWriter,
+      long bucketDurationNanos,
+      String businessTransactions) {
+    this.businessTransactions = BusinessTransactions.parse(businessTransactions);
     this.features = features;
     this.timeSource = timeSource;
     this.traceConfigSupplier = traceConfigSupplier;
@@ -331,12 +352,56 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   public void setCheckpoint(AgentSpan span, DataStreamsContext context) {
     PathwayContext pathwayContext = span.spanContext().getPathwayContext();
     if (pathwayContext != null) {
-      pathwayContext.setCheckpoint(context, this::add);
-      long pathwayHash = pathwayContext.getHash();
-      if (pathwayHash != 0) {
-        span.setTag(PATHWAY_HASH, Long.toUnsignedString(pathwayHash));
+      if (context == DataStreamsContext.forHttpServer() && !businessTransactions.isEmpty()) {
+        long spanId = span.getSpanId();
+        pathwayContext.setCheckpoint(
+            context,
+            point -> {
+              StatsPoint displaced = pathwayContext.holdPoint(point, spanId);
+              if (displaced != null) {
+                add(displaced);
+              }
+            });
+      } else {
+        pathwayContext.setCheckpoint(context, this::add);
       }
+      tagPathwayHash(span, pathwayContext);
     }
+  }
+
+  private static void tagPathwayHash(AgentSpan span, PathwayContext pathwayContext) {
+    long pathwayHash = pathwayContext.getHash();
+    if (pathwayHash != 0) {
+      span.setTag(PATHWAY_HASH, Long.toUnsignedString(pathwayHash));
+    }
+  }
+
+  @Override
+  public void resolveHttpServerCheckpoint(AgentSpan span, String method, String path) {
+    if (businessTransactions.isEmpty()) {
+      return;
+    }
+    PathwayContext pathwayContext = span.spanContext().getPathwayContext();
+    StatsPoint request =
+        pathwayContext != null ? pathwayContext.takeHeldPoint(span.getSpanId()) : null;
+    if (request == null) {
+      return;
+    }
+    String name = businessTransactions.match(method, path);
+    if (name == null) {
+      add(request);
+      return;
+    }
+    add(pathwayContext.startBusinessTransaction(request, name, path, newTransactionId()));
+    tagPathwayHash(span, pathwayContext);
+  }
+
+  private static long newTransactionId() {
+    long id;
+    do {
+      id = ThreadLocalRandom.current().nextLong();
+    } while (id == 0);
+    return id;
   }
 
   @Override
@@ -471,6 +536,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
                   getStatsBucket(
                       statsPoint.getTimestampNanos(), statsPoint.getServiceNameOverride());
               statsBucket.addPoint(statsPoint);
+              if (statsPoint.getTransactionId() != 0) {
+                statsBucket.addTransaction(BusinessTransactions.record(statsPoint));
+              }
             } else if (payload instanceof Backlog) {
               Backlog backlog = (Backlog) payload;
               StatsBucket statsBucket =

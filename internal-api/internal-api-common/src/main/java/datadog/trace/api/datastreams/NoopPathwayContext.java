@@ -27,6 +27,27 @@ public class NoopPathwayContext implements PathwayContext {
   }
 
   @Override
+  public long getTransactionId() {
+    return 0L;
+  }
+
+  @Override
+  public StatsPoint holdPoint(StatsPoint point, long spanId) {
+    return null;
+  }
+
+  @Override
+  public StatsPoint takeHeldPoint(long spanId) {
+    return null;
+  }
+
+  @Override
+  public StatsPoint startBusinessTransaction(
+      StatsPoint request, String name, String path, long id) {
+    return request;
+  }
+
+  @Override
   public String encode() {
     return null;
   }

@@ -17,5 +17,13 @@ public interface PathwayContext {
 
   StatsPoint getSavedStats();
 
+  long getTransactionId();
+
+  StatsPoint holdPoint(StatsPoint point, long spanId);
+
+  StatsPoint takeHeldPoint(long spanId);
+
+  StatsPoint startBusinessTransaction(StatsPoint request, String name, String path, long id);
+
   String encode() throws IOException;
 }

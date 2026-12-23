@@ -10,6 +10,8 @@ public class StatsPoint implements InboxItem {
   private final long edgeLatencyNano;
   private final long payloadSizeBytes;
   private final String serviceNameOverride;
+  private final long transactionId;
+  private final String transactionPath;
 
   public StatsPoint(
       DataStreamsTags tags,
@@ -21,6 +23,32 @@ public class StatsPoint implements InboxItem {
       long edgeLatencyNano,
       long payloadSizeBytes,
       String serviceNameOverride) {
+    this(
+        tags,
+        hash,
+        parentHash,
+        aggregationHash,
+        timestampNanos,
+        pathwayLatencyNano,
+        edgeLatencyNano,
+        payloadSizeBytes,
+        serviceNameOverride,
+        0,
+        null);
+  }
+
+  public StatsPoint(
+      DataStreamsTags tags,
+      long hash,
+      long parentHash,
+      long aggregationHash,
+      long timestampNanos,
+      long pathwayLatencyNano,
+      long edgeLatencyNano,
+      long payloadSizeBytes,
+      String serviceNameOverride,
+      long transactionId,
+      String transactionPath) {
     this.tags = tags;
     this.hash = hash;
     this.parentHash = parentHash;
@@ -30,6 +58,23 @@ public class StatsPoint implements InboxItem {
     this.edgeLatencyNano = edgeLatencyNano;
     this.payloadSizeBytes = payloadSizeBytes;
     this.serviceNameOverride = serviceNameOverride;
+    this.transactionId = transactionId;
+    this.transactionPath = transactionPath;
+  }
+
+  public StatsPoint withPayloadSize(long payloadSizeBytes) {
+    return new StatsPoint(
+        tags,
+        hash,
+        parentHash,
+        aggregationHash,
+        timestampNanos,
+        pathwayLatencyNano,
+        edgeLatencyNano,
+        payloadSizeBytes,
+        serviceNameOverride,
+        transactionId,
+        transactionPath);
   }
 
   public DataStreamsTags getTags() {
@@ -66,6 +111,14 @@ public class StatsPoint implements InboxItem {
 
   public String getServiceNameOverride() {
     return serviceNameOverride;
+  }
+
+  public long getTransactionId() {
+    return transactionId;
+  }
+
+  public String getTransactionPath() {
+    return transactionPath;
   }
 
   @Override
