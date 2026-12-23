@@ -2,8 +2,6 @@ package com.datadog.profiling.uploader;
 
 import datadog.trace.api.Platform;
 import datadog.trace.api.profiling.RecordingInputStream;
-import io.airlift.compress.zstd.ZstdOutputStream;
-import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -229,29 +227,35 @@ final class CompressingRequestBody extends RequestBody {
 
   private void attemptWrite(@Nonnull InputStream inputStream, @Nonnull OutputStream outputStream)
       throws IOException {
+    OutputStream nonClosingOutputStream =
+        new OutputStream() {
+          @Override
+          public void write(int b) throws IOException {
+            outputStream.write(b);
+          }
+
+          @Override
+          public void write(byte[] b, int off, int len) throws IOException {
+            outputStream.write(b, off, len);
+          }
+
+          @Override
+          public void flush() throws IOException {
+            outputStream.flush();
+          }
+
+          @Override
+          public void close() throws IOException {
+            // Do not propagate close; call 'flush()' instead.
+            // Compression streams must be 'closed' because they finalize the compression in that
+            // method.
+            flush();
+          }
+        };
     try (OutputStream sinkStream =
         isCompressed(inputStream)
-            ? new BufferedOutputStream(outputStream) {
-              @Override
-              public void close() throws IOException {
-                // Do not propagate close; call 'flush()' instead.
-                // Compression streams must be 'closed' because they finalize the
-                // compression
-                // in that method.
-                flush();
-              }
-            }
-            : new BufferedOutputStream(
-                outputStreamMapper.apply(
-                    new BufferedOutputStream(outputStream) {
-                      @Override
-                      public void close() throws IOException {
-                        // Do not propagate close; call 'flush()' instead.
-                        // Compression streams must be 'closed' because they finalize the
-                        // compression in that method.
-                        flush();
-                      }
-                    }))) {
+            ? nonClosingOutputStream
+            : outputStreamMapper.apply(nonClosingOutputStream)) {
       BufferedSink sink = Okio.buffer(Okio.sink(sinkStream));
       try (Source source = Okio.buffer(Okio.source(inputStream))) {
         sink.writeAll(source);
@@ -380,7 +384,7 @@ final class CompressingRequestBody extends RequestBody {
   private static OutputStream toZstdStream(@Nonnull OutputStream os) throws IOException {
     // Default compression level is 3 which provides a good balance between performance and
     // compression ratio
-    return new ZstdOutputStream(os);
+    return ReusableZstdOutputStream.create(os);
   }
 
   private static OutputStream toLz4Stream(@Nonnull OutputStream os) throws IOException {
