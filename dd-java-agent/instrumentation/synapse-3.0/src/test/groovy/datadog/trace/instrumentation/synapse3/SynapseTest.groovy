@@ -141,6 +141,27 @@ abstract class SynapseTest extends VersionedNamingTestBase {
     statusCode == 200
   }
 
+  def "test plain request is traced when the worker exits after the response is written"() {
+    setup:
+    // the worker serves ?wsdl itself, then waits until the I/O reactor has written the response
+    def query = "wsdl&${LateWorkerExitGetProcessor.WORKER_EXITS_LATE}"
+    def request = new Request.Builder()
+      .url("http://127.0.0.1:${port}/services/SimpleStockQuoteService?${query}")
+      .get()
+      .build()
+
+    when:
+    int statusCode = client.newCall(request).execute().code()
+
+    then:
+    assertTraces(1) {
+      trace(1) {
+        serverSpan(it, 0, 'GET', statusCode, query)
+      }
+    }
+    statusCode == 200
+  }
+
   def "test passthru request is traced"() {
     setup:
     def request = new Request.Builder()
