@@ -551,7 +551,7 @@ class ProfilingRemoteConfigHandlerTest {
   }
 
   @Test
-  void removingRemoteConfigRevertsToIdleWhenArmed() throws Exception {
+  void removingRemoteConfigRevertsToIdleWhenReady() throws Exception {
     ProfilingRemoteConfigHandler handler = handlerWhereTheLocalConfigEnablesProfiling();
     handler.onConfigsChanged(enabledConfig());
 

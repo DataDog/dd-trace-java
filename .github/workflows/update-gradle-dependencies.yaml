@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Update Gradle dependencies
     env:
-      MIN_DEPENDENCY_AGE_HOURS: 48
+      MIN_DEPENDENCY_AGE_HOURS: 49
     permissions:
       contents: read
       id-token: write # Required for OIDC token federation

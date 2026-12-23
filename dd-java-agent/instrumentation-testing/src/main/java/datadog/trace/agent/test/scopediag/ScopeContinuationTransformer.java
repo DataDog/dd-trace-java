@@ -87,8 +87,12 @@ final class ScopeContinuationTransformer {
     ClassLoader loader = ScopeContinuationTransformer.class.getClassLoader();
     try {
       // Related core types can otherwise load these targets reentrantly while they are transformed.
+      // Initialize them too, so they are linked: retransforming a class while another thread links
+      // it gives the transformers corrupt bytecode and fails the batch (JDK-8277444, not fixed in
+      // JDK 8). Tracer threads take their first spans and scopes while the companion agent
+      // installs.
       for (String target : TARGET_SUFFIXES) {
-        Class.forName(corePackage + target, false, loader);
+        Class.forName(corePackage + target, true, loader);
       }
     } catch (ClassNotFoundException missingCoreTracer) {
       throw new IllegalStateException(

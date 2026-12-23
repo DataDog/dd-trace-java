@@ -7,6 +7,10 @@ import static datadog.trace.api.telemetry.LoginEvent.SIGN_UP;
 import static datadog.trace.api.telemetry.LoginFramework.SPRING_SECURITY;
 import static datadog.trace.api.telemetry.LoginVersion.V1;
 import static datadog.trace.api.telemetry.LoginVersion.V2;
+import static datadog.trace.api.telemetry.RaspBlockOutcome.FAILURE;
+import static datadog.trace.api.telemetry.RaspBlockOutcome.IRRELEVANT;
+import static datadog.trace.api.telemetry.RaspBlockOutcome.SUCCESS;
+import static datadog.trace.api.telemetry.RuleType.LFI;
 import static datadog.trace.api.telemetry.RuleType.SQL_INJECTION;
 import static datadog.trace.api.telemetry.WafMetricCollector.AIGuardRedaction.NOT_APPLIED;
 import static java.util.Arrays.asList;
@@ -100,7 +104,7 @@ class WafMetricCollectorTest {
     collector.wafUpdates("rules.3", false);
     collector.raspRuleEval(SQL_INJECTION);
     collector.raspRuleEval(SQL_INJECTION);
-    collector.raspRuleMatch(SQL_INJECTION, false);
+    collector.raspRuleMatch(SQL_INJECTION, IRRELEVANT);
     collector.raspRuleEval(SQL_INJECTION);
     collector.raspTimeout(SQL_INJECTION);
     collector.raspErrorCode(RuleType.SHELL_INJECTION, DD_WAF_RUN_INTERNAL_ERROR);
@@ -147,7 +151,11 @@ class WafMetricCollectorTest {
         metrics.get(4),
         "rasp.rule.match",
         1,
-        tagSet("rule_type:sql_injection", "waf_version:waf_ver1", "block:false"));
+        tagSet(
+            "rule_type:sql_injection",
+            "waf_version:waf_ver1",
+            "event_rules_version:rules.3",
+            "block:irrelevant"));
 
     assertAppSecCount(
         RaspTimeout.class,
@@ -335,7 +343,7 @@ class WafMetricCollectorTest {
     collector.wafInit("waf_ver1", "rules.1", true);
     collector.raspRuleEval(ruleType);
     collector.raspRuleEval(ruleType);
-    collector.raspRuleMatch(ruleType, false);
+    collector.raspRuleMatch(ruleType, IRRELEVANT);
     collector.raspRuleEval(ruleType);
     collector.raspTimeout(ruleType);
     collector.raspErrorCode(ruleType, DD_WAF_RUN_INTERNAL_ERROR);
@@ -367,7 +375,7 @@ class WafMetricCollectorTest {
             "rule_variant:" + ruleType.variant,
             "waf_version:waf_ver1",
             "event_rules_version:rules.1",
-            "block:false"));
+            "block:irrelevant"));
 
     assertAppSecCount(
         RaspTimeout.class,
@@ -654,26 +662,32 @@ class WafMetricCollectorTest {
   }
 
   @TableTest({
-    "scenario                 | ruleType          | blocked",
-    "sql injection, block     | SQL_INJECTION     | true   ",
-    "sql injection            | SQL_INJECTION     | false  ",
-    "lfi, block               | LFI               | true   ",
-    "lfi                      | LFI               | false  ",
-    "ssrf request, block      | SSRF_REQUEST      | true   ",
-    "ssrf request             | SSRF_REQUEST      | false  ",
-    "ssrf response, block     | SSRF_RESPONSE     | true   ",
-    "ssrf response            | SSRF_RESPONSE     | false  ",
-    "shell injection, block   | SHELL_INJECTION   | true   ",
-    "shell injection          | SHELL_INJECTION   | false  ",
-    "command injection, block | COMMAND_INJECTION | true   ",
-    "command injection        | COMMAND_INJECTION | false  "
+    "scenario                      | ruleType          | outcome    | blockTag  ",
+    "sql injection, success        | SQL_INJECTION     | SUCCESS    | success   ",
+    "sql injection, failure        | SQL_INJECTION     | FAILURE    | failure   ",
+    "sql injection, irrelevant     | SQL_INJECTION     | IRRELEVANT | irrelevant",
+    "lfi, success                  | LFI               | SUCCESS    | success   ",
+    "lfi, failure                  | LFI               | FAILURE    | failure   ",
+    "lfi, irrelevant               | LFI               | IRRELEVANT | irrelevant",
+    "ssrf request, success         | SSRF_REQUEST      | SUCCESS    | success   ",
+    "ssrf request, failure         | SSRF_REQUEST      | FAILURE    | failure   ",
+    "ssrf request, irrelevant      | SSRF_REQUEST      | IRRELEVANT | irrelevant",
+    "ssrf response, success        | SSRF_RESPONSE     | SUCCESS    | success   ",
+    "ssrf response, failure        | SSRF_RESPONSE     | FAILURE    | failure   ",
+    "ssrf response, irrelevant     | SSRF_RESPONSE     | IRRELEVANT | irrelevant",
+    "shell injection, success      | SHELL_INJECTION   | SUCCESS    | success   ",
+    "shell injection, failure      | SHELL_INJECTION   | FAILURE    | failure   ",
+    "shell injection, irrelevant   | SHELL_INJECTION   | IRRELEVANT | irrelevant",
+    "command injection, success    | COMMAND_INJECTION | SUCCESS    | success   ",
+    "command injection, failure    | COMMAND_INJECTION | FAILURE    | failure   ",
+    "command injection, irrelevant | COMMAND_INJECTION | IRRELEVANT | irrelevant"
   })
-  void testRaspRuleMatchBlockTag(RuleType ruleType, boolean blocked) {
+  void testRaspRuleMatchBlockTag(RuleType ruleType, RaspBlockOutcome outcome, String blockTag) {
     // given
     collector.wafInit("waf_ver1", "rules.1", true);
 
     // when
-    collector.raspRuleMatch(ruleType, blocked);
+    collector.raspRuleMatch(ruleType, outcome);
 
     // then
     collector.prepareMetrics();
@@ -681,6 +695,7 @@ class WafMetricCollectorTest {
 
     assertEquals(1, matchMetrics.size());
     WafMetric metric = matchMetrics.get(0);
+    assertInstanceOf(RaspRuleMatch.class, metric);
     assertEquals("count", metric.type);
     assertEquals(1, metric.value.longValue());
     assertEquals("appsec", metric.namespace);
@@ -691,19 +706,47 @@ class WafMetricCollectorTest {
                 "rule_variant:" + ruleType.variant,
                 "waf_version:waf_ver1",
                 "event_rules_version:rules.1",
-                "block:" + blocked)
-            : tagSet("rule_type:" + ruleType.type, "waf_version:waf_ver1", "block:" + blocked);
+                "block:" + blockTag)
+            : tagSet(
+                "rule_type:" + ruleType.type,
+                "waf_version:waf_ver1",
+                "event_rules_version:rules.1",
+                "block:" + blockTag);
     assertEquals(expectedTags, new HashSet<>(metric.tags));
   }
 
   @Test
-  void testRaspRuleMatchDrainsBlockedAndNonBlockedAsSeparateMetrics() {
+  void testRaspRuleMatchDrainsEachOutcomeAsSeparateMetrics() {
     // given
     collector.wafInit("waf_ver1", "rules.1", true);
 
     // when
-    collector.raspRuleMatch(SQL_INJECTION, true);
-    collector.raspRuleMatch(SQL_INJECTION, false);
+    collector.raspRuleMatch(SQL_INJECTION, SUCCESS);
+    collector.raspRuleMatch(SQL_INJECTION, FAILURE);
+    collector.raspRuleMatch(SQL_INJECTION, IRRELEVANT);
+
+    // then
+    collector.prepareMetrics();
+    List<WafMetric> matchMetrics = metricsNamed(collector.drain(), "rasp.rule.match");
+
+    assertEquals(3, matchMetrics.size());
+    assertEquals(
+        1, findMetric(matchMetrics, it -> it.tags.contains("block:success")).value.longValue());
+    assertEquals(
+        1, findMetric(matchMetrics, it -> it.tags.contains("block:failure")).value.longValue());
+    assertEquals(
+        1, findMetric(matchMetrics, it -> it.tags.contains("block:irrelevant")).value.longValue());
+  }
+
+  @Test
+  void testRaspRuleMatchAccumulatesPerRuleTypeAndOutcome() {
+    // given
+    collector.wafInit("waf_ver1", "rules.1", true);
+
+    // when
+    collector.raspRuleMatch(LFI, SUCCESS);
+    collector.raspRuleMatch(LFI, SUCCESS);
+    collector.raspRuleMatch(LFI, FAILURE);
 
     // then
     collector.prepareMetrics();
@@ -711,9 +754,12 @@ class WafMetricCollectorTest {
 
     assertEquals(2, matchMetrics.size());
     assertEquals(
-        1, findMetric(matchMetrics, it -> it.tags.contains("block:true")).value.longValue());
+        2, findMetric(matchMetrics, it -> it.tags.contains("block:success")).value.longValue());
     assertEquals(
-        1, findMetric(matchMetrics, it -> it.tags.contains("block:false")).value.longValue());
+        1, findMetric(matchMetrics, it -> it.tags.contains("block:failure")).value.longValue());
+    for (WafMetric metric : matchMetrics) {
+      assertTrue(metric.tags.contains("rule_type:lfi"));
+    }
   }
 
   @Test

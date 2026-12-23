@@ -271,6 +271,7 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_BUILD_INS
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CIPROVIDER_INTEGRATION_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDES;
+import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_INCLUDES;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_LINES_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_CODE_COVERAGE_REPORT_DUMP_DIR;
@@ -1240,6 +1241,7 @@ public class Config {
   private final boolean ciVisibilityJacocoPluginVersionProvided;
   private final List<String> ciVisibilityCodeCoverageIncludes;
   private final List<String> ciVisibilityCodeCoverageExcludes;
+  private final boolean ciVisibilityCodeCoverageExcludeConstructors;
   private final String[] ciVisibilityCodeCoverageIncludedPackages;
   private final String[] ciVisibilityCodeCoverageExcludedPackages;
   private final List<String> ciVisibilityJacocoGradleSourceSets;
@@ -2966,6 +2968,8 @@ public class Config {
                 configProvider.getString(
                     CIVISIBILITY_CODE_COVERAGE_EXCLUDES,
                     DEFAULT_CIVISIBILITY_JACOCO_PLUGIN_EXCLUDES)));
+    ciVisibilityCodeCoverageExcludeConstructors =
+        configProvider.getBoolean(CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS, false);
     ciVisibilityCodeCoverageIncludedPackages =
         convertJacocoExclusionFormatToPackagePrefixes(ciVisibilityCodeCoverageIncludes);
     ciVisibilityCodeCoverageExcludedPackages =
@@ -4986,6 +4990,10 @@ public class Config {
 
   public List<String> getCiVisibilityCodeCoverageExcludes() {
     return ciVisibilityCodeCoverageExcludes;
+  }
+
+  public boolean isCiVisibilityCodeCoverageExcludeConstructors() {
+    return ciVisibilityCodeCoverageExcludeConstructors;
   }
 
   public String[] getCiVisibilityCodeCoverageIncludedPackages() {
@@ -7674,6 +7682,8 @@ public class Config {
         + otlpTracesTimeout
         + ", otlpProtocol="
         + otlpProtocol
+        + ", ciVisibilityCodeCoverageExcludeConstructors="
+        + ciVisibilityCodeCoverageExcludeConstructors
         + ", ciVisibilityGradleDependencyVerificationEnabled="
         + ciVisibilityGradleDependencyVerificationEnabled
         + ", ciVisibilityDynamicAtrEnabled="

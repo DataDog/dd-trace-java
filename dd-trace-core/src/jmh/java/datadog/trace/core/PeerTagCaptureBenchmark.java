@@ -19,12 +19,12 @@ import org.openjdk.jmh.annotations.Warmup;
 /**
  * Client-side stats' peer-tag capture, as the aggregator does it on every published span: the
  * per-name read (one {@code unsafeGetTag} per advertised peer tag) against the bulk read over a
- * prebuilt {@link TagLookup} ({@code unsafeGetTagStrings}, which allocates only on a hit). Each arm
- * replicates the capture code exactly, allocation included.
+ * prebuilt {@link TagLookup} ({@code unsafeGetTagsAsStrings}, which allocates only on a hit). Each
+ * arm replicates the capture code exactly, allocation included.
  *
  * <p>Span shapes: a Kafka consume span (a few tags, no peer tags), a JDBC client span (several peer
- * tags) and an HTTP server span (no peer tags). This class runs on the default (hash) tag store;
- * {@link Dense} runs the same arms with the dense store on.
+ * tags) and an HTTP server span (no peer tags). This class runs on the default (dense) tag store;
+ * {@link Hash} runs the same arms with the hash store.
  */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 1)
@@ -151,12 +151,12 @@ public class PeerTagCaptureBenchmark {
   /** The capture with TagLookup: one bulk read, allocating only when a tag is found. */
   @Benchmark
   public String[] bulk() {
-    return span.unsafeGetTagStrings(LOOKUP);
+    return span.unsafeGetTagsAsStrings(LOOKUP);
   }
 
-  /** The same arms with the dense tag store on. */
+  /** The same arms on the hash tag store. */
   @Fork(
       value = 3,
-      jvmArgsAppend = {"-Ddd.trace.experimental.dense.tags.enabled=true"})
-  public static class Dense extends PeerTagCaptureBenchmark {}
+      jvmArgsAppend = {"-Ddd.trace.experimental.dense.tags.enabled=false"})
+  public static class Hash extends PeerTagCaptureBenchmark {}
 }

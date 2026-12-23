@@ -3,6 +3,8 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -77,17 +79,17 @@ class TagLookupTest {
       String[] expected = new String[names.size()];
       int expectedFound = 0;
       for (int i = 0; i < names.size(); i++) {
-        long id = KnownTagCodec.keyOf(names.get(i));
+        long id = KnownTagCodec.idOf(names.get(i));
         Object value = id == 0 ? null : store.load(id);
         if (value != null) {
           expected[i] = value.toString();
           expectedFound++;
         }
       }
-      String[] actual = store.loadStrings(lookup, null);
+      String[] actual = store.fillTagsAsStrings(lookup, null);
       // allocated only on a hit: no tags found, no array
       assertArrayEquals(expectedFound == 0 ? null : expected, actual, "seed " + seed);
-      if (!store.mayHoldAny(lookup)) {
+      if (store instanceof DenseIdStore && !((DenseIdStore) store).mayHoldAny(lookup)) {
         assertEquals(0, expectedFound, "a false mayHoldAny must be definite (seed " + seed + ")");
       }
     }
@@ -139,7 +141,9 @@ class TagLookupTest {
         }
       }
       assertArrayEquals(
-          expectedFound == 0 ? null : expected, store.loadStrings(lookup, null), "seed " + seed);
+          expectedFound == 0 ? null : expected,
+          store.fillTagsAsStrings(lookup, null),
+          "seed " + seed);
     }
   }
 
@@ -150,19 +154,19 @@ class TagLookupTest {
   @ParameterizedTest
   @MethodSource("stores")
   void namesSharingAnIdAllGetTheValue(Function<IdStore, IdStore> newStore) {
-    assertEquals(KnownTagCodec.keyOf("http.method"), KnownTagCodec.keyOf("http.request.method"));
+    assertEquals(KnownTagCodec.idOf("http.method"), KnownTagCodec.idOf("http.request.method"));
     TagLookup lookup = TagLookup.of("http.method", "http.request.method", "http.method");
     String[] expected = {"GET", "GET", "GET"};
 
     IdStore scanned = newStore.apply(null);
     scanned.store(KnownTags.HTTP_METHOD, "GET"); // 1 entry < 3 known names: scans
-    assertArrayEquals(expected, scanned.loadStrings(lookup, null));
+    assertArrayEquals(expected, scanned.fillTagsAsStrings(lookup, null));
 
     IdStore probed = newStore.apply(null);
     probed.store(KnownTags.HTTP_METHOD, "GET");
     probed.store(KnownTags.PEER_SERVICE, "a");
     probed.store(KnownTags.DB_INSTANCE, "b"); // 3 entries, not fewer than 3 names: probes
-    assertArrayEquals(expected, probed.loadStrings(lookup, null));
+    assertArrayEquals(expected, probed.fillTagsAsStrings(lookup, null));
   }
 
   @Test
@@ -188,5 +192,57 @@ class TagLookupTest {
     assertTrue(lookup.hasCustom());
     assertEquals(1, lookup.customCount());
     assertEquals("my.custom.tag", lookup.name(lookup.customIndex(0)));
+  }
+
+  @Test
+  void aLookupOfIdsResolvesEachToItsName() {
+    TagLookup lookup = TagLookup.of(KnownTags.PEER_SERVICE, KnownTags.HTTP_STATUS_CODE);
+    assertEquals(KnownTags.PEER_SERVICE_NAME, lookup.name(0));
+    assertEquals(KnownTags.HTTP_STATUS_CODE_NAME, lookup.name(1));
+    assertEquals(0, lookup.indexOf(KnownTags.PEER_SERVICE));
+    assertEquals(1, lookup.indexOf(KnownTags.HTTP_STATUS_CODE));
+    assertEquals(-1, lookup.indexOf(KnownTags.DB_INSTANCE));
+    assertEquals(-1, lookup.indexOf(0L));
+  }
+
+  @Test
+  void aLookupOfAnUnknownIdIsRejected() {
+    assertThrows(IllegalArgumentException.class, () -> TagLookup.of(0L));
+  }
+
+  @Test
+  void indexesOfOneTagChainInNameOrder() {
+    TagLookup lookup = TagLookup.of("http.method", "peer.service", "http.request.method");
+    int first = lookup.indexOf(KnownTagCodec.idOf("http.method"));
+    assertEquals(0, first);
+    assertEquals(2, lookup.nextIndexOfSameTag(first));
+    assertEquals(-1, lookup.nextIndexOfSameTag(2));
+  }
+
+  @Test
+  void interceptedTagsAreFlagged() {
+    assertTrue(TagLookup.of(KnownTags.HTTP_STATUS_CODE).hasIntercepted());
+    assertFalse(TagLookup.of(KnownTags.DB_INSTANCE, KnownTags.HTTP_ROUTE).hasIntercepted());
+  }
+
+  @Test
+  void anObjectReadReturnsTheStoredValues() {
+    Object value = 42;
+    for (IdStore store : new IdStore[] {new DenseIdStore(null), new HashIdStore(null)}) {
+      store.store(KnownTags.DB_INSTANCE, value);
+      Object[] actual = store.fillTags(TagLookup.of(KnownTags.DB_INSTANCE), null);
+      assertSame(value, actual[0]);
+    }
+  }
+
+  @Test
+  void aSuppliedArrayIsFilledInPlace() {
+    TagLookup lookup = TagLookup.of(KnownTags.DB_INSTANCE, KnownTags.HTTP_ROUTE);
+    for (IdStore store : new IdStore[] {new DenseIdStore(null), new HashIdStore(null)}) {
+      store.store(KnownTags.HTTP_ROUTE, 7);
+      String[] out = new String[lookup.size()];
+      assertSame(out, store.fillTagsAsStrings(lookup, out));
+      assertArrayEquals(new String[] {null, "7"}, out);
+    }
   }
 }
