@@ -74,7 +74,7 @@ public class SharedCommunicationObjects {
 
   /** Called by the agent bootstrap to share one shutdown hook across agent components. */
   public static SharedCommunicationObjects forAgent(boolean paused) {
-    return new SharedCommunicationObjects(paused, AgentShutdown.install());
+    return new SharedCommunicationObjects(paused, new AgentShutdown());
   }
 
   /** Standalone library clients own their lifecycle and have no agent shutdown hook. */

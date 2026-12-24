@@ -1,5 +1,6 @@
 package datadog.smoketest;
 
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,14 +34,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tabletest.junit.TableTest;
 
 class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   private static final Logger LOGGER = LoggerFactory.getLogger(JUnitConsoleSmokeTest.class);
 
+  private static final String TEST_PROJECT = "test_junit_console_failed_test_replay";
   private static final String TEST_SERVICE_NAME = "test-headless-service";
 
   private static final int PROCESS_TIMEOUT_SECS = 60;
@@ -63,11 +64,16 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     mockBackend.close();
   }
 
-  @ParameterizedTest(name = "tracing={0}, CI Visibility={1}, shutdown instrumentation={2}")
-  @CsvSource({"false, true, true", "true, true, true", "true, true, false", "false, false, false"})
+  @TableTest({
+    "Scenario                   | tracing | ci    | shutdownInstrumentation",
+    "CI without tracing         | false   | true  | true                   ",
+    "CI with tracing            | true    | true  | true                   ",
+    "CI without shutdown advice | true    | true  | false                  ",
+    "Telemetry without a tracer | false   | false | false                  "
+  })
   void testTelemetryShutdown(boolean tracing, boolean ci, boolean shutdownInstrumentation)
       throws Exception {
-    givenProjectFiles("test_junit_console_failed_test_replay");
+    givenProjectFiles(TEST_PROJECT);
     assertEquals(0, compileTestProject());
 
     Map<String, String> env = new HashMap<>();
@@ -85,14 +91,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     env.put("DD_TELEMETRY_HEARTBEAT_INTERVAL", intervalBeyondProcessTimeout);
     env.put("DD_TELEMETRY_METRICS_INTERVAL", intervalBeyondProcessTimeout);
 
-    if (ci) {
-      assertEquals(1, whenRunningJUnitConsole(new HashMap<>(), env));
-    } else {
-      ProcessBuilder console =
-          createConsoleProcessBuilder(Collections.singletonList("execute"), new HashMap<>(), env);
-      console.environment().remove("DD_API_KEY");
-      assertEquals(1, runProcess(console.start(), PROCESS_TIMEOUT_SECS));
-    }
+    assertEquals(1, whenRunningJUnitConsole(new HashMap<>(), env, ci));
     assertEquals(1, mockBackend.getTelemetryAppClosingCount());
     assertEquals(ci ? 1 : 0, finishedHeadlessSessions());
   }
@@ -111,7 +110,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   // Exception Replay is disabled by default on JDK8 due to JVM bug
   @EnabledForJreRange(min = JRE.JAVA_11)
   void testHeadlessFailedTestReplay() throws Exception {
-    String projectName = "test_junit_console_failed_test_replay";
+    String projectName = TEST_PROJECT;
     givenProjectFiles(projectName);
 
     mockBackend.givenFlakyRetries(true);
@@ -127,7 +126,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     // avoid possible race conditions on shutdown
     agentArgs.put(DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL, "999999");
 
-    int exitCode = whenRunningJUnitConsole(agentArgs, Collections.emptyMap());
+    int exitCode = whenRunningJUnitConsole(agentArgs, Collections.emptyMap(), true);
     assertEquals(1, exitCode);
 
     List<String> additionalDynamicTags =
@@ -207,7 +206,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
               createCompilerProcessBuilder(
                       testClassesDir.toString(),
                       testJavaFiles,
-                      Collections.singletonList(classesDir.toString()))
+                      singletonList(classesDir.toString()))
                   .start(),
               PROCESS_TIMEOUT_SECS);
       if (result != 0) {
@@ -262,12 +261,18 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   }
 
   private int whenRunningJUnitConsole(
-      Map<String, String> additionalAgentArgs, Map<String, String> additionalEnvVars)
+      Map<String, String> additionalAgentArgs,
+      Map<String, String> additionalEnvVars,
+      boolean agentless)
       throws Exception {
     ProcessBuilder processBuilder =
         createConsoleProcessBuilder(
-            Collections.singletonList("execute"), additionalAgentArgs, additionalEnvVars);
-    processBuilder.environment().put("DD_API_KEY", "01234567890abcdef123456789ABCDEF");
+            singletonList("execute"), additionalAgentArgs, additionalEnvVars);
+    if (agentless) {
+      processBuilder.environment().put("DD_API_KEY", "01234567890abcdef123456789ABCDEF");
+    } else {
+      processBuilder.environment().remove("DD_API_KEY");
+    }
     return runProcess(processBuilder.start(), PROCESS_TIMEOUT_SECS);
   }
 

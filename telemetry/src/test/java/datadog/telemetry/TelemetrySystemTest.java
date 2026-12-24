@@ -1,7 +1,8 @@
 package datadog.telemetry;
 
+import static java.lang.Thread.State.NEW;
+import static java.lang.Thread.State.TERMINATED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -45,7 +46,11 @@ class TelemetrySystemTest {
     DependencyService dependencyService = mock(DependencyService.class);
 
     Thread thread =
-        TelemetrySystem.createTelemetryRunnable(telemetryService, dependencyService, true);
+        TelemetrySystem.createTelemetryRunnable(
+            telemetryService,
+            dependencyService,
+            true,
+            SharedCommunicationObjects.forAgent(false).agentShutdown());
 
     assertNotNull(thread);
   }
@@ -57,10 +62,20 @@ class TelemetrySystemTest {
     Instrumentation instrumentation = mock(Instrumentation.class);
 
     SharedCommunicationObjects sco = sharedCommunicationObjects();
-    Thread worker = TelemetrySystem.startTelemetry(instrumentation, sco);
+    Thread worker = TelemetrySystem.startWorker(instrumentation, sco);
     sco.agentShutdown().run();
 
-    assertFalse(worker.isAlive());
+    assertEquals(TERMINATED, worker.getState());
+  }
+
+  @Test
+  void delayedStartupDoesNotLaunchAWorkerAfterShutdown() {
+    SharedCommunicationObjects sco = sharedCommunicationObjects();
+    sco.agentShutdown().run();
+
+    Thread worker = TelemetrySystem.startWorker(null, sco);
+
+    assertEquals(NEW, worker.getState());
   }
 
   private SharedCommunicationObjects sharedCommunicationObjects() {

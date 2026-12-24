@@ -58,7 +58,8 @@ public class TelemetrySystem {
   static Thread createTelemetryRunnable(
       TelemetryService telemetryService,
       DependencyService dependencyService,
-      boolean telemetryMetricsEnabled) {
+      boolean telemetryMetricsEnabled,
+      AgentShutdown shutdown) {
     List<TelemetryPeriodicAction> actions = new ArrayList<>();
     if (telemetryMetricsEnabled) {
       actions.add(new CoreMetricsPeriodicAction());
@@ -97,6 +98,7 @@ public class TelemetrySystem {
     }
     if (InstrumenterConfig.get().isRumEnabled()) {
       RumInjector.enableTelemetry();
+      shutdown.register(RESOURCES, RumInjector::shutdownTelemetry);
       actions.add(new RumPeriodicAction(RumInjector.getTelemetryCollector()));
     }
     actions.add(new ProductChangeAction());
@@ -110,8 +112,12 @@ public class TelemetrySystem {
   }
 
   /** Called by reflection (see Agent.startTelemetry) */
-  public static Thread startTelemetry(
+  public static void startTelemetry(
       Instrumentation instrumentation, SharedCommunicationObjects sco) {
+    startWorker(instrumentation, sco);
+  }
+
+  static Thread startWorker(Instrumentation instrumentation, SharedCommunicationObjects sco) {
     AgentShutdown shutdown =
         requireNonNull(sco.agentShutdown(), "Telemetry needs an agent lifecycle");
     Config config = Config.get();
@@ -121,12 +127,9 @@ public class TelemetrySystem {
       shutdown.register(PRODUCERS, dependencies::stop);
     }
     Thread worker =
-        createTelemetryRunnable(service, dependencies, config.isTelemetryMetricsEnabled());
-    worker.start();
-    shutdown.register(TELEMETRY, () -> stop(worker));
-    if (InstrumenterConfig.get().isRumEnabled()) {
-      shutdown.register(RESOURCES, RumInjector::shutdownTelemetry);
-    }
+        createTelemetryRunnable(
+            service, dependencies, config.isTelemetryMetricsEnabled(), shutdown);
+    shutdown.startWorker(TELEMETRY, worker, () -> stop(worker));
     return worker;
   }
 
