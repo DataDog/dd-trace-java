@@ -18,33 +18,44 @@ public class KarateScenarioAdvice {
 
   public static class RetryAdvice {
     @Advice.OnMethodEnter
-    public static void beforeExecute(@Advice.This ScenarioRuntime scenarioRuntime) {
+    public static ExecutionContext beforeExecute(@Advice.This ScenarioRuntime scenarioRuntime) {
       if (KarateTracingListener.skipTracking(scenarioRuntime)) {
-        return;
+        return null;
       }
 
+      Scenario scenario = scenarioRuntime.getScenario();
       ExecutionContext executionContext =
           InstrumentationContext.get(Scenario.class, ExecutionContext.class)
-              .getOrCompute(scenarioRuntime.getScenario(), ExecutionContext::create);
+              .getOrCompute(scenario, ExecutionContext::create);
       executionContext.setTestStarted(false);
 
       // Indicate beforehand whether failures should be suppressed. This aligns the ordering with
       // the rest of the frameworks.
       executionContext.beforeExecution();
+      if (scenario.isFail()) {
+        // A parsed scenario can be reused. Associate suppression with this attempt's result.
+        InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class)
+            .put(scenarioRuntime.getResult(), executionContext);
+      }
+      return executionContext;
     }
 
-    @Advice.OnMethodExit
+    @Advice.OnMethodExit(onThrowable = Throwable.class)
     public static void afterExecute(
         @Advice.This ScenarioRuntime scenarioRuntime,
+        @Advice.Enter ExecutionContext context,
+        @Advice.Thrown Throwable thrown,
         @Advice.Return(readOnly = false) ScenarioResult result) {
-      if (KarateTracingListener.skipTracking(scenarioRuntime)) {
+      if (context == null) {
         return;
       }
 
       Scenario scenario = scenarioRuntime.getScenario();
-      ExecutionContext context =
-          InstrumentationContext.get(Scenario.class, ExecutionContext.class).get(scenario);
-      if (context == null || !context.isTestStarted()) {
+      if (scenario.isFail()) {
+        InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class)
+            .remove(scenarioRuntime.getResult());
+      }
+      if (thrown != null || !context.isTestStarted()) {
         // avoid retrying an aborted scenario that did not start, as the execution policy will not
         // advance and loop
         return;
@@ -144,6 +155,26 @@ public class KarateScenarioAdvice {
     // Karate 2.0.0 and above
     public static void muzzleCheck(RunListener runListener) {
       runListener.onEvent((RunEvent) null);
+    }
+  }
+
+  public static class SuppressFailTagErrorAdvice {
+    @Advice.OnMethodExit
+    public static void afterFailTagApplied(@Advice.This ScenarioResult result) {
+      if (!result.isFailed()) {
+        return;
+      }
+
+      ExecutionContext context =
+          InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class).get(result);
+      // Karate checks abortSuiteOnFailure immediately after applying @fail. Suppress here only
+      // when the policy can accept the result even if no further execution takes place.
+      if (context != null
+          && context.isTestStarted()
+          && context.getExecutionPolicy().suppressFailuresOnLastExecution()) {
+        context.setSuppressedError(result.getError());
+        suppressScenarioFailure(result);
+      }
     }
   }
 

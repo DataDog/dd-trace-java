@@ -220,6 +220,23 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
     testSpans[0].getTag("test.status") == fail
   }
 
+  def "test suppressed fail-tag EFD retry does not abort the suite"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailTagRetryDoesNotAbortSuiteKarate])
+
+    then:
+    def testSpans = TEST_WRITER.toList().flatten().findAll { it.getTag("span.kind") == "test" }
+    def flakyAttempts = testSpans.findAll { it.getTag("test.name") == "flaky fail-tag scenario" }.sort { it.startTime }
+    flakyAttempts.collect { it.getTag("test.status") } == [pass, fail]
+    testSpans.any {
+      it.getTag("test.name") == "scenario after flaky test" && it.getTag("test.status") == pass
+    }
+  }
+
   def "test quarantined #testcaseName"() {
     givenQuarantinedTests(quarantined)
 
