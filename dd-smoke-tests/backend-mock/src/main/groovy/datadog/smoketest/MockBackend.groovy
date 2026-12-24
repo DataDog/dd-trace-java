@@ -29,7 +29,7 @@ class MockBackend implements AutoCloseable {
   private final Queue<Map<String, Object>> receivedTelemetryMetrics = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, Object>> receivedTelemetryDistributions = new ConcurrentLinkedQueue<>()
-  private final AtomicInteger telemetryAppClosings = new AtomicInteger()
+  private final AtomicInteger telemetryAppClosingCounter = new AtomicInteger()
   private final Queue<Map<String, Object>> receivedLogs = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, List<FileItem>>> receivedCoverageReports = new ConcurrentLinkedQueue<>()
@@ -55,7 +55,7 @@ class MockBackend implements AutoCloseable {
     receivedCoverages.clear()
     receivedTelemetryMetrics.clear()
     receivedTelemetryDistributions.clear()
-    telemetryAppClosings.set(0)
+    telemetryAppClosingCounter.set(0)
     receivedLogs.clear()
     receivedCoverageReports.clear()
   }
@@ -339,7 +339,7 @@ class MockBackend implements AutoCloseable {
           def telemetryRequest = JSON_MAPPER.readerFor(Map).readValue(request.body)
           def requestType = telemetryRequest["request_type"]
           if (requestType == "app-closing") {
-            telemetryAppClosings.incrementAndGet()
+            telemetryAppClosingCounter.incrementAndGet()
           }
           if (requestType == "message-batch") {
             for (def message : telemetryRequest["payload"]) {
@@ -478,7 +478,7 @@ class MockBackend implements AutoCloseable {
   }
 
   int getTelemetryAppClosingCount() {
-    return telemetryAppClosings.get()
+    return telemetryAppClosingCounter.get()
   }
 
   List<Map<String, Object>> getAllReceivedTelemetryDistributions() {
