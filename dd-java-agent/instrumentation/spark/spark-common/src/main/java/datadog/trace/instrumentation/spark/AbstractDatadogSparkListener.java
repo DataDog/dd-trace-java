@@ -572,7 +572,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     captureJobParameters(builder, jobProperties);
 
     if (isRunningOnDatabricks) {
-      addDatabricksSpecificTags(builder, jobProperties, false);
+      addDatabricksSpecificTags(builder, jobProperties, false, false);
     }
 
     batchSpan = builder.start();
@@ -582,16 +582,16 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   }
 
   private void addDatabricksSpecificTags(
-      AgentTracer.SpanBuilder builder, Properties properties, boolean withParentContext) {
+      AgentTracer.SpanBuilder builder,
+      Properties properties,
+      boolean withParentContext,
+      boolean lateToTaskRun) {
     // Databricks has no application span. Adding the parameters to the top level spark span
     captureJobParameters(builder, properties);
 
     if (properties != null) {
-      // A missing or closed run must not turn links mode into injected-parent topology.
       DatabricksParentContext injectedParent =
-          databricksTaskRunsEnabled && withParentContext
-              ? null
-              : getInjectedParentContext(properties);
+          getFallbackInjectedParentContext(properties, withParentContext, lateToTaskRun);
       AgentSpanContext parentContext;
       if (injectedParent != null) {
         addInjectedParentTags(builder, properties, injectedParent);
@@ -619,6 +619,15 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         }
       }
     }
+  }
+
+  private DatabricksParentContext getFallbackInjectedParentContext(
+      Properties properties, boolean withParentContext, boolean lateToTaskRun) {
+    // In links mode, only closed runs before shutdown may use injected parenting.
+    if (databricksTaskRunsEnabled && withParentContext && (!lateToTaskRun || applicationEnded)) {
+      return null;
+    }
+    return getInjectedParentContext(properties);
   }
 
   private static void addDatabricksIdTags(
@@ -751,7 +760,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       run.extendStart(queryStart.time());
       addDatabricksTaskRunParent(spanBuilder, jobProperties, run);
     } else if (isRunningOnDatabricks) {
-      addDatabricksSpecificTags(spanBuilder, jobProperties, true);
+      addDatabricksSpecificTags(spanBuilder, jobProperties, true, lateToTaskRun);
       if (lateToTaskRun) {
         spanBuilder.withTag("_dd.spark.late_to_task_run", true);
       }
@@ -825,8 +834,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
         DatabricksParentContext injectedParent = null;
         if (run != null) {
           injectedParent = run.injectedParent();
-        } else if (!databricksTaskRunsEnabled || batchKey != null) {
-          injectedParent = getInjectedParentContext(props);
+        } else {
+          injectedParent = getFallbackInjectedParentContext(props, batchKey == null, lateToTaskRun);
         }
         if (injectedParent != null) {
           addInjectedParentTags(jobSpanBuilder, props, injectedParent);
@@ -839,7 +848,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     } else if (run != null) {
       addDatabricksTaskRunParent(jobSpanBuilder, props, run);
     } else if (isRunningOnDatabricks) {
-      addDatabricksSpecificTags(jobSpanBuilder, props, true);
+      addDatabricksSpecificTags(jobSpanBuilder, props, true, lateToTaskRun);
     } else {
       // In non-databricks, non-streaming env, the spark application is the local root span
       initApplicationSpanIfNotInitialized();

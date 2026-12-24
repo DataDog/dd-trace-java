@@ -1301,6 +1301,139 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
     assertEquals("44", sql.getTag("databricks_job_id"));
   }
 
+  @ParameterizedTest
+  @MethodSource("lateNotebookCases")
+  void idleClosedNotebookWorkKeepsTaskCorrelation(ParentMode mode, String scenario, boolean sqlWork)
+      throws Exception {
+    boolean enabled = !scenario.equals("flag-off");
+    boolean injected = scenario.equals("valid");
+    configureParentMode(mode, enabled);
+    Properties props =
+        spy(
+            scenario.equals("no-helper")
+                ? plainTaskProps("42", JOB_RUN_ID, "1")
+                : taskProps("42", JOB_RUN_ID, "1"));
+    if (scenario.equals("invalid")) {
+      props.setProperty(INJECTED_PREFIX + "root_task_run_id", "invalid");
+    } else if (scenario.equals("root-notebook")) {
+      props.setProperty(INJECTED_PREFIX + "root_job_id", "42");
+    }
+    String runUrl = "https://workspace.example.com/jobs/42/runs/1?o=99";
+    props.setProperty("spark.datadog.tags.databricks_run_url", runUrl);
+    props.setProperty("spark.datadog.tags.notebook_path", "/helper/late");
+    TestListener listener = notebookListener();
+    runJob(listener, 1, 100_000, 101_000, props);
+    DDSpan app = closeAndGetApplication(listener, 101_000, 1);
+    assertEquals("idle", app.getTag("_dd.spark.run_close_reason"));
+
+    runNotebookWorkAfterClose(listener, props, sqlWork);
+    writer.waitForTraces(3);
+    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> jobs =
+        spans(all, "spark.job").stream()
+            .filter(span -> span.getStartTime() >= MILLISECONDS.toNanos(200_000))
+            .collect(Collectors.toList());
+    DDSpan top = sqlWork ? onlySpan(all, "spark.sql") : onlySpan(jobs, "spark.job");
+    DatabricksParentContext expected =
+        injected
+            ? new DatabricksParentContext("44", "55", "66", 0)
+            : new DatabricksParentContext("42", JOB_RUN_ID, "1", 0);
+    assertEquals(expected.getTraceId(), top.getTraceId());
+    assertEquals(expected.getSpanId(), top.getParentId());
+    assertTrue(top.getLinks().isEmpty());
+    List<DDSpan> lateSpans = new ArrayList<>(jobs);
+    if (sqlWork) {
+      lateSpans.add(top);
+    }
+    for (DDSpan span : lateSpans) {
+      assertEquals(expected.getTraceId(), span.getTraceId());
+      assertEquals(Boolean.TRUE, span.getTag("_dd.spark.late_to_task_run"));
+      assertEquals(runUrl, span.getTag("databricks_run_url"));
+      assertNull(span.getTag("databricks_root_run_url"));
+      if (span != top) {
+        assertEquals(top.getSpanId(), span.getParentId());
+      }
+      if (injected) {
+        assertNotebookTags(span, "42", "77");
+      } else {
+        assertEquals("/helper/late", span.getTag("notebook_path"));
+        assertNull(span.getTag("databricks_notebook_run_id"));
+        assertEquals(span == top ? "42" : null, span.getTag("databricks_job_id"));
+      }
+    }
+    if (!enabled) {
+      verify(props, never()).getProperty(startsWith(INJECTED_PREFIX));
+    }
+    listener.finishApplication(300_000, null, 0, null);
+    assertEquals(1, spans(allReportedSpans(), "spark.application").size());
+  }
+
+  private static Stream<Arguments> lateNotebookCases() {
+    return Stream.of(ParentMode.SPAN_LINKS, ParentMode.EXPERIMENTAL)
+        .flatMap(mode ->
+            Stream.of("valid", "flag-off", "no-helper", "invalid", "root-notebook")
+                .flatMap(scenario ->
+                    Stream.of(false, true).map(sql -> Arguments.of(mode, scenario, sql))));
+  }
+
+  @ParameterizedTest
+  @MethodSource("finishedNotebookCases")
+  void notebookWorkAfterApplicationFinishKeepsNativeParent(
+      ParentMode mode, boolean existingRun, boolean sqlWork) throws Exception {
+    configureParentMode(mode, true);
+    TestListener listener = notebookListener();
+    Properties props = taskProps("42", JOB_RUN_ID, "1");
+    if (existingRun) {
+      runJob(listener, 1, 100_000, 101_000, props);
+    }
+    listener.finishApplication(102_000, null, 0, null);
+    runNotebookWorkAfterClose(listener, props, sqlWork);
+    writer.waitForTraces(existingRun ? 3 : 1);
+
+    List<DDSpan> all = allReportedSpans();
+    List<DDSpan> jobs =
+        spans(all, "spark.job").stream()
+            .filter(span -> span.getStartTime() >= MILLISECONDS.toNanos(200_000))
+            .collect(Collectors.toList());
+    DDSpan top = sqlWork ? onlySpan(all, "spark.sql") : onlySpan(jobs, "spark.job");
+    DatabricksParentContext nativeParent = new DatabricksParentContext("42", JOB_RUN_ID, "1", 0);
+    assertEquals(nativeParent.getTraceId(), top.getTraceId());
+    assertEquals(nativeParent.getSpanId(), top.getParentId());
+    assertEquals("42", top.getTag("databricks_job_id"));
+    assertNull(top.getTag("databricks_notebook_run_id"));
+    assertEquals(existingRun ? Boolean.TRUE : null, top.getTag("_dd.spark.late_to_task_run"));
+    for (DDSpan job : jobs) {
+      assertEquals(nativeParent.getTraceId(), job.getTraceId());
+      assertEquals(existingRun ? Boolean.TRUE : null, job.getTag("_dd.spark.late_to_task_run"));
+      assertNull(job.getTag("databricks_notebook_run_id"));
+      if (sqlWork) {
+        assertEquals(top.getSpanId(), job.getParentId());
+        assertNull(job.getTag("databricks_job_id"));
+      }
+    }
+    assertEquals(existingRun ? 1 : 0, spans(all, "spark.application").size());
+  }
+
+  private static Stream<Arguments> finishedNotebookCases() {
+    return Stream.of(ParentMode.SPAN_LINKS, ParentMode.EXPERIMENTAL)
+        .flatMap(mode ->
+            Stream.of(false, true)
+                .flatMap(existing ->
+                    Stream.of(false, true).map(sql -> Arguments.of(mode, existing, sql))));
+  }
+
+  private void runNotebookWorkAfterClose(TestListener listener, Properties props, boolean sqlWork) {
+    if (sqlWork) {
+      withSql(props, 2L);
+      sqlStart(listener, 2L, 200_000);
+    }
+    runJob(listener, 2, 200_000, 201_000, props);
+    if (sqlWork) {
+      runJob(listener, 3, 202_000, 203_000, props);
+      sqlEnd(listener, 2L, 203_500);
+    }
+  }
+
   private List<List<Object>> unidentifiableNotebookSpans(
       ParentMode mode, boolean injected, Properties props) throws Exception {
     configureParentMode(mode, injected);

@@ -50,6 +50,14 @@ without injected metadata adopts the first valid context received by a later job
 IDs stay fixed; its application link and notebook tags use that first valid context, and later
 contexts do not replace it.
 
+With span links and injected correlation enabled, a Spark job that starts after its notebook run
+closes is parented under the injected root task's `databricks.task.execution`, just like late spans
+of a native task run. Its top-level `spark.sql` / `spark.job` span and nested jobs retain the injected
+tags and `_dd.spark.late_to_task_run`. Increase
+`DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS` (default 60 seconds) to cover long gaps
+between Spark jobs and avoid closing the run too early. Unidentifiable children and jobs received
+after application shutdown keep their existing native fallback.
+
 Injected children carry `notebook_path`, root Databricks IDs, and the resolved throwaway job ID in
 `databricks_notebook_workflow_job_id`. Optional properties under the same prefix, `run_id` and
 `parent_run_id`, populate `databricks_notebook_run_id` and `databricks_notebook_parent_run_id`.
