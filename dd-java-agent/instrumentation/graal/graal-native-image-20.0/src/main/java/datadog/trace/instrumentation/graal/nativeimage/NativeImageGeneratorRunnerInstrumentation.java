@@ -83,6 +83,10 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "com.datadog.profiling.controller.openjdk.events.QueueTimeEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.TimelineEvent:build_time,"
               + "com.datadog.profiling.controller.openjdk.events.SmapEntryEvent:build_time,"
+              // The version resources are not found while the image is being built, which is when
+              // Quarkus initializes every class unless told otherwise. That would leave the version
+              // as "unknown".
+              + "datadog.common.version.VersionInfo:run_time,"
               + "datadog.context.ContextKey:build_time,"
               + "datadog.context.ContextProviders$ProvidedManager:build_time,"
               + "datadog.environment.JavaVirtualMachine:rerun,"
@@ -91,6 +95,8 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.instrument.fieldinject.GlobalObjectStore:build_time,"
               + "datadog.instrument.fieldinject.GlobalObjectStore$LookupKey:build_time,"
               + "datadog.instrument.fieldinject.GlobalObjectStore$LookupKeyCache:build_time,"
+              + "datadog.trace.agent.common.metrics.ClientStatsAggregator:run_time,"
+              + "datadog.trace.agent.core.DDTraceCoreInfo:run_time,"
               + "datadog.trace.agent.core.tagprocessor.TagsPostProcessorFactory$Lazy:run_time,"
               + "datadog.trace.api.Config:rerun,"
               + "datadog.trace.api.Platform:rerun,"
@@ -101,6 +107,7 @@ public final class NativeImageGeneratorRunnerInstrumentation
               + "datadog.trace.api.ConfigDefaults:build_time,"
               + "datadog.trace.api.ConfigOrigin:build_time,"
               + "datadog.trace.api.ConfigSetting:build_time,"
+              + "datadog.trace.api.DDTraceApiInfo:run_time,"
               + "datadog.trace.api.ProtocolVersion:build_time,"
               + "datadog.trace.api.config.OtlpConfig$Protocol:build_time,"
               + "datadog.trace.api.config.OtlpConfig$Temporality:build_time,"
