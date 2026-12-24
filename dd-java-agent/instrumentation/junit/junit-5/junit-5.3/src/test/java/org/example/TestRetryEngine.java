@@ -16,6 +16,8 @@ import org.junit.platform.engine.support.descriptor.MethodSource;
 import org.junit.platform.engine.support.hierarchical.EngineExecutionContext;
 import org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine;
 import org.junit.platform.engine.support.hierarchical.Node;
+import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
+import org.opentest4j.TestAbortedException;
 
 /**
  * Minimal third-party {@link HierarchicalTestEngine} used to test graceful retry degradation and
@@ -23,11 +25,19 @@ import org.junit.platform.engine.support.hierarchical.Node;
  */
 public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionContext>
     implements AutoCloseable {
+  public static final class CustomEngineAbortException extends RuntimeException {
+    public CustomEngineAbortException(String message) {
+      super(message);
+    }
+  }
+
   private final String engineId;
   private final String version;
   private final int failCount;
   private final int passCountBeforeFail;
   private final long prepareDelayMillis;
+  private final boolean customEngineAbortOnFirst;
+  private final boolean customEngineAbortOnSecond;
   private final boolean registeredFactory;
   private final int leafCount;
   private final boolean includeFailingSnapshotLeaf;
@@ -38,7 +48,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public int supportedLeafExecutions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, 0, 0L, false, 1, false);
+    this(engineId, version, failCount, 0, 0L, false, false, false, 1, false);
   }
 
   private TestRetryEngine(
@@ -54,6 +64,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
         failCount,
         0,
         0L,
+        false,
+        false,
         registeredFactory,
         leafCount,
         includeFailingSnapshotLeaf);
@@ -65,6 +77,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       int failCount,
       int passCountBeforeFail,
       long prepareDelayMillis,
+      boolean customEngineAbortOnFirst,
+      boolean customEngineAbortOnSecond,
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
@@ -73,6 +87,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     this.failCount = failCount;
     this.passCountBeforeFail = passCountBeforeFail;
     this.prepareDelayMillis = prepareDelayMillis;
+    this.customEngineAbortOnFirst = customEngineAbortOnFirst;
+    this.customEngineAbortOnSecond = customEngineAbortOnSecond;
     this.registeredFactory = registeredFactory;
     this.leafCount = leafCount;
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
@@ -169,7 +185,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       String version, int failCount, int passCountBeforeFail) {
     String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
     TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, failCount, passCountBeforeFail, 0L, true, 1, false);
+        new TestRetryEngine(
+            engineId, version, failCount, passCountBeforeFail, 0L, false, false, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -200,7 +217,60 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       String version, long prepareDelayMillis) {
     String engineId = "custom-slow-prepare-" + UUID.randomUUID();
     TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 1, 0, prepareDelayMillis, true, 1, false);
+        new TestRetryEngine(
+            engineId, version, 1, 0, prepareDelayMillis, false, false, true, 1, false);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            return engine.new Leaf(newId, ((Leaf) original).methodName);
+          }
+        });
+    return engine;
+  }
+
+  /**
+   * Registers a retry-capable engine whose own {@code ThrowableCollector} classifies {@link
+   * CustomEngineAbortException} as an aborted execution.
+   */
+  public static TestRetryEngine withCustomEngineAbort(String version) {
+    String engineId = "custom-engine-abort-" + UUID.randomUUID();
+    TestRetryEngine engine =
+        new TestRetryEngine(engineId, version, 0, 0, 0L, true, false, true, 1, false);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            return engine.new Leaf(newId, ((Leaf) original).methodName);
+          }
+        });
+    return engine;
+  }
+
+  /**
+   * Registers a retry-capable engine whose first execution fails and whose retry aborts with {@link
+   * CustomEngineAbortException}.
+   */
+  public static TestRetryEngine withFailThenCustomEngineAbort(String version) {
+    String engineId = "custom-fail-then-abort-" + UUID.randomUUID();
+    TestRetryEngine engine =
+        new TestRetryEngine(engineId, version, 1, 0, 0L, false, true, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -294,12 +364,31 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   }
 
   @Override
+  protected ThrowableCollector.Factory createThrowableCollectorFactory(ExecutionRequest request) {
+    if (customEngineAbortOnFirst || customEngineAbortOnSecond) {
+      return () ->
+          new ThrowableCollector(
+              t -> t instanceof CustomEngineAbortException || t instanceof TestAbortedException);
+    }
+    return super.createThrowableCollectorFactory(request);
+  }
+
+  @Override
   protected EngineExecutionContext createExecutionContext(ExecutionRequest request) {
     return new EngineExecutionContext() {};
   }
 
   public void test() {
     executions++;
+    if (customEngineAbortOnFirst && executions == 1) {
+      throw new CustomEngineAbortException("engine-defined abort");
+    }
+    if (customEngineAbortOnFirst && executions > 1) {
+      throw new TestAbortedException("retry aborted");
+    }
+    if (customEngineAbortOnSecond && executions == 2) {
+      throw new CustomEngineAbortException("engine-defined retry abort");
+    }
     if (passCountBeforeFail > 0 ? executions > passCountBeforeFail : executions <= failCount) {
       throw new AssertionError("test body failed");
     }

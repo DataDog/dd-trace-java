@@ -264,6 +264,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
             factory.setSuppressFailures(suppressFailures);
           }
           factory.clearCollector();
+          TestEventsHandlerHolder.clearCurrentAttemptFailureSuppressed();
 
           CallDepthThreadLocalMap.incrementCallDepth(
               HierarchicalTestExecutorService.TestTask.class);
@@ -274,6 +275,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
                 HierarchicalTestExecutorService.TestTask.class);
             factory.setSuppressFailures(false); // restore default behavior
             factory.clearCollector();
+            TestEventsHandlerHolder.clearCurrentAttemptFailureSuppressed();
           }
 
           if (preflightFailed

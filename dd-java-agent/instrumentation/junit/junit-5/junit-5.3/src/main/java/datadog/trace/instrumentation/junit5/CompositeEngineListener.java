@@ -66,11 +66,13 @@ public class CompositeEngineListener implements EngineExecutionListener {
       return;
     }
     tracingListener.executionFinished(testDescriptor, testExecutionResult);
+    Throwable throwable = testExecutionResult.getThrowable().orElse(null);
+    boolean suppressedCurrentFailure =
+        TestEventsHandlerHolder.consumeCurrentAttemptFailureSuppressed(throwable);
     TestExecutionTracker tracker = TestEventsHandlerHolder.getExecutionTracker(testDescriptor);
     if (tracker != null) {
       if (testExecutionResult.getStatus() == TestExecutionResult.Status.ABORTED) {
-        Throwable throwable = testExecutionResult.getThrowable().orElse(null);
-        if (throwable != null && !JUnitPlatformUtils.isAssumptionFailure(throwable)) {
+        if (suppressedCurrentFailure) {
           TestEventsHandlerHolder.setSuppressedFailure(throwable);
         } else if (tracker.shouldPropagateFailure()) {
           Throwable suppressed = TestEventsHandlerHolder.takeSuppressedFailure();

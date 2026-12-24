@@ -24,6 +24,7 @@ import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.commons.util.ReflectionUtils;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestEngine;
+import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.TestSource;
 import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
@@ -200,6 +201,14 @@ public abstract class JUnitPlatformUtils {
     Method testMethod = getTestMethod(methodSource);
     String testMethodName = methodSource.getMethodName();
     return new TestSourceData(testClass, testMethod, testMethodName);
+  }
+
+  public static boolean isAbortedExecution(TestExecutionResult testExecutionResult) {
+    Throwable throwable = testExecutionResult.getThrowable().orElse(null);
+    if (testExecutionResult.getStatus() == TestExecutionResult.Status.ABORTED) {
+      return !TestEventsHandlerHolder.isCurrentAttemptFailureSuppressed(throwable);
+    }
+    return throwable != null && isAssumptionFailure(throwable);
   }
 
   public static boolean isAssumptionFailure(Throwable throwable) {

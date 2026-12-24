@@ -205,6 +205,21 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status") == fail }
   }
 
+  def "test early flakiness detection fail tag with abortSuiteOnFailure preserves failure"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedTagAbortSuiteEfdKarate], false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+  }
+
   def "test quarantined #testcaseName"() {
     givenQuarantinedTests(quarantined)
 

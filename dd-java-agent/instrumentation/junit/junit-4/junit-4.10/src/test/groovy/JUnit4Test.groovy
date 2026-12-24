@@ -18,9 +18,11 @@ import org.example.*
 import org.junit.jupiter.api.Assumptions
 import org.junit.experimental.ParallelComputer
 import org.junit.runner.Computer
+import org.junit.runner.Description
 import org.junit.runner.JUnitCore
 import org.junit.runner.Request
 import org.junit.runner.Result
+import org.junit.runner.notification.RunListener
 import org.junit.runner.notification.RunNotifier
 
 import java.util.concurrent.CompletableFuture
@@ -360,6 +362,36 @@ class JUnit4Test extends CiVisibilityInstrumentationTest {
     testSpans[1].getTag("test.final_status") == fail
     allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
     .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection preserves RunListener testFinished failure"() {
+    given:
+    TestFailedAndThenSucceed.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+    def failingListener = new RunListener() {
+        private boolean threw
+
+        @Override
+        void testFinished(Description description) {
+          if (!threw) {
+            threw = true
+            throw new RuntimeException("listener testFinished boom")
+          }
+        }
+      }
+    runner.addListener(failingListener)
+
+    when:
+    def result = runTestClasses(new Computer(), [TestFailedAndThenSucceed])
+
+    then:
+    result.getFailureCount() == 1
+    result.getFailures()[0].getDescription() == Description.TEST_MECHANISM
+    result.getFailures()[0].getException().getMessage() == "listener testFinished boom"
+
+    cleanup:
+    runner.removeListener(failingListener)
   }
 
   def "test impacted tests detection #testcaseName"() {

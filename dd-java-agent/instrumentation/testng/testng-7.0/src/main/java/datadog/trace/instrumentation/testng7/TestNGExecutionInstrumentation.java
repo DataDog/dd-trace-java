@@ -45,7 +45,9 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        named("shouldRetryTestMethod").and(takesArgument(1, named("org.testng.ITestResult"))),
+        named("shouldRetryTestMethod")
+            .and(takesArguments(4))
+            .and(takesArgument(1, named("org.testng.ITestResult"))),
         TestNGExecutionInstrumentation.class.getName() + "$ExecutionAdvice");
 
     ElementMatcher.Junction<MethodDescription> twoArgRunTestResultListener =
@@ -67,10 +69,11 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   public static class ExecutionAdvice {
-    @Advice.OnMethodEnter
+    @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void alignBeforeRetry(
         @Advice.FieldValue(value = "m_notifier") final ITestResultNotifier resultNotifier,
-        @Advice.Argument(1) final ITestResult result) {
+        @Advice.Argument(1) final ITestResult result,
+        @Advice.Argument(3) final Object statusHolder) {
       IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
       if (retryAnalyzer instanceof RetryAnalyzer) {
         // If DD's retry analyzer is used, create the execution history and report the test result
@@ -86,14 +89,28 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
           }
         }
 
-        // Test reporting is idempotent due to only working for in progress tests. Once a test is
-        // reported it is not considered in progress anymore. DD's test listener will be asked by
-        // the framework to report the test again after the retry logic is executed, but it will
-        // result in a no-op, avoiding double reporting
-        TestListenerHelper.runTestListeners(result, Collections.singletonList(tracingListener));
+        // On TestNG 7.5.x, considerExceptions() resolves SkipException into StatusHolder.status
+        // before handleInvocationResult() updates result.getStatus(). Align the status temporarily
+        // so the tracing listener and RetryAnalyzer register the resolved outcome.
+        int originalStatus = result.getStatus();
+        int resolvedStatus = TestNGUtils.getResolvedStatus(result, statusHolder);
+        if (resolvedStatus != originalStatus) {
+          result.setStatus(resolvedStatus);
+        }
+        try {
+          // Test reporting is idempotent due to only working for in progress tests. Once a test is
+          // reported it is not considered in progress anymore. DD's test listener will be asked by
+          // the framework to report the test again after the retry logic is executed, but it will
+          // result in a no-op, avoiding double reporting
+          TestListenerHelper.runTestListeners(result, Collections.singletonList(tracingListener));
 
-        // Also set suppress failures beforehand to align execution ordering.
-        ddRetryAnalyzer.setSuppressFailures(result);
+          // Also set suppress failures beforehand to align execution ordering.
+          ddRetryAnalyzer.setSuppressFailures(result);
+        } finally {
+          if (resolvedStatus != originalStatus) {
+            result.setStatus(originalStatus);
+          }
+        }
       }
     }
 

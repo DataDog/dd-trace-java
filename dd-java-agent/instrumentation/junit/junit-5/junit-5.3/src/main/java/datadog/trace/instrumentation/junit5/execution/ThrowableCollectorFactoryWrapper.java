@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.junit5.execution;
 
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
+import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
 import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
 import java.util.function.Predicate;
@@ -69,6 +70,9 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
                   decided[1] = policy.suppressCurrentFailure(0L);
                   decided[0] = true;
                 }
+                if (decided[1]) {
+                  TestEventsHandlerHolder.markCurrentAttemptFailureSuppressed(t);
+                }
                 return decided[1];
               },
               executeDepth);
@@ -77,7 +81,17 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
       int[] executeDepth = new int[1];
       throwableCollector =
           new SuppressingThrowableCollector(
-              t -> delegatePredicate.test(t) || executeDepth[0] == 0, executeDepth);
+              t -> {
+                if (delegatePredicate.test(t)) {
+                  return true;
+                }
+                if (executeDepth[0] > 0) {
+                  return false;
+                }
+                TestEventsHandlerHolder.markCurrentAttemptFailureSuppressed(t);
+                return true;
+              },
+              executeDepth);
     } else {
       throwableCollector = delegate.create();
     }

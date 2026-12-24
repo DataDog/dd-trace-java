@@ -49,11 +49,13 @@ public class KarateScenarioAdvice {
         // advance and loop
         return;
       }
+      boolean suiteAborted = KarateUtils.isSuiteAborted(scenarioRuntime);
       boolean suppressInvertedFailure =
           scenario.isFail()
               && result != null
               && result.isFailed()
-              && context.shouldSuppressFailures();
+              && context.shouldSuppressFailures()
+              && (!suiteAborted || context.getExecutionPolicy().suppressFailuresOnLastExecution());
       Throwable invertedError = suppressInvertedFailure ? result.getError() : null;
       KarateTracingListener.afterScenario(
           scenarioRuntime,
@@ -73,11 +75,13 @@ public class KarateScenarioAdvice {
       try {
         ScenarioResult finalResult = result;
         TestExecutionPolicy executionPolicy = context.getExecutionPolicy();
+        boolean retryAborted = false;
         while (executionPolicy.applicable()) {
           ScenarioRuntime retry =
               new ScenarioRuntime(scenarioRuntime.getFeatureRuntime(), scenario);
           ScenarioResult retryResult = retry.call();
           if (!context.isTestStarted()) {
+            retryAborted = true;
             break;
           }
           finalResult = retryResult;
@@ -85,7 +89,8 @@ public class KarateScenarioAdvice {
 
         if (finalResult != null
             && !finalResult.isFailed()
-            && executionPolicy.shouldPropagateFailure()) {
+            && (executionPolicy.shouldPropagateFailure()
+                || (retryAborted && executionPolicy.hasSuppressedFailure()))) {
           Throwable suppressed = context.getAndClearLastSuppressedError();
           finalResult.addStepResult(
               StepResult.fakeFailure(

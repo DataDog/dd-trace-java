@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.junit4.execution;
 
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.instrumentation.junit4.JUnit4Utils;
-import datadog.trace.instrumentation.junit4.TracingListener;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.runner.Description;
@@ -12,6 +12,11 @@ import org.junit.runner.notification.RunNotifier;
 import org.junit.runner.notification.StoppedByUserException;
 
 public class FailureSuppressingNotifier extends RunNotifier {
+
+  @FunctionalInterface
+  private interface ListenerCallback {
+    void notify(RunListener listener) throws Exception;
+  }
 
   private final TestExecutionPolicy executionPolicy;
   private long testStartNanos;
@@ -41,15 +46,7 @@ public class FailureSuppressingNotifier extends RunNotifier {
     }
 
     List<RunListener> listeners = JUnit4Utils.runListenersFromRunNotifier(this);
-    for (RunListener listener : listeners) {
-      TracingListener tracingListener = JUnit4Utils.toTracingListener(listener);
-      if (tracingListener != null) {
-        try {
-          tracingListener.testFinished(description);
-        } catch (Exception ignored) {
-        }
-      }
-    }
+    notifyListeners(listeners, true, listener -> listener.testFinished(description));
 
     boolean propagate = executionPolicy.shouldPropagateFailure();
     Failure suppressedFailure = lastSuppressedFailure;
@@ -57,17 +54,10 @@ public class FailureSuppressingNotifier extends RunNotifier {
       lastSuppressedFailure = null;
     }
 
-    for (RunListener listener : listeners) {
-      if (JUnit4Utils.toTracingListener(listener) == null) {
-        try {
-          if (propagate) {
-            listener.testFailure(suppressedFailure);
-          }
-          listener.testFinished(description);
-        } catch (Exception ignored) {
-        }
-      }
+    if (propagate) {
+      notifyListeners(listeners, false, listener -> listener.testFailure(suppressedFailure));
     }
+    notifyListeners(listeners, false, listener -> listener.testFinished(description));
   }
 
   @Override
@@ -78,15 +68,7 @@ public class FailureSuppressingNotifier extends RunNotifier {
     }
 
     List<RunListener> listeners = JUnit4Utils.runListenersFromRunNotifier(this);
-    for (RunListener listener : listeners) {
-      TracingListener tracingListener = JUnit4Utils.toTracingListener(listener);
-      if (tracingListener != null) {
-        try {
-          tracingListener.testIgnored(description);
-        } catch (Exception ignored) {
-        }
-      }
-    }
+    notifyListeners(listeners, true, listener -> listener.testIgnored(description));
 
     boolean propagate = executionPolicy.shouldPropagateFailure();
     Failure suppressedFailure = lastSuppressedFailure;
@@ -94,24 +76,21 @@ public class FailureSuppressingNotifier extends RunNotifier {
       lastSuppressedFailure = null;
     }
 
-    for (RunListener listener : listeners) {
-      if (JUnit4Utils.toTracingListener(listener) == null) {
-        try {
-          if (propagate) {
-            listener.testStarted(description);
-            listener.testFailure(suppressedFailure);
-            listener.testFinished(description);
-          } else {
-            listener.testIgnored(description);
-          }
-        } catch (Exception ignored) {
-        }
-      }
+    if (propagate) {
+      notifyListeners(listeners, false, listener -> listener.testStarted(description));
+      notifyListeners(listeners, false, listener -> listener.testFailure(suppressedFailure));
+      notifyListeners(listeners, false, listener -> listener.testFinished(description));
+    } else {
+      notifyListeners(listeners, false, listener -> listener.testIgnored(description));
     }
   }
 
   @Override
   public void fireTestFailure(Failure failure) {
+    if (Description.TEST_MECHANISM.equals(failure.getDescription())) {
+      super.fireTestFailure(failure);
+      return;
+    }
     long durationMillis =
         testStartNanos != 0L
             ? TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - testStartNanos)
@@ -124,15 +103,50 @@ public class FailureSuppressingNotifier extends RunNotifier {
 
     lastSuppressedFailure = failure;
     List<RunListener> listeners = JUnit4Utils.runListenersFromRunNotifier(this);
+    notifyListeners(listeners, true, listener -> listener.testFailure(failure));
+    // Converting failure into assumption failure,
+    // so that the build does not fail.
+    notifyListeners(listeners, false, listener -> listener.testAssumptionFailure(failure));
+  }
+
+  private void notifyListeners(
+      List<RunListener> listeners, boolean tracingOnly, ListenerCallback callback) {
+    List<RunListener> safeListeners = new ArrayList<>(listeners.size());
+    List<Failure> failures = new ArrayList<>();
     for (RunListener listener : listeners) {
-      TracingListener tracingListener = JUnit4Utils.toTracingListener(listener);
-      if (tracingListener != null) {
-        tracingListener.testFailure(failure);
+      boolean isTracing = JUnit4Utils.toTracingListener(listener) != null;
+      if (isTracing == tracingOnly) {
+        try {
+          callback.notify(listener);
+          safeListeners.add(listener);
+        } catch (Exception e) {
+          failures.add(new Failure(Description.TEST_MECHANISM, e));
+        }
       } else {
-        // Converting failure into assumption failure,
-        // so that the build does not fail.
-        listener.testAssumptionFailure(failure);
+        safeListeners.add(listener);
       }
+    }
+    notifyListenerFailures(safeListeners, failures);
+  }
+
+  private void notifyListenerFailures(List<RunListener> safeListeners, List<Failure> failures) {
+    if (failures.isEmpty() || safeListeners.isEmpty()) {
+      return;
+    }
+    List<RunListener> nextSafeListeners = new ArrayList<>(safeListeners.size());
+    List<Failure> nextFailures = new ArrayList<>();
+    for (RunListener listener : safeListeners) {
+      try {
+        for (Failure failure : failures) {
+          listener.testFailure(failure);
+        }
+        nextSafeListeners.add(listener);
+      } catch (Exception e) {
+        nextFailures.add(new Failure(Description.TEST_MECHANISM, e));
+      }
+    }
+    if (!nextFailures.isEmpty() && !nextSafeListeners.isEmpty()) {
+      notifyListenerFailures(nextSafeListeners, nextFailures);
     }
   }
 }

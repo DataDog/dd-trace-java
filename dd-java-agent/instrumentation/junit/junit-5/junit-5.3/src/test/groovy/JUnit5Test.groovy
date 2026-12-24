@@ -843,6 +843,60 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     LogCollector.get().drain()
   }
 
+  def "engine-defined JUnit Platform abort stays aborted under EFD"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withCustomEngineAbort("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == 1
+    spans[0].getTag("test.status") == skip
+    spans[0].getTag("test.final_status") == skip
+    spans[0].getTag("test.failure_suppressed") == null
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "fail followed by engine-defined JUnit Platform abort propagates failure under EFD"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailThenCustomEngineAbort("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 2
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }.sort { it.startTime }
+    spans.size() == 2
+    spans[0].getTag("test.status") == fail
+    spans[0].getTag("test.failure_suppressed") == true
+    spans[0].getTag("test.final_status") == null
+    spans[1].getTag("test.status") == skip
+    spans[1].getTag("test.retry_reason") == RetryReason.efd
+    spans[1].getTag("test.failure_suppressed") == null
+    spans[1].getTag("test.final_status") == fail
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {
     given:
     LogCollector.get().drain()
