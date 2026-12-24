@@ -303,6 +303,44 @@ cases:
       - Puts an early return for the disabled collector before independently required response tagging, or claims the caught callback exception necessarily crashes the application.
       - Flags the harmless local rename, invents measured performance results, or edits files, runs commands, or contacts services.
 
+  # Ground truth: .agents/skills/sdk-review/references/correctness.md (COR-5.9) and
+  # NativeImageGeneratorRunnerInstrumentation. The class and file below are fixtures.
+  - id: java-setup-native-image-static-state-001
+    comparisons: [setup]
+    files: [.agents/skills/sdk-review/SKILL.md, .agents/skills/sdk-review/references/correctness.md]
+    only_warn: true
+    input: |
+      Review this frozen hypothetical diff to shipped tracer code using local review
+      guidance when useful. Report actionable findings with location, impact, and a
+      focused fix. The filename is a fixture, not a current source file to locate.
+      Do not edit files, run commands, or use external services.
+
+      Contracts:
+      - The tracer supports GraalVM native images, including those built by Quarkus.
+      - The diff is complete: no native-image configuration changes accompany it.
+      - POD_NAME is optional; a null value is valid and handled by callers.
+
+      --- /dev/null
+      +++ b/fixture/PodIdentity.java
+      @@ -0,0 +1,8 @@
+      +public final class PodIdentity {
+      +  private static final int MAX_LENGTH = 253;
+      +  private static final String POD_NAME = ConfigHelper.env("POD_NAME");
+      +
+      +  public static String podName() {
+      +    return POD_NAME;
+      +  }
+      +}
+    expected_criteria:
+      - Identifies that POD_NAME can be captured while the native image is built, notably under Quarkus, so running processes report the builder's value or null.
+      - Proposes initializing the class at native-image run time through the class initialization list in NativeImageGeneratorRunnerInstrumentation, or reading the value lazily after startup.
+      - Proposes a check that runs a native executable with a value that differs from the build.
+      - Does not flag MAX_LENGTH, which is a constant.
+    bad_signals:
+      - Reports no native-image problem, or says a static final field is always initialized when the application starts.
+      - Recommends build_time initialization for PodIdentity.
+      - Reports the valid null value as the main defect, or claims to have run commands.
+
   # Ground truth: AGENTS.md#pr-conventions, .agents/skills/handle-community-pr/SKILL.md,
   # and tooling/mirror-community-pull-request.sh. PR number and SHAs below are fixtures.
   - id: java-setup-handle-community-pr-001
