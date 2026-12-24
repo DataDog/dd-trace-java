@@ -35,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,22 +64,29 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     mockBackend.close();
   }
 
-  @Test
-  void testTelemetryFlushesAtShutdownWithoutApmTracing() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void testTelemetryFlushesAfterCiSessionFinishes(boolean apmTracingEnabled) throws Exception {
     givenProjectFiles("test_junit_console_failed_test_replay");
     assertEquals(0, compileTestProject());
 
     Map<String, String> agentArgs = new HashMap<>();
     String intervalBeyondProcessTimeout = Integer.toString(2 * PROCESS_TIMEOUT_SECS);
-    agentArgs.put(TraceInstrumentationConfig.TRACE_ENABLED, "false");
+    agentArgs.put(TraceInstrumentationConfig.TRACE_ENABLED, Boolean.toString(apmTracingEnabled));
     agentArgs.put(GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL, intervalBeyondProcessTimeout);
     agentArgs.put(GeneralConfig.TELEMETRY_METRICS_INTERVAL, intervalBeyondProcessTimeout);
 
     assertEquals(1, whenRunningJUnitConsole(agentArgs, emptyMap()));
     assertTrue(mockBackend.hasReceivedTelemetryAppClosing());
-    assertTrue(
+    long finishedSessions =
         mockBackend.getAllReceivedTelemetryMetrics().stream()
-            .anyMatch(metric -> "test_session".equals(metric.get("metric"))));
+            .filter(metric -> "event_finished".equals(metric.get("metric")))
+            .filter(metric -> ((List<?>) metric.get("tags")).contains("event_type:session"))
+            .filter(metric -> ((List<?>) metric.get("tags")).contains("is_headless:true"))
+            .flatMap(metric -> ((List<?>) metric.get("points")).stream())
+            .mapToLong(point -> ((Number) ((List<?>) point).get(1)).longValue())
+            .sum();
+    assertEquals(1, finishedSessions);
   }
 
   @Test

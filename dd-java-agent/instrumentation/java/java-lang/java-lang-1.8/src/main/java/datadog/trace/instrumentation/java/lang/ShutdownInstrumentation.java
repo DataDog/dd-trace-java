@@ -7,13 +7,14 @@ import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
+import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.shutdown.ShutdownHelper;
 import java.util.Set;
 import net.bytebuddy.asm.Advice;
 
 /**
- * This instrumentation intercepts the JVM shutdown process and allows calling an arbitrary code
- * before the shutdown hooks are called.<br>
+ * Runs agent cleanup around JVM shutdown hooks. CI Visibility waits until the hooks finish so its
+ * final session metrics reach telemetry.
  */
 @AutoService(InstrumenterModule.class)
 public class ShutdownInstrumentation extends InstrumenterModule
@@ -36,9 +37,22 @@ public class ShutdownInstrumentation extends InstrumenterModule
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
-    transformer.applyAdvice(
-        isMethod().and(isStatic()).and(named("runHooks")),
-        getClass().getName() + "$ShutdownAdvice");
+    String adviceClass =
+        getClass().getName()
+            + (InstrumenterConfig.get().isCiVisibilityEnabled()
+                ? "$CiVisibilityShutdownAdvice"
+                : "$ShutdownAdvice");
+    transformer.applyAdvice(isMethod().and(isStatic()).and(named("runHooks")), adviceClass);
+  }
+
+  public static class CiVisibilityShutdownAdvice {
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void methodExit() {
+      ShutdownHelper.shutdownAgent();
+    }
+
+    public static void muzzleCheck() {}
   }
 
   public static class ShutdownAdvice {
