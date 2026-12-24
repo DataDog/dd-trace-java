@@ -82,7 +82,9 @@ public class CiVisibilityCoverageServices {
       } else if (services.config.isCiVisibilityCoverageLinesEnabled()) {
         factory =
             new LineCoverageStore.Factory(
-                services.metricCollector, repoServices.sourcePathResolver);
+                services.metricCollector,
+                repoServices.sourcePathResolver,
+                services.config.isCiVisibilityCodeCoverageExcludeConstructors());
       } else {
         factory =
             new FileCoverageStore.Factory(

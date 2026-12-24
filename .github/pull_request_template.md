@@ -14,6 +14,8 @@ Why this change is needed: the product or business rationale, like the customer 
 
 <!--
 The design decisions worth a reviewer's attention: the approach picked, the alternatives considered and why they were not picked, and known trade-offs or limitations.
+
+Changing agent guidance? [Add and run a matching eval](https://github.com/DataDog/dd-trace-java/blob/master/.llm-validation/README.md#changing-agent-guidance).
 -->
 
 # Contributor Checklist

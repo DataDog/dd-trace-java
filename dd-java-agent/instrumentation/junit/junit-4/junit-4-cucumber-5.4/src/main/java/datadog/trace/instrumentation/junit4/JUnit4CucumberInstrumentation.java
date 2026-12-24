@@ -33,18 +33,6 @@ public class JUnit4CucumberInstrumentation extends InstrumenterModule.CiVisibili
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".CucumberUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".SkippedByDatadog",
-      packageName + ".JUnit4Utils",
-      packageName + ".TracingListener",
-      packageName + ".CucumberTracingListener",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return Collections.singletonMap(
         "org.junit.runner.Description", TestExecutionTracker.class.getName());

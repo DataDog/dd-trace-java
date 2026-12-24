@@ -45,7 +45,9 @@ tasks.withType(ScalaCompile).configureEach {
 dependencies {
   compileOnly group: 'dev.zio', name: "zio_$scalaVersion", version: zioVersion
 
-  testImplementation libs.scala
+  // Since JDK 21, javac emits unnamed parameters in AgentSpan's bridge methods even with --release 8.
+  // Scala 2.12.18 can read these entries (https://github.com/scala/scala/pull/10397).
+  testImplementation libs.scala212
   testImplementation group: 'dev.zio', name: "zio_$scalaVersion", version: zioVersion
 
   // Fails from 2.1: https://datadoghq.atlassian.net/browse/AIDM-156

@@ -48,13 +48,17 @@ class MockBackend implements AutoCloseable {
   private int attemptToFixRetries = 0
   private boolean failedTestReplayEnabled = false
 
-  void reset() {
+  void clearReceived() {
     receivedTraces.clear()
     receivedCoverages.clear()
     receivedTelemetryMetrics.clear()
     receivedTelemetryDistributions.clear()
     receivedLogs.clear()
     receivedCoverageReports.clear()
+  }
+
+  void reset() {
+    clearReceived()
 
     skippableTests.clear()
     flakyTests.clear()
@@ -378,7 +382,7 @@ class MockBackend implements AutoCloseable {
   }
 
   List<Map<String, Object>> waitForEvents(int expectedEventsSize) {
-    def traceReceiveConditions = new PollingConditions(timeout: 15, initialDelay: 1, delay: 0.5, factor: 1)
+    def traceReceiveConditions = new PollingConditions(timeout: 15, initialDelay: 0, delay: 0.05, factor: 1)
     try {
       traceReceiveConditions.eventually {
         int eventsSize = 0
@@ -411,7 +415,7 @@ class MockBackend implements AutoCloseable {
   }
 
   List<Map<String, Object>> waitForCoverages(int expectedCoveragesSize) {
-    def traceReceiveConditions = new PollingConditions(timeout: 15, initialDelay: 1, delay: 0.5, factor: 1)
+    def traceReceiveConditions = new PollingConditions(timeout: 15, initialDelay: 0, delay: 0.05, factor: 1)
     try {
       traceReceiveConditions.eventually {
         int coveragesSize = 0
@@ -433,7 +437,7 @@ class MockBackend implements AutoCloseable {
   }
 
   List<Map<String, Object>> waitForLogs(int expectedCount) {
-    def traceReceiveConditions = new PollingConditions(timeout: 30, initialDelay: 1, delay: 0.5, factor: 1)
+    def traceReceiveConditions = new PollingConditions(timeout: 30, initialDelay: 0, delay: 0.05, factor: 1)
     traceReceiveConditions.eventually {
       assert receivedLogs.size() == expectedCount
     }
@@ -446,7 +450,7 @@ class MockBackend implements AutoCloseable {
   }
 
   List<CiVisibilityTestUtils.CoverageReport> waitForCoverageReports(int expectedCount) {
-    def receiveConditions = new PollingConditions(timeout: 15, initialDelay: 1, delay: 0.5, factor: 1)
+    def receiveConditions = new PollingConditions(timeout: 15, initialDelay: 0, delay: 0.05, factor: 1)
     receiveConditions.eventually {
       assert receivedCoverageReports.size() == expectedCount
     }

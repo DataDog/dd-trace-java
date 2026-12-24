@@ -21,6 +21,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILE
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_ULTRA_MINIMAL;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT;
 import static datadog.trace.api.config.TraceInstrumentationConfig.TRACE_ENABLED;
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyMap;
@@ -148,6 +150,29 @@ class ProfilingRemoteConfigHandlerTest {
     assertEquals(1, appliedOverrides.size());
     verify(controller).reconfigure(localConfig, appliedOverrides.get(0));
     verify(controller).createRecording(any(), any());
+  }
+
+  @Test
+  void runningRestartsWithTheRemoteUploadIntervalAndBackToTheLocalOne() throws Exception {
+    ProfilingSystem system = mock(ProfilingSystem.class);
+    when(system.isStarted()).thenReturn(true);
+    ProfilingRemoteConfigHandler handler = handler(system);
+    RemoteConfigurationStack withInterval = new RemoteConfigurationStack();
+    withInterval.push(
+        configKey("config-1"),
+        0,
+        RemoteConfiguration.parse(
+            "{\"profilers\":{\"cpuTime\":true},\"settings\":{\"uploadInterval\":15}}"));
+
+    handler.onConfigsChanged(withInterval);
+    verify(system).setUploadPeriod(Duration.ofSeconds(15));
+
+    // only the interval changes, which restarts the profiler
+    when(system.isRunning()).thenReturn(true);
+    handler.onConfigsChanged(enabledConfig());
+    verify(system).stop(true);
+    verify(system).setUploadPeriod(null);
+    verify(system, times(2)).start(anyBoolean());
   }
 
   @Test
@@ -408,7 +433,40 @@ class ProfilingRemoteConfigHandlerTest {
         getAllocationProfilingSetting(localConfig),
         reported.get(PROFILING_ALLOCATION_ENABLED).value);
     assertEquals(getHeapProfilingSetting(localConfig), reported.get(PROFILING_HEAP_ENABLED).value);
-    assertEquals(5, reported.size(), String.valueOf(reported));
+    assertEquals(
+        localConfig.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT),
+        reported.get(PROFILING_UPLOAD_PERIOD).value);
+    assertEquals(6, reported.size(), String.valueOf(reported));
+  }
+
+  @Test
+  void theUploadIntervalIsReportedToTelemetryAndThenTheLocalOneBack() throws Exception {
+    ProfilingRemoteConfigHandler handler = handler();
+    ConfigCollector.get().collect();
+    RemoteConfigurationStack withInterval = new RemoteConfigurationStack();
+    withInterval.push(
+        configKey("config-1"),
+        0,
+        RemoteConfiguration.parse(
+            "{\"profilers\":{\"cpuTime\":true},\"settings\":{\"uploadInterval\":15}}"));
+
+    handler.onConfigsChanged(withInterval);
+    assertEquals(
+        15,
+        ConfigCollector.get()
+            .collect()
+            .get(ConfigOrigin.REMOTE)
+            .get(PROFILING_UPLOAD_PERIOD)
+            .value);
+
+    handler.onConfigsChanged(enabledConfig());
+    assertEquals(
+        localConfig.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT),
+        ConfigCollector.get()
+            .collect()
+            .get(ConfigOrigin.REMOTE)
+            .get(PROFILING_UPLOAD_PERIOD)
+            .value);
   }
 
   /**
@@ -444,7 +502,8 @@ class ProfilingRemoteConfigHandlerTest {
 
     Map<String, ConfigSetting> reported = ConfigCollector.get().collect().get(ConfigOrigin.REMOTE);
     assertEquals(
-        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), localConfig), valuesOf(reported));
+        ProfilingRemoteConfigHandler.telemetryValues(emptyMap(), null, localConfig),
+        valuesOf(reported));
   }
 
   @Test
@@ -453,7 +512,7 @@ class ProfilingRemoteConfigHandlerTest {
     overrides.put(CPU, !isCpuProfilerEnabled(localConfig));
 
     Map<String, Object> values =
-        ProfilingRemoteConfigHandler.telemetryValues(overrides, localConfig);
+        ProfilingRemoteConfigHandler.telemetryValues(overrides, null, localConfig);
 
     assertEquals(
         !isCpuProfilerEnabled(localConfig), values.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED));
@@ -466,7 +525,7 @@ class ProfilingRemoteConfigHandlerTest {
     assertEquals(
         isLiveHeapSizeTrackingEnabled(localConfig),
         values.get(PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE));
-    assertEquals(5, values.size(), String.valueOf(values));
+    assertEquals(6, values.size(), String.valueOf(values));
   }
 
   /**
@@ -482,7 +541,7 @@ class ProfilingRemoteConfigHandlerTest {
 
     Map<String, Object> values =
         ProfilingRemoteConfigHandler.telemetryValues(
-            emptyMap(), ConfigProvider.withPropertiesOverride(properties));
+            emptyMap(), null, ConfigProvider.withPropertiesOverride(properties));
 
     assertEquals(true, values.get(PROFILING_HEAP_ENABLED));
   }
@@ -503,7 +562,7 @@ class ProfilingRemoteConfigHandlerTest {
     assertEquals(false, reported.get(PROFILING_DATADOG_PROFILER_CPU_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_HEAP_ENABLED).value);
     assertEquals(false, reported.get(PROFILING_ALLOCATION_ENABLED).value);
-    assertEquals(5, reported.size(), String.valueOf(reported));
+    assertEquals(6, reported.size(), String.valueOf(reported));
   }
 
   @Test
@@ -551,7 +610,7 @@ class ProfilingRemoteConfigHandlerTest {
   }
 
   @Test
-  void removingRemoteConfigRevertsToIdleWhenArmed() throws Exception {
+  void removingRemoteConfigRevertsToIdleWhenReady() throws Exception {
     ProfilingRemoteConfigHandler handler = handlerWhereTheLocalConfigEnablesProfiling();
     handler.onConfigsChanged(enabledConfig());
 

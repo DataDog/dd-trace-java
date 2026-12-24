@@ -42,7 +42,7 @@ extra["excludedClassesInstructionCoverage"] = listOf(
 )
 
 dependencies {
-  api(project(":internal-api"))
+  api(project(":internal-api:internal-api-common"))
 
   testImplementation(project(":dd-java-agent:testing"))
   testImplementation(libs.slf4j)

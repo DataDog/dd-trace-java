@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import org.gradle.api.file.FileCollection;
+import org.gradle.api.file.FileTree;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
 import org.gradle.api.services.ServiceReference;
@@ -18,6 +19,7 @@ import org.gradle.api.tasks.compile.CompileOptions;
 import org.gradle.api.tasks.compile.ForkOptions;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.testing.Test;
+import org.gradle.api.tasks.util.PatternSet;
 import org.gradle.internal.jvm.Jvm;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.process.CommandLineArgumentProvider;
@@ -33,7 +35,6 @@ public abstract class CiVisibilityPluginExtension {
 
   private final ObjectFactory objectFactory;
   private FileCollection compilerPluginClasspath;
-  private String moduleName;
   private BuildModuleLayout moduleLayout;
 
   @Inject
@@ -43,10 +44,6 @@ public abstract class CiVisibilityPluginExtension {
 
   public void setCompilerPluginClasspath(FileCollection compilerPluginClasspath) {
     this.compilerPluginClasspath = compilerPluginClasspath;
-  }
-
-  public void setModuleName(String moduleName) {
-    this.moduleName = moduleName;
   }
 
   public void setModuleLayout(BuildModuleLayout moduleLayout) {
@@ -98,8 +95,16 @@ public abstract class CiVisibilityPluginExtension {
             : compilerPluginClasspath;
     options.setAnnotationProcessorPath(updatedAnnotationProcessorPath);
 
+    FileTree moduleInfoFiles =
+        javaCompile.getSource().matching(new PatternSet().include("**/module-info.java"));
     CommandLineArgumentProvider argumentProvider =
-        new JavaCompilerPluginArgumentsProvider(moduleName);
+        new JavaCompilerPluginArgumentsProvider(
+            moduleInfoFiles,
+            classpath,
+            javaCompile.getModularity().getInferModulePath(),
+            options,
+            javaCompile.getJavaCompiler(),
+            javaCompile.getTargetCompatibility());
     options.getCompilerArgumentProviders().add(argumentProvider);
   }
 

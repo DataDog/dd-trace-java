@@ -139,7 +139,7 @@ class DependencyAgeScriptTest(unittest.TestCase):
         outputs = self.parse_outputs(result.stdout)
         self.assertEqual(outputs["version"], "9.4.1")
 
-    def test_exact_48_hour_boundary_is_accepted(self) -> None:
+    def test_rejects_48_hour_release_and_accepts_exact_49_hour_boundary(self) -> None:
         result = self.run_script(
             "select-maven",
             "--now",
@@ -387,7 +387,7 @@ class DependencyAgeScriptTest(unittest.TestCase):
         current_content  = "# lockfile\ncom.example:lib-a:1.1.0=runtimeClasspath\ncom.example:lib-b:2.0.0=runtimeClasspath\n"
         metadata = {
             "com.example:lib-a:1.1.0": "2026-04-20T12:00:00Z",  # old enough
-            "com.example:lib-b:2.0.0": "2026-04-24T11:00:00Z",  # too new
+            "com.example:lib-b:2.0.0": "2026-04-22T12:00:00Z",  # 48 hours old
         }
 
         result, current_dir = self.run_validate_lockfiles(

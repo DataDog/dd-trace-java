@@ -1,5 +1,34 @@
 package datadog.trace.instrumentation.aws.v2;
 
+import static datadog.trace.api.KnownTags.AWS_AGENT;
+import static datadog.trace.api.KnownTags.AWS_BUCKET_NAME;
+import static datadog.trace.api.KnownTags.AWS_EXECUTION_ARN;
+import static datadog.trace.api.KnownTags.AWS_FUNCTION_ARN;
+import static datadog.trace.api.KnownTags.AWS_FUNCTION_NAME;
+import static datadog.trace.api.KnownTags.AWS_OBJECT_KEY;
+import static datadog.trace.api.KnownTags.AWS_OPERATION;
+import static datadog.trace.api.KnownTags.AWS_QUEUE_NAME;
+import static datadog.trace.api.KnownTags.AWS_QUEUE_URL;
+import static datadog.trace.api.KnownTags.AWS_REQUESTID;
+import static datadog.trace.api.KnownTags.AWS_SERVICE;
+import static datadog.trace.api.KnownTags.AWS_STATE_MACHINE_ARN;
+import static datadog.trace.api.KnownTags.AWS_STORAGE_CLASS;
+import static datadog.trace.api.KnownTags.AWS_STREAM_ARN;
+import static datadog.trace.api.KnownTags.AWS_STREAM_NAME;
+import static datadog.trace.api.KnownTags.AWS_TABLE_ARN;
+import static datadog.trace.api.KnownTags.AWS_TABLE_NAME;
+import static datadog.trace.api.KnownTags.AWS_TOPIC_ARN;
+import static datadog.trace.api.KnownTags.AWS_TOPIC_NAME;
+import static datadog.trace.api.KnownTags.BUCKETNAME;
+import static datadog.trace.api.KnownTags.DD_PEER_SERVICE_SOURCE;
+import static datadog.trace.api.KnownTags.HTTP_REQUEST_CONTENT_LENGTH;
+import static datadog.trace.api.KnownTags.HTTP_RESPONSE_CONTENT_LENGTH;
+import static datadog.trace.api.KnownTags.PEER_SERVICE;
+import static datadog.trace.api.KnownTags.QUEUENAME;
+import static datadog.trace.api.KnownTags.STREAMNAME;
+import static datadog.trace.api.KnownTags.TABLENAME;
+import static datadog.trace.api.KnownTags.TOPICNAME;
+import static datadog.trace.api.KnownTags.TOP_LEVEL_AWS_SERVICE;
 import static datadog.trace.api.datastreams.DataStreamsContext.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
@@ -13,7 +42,6 @@ import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
 import datadog.trace.api.ConfigDefaults;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
@@ -26,7 +54,6 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpClientDecorator;
 import datadog.trace.payloadtags.PayloadTagsData;
@@ -144,20 +171,19 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
       // gate "Key" extraction to S3 — DynamoDB's Key is Map<String, AttributeValue>, would CCE
       request.getValueForField("Key", String.class).ifPresent(key -> setObjectKey(span, key));
       if (traceConfig().isDataStreamsEnabled()) {
-        span.setTag(Tags.HTTP_REQUEST_CONTENT_LENGTH, getRequestContentLength(httpRequest));
+        span.setTag(HTTP_REQUEST_CONTENT_LENGTH, getRequestContentLength(httpRequest));
       }
     }
 
     request
         .getValueForField("StorageClass", String.class)
-        .ifPresent(
-            storageClass -> span.setTag(InstrumentationTags.AWS_STORAGE_CLASS, storageClass));
+        .ifPresent(storageClass -> span.setTag(AWS_STORAGE_CLASS, storageClass));
 
     // SQS
     request
         .getValueForField("QueueUrl", String.class)
         .ifPresent(url -> {
-          span.setTag(InstrumentationTags.AWS_QUEUE_URL, url);
+          span.setTag(AWS_QUEUE_URL, url);
           setPeerService(span, InstrumentationTags.AWS_QUEUE_URL, url);
           String queueName = urlFileName(url);
           if (!queueName.isEmpty()) {
@@ -168,7 +194,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
 
     // SNS. TargetArn may identify a mobile platform endpoint, so only TopicArn is a topic ARN.
     Optional<String> snsTopicArn = request.getValueForField("TopicArn", String.class);
-    snsTopicArn.ifPresent(arn -> span.setTag(InstrumentationTags.AWS_TOPIC_ARN, arn));
+    snsTopicArn.ifPresent(arn -> span.setTag(AWS_TOPIC_ARN, arn));
     Optional<String> snsTargetArn =
         snsTopicArn.isPresent() ? snsTopicArn : request.getValueForField("TargetArn", String.class);
     Optional<String> snsTopicName =
@@ -181,7 +207,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         .ifPresent(name -> setStreamName(span, name));
     Optional<String> kinesisStreamArn = request.getValueForField("StreamARN", String.class);
     kinesisStreamArn.ifPresent(streamArn -> {
-      span.setTag(InstrumentationTags.AWS_STREAM_ARN, streamArn);
+      span.setTag(AWS_STREAM_ARN, streamArn);
       if (traceConfig().isDataStreamsEnabled()) {
         attributes.putAttribute(KINESIS_STREAM_ARN_ATTRIBUTE, streamArn);
       }
@@ -199,10 +225,10 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     // DynamoDB "TableName"), so "StateMachineArn" would never match here.
     request
         .getValueForField("stateMachineArn", String.class)
-        .ifPresent(arn -> span.setTag(InstrumentationTags.AWS_STATE_MACHINE_ARN, arn));
+        .ifPresent(arn -> span.setTag(AWS_STATE_MACHINE_ARN, arn));
     request
         .getValueForField("executionArn", String.class)
-        .ifPresent(arn -> span.setTag(InstrumentationTags.AWS_EXECUTION_ARN, arn));
+        .ifPresent(arn -> span.setTag(AWS_EXECUTION_ARN, arn));
 
     // Lambda. FunctionName accepts a bare name, name:qualifier, partial ARN
     // (account:function:name) or full ARN, and cross-account/cross-Region invokes require a full
@@ -258,8 +284,8 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         hostname = hostname + ":" + uri.getPort();
       }
 
-      span.setTag(Tags.PEER_SERVICE, hostname);
-      span.setTag(DDTags.PEER_SERVICE_SOURCE, "peer.service");
+      span.setTag(PEER_SERVICE, hostname);
+      span.setTag(DD_PEER_SERVICE_SOURCE, "peer.service");
     }
   }
 
@@ -290,54 +316,54 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
         }
         break;
     }
-    span.setTag(InstrumentationTags.AWS_AGENT, COMPONENT_NAME);
-    span.setTag(InstrumentationTags.AWS_SERVICE, awsServiceName);
-    span.setTag(InstrumentationTags.TOP_LEVEL_AWS_SERVICE, awsServiceName);
-    span.setTag(InstrumentationTags.AWS_OPERATION, awsOperationName);
+    span.setTag(AWS_AGENT, COMPONENT_NAME);
+    span.setTag(AWS_SERVICE, awsServiceName);
+    span.setTag(TOP_LEVEL_AWS_SERVICE, awsServiceName);
+    span.setTag(AWS_OPERATION, awsOperationName);
   }
 
   private static void setPeerService(
       @Nonnull final AgentSpan span, @Nonnull final String precursor, @Nonnull final String value) {
     if (SpanNaming.instance().namingSchema().peerService().supports()) {
-      span.setTag(Tags.PEER_SERVICE, value);
-      span.setTag(DDTags.PEER_SERVICE_SOURCE, precursor);
+      span.setTag(PEER_SERVICE, value);
+      span.setTag(DD_PEER_SERVICE_SOURCE, precursor);
     }
   }
 
   private static void setBucketName(AgentSpan span, String name) {
-    span.setTag(InstrumentationTags.AWS_BUCKET_NAME, name);
-    span.setTag(InstrumentationTags.BUCKET_NAME, name);
+    span.setTag(AWS_BUCKET_NAME, name);
+    span.setTag(BUCKETNAME, name);
     setPeerService(span, InstrumentationTags.AWS_BUCKET_NAME, name);
   }
 
   private static void setObjectKey(AgentSpan span, String key) {
-    span.setTag(InstrumentationTags.AWS_OBJECT_KEY, key);
+    span.setTag(AWS_OBJECT_KEY, key);
   }
 
   private static void setQueueName(AgentSpan span, String name) {
-    span.setTag(InstrumentationTags.AWS_QUEUE_NAME, name);
-    span.setTag(InstrumentationTags.QUEUE_NAME, name);
+    span.setTag(AWS_QUEUE_NAME, name);
+    span.setTag(QUEUENAME, name);
     setPeerService(span, InstrumentationTags.AWS_QUEUE_NAME, name);
   }
 
   private static void setTopicName(AgentSpan span, String name) {
-    span.setTag(InstrumentationTags.AWS_TOPIC_NAME, name);
-    span.setTag(InstrumentationTags.TOPIC_NAME, name);
+    span.setTag(AWS_TOPIC_NAME, name);
+    span.setTag(TOPICNAME, name);
     setPeerService(span, InstrumentationTags.AWS_TOPIC_NAME, name);
   }
 
   private static void setStreamName(AgentSpan span, String name) {
-    span.setTag(InstrumentationTags.AWS_STREAM_NAME, name);
-    span.setTag(InstrumentationTags.STREAM_NAME, name);
+    span.setTag(AWS_STREAM_NAME, name);
+    span.setTag(STREAMNAME, name);
     setPeerService(span, InstrumentationTags.AWS_STREAM_NAME, name);
   }
 
   private static void setTableName(AgentSpan span, String name) {
     if (isTableArn(name)) {
-      span.setTag(InstrumentationTags.AWS_TABLE_ARN, name);
+      span.setTag(AWS_TABLE_ARN, name);
     }
-    span.setTag(InstrumentationTags.AWS_TABLE_NAME, name);
-    span.setTag(InstrumentationTags.TABLE_NAME, name);
+    span.setTag(AWS_TABLE_NAME, name);
+    span.setTag(TABLENAME, name);
     setPeerService(span, InstrumentationTags.AWS_TABLE_NAME, name);
   }
 
@@ -363,9 +389,9 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     }
     if (functionName.startsWith("arn:")) {
       // arn:<partition>:lambda:<region>:<account>:function:<name>[:<qualifier>]
-      span.setTag(InstrumentationTags.AWS_FUNCTION_ARN, functionName);
+      span.setTag(AWS_FUNCTION_ARN, functionName);
     }
-    span.setTag(InstrumentationTags.AWS_FUNCTION_NAME, lambdaFunctionName(functionName));
+    span.setTag(AWS_FUNCTION_NAME, lambdaFunctionName(functionName));
   }
 
   /** Extracts the bare function name from any accepted {@code FunctionName} form. */
@@ -420,9 +446,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
     }
 
     if (response instanceof AwsResponse) {
-      span.setTag(
-          InstrumentationTags.AWS_REQUEST_ID,
-          ((AwsResponse) response).responseMetadata().requestId());
+      span.setTag(AWS_REQUESTID, ((AwsResponse) response).responseMetadata().requestId());
 
       final String awsServiceName = attributes.getAttribute(SdkExecutionAttribute.SERVICE_NAME);
       final String awsOperationName = attributes.getAttribute(SdkExecutionAttribute.OPERATION_NAME);
@@ -472,7 +496,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
 
       if ("s3".equalsIgnoreCase(awsServiceName) && traceConfig().isDataStreamsEnabled()) {
         long responseSize = getResponseContentLength(httpResponse);
-        span.setTag(Tags.HTTP_RESPONSE_CONTENT_LENGTH, responseSize);
+        span.setTag(HTTP_RESPONSE_CONTENT_LENGTH, responseSize);
 
         String key = getSpanTagAsString(span, InstrumentationTags.AWS_OBJECT_KEY);
         String bucket = getSpanTagAsString(span, InstrumentationTags.AWS_BUCKET_NAME);
@@ -487,7 +511,7 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
           }
 
           if ("PutObject".equalsIgnoreCase(awsOperation)) {
-            Object requestSize = span.getTag(Tags.HTTP_REQUEST_CONTENT_LENGTH);
+            Object requestSize = span.getTag(HTTP_REQUEST_CONTENT_LENGTH);
             long payloadSize = 0;
             if (requestSize != null) {
               payloadSize = (long) requestSize;

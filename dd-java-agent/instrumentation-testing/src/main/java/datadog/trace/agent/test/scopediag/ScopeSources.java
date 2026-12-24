@@ -12,8 +12,6 @@ final class ScopeSources {
         return "MANUAL";
       case 2:
         return "ITERATION";
-      case 3:
-        return "CONTEXT";
       default:
         return "UNKNOWN(" + source + ")";
     }

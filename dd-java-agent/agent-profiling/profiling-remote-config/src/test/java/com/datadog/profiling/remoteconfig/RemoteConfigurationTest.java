@@ -6,6 +6,7 @@ import static com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature.HEA
 import static com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature.HEAP_SIZE;
 import static com.datadog.profiling.remoteconfig.RemoteConfiguration.Feature.WALL_TIME;
 import static java.util.Collections.emptyList;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -180,6 +181,119 @@ class RemoteConfigurationTest {
 
     assertEquals(a, b);
     assertEquals(a.hashCode(), b.hashCode());
+    assertNotEquals(a, c);
+  }
+
+  @Test
+  void parseReadsTheUploadIntervalAndIgnoresTheSettingsOfOtherTracers() {
+    List<String> problems = new ArrayList<>();
+    RemoteConfiguration configuration =
+        RemoteConfiguration.parse(
+            ApmProfilingPayload.read(
+                "{\"profilers\":{\"cpuTime\":true},"
+                    + "\"settings\":{\"uploadInterval\":30,\"maxStackDepth\":512}}",
+                problems),
+            problems);
+
+    assertTrue(configuration.get(CPU_TIME));
+    assertEquals(30, configuration.getUploadIntervalSeconds());
+    assertEquals(emptyList(), problems);
+  }
+
+  @Test
+  void parseTakesAPayloadWithOnlySettings() {
+    RemoteConfiguration configuration =
+        RemoteConfiguration.parse("{\"settings\":{\"uploadInterval\":10}}");
+
+    assertFalse(configuration.isEmpty());
+    assertNull(configuration.get(CPU_TIME));
+    assertEquals(10, configuration.getUploadIntervalSeconds());
+  }
+
+  @TableTest({
+    "Scenario     | Json                                         | Problems                                             ",
+    "zero         | '{\"settings\":{\"uploadInterval\":0}}'      | ['settings.uploadInterval is not a positive integer']",
+    "negative     | '{\"settings\":{\"uploadInterval\":-5}}'     | ['settings.uploadInterval is not a positive integer']",
+    "string       | '{\"settings\":{\"uploadInterval\":\"30\"}}' | ['settings.uploadInterval is not a positive integer']",
+    "decimal      | '{\"settings\":{\"uploadInterval\":1.5}}'    | ['settings.uploadInterval is not a positive integer']",
+    "not object   | '{\"settings\":[]}'                          | ['settings is not an object']                        ",
+    "only unknown | '{\"settings\":{\"maxStackDepth\":512}}'     | []                                                   "
+  })
+  void parseDropsAConfigWithoutProfilersOrValidUploadInterval(
+      String json, List<String> expectedProblems) {
+    List<String> problems = new ArrayList<>();
+
+    assertNull(RemoteConfiguration.parse(ApmProfilingPayload.read(json, problems), problems));
+    assertEquals(expectedProblems, problems);
+  }
+
+  @TableTest({
+    "Scenario       | Interval | Applied",
+    "one second     | 1        | 10     ",
+    "below shortest | 9        | 10     ",
+    "shortest       | 10       | 10     ",
+    "longest        | 300      | 300    ",
+    "above longest  | 301      | 300    ",
+    "one day        | 86400    | 300    "
+  })
+  void parseClampsTheUploadInterval(int interval, int applied) {
+    List<String> problems = new ArrayList<>();
+    RemoteConfiguration configuration =
+        RemoteConfiguration.parse(
+            ApmProfilingPayload.read(
+                "{\"settings\":{\"uploadInterval\":" + interval + "}}", problems),
+            problems);
+
+    assertEquals(applied, configuration.getUploadIntervalSeconds());
+    assertEquals(emptyList(), problems, "clamping is not a problem");
+  }
+
+  @TableTest({
+    "Scenario        | Profilers           ",
+    "some features   | '{\"cpuTime\":true}'",
+    "empty profilers | '{}'                "
+  })
+  void parseKeepsTheProfilersWhenTheUploadIntervalIsInvalid(String profilers) {
+    List<String> problems = new ArrayList<>();
+    RemoteConfiguration configuration =
+        RemoteConfiguration.parse(
+            ApmProfilingPayload.read(
+                "{\"profilers\":" + profilers + ",\"settings\":{\"uploadInterval\":0}}", problems),
+            problems);
+
+    assertEquals(
+        RemoteConfiguration.parse("{\"profilers\":" + profilers + "}"),
+        configuration,
+        "the profilers apply, without an upload interval");
+    assertEquals(singletonList("settings.uploadInterval is not a positive integer"), problems);
+  }
+
+  @Test
+  void overriddenByTakesTheUploadIntervalTheHigherConfigurationSets() {
+    RemoteConfiguration lower =
+        RemoteConfiguration.parse(
+            "{\"profilers\":{\"cpuTime\":true},\"settings\":{\"uploadInterval\":30}}");
+    RemoteConfiguration higherWithout =
+        RemoteConfiguration.parse("{\"profilers\":{\"wallTime\":true}}");
+    RemoteConfiguration higherWith =
+        RemoteConfiguration.parse("{\"settings\":{\"uploadInterval\":10}}");
+
+    assertEquals(30, lower.overriddenBy(higherWithout).getUploadIntervalSeconds());
+    assertEquals(10, lower.overriddenBy(higherWith).getUploadIntervalSeconds());
+    assertTrue(lower.overriddenBy(higherWith).get(CPU_TIME));
+  }
+
+  @Test
+  void configurationsWithDifferentUploadIntervalsAreNotEqual() {
+    RemoteConfiguration a =
+        RemoteConfiguration.parse(
+            "{\"profilers\":{\"cpuTime\":true},\"settings\":{\"uploadInterval\":30}}");
+    RemoteConfiguration b =
+        RemoteConfiguration.parse(
+            "{\"profilers\":{\"cpuTime\":true},\"settings\":{\"uploadInterval\":10}}");
+    RemoteConfiguration c = RemoteConfiguration.parse("{\"profilers\":{\"cpuTime\":true}}");
+
+    assertNotEquals(a, b);
     assertNotEquals(a, c);
   }
 

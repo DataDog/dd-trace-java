@@ -25,9 +25,33 @@ muzzle {
   }
 }
 
+// Keep the released engines off the test runner's own JUnit Platform classpath.
+def legacyPlatformVersions = [platformVersion, '1.4.0', '1.12.2']
+def legacyPlatformTests = tasks.withType(Test).matching { !it.name.toLowerCase(Locale.ROOT).contains('forked') }
+legacyPlatformTests.configureEach {
+  systemProperty 'legacy.junit.platform.versions', legacyPlatformVersions.join(',')
+}
+legacyPlatformVersions.each { version ->
+  def name = "legacyJupiter" + version.replace('.', '')
+  def libraries = configurations.dependencyScope("${name}Dependencies")
+  dependencies.add(libraries.name, "org.junit.platform:junit-platform-console-standalone:$version@jar")
+  def engine = configurations.resolvable(name) {
+    extendsFrom(libraries.get())
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+  }
+  def engineFiles = files(engine)
+  legacyPlatformTests.configureEach {
+    inputs.files(engineFiles).withPropertyName(name).withNormalizer(ClasspathNormalizer)
+    jvmArgumentProviders.add({ ["-Dlegacy.junit.platform.$version=" + engineFiles.singleFile] } as CommandLineArgumentProvider)
+  }
+}
+
 addTestSuiteForDir('v513Test', 'test')
 addTestSuiteForDir('latest5Test', 'test')
 addTestSuiteForDir('latestDepTest', 'test')
+
+def v513JupiterVersion = '5.13.0'
+def v513PlatformVersion = '1.13.0'
 
 dependencies {
   compileOnly group: 'org.junit.platform', name: 'junit-platform-launcher', version: "$platformVersion"
@@ -43,9 +67,9 @@ dependencies {
   testImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: libs.versions.junit5.get()
   testImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: libs.versions.junit5.get()
 
-  v513TestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '1.13.0'
-  v513TestImplementation  group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '5.13.0'
-  v513TestImplementation  group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: '5.13.0'
+  v513TestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: v513PlatformVersion
+  v513TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: v513JupiterVersion
+  v513TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: v513JupiterVersion
 
   latest5TestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '1.+'
   latest5TestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '5.+'
@@ -54,6 +78,17 @@ dependencies {
   latestDepTestImplementation group: 'org.junit.platform', name: 'junit-platform-launcher', version: '+'
   latestDepTestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-engine', version: '+'
   latestDepTestImplementation group: 'org.junit.jupiter', name: 'junit-jupiter-params', version: '+'
+}
+
+// Spock imports a newer JUnit BOM. Exercise the first release that supports withUniqueId.
+configurations.matching { it.name.startsWith('v513Test') }.configureEach {
+  resolutionStrategy.eachDependency {
+    if (requested.group in ['org.junit.jupiter', 'org.junit']) {
+      useVersion v513JupiterVersion
+    } else if (requested.group == 'org.junit.platform') {
+      useVersion v513PlatformVersion
+    }
+  }
 }
 
 configurations.matching { it.name.startsWith('test') }.configureEach {

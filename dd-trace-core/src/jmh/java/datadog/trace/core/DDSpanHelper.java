@@ -59,8 +59,6 @@ public interface DDSpanHelper {
             false,
             UTF8BytesString.create("type"),
             traceCollector,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             propagationTags);

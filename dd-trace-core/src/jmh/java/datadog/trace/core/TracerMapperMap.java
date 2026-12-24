@@ -136,8 +136,6 @@ public class TracerMapperMap {
             false,
             "type",
             traceCollector,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             null),

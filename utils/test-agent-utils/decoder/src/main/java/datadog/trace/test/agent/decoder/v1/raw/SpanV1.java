@@ -83,12 +83,13 @@ public class SpanV1 implements DecodedSpan {
    * @param stringTable the shared string table for streaming string decoding
    * @return array of decoded spans
    */
-  static DecodedSpan[] unpackSpans(MessageUnpacker unpacker, List<String> stringTable) {
+  static DecodedSpan[] unpackSpans(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) {
     return unpackSpans(unpacker, stringTable, 0);
   }
 
   static DecodedSpan[] unpackSpans(
-      MessageUnpacker unpacker, List<String> stringTable, long traceId) {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable, long traceId) {
     try {
       int size = unpacker.unpackArrayHeader();
       if (size < 0) {
@@ -115,11 +116,12 @@ public class SpanV1 implements DecodedSpan {
    * @param stringTable the shared string table for streaming string decoding
    * @return the decoded span
    */
-  static SpanV1 unpack(MessageUnpacker unpacker, List<String> stringTable) {
+  static SpanV1 unpack(MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) {
     return unpack(unpacker, stringTable, 0);
   }
 
-  static SpanV1 unpack(MessageUnpacker unpacker, List<String> stringTable, long traceId) {
+  static SpanV1 unpack(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable, long traceId) {
     try {
       int mapSize = unpacker.unpackMapHeader();
 
@@ -257,8 +259,8 @@ public class SpanV1 implements DecodedSpan {
    * @return the decoded string
    * @throws IOException if unpacking fails
    */
-  static String unpackStreamingString(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  static String unpackStreamingString(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     ValueType valueType = unpacker.getNextFormat().getValueType();
     if (valueType == ValueType.INTEGER) {
       // Reference to existing string in table
@@ -269,7 +271,6 @@ public class SpanV1 implements DecodedSpan {
       }
       return stringTable.get(index);
     } else if (valueType == ValueType.STRING) {
-      // New string, add to table
       String str = unpacker.unpackString();
       stringTable.add(str);
       return str;
@@ -292,7 +293,7 @@ public class SpanV1 implements DecodedSpan {
    */
   private static void unpackAttributes(
       MessageUnpacker unpacker,
-      List<String> stringTable,
+      DuplicateRejectingStringTable stringTable,
       Map<String, String> meta,
       Map<String, Number> metrics,
       Map<String, Object> metaStruct)
@@ -361,8 +362,8 @@ public class SpanV1 implements DecodedSpan {
    * @return The decoded links.
    * @throws IOException If unpacking fails.
    */
-  static List<DecodedSpanLink> unpackSpanLinks(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  static List<DecodedSpanLink> unpackSpanLinks(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int linkCount = unpacker.unpackArrayHeader();
     if (linkCount == 0) {
       return emptyList();
@@ -415,8 +416,8 @@ public class SpanV1 implements DecodedSpan {
    * @return The decoded events.
    * @throws IOException If unpacking fails.
    */
-  static List<DecodedSpanEvent> unpackSpanEvents(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  static List<DecodedSpanEvent> unpackSpanEvents(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int eventCount = unpacker.unpackArrayHeader();
     if (eventCount == 0) {
       return emptyList();
@@ -454,7 +455,9 @@ public class SpanV1 implements DecodedSpan {
 
   /** Collects event attributes with their types, keeping the string table in sync. */
   private static void unpackEventAttributes(
-      MessageUnpacker unpacker, List<String> stringTable, Map<String, Object> attributes)
+      MessageUnpacker unpacker,
+      DuplicateRejectingStringTable stringTable,
+      Map<String, Object> attributes)
       throws IOException {
     forEachAttribute(
         unpacker,
@@ -481,7 +484,8 @@ public class SpanV1 implements DecodedSpan {
   }
 
   private static Object unpackEventAttributeValue(
-      MessageUnpacker unpacker, List<String> stringTable, int valueType) throws IOException {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable, int valueType)
+      throws IOException {
     switch (valueType) {
       case STRING_VALUE_TYPE:
         return unpackStreamingString(unpacker, stringTable);
@@ -532,7 +536,9 @@ public class SpanV1 implements DecodedSpan {
 
   /** Collects link attributes as strings, keeping the string table in sync. */
   private static void unpackLinkAttributes(
-      MessageUnpacker unpacker, List<String> stringTable, Map<String, String> attributes)
+      MessageUnpacker unpacker,
+      DuplicateRejectingStringTable stringTable,
+      Map<String, String> attributes)
       throws IOException {
     forEachAttribute(
         unpacker,
@@ -558,13 +564,15 @@ public class SpanV1 implements DecodedSpan {
         });
   }
 
-  static void skipAttributes(MessageUnpacker unpacker, List<String> stringTable)
+  static void skipAttributes(MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable)
       throws IOException {
     forEachAttribute(unpacker, stringTable, AttributeSkipper.INSTANCE);
   }
 
   private static void forEachAttribute(
-      MessageUnpacker unpacker, List<String> stringTable, AttributeConsumer consumer)
+      MessageUnpacker unpacker,
+      DuplicateRejectingStringTable stringTable,
+      AttributeConsumer consumer)
       throws IOException {
     int arraySize = unpacker.unpackArrayHeader();
     // Array contains triplets (key, type, value), so size must be divisible by 3
@@ -582,7 +590,11 @@ public class SpanV1 implements DecodedSpan {
   }
 
   private interface AttributeConsumer {
-    void accept(MessageUnpacker unpacker, List<String> stringTable, String key, int valueType)
+    void accept(
+        MessageUnpacker unpacker,
+        DuplicateRejectingStringTable stringTable,
+        String key,
+        int valueType)
         throws IOException;
   }
 
@@ -591,7 +603,10 @@ public class SpanV1 implements DecodedSpan {
 
     @Override
     public void accept(
-        MessageUnpacker unpacker, List<String> stringTable, String key, int valueType)
+        MessageUnpacker unpacker,
+        DuplicateRejectingStringTable stringTable,
+        String key,
+        int valueType)
         throws IOException {
       switch (valueType) {
         case STRING_VALUE_TYPE:

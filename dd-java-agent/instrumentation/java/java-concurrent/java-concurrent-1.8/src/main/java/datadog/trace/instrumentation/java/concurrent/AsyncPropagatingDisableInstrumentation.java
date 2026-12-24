@@ -1,46 +1,25 @@
 package datadog.trace.instrumentation.java.concurrent;
 
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.instrumentation.java.concurrent.ConcurrentInstrumentationNames.EXECUTOR_INSTRUMENTATION_NAME;
-import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.agent.tooling.async.SuppressAsyncPropagationAdvice;
+import datadog.trace.agent.tooling.async.AsyncPropagationSuppressingInstrumentation;
+import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.matcher.ElementMatcher;
 
-/**
- * Sometimes classes do lazy initialization for scheduling of tasks. If this is done during a trace
- * it can cause the trace to never be reported. Add matchers below to disable context capture during
- * this period.
- */
 @AutoService(InstrumenterModule.class)
-public final class AsyncPropagatingDisableInstrumentation extends InstrumenterModule.ContextTracking
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
+public final class AsyncPropagatingDisableInstrumentation
+    extends AsyncPropagationSuppressingInstrumentation implements Instrumenter.ForSingleType {
 
-  public AsyncPropagatingDisableInstrumentation() {
-    super(EXECUTOR_INSTRUMENTATION_NAME);
+  @Override
+  public String instrumentedType() {
+    return "java.util.concurrent.ScheduledThreadPoolExecutor";
   }
 
   @Override
-  public String[] knownMatchingTypes() {
-    return new String[] {
-      "java.util.concurrent.ScheduledThreadPoolExecutor",
-      "org.apache.activemq.broker.TransactionBroker"
-    };
-  }
-
-  @Override
-  public void methodAdvice(MethodTransformer transformer) {
-    String advice = SuppressAsyncPropagationAdvice.class.getName();
-    transformer.applyAdvice(
-        namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay")
-            .and(isDeclaredBy(named("java.util.concurrent.ScheduledThreadPoolExecutor"))),
-        advice);
-    transformer.applyAdvice(
-        named("beginTransaction")
-            .and(isDeclaredBy(named("org.apache.activemq.broker.TransactionBroker"))),
-        advice);
+  protected ElementMatcher<? super MethodDescription> suppressedMethods() {
+    return namedOneOf("scheduleAtFixedRate", "scheduleWithFixedDelay");
   }
 }

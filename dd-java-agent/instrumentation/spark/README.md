@@ -11,6 +11,10 @@ batch work, including drivers that also run Structured Streaming. Its trace ID i
 OpenLineage forwarding, but the span is created lazily when batch work starts (or at completion for
 an application with no jobs). OpenLineage execution context is linked from that root.
 
+In enabled mode on EMR Serverless, the application root links to the AWS job attempt using its
+account, region, application, job run, and attempt IDs. It also links to OpenLineage execution
+context when available. With both flags disabled, Spark keeps its standard trace behavior.
+
 On Databricks, a shared driver runs many task runs, so with either flag enabled each job task run
 gets its own `spark.application` span instead: the root of a new trace, with one span link to the
 run's `databricks.task` span. It is built when the run closes, either after

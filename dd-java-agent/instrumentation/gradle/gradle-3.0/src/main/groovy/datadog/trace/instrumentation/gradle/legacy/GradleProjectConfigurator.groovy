@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.gradle.legacy
 
 import datadog.trace.api.Config
+import datadog.trace.api.civisibility.JavaModuleUtils
 import datadog.trace.api.civisibility.domain.BuildSessionSettings
 import datadog.trace.api.config.CiVisibilityConfig
 import datadog.trace.bootstrap.DatadogClassLoader
@@ -9,8 +10,6 @@ import datadog.trace.util.Strings
 import org.gradle.api.Project
 import org.gradle.api.Task
 
-import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -107,8 +106,6 @@ class GradleProjectConfigurator {
       return
     }
 
-    def moduleName = getModuleName(project)
-
     def closure = { task ->
       if (!task.class.name.contains('JavaCompile')) {
         return
@@ -132,7 +129,8 @@ class GradleProjectConfigurator {
       disableDependencyVerificationIfConfigured(project, ddJavacPlugin)
       disableDependencyVerificationIfConfigured(project, ddJavacPluginClient)
 
-      task.classpath = (task.classpath ?: project.files([])) + ddJavacPluginClient.asFileTree
+      def originalClasspath = task.classpath
+      task.classpath = (originalClasspath ?: project.files([])) + ddJavacPluginClient.asFileTree
 
       if (task.options.hasProperty('annotationProcessorPath')) {
         task.options.annotationProcessorPath = (task.options.annotationProcessorPath ?: project.files([])) + ddJavacPlugin
@@ -142,13 +140,13 @@ class GradleProjectConfigurator {
         task.options.compilerArgs += ['-processorpath', ddJavacPlugin.asPath, '-Xplugin:DatadogCompilerPlugin']
       }
 
-      if (moduleName != null) {
-        task.options.compilerArgs += ['--add-reads', "$moduleName=ALL-UNNAMED"]
-      }
-
       // disable compiler warnings related to annotation processing,
       // since "fail-on-warning" linters might complain about the annotation that the compiler plugin injects
       task.options.compilerArgs += '-Xlint:-processing'
+
+      task.doFirst {
+        addModuleReadArgs(task, originalClasspath)
+      }
     }
 
     if (project.tasks.respondsTo("configureEach", Closure)) {
@@ -159,22 +157,80 @@ class GradleProjectConfigurator {
     }
   }
 
-  private static final Pattern MODULE_NAME_PATTERN = Pattern.compile("\\s*module\\s*((\\w|\\.)+)\\s*\\{")
-
-  private static getModuleName(Project project) {
-    def dir = project.getProjectDir().toPath()
-    def moduleInfo = dir.resolve(Paths.get("src", "main", "java", "module-info.java"))
-
-    if (Files.exists(moduleInfo)) {
-      def lines = Files.lines(moduleInfo)
-      for (String line : lines) {
-        def m = MODULE_NAME_PATTERN.matcher(line)
-        if (m.matches()) {
-          return m.group(1)
+  private void addModuleReadArgs(def task, def originalClasspath) {
+    try {
+      Collection<File> moduleInfoFiles = Collections.emptyList()
+      if (task.hasProperty('source') && task.source != null) {
+        def sources = task.source
+        if (sources.respondsTo('matching', Closure)) {
+          moduleInfoFiles = sources.matching { include '**/module-info.java' }.files
+        } else if (sources.hasProperty('files')) {
+          moduleInfoFiles = sources.files.findAll { it.name == 'module-info.java' }
         }
       }
+
+      boolean inferModulePath = false
+      if (task.hasProperty('modularity') && task.modularity != null
+        && task.modularity.hasProperty('inferModulePath') && task.modularity.inferModulePath != null) {
+        inferModulePath = Boolean.TRUE.equals(task.modularity.inferModulePath.getOrElse(Boolean.FALSE))
+      }
+
+      List<String> existingArgs = new ArrayList<>()
+      JavaModuleUtils.addStringArguments(existingArgs, task.options.compilerArgs)
+      if (task.options.hasProperty('compilerArgumentProviders') && task.options.compilerArgumentProviders != null) {
+        for (def provider : task.options.compilerArgumentProviders) {
+          if (provider?.respondsTo('asArguments')) {
+            try {
+              JavaModuleUtils.addStringArguments(existingArgs, provider.asArguments())
+            } catch (Exception ignored) {
+              // ignore provider failures while scanning existing args
+            }
+          }
+        }
+      }
+
+      Iterable<File> classpathFiles = originalClasspath != null ? originalClasspath.files : Collections.emptyList()
+      int compilerJavaVersion = resolveCompilerJavaVersion(task)
+      Set<String> modules = JavaModuleUtils.resolveModulesRequiringUnnamedRead(
+        moduleInfoFiles, classpathFiles, inferModulePath, existingArgs, compilerJavaVersion)
+      for (String moduleName : modules) {
+        task.options.compilerArgs += ['--add-reads', moduleName + '=ALL-UNNAMED']
+      }
+    } catch (Exception e) {
+      task.project.logger.debug("Could not resolve JPMS modules for compiler plugin arguments", e)
     }
-    return null
+  }
+
+  private static int resolveCompilerJavaVersion(def task) {
+    int jdkVersion = -1
+    try {
+      if (task.hasProperty('javaCompiler') && task.javaCompiler != null && task.javaCompiler.present) {
+        jdkVersion = task.javaCompiler.get().metadata.languageVersion.asInt()
+      }
+    } catch (Exception ignored) {
+      // fall back to forkOptions.javaHome / current JVM
+    }
+    if (jdkVersion <= 0 && task.options.hasProperty('fork') && task.options.fork
+      && task.options.hasProperty('forkOptions') && task.options.forkOptions?.javaHome != null) {
+      jdkVersion = JavaModuleUtils.readJavaMajorVersionFromJavaHome(task.options.forkOptions.javaHome)
+    }
+
+    int taskTargetVersion = -1
+    try {
+      if (task.options.hasProperty('release') && task.options.release != null && task.options.release.present) {
+        def release = task.options.release.getOrNull()
+        if (release != null) {
+          taskTargetVersion = ((Number) release).intValue()
+        }
+      }
+    } catch (Exception ignored) {
+      // fall back to targetCompatibility
+    }
+    if (taskTargetVersion <= 0 && task.hasProperty('targetCompatibility') && task.targetCompatibility != null) {
+      taskTargetVersion = JavaModuleUtils.parseJavaMajorVersion(task.targetCompatibility.toString())
+    }
+
+    return JavaModuleUtils.resolveEffectiveJavaVersion(jdkVersion, taskTargetVersion)
   }
 
   private void configureJacoco(Project project, BuildSessionSettings sessionSettings) {

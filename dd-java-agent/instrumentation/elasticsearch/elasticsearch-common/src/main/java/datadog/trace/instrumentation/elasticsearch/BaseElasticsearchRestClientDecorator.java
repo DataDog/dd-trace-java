@@ -1,12 +1,16 @@
 package datadog.trace.instrumentation.elasticsearch;
 
+import static datadog.trace.api.KnownTags.ELASTICSEARCH_BODY;
+import static datadog.trace.api.KnownTags.ELASTICSEARCH_PARAMS;
+import static datadog.trace.api.KnownTags.HTTP_METHOD;
+import static datadog.trace.api.KnownTags.HTTP_URL;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.DBTypeProcessingDatabaseClientDecorator;
 import java.io.BufferedReader;
@@ -109,18 +113,18 @@ public abstract class BaseElasticsearchRestClientDecorator<ENTITY, RESPONSE>
       final String endpoint,
       final ENTITY entity,
       final Map<String, String> parameters) {
-    span.setTag(Tags.HTTP_METHOD, method);
-    span.setTag(Tags.HTTP_URL, endpoint);
+    span.setTag(HTTP_METHOD, method);
+    span.setTag(HTTP_URL, endpoint);
 
     final Config config = Config.get();
     if (config.isElasticsearchBodyEnabled() || config.isElasticsearchBodyAndParamsEnabled()) {
       if (entity != null) {
         long contentLength = contentLength(entity);
         if (contentLength <= MAX_ELASTICSEARCH_BODY_CONTENT_LENGTH) {
-          span.setTag("elasticsearch.body", getElasticsearchRequestBody(entity));
+          span.setTag(ELASTICSEARCH_BODY, getElasticsearchRequestBody(entity));
         } else {
           span.setTag(
-              "elasticsearch.body",
+              ELASTICSEARCH_BODY,
               "<body size "
                   + contentLength
                   + " exceeds limit of "
@@ -140,7 +144,7 @@ public abstract class BaseElasticsearchRestClientDecorator<ENTITY, RESPONSE>
         if (queryParametersStringBuilder.length() >= 1) {
           queryParametersStringBuilder.deleteCharAt(queryParametersStringBuilder.length() - 1);
         }
-        span.setTag("elasticsearch.params", queryParametersStringBuilder.toString());
+        span.setTag(ELASTICSEARCH_PARAMS, queryParametersStringBuilder.toString());
       }
     }
     HTTP_RESOURCE_DECORATOR.withClientPath(span, method, endpoint);
@@ -150,7 +154,7 @@ public abstract class BaseElasticsearchRestClientDecorator<ENTITY, RESPONSE>
     if (response != null) {
       String hostname = peerHostname(response);
       if (hostname != null) {
-        span.setTag(Tags.PEER_HOSTNAME, hostname);
+        span.setTag(PEER_HOSTNAME, hostname);
         setPeerPort(span, peerPort(response));
       }
     }

@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.gradle.junit4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -27,18 +26,6 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
   @Override
   public String instrumentedType() {
     return "org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".order.JUnit4FailFastClassOrderer",
-      packageName + ".DDCollectAllTestClassesExecutor",
-    };
   }
 
   @Override

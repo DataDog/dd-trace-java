@@ -36,6 +36,17 @@ tasks.withType(Test).configureEach {
   // Overriding the default timeout as Maven smoke tests might run for a longer duration.
   timeout = Duration.of(25, ChronoUnit.MINUTES)
 
+  // Match CI tier_l RUNTIME_AVAILABLE_PROCESSORS_OVERRIDE=4; tests opt in via @Execution(CONCURRENT).
+  // Keep shared fixture regeneration serial so rows targeting the same project do not race on
+  // events.ftl/coverages.ftl.
+  def generatingFixtures = providers.environmentVariable('GENERATE_TEST_FIXTURES').isPresent()
+  systemProperty 'junit.jupiter.execution.parallel.enabled', generatingFixtures ? 'false' : 'true'
+  systemProperty 'junit.jupiter.execution.parallel.mode.default', 'same_thread'
+  systemProperty 'junit.jupiter.execution.parallel.mode.classes.default', 'same_thread'
+  systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
+  systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism', '4'
+  systemProperty 'junit.jupiter.execution.parallel.config.fixed.max-pool-size', '4'
+
   if (project.hasProperty("mavenRepositoryProxy")) {
     // propagate proxy URL to tests, to then propagate it to nested Gradle builds
     environment "MAVEN_REPOSITORY_PROXY", project.property("mavenRepositoryProxy")

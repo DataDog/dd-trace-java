@@ -35,21 +35,6 @@ public class JUnit5SpockInstrumentation extends InstrumenterModule.CiVisibility
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".JUnitPlatformUtils",
-      packageName + ".TestDataFactory",
-      packageName + ".execution.RetryDescriptorFactory",
-      packageName + ".execution.RetryDescriptorFactories",
-      packageName + ".SpockRetryDescriptorFactory",
-      packageName + ".SpockUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".SpockTracingListener",
-      packageName + ".CompositeEngineListener",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("execute").and(takesArgument(0, named("org.junit.platform.engine.ExecutionRequest"))),

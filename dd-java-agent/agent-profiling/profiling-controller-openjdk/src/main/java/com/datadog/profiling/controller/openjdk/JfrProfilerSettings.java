@@ -23,7 +23,11 @@ final class JfrProfilerSettings extends ProfilerSettingsSupport {
       ConfigProvider configProvider,
       ControllerContext.Snapshot context,
       boolean hasJfrStackDepthApplied) {
-    super(configProvider, context.getDatadogProfilerUnavailableReason(), hasJfrStackDepthApplied);
+    super(
+        configProvider,
+        context.getDatadogProfilerUnavailableReason(),
+        hasJfrStackDepthApplied,
+        context.getUploadPeriodSeconds());
     this.jfrImplementation =
         Platform.isNativeImage()
             ? "native-image"

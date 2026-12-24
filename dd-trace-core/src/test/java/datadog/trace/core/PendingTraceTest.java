@@ -72,8 +72,6 @@ public class PendingTraceTest extends PendingTraceTestBase {
             false,
             "",
             trace,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty()),

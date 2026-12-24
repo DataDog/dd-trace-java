@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.java.net
 
+import datadog.context.Context
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.appsec.HttpClientRequest
 import datadog.trace.api.config.AppSecConfig
@@ -42,6 +43,8 @@ class URLSinkCallSiteTest extends InstrumentationSpecification {
     }
     tracer = Stub(AgentTracer.TracerAPI) {
       activeSpan() >> span
+      // The Context API reads the current context from the registered tracer
+      currentContext() >> Context.root()
     }
     AgentTracer.forceRegister(tracer)
   }
