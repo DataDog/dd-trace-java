@@ -45,7 +45,7 @@ public class ShutdownInstrumentation extends InstrumenterModule
     transformer.applyAdvice(isMethod().and(isStatic()).and(named("runHooks")), adviceClass);
   }
 
-  public static class CiVisibilityShutdownAdvice {
+  public static final class CiVisibilityShutdownAdvice {
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void methodEnter() {
@@ -56,8 +56,6 @@ public class ShutdownInstrumentation extends InstrumenterModule
     public static void methodExit() {
       ShutdownHelper.shutdownTelemetry();
     }
-
-    public static void muzzleCheck() {}
   }
 
   public static class ShutdownAdvice {

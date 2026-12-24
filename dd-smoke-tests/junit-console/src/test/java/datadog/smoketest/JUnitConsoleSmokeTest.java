@@ -1,5 +1,7 @@
 package datadog.smoketest;
 
+import static datadog.trace.api.config.GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL;
+import static datadog.trace.api.config.GeneralConfig.TELEMETRY_METRICS_INTERVAL;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -74,8 +76,8 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     Map<String, String> agentArgs = new HashMap<>();
     String intervalBeyondProcessTimeout = Integer.toString(2 * PROCESS_TIMEOUT_SECS);
     agentArgs.put(TraceInstrumentationConfig.TRACE_ENABLED, Boolean.toString(apmTracingEnabled));
-    agentArgs.put(GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL, intervalBeyondProcessTimeout);
-    agentArgs.put(GeneralConfig.TELEMETRY_METRICS_INTERVAL, intervalBeyondProcessTimeout);
+    agentArgs.put(TELEMETRY_HEARTBEAT_INTERVAL, intervalBeyondProcessTimeout);
+    agentArgs.put(TELEMETRY_METRICS_INTERVAL, intervalBeyondProcessTimeout);
 
     assertEquals(1, whenRunningJUnitConsole(agentArgs, emptyMap()));
     assertTrue(mockBackend.hasReceivedTelemetryAppClosing());
