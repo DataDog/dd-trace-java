@@ -3364,9 +3364,9 @@
     ],
     "DD_PROFILING_EXPERIMENTAL_DDPROF_JMETHODID_OPTIM_ENABLED": [
       {
-        "version": "A",
+        "version": "B",
         "type": "boolean",
-        "default": "false",
+        "default": null,
         "aliases": []
       }
     ],
