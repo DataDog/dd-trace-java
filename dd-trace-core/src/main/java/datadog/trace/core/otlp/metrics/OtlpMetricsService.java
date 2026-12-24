@@ -3,6 +3,7 @@ package datadog.trace.core.otlp.metrics;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.METRIC_DATA_POINT;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.OTLP_METRICS_EXPORTER;
 
+import datadog.communication.otlp.OtlpPayload;
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -14,7 +15,6 @@ import datadog.trace.core.monitor.ExportRecorder;
 import datadog.trace.core.monitor.HealthMetrics;
 import datadog.trace.core.monitor.OtelComponentId;
 import datadog.trace.core.monitor.OtelExporterId;
-import datadog.trace.core.otlp.common.OtlpPayload;
 import datadog.trace.core.otlp.common.OtlpSender;
 import datadog.trace.util.AgentTaskScheduler;
 import java.util.concurrent.CountDownLatch;
