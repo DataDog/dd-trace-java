@@ -51,7 +51,8 @@ import javax.annotation.Nullable;
  *       when no writer has a budget ({@code ENSURE_TRACE}, or a budget of 0). {@code
  *       queue.capacity} is not reported: the budget is an admission threshold that usage can
  *       exceed, not a maximum. {@code processed} counts spans, on the hot path through {@link
- *       LongAdder}s.
+ *       LongAdder}s. A {@code MultiWriter} gives every trace to each of its writers, so only one of
+ *       them reports to these two metrics.
  *   <li>{@code otel.sdk.log.created}, and {@code otel.sdk.processor.log.queue.capacity}, {@code
  *       .queue.size} and {@code otel.sdk.processor.log.processed} for the OTLP log exporter's log
  *       record processor ({@code batching_log_processor/0}), read at collection from the
@@ -85,8 +86,8 @@ final class OtelHealthMetrics extends HealthMetrics {
   };
 
   /**
-   * The tracer's span processor. One per JVM, like this sink: a hand-set {@code MultiWriter} with
-   * two queue-owning writers shares it (a known limitation).
+   * The tracer's span processor. One per JVM, like this sink: a {@code MultiWriter}, such as the
+   * one LLM Observability sets up next to the agent writer, lets only one of its writers report it.
    */
   static final OtelComponentId PROCESSOR = OtelComponentId.next("datadog_trace_processor");
 
@@ -231,10 +232,15 @@ final class OtelHealthMetrics extends HealthMetrics {
   }
 
   /**
-   * Removes a closed writer's span budget from {@code otel.sdk.processor.span.queue.size}. A writer
-   * whose final flush failed closes with spans still counted, and they are never released, so
-   * keeping the budget would report them forever. Removes one registration, by identity, so other
-   * writers' budgets stay; a budget that was never registered is ignored.
+   * Removes a writer's span budget from {@code otel.sdk.processor.span.queue.size} when:
+   *
+   * <ul>
+   *   <li>the writer closes: after a failed final flush its spans are never released;
+   *   <li>a {@code MultiWriter} stops it reporting the span processor: it holds copies of traces
+   *       another writer reports.
+   * </ul>
+   *
+   * Removes one registration, by identity; an unregistered budget is ignored.
    */
   @Override
   public synchronized void onSpanBudgetClosed(SpanBudget spanBudget) {
