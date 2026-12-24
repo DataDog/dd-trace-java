@@ -18,12 +18,29 @@ import javax.annotation.Nullable;
 public interface TestExecutionTracker {
 
   /**
+   * Called when a test execution span starts, with the span's start timestamp in microseconds.
+   * Policies that evaluate duration-dependent failure suppression before {@link #registerExecution}
+   * can use this timestamp so suppression and retry-budget registration measure the same interval.
+   */
+  default void onExecutionStart(long startTimeMicros) {}
+
+  /**
    * Records the result of a test execution and returns the outcome.
    *
    * @param status result of the execution: pass, fail or skip
    * @param durationMillis duration of current test execution in milliseconds
    */
   ExecutionOutcome registerExecution(TestStatus status, long durationMillis);
+
+  /**
+   * Returns {@code true} after the final execution when an earlier failure was suppressed, no
+   * execution passed, the policy is not suppressing all failures (such as quarantine), and the
+   * final execution did not itself report an unsuppressed failure (for example, because a retry was
+   * skipped or aborted on an assumption).
+   */
+  default boolean shouldPropagateFailure() {
+    return false;
+  }
 
   /**
    * @return {@code true} if the test should be instrumented by FTR

@@ -241,6 +241,32 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status").toString() == "fail" }
   }
 
+  def "test early flakiness detection fail then skip preserves build failure"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailAndThenSkip], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status").toString() == "fail"
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status").toString() == "skip"
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason").toString() == "early_flake_detection"
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status").toString() == "fail"
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)

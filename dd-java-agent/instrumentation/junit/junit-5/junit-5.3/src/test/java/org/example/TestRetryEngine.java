@@ -27,6 +27,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   private final String version;
   private final int failCount;
   private final int passCountBeforeFail;
+  private final long prepareDelayMillis;
   private final boolean registeredFactory;
   private final int leafCount;
   private final boolean includeFailingSnapshotLeaf;
@@ -37,7 +38,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public int supportedLeafExecutions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, 0, false, 1, false);
+    this(engineId, version, failCount, 0, 0L, false, 1, false);
   }
 
   private TestRetryEngine(
@@ -47,7 +48,15 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
-    this(engineId, version, failCount, 0, registeredFactory, leafCount, includeFailingSnapshotLeaf);
+    this(
+        engineId,
+        version,
+        failCount,
+        0,
+        0L,
+        registeredFactory,
+        leafCount,
+        includeFailingSnapshotLeaf);
   }
 
   private TestRetryEngine(
@@ -55,6 +64,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       String version,
       int failCount,
       int passCountBeforeFail,
+      long prepareDelayMillis,
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
@@ -62,6 +72,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     this.version = version;
     this.failCount = failCount;
     this.passCountBeforeFail = passCountBeforeFail;
+    this.prepareDelayMillis = prepareDelayMillis;
     this.registeredFactory = registeredFactory;
     this.leafCount = leafCount;
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
@@ -158,7 +169,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       String version, int failCount, int passCountBeforeFail) {
     String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
     TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, failCount, passCountBeforeFail, true, 1, false);
+        new TestRetryEngine(engineId, version, failCount, passCountBeforeFail, 0L, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -176,6 +187,33 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
               return engine.new Leaf(newId, ((Leaf) original).methodName);
             }
             return null;
+          }
+        });
+    return engine;
+  }
+
+  /**
+   * Registers an engine whose {@code Node.prepare()} sleeps for {@code prepareDelayMillis} before
+   * {@code executionStarted} while the test body itself fails once quickly and then passes.
+   */
+  public static TestRetryEngine withSlowPrepareFailThenPass(
+      String version, long prepareDelayMillis) {
+    String engineId = "custom-slow-prepare-" + UUID.randomUUID();
+    TestRetryEngine engine =
+        new TestRetryEngine(engineId, version, 1, 0, prepareDelayMillis, true, 1, false);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            return engine.new Leaf(newId, ((Leaf) original).methodName);
           }
         });
     return engine;
@@ -291,6 +329,14 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     @Override
     public Type getType() {
       return Type.TEST;
+    }
+
+    @Override
+    public EngineExecutionContext prepare(EngineExecutionContext context) throws Exception {
+      if (prepareDelayMillis > 0L) {
+        Thread.sleep(prepareDelayMillis);
+      }
+      return context;
     }
 
     @Override

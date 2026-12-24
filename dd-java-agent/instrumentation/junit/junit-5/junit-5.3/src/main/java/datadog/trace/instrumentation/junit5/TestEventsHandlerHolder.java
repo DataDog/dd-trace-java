@@ -36,6 +36,22 @@ public abstract class TestEventsHandlerHolder {
 
   private static volatile ContextStore<TestDescriptor, TestExecutionTracker>
       EXECUTION_TRACKER_STORE;
+  private static final ThreadLocal<Throwable> SUPPRESSED_FAILURE = new ThreadLocal<>();
+
+  public static void setSuppressedFailure(Throwable throwable) {
+    SUPPRESSED_FAILURE.set(throwable);
+  }
+
+  @Nullable
+  public static Throwable takeSuppressedFailure() {
+    Throwable throwable = SUPPRESSED_FAILURE.get();
+    SUPPRESSED_FAILURE.remove();
+    return throwable;
+  }
+
+  public static void clearSuppressedFailure() {
+    SUPPRESSED_FAILURE.remove();
+  }
 
   @SuppressFBWarnings(
       value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",

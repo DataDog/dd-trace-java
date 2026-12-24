@@ -1,5 +1,6 @@
 import static datadog.trace.api.civisibility.execution.TestStatus.fail
 import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static datadog.trace.api.civisibility.execution.TestStatus.skip
 
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
@@ -8,6 +9,7 @@ import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.scalatest.ScalatestUtils
 import java.util.concurrent.TimeUnit
+import org.example.TestFailedThenCancelEfd
 import org.example.TestFailedThenSucceedEfd
 import org.example.TestFailed
 import org.example.TestAutomationExcluded
@@ -300,11 +302,43 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status") == pass }
 
     where:
-    mode     | testcaseName | testClass              | firstStatus | secondStatus
+    mode     | testcaseName | testClass                | firstStatus | secondStatus
     "runner" | "fail-pass"  | TestFailedThenSucceedEfd | fail        | pass
-    "runner" | "pass-fail"  | TestSucceedThenFailEfd | pass        | fail
+    "runner" | "pass-fail"  | TestSucceedThenFailEfd   | pass        | fail
     "sbt"    | "fail-pass"  | TestFailedThenSucceedEfd | fail        | pass
-    "sbt"    | "pass-fail"  | TestSucceedThenFailEfd | pass        | fail
+    "sbt"    | "pass-fail"  | TestSucceedThenFailEfd   | pass        | fail
+  }
+
+  def "test early flakiness detection fail then cancel preserves build failure (#mode)"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    if (mode == "sbt") {
+      runTestsWithSbtFramework([TestFailedThenCancelEfd], false)
+    } else {
+      runTests([TestFailedThenCancelEfd], false)
+    }
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == skip
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status") == fail
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+
+    where:
+    mode << ["runner", "sbt"]
   }
 
   def "test early flakiness detection all-failing test fails build and sets has_failed_all_retries"() {

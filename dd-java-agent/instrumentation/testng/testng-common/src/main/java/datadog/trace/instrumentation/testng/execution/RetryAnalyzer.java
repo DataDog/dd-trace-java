@@ -20,6 +20,8 @@ public class RetryAnalyzer implements IRetryAnalyzer {
       justification = "the field is confined to a single thread")
   private boolean suppressFailures;
 
+  private Throwable lastFailureThrowable;
+
   public void createExecutionPolicy(ITestResult result) {
     if (executionPolicy == null) {
       synchronized (this) {
@@ -46,6 +48,11 @@ public class RetryAnalyzer implements IRetryAnalyzer {
 
   public void setSuppressFailures(ITestResult result) {
     createExecutionPolicy(result);
+    if (result.getStatus() == ITestResult.FAILURE && result.getThrowable() != null) {
+      lastFailureThrowable = result.getThrowable();
+    } else if (result.isSuccess()) {
+      lastFailureThrowable = null;
+    }
     suppressFailures = executionPolicy.suppressFailures();
   }
 
@@ -53,6 +60,16 @@ public class RetryAnalyzer implements IRetryAnalyzer {
     boolean suppressFailures = this.suppressFailures;
     this.suppressFailures = false;
     return suppressFailures;
+  }
+
+  public boolean shouldPropagateFailure() {
+    return executionPolicy != null && executionPolicy.shouldPropagateFailure();
+  }
+
+  public Throwable getAndResetLastFailureThrowable() {
+    Throwable throwable = this.lastFailureThrowable;
+    this.lastFailureThrowable = null;
+    return throwable;
   }
 
   public TestExecutionTracker getExecutionTracker() {
@@ -71,6 +88,14 @@ public class RetryAnalyzer implements IRetryAnalyzer {
         && ddRetryAnalyzer.getAndResetSuppressFailures()) {
       // "failed but within success percentage"
       result.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
+    } else if (result.getStatus() == ITestResult.SKIP && ddRetryAnalyzer.shouldPropagateFailure()) {
+      // An earlier failure was suppressed pending retry, and the retry skipped before any pass.
+      Throwable failure = ddRetryAnalyzer.getAndResetLastFailureThrowable();
+      result.setStatus(ITestResult.FAILURE);
+      result.setThrowable(
+          failure != null
+              ? failure
+              : new AssertionError("Previous test execution failed before retry was skipped"));
     }
   }
 }

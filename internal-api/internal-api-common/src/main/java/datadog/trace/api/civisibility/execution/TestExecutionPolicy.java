@@ -45,6 +45,29 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
   }
 
   /**
+   * Evaluates whether failure of the currently running execution should not affect build result,
+   * using the span start timestamp recorded via {@link #onExecutionStart(long)} when available so
+   * suppression and retry-budget registration measure the exact same interval.
+   *
+   * @param fallbackDurationMillis elapsed duration to use if {@link #onExecutionStart(long)} was
+   *     not called for this execution
+   * @return {@code true} if failure of the current execution should not affect build result
+   */
+  default boolean suppressCurrentFailure(long fallbackDurationMillis) {
+    return suppressFailures(fallbackDurationMillis);
+  }
+
+  /**
+   * Returns {@code true} when an earlier execution failed and was suppressed, no execution has
+   * passed, no unsuppressed failure has been reported, and the policy does not suppress all
+   * failures (such as quarantine). Used by frameworks that must decide before {@link
+   * #registerExecution} whether to propagate an earlier suppressed failure on a skipped retry.
+   */
+  default boolean hasSuppressedFailure() {
+    return false;
+  }
+
+  /**
    * Returns whether failure of the next execution must still be suppressed even if no further
    * retries can be executed (for example, when the test is quarantined or an earlier execution
    * already passed).

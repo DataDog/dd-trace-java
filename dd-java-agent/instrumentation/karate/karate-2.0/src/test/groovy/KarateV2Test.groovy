@@ -179,9 +179,10 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status") == pass }
 
     where:
-    testcaseName | testClass                    | firstStatus | secondStatus
-    "fail-pass"  | TestFailedThenPassEfdKarate  | fail        | pass
-    "pass-fail"  | TestSucceedThenFailEfdKarate | pass        | fail
+    testcaseName        | testClass                        | firstStatus | secondStatus
+    "fail-pass"         | TestFailedThenPassEfdKarate      | fail        | pass
+    "pass-fail"         | TestSucceedThenFailEfdKarate     | pass        | fail
+    "fail-tag-pass-fail"| TestFailTagPassThenFailEfdKarate | pass        | fail
   }
 
   def "test early flakiness detection very slow failing test runs once and fails build"() {

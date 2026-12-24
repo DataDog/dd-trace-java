@@ -10,6 +10,7 @@ import io.karatelabs.core.ScenarioResult;
 import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.core.StepResult;
 import io.karatelabs.gherkin.Scenario;
+import java.util.List;
 import net.bytebuddy.asm.Advice;
 
 /** Advice classes for {@code io.karatelabs.core.ScenarioRuntime}/{@code ScenarioResult}. */
@@ -48,11 +49,21 @@ public class KarateScenarioAdvice {
         // advance and loop
         return;
       }
+      boolean suppressInvertedFailure =
+          scenario.isFail()
+              && result != null
+              && result.isFailed()
+              && context.shouldSuppressFailures();
+      Throwable invertedError = suppressInvertedFailure ? result.getError() : null;
       KarateTracingListener.afterScenario(
           scenarioRuntime,
           result,
           context,
           InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class));
+      if (suppressInvertedFailure) {
+        context.setLastSuppressedError(invertedError);
+        suppressScenarioFailure(result);
+      }
 
       if (CallDepthThreadLocalMap.incrementCallDepth(ScenarioRuntime.class) > 0) {
         // retry invoked below
@@ -70,6 +81,20 @@ public class KarateScenarioAdvice {
             break;
           }
           finalResult = retryResult;
+        }
+
+        if (finalResult != null
+            && !finalResult.isFailed()
+            && executionPolicy.shouldPropagateFailure()) {
+          Throwable suppressed = context.getAndClearLastSuppressedError();
+          finalResult.addStepResult(
+              StepResult.fakeFailure(
+                  "Previous test execution failed",
+                  System.currentTimeMillis(),
+                  suppressed != null
+                      ? suppressed
+                      : new AssertionError(
+                          "Previous test execution failed before retry was skipped")));
         }
 
         // override the return value so the final attempt is the one recorded.
@@ -114,6 +139,24 @@ public class KarateScenarioAdvice {
     // Karate 2.0.0 and above
     public static void muzzleCheck(RunListener runListener) {
       runListener.onEvent((RunEvent) null);
+    }
+  }
+
+  public static void suppressScenarioFailure(ScenarioResult result) {
+    List<StepResult> stepResults = result.getStepResults();
+    for (int i = 0; i < stepResults.size(); i++) {
+      StepResult stepResult = stepResults.get(i);
+      if (stepResult.isFailed()) {
+        if (result.isFailTagApplied() && i == stepResults.size() - 1) {
+          String log =
+              stepResult.getLog() != null
+                  ? stepResult.getLog()
+                  : ScenarioResult.EXPECT_TEST_TO_FAIL_BECAUSE_OF_FAIL_TAG;
+          stepResults.set(i, StepResult.fakeSuccess(log, stepResult.getStartTime()));
+        } else {
+          stepResults.set(i, StepResult.skipped(stepResult.getStep(), stepResult.getStartTime()));
+        }
+      }
     }
   }
 

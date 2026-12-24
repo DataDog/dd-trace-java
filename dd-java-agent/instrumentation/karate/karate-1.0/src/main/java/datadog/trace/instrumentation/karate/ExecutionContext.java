@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.karate;
 
 import com.intuit.karate.core.Scenario;
+import com.intuit.karate.core.StepResult;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestSourceData;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
@@ -12,6 +13,7 @@ public class ExecutionContext {
   private final TestExecutionPolicy executionPolicy;
   private boolean suppressFailures;
   private long startNanos;
+  private StepResult lastSuppressedStepResult;
 
   public ExecutionContext(TestExecutionPolicy executionPolicy) {
     this.executionPolicy = executionPolicy;
@@ -22,12 +24,26 @@ public class ExecutionContext {
     this.suppressFailures = executionPolicy.suppressFailures();
   }
 
+  public void clearSuppressFailures() {
+    this.suppressFailures = false;
+  }
+
   public boolean shouldSuppressFailures() {
     if (!suppressFailures) {
       return false;
     }
     long durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-    return executionPolicy.suppressFailures(durationMillis);
+    return executionPolicy.suppressCurrentFailure(durationMillis);
+  }
+
+  public void setLastSuppressedStepResult(StepResult stepResult) {
+    this.lastSuppressedStepResult = stepResult;
+  }
+
+  public StepResult getAndClearLastSuppressedStepResult() {
+    StepResult stepResult = this.lastSuppressedStepResult;
+    this.lastSuppressedStepResult = null;
+    return stepResult;
   }
 
   public TestExecutionPolicy getExecutionPolicy() {

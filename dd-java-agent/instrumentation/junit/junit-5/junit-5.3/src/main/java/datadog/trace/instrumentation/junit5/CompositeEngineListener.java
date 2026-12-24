@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.junit5;
 
+import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import org.junit.platform.engine.EngineExecutionListener;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestExecutionResult;
@@ -43,6 +44,18 @@ public class CompositeEngineListener implements EngineExecutionListener {
       return;
     }
     tracingListener.executionSkipped(testDescriptor, reason);
+    TestExecutionTracker tracker = TestEventsHandlerHolder.getExecutionTracker(testDescriptor);
+    if (tracker != null && tracker.shouldPropagateFailure()) {
+      Throwable suppressed = TestEventsHandlerHolder.takeSuppressedFailure();
+      delegate.executionStarted(testDescriptor);
+      delegate.executionFinished(
+          testDescriptor,
+          TestExecutionResult.failed(
+              suppressed != null
+                  ? suppressed
+                  : new AssertionError("Previous test execution failed before retry was skipped")));
+      return;
+    }
     delegate.executionSkipped(testDescriptor, reason);
   }
 
@@ -53,6 +66,25 @@ public class CompositeEngineListener implements EngineExecutionListener {
       return;
     }
     tracingListener.executionFinished(testDescriptor, testExecutionResult);
+    TestExecutionTracker tracker = TestEventsHandlerHolder.getExecutionTracker(testDescriptor);
+    if (tracker != null) {
+      if (testExecutionResult.getStatus() == TestExecutionResult.Status.ABORTED) {
+        Throwable throwable = testExecutionResult.getThrowable().orElse(null);
+        if (throwable != null && !JUnitPlatformUtils.isAssumptionFailure(throwable)) {
+          TestEventsHandlerHolder.setSuppressedFailure(throwable);
+        } else if (tracker.shouldPropagateFailure()) {
+          Throwable suppressed = TestEventsHandlerHolder.takeSuppressedFailure();
+          testExecutionResult =
+              TestExecutionResult.failed(
+                  suppressed != null
+                      ? suppressed
+                      : new AssertionError(
+                          "Previous test execution failed before retry was skipped"));
+        }
+      } else {
+        TestEventsHandlerHolder.clearSuppressedFailure();
+      }
+    }
     delegate.executionFinished(testDescriptor, testExecutionResult);
   }
 }

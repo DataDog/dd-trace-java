@@ -13,6 +13,7 @@ public class ExecutionContext {
   private boolean suppressFailures;
   private long startNanos;
   private Throwable suppressedError;
+  private Throwable lastSuppressedError;
   private boolean testStarted;
 
   public ExecutionContext(TestExecutionPolicy executionPolicy) {
@@ -29,7 +30,7 @@ public class ExecutionContext {
       return false;
     }
     long durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-    return executionPolicy.suppressFailures(durationMillis);
+    return executionPolicy.suppressCurrentFailure(durationMillis);
   }
 
   public TestExecutionPolicy getExecutionPolicy() {
@@ -54,12 +55,27 @@ public class ExecutionContext {
     if (this.suppressedError == null) {
       this.suppressedError = suppressedError;
     }
+    if (suppressedError != null) {
+      this.lastSuppressedError = suppressedError;
+    }
   }
 
   public Throwable getAndClearSuppressedError() {
     Throwable suppressedError = this.suppressedError;
     this.suppressedError = null;
     return suppressedError;
+  }
+
+  public void setLastSuppressedError(Throwable lastSuppressedError) {
+    if (lastSuppressedError != null) {
+      this.lastSuppressedError = lastSuppressedError;
+    }
+  }
+
+  public Throwable getAndClearLastSuppressedError() {
+    Throwable error = this.lastSuppressedError;
+    this.lastSuppressedError = null;
+    return error;
   }
 
   public static ExecutionContext create(Scenario scenario) {

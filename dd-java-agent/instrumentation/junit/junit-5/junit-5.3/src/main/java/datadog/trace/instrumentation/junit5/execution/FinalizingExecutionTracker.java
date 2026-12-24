@@ -26,6 +26,11 @@ public final class FinalizingExecutionTracker implements TestExecutionTracker {
   }
 
   @Override
+  public void onExecutionStart(long startTimeMicros) {
+    delegate.onExecutionStart(startTimeMicros);
+  }
+
+  @Override
   public ExecutionOutcome registerExecution(TestStatus status, long durationMillis) {
     ExecutionOutcome outcome = delegate.registerExecution(status, durationMillis);
     boolean failureSuppressed = status == TestStatus.fail && suppressFailures;
@@ -34,6 +39,11 @@ public final class FinalizingExecutionTracker implements TestExecutionTracker {
     }
     TestStatus finalStatus = failureSuppressed ? TestStatus.pass : status;
     return new FinalizedOutcome(outcome, failureSuppressed, finalStatus);
+  }
+
+  @Override
+  public boolean shouldPropagateFailure() {
+    return delegate.shouldPropagateFailure();
   }
 
   @Override

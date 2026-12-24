@@ -15,9 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.civisibility.execution.TestExecutionTracker.ExecutionOutcome;
+import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.civisibility.config.ExecutionsByDuration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class EarlyFlakeDetectionTest {
@@ -300,5 +302,62 @@ class EarlyFlakeDetectionTest {
     assertEquals(ONLY_PASSED, outcome.aggregation());
     assertEquals(skip, outcome.finalStatus());
     assertFalse(executionPolicy.applicable());
+    assertFalse(executionPolicy.hasSuppressedFailure());
+    assertFalse(executionPolicy.shouldPropagateFailure());
+  }
+
+  @Test
+  void efdFailThenSkipPropagatesFailure() {
+    EarlyFlakeDetection executionPolicy =
+        new EarlyFlakeDetection(singletonList(new ExecutionsByDuration(MAX_VALUE, 3)), false);
+
+    assertTrue(executionPolicy.suppressFailures(0));
+    ExecutionOutcome first = executionPolicy.registerExecution(fail, 0);
+    assertFalse(first.lastExecution());
+    assertTrue(first.failureSuppressed());
+    assertTrue(executionPolicy.applicable());
+    assertTrue(executionPolicy.hasSuppressedFailure());
+    assertFalse(executionPolicy.shouldPropagateFailure());
+
+    ExecutionOutcome second = executionPolicy.registerExecution(skip, 0);
+    assertEquals(efd, second.retryReason());
+    assertTrue(second.lastExecution());
+    assertFalse(second.failureSuppressed());
+    assertEquals(MIXED, second.aggregation());
+    assertEquals(fail, second.finalStatus());
+    assertFalse(executionPolicy.applicable());
+    assertFalse(executionPolicy.suppressFailures());
+    assertFalse(executionPolicy.suppressFailures(0));
+    assertTrue(executionPolicy.hasSuppressedFailure());
+    assertTrue(executionPolicy.shouldPropagateFailure());
+  }
+
+  @Test
+  void efdQuarantinedFailThenSkipDoesNotPropagateFailure() {
+    EarlyFlakeDetection executionPolicy =
+        new EarlyFlakeDetection(singletonList(new ExecutionsByDuration(MAX_VALUE, 3)), true);
+
+    assertTrue(executionPolicy.suppressFailures(0));
+    assertFalse(executionPolicy.registerExecution(fail, 0).lastExecution());
+
+    ExecutionOutcome second = executionPolicy.registerExecution(skip, 0);
+    assertTrue(second.lastExecution());
+    assertEquals(pass, second.finalStatus());
+    assertFalse(executionPolicy.hasSuppressedFailure());
+    assertFalse(executionPolicy.shouldPropagateFailure());
+  }
+
+  @Test
+  void efdSuppressCurrentFailureUsesExecutionStartTimestamp() {
+    List<ExecutionsByDuration> executionsByDuration =
+        singletonList(new ExecutionsByDuration(100, 3));
+    EarlyFlakeDetection executionPolicy = new EarlyFlakeDetection(executionsByDuration, false);
+
+    long nowMicros = SystemTimeSource.INSTANCE.getCurrentTimeMicros();
+    executionPolicy.onExecutionStart(nowMicros);
+    assertTrue(executionPolicy.suppressCurrentFailure(MAX_VALUE));
+
+    executionPolicy.onExecutionStart(nowMicros - TimeUnit.MILLISECONDS.toMicros(500));
+    assertFalse(executionPolicy.suppressCurrentFailure(0));
   }
 }

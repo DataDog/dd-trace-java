@@ -203,17 +203,22 @@ public abstract class JUnitPlatformUtils {
   }
 
   public static boolean isAssumptionFailure(Throwable throwable) {
-    switch (throwable.getClass().getName()) {
-      case "org.junit.AssumptionViolatedException":
-      case "org.junit.internal.AssumptionViolatedException":
-      case "org.opentest4j.TestAbortedException":
-      case "org.opentest4j.TestSkippedException":
-        // If the test assumption fails, one of the following exceptions will be thrown.
-        // The consensus is to treat "assumptions failure" as skipped tests.
-        return true;
-      default:
-        return false;
+    for (Class<?> clazz = throwable.getClass();
+        clazz != null && clazz != Object.class;
+        clazz = clazz.getSuperclass()) {
+      switch (clazz.getName()) {
+        case "org.junit.AssumptionViolatedException":
+        case "org.junit.internal.AssumptionViolatedException":
+        case "org.opentest4j.TestAbortedException":
+        case "org.opentest4j.TestSkippedException":
+          // If the test assumption fails, one of the following exceptions (or a subclass) will be
+          // thrown. The consensus is to treat "assumptions failure" as skipped tests.
+          return true;
+        default:
+          break;
+      }
     }
+    return false;
   }
 
   public static boolean isTestInProgress() {

@@ -200,91 +200,97 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       HierarchicalTestExecutorService.TestTask currentTask = testTask;
       TestDescriptor currentDescriptor = testDescriptor;
       int retryAttemptIdx = 0;
-      while (true) {
-        boolean suppressFailures = executionPolicy.suppressFailures();
-        TestDescriptor nextRetryDescriptor = null;
-        HierarchicalTestExecutorService.TestTask nextRetryTask = null;
-        boolean preflightFailed = false;
+      TestEventsHandlerHolder.clearSuppressedFailure();
+      try {
+        while (true) {
+          boolean suppressFailures = executionPolicy.suppressFailures();
+          TestDescriptor nextRetryDescriptor = null;
+          HierarchicalTestExecutorService.TestTask nextRetryTask = null;
+          boolean preflightFailed = false;
 
-        if (descriptorHandle != null) {
-          /*
-           * Preflight the next retry before executing the current attempt so that if retry
-           * construction fails:
-           * - non-quarantined failures are reported normally within this leaf task's lifecycle
-           *   instead of being suppressed across the task boundary, and
-           * - both suppressing and non-suppressing policies (such as EFD and Attempt to Fix)
-           *   finalize the tracker before onTestFinish() records the last executed attempt.
-           */
-          Map<String, Object> suffix =
-              singletonMap(
-                  JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX,
-                  String.valueOf(retryAttemptIdx + 1));
-          nextRetryDescriptor = descriptorHandle.withIdSuffix(suffix);
-          if (nextRetryDescriptor != null) {
-            nextRetryTask = taskHandle.createRetryTask(nextRetryDescriptor, parentContext);
-          }
-          if (nextRetryTask == null) {
-            RetrySupportTelemetry.reportUnsupportedRetries(
-                engineId, nextRetryDescriptor != null, nextRetryDescriptor == null);
-            nextRetryDescriptor = null;
-            preflightFailed = true;
-            if (retryAttemptIdx == 0) {
-              executionPolicy =
-                  handler.executionPolicy(
-                      testIdentifier,
-                      testSource,
-                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
-              suppressFailures = executionPolicy.suppressFailures();
-              TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
-            } else {
-              if (suppressFailures) {
-                if (executionPolicy.suppressFailuresOnLastExecution()) {
-                  suppressFailures = true;
-                } else {
-                  TestExecutionPolicy noRetryPolicy =
-                      handler.executionPolicy(
-                          testIdentifier,
-                          testSource,
-                          TestDescriptorHandle.withNoAutoRetryTag(testTags));
-                  suppressFailures = noRetryPolicy.suppressFailures();
+          if (descriptorHandle != null) {
+            /*
+             * Preflight the next retry before executing the current attempt so that if retry
+             * construction fails:
+             * - non-quarantined failures are reported normally within this leaf task's lifecycle
+             *   instead of being suppressed across the task boundary, and
+             * - both suppressing and non-suppressing policies (such as EFD and Attempt to Fix)
+             *   finalize the tracker before onTestFinish() records the last executed attempt.
+             */
+            Map<String, Object> suffix =
+                singletonMap(
+                    JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX,
+                    String.valueOf(retryAttemptIdx + 1));
+            nextRetryDescriptor = descriptorHandle.withIdSuffix(suffix);
+            if (nextRetryDescriptor != null) {
+              nextRetryTask = taskHandle.createRetryTask(nextRetryDescriptor, parentContext);
+            }
+            if (nextRetryTask == null) {
+              RetrySupportTelemetry.reportUnsupportedRetries(
+                  engineId, nextRetryDescriptor != null, nextRetryDescriptor == null);
+              nextRetryDescriptor = null;
+              preflightFailed = true;
+              if (retryAttemptIdx == 0) {
+                executionPolicy =
+                    handler.executionPolicy(
+                        testIdentifier,
+                        testSource,
+                        TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                suppressFailures = executionPolicy.suppressFailures();
+                TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
+              } else {
+                if (suppressFailures) {
+                  if (executionPolicy.suppressFailuresOnLastExecution()) {
+                    suppressFailures = true;
+                  } else {
+                    TestExecutionPolicy noRetryPolicy =
+                        handler.executionPolicy(
+                            testIdentifier,
+                            testSource,
+                            TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                    suppressFailures = noRetryPolicy.suppressFailures();
+                  }
                 }
+                TestEventsHandlerHolder.setExecutionTracker(
+                    currentDescriptor,
+                    FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
               }
-              TestEventsHandlerHolder.setExecutionTracker(
-                  currentDescriptor,
-                  FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
             }
           }
-        }
 
-        if (!preflightFailed && suppressFailures) {
-          factory.setExecutionPolicy(executionPolicy);
-        } else {
-          factory.setSuppressFailures(suppressFailures);
-        }
-        factory.clearCollector();
-
-        CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
-        try {
-          currentTask.execute();
-        } finally {
-          CallDepthThreadLocalMap.decrementCallDepth(
-              HierarchicalTestExecutorService.TestTask.class);
-          factory.setSuppressFailures(false); // restore default behavior
+          if (!preflightFailed && suppressFailures) {
+            factory.setExecutionPolicy(executionPolicy);
+          } else {
+            factory.setSuppressFailures(suppressFailures);
+          }
           factory.clearCollector();
-        }
 
-        if (preflightFailed
-            || !executionPolicy.applicable()
-            || nextRetryDescriptor == null
-            || nextRetryTask == null) {
-          break;
-        }
+          CallDepthThreadLocalMap.incrementCallDepth(
+              HierarchicalTestExecutorService.TestTask.class);
+          try {
+            currentTask.execute();
+          } finally {
+            CallDepthThreadLocalMap.decrementCallDepth(
+                HierarchicalTestExecutorService.TestTask.class);
+            factory.setSuppressFailures(false); // restore default behavior
+            factory.clearCollector();
+          }
 
-        retryAttemptIdx++;
-        taskHandle.getListener().dynamicTestRegistered(nextRetryDescriptor);
-        TestEventsHandlerHolder.setExecutionTracker(nextRetryDescriptor, executionPolicy);
-        currentDescriptor = nextRetryDescriptor;
-        currentTask = nextRetryTask;
+          if (preflightFailed
+              || !executionPolicy.applicable()
+              || nextRetryDescriptor == null
+              || nextRetryTask == null) {
+            break;
+          }
+
+          retryAttemptIdx++;
+          taskHandle.getListener().dynamicTestRegistered(nextRetryDescriptor);
+          TestEventsHandlerHolder.setExecutionTracker(nextRetryDescriptor, executionPolicy);
+          currentDescriptor = nextRetryDescriptor;
+          currentTask = nextRetryTask;
+        }
+      } finally {
+        TestEventsHandlerHolder.clearSuppressedFailure();
       }
       return Boolean.TRUE; // skip original method execution
     }

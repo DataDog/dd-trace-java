@@ -9,6 +9,7 @@ import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.api.civisibility.telemetry.tag.SkipReason;
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation;
+import datadog.trace.instrumentation.scalatest.execution.PropagatedTestFailedException;
 import datadog.trace.instrumentation.scalatest.execution.SuppressedTestFailedException;
 import java.util.Collection;
 import java.util.Collections;
@@ -213,7 +214,12 @@ public class DatadogReporter {
     TestExecutionTracker executionTracker = context.popExecutionTracker(testIdentifier);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
-    eventHandler.onTestFailure(testDescriptor, throwable);
+    if (throwable instanceof PropagatedTestFailedException) {
+      eventHandler.onTestSkip(
+          testDescriptor, ((PropagatedTestFailedException) throwable).getSkipReason());
+    } else {
+      eventHandler.onTestFailure(testDescriptor, throwable);
+    }
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
   }
 

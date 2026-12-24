@@ -118,7 +118,16 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
       // attempt's outcome. To avoid final field modifications, the final attempt's failure is
       // reflected onto the original result via addStepResult
       if (finalResult.isFailed() && !originalResult.isFailed()) {
+        context.clearSuppressFailures();
         originalResult.addStepResult(finalResult.getFailedStep());
+      } else if (!finalResult.isFailed()
+          && !originalResult.isFailed()
+          && executionPolicy.shouldPropagateFailure()) {
+        StepResult suppressedStep = context.getAndClearLastSuppressedStepResult();
+        if (suppressedStep != null) {
+          context.clearSuppressFailures();
+          originalResult.addStepResult(suppressedStep);
+        }
       }
 
       CallDepthThreadLocalMap.reset(ScenarioRuntime.class);
@@ -148,6 +157,7 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
         // continueOnStepFailure a single attempt can add multiple failing steps, and any leak would
         // mark the original runtime's result failed
         if (executionContext.shouldSuppressFailures()) {
+          executionContext.setLastSuppressedStepResult(stepResult);
           stepResult = new StepResult(stepResult.getStep(), KarateUtils.abortedResult());
           stepResult.setFailedReason(result.getError());
           stepResult.setErrorIgnored(true);
