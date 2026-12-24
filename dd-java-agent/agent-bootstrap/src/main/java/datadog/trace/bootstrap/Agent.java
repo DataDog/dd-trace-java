@@ -533,13 +533,8 @@ public class Agent {
     if (profilingEnabled) {
       shutdownProfilingAgent(sync);
     }
-    // Before telemetry: the feature flagging writers queue drop/degradation metrics during their
-    // final flush, and only a still-running telemetry worker can drain and transmit them.
     if (featureFlaggingEnabled) {
       shutdownFeatureFlagging(AGENT_CLASSLOADER);
-    }
-    if (telemetryEnabled) {
-      stopTelemetry();
     }
     if (flareEnabled) {
       stopFlarePoller();
@@ -669,10 +664,9 @@ public class Agent {
       try {
         scoClass =
             AGENT_CLASSLOADER.loadClass("datadog.communication.ddagent.SharedCommunicationObjects");
-        sco = scoClass.getConstructor(boolean.class).newInstance(okHttpDelayMillis > 0);
+        sco = scoClass.getMethod("forAgent", boolean.class).invoke(null, okHttpDelayMillis > 0);
       } catch (ClassNotFoundException
           | NoSuchMethodException
-          | InstantiationException
           | IllegalAccessException
           | InvocationTargetException e) {
         throw new UndeclaredThrowableException(e);
@@ -1381,21 +1375,6 @@ public class Agent {
     }
 
     StaticEventLogger.end("Telemetry");
-  }
-
-  private static void stopTelemetry() {
-    if (AGENT_CLASSLOADER == null) {
-      return;
-    }
-
-    try {
-      final Class<?> telemetrySystem =
-          AGENT_CLASSLOADER.loadClass("datadog.telemetry.TelemetrySystem");
-      final Method stopTelemetry = telemetrySystem.getMethod("stop");
-      stopTelemetry.invoke(null);
-    } catch (final Throwable ex) {
-      log.error("Error encountered while stopping telemetry", ex);
-    }
   }
 
   private static void startFlarePoller(Class<?> scoClass, Object sco) {

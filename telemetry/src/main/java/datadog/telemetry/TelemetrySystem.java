@@ -1,5 +1,11 @@
 package datadog.telemetry;
 
+import static datadog.communication.ddagent.AgentShutdown.Phase.PRODUCERS;
+import static datadog.communication.ddagent.AgentShutdown.Phase.RESOURCES;
+import static datadog.communication.ddagent.AgentShutdown.Phase.TELEMETRY;
+import static java.util.Objects.requireNonNull;
+
+import datadog.communication.ddagent.AgentShutdown;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.communication.http.HttpRetryPolicy;
@@ -26,7 +32,6 @@ import datadog.trace.api.Config;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.civisibility.config.BazelMode;
 import datadog.trace.api.iast.telemetry.Verbosity;
-import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.rum.RumInjector;
 import datadog.trace.util.AgentThreadFactory;
 import java.lang.instrument.Instrumentation;
@@ -39,9 +44,6 @@ public class TelemetrySystem {
 
   private static final long TELEMETRY_STOP_WAIT_MILLIS = 5000L;
   private static final Logger log = LoggerFactory.getLogger(TelemetrySystem.class);
-
-  private static volatile Thread TELEMETRY_THREAD;
-  private static volatile DependencyService DEPENDENCY_SERVICE;
 
   static DependencyService createDependencyService(Instrumentation instrumentation) {
     if (instrumentation != null && Config.get().isTelemetryDependencyServiceEnabled()) {
@@ -57,7 +59,6 @@ public class TelemetrySystem {
       TelemetryService telemetryService,
       DependencyService dependencyService,
       boolean telemetryMetricsEnabled) {
-    DEPENDENCY_SERVICE = dependencyService;
     List<TelemetryPeriodicAction> actions = new ArrayList<>();
     if (telemetryMetricsEnabled) {
       actions.add(new CoreMetricsPeriodicAction());
@@ -109,27 +110,37 @@ public class TelemetrySystem {
   }
 
   /** Called by reflection (see Agent.startTelemetry) */
-  public static void startTelemetry(
+  public static Thread startTelemetry(
       Instrumentation instrumentation, SharedCommunicationObjects sco) {
+    AgentShutdown shutdown =
+        requireNonNull(sco.agentShutdown(), "Telemetry needs an agent lifecycle");
     Config config = Config.get();
+    TelemetryService service = createService(config, sco);
+    DependencyService dependencies = createDependencyService(instrumentation);
+    if (dependencies != null) {
+      shutdown.register(PRODUCERS, dependencies::stop);
+    }
+    Thread worker =
+        createTelemetryRunnable(service, dependencies, config.isTelemetryMetricsEnabled());
+    worker.start();
+    shutdown.register(TELEMETRY, () -> stop(worker));
+    if (InstrumenterConfig.get().isRumEnabled()) {
+      shutdown.register(RESOURCES, RumInjector::shutdownTelemetry);
+    }
+    return worker;
+  }
+
+  private static TelemetryService createService(Config config, SharedCommunicationObjects sco) {
     boolean debug = config.isTelemetryDebugRequestsEnabled();
-    boolean telemetryMetricsEnabled = config.isTelemetryMetricsEnabled();
 
     // CI Visibility bazel mode writes telemetry to files instead of the network
     if (config.isCiVisibilityEnabled() && BazelMode.get().isPayloadFilesEnabled()) {
       String telemetryDir = BazelMode.get().getTelemetryPayloadsDir();
       log.info("[bazel mode] Writing telemetry payloads to {}", telemetryDir);
-      DependencyService dependencyService = createDependencyService(instrumentation);
-      TelemetryService telemetryService =
-          TelemetryService.buildFileBased(new FileBasedTelemetryClient(telemetryDir), debug);
-      TELEMETRY_THREAD =
-          createTelemetryRunnable(telemetryService, dependencyService, telemetryMetricsEnabled);
-      TELEMETRY_THREAD.start();
-      return;
+      return TelemetryService.buildFileBased(new FileBasedTelemetryClient(telemetryDir), debug);
     }
 
     sco.createRemaining(config);
-    DependencyService dependencyService = createDependencyService(instrumentation);
     DDAgentFeaturesDiscovery ddAgentFeaturesDiscovery = sco.featuresDiscovery(config);
 
     HttpRetryPolicy.Factory httpRetryPolicy =
@@ -143,38 +154,20 @@ public class TelemetrySystem {
 
     boolean useIntakeClientByDefault =
         config.isCiVisibilityEnabled() && config.isCiVisibilityAgentlessEnabled();
-    TelemetryService telemetryService =
-        TelemetryService.build(
-            ddAgentFeaturesDiscovery, agentClient, intakeClient, useIntakeClientByDefault, debug);
-
-    TELEMETRY_THREAD =
-        createTelemetryRunnable(telemetryService, dependencyService, telemetryMetricsEnabled);
-    TELEMETRY_THREAD.start();
+    return TelemetryService.build(
+        ddAgentFeaturesDiscovery, agentClient, intakeClient, useIntakeClientByDefault, debug);
   }
 
-  /** Called by reflection (see Agent.stopTelemetry) */
-  public static void stop() {
-    DependencyService dependencyService = DEPENDENCY_SERVICE;
-    if (dependencyService != null) {
-      dependencyService.stop();
+  private static void stop(Thread worker) {
+    worker.interrupt();
+    try {
+      worker.join(TELEMETRY_STOP_WAIT_MILLIS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      log.warn("Telemetry thread join was interrupted");
     }
-
-    Thread telemetryThread = TELEMETRY_THREAD;
-    if (telemetryThread != null) {
-      telemetryThread.interrupt();
-      try {
-        telemetryThread.join(TELEMETRY_STOP_WAIT_MILLIS);
-      } catch (InterruptedException e) {
-        log.warn("Telemetry thread join was interrupted");
-      }
-      if (telemetryThread.isAlive()) {
-        log.warn("Telemetry thread join was not completed");
-      }
+    if (worker.isAlive()) {
+      log.warn("Telemetry thread join was not completed");
     }
-  }
-
-  @VisibleForTesting
-  static Thread getTelemetryThread() {
-    return TELEMETRY_THREAD;
   }
 }

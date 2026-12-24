@@ -11,6 +11,7 @@ import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -28,6 +29,7 @@ class MockBackend implements AutoCloseable {
   private final Queue<Map<String, Object>> receivedTelemetryMetrics = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, Object>> receivedTelemetryDistributions = new ConcurrentLinkedQueue<>()
+  private final AtomicInteger telemetryAppClosings = new AtomicInteger()
   private final Queue<Map<String, Object>> receivedLogs = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, List<FileItem>>> receivedCoverageReports = new ConcurrentLinkedQueue<>()
@@ -53,6 +55,7 @@ class MockBackend implements AutoCloseable {
     receivedCoverages.clear()
     receivedTelemetryMetrics.clear()
     receivedTelemetryDistributions.clear()
+    telemetryAppClosings.set(0)
     receivedLogs.clear()
     receivedCoverageReports.clear()
   }
@@ -331,20 +334,25 @@ class MockBackend implements AutoCloseable {
         .send(MockBackend.compress(("""{ "data": { "attributes": $testManagementResponse } } """).bytes))
       }
 
-      prefix("/api/v2/apmtelemetry") {
-        def telemetryRequest = JSON_MAPPER.readerFor(Map).readValue(request.body)
-        def requestType = telemetryRequest["request_type"]
-        if (requestType == "message-batch") {
-          for (def message : telemetryRequest["payload"]) {
-            def payload = message["payload"]
-            if (message["request_type"] == 'generate-metrics') {
-              receivedTelemetryMetrics.addAll((List) payload["series"])
-            } else if (message["request_type"] == 'distributions') {
-              receivedTelemetryDistributions.addAll((List) payload["series"])
+      ["/api/v2/apmtelemetry", "/telemetry/proxy/api/v2/apmtelemetry"].each { path ->
+        prefix(path) {
+          def telemetryRequest = JSON_MAPPER.readerFor(Map).readValue(request.body)
+          def requestType = telemetryRequest["request_type"]
+          if (requestType == "app-closing") {
+            telemetryAppClosings.incrementAndGet()
+          }
+          if (requestType == "message-batch") {
+            for (def message : telemetryRequest["payload"]) {
+              def payload = message["payload"]
+              if (message["request_type"] == 'generate-metrics') {
+                receivedTelemetryMetrics.addAll((List) payload["series"])
+              } else if (message["request_type"] == 'distributions') {
+                receivedTelemetryDistributions.addAll((List) payload["series"])
+              }
             }
           }
+          response.status(202).send()
         }
-        response.status(202).send()
       }
 
       prefix("/api/v2/logs") {
@@ -467,6 +475,10 @@ class MockBackend implements AutoCloseable {
 
   List<Map<String, Object>> getAllReceivedTelemetryMetrics() {
     return new ArrayList(receivedTelemetryMetrics)
+  }
+
+  int getTelemetryAppClosingCount() {
+    return telemetryAppClosings.get()
   }
 
   List<Map<String, Object>> getAllReceivedTelemetryDistributions() {

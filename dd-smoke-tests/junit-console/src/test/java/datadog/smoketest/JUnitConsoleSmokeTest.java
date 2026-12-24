@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,6 +44,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   private static final String TEST_SERVICE_NAME = "test-headless-service";
 
   private static final int PROCESS_TIMEOUT_SECS = 60;
+  private static final int METRIC_POINT_VALUE_INDEX = 1;
   private static final String JUNIT_CONSOLE_JAR_PATH =
       System.getProperty("datadog.smoketest.junit.console.jar.path");
   private static final String JAVA_HOME = buildJavaHome();
@@ -58,6 +61,50 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   @AfterAll
   static void closeMockBackend() throws Exception {
     mockBackend.close();
+  }
+
+  @ParameterizedTest(name = "tracing={0}, CI Visibility={1}, shutdown instrumentation={2}")
+  @CsvSource({"false, true, true", "true, true, true", "true, true, false", "false, false, false"})
+  void testTelemetryShutdown(boolean tracing, boolean ci, boolean shutdownInstrumentation)
+      throws Exception {
+    givenProjectFiles("test_junit_console_failed_test_replay");
+    assertEquals(0, compileTestProject());
+
+    Map<String, String> env = new HashMap<>();
+    String intervalBeyondProcessTimeout = Integer.toString(2 * PROCESS_TIMEOUT_SECS);
+    env.put("DD_TRACE_ENABLED", Boolean.toString(tracing));
+    env.put("DD_TRACE_SHUTDOWN_ENABLED", Boolean.toString(shutdownInstrumentation));
+    env.put("DD_TRACE_AGENT_URL", mockBackend.getIntakeUrl());
+    env.put("DD_CIVISIBILITY_ENABLED", Boolean.toString(ci));
+    env.put("DD_CIVISIBILITY_AGENTLESS_ENABLED", Boolean.toString(ci));
+    env.put("DD_CIVISIBILITY_AGENTLESS_URL", mockBackend.getIntakeUrl());
+    env.put("DD_CIVISIBILITY_INTAKE_AGENTLESS_URL", mockBackend.getIntakeUrl());
+    env.put("DD_TELEMETRY_METRICS_ENABLED", "true");
+    env.put("DD_CIVISIBILITY_TELEMETRY_ENABLED", "true");
+    env.put("DD_INSTRUMENTATION_TELEMETRY_ENABLED", "true");
+    env.put("DD_TELEMETRY_HEARTBEAT_INTERVAL", intervalBeyondProcessTimeout);
+    env.put("DD_TELEMETRY_METRICS_INTERVAL", intervalBeyondProcessTimeout);
+
+    if (ci) {
+      assertEquals(1, whenRunningJUnitConsole(new HashMap<>(), env));
+    } else {
+      ProcessBuilder console =
+          createConsoleProcessBuilder(Collections.singletonList("execute"), new HashMap<>(), env);
+      console.environment().remove("DD_API_KEY");
+      assertEquals(1, runProcess(console.start(), PROCESS_TIMEOUT_SECS));
+    }
+    assertEquals(1, mockBackend.getTelemetryAppClosingCount());
+    assertEquals(ci ? 1 : 0, finishedHeadlessSessions());
+  }
+
+  private long finishedHeadlessSessions() {
+    return mockBackend.getAllReceivedTelemetryMetrics().stream()
+        .filter(metric -> "event_finished".equals(metric.get("metric")))
+        .filter(metric -> ((List<?>) metric.get("tags")).contains("event_type:session"))
+        .filter(metric -> ((List<?>) metric.get("tags")).contains("is_headless:true"))
+        .flatMap(metric -> ((List<?>) metric.get("points")).stream())
+        .mapToLong(point -> ((Number) ((List<?>) point).get(METRIC_POINT_VALUE_INDEX)).longValue())
+        .sum();
   }
 
   @Test

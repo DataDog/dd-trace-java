@@ -1,8 +1,8 @@
 package datadog.telemetry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -17,16 +17,10 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class TelemetrySystemTest {
-
-  @AfterEach
-  void cleanup() {
-    TelemetrySystem.stop();
-  }
 
   @Test
   void installsDependenciesTransformer() {
@@ -62,20 +56,15 @@ class TelemetrySystemTest {
   void startStopTelemetrySystem() {
     Instrumentation instrumentation = mock(Instrumentation.class);
 
-    TelemetrySystem.startTelemetry(instrumentation, sharedCommunicationObjects());
+    SharedCommunicationObjects sco = sharedCommunicationObjects();
+    Thread worker = TelemetrySystem.startTelemetry(instrumentation, sco);
+    sco.agentShutdown().run();
 
-    assertNotNull(TelemetrySystem.getTelemetryThread());
-
-    TelemetrySystem.stop();
-
-    assertTrue(
-        TelemetrySystem.getTelemetryThread() == null
-            || TelemetrySystem.getTelemetryThread().isInterrupted()
-            || !TelemetrySystem.getTelemetryThread().isAlive());
+    assertFalse(worker.isAlive());
   }
 
   private SharedCommunicationObjects sharedCommunicationObjects() {
-    SharedCommunicationObjects sco = new SharedCommunicationObjects();
+    SharedCommunicationObjects sco = SharedCommunicationObjects.forAgent(false);
     sco.agentHttpClient = mock(OkHttpClient.class);
     sco.monitoring = mock(Monitoring.class);
     sco.agentUrl = HttpUrl.get("https://example.com");

@@ -29,6 +29,7 @@ public class SharedCommunicationObjects {
 
   private final List<Runnable> pausedComponents = new ArrayList<>();
   private volatile boolean paused;
+  private final AgentShutdown shutdown;
 
   /**
    * HTTP client for making requests to Datadog agent. Depending on configuration, this client may
@@ -63,7 +64,22 @@ public class SharedCommunicationObjects {
   }
 
   public SharedCommunicationObjects(boolean paused) {
+    this(paused, null);
+  }
+
+  private SharedCommunicationObjects(boolean paused, AgentShutdown shutdown) {
     this.paused = paused;
+    this.shutdown = shutdown;
+  }
+
+  /** Called by the agent bootstrap to share one shutdown hook across agent components. */
+  public static SharedCommunicationObjects forAgent(boolean paused) {
+    return new SharedCommunicationObjects(paused, AgentShutdown.install());
+  }
+
+  /** Standalone library clients own their lifecycle and have no agent shutdown hook. */
+  public AgentShutdown agentShutdown() {
+    return shutdown;
   }
 
   public void createRemaining(Config config) {
