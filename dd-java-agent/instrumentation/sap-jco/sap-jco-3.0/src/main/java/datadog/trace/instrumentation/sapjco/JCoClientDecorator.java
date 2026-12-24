@@ -19,9 +19,6 @@ public class JCoClientDecorator extends ClientDecorator {
   public static final CharSequence METADATA_OPERATION = UTF8BytesString.create("sap.rfc.metadata");
   private static final CharSequence COMPONENT_NAME = UTF8BytesString.create("sap-jco");
 
-  /** OTel-style RPC system identifier for SAP Remote Function Calls. */
-  private static final String RPC_SYSTEM_SAP_RFC = "sap_rfc";
-
   /** The RFC JCo issues to fetch a function's interface before calling it. */
   private static final String METADATA_RFM = "RFC_METADATA_GET";
 
@@ -49,7 +46,6 @@ public class JCoClientDecorator extends ClientDecorator {
 
   /** Tags the span with the RFC function being called; the function name is the span's resource. */
   public void onFunction(AgentSpan span, JCoFunction function) {
-    span.setTag("rpc.system", RPC_SYSTEM_SAP_RFC);
     if (function == null) {
       return;
     }
@@ -79,7 +75,6 @@ public class JCoClientDecorator extends ClientDecorator {
    * metadata RFM sent ({@code RFC_METADATA_GET}, or a legacy RFM on older SAP systems).
    */
   public void onMetadata(AgentSpan span, String function, String metadataRfm) {
-    span.setTag("rpc.system", RPC_SYSTEM_SAP_RFC);
     span.setTag(
         "rpc.method", metadataRfm == null || metadataRfm.isEmpty() ? METADATA_RFM : metadataRfm);
     // Resource reads distinctly from the sap.rfc.call span for the same function (just the function
