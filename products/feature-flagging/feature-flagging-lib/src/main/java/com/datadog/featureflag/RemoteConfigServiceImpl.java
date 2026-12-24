@@ -6,8 +6,11 @@ import static datadog.remoteconfig.Product.FFE_FLAGS;
 import datadog.remoteconfig.ConfigurationChangesTypedListener;
 import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.PollingRateHinter;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
@@ -17,13 +20,31 @@ import org.slf4j.LoggerFactory;
 /**
  * Forwards the raw Feature Flags Remote Configuration documents to the SDK subscribers. The SDK
  * owns the document format, so the agent does not parse it.
+ *
+ * <p>Each Remote Configuration key delivers a complete document and only one is in use: the last
+ * one accepted. Remote Configuration can move a client to another key, delivering the new document
+ * before removing the old key, so a removal only counts for the key in use.
  */
 public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListener<byte[]> {
   private static final Logger LOGGER = LoggerFactory.getLogger(RemoteConfigServiceImpl.class);
 
   private final ConfigurationPoller configurationPoller;
   private final List<Consumer<byte[]>> subscribers = new CopyOnWriteArrayList<>();
-  private volatile byte[] current;
+
+  /** The document in use. Guarded by the subscribers lock. */
+  @Nullable private byte[] current;
+
+  /**
+   * The key of the document in use, or {@code null} once Remote Configuration removed it. Guarded
+   * by the subscribers lock.
+   */
+  @Nullable private String currentKey;
+
+  /**
+   * The assigned keys whose latest document was rejected. While there is one, the document in use
+   * outlives the removal of its key. Guarded by the subscribers lock.
+   */
+  private final Set<String> rejectedKeys = new HashSet<>();
 
   /**
    * Whether the current document was received before any subscriber, so the poller acknowledged it
@@ -114,12 +135,17 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
     this.configurationPoller.removeCapabilities(CAPABILITY_FFE_FLAG_CONFIGURATION_RULES);
     this.configurationPoller.removeListeners(FFE_FLAGS);
     this.configurationPoller.stop();
-    this.subscribers.clear();
-    this.current = null;
+    synchronized (this.subscribers) {
+      this.subscribers.clear();
+      this.current = null;
+      this.currentKey = null;
+      this.rejectedKeys.clear();
+      this.unvalidated = false;
+    }
   }
 
   /**
-   * Forwards a configuration document to every subscriber.
+   * Applies the delivery or the removal of a configuration document.
    *
    * @param configKey the Remote Configuration key.
    * @param content the raw document, or {@code null} when the configuration is removed.
@@ -132,36 +158,98 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
       final String configKey,
       @Nullable final byte[] content,
       final PollingRateHinter pollingRateHinter) {
+    if (content == null) {
+      remove(configKey);
+    } else {
+      deliver(configKey, content);
+    }
+  }
+
+  private void deliver(final String configKey, final byte[] content) {
     final Iterator<Consumer<byte[]>> snapshot;
+    final byte[] previous;
+    final String previousKey;
     synchronized (this.subscribers) {
+      previous = this.current;
+      previousKey = this.currentKey;
+      // Set before the delivery, so a concurrent subscriber does not miss the document.
       this.current = content;
-      this.unvalidated = content != null && this.subscribers.isEmpty();
+      this.currentKey = configKey;
+      this.rejectedKeys.remove(configKey);
+      this.unvalidated = this.subscribers.isEmpty();
       snapshot = this.subscribers.iterator();
     }
-    RuntimeException failure = null;
-    while (snapshot.hasNext()) {
-      final Consumer<byte[]> subscriber = snapshot.next();
-      try {
-        subscriber.accept(content);
-      } catch (final RuntimeException e) {
-        if (failure == null) {
-          failure = e;
-        } else {
-          failure.addSuppressed(e);
+    final List<RuntimeException> failures = new ArrayList<>();
+    final boolean accepted = notifySubscribers(snapshot, content, failures);
+    if (!failures.isEmpty() && !accepted) {
+      synchronized (this.subscribers) {
+        // Only close() can have changed the document in use, as the poller serializes deliveries.
+        if (this.current == content) {
+          this.current = previous;
+          this.currentKey = previousKey;
+          this.rejectedKeys.add(configKey);
         }
       }
     }
     // Logged last: a diagnostic must not get in the way of the delivery.
-    if (content == null) {
-      LOGGER.debug("Feature Flagging remote_config configuration removed: key={}", configKey);
-    } else {
-      LOGGER.debug(
-          "Feature Flagging remote_config configuration received: key={}, bytes={}",
-          configKey,
-          content.length);
+    LOGGER.debug(
+        "Feature Flagging remote_config configuration received: key={}, bytes={}",
+        configKey,
+        content.length);
+    throwFirst(failures);
+  }
+
+  private void remove(final String configKey) {
+    Iterator<Consumer<byte[]>> snapshot = null;
+    synchronized (this.subscribers) {
+      this.rejectedKeys.remove(configKey);
+      if (configKey.equals(this.currentKey)) {
+        this.currentKey = null;
+      }
+      if (this.current != null && this.currentKey == null && this.rejectedKeys.isEmpty()) {
+        this.current = null;
+        this.unvalidated = false;
+        snapshot = this.subscribers.iterator();
+      }
     }
-    if (failure != null) {
-      throw failure;
+    final List<RuntimeException> failures = new ArrayList<>();
+    if (snapshot != null) {
+      notifySubscribers(snapshot, null, failures);
     }
+    LOGGER.debug(
+        "Feature Flagging remote_config configuration removed: key={}, flags cleared={}",
+        configKey,
+        snapshot != null);
+    throwFirst(failures);
+  }
+
+  /**
+   * @return whether at least one subscriber accepted the content.
+   */
+  private static boolean notifySubscribers(
+      final Iterator<Consumer<byte[]>> subscribers,
+      @Nullable final byte[] content,
+      final List<RuntimeException> failures) {
+    boolean accepted = false;
+    while (subscribers.hasNext()) {
+      try {
+        subscribers.next().accept(content);
+        accepted = true;
+      } catch (final RuntimeException e) {
+        failures.add(e);
+      }
+    }
+    return accepted;
+  }
+
+  private static void throwFirst(final List<RuntimeException> failures) {
+    if (failures.isEmpty()) {
+      return;
+    }
+    final RuntimeException first = failures.get(0);
+    for (int i = 1; i < failures.size(); i++) {
+      first.addSuppressed(failures.get(i));
+    }
+    throw first;
   }
 }
