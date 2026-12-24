@@ -14,6 +14,7 @@ public abstract class AbstractWebfluxInstrumentation extends InstrumenterModule.
       packageName + ".SpringWebfluxHttpServerDecorator",
       packageName + ".AdviceUtils",
       packageName + ".AdviceUtils$MonoSpanFinisher",
+      packageName + ".AdviceUtils$PreFlightRouteNamer",
       packageName + ".RouteOnSuccessOrError",
       packageName + ".WebfluxNormalizedRoute",
       packageName + ".WebfluxNormalizedRoute$FunctionalPathMode",
