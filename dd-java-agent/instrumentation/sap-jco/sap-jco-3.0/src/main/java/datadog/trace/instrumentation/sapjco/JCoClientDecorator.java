@@ -9,6 +9,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.ClientDecorator;
+import java.util.Arrays;
 
 /**
  * Decorates the client span opened around an outbound SAP RFC call ({@code JCoFunction.execute}).
@@ -82,11 +83,27 @@ public class JCoClientDecorator extends ClientDecorator {
     span.setResourceName(function == null ? METADATA_RFM : function + " (metadata)");
   }
 
-  /** Marks a metadata span as an error when SAP has no such RFC function. */
+  /**
+   * Marks a metadata span as an error when SAP has no such RFC function. JCo reports this by
+   * returning null rather than throwing, so a throwable is synthesized here: it gives the span an
+   * error stack pointing at the application code that looked the function up.
+   */
   public void onFunctionNotFound(AgentSpan span, String function) {
-    span.setError(true);
+    RuntimeException notFound = new RuntimeException("SAP has no RFC function " + function);
+    notFound.setStackTrace(withoutOwnFrames(notFound.getStackTrace()));
+    onError(span, notFound);
+    // onError sets error.type to the exception class; keep the specific, stable type instead.
     span.setTag("error.type", "function_not_found");
-    span.setTag("error.message", "SAP has no RFC function " + function);
+  }
+
+  /** Drops this decorator's leading frames so the stack starts at the JCo lookup itself. */
+  private static StackTraceElement[] withoutOwnFrames(StackTraceElement[] stack) {
+    String self = JCoClientDecorator.class.getName();
+    int skip = 0;
+    while (skip < stack.length && self.equals(stack[skip].getClassName())) {
+      skip++;
+    }
+    return skip == 0 ? stack : Arrays.copyOfRange(stack, skip, stack.length);
   }
 
   /** Flags business (ABAP) and transport (JCo) failures on the span. */
