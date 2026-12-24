@@ -1,0 +1,19 @@
+# AGENTS.md asks for Javadoc (/** ... */) on methods, and reviewers keep asking to convert plain /* ... */ blocks.
+# Only the comments a pull request adds are checked, never existing code.
+# Reproduce locally: python3 tooling/check_javadoc_block_comments.py "$(git merge-base origin/master HEAD)" HEAD
+check-javadoc-block-comments:
+  # Same image as check-codeowners: Python 3 and Git are enough, the check only reads the git diff.
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: tests
+  needs: []
+  script:
+    - python3 -m unittest discover -s tooling/tests -p 'test_check_javadoc_block_comments.py'
+    # Only pull request branches have a base ref: master, release and merge queue branches are skipped.
+    - |
+      if ! base_ref=$(.gitlab/find-gh-base-ref.sh); then
+        echo "No pull request base ref found, skipping."
+        exit 0
+      fi
+      # Fail loudly: an empty base would diff nothing and report success on every pull request.
+      base=$(git merge-base "origin/${base_ref}" HEAD) || { echo "git merge-base failed for origin/${base_ref}" >&2; exit 1; }
+      python3 tooling/check_javadoc_block_comments.py "$base" HEAD
