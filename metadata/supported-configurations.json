@@ -7140,6 +7140,14 @@
         "aliases": ["DD_TRACE_INTEGRATION_JACKSON_2_ENABLED", "DD_INTEGRATION_JACKSON_2_ENABLED"]
       }
     ],
+    "DD_TRACE_JACKSON_3_ENABLED": [
+      {
+        "version": "A",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_JACKSON_3_ENABLED", "DD_INTEGRATION_JACKSON_3_ENABLED"]
+      }
+    ],
     "DD_TRACE_JACKSON_CORE_ENABLED": [
       {
         "version": "A",
