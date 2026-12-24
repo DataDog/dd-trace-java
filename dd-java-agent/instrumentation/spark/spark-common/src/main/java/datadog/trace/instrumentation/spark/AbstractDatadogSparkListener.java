@@ -100,7 +100,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   public static volatile boolean isPysparkShell = false;
 
   private final int MAX_COLLECTION_SIZE = 5000;
-  private final int MAX_ACCUMULATOR_SIZE = 50000;
+  private final int MAX_ACCUMULATOR_SIZE = 1_000_000;
   private final String RUNTIME_TAGS_PREFIX = "spark.datadog.tags.";
   private static final String AGENT_OL_ENDPOINT = "openlineage/api/v1/lineage";
   private static final int OL_CIRCUIT_BREAKER_TIMEOUT_IN_SECONDS = 60;
@@ -142,9 +142,8 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private SparkListenerApplicationStart applicationTagsStart;
 
   private final HashMap<String, AgentSpan> streamingBatchSpans = new HashMap<>();
-  // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlAccumulatorToStageID,
-  // sqlToDatabricksTaskRun) drop their oldest entry at the cap: a lost SQLExecutionEnd would
-  // otherwise keep its entries forever.
+  // Per-SQL-execution maps (also sqlMetrics, sqlQueries, sqlPlans, sqlToDatabricksTaskRun) drop
+  // their oldest entry at the cap: a lost SQLExecutionEnd would otherwise keep its entries forever.
   private final RemoveEldestHashMap<Long, AgentSpan> sqlSpans =
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<Integer, AgentSpan> jobSpans = new HashMap<>();
@@ -168,11 +167,12 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final HashMap<String, SparkListenerExecutorAdded> liveExecutors = new HashMap<>();
 
   /**
-   * Accumulator ID to stage ID, per SQL execution. Keep entries across jobs for adaptive query
-   * execution, then drop them at SQL end; the cap bounds executions that never end.
+   * Bounded for long-running shared all-purpose drivers (~80 B/entry, ~80 MB at the cap). Entries
+   * survive SQL end for reused Datasets whose producer stage is skipped; oldest-first eviction can
+   * omit plan tags when very old stages are reused.
    */
-  private final RemoveEldestHashMap<Long, Map<Long, Integer>> sqlAccumulatorToStageID =
-      new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
+  private final Map<Long, Integer> accumulatorToStageID =
+      new RemoveEldestHashMap<>(MAX_ACCUMULATOR_SIZE);
 
   private volatile boolean isStreamingJob = false;
   private final boolean isRunningOnDatabricks;
@@ -934,14 +934,9 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     Properties prop = stageProperties.remove(stageSpanKey);
     Long sqlExecutionId = getSqlExecutionId(prop);
 
-    Map<Long, Integer> accumulatorToStageID = null;
-    if (sqlExecutionId != null) {
-      accumulatorToStageID =
-          sqlAccumulatorToStageID.computeIfAbsent(sqlExecutionId, k -> new HashMap<>());
-      for (AccumulableInfo info :
-          JavaConverters.asJavaCollection(stageInfo.accumulables().values())) {
-        accumulatorToStageID.put(info.id(), stageId);
-      }
+    for (AccumulableInfo info :
+        JavaConverters.asJavaCollection(stageInfo.accumulables().values())) {
+      accumulatorToStageID.put(info.id(), stageId);
     }
 
     SparkAggregatedTaskMetrics stageMetric = stageMetrics.remove(stageSpanKey);
@@ -971,7 +966,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     }
 
     SparkPlanInfo sqlPlan = sqlPlans.get(sqlExecutionId);
-    if (sqlPlan != null && accumulatorToStageID != null) {
+    if (sqlPlan != null) {
       SparkSQLUtils.addSQLPlanToStageSpan(
           span, sqlPlan, accumulatorToStageID, stageMetric, stageId);
     }
@@ -1305,7 +1300,6 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     SparkAggregatedTaskMetrics metrics = sqlMetrics.remove(sqlEnd.executionId());
     sqlQueries.remove(sqlEnd.executionId());
     sqlPlans.remove(sqlEnd.executionId());
-    sqlAccumulatorToStageID.remove(sqlEnd.executionId());
 
     if (span != null) {
       if (metrics != null) {

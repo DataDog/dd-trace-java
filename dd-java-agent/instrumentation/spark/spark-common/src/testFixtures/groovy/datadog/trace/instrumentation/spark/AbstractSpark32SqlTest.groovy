@@ -14,6 +14,36 @@ abstract class AbstractSpark32SqlTest extends InstrumentationSpecification {
     injectSysConfig("dd.data.jobs.experimental_features.enabled", "true")
   }
 
+  def "preserve SQL stage lineage when reusing a grouped Dataset shuffle"() {
+    def sparkSession = SparkSession.builder()
+      .config("spark.master", "local[2]")
+      .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.sql.adaptive.enabled", "false")
+      .getOrCreate()
+
+    def grouped = AbstractSpark24SqlTest.generateSampleDataframe(sparkSession)
+      .groupBy("string_col").avg("double_col")
+    def firstResult
+    def secondResult
+    try {
+      firstResult = grouped.collectAsList()
+      // Process SQLExecutionEnd before the next execution reuses the completed shuffle.
+      sparkSession.sparkContext().listenerBus().waitUntilEmpty(10000)
+      secondResult = grouped.collectAsList()
+    } finally {
+      sparkSession.stop()
+    }
+
+    expect:
+    firstResult.collectEntries { [(it.getString(0)): it.getDouble(1)] } == [first: 1.25d, second: 1.6d]
+    secondResult.toSet() == firstResult.toSet()
+    assertTraces(1) {
+      trace(8) {
+        AbstractSpark24SqlTest.assertReusedShuffleTrace(it)
+      }
+    }
+  }
+
   def "compute a GROUP BY sql query plan"() {
     def sparkSession = SparkSession.builder()
       .config("spark.master", "local[2]")
@@ -1584,8 +1614,8 @@ abstract class AbstractSpark32SqlTest extends InstrumentationSpecification {
 
         // Normalize environment-dependent column ref IDs (#N, #NL) and plan_id values
         // which vary across test runs and environments
-        def normalizedExpected = normalizeColumnRefs(expectedParsed)
-        normalizedActual = normalizeColumnRefs(normalizedActual)
+        def normalizedExpected = AbstractSpark24SqlTest.normalizeColumnRefs(expectedParsed)
+        normalizedActual = AbstractSpark24SqlTest.normalizeColumnRefs(normalizedActual)
 
         AbstractSpark24SqlTest.assertSQLPlanEquals(normalizedExpected, normalizedActual, names[i])
       }
@@ -1627,17 +1657,6 @@ abstract class AbstractSpark32SqlTest extends InstrumentationSpecification {
         }
       }
       return plan
-    }
-    return plan
-  }
-
-  private static Object normalizeColumnRefs(Object plan) {
-    if (plan instanceof String) {
-      return plan.replaceAll(/#\d+L?/, '#N').replaceAll(/plan_id=\d+/, 'plan_id=N')
-    } else if (plan instanceof List) {
-      return plan.collect { normalizeColumnRefs(it) }
-    } else if (plan instanceof Map) {
-      return plan.collectEntries { k, v -> [k, normalizeColumnRefs(v)] }
     }
     return plan
   }

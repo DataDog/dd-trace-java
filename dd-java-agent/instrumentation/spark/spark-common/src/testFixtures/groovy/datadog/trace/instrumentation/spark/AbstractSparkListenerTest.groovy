@@ -251,11 +251,11 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     return field.get(listener)
   }
 
-  def "SQL accumulator lookups survive jobs and are released per execution"() {
+  def "accumulator lookups survive SQL end and late stage completion"() {
     setup:
     def listener = getTestDatadogSparkListener()
     listener.onApplicationStart(applicationStartEvent(1000L))
-    def accumulators = listenerField(listener, "sqlAccumulatorToStageID")
+    def accumulators = listenerField(listener, "accumulatorToStageID")
     def stages = listenerField(listener, "stageToJob")
 
     when:
@@ -271,25 +271,38 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listener.onJobEnd(jobEndEvent(128, 2400L))
 
     then:
-    accumulators == [7L: [100L: 1, 101L: 1, 102L: 2], 8L: [103L: 3]]
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3]
     stages == [3: 129]
 
     when:
     // An adaptive SQL execution can submit another job after the first job ends.
-    listener.onJobStart(jobStartEvent(130, 2500L, [4]))
+    listener.onJobStart(jobStartEvent(130, 2500L, [4, 5]))
     listener.onStageSubmitted(sqlStageSubmittedEvent(4, 2500L, 7L))
     listener.onStageCompleted(stageCompletedEvent(4, 2600L, [104L]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(5, 2600L, 7L))
+    def lateStageSpan = listenerField(listener, "stageSpans").values().first()
     listener.onJobEnd(jobEndEvent(130, 2700L))
 
     then:
-    accumulators[7L] == [100L: 1, 101L: 1, 102L: 2, 104L: 4]
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4]
     stages == [3: 129]
 
     when:
     listener.onOtherEvent(sqlExecutionEndEvent(7L, 2800L))
 
     then:
-    accumulators == [8L: [103L: 3]]
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4]
+    !lateStageSpan.isFinished()
+
+    when:
+    listener.onStageCompleted(stageCompletedEvent(5, 2850L, [105L]))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4, 105L: 5]
+    lateStageSpan.isFinished()
+    listenerField(listener, "stageSpans").isEmpty()
+    listenerField(listener, "stageProperties").isEmpty()
+    listenerField(listener, "stageMetrics").isEmpty()
 
     when:
     listener.onJobEnd(jobEndEvent(129, 2900L))
@@ -297,11 +310,11 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listener.onApplicationEnd(applicationEndEvent(3100L))
 
     then:
-    accumulators.isEmpty()
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4, 105L: 5]
     stages.isEmpty()
   }
 
-  def "RDD-only jobs do not retain accumulator lookups"() {
+  def "RDD-only jobs retain bounded accumulator lookups across job end"() {
     setup:
     def listener = getTestDatadogSparkListener()
     listener.onApplicationStart(applicationStartEvent(1000L))
@@ -312,7 +325,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listener.onStageCompleted(stageCompletedEvent(1, 2100L, [100L]))
 
     then:
-    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
 
     when:
     listener.onJobEnd(jobEndEvent(128, 2200L))
@@ -320,7 +333,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
 
     then:
     listenerField(listener, "stageToJob").isEmpty()
-    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
   }
 
   def "shared stages finish after the job owning their lookup ends"() {
@@ -351,7 +364,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listenerField(listener, "stageMetrics").isEmpty()
     listenerField(listener, "stageToDatabricksTaskRun").isEmpty()
     listenerField(listener, "jobMetrics").isEmpty()
-    listenerField(listener, "sqlAccumulatorToStageID").isEmpty()
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
 
     cleanup:
     listener.onJobEnd(jobEndEvent(128, 2300L))
