@@ -49,6 +49,8 @@ import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABL
 import static datadog.trace.api.config.GeneralConfig.API_KEY;
 import static datadog.trace.api.config.GeneralConfig.API_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
@@ -291,6 +293,8 @@ class ConfigTest {
   private static final String DD_LLMOBS_ENABLED_ENV = "DD_LLMOBS_ENABLED";
   private static final String DD_LLMOBS_ML_APP_ENV = "DD_LLMOBS_ML_APP";
   private static final String DD_LLMOBS_AGENTLESS_ENABLED_ENV = "DD_LLMOBS_AGENTLESS_ENABLED";
+  private static final String DD_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED_ENV =
+      "DD_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED";
   private static final String DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED_ENV =
       "DD_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED";
   private static final String DD_DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS_ENV =
@@ -4346,6 +4350,37 @@ class ConfigTest {
     }
 
     assertEquals(expected, newConfig().isDataJobsSparkSpanLinksEnabled());
+  }
+
+  @TableTest({
+    "scenario                            | sys   | env   | expected",
+    "unset defaults to false             |       |       | false   ",
+    "environment true                    |       | true  | true    ",
+    "environment false                   |       | false | false   ",
+    "system property true                | true  |       | true    ",
+    "system property false               | false |       | false   ",
+    "system property wins over env false | true  | false | true    ",
+    "system property wins over env true  | false | true  | false   "
+  })
+  void dataJobsDatabricksInjectedParentFlag(String sys, String env, boolean expected)
+      throws Exception {
+    if (sys != null) {
+      System.setProperty(PREFIX + DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, sys);
+    }
+    if (env != null) {
+      setEnv(DD_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED_ENV, env);
+    }
+
+    Config config = newConfig();
+    assertEquals(expected, config.isDataJobsDatabricksInjectedParentEnabled());
+    assertFalse(config.isDataJobsSparkSpanLinksEnabled());
+    assertFalse(config.isDataJobsExperimentalFeaturesEnabled());
+  }
+
+  @Test
+  void experimentalFeaturesDoNotEnableDatabricksInjectedParent() throws Exception {
+    System.setProperty(PREFIX + DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "true");
+    assertFalse(newConfig().isDataJobsDatabricksInjectedParentEnabled());
   }
 
   @TableTest({

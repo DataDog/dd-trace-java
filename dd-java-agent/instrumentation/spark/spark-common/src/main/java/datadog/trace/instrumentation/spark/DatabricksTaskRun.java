@@ -11,8 +11,11 @@ import java.util.Properties;
 final class DatabricksTaskRun {
   final DatabricksTaskRunKey key;
 
-  /** Span-link target when the span is closed. */
-  final DatabricksParentContext databricksContext;
+  /** Initial span-link target, used until valid injected metadata is available. */
+  private final DatabricksParentContext databricksContext;
+
+  private DatabricksParentContext injectedParent;
+  private Properties injectedProperties;
 
   /** Synthetic parent for children of the span built at close. */
   final PredeterminedTraceIdContext spanContext;
@@ -35,9 +38,31 @@ final class DatabricksTaskRun {
     this.databricksContext = databricksContext;
     this.spanContext = new PredeterminedTraceIdContext(traceId, spanId);
     this.firstJobProperties = firstJobProperties;
+    this.injectedParent = key.injectedParent;
+    this.injectedProperties = key.injectedParent != null ? firstJobProperties : null;
     this.rollup = new SparkApplicationRollup(currentExecutorCount);
     this.firstActivityMs = firstActivityMs;
     this.lastActivityMs = firstActivityMs;
+  }
+
+  /** Adopts the first valid injected context without changing the preallocated span IDs. */
+  void adoptInjectedParent(DatabricksParentContext parent, Properties properties) {
+    if (injectedParent == null && parent != null) {
+      injectedParent = parent;
+      injectedProperties = properties;
+    }
+  }
+
+  DatabricksParentContext injectedParent() {
+    return injectedParent;
+  }
+
+  DatabricksParentContext linkContext() {
+    return injectedParent != null ? injectedParent : databricksContext;
+  }
+
+  Properties applicationProperties() {
+    return injectedProperties != null ? injectedProperties : firstJobProperties;
   }
 
   /** Moves the last activity time forward to {@code timeMs}, never backwards. */
