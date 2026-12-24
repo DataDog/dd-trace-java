@@ -20,6 +20,10 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
     return collector.get();
   }
 
+  public void clearCollector() {
+    collector.remove();
+  }
+
   @Override
   public ThrowableCollector create() {
     /*

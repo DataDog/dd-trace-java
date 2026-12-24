@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Timeout;
 @WithConfig(key = OTLP_METRICS_TEMPORALITY_PREFERENCE, value = "cumulative")
 @Timeout(value = 30, unit = SECONDS)
 class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
-  private static final String CAPACITY = "otel.sdk.processor.span.queue.capacity";
+  private static final String QUEUE_SIZE = "otel.sdk.processor.span.queue.size";
   private static final String ERROR_TYPE = "error.type";
 
   private final HealthMetrics sink = otelSink();
@@ -77,8 +77,8 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
 
   /**
    * Sends a trace of 2 spans, then one of 1 span, through a writer with the OTel sink, checking its
-   * span processor. Writers built first with sinks that don't record exports mustn't take the
-   * exporter's name.
+   * span processor, whose queue size reads the budget {@link WriterFactory} registered. Writers
+   * built first with sinks that don't record exports mustn't take the exporter's name.
    */
   private void exportTwoTraces(OtlpConfig.Protocol protocol, String endpoint) {
     // never started, so only their senders need shutting down
@@ -88,14 +88,16 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     OtlpWriter writer = writer(protocol, endpoint, sink);
     CoreTracer tracer = tracerBuilder().writer(writer).build();
     try {
-      assertEquals(1024L, point(collect(), CAPACITY, null, null).value.longValue());
+      // WriterFactory registered the writer's span budget, which holds nothing yet
+      assertEquals(0L, point(collect(), QUEUE_SIZE, null, null).value.longValue());
       writeTrace(tracer, writer, 2);
       writeTrace(tracer, writer, 1);
     } finally {
       tracer.close();
     }
     assertEquals(3L, processedSpans() - processedBefore, "processed spans");
-    assertEquals(0L, point(collect(), CAPACITY, null, null).value.longValue()); // closed
+    // closing unregistered the writer's budget
+    assertTrue(collect().points(QUEUE_SIZE).isEmpty(), QUEUE_SIZE + " after close");
   }
 
   /**
@@ -124,6 +126,8 @@ class OtlpWriterHealthMetricsForkedTest extends DDCoreJavaSpecification {
     when(config.getOtlpTracesEndpoint()).thenReturn(endpoint);
     when(config.getOtlpTracesProtocol()).thenReturn(protocol);
     when(config.getOtlpTracesCompression()).thenReturn(OtlpConfig.Compression.NONE);
+    // a mock's 0 would disable the span budget, and with it the queue size
+    when(config.getTraceWriterSpanBudget()).thenReturn(20_000);
     // the OTLP branch consults neither the shared communication objects nor the sampler
     return assertInstanceOf(
         OtlpWriter.class,

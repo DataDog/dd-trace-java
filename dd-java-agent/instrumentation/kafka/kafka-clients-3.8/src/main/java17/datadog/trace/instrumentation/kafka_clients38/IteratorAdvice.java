@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.kafka_clients38;
 
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
+import datadog.trace.instrumentation.kafka_common.StreamsPollPhase;
 import java.util.Iterator;
 import net.bytebuddy.asm.Advice;
 import org.apache.kafka.clients.Metadata;
@@ -14,7 +15,8 @@ public class IteratorAdvice {
   public static void wrap(
       @Advice.Return(readOnly = false) Iterator<ConsumerRecord<?, ?>> iterator,
       @Advice.This ConsumerRecords records) {
-    if (iterator != null) {
+    // see StreamsPollPhase: Kafka Streams reading the records for its own bookkeeping
+    if (iterator != null && !StreamsPollPhase.isActive()) {
       KafkaConsumerInfo kafkaConsumerInfo =
           InstrumentationContext.get(ConsumerRecords.class, KafkaConsumerInfo.class).get(records);
       String group = KafkaConsumerInstrumentationHelper.extractGroup(kafkaConsumerInfo);

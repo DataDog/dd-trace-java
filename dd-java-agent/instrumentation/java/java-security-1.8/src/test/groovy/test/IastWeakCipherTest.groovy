@@ -33,7 +33,22 @@ class IastWeakCipherTest extends InstrumentationSpecification {
     new TestSuite().getCipherInstance("DES")
 
     then:
-    1 * module.onCipherAlgorithm(_)
+    1 * module.onCipherTransformation(_)
+  }
+
+  def "test weak cipher instrumentation forwards raw algorithm '#algorithm'"() {
+    setup:
+    WeakCipherModule module = Mock(WeakCipherModule)
+    InstrumentationBridge.registerIastModule(module)
+
+    when:
+    new TestSuite().getCipherInstance(algorithm)
+
+    then:
+    1 * module.onCipherTransformation(algorithm)
+
+    where:
+    algorithm << ["RC4", " DES/CBC/PKCS5Padding"]
   }
 
   def "test weak cipher instrumentation with provider"() {
@@ -46,7 +61,7 @@ class IastWeakCipherTest extends InstrumentationSpecification {
     new TestSuite().getCipherInstance("DES", provider)
 
     then:
-    1 * module.onCipherAlgorithm(_)
+    1 * module.onCipherTransformation(_)
   }
 
   def "test weak cipher instrumentation with provider string"() {
@@ -59,7 +74,7 @@ class IastWeakCipherTest extends InstrumentationSpecification {
     new TestSuite().getCipherInstance('DES', provider.getName())
 
     then:
-    1 * module.onCipherAlgorithm(_)
+    1 * module.onCipherTransformation(_)
   }
 
   // Key Generator
@@ -73,6 +88,18 @@ class IastWeakCipherTest extends InstrumentationSpecification {
 
     then:
     1 * module.onCipherAlgorithm(_)
+  }
+
+  def "test weak keygen instrumentation forwards raw algorithm"() {
+    setup:
+    WeakCipherModule module = Mock(WeakCipherModule)
+    InstrumentationBridge.registerIastModule(module)
+
+    when:
+    new TestSuite().getKeyGeneratorInstance("RC4")
+
+    then:
+    1 * module.onCipherAlgorithm("RC4")
   }
 
   def "test weak keygen instrumentation with provider"() {

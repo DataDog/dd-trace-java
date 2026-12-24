@@ -192,12 +192,13 @@ class CallSiteInstrumentationPluginTest : GradleFixture() {
     createCachingProject(script, advice = if (iast) iastDependencyAdvice else dependencyAdvice)
     if (iast) {
       val repository = File(System.getProperty("user.dir")).parentFile
+      val internalApiSources = File(repository, "internal-api/internal-api-common/src/main/java")
       listOf(
         "datadog.trace.api.iast.IastCallSites",
         "datadog.trace.api.iast.Propagation",
         "datadog.trace.api.iast.telemetry.Verbosity",
       ).forEach {
-        writeJavaSource(it, File(repository, "internal-api/src/main/java/${it.replace('.', '/')}.java").readText())
+        writeJavaSource(it, File(internalApiSources, "${it.replace('.', '/')}.java").readText())
       }
     }
 

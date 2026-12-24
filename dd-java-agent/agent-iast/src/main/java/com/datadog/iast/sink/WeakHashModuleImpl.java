@@ -1,7 +1,6 @@
 package com.datadog.iast.sink;
 
 import com.datadog.iast.Dependencies;
-import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.Config;
 import datadog.trace.api.iast.sink.WeakHashModule;
@@ -23,6 +22,6 @@ public class WeakHashModuleImpl extends SinkModuleBase implements WeakHashModule
     if (!config.getIastWeakHashAlgorithms().contains(algorithmId)) {
       return;
     }
-    report(VulnerabilityType.WEAK_HASH, new Evidence(algorithm));
+    report(VulnerabilityType.WEAK_HASH, algorithm);
   }
 }

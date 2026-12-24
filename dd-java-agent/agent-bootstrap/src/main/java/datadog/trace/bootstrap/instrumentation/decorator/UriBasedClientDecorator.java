@@ -1,6 +1,7 @@
 package datadog.trace.bootstrap.instrumentation.decorator;
 
 import static datadog.context.propagation.Propagators.defaultPropagator;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.context.Context;
@@ -9,7 +10,6 @@ import datadog.trace.api.Config;
 import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.OtelHttpSemantics;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.net.URI;
 import javax.annotation.Nonnull;
 
@@ -19,7 +19,7 @@ public abstract class UriBasedClientDecorator extends ClientDecorator {
   public void onURI(@Nonnull final AgentSpan span, @Nonnull final URI uri) {
     String host = uri.getHost();
     if (null != host && !host.isEmpty()) {
-      span.setTag(Tags.PEER_HOSTNAME, host);
+      span.setTag(PEER_HOSTNAME, host);
       if (Config.get().isHttpClientSplitByDomain() && host.charAt(0) >= 'A') {
         span.setServiceName(host, component());
       }

@@ -1,7 +1,9 @@
 package datadog.trace.instrumentation.java.lang;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -10,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
@@ -34,7 +37,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Pins the fail-closed blocking behavior of the LFI RASP check: when the AppSec callback returns a
  * real {@link Flow.Action.RequestBlockingAction}, a {@link BlockingException} is always thrown from
  * every public entry point, whether or not a {@link BlockResponseFunction} is present and
- * regardless of whether it managed to commit the blocking response.
+ * regardless of whether it managed to commit the blocking response. It also pins how the commit
+ * outcome of the blocking action is reported to the {@link AppSecContext}, which resolves the block
+ * tag of the {@code rasp.rule.match} metric.
  */
 class FileIORaspHelperBlockingTest {
 
@@ -45,6 +50,8 @@ class FileIORaspHelperBlockingTest {
   private FileIORaspHelper originalHelperInstance;
   private TraceSegment traceSegment;
   private RequestContext reqCtx;
+  private Flow<Void> flow;
+  private RecordingAppSecContext appSecCtx;
 
   /**
    * Several pre-existing Groovy specs in this module replace {@link FileIORaspHelper#INSTANCE} with
@@ -67,17 +74,19 @@ class FileIORaspHelperBlockingTest {
     traceSegment = mock(TraceSegment.class);
     reqCtx = mock(RequestContext.class);
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
+    appSecCtx = new RecordingAppSecContext();
+    when(reqCtx.<Object>getData(RequestContextSlot.APPSEC)).thenReturn(appSecCtx);
 
     AgentSpan span = mock(AgentSpan.class);
     when(span.getRequestContext()).thenReturn(reqCtx);
 
     @SuppressWarnings("unchecked")
-    Flow<Void> blockingFlow = mock(Flow.class);
-    when(blockingFlow.getAction()).thenReturn(RBA);
+    Flow<Void> mockFlow = mock(Flow.class);
+    flow = mockFlow;
+    when(flow.getAction()).thenReturn(RBA);
     CallbackProvider callbackProvider = mock(CallbackProvider.class);
-    when(callbackProvider.getCallback(EVENTS.fileLoaded())).thenReturn((ctx, path) -> blockingFlow);
-    when(callbackProvider.getCallback(EVENTS.fileWritten()))
-        .thenReturn((ctx, path) -> blockingFlow);
+    when(callbackProvider.getCallback(EVENTS.fileLoaded())).thenReturn((ctx, path) -> flow);
+    when(callbackProvider.getCallback(EVENTS.fileWritten())).thenReturn((ctx, path) -> flow);
 
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.activeSpan()).thenReturn(span);
@@ -128,18 +137,40 @@ class FileIORaspHelperBlockingTest {
     when(reqCtx.getBlockResponseFunction()).thenReturn(null);
 
     assertThrows(BlockingException.class, entryPoint);
+    // No commit attempt, so no outcome is reported here: the pending RASP match is resolved as a
+    // failure later, when AppSecRequestContext is closed.
+    appSecCtx.assertNoReports();
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("entryPoints")
   void throwsWhenBlockResponseFunctionCommits(String name, Executable entryPoint) {
     assertThrowsAndCommits(entryPoint, true);
+
+    assertEquals(0, appSecCtx.blockFailures);
+    appSecCtx.assertOutcomeReportedOnce(true);
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("entryPoints")
   void throwsWhenBlockResponseFunctionFailsToCommit(String name, Executable entryPoint) {
     assertThrowsAndCommits(entryPoint, false);
+
+    assertEquals(1, appSecCtx.blockFailures);
+    appSecCtx.assertOutcomeReportedOnce(false);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("entryPoints")
+  void doesNotBlockNorReportWhenMonitorOnly(String name, Executable entryPoint) {
+    when(flow.getAction()).thenReturn(Flow.Action.Noop.INSTANCE);
+    RecordingBlockResponseFunction brf = new RecordingBlockResponseFunction(true);
+    when(reqCtx.getBlockResponseFunction()).thenReturn(brf);
+
+    assertDoesNotThrow(entryPoint);
+
+    assertEquals(0, brf.calls);
+    appSecCtx.assertNoReports();
   }
 
   private void assertThrowsAndCommits(Executable entryPoint, boolean commitResult) {
@@ -149,6 +180,43 @@ class FileIORaspHelperBlockingTest {
     assertThrows(BlockingException.class, entryPoint);
 
     brf.assertCommittedOnce(traceSegment);
+  }
+
+  /** Hand-written fake that records the block failure and block outcome reports it receives. */
+  private static final class RecordingAppSecContext implements AppSecContext {
+    private int blockFailures;
+    private int outcomeReports;
+    private Flow.Action.RequestBlockingAction lastAction;
+    private Boolean lastCommitted;
+
+    @Override
+    public boolean isManuallyKept() {
+      return false;
+    }
+
+    @Override
+    public void reportBlockFailure() {
+      blockFailures++;
+    }
+
+    @Override
+    public void reportBlockOutcome(Flow.Action.RequestBlockingAction action, boolean committed) {
+      outcomeReports++;
+      lastAction = action;
+      lastCommitted = committed;
+    }
+
+    private void assertOutcomeReportedOnce(boolean expectedCommitted) {
+      assertEquals(1, outcomeReports);
+      assertSame(RBA, lastAction);
+      assertEquals(expectedCommitted, lastCommitted);
+    }
+
+    private void assertNoReports() {
+      assertEquals(0, blockFailures);
+      assertEquals(0, outcomeReports);
+      assertNull(lastAction);
+    }
   }
 
   /**

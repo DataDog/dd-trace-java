@@ -1,6 +1,8 @@
 package datadog.trace.bootstrap.instrumentation.iast;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.api.iast.SourceTypes.REQUEST_PARAMETER_NAME;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -13,26 +15,32 @@ import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.Taintable.Source;
 import datadog.trace.api.iast.propagation.PropagationModule;
 import datadog.trace.bootstrap.ContextStore;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class NamedContextTest {
 
   private PropagationModule module;
-  private ContextStore<Object, NamedContext> store;
+  private final ContextStore<Object, NamedContext> store =
+      testContextStore(Object.class, NamedContext.class);
+  private Object target;
 
   @BeforeEach
-  @SuppressWarnings("unchecked")
   void setup() {
     module = mock(PropagationModule.class);
     InstrumentationBridge.registerIastModule(module);
-    store = mock(ContextStore.class);
+    target = new Object();
+  }
+
+  @AfterEach
+  void clearContext() {
+    store.remove(target);
   }
 
   @Test
   void testThatTheContextTaintsNamesAndValues() {
     Source source = new SourceImpl(REQUEST_PARAMETER_NAME);
-    Object target = new Object();
     String name = "name";
     String value = "value";
     when(module.findSource(target)).thenReturn(source);
@@ -41,56 +49,54 @@ class NamedContextTest {
     NamedContext context = NamedContext.getOrCreate(store, target);
 
     // then
-    verify(store).get(target);
+    assertSame(context, store.get(target));
+    assertSame(context, NamedContext.getOrCreate(store, target));
     verify(module).findSource(target);
-    verify(store).put(eq(target), any());
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
 
     // when
     context.taintName(name);
 
     // then
     verify(module).taintString(any(), eq(name), eq(source.getOrigin()), eq(name), isNull());
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
 
     // when
     context.taintName(name);
 
     // then
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
 
     // when
     context.taintValue(value);
 
     // then
     verify(module).taintString(any(), eq(value), eq(source.getOrigin()), eq(name), isNull());
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
   }
 
   @Test
   void testContextForNonTainted() {
-    String target = "test";
-
     // when
     NamedContext context = NamedContext.getOrCreate(store, target);
 
     // then
-    verify(store).get(target);
+    assertSame(context, store.get(target));
+    assertSame(context, NamedContext.getOrCreate(store, target));
     verify(module).findSource(target);
-    verify(store).put(eq(target), any());
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
 
     // when
     context.taintName("name");
 
     // then
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
 
     // when
     context.taintValue("value");
 
     // then
-    verifyNoMoreInteractions(module, store);
+    verifyNoMoreInteractions(module);
   }
 
   private static class SourceImpl implements Source {

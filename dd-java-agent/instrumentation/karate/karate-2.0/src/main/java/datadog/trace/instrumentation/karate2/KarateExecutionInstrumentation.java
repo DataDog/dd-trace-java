@@ -42,18 +42,6 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".KarateUtils",
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".ExecutionContext",
-      packageName + ".FeatureSuite",
-      packageName + ".KarateTracingListener",
-      packageName + ".KarateTracingListener$StepContext"
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     Map<String, String> contextStores = new HashMap<>();
     contextStores.put("io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");

@@ -193,7 +193,13 @@ by domain: `TracerConfig`, `GeneralConfig`, `AppSecConfig`, `ProfilingConfig`, `
 
 Internal shared API across all agent modules (not public). Like `dd-trace-core`, grew organically
 and now hosts interfaces for many products beyond tracing. New product APIs should go in
-`products/` or `components/`. 
+`products/` or `components/`.
+
+Gradle consumers depend on `:internal-api`. Shared sources live in `internal-api-common`
+and compile with the Gradle daemon's JDK using `--release 8`. The `internal-api-8` module
+uses the JDK 8 compiler for classes that reference `sun.misc` APIs. The agent also bundles
+`internal-api-9`, which provides implementations selected on Java 9 and later.
+Gradle consumers request shared test fixtures with `testFixtures(project(":internal-api"))`.
 
 Core tracing abstractions:
 

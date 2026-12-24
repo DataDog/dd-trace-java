@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.maven.surefire.junit4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.instrumentation.junit4.JUnit4Instrumentation.JUNIT4_INST_PACKAGE;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -44,17 +43,6 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
   @Override
   public String instrumentedType() {
     return "org.apache.maven.surefire.api.util.DefaultRunOrderCalculator";
-  }
-
-  @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      JUNIT4_INST_PACKAGE + ".JUnit4Utils",
-      JUNIT4_INST_PACKAGE + ".TestEventsHandlerHolder",
-      JUNIT4_INST_PACKAGE + ".SkippedByDatadog",
-      JUNIT4_INST_PACKAGE + ".TracingListener",
-      JUNIT4_INST_PACKAGE + ".order.JUnit4FailFastClassOrderer",
-    };
   }
 
   @Override

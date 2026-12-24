@@ -1,5 +1,15 @@
 package datadog.trace.core;
 
+import static datadog.trace.api.KnownTags.HTTP_METHOD;
+import static datadog.trace.api.KnownTags.HTTP_METHOD_NAME;
+import static datadog.trace.api.KnownTags.HTTP_ROUTE;
+import static datadog.trace.api.KnownTags.HTTP_ROUTE_NAME;
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE;
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE_NAME;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
+import static datadog.trace.api.KnownTags.PEER_HOSTNAME_NAME;
+import static datadog.trace.api.KnownTags.SPAN_KIND;
+import static datadog.trace.api.KnownTags.SPAN_KIND_NAME;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 import datadog.trace.api.KnownTags;
@@ -20,6 +30,12 @@ import org.openjdk.jmh.annotations.Warmup;
  * custom name, an OpenTelemetry name ({@code server.address}, which the core treats as a custom
  * name), and misses. {@code getTag} takes the span's tag lock; {@code unsafeGetTag} reads without
  * it, as the tracer's internal readers do.
+ *
+ * <p>The {@code *_getTagById} arms read the same tags with {@code getTag(long)}, by {@code
+ * KnownTags} id, and pair with the name arm of the same prefix. {@code span.kind} and {@code
+ * http.status_code} are served from fields rather than the store, by either path; their id arms
+ * show the intercepted-bit checks, which fold away for a constant id. {@code
+ * knownTag_getTagByNonConstantId} keeps the id opaque to the JIT, so those checks stay.
  */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 1)
@@ -38,21 +54,25 @@ public class GetTagBenchmark {
    * bucket. A power-of-two length lets the index wrap with a mask.
    */
   private static final String[] KNOWN_HELD = {
-    KnownTags.SPAN_KIND_NAME,
-    KnownTags.HTTP_ROUTE_NAME,
-    KnownTags.PEER_HOSTNAME_NAME,
-    KnownTags.HTTP_STATUS_CODE_NAME
+    SPAN_KIND_NAME, HTTP_ROUTE_NAME, PEER_HOSTNAME_NAME, HTTP_STATUS_CODE_NAME
+  };
+
+  /** {@link #KNOWN_HELD} by id, in the same order. */
+  private static final long[] KNOWN_HELD_IDS = {
+    SPAN_KIND, HTTP_ROUTE, PEER_HOSTNAME, HTTP_STATUS_CODE
   };
 
   private int next;
+  private long nonConstantTagId;
 
   @Setup
   public void setup() {
+    nonConstantTagId = HTTP_ROUTE;
     span = (DDSpan) TRACER.startSpan("benchmark", "get.tag");
-    span.setTag(KnownTags.SPAN_KIND_NAME, "client");
-    span.setTag(KnownTags.HTTP_ROUTE_NAME, "/users/{id}");
-    span.setTag(KnownTags.PEER_HOSTNAME_NAME, "db.example");
-    span.setTag(KnownTags.HTTP_STATUS_CODE_NAME, 200);
+    span.setTag(SPAN_KIND_NAME, "client");
+    span.setTag(HTTP_ROUTE_NAME, "/users/{id}");
+    span.setTag(PEER_HOSTNAME_NAME, "db.example");
+    span.setTag(HTTP_STATUS_CODE_NAME, 200);
     span.setTag("my.custom.tag", "custom");
     span.setTag("my.other.tag", 42);
   }
@@ -64,7 +84,7 @@ public class GetTagBenchmark {
 
   @Benchmark
   public Object knownTag_getTag() {
-    return span.getTag(KnownTags.HTTP_ROUTE_NAME);
+    return span.getTag(HTTP_ROUTE_NAME);
   }
 
   @Benchmark
@@ -85,17 +105,17 @@ public class GetTagBenchmark {
   /** A known tag the span doesn't hold: a clear slot bit can answer without a probe. */
   @Benchmark
   public Object missingKnownTag_getTag() {
-    return span.getTag(KnownTags.HTTP_METHOD_NAME);
+    return span.getTag(HTTP_METHOD_NAME);
   }
 
   @Benchmark
   public Object missingKnownTag_unsafeGetTag() {
-    return span.unsafeGetTag(KnownTags.HTTP_METHOD_NAME);
+    return span.unsafeGetTag(HTTP_METHOD_NAME);
   }
 
   @Benchmark
   public Object knownTag_unsafeGetTag() {
-    return span.unsafeGetTag(KnownTags.HTTP_ROUTE_NAME);
+    return span.unsafeGetTag(HTTP_ROUTE_NAME);
   }
 
   /** Every known tag the span holds, in turn; see {@link #KNOWN_HELD}. */
@@ -112,5 +132,55 @@ public class GetTagBenchmark {
   @Benchmark
   public Object customTag_unsafeGetTag() {
     return span.unsafeGetTag("my.custom.tag");
+  }
+
+  @Benchmark
+  public Object knownTag_getTagById() {
+    return span.getTag(HTTP_ROUTE);
+  }
+
+  @Benchmark
+  public Object knownTag_getTagByNonConstantId() {
+    return span.getTag(nonConstantTagId);
+  }
+
+  /**
+   * The id for {@code server.address} on this client span: {@code peer.hostname}. The name path
+   * resolves it by span kind after a miss; the id names the tag directly.
+   */
+  @Benchmark
+  public Object aliasName_getTagById() {
+    return span.getTag(KnownTags.Outbound.SERVER_ADDRESS);
+  }
+
+  @Benchmark
+  public Object missingKnownTag_getTagById() {
+    return span.getTag(HTTP_METHOD);
+  }
+
+  @Benchmark
+  public Object spanKind_getTag() {
+    return span.getTag(SPAN_KIND_NAME);
+  }
+
+  @Benchmark
+  public Object spanKind_getTagById() {
+    return span.getTag(SPAN_KIND);
+  }
+
+  @Benchmark
+  public Object httpStatusCode_getTag() {
+    return span.getTag(HTTP_STATUS_CODE_NAME);
+  }
+
+  @Benchmark
+  public Object httpStatusCode_getTagById() {
+    return span.getTag(HTTP_STATUS_CODE);
+  }
+
+  /** {@link #knownTags_cycle_getTag} by id; the ids come from an array, so none is constant. */
+  @Benchmark
+  public Object knownTags_cycle_getTagById() {
+    return span.getTag(KNOWN_HELD_IDS[next++ & (KNOWN_HELD_IDS.length - 1)]);
   }
 }

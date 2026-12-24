@@ -20,6 +20,8 @@ final class ExceptionSampler extends WindowSampler<ExceptionSampleEvent> {
         SAMPLING_WINDOW,
         getSamplesPerWindow(config),
         samplingWindowsPerRecording(config.getProfilingUploadPeriod(), SAMPLING_WINDOW));
+    followUploadPeriod(
+        config.getProfilingExceptionSampleLimit(), config.getProfilingUploadPeriod());
   }
 
   ExceptionSampler(Duration windowDuration, int samplesPerWindow, int lookback) {

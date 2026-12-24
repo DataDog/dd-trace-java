@@ -4,6 +4,7 @@ import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.ProcessTags
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.api.config.TracerConfig
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.Tags
 import test.TestConnection
 import test.TestPreparedStatement
@@ -151,5 +152,66 @@ class DBMBaseHashInjectionForkedTest extends InjectionTest {
         }
       }
     }
+  }
+}
+
+/**
+ * A muted pool liveness check runs its query under a black-hole span, which has no service name.
+ * The DBM comment must still carry the DB service, as the span would have had.
+ */
+abstract class MutedInjectionTest extends InjectionTest {
+  String executeMuted() {
+    def connection = new TestConnection(false)
+    def statement = connection.createStatement() as TestStatement
+    def scope = AgentTracer.activateSpan(AgentTracer.blackholeSpan())
+    try {
+      statement.executeQuery(query)
+    } finally {
+      scope.close()
+    }
+    return statement.sql
+  }
+}
+
+class DBMMutedFullInjectionForkedTest extends MutedInjectionTest {
+  def "a muted statement keeps the DB service, without trace context"() {
+    expect:
+    executeMuted() == "/*${serviceInjection}*/ ${query}"
+  }
+}
+
+class DBMMutedServiceInjectionForkedTest extends MutedInjectionTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(TraceInstrumentationConfig.DB_DBM_PROPAGATION_MODE_MODE, "service")
+  }
+
+  def "a muted statement keeps the DB service in service mode"() {
+    expect:
+    executeMuted() == "/*${serviceInjection}*/ ${query}"
+  }
+}
+
+/**
+ * Under naming schema v1 a database span inherits its parent's service instead of getting one of
+ * its own. A muted check's comment must still carry dddbs, matching a traced query's.
+ */
+class DBMMutedSchemaV1InjectionForkedTest extends MutedInjectionTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    injectSysConfig(TraceInstrumentationConfig.DB_DBM_PROPAGATION_MODE_MODE, "service")
+    injectSysConfig("trace.span.attribute.schema", "v1")
+  }
+
+  def "a muted statement's comment matches a traced one under schema v1"() {
+    setup:
+    def traced = new TestConnection(false).createStatement() as TestStatement
+    traced.executeQuery(query)
+
+    expect:
+    traced.sql.contains("dddbs=")
+    executeMuted() == traced.sql
   }
 }

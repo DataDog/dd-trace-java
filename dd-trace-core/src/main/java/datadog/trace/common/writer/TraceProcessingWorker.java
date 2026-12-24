@@ -131,8 +131,6 @@ public class TraceProcessingWorker implements AutoCloseable {
   public void start() {
     this.serializerThread.start();
     this.spanSamplingWorker.start();
-    // the queue's real capacity: it rounds the requested one up to a power of two
-    healthMetrics.onProcessorQueueStart(primaryQueue.capacity());
   }
 
   public boolean flush(long timeout, TimeUnit timeUnit) {
@@ -164,13 +162,14 @@ public class TraceProcessingWorker implements AutoCloseable {
 
   @Override
   public void close() {
-    healthMetrics.onProcessorQueueStop();
     spanSamplingWorker.close();
     serializerThread.interrupt();
     try {
       serializerThread.join(THREAD_JOIN_TIMOUT_MS);
     } catch (InterruptedException ignored) {
     }
+    // spans still queued are never released, so stop reporting them
+    healthMetrics.onSpanBudgetClosed(spanBudget);
   }
 
   public <T extends CoreSpan<T>> PrioritizationStrategy.PublishResult publish(

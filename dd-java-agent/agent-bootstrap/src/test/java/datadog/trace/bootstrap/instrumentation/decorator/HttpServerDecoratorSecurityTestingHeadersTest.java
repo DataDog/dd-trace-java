@@ -3,6 +3,7 @@ package datadog.trace.bootstrap.instrumentation.decorator;
 import static datadog.context.Context.root;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST;
+import static datadog.trace.bootstrap.instrumentation.decorator.BaseDecoratorTest.mockSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,7 +42,7 @@ class HttpServerDecoratorSecurityTestingHeadersTest {
   @BeforeEach
   void setup() {
     tags = new HashMap<>();
-    span = mock(AgentSpan.class);
+    span = mockSpan();
     when(span.setTag(anyString(), anyString())).thenAnswer(this::recordTag);
     when(span.getRequestContext()).thenReturn(mock(RequestContext.class));
     when(span.setMeasured(true)).thenReturn(span);

@@ -31,18 +31,6 @@ public class MUnitInstrumentation extends InstrumenterModule.CiVisibility
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TestEventsHandlerHolder",
-      packageName + ".SkippedByDatadog",
-      packageName + ".JUnit4Utils",
-      packageName + ".MUnitUtils",
-      packageName + ".TracingListener",
-      packageName + ".MUnitTracingListener",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return Collections.singletonMap(
         "org.junit.runner.Description", TestExecutionTracker.class.getName());

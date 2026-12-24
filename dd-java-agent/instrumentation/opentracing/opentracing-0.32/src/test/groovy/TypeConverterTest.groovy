@@ -1,4 +1,3 @@
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDTraceId
 import datadog.trace.api.datastreams.NoopPathwayContext
@@ -10,11 +9,12 @@ import datadog.trace.core.propagation.PropagationTags
 import datadog.trace.instrumentation.opentracing.DefaultLogHandler
 import datadog.context.ContextScope
 import datadog.trace.instrumentation.opentracing32.TypeConverter
+import spock.lang.Specification
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpanContext
 
-class TypeConverterTest extends InstrumentationSpecification {
+class TypeConverterTest extends Specification {
   TypeConverter typeConverter = new TypeConverter(new DefaultLogHandler())
 
   def "should avoid the noop span wrapper allocation"() {
@@ -66,8 +66,6 @@ class TypeConverterTest extends InstrumentationSpecification {
       false,
       "fakeType",
       trace,
-      null,
-      null,
       NoopPathwayContext.INSTANCE,
       false,
       PropagationTags.factory().empty()) {

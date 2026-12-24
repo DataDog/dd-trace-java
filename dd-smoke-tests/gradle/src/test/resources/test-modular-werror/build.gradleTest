@@ -1,0 +1,122 @@
+apply plugin: 'java'
+
+repositories {
+  mavenLocal()
+
+  def proxyUrl = System.getenv("MAVEN_REPOSITORY_PROXY")
+  if (proxyUrl) {
+    println "Using proxy repository: $proxyUrl"
+    maven {
+      url = proxyUrl
+      allowInsecureProtocol = true
+    }
+  }
+
+  mavenCentral()
+}
+
+sourceSets {
+  common {
+    compileClasspath += sourceSets.main.output
+    runtimeClasspath += sourceSets.main.output
+  }
+  whiteboxTest {
+    compileClasspath += sourceSets.main.output
+  }
+  addModulesTest {}
+  limitModulesTest {}
+  test {
+    compileClasspath += sourceSets.common.output
+    runtimeClasspath += sourceSets.common.output
+  }
+}
+
+dependencies {
+  testImplementation 'org.junit.jupiter:junit-jupiter-api:5.9.3'
+  testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.9.3'
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.9.3'
+}
+
+tasks.withType(JavaCompile).configureEach {
+  options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+class WhiteboxPatchModuleArgs implements CommandLineArgumentProvider {
+  @org.gradle.api.tasks.Internal
+  final FileCollection mainClasses
+  @org.gradle.api.tasks.Internal
+  final FileCollection patchDirs
+
+  WhiteboxPatchModuleArgs(FileCollection mainClasses, FileCollection patchDirs) {
+    this.mainClasses = mainClasses
+    this.patchDirs = patchDirs
+  }
+
+  @Override
+  Iterable<String> asArguments() {
+    return [
+      '--module-path', mainClasses.asPath,
+      '--patch-module', 'datadog.smoke.main=' + patchDirs.asPath
+    ]
+  }
+}
+
+tasks.named('compileWhiteboxTestJava', JavaCompile) {
+  def mainClasses = sourceSets.main.output.classesDirs
+  def patchDirs = project.files(sourceSets.whiteboxTest.java.srcDirs)
+  options.compilerArgumentProviders.add(new WhiteboxPatchModuleArgs(mainClasses, patchDirs))
+}
+
+class AddModulesArgs implements CommandLineArgumentProvider {
+  @org.gradle.api.tasks.Internal
+  final FileCollection mainClasses
+
+  AddModulesArgs(FileCollection mainClasses) {
+    this.mainClasses = mainClasses
+  }
+
+  @Override
+  Iterable<String> asArguments() {
+    return [
+      '--module-path', mainClasses.asPath,
+      '--add-modules', 'datadog.smoke.main'
+    ]
+  }
+}
+
+tasks.named('compileAddModulesTestJava', JavaCompile) {
+  dependsOn tasks.named('compileJava')
+  def mainClasses = sourceSets.main.output.classesDirs
+  options.compilerArgumentProviders.add(new AddModulesArgs(mainClasses))
+}
+
+class LimitModulesArgs implements CommandLineArgumentProvider {
+  @org.gradle.api.tasks.Internal
+  final FileCollection moduleClasses
+
+  LimitModulesArgs(FileCollection moduleClasses) {
+    this.moduleClasses = moduleClasses
+  }
+
+  @Override
+  Iterable<String> asArguments() {
+    return [
+      '--module-path', moduleClasses.asPath,
+      '--add-modules', 'ALL-MODULE-PATH',
+      '--limit-modules', 'java.base,datadog.smoke.main'
+    ]
+  }
+}
+
+tasks.named('compileLimitModulesTestJava', JavaCompile) {
+  dependsOn tasks.named('compileJava'), tasks.named('compileCommonJava')
+  def moduleClasses = sourceSets.main.output.classesDirs + sourceSets.common.output.classesDirs
+  options.compilerArgumentProviders.add(new LimitModulesArgs(moduleClasses))
+}
+
+tasks.named('test', Test) {
+  dependsOn tasks.named('compileWhiteboxTestJava'),
+      tasks.named('compileAddModulesTestJava'),
+      tasks.named('compileLimitModulesTestJava')
+  useJUnitPlatform()
+}

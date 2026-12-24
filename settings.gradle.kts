@@ -35,7 +35,7 @@ pluginManagement {
 
 plugins {
   id("com.github.burrunan.s3-build-cache") version "1.9.11"
-  id("com.gradle.develocity") version "4.6.1"
+  id("com.gradle.develocity") version "4.6.2"
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
@@ -116,6 +116,8 @@ include(
 // agent projects
 include(
   ":internal-api",
+  ":internal-api:internal-api-common",
+  ":internal-api:internal-api-8",
   ":internal-api:internal-api-9",
   ":dd-trace-core",
   ":dd-java-agent",
@@ -330,6 +332,7 @@ include(
   ":dd-smoke-tests:appsec:springboot-grpc",
   ":dd-smoke-tests:appsec:springboot-graphql",
   ":dd-smoke-tests:appsec:springboot-security",
+  ":dd-smoke-tests:appsec:springboot-webflux",
   ":dd-smoke-tests:debugger-integration-tests",
   ":dd-smoke-tests:iast-propagation",
   ":dd-smoke-tests:iast-util",
@@ -351,6 +354,7 @@ include(
 
 // instrumentation:
 include(
+  ":dd-java-agent:instrumentation:activemq-broker-5.14",
   ":dd-java-agent:instrumentation:aerospike-4.0",
   ":dd-java-agent:instrumentation:aerospike-6.0",
   ":dd-java-agent:instrumentation:akka:akka-actor-2.5",

@@ -39,6 +39,7 @@ public class SymbolSink {
   private static final Logger LOGGER = LoggerFactory.getLogger(SymbolSink.class);
   private static final int MINUTES_BETWEEN_ERROR_LOG = 5;
   static final int CAPACITY = 1024;
+  static final int MAX_ENQUEUE_RETRIES = 10;
   public static final BatchUploader.RetryPolicy RETRY_POLICY = new BatchUploader.RetryPolicy(10);
   private static final JsonAdapter<ServiceVersion> SERVICE_VERSION_ADAPTER =
       new ServiceVersion.ServiceVersionAdapter();
@@ -120,22 +121,26 @@ public class SymbolSink {
 
   public void addScope(Scope jarScope) {
     String serializedScope = SCOPE_ADAPTER.toJson(jarScope);
-    stats.updateStats(jarScope.getScopes() != null ? jarScope.getScopes().size() : 0, 0);
     // account for the size before enqueuing so a concurrent drain never makes it negative
     long queuedSize = queuedScopesSize.addAndGet(serializedScope.length());
     boolean added = scopes.offer(serializedScope);
-    int retries = 10;
+    int retries = MAX_ENQUEUE_RETRIES;
     while (!added) {
       // Q is full, flushing synchronously
       flush();
       added = scopes.offer(serializedScope);
       retries--;
-      if (retries < 0) {
+      if (!added && retries <= 0) {
         queuedScopesSize.addAndGet(-serializedScope.length());
         throw new IllegalStateException(
-            "Scope cannot be enqueued after 10 retries: " + jarScope.getName());
+            "Scope cannot be enqueued after "
+                + MAX_ENQUEUE_RETRIES
+                + " retries: "
+                + jarScope.getName());
       }
     }
+    // only count class scopes actually enqueued
+    stats.updateClassScopes(jarScope.getScopes() != null ? jarScope.getScopes().size() : 0);
     if (queuedSize >= maxQueuedScopesSize) {
       LOGGER.debug(
           "Queued scopes size reached limit: {}/{}, flushing", queuedSize, maxQueuedScopesSize);
@@ -205,7 +210,7 @@ public class SymbolSink {
       splitAndSend(scopesToSerialize);
       return;
     }
-    stats.updateStats(0, payload.length);
+    stats.updateSize(payload.length);
     LOGGER.debug("SymbolSink stats: {}", stats);
     LOGGER.debug(
         "Sending {} jar scopes size={} isCompressed={} uploadId={} batchNum={}",
@@ -323,26 +328,50 @@ public class SymbolSink {
     return stats;
   }
 
+  /** Records a class that was parsed but filtered out before reaching the sink. */
+  public void addFilteredClass() {
+    stats.updateFilteredClasses(1);
+  }
+
   public static class Stats {
-    private long totalClassScopes;
-    private long totalSize;
+    private final AtomicLong totalClassScopes = new AtomicLong();
+    private final AtomicLong totalSize = new AtomicLong();
+    private final AtomicLong totalFilteredClasses = new AtomicLong();
 
     public long getTotalClassScopes() {
-      return totalClassScopes;
+      return totalClassScopes.get();
     }
 
     public long getTotalSize() {
-      return totalSize;
+      return totalSize.get();
     }
 
-    void updateStats(long classScopes, long size) {
-      totalClassScopes += classScopes;
-      totalSize += size;
+    public long getTotalFilteredClasses() {
+      return totalFilteredClasses.get();
+    }
+
+    void updateClassScopes(long classScopes) {
+      totalClassScopes.addAndGet(classScopes);
+    }
+
+    void updateSize(long size) {
+      totalSize.addAndGet(size);
+    }
+
+    void updateFilteredClasses(long filteredClasses) {
+      totalFilteredClasses.addAndGet(filteredClasses);
     }
 
     @Override
     public String toString() {
-      return "Stats{" + "totalClassScopes=" + totalClassScopes + ", totalSize=" + totalSize + '}';
+      return "Stats{"
+          + "totalClassScopes="
+          + totalClassScopes
+          + ", totalSize="
+          + totalSize
+          + ", totalFilteredClasses="
+          + totalFilteredClasses
+          + '}';
     }
   }
 }

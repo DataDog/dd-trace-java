@@ -104,7 +104,9 @@ public class CiVisibilitySystem {
           !config.isCiVisibilityCoverageLinesEnabled()) {
         Predicate<String> instrumentationFilter =
             createCoverageInstrumentationFilter(services, repoServices);
-        inst.addTransformer(new CoverageClassTransformer(instrumentationFilter));
+        inst.addTransformer(
+            new CoverageClassTransformer(
+                instrumentationFilter, config.isCiVisibilityCodeCoverageExcludeConstructors()));
       }
 
       if (executionSettings.isFailedTestReplayEnabled()) {

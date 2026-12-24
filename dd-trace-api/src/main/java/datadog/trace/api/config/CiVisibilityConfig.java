@@ -103,6 +103,16 @@ public final class CiVisibilityConfig {
       "civisibility.code.coverage.includes";
   public static final String CIVISIBILITY_CODE_COVERAGE_EXCLUDES =
       "civisibility.code.coverage.excludes";
+
+  /**
+   * When true, per-test code coverage skips constructors ({@code <init>}), static class
+   * initializers ({@code <clinit>}), and Scala trait/constructor initializers so classes that are
+   * only instantiated (e.g. by a dependency-injection container) are not recorded as covered unless
+   * a regular method or field on them is exercised.
+   */
+  public static final String CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS =
+      "civisibility.code.coverage.exclude.constructors";
+
   public static final String CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT =
       "civisibility.code.coverage.root.packages.limit";
   public static final String CIVISIBILITY_CODE_COVERAGE_REPORT_DUMP_DIR =

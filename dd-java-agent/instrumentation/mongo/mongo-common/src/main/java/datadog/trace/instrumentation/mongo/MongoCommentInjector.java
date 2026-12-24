@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.mongo;
 
 import static datadog.trace.api.Config.DBM_PROPAGATION_MODE_FULL;
-import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.DBM_TRACE_INJECTED;
+import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.propagation.W3CTraceParent;
@@ -67,7 +67,7 @@ public class MongoCommentInjector {
     }
 
     // Set the DBM trace injected tag
-    dbSpan.setTag(DBM_TRACE_INJECTED, true);
+    dbSpan.setTag(DD_DBM_TRACE_INJECTED, true);
 
     // Extract connection details
     String dbService = dbSpan.getServiceName();

@@ -20,6 +20,8 @@ final class BackpressureSampler extends WindowSampler<BackpressureSampleEvent> {
         SAMPLING_WINDOW,
         getSamplesPerWindow(config),
         samplingWindowsPerRecording(config.getProfilingUploadPeriod(), SAMPLING_WINDOW));
+    followUploadPeriod(
+        config.getProfilingBackPressureSampleLimit(), config.getProfilingUploadPeriod());
   }
 
   BackpressureSampler(Duration windowDuration, int samplesPerWindow, int lookback) {

@@ -1659,11 +1659,12 @@ public class Agent {
   }
 
   private static void maybeStartProfilingRemoteConfig(final Class<?> scoClass, final Object sco) {
-    // only armed profiling is driven by remote config: checked before calling into the profiling
+    // only profiling enabled with 'ready' is driven by remote config: checked before calling into
+    // the profiling
     // agent, whose lock its initialization holds
     if (!profilingEnabled
         || isAwsLambdaRuntime()
-        || Config.get().getProfilingEnablement() != ProfilingEnablement.ARMED) {
+        || Config.get().getProfilingEnablement() != ProfilingEnablement.READY) {
       return;
     }
 
