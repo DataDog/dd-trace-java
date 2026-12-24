@@ -1,5 +1,6 @@
 package com.datadog.featureflag;
 
+import static datadog.communication.ddagent.AgentShutdown.Phase.TELEMETRY;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_CONFIGURATION_SOURCE;
 import static datadog.trace.api.config.FeatureFlaggingConfig.FEATURE_FLAGS_ENABLED;
 import static datadog.trace.api.config.RemoteConfigConfig.REMOTE_CONFIGURATION_ENABLED;
@@ -12,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +27,7 @@ import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 @WithConfig(key = FEATURE_FLAGS_ENABLED, value = "true")
 class FeatureFlaggingSystemTest {
@@ -39,6 +42,24 @@ class FeatureFlaggingSystemTest {
     assertInstanceOf(FeatureFlagsBackend.class, FeatureFlaggingGateway.backend());
 
     FeatureFlaggingSystem.stop();
+    assertNull(FeatureFlaggingGateway.backend());
+  }
+
+  @Test
+  void agentFlushesListenersBeforeTelemetryWithoutASeparateHook() {
+    final SharedCommunicationObjects sco = SharedCommunicationObjects.forAgent(true);
+    final Runnable listener = mock(Runnable.class);
+    final Runnable drain = mock(Runnable.class);
+    FeatureFlaggingSystem.start(sco);
+    FeatureFlaggingGateway.backend().subscribeShutdown(listener);
+    assertFalse(FeatureFlaggingSystem.isShutdownHookRegistered());
+    sco.agentShutdown().register(TELEMETRY, drain);
+
+    sco.agentShutdown().run();
+
+    final InOrder order = inOrder(listener, drain);
+    order.verify(listener).run();
+    order.verify(drain).run();
     assertNull(FeatureFlaggingGateway.backend());
   }
 

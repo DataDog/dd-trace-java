@@ -1,5 +1,6 @@
 package datadog.trace.core;
 
+import static datadog.communication.ddagent.AgentShutdown.Phase.TELEMETRY;
 import static datadog.trace.api.config.TracerConfig.TRACE_LAMBDA_SNAPSTART_CLOCK_RESYNC_ENABLED;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
@@ -16,8 +17,10 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -69,6 +72,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.tabletest.junit.TableTest;
 
 @Timeout(value = 10, unit = TimeUnit.SECONDS)
@@ -1034,6 +1038,27 @@ public class CoreTracerTest extends DDCoreJavaSpecification {
     } finally {
       tracer.close();
     }
+  }
+
+  @Test
+  void agentDrainsTelemetryBetweenTracerListenersAndResourceCleanup() {
+    SharedCommunicationObjects sco = SharedCommunicationObjects.forAgent(true);
+    HealthMetrics health = mock(HealthMetrics.class);
+    Runnable listener = mock(Runnable.class);
+    Runnable drain = mock(Runnable.class);
+    CoreTracer tracer =
+        tracerBuilder().sharedCommunicationObjects(sco).healthMetrics(health).build();
+    tracer.addShutdownListener(listener);
+    sco.agentShutdown().register(TELEMETRY, drain);
+
+    tracerBuilder().build().close();
+    verifyNoInteractions(listener, drain);
+    sco.agentShutdown().run();
+
+    InOrder order = inOrder(listener, drain, health);
+    order.verify(listener).run();
+    order.verify(drain).run();
+    order.verify(health).close();
   }
 
   @Test
