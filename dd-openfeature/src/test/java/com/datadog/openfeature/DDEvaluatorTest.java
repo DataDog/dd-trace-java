@@ -115,6 +115,15 @@ public class DDEvaluatorTest {
       Arguments.of(Integer.class, "3.14", 3),
       Arguments.of(Integer.class, null, null),
 
+      // Long mappings
+      Arguments.of(Long.class, 42L, 42L),
+      Arguments.of(Long.class, 42, 42L),
+      Arguments.of(Long.class, 4096000000L, 4096000000L),
+      Arguments.of(Long.class, "9007199254740993", 9007199254740993L),
+      Arguments.of(Long.class, 3.14, 3L),
+      Arguments.of(Long.class, "3.14", 3L),
+      Arguments.of(Long.class, null, null),
+
       // Double mappings
       Arguments.of(Double.class, 3.14, 3.14),
       Arguments.of(Double.class, "3.14", 3.14),
@@ -130,7 +139,7 @@ public class DDEvaluatorTest {
       Arguments.of(Value.class, null, null),
 
       // Unsupported
-      Arguments.of(Long.class, 42L, IllegalArgumentException.class),
+      Arguments.of(Float.class, 42.0f, IllegalArgumentException.class),
     };
   }
 
@@ -1078,15 +1087,22 @@ public class DDEvaluatorTest {
     return new Arguments[] {
       Arguments.of(Boolean.class, ValueType.BOOLEAN, true),
       Arguments.of(String.class, ValueType.BOOLEAN, false),
+      Arguments.of(Long.class, ValueType.BOOLEAN, false),
       Arguments.of(String.class, ValueType.STRING, true),
       Arguments.of(Boolean.class, ValueType.STRING, false),
+      Arguments.of(Long.class, ValueType.STRING, false),
       Arguments.of(Integer.class, ValueType.INTEGER, true),
+      Arguments.of(Long.class, ValueType.INTEGER, true),
+      Arguments.of(Double.class, ValueType.INTEGER, false),
       Arguments.of(String.class, ValueType.INTEGER, false),
       Arguments.of(Double.class, ValueType.NUMERIC, true),
+      Arguments.of(Long.class, ValueType.NUMERIC, false),
       Arguments.of(String.class, ValueType.NUMERIC, false),
       Arguments.of(Value.class, ValueType.JSON, true),
+      Arguments.of(Long.class, ValueType.JSON, false),
       Arguments.of(String.class, ValueType.JSON, false),
       Arguments.of(String.class, null, true),
+      Arguments.of(Long.class, null, true),
     };
   }
 

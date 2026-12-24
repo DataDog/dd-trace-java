@@ -137,9 +137,13 @@ class FlagEvaluatorJsonValueTest {
   @Test
   void keepsDoublesInOtherFlagTypes() throws Exception {
     final ServerConfiguration integer = config("f", "INTEGER", "5");
+    final ServerConfiguration longInteger = config("f", "INTEGER", "9007199254740993");
+    final ServerConfiguration numeric = config("f", "NUMERIC", "5");
     final ServerConfiguration string = config("f", "STRING", "{\"n\":5,\"l\":[1]}");
 
-    assertEquals(5.0, integer.flags.get("f").variations.get("on").value);
+    assertEquals(5, integer.flags.get("f").variations.get("on").value);
+    assertEquals(9007199254740993L, longInteger.flags.get("f").variations.get("on").value);
+    assertEquals(5.0, numeric.flags.get("f").variations.get("on").value);
     assertEquals(
         "{n=5.0, l=[1.0]}", String.valueOf(string.flags.get("f").variations.get("on").value));
     assertFalse(string.flags.get("f").variations.get("on").value instanceof Value);
