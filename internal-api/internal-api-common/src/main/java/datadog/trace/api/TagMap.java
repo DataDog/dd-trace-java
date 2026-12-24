@@ -1088,8 +1088,46 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
       return this.recordEntry(entry);
     }
 
+    /*
+     * Id-keyed set family: the caller passes a KnownTags id instead of a name. The String family
+     * resolves a known name to the same id and records the same Entry, so these only skip that
+     * lookup. The id must be known; Entry's id constructor rejects one that isn't.
+     */
+    public Ledger set(long tagId, Object value) {
+      return this.recordEntry(Entry.newAnyEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, CharSequence value) {
+      return this.recordEntry(Entry.newObjectEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, boolean value) {
+      return this.recordEntry(Entry.newBooleanEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, int value) {
+      return this.recordEntry(Entry.newIntEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, long value) {
+      return this.recordEntry(Entry.newLongEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, float value) {
+      return this.recordEntry(Entry.newFloatEntry(tagId, value));
+    }
+
+    public Ledger set(long tagId, double value) {
+      return this.recordEntry(Entry.newDoubleEntry(tagId, value));
+    }
+
     public Ledger remove(String tag) {
       return this.recordRemoval(EntryChange.newRemoval(tag));
+    }
+
+    /** Id-keyed {@link #remove(String)}; removals match by canonical name, which the id names. */
+    public Ledger remove(long tagId) {
+      return this.remove(KnownTagCodec.nameOf(tagId));
     }
 
     private Ledger recordEntry(Entry entry) {
@@ -1117,6 +1155,11 @@ public final class TagMap implements Map<String, Object>, Iterable<TagMap.EntryR
         this.remove(tag);
       }
       return this;
+    }
+
+    /** Id-keyed {@link #smartRemove(String)}. */
+    public Ledger smartRemove(long tagId) {
+      return this.smartRemove(KnownTagCodec.nameOf(tagId));
     }
 
     private boolean contains(String tag) {
