@@ -63,6 +63,29 @@ class ProductStateSpecification {
   }
 
   @Test
+  void testApplyForNonAsmDdProductAppliesAReplacementBeforeRemovingTheOldKey() {
+    ProductState productState = new ProductState(Product.FFE_FLAGS);
+    OrderRecordingListener listener = new OrderRecordingListener();
+    productState.addProductListener(listener);
+    String oldKey = "org/FFE_FLAGS/old/config";
+    String newKey = "org/FFE_FLAGS/new/config";
+    productState.apply(
+        buildResponse(targets(oldKey, new TargetSpec(1, 8, "oldhash"))),
+        Collections.singletonList(ParsedConfigKey.parse(oldKey)),
+        hinter);
+    listener.operations.clear();
+
+    productState.apply(
+        buildResponse(targets(newKey, new TargetSpec(2, 8, "newhash"))),
+        Collections.singletonList(ParsedConfigKey.parse(newKey)),
+        hinter);
+
+    // The feature flagging listener relies on this order to never leave a client without flags.
+    assertEquals(
+        Arrays.asList("accept:" + newKey, "remove:" + oldKey, "commit"), listener.operations);
+  }
+
+  @Test
   void testApplyForAsmDdProductAppliesChangesAfterRemoves() {
     // a ProductState for ASM_DD
     ProductState productState = new ProductState(Product.ASM_DD);

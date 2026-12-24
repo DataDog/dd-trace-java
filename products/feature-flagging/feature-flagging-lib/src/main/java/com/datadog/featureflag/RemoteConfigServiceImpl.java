@@ -8,7 +8,6 @@ import datadog.remoteconfig.ConfigurationPoller;
 import datadog.remoteconfig.PollingRateHinter;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -119,6 +118,10 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
     }
     LOGGER.debug("Requesting the rejected Feature Flags configuration again to report it");
     this.configurationPoller.removeListeners(FFE_FLAGS);
+    synchronized (this.subscribers) {
+      // The poller forgot its keys, so it never reports the removal of those already gone.
+      this.rejectedKeys.clear();
+    }
     listen();
   }
 
@@ -166,7 +169,7 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
   }
 
   private void deliver(final String configKey, final byte[] content) {
-    final Iterator<Consumer<byte[]>> snapshot;
+    final List<Consumer<byte[]>> notified;
     final byte[] previous;
     final String previousKey;
     synchronized (this.subscribers) {
@@ -177,10 +180,10 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
       this.currentKey = configKey;
       this.rejectedKeys.remove(configKey);
       this.unvalidated = this.subscribers.isEmpty();
-      snapshot = this.subscribers.iterator();
+      notified = new ArrayList<>(this.subscribers);
     }
     final List<RuntimeException> failures = new ArrayList<>();
-    final boolean accepted = notifySubscribers(snapshot, content, failures);
+    final boolean accepted = notifySubscribers(notified, content, failures);
     if (!failures.isEmpty() && !accepted) {
       synchronized (this.subscribers) {
         // Only close() can have changed the document in use, as the poller serializes deliveries.
@@ -188,6 +191,7 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
           this.current = previous;
           this.currentKey = previousKey;
           this.rejectedKeys.add(configKey);
+          restoreForSubscribersAddedDuring(notified);
         }
       }
     }
@@ -199,8 +203,22 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
     throwFirst(failures);
   }
 
+  /** Subscribers added during a delivery that ends up rejected received the rejected document. */
+  private void restoreForSubscribersAddedDuring(final List<Consumer<byte[]>> notified) {
+    for (final Consumer<byte[]> subscriber : this.subscribers) {
+      if (!notified.contains(subscriber)) {
+        try {
+          subscriber.accept(this.current);
+        } catch (final RuntimeException e) {
+          LOGGER.debug("Feature Flags configuration subscriber rejected the restored document", e);
+        }
+      }
+    }
+  }
+
   private void remove(final String configKey) {
-    Iterator<Consumer<byte[]>> snapshot = null;
+    List<Consumer<byte[]>> notified = null;
+    final boolean kept;
     synchronized (this.subscribers) {
       this.rejectedKeys.remove(configKey);
       if (configKey.equals(this.currentKey)) {
@@ -209,17 +227,19 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
       if (this.current != null && this.currentKey == null && this.rejectedKeys.isEmpty()) {
         this.current = null;
         this.unvalidated = false;
-        snapshot = this.subscribers.iterator();
+        notified = new ArrayList<>(this.subscribers);
       }
+      kept = this.current != null && this.currentKey == null;
     }
     final List<RuntimeException> failures = new ArrayList<>();
-    if (snapshot != null) {
-      notifySubscribers(snapshot, null, failures);
+    if (notified != null) {
+      notifySubscribers(notified, null, failures);
     }
     LOGGER.debug(
-        "Feature Flagging remote_config configuration removed: key={}, flags cleared={}",
+        "Feature Flagging remote_config configuration removed: key={}, flags cleared={}, last valid flags kept for a rejected key={}",
         configKey,
-        snapshot != null);
+        notified != null,
+        kept);
     throwFirst(failures);
   }
 
@@ -227,13 +247,13 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
    * @return whether at least one subscriber accepted the content.
    */
   private static boolean notifySubscribers(
-      final Iterator<Consumer<byte[]>> subscribers,
+      final List<Consumer<byte[]>> subscribers,
       @Nullable final byte[] content,
       final List<RuntimeException> failures) {
     boolean accepted = false;
-    while (subscribers.hasNext()) {
+    for (final Consumer<byte[]> subscriber : subscribers) {
       try {
-        subscribers.next().accept(content);
+        subscriber.accept(content);
         accepted = true;
       } catch (final RuntimeException e) {
         failures.add(e);

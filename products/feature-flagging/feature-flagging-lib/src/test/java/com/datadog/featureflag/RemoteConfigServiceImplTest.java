@@ -445,11 +445,12 @@ class RemoteConfigServiceImplTest {
     }
 
     @Test
-    void documentAcceptedByOneSubscriberIsInUse() {
+    void documentAcceptedByOneSubscriberIsInUse() throws Exception {
       final List<byte[]> lenient = new ArrayList<>();
       service.subscribe(lenient::add);
       deliver("a", "from a");
       reject("b");
+      assertEquals(singletonList("invalid"), replayed());
       remove("a");
       remove("b");
 
@@ -466,6 +467,72 @@ class RemoteConfigServiceImplTest {
       service.close();
 
       assertEquals(emptyList(), replayed());
+
+      subscribe();
+      deliver("c", "from c");
+      remove("c");
+
+      assertEquals(asList("from a", "from c", null), received);
+    }
+
+    @Test
+    void removingARejectedKeyKeepsTheDocumentInUse() throws Exception {
+      deliver("a", "from a");
+      reject("b");
+      remove("b");
+
+      assertEquals(singletonList("from a"), received);
+      assertEquals(singletonList("from a"), replayed());
+    }
+
+    @Test
+    void subscriberAddedDuringARejectedDeliveryGetsTheDocumentInUse() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      shared.subscribe(content -> {
+        if (content == invalid) {
+          shared.subscribe(this::receive);
+          throw new IllegalArgumentException("malformed");
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("b", invalid, null));
+
+      assertEquals(singletonList("from a"), received);
+    }
+
+    @Test
+    void subscriberAddedDuringADeliveryGetsTheNewDocument() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final byte[] replacement = "from b".getBytes(UTF_8);
+      shared.subscribe(content -> {
+        if (content == replacement) {
+          shared.subscribe(this::receive);
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+      shared.accept("b", replacement, null);
+
+      assertEquals(singletonList("from b"), received);
+    }
+
+    @Test
+    void requestingTheDocumentsAgainForgetsTheRejectedKeys() throws Exception {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final AutoCloseable first = shared.subscribe(this::receive);
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("a", invalid, null));
+      first.close();
+      shared.accept("b", invalid, null);
+      // Rejecting a document no subscriber had validated makes the poller forget every key, so it
+      // never reports the removal of the ones that are gone by its next response.
+      shared.subscribe(this::receive);
+      shared.accept("c", "from c".getBytes(UTF_8), null);
+      shared.accept("c", null, null);
+
+      assertEquals(asList("from c", null), received);
     }
   }
 
