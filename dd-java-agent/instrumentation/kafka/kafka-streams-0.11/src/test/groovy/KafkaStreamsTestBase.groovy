@@ -22,7 +22,9 @@ import org.springframework.kafka.test.utils.KafkaTestUtils
 import spock.lang.Ignore
 import spock.lang.IgnoreIf
 import spock.lang.Shared
+import spock.lang.TempDir
 
+import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -32,6 +34,12 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
 
   @Shared
   protected KafkaEmbedded embeddedKafka
+
+  // Each feature gets its own Kafka Streams state directory. The default, /tmp/kafka-streams,
+  // is shared by the suites' forked JVMs, which run in parallel: StateDirectory checks and
+  // then creates it, so a sibling JVM creating it in between fails the constructor.
+  @TempDir
+  Path stateDir
 
   def setupSpec() {
     embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, 1, STREAM_PENDING, STREAM_PROCESSED)
@@ -81,6 +89,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
     def senderProps = KafkaTestUtils.senderProps(embeddedKafka.getBrokersAsString())
     config.putAll(senderProps)
     config.put(StreamsConfig.APPLICATION_ID_CONFIG, "test-application")
+    config.put(StreamsConfig.STATE_DIR_CONFIG, stateDir.toString())
     config.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
     config.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
 
@@ -339,6 +348,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
     def config = new Properties()
     config.putAll(senderProps)
     config.put(StreamsConfig.APPLICATION_ID_CONFIG, "test-application")
+    config.put(StreamsConfig.STATE_DIR_CONFIG, stateDir.toString())
     config.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
     config.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.String().getClass().getName())
     def builder = new KStreamBuilder()
