@@ -53,6 +53,8 @@ public interface AgentDataStreamsMonitoring
    */
   void setCheckpoint(AgentSpan span, DataStreamsContext context);
 
+  void resolveHttpServerCheckpoint(AgentSpan span, String method, String path);
+
   PathwayContext newPathwayContext();
 
   void add(StatsPoint statsPoint);

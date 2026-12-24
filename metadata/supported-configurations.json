@@ -1204,6 +1204,14 @@
         "aliases": []
       }
     ],
+    "DD_DATA_STREAMS_BUSINESS_TRANSACTIONS": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_DATA_STREAMS_ENABLED": [
       {
         "version": "A",

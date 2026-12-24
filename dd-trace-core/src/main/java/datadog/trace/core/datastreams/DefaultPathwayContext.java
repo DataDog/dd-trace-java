@@ -38,6 +38,8 @@ public class DefaultPathwayContext implements PathwayContext {
   /** Shortest decoded context: an 8-byte hash and two 1-byte varints. */
   private static final int MIN_DECODED_LENGTH = 10;
 
+  private static final byte TRANSACTION_MARKER = (byte) 0xD7;
+
   private final TimeSource timeSource;
   private final String serviceNameOverride;
   private final GrowingByteArrayOutput outputBuffer =
@@ -50,6 +52,9 @@ public class DefaultPathwayContext implements PathwayContext {
   private long pathwayStartNanoTicks;
   private long edgeStartNanoTicks;
   private StatsPoint savedStats;
+  private StatsPoint heldPoint;
+  private long heldPointSpanId;
+  private long transactionId;
   private long hash;
   private boolean started;
   // state variables used to memoize the pathway hash with
@@ -68,8 +73,10 @@ public class DefaultPathwayContext implements PathwayContext {
       long pathwayStartNanoTicks,
       long edgeStartNanoTicks,
       long hash,
+      long transactionId,
       String serviceNameOverride) {
     this(timeSource, serviceNameOverride);
+    this.transactionId = transactionId;
     this.pathwayStartNanos = pathwayStartNanos;
     this.pathwayStartNanoTicks = pathwayStartNanoTicks;
     this.edgeStartNanoTicks = edgeStartNanoTicks;
@@ -134,9 +141,7 @@ public class DefaultPathwayContext implements PathwayContext {
     }
 
     long newHash = generatePathwayHash(nodeHash, hash);
-    long aggregationHash =
-        FNV64Hash.continueHash(
-            tags.getAggregationHash(), DataStreamsTags.longToBytes(newHash), FNV64Hash.Version.v1);
+    long aggregationHash = aggregationHash(tags, newHash);
 
     long pathwayLatencyNano = Math.max(0, nanoTicks - pathwayStartNanoTicks);
     long edgeLatencyNano = Math.max(0, nanoTicks - edgeStartNanoTicks);
@@ -151,7 +156,9 @@ public class DefaultPathwayContext implements PathwayContext {
             pathwayLatencyNano,
             edgeLatencyNano,
             context.payloadSizeBytes(),
-            serviceNameOverride);
+            serviceNameOverride,
+            transactionId,
+            null);
     edgeStartNanoTicks = nanoTicks;
     hash = newHash;
 
@@ -166,6 +173,72 @@ public class DefaultPathwayContext implements PathwayContext {
   @Override
   public StatsPoint getSavedStats() {
     return this.savedStats;
+  }
+
+  @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
+  public synchronized long getTransactionId() {
+    return transactionId;
+  }
+
+  @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
+  public synchronized StatsPoint holdPoint(StatsPoint point, long spanId) {
+    StatsPoint previous = heldPoint;
+    heldPoint = point;
+    heldPointSpanId = spanId;
+    return previous;
+  }
+
+  @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
+  public synchronized StatsPoint takeHeldPoint(long spanId) {
+    if (heldPoint == null || heldPointSpanId != spanId) {
+      return null;
+    }
+    StatsPoint point = heldPoint;
+    heldPoint = null;
+    return point;
+  }
+
+  @Override
+  @SuppressFBWarnings(
+      value = "USO_UNSAFE_METHOD_SYNCHRONIZATION",
+      justification =
+          "Agent-internal pathway object; instances do not escape to application code that could synchronize on the monitor.")
+  public synchronized StatsPoint startBusinessTransaction(
+      StatsPoint request, String name, String path, long id) {
+    if (transactionId != 0 || hash != request.getHash()) {
+      return request;
+    }
+    DataStreamsTags tags = request.getTags().withBusinessTransaction(name);
+    transactionId = id;
+    previousDirection = tags.getDirectionValue();
+    closestOppositeDirectionHash = 0;
+    pathwayStartNanos = request.getTimestampNanos();
+    pathwayStartNanoTicks = edgeStartNanoTicks;
+    hash = generatePathwayHash(tags.getHash(), 0);
+    return new StatsPoint(
+        tags,
+        hash,
+        0,
+        aggregationHash(tags, hash),
+        request.getTimestampNanos(),
+        0,
+        0,
+        request.getPayloadSizeBytes(),
+        serviceNameOverride,
+        id,
+        path);
   }
 
   @Override
@@ -189,6 +262,10 @@ public class DefaultPathwayContext implements PathwayContext {
             + TimeUnit.NANOSECONDS.toMillis(edgeStartNanoTicks - pathwayStartNanoTicks);
 
     VarEncodingHelper.encodeSignedVarLong(outputBuffer, edgeStartMillis);
+    if (transactionId != 0) {
+      outputBuffer.writeByte(TRANSACTION_MARKER);
+      outputBuffer.writeLongLE(transactionId);
+    }
     byte[] base64 = Base64.getEncoder().encode(outputBuffer.trimmedCopy());
     return new String(base64, ISO_8859_1);
   }
@@ -291,7 +368,23 @@ public class DefaultPathwayContext implements PathwayContext {
         pathwayStartNanoTicks,
         edgeStartNanoTicks,
         hash,
+        decodeTransactionId(input),
         serviceNameOverride);
+  }
+
+  private static long decodeTransactionId(ByteArrayInput input) {
+    try {
+      if (input.hasRemaining() && input.readByte() == TRANSACTION_MARKER) {
+        return input.readLongLE();
+      }
+    } catch (IOException ignored) {
+    }
+    return 0;
+  }
+
+  private static long aggregationHash(DataStreamsTags tags, long pathwayHash) {
+    return FNV64Hash.continueHash(
+        tags.getAggregationHash(), DataStreamsTags.longToBytes(pathwayHash), FNV64Hash.Version.v1);
   }
 
   private long generatePathwayHash(long nodeHash, long parentHash) {
