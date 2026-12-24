@@ -26,6 +26,7 @@ import org.example.TestAssumptionAndSucceed
 import org.example.TestAssumptionLegacy
 import org.example.TestError
 import org.example.TestFactory
+import org.example.TestFailedAndThenSucceed
 import org.example.TestFailed
 import org.example.TestFailedAndSucceed
 import org.example.TestFailedFactory
@@ -34,6 +35,7 @@ import org.example.TestFailedSuiteSetup
 import org.example.TestFailedSuiteTearDown
 import org.example.TestFailedTemplate
 import org.example.TestFailedThenSucceed
+import org.example.TestFailedVerySlow
 import org.example.TestInheritance
 import org.example.TestParameterized
 import org.example.TestRepeated
@@ -43,6 +45,7 @@ import org.example.TestSkippedClass
 import org.example.TestSkippedNested
 import org.example.TestSucceed
 import org.example.TestSucceedAndSkipped
+import org.example.TestSucceedAndThenFail
 import org.example.TestSucceedExpectedException
 import org.example.TestSucceedNested
 import org.example.TestSucceedSkipEfd
@@ -208,6 +211,60 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "test-efd-new-very-slow-test"                   | true    | [TestSucceedVerySlow]  | [] // is executed only once
     "test-efd-faulty-session-threshold"             | false   | [TestFailedAndSucceed] | []
     "test-efd-skip-new-test"                        | true    | [TestSucceedSkipEfd]   | []
+  }
+
+  def "test early flakiness detection mixed outcomes suppress failure and pass build (#testcaseName)"() {
+    given:
+    TestFailedAndThenSucceed.EXECUTIONS = 0
+    TestSucceedAndThenFail.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([testClass], true)
+
+    then:
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == firstStatus
+    testSpans[0].getTag("test.failure_suppressed") == (firstStatus == fail ? true : null)
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == secondStatus
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == (secondStatus == fail ? true : null)
+    testSpans[1].getTag("test.final_status") == pass
+    testSpans[1].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == pass }
+
+    where:
+    testcaseName | testClass              | firstStatus | secondStatus
+    "fail-pass"  | TestFailedAndThenSucceed | fail        | pass
+    "pass-fail"  | TestSucceedAndThenFail | pass        | fail
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestFailedVerySlow], false)
+
+    then:
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test impacted tests detection #testcaseName"() {
@@ -661,6 +718,36 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "early flake detection" | "later"   | true    | RetryReason.efd
     "attempt to fix"        | "initial" | false   | null
     "attempt to fix"        | "later"   | false   | RetryReason.attemptToFix
+  }
+
+  def "later-attempt retry preflight failure preserves EFD failure suppression after a prior pass"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingLaterRetryFactoryPassThenFail("2.0.0", 1)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 2
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == 2
+    def initialSpan = spans.find { it.getTag("test.is_retry") == null }
+    def retrySpan = spans.find { it.getTag("test.is_retry") == true }
+    initialSpan.getTag("test.status") == pass
+    initialSpan.getTag("test.final_status") == null
+    retrySpan.getTag("test.status") == fail
+    retrySpan.getTag("test.retry_reason") == RetryReason.efd
+    retrySpan.getTag("test.failure_suppressed") == true
+    retrySpan.getTag("test.final_status") == pass
+    retrySpan.getTag("test.has_failed_all_retries") == null
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
   }
 
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {

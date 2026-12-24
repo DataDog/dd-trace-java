@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.scalatest.execution;
 
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
+import java.util.concurrent.TimeUnit;
 import org.scalatest.Canceled;
 import org.scalatest.Outcome;
 import org.scalatest.SuperEngine;
@@ -18,10 +19,12 @@ public class TestExecutionWrapper implements scala.Function1<SuperEngine<?>.Test
 
   @Override
   public Outcome apply(SuperEngine<?>.TestLeaf testLeaf) {
+    long startNanos = System.nanoTime();
     Outcome outcome = delegate.apply(testLeaf);
 
     if (outcome.isFailed()) {
-      if (executionPolicy.suppressFailures()) {
+      long durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+      if (executionPolicy.suppressFailures(durationMillis)) {
         Throwable t = outcome.toOption().get();
         return Canceled.apply(
             new SuppressedTestFailedException("Test failed and will be retried", t, 0));

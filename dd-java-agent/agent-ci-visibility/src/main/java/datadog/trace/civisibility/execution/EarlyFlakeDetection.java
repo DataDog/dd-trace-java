@@ -20,6 +20,8 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
   private int maxExecutions;
   private ExecutionAggregation results;
   private TestStatus lastStatus;
+  private boolean passed;
+  private boolean suppressedPendingRetry;
 
   public EarlyFlakeDetection(
       List<ExecutionsByDuration> executionsByDuration, boolean suppressFailures) {
@@ -32,18 +34,37 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
 
   @Override
   public ExecutionOutcome registerExecution(TestStatus status, long durationMillis) {
+    boolean wasSuppressedPendingRetry = suppressedPendingRetry;
+    suppressedPendingRetry = false;
     lastStatus = status;
+    if (status == TestStatus.pass) {
+      passed = true;
+    }
     ++executions;
     results = results.withExecution(status);
     int maxExecutionsForGivenDuration = getExecutions(durationMillis);
     maxExecutions = Math.min(maxExecutions, maxExecutionsForGivenDuration);
 
+    if (status == TestStatus.fail
+        && wasSuppressedPendingRetry
+        && !suppressFailures
+        && !passed
+        && executions >= maxExecutions) {
+      // The framework already suppressed this failure expecting another attempt (e.g. a
+      // duration-threshold boundary crossed between failure handling and span completion).
+      // Schedule one final unsuppressed attempt so an all-failing test cannot pass the build.
+      maxExecutions = executions + 1;
+    }
+
     boolean lastExecution = !retriesLeft();
     boolean retry = executions > 1;
-    boolean failureSuppressed = status == TestStatus.fail && suppressFailures;
+    boolean failureSuppressed =
+        status == TestStatus.fail && (!lastExecution || passed || suppressFailures);
     TestStatus finalStatus = null;
     if (lastExecution) {
-      if (results == ExecutionAggregation.ONLY_PASSED || suppressFailures) {
+      if (results == ExecutionAggregation.ONLY_PASSED && !passed) {
+        finalStatus = TestStatus.skip;
+      } else if (passed || suppressFailures) {
         finalStatus = TestStatus.pass;
       } else {
         finalStatus = TestStatus.fail;
@@ -68,16 +89,25 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
 
   @Override
   public boolean suppressFailures() {
-    return suppressFailures;
+    // Suppress failures if quarantined, an earlier execution passed, or retries remain;
+    // the +1 is because this method is called _before_ subsequent execution is registered.
+    return suppressFailures || passed || executions + 1 < maxExecutions;
   }
 
   @Override
-  public boolean propagateFailure() {
-    // used to bypass TestNG's RetryAnalyzer, which made the framework session status depend on
-    // result order:
-    // pass + fail -> fail (correct)
-    // fail + pass -> pass (incorrect)
-    return !suppressFailures && results == ExecutionAggregation.MIXED;
+  public boolean suppressFailures(long durationMillis) {
+    if (suppressFailures || passed) {
+      return true;
+    }
+    int effectiveMaxExecutions = Math.min(maxExecutions, getExecutions(durationMillis));
+    boolean suppressed = executions + 1 < effectiveMaxExecutions;
+    suppressedPendingRetry = suppressed;
+    return suppressed;
+  }
+
+  @Override
+  public boolean suppressFailuresOnLastExecution() {
+    return suppressFailures || passed;
   }
 
   private int getExecutions(long durationMillis) {

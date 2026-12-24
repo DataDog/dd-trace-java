@@ -49,10 +49,6 @@ public class RetryAnalyzer implements IRetryAnalyzer {
     suppressFailures = executionPolicy.suppressFailures();
   }
 
-  public boolean shouldPropagateFailure() {
-    return executionPolicy != null && executionPolicy.propagateFailure();
-  }
-
   public boolean getAndResetSuppressFailures() {
     boolean suppressFailures = this.suppressFailures;
     this.suppressFailures = false;
@@ -75,12 +71,6 @@ public class RetryAnalyzer implements IRetryAnalyzer {
         && ddRetryAnalyzer.getAndResetSuppressFailures()) {
       // "failed but within success percentage"
       result.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
-    } else if (result.isSuccess() && ddRetryAnalyzer.shouldPropagateFailure()) {
-      // mark status as failed to propagate an earlier failure suppressed by TestNG
-      result.setStatus(ITestResult.FAILURE);
-      result.setThrowable(
-          new AssertionError(
-              "Datadog: propagating test failure based on aggregated execution results"));
     }
   }
 }

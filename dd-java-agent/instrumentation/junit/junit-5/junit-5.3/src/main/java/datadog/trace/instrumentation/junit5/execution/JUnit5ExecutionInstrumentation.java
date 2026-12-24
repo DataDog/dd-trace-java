@@ -238,12 +238,16 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
               TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
             } else {
               if (suppressFailures) {
-                TestExecutionPolicy noRetryPolicy =
-                    handler.executionPolicy(
-                        testIdentifier,
-                        testSource,
-                        TestDescriptorHandle.withNoAutoRetryTag(testTags));
-                suppressFailures = noRetryPolicy.suppressFailures();
+                if (executionPolicy.suppressFailuresOnLastExecution()) {
+                  suppressFailures = true;
+                } else {
+                  TestExecutionPolicy noRetryPolicy =
+                      handler.executionPolicy(
+                          testIdentifier,
+                          testSource,
+                          TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                  suppressFailures = noRetryPolicy.suppressFailures();
+                }
               }
               TestEventsHandlerHolder.setExecutionTracker(
                   currentDescriptor,
@@ -252,7 +256,11 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
           }
         }
 
-        factory.setSuppressFailures(suppressFailures);
+        if (!preflightFailed && suppressFailures) {
+          factory.setExecutionPolicy(executionPolicy);
+        } else {
+          factory.setSuppressFailures(suppressFailures);
+        }
         factory.clearCollector();
 
         CallDepthThreadLocalMap.incrementCallDepth(HierarchicalTestExecutorService.TestTask.class);

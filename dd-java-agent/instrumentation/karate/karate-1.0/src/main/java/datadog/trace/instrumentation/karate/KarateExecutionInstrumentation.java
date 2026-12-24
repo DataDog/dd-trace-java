@@ -77,7 +77,7 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
       // Indicate beforehand if the failures should be suppressed. This aligns the ordering with the
       // rest of the frameworks
       TestExecutionPolicy executionPolicy = executionContext.getExecutionPolicy();
-      executionContext.setSuppressFailures(executionPolicy.suppressFailures());
+      executionContext.beforeExecution();
 
       scenarioRuntime.magicVariables.putIfAbsent(
           KarateUtils.EXECUTION_TRACKER_MAGICVARIABLE, executionPolicy);

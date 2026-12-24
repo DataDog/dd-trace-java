@@ -1,9 +1,14 @@
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
+
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.scalatest.ScalatestUtils
 import java.util.concurrent.TimeUnit
+import org.example.TestFailedThenSucceedEfd
 import org.example.TestFailed
 import org.example.TestAutomationExcluded
 import org.example.TestAutomationNoRetry
@@ -12,6 +17,7 @@ import org.example.TestAutomationRetryEligibility
 import org.example.TestFailedParameterized
 import org.example.TestFailedSuite
 import org.example.TestFailedThenSucceed
+import org.example.TestFailedVerySlow
 import org.example.TestIgnored
 import org.example.TestIgnoredAsync
 import org.example.TestIgnoredCanceled
@@ -24,6 +30,7 @@ import org.example.TestSucceedMoreCases
 import org.example.TestSucceedParameterized
 import org.example.TestSucceedSkipEfd
 import org.example.TestSucceedSlow
+import org.example.TestSucceedThenFailEfd
 import org.example.TestSucceedUnskippable
 import org.scalatest.tools.Framework
 import org.scalatest.tools.Runner
@@ -261,6 +268,86 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsWithSbtFramework([TestSucceed], true)
 
     assertSpansData("test-efd-new-test")
+  }
+
+  def "test early flakiness detection mixed outcomes suppress failure and pass (#mode #testcaseName)"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    if (mode == "sbt") {
+      runTestsWithSbtFramework([testClass], true)
+    } else {
+      runTests([testClass], true)
+    }
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == firstStatus
+    testSpans[0].getTag("test.failure_suppressed") == (firstStatus == fail ? true : null)
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == secondStatus
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == (secondStatus == fail ? true : null)
+    testSpans[1].getTag("test.final_status") == pass
+    testSpans[1].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == pass }
+
+    where:
+    mode     | testcaseName | testClass              | firstStatus | secondStatus
+    "runner" | "fail-pass"  | TestFailedThenSucceedEfd | fail        | pass
+    "runner" | "pass-fail"  | TestSucceedThenFailEfd | pass        | fail
+    "sbt"    | "fail-pass"  | TestFailedThenSucceedEfd | fail        | pass
+    "sbt"    | "pass-fail"  | TestSucceedThenFailEfd | pass        | fail
+  }
+
+  def "test early flakiness detection all-failing test fails build and sets has_failed_all_retries"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTestsWithSbtFramework([TestFailed], false)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[1].getTag("test.failure_suppressed") == true
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTestsWithSbtFramework([TestFailedVerySlow], false)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test management with sbt framework #testcaseName"() {

@@ -26,6 +26,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   private final String engineId;
   private final String version;
   private final int failCount;
+  private final int passCountBeforeFail;
   private final boolean registeredFactory;
   private final int leafCount;
   private final boolean includeFailingSnapshotLeaf;
@@ -36,7 +37,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public int supportedLeafExecutions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, false, 1, false);
+    this(engineId, version, failCount, 0, false, 1, false);
   }
 
   private TestRetryEngine(
@@ -46,9 +47,21 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
+    this(engineId, version, failCount, 0, registeredFactory, leafCount, includeFailingSnapshotLeaf);
+  }
+
+  private TestRetryEngine(
+      String engineId,
+      String version,
+      int failCount,
+      int passCountBeforeFail,
+      boolean registeredFactory,
+      int leafCount,
+      boolean includeFailingSnapshotLeaf) {
     this.engineId = engineId;
     this.version = version;
     this.failCount = failCount;
+    this.passCountBeforeFail = passCountBeforeFail;
     this.registeredFactory = registeredFactory;
     this.leafCount = leafCount;
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
@@ -129,8 +142,23 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    * 1}) but returns null for subsequent retries, exercising later-attempt preflight finalization.
    */
   public static TestRetryEngine withFailingLaterRetryFactory(String version, int failCount) {
+    return withFailingLaterRetryFactory(version, failCount, 0);
+  }
+
+  /**
+   * Registers a later-retry-failing engine whose first {@code passCountBeforeFail} executions pass
+   * and subsequent executions fail.
+   */
+  public static TestRetryEngine withFailingLaterRetryFactoryPassThenFail(
+      String version, int passCountBeforeFail) {
+    return withFailingLaterRetryFactory(version, 0, passCountBeforeFail);
+  }
+
+  private static TestRetryEngine withFailingLaterRetryFactory(
+      String version, int failCount, int passCountBeforeFail) {
     String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
-    TestRetryEngine engine = new TestRetryEngine(engineId, version, failCount, true, 1, false);
+    TestRetryEngine engine =
+        new TestRetryEngine(engineId, version, failCount, passCountBeforeFail, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -234,7 +262,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   public void test() {
     executions++;
-    if (executions <= failCount) {
+    if (passCountBeforeFail > 0 ? executions > passCountBeforeFail : executions <= failCount) {
       throw new AssertionError("test body failed");
     }
   }

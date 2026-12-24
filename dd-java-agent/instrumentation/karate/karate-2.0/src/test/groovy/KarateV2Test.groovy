@@ -16,8 +16,12 @@ import org.junit.platform.launcher.core.LauncherFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
+
+import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 
 @DisableTestTrace(reason = "avoid self-tracing")
 class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
@@ -147,6 +151,57 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
     "test-efd-skip-new-test"            | [TestSucceedKarateSkipEfd]         | []
     "test-efd-setup"                    | [TestWithSetupKarate]              | []
     "test-efd-called-feature"           | [TestSucceedCalledFeatureKarate]   | [new TestFQN("[org/example/test_called_feature] test called feature", "caller")]
+  }
+
+  def "test early flakiness detection mixed outcomes suppress failure and pass build (#testcaseName)"() {
+    given:
+    Flaky.resetEfd()
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([testClass], true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == firstStatus
+    testSpans[0].getTag("test.failure_suppressed") == (firstStatus == fail ? true : null)
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == secondStatus
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == (secondStatus == fail ? true : null)
+    testSpans[1].getTag("test.final_status") == pass
+    testSpans[1].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == pass }
+
+    where:
+    testcaseName | testClass                    | firstStatus | secondStatus
+    "fail-pass"  | TestFailedThenPassEfdKarate  | fail        | pass
+    "pass-fail"  | TestSucceedThenFailEfdKarate | pass        | fail
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedVerySlowEfdKarate], false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test quarantined #testcaseName"() {

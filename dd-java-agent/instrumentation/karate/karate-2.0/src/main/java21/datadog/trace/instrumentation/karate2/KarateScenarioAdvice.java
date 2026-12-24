@@ -29,8 +29,7 @@ public class KarateScenarioAdvice {
 
       // Indicate beforehand whether failures should be suppressed. This aligns the ordering with
       // the rest of the frameworks.
-      TestExecutionPolicy executionPolicy = executionContext.getExecutionPolicy();
-      executionContext.setSuppressFailures(executionPolicy.suppressFailures());
+      executionContext.beforeExecution();
     }
 
     @Advice.OnMethodExit

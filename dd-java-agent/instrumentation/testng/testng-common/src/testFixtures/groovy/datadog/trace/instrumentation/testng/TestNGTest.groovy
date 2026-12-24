@@ -215,8 +215,30 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     "test-efd-new-very-slow-test"       | true    | [TestSucceedVerySlow]  | [] // is executed only once
     "test-efd-faulty-session-threshold" | false   | [TestFailedAndSucceed] | []
     "test-efd-skip-new-test"            | true    | [TestSucceedSkipEfd]   | []
-    "test-efd-new-flaky-test-pass-fail" | false   | [TestSucceedAndThenFail] | []
-    "test-efd-new-flaky-test-fail-pass" | false   | [TestFailAndThenSucceed] | []
+    "test-efd-new-flaky-test-pass-fail" | true    | [TestSucceedAndThenFail] | []
+    "test-efd-new-flaky-test-fail-pass" | true    | [TestFailAndThenSucceed] | []
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedVerySlow], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status").toString() == "fail"
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status").toString() == "fail"
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
   }
 
   def "test impacted tests detection #testcaseName"() {
