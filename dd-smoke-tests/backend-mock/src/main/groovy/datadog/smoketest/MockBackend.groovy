@@ -28,6 +28,7 @@ class MockBackend implements AutoCloseable {
   private final Queue<Map<String, Object>> receivedTelemetryMetrics = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, Object>> receivedTelemetryDistributions = new ConcurrentLinkedQueue<>()
+  private volatile boolean receivedTelemetryAppClosing
   private final Queue<Map<String, Object>> receivedLogs = new ConcurrentLinkedQueue<>()
 
   private final Queue<Map<String, List<FileItem>>> receivedCoverageReports = new ConcurrentLinkedQueue<>()
@@ -53,6 +54,7 @@ class MockBackend implements AutoCloseable {
     receivedCoverages.clear()
     receivedTelemetryMetrics.clear()
     receivedTelemetryDistributions.clear()
+    receivedTelemetryAppClosing = false
     receivedLogs.clear()
     receivedCoverageReports.clear()
   }
@@ -334,6 +336,9 @@ class MockBackend implements AutoCloseable {
       prefix("/api/v2/apmtelemetry") {
         def telemetryRequest = JSON_MAPPER.readerFor(Map).readValue(request.body)
         def requestType = telemetryRequest["request_type"]
+        if (requestType == "app-closing") {
+          receivedTelemetryAppClosing = true
+        }
         if (requestType == "message-batch") {
           for (def message : telemetryRequest["payload"]) {
             def payload = message["payload"]
@@ -467,6 +472,10 @@ class MockBackend implements AutoCloseable {
 
   List<Map<String, Object>> getAllReceivedTelemetryMetrics() {
     return new ArrayList(receivedTelemetryMetrics)
+  }
+
+  boolean hasReceivedTelemetryAppClosing() {
+    return receivedTelemetryAppClosing
   }
 
   List<Map<String, Object>> getAllReceivedTelemetryDistributions() {

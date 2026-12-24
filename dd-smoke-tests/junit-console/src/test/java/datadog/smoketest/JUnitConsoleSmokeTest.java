@@ -1,11 +1,13 @@
 package datadog.smoketest;
 
+import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.trace.api.config.CiVisibilityConfig;
 import datadog.trace.api.config.DebuggerConfig;
 import datadog.trace.api.config.GeneralConfig;
+import datadog.trace.api.config.TraceInstrumentationConfig;
 import datadog.trace.civisibility.CiVisibilitySmokeTest;
 import java.io.BufferedReader;
 import java.io.File;
@@ -61,6 +63,24 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   }
 
   @Test
+  void testTelemetryFlushesAtShutdownWithoutApmTracing() throws Exception {
+    givenProjectFiles("test_junit_console_failed_test_replay");
+    assertEquals(0, compileTestProject());
+
+    Map<String, String> agentArgs = new HashMap<>();
+    String intervalBeyondProcessTimeout = Integer.toString(2 * PROCESS_TIMEOUT_SECS);
+    agentArgs.put(TraceInstrumentationConfig.TRACE_ENABLED, "false");
+    agentArgs.put(GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL, intervalBeyondProcessTimeout);
+    agentArgs.put(GeneralConfig.TELEMETRY_METRICS_INTERVAL, intervalBeyondProcessTimeout);
+
+    assertEquals(1, whenRunningJUnitConsole(agentArgs, emptyMap()));
+    assertTrue(mockBackend.hasReceivedTelemetryAppClosing());
+    assertTrue(
+        mockBackend.getAllReceivedTelemetryMetrics().stream()
+            .anyMatch(metric -> "test_session".equals(metric.get("metric"))));
+  }
+
+  @Test
   // Exception Replay is disabled by default on JDK8 due to JVM bug
   @EnabledForJreRange(min = JRE.JAVA_11)
   void testHeadlessFailedTestReplay() throws Exception {
@@ -80,7 +100,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
     // avoid possible race conditions on shutdown
     agentArgs.put(DebuggerConfig.DYNAMIC_INSTRUMENTATION_UPLOAD_FLUSH_INTERVAL, "999999");
 
-    int exitCode = whenRunningJUnitConsole(agentArgs, Collections.emptyMap());
+    int exitCode = whenRunningJUnitConsole(agentArgs, emptyMap());
     assertEquals(1, exitCode);
 
     List<String> additionalDynamicTags =
