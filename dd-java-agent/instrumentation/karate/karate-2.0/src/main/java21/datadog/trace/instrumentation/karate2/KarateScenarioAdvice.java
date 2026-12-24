@@ -147,6 +147,27 @@ public class KarateScenarioAdvice {
     }
   }
 
+  public static class SuppressFailTagErrorAdvice {
+    @Advice.OnMethodExit
+    public static void afterFailTagApplied(@Advice.This ScenarioResult result) {
+      if (!result.isFailed()) {
+        return;
+      }
+
+      ExecutionContext context =
+          InstrumentationContext.get(Scenario.class, ExecutionContext.class)
+              .get(result.getScenario());
+      // Karate checks abortSuiteOnFailure immediately after applying @fail. Suppress here only
+      // when the policy can accept the result even if no further execution takes place.
+      if (context != null
+          && context.isTestStarted()
+          && context.getExecutionPolicy().suppressFailuresOnLastExecution()) {
+        context.setSuppressedError(result.getError());
+        suppressScenarioFailure(result);
+      }
+    }
+  }
+
   public static void suppressScenarioFailure(ScenarioResult result) {
     List<StepResult> stepResults = result.getStepResults();
     for (int i = 0; i < stepResults.size(); i++) {

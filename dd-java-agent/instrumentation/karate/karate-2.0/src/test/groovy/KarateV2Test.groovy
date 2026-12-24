@@ -222,7 +222,6 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
 
   def "test suppressed fail-tag EFD retry does not abort the suite"() {
     given:
-    Flaky.resetEfd()
     givenEarlyFlakinessDetectionEnabled(true)
     givenKnownTests([])
 
