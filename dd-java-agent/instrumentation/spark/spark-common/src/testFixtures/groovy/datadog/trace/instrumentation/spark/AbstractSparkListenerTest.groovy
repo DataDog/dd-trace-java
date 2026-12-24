@@ -312,6 +312,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     then:
     accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4, 105L: 5]
     stages.isEmpty()
+    listenerField(listener, "jobToStageIds").isEmpty()
   }
 
   def "RDD-only jobs retain bounded accumulator lookups across job end"() {
@@ -371,11 +372,45 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
     listener.onApplicationEnd(applicationEndEvent(2400L))
   }
 
+  def "job end preserves a later job's stage claims and ignores unknown jobs"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    listener.onJobStart(jobStartEvent(128, 1900L, [1, 2]))
+    listener.onJobStart(jobStartEvent(129, 2000L, [2, 3]))
+    def stages = listenerField(listener, "stageToJob")
+    def jobs = listenerField(listener, "jobToStageIds")
+
+    when:
+    listener.onJobEnd(jobEndEvent(999, 2100L))
+
+    then:
+    stages == [1: 128, 2: 129, 3: 129]
+    jobs == [128: [1, 2], 129: [2, 3]]
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2200L))
+
+    then:
+    stages == [2: 129, 3: 129]
+    jobs == [129: [2, 3]]
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2300L))
+    listener.onApplicationEnd(applicationEndEvent(2400L))
+
+    then:
+    stages.isEmpty()
+    jobs.isEmpty()
+  }
+
   def "job end releases stage lookups even without a job span"() {
     setup:
     def listener = getTestDatadogSparkListener()
     def stages = listenerField(listener, "stageToJob")
     stages.putAll([1: 128, 2: 129])
+    def jobs = listenerField(listener, "jobToStageIds")
+    jobs.putAll([128: [1], 129: [2]])
 
     when:
     listener.onJobEnd(jobEndEvent(128, 2000L))
@@ -388,6 +423,7 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
 
     then:
     stages.isEmpty()
+    jobs.isEmpty()
   }
 
   def "compute available executor time for the whole application"() {

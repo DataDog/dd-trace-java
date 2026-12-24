@@ -150,6 +150,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final HashMap<Long, AgentSpan> stageSpans = new HashMap<>();
 
   private final HashMap<Integer, Integer> stageToJob = new HashMap<>();
+
+  /** Stage IDs claimed by each open job, used to release only its own mappings. */
+  private final HashMap<Integer, List<Integer>> jobToStageIds = new HashMap<>();
+
   private final HashMap<Long, Properties> stageProperties = new HashMap<>();
 
   private final HashMap<String, SparkAggregatedTaskMetrics> streamingBatchMetrics = new HashMap<>();
@@ -770,10 +774,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     setDataJobsSamplingPriority(jobSpan);
     jobSpan.setMeasured(true);
 
-    for (int stageId : getSparkJobStageIds(jobStart)) {
-      stageToJob.put(stageId, jobStart.jobId());
+    Integer startedJobId = jobStart.jobId();
+    List<Integer> stageIds = getSparkJobStageIds(jobStart);
+    for (Integer stageId : stageIds) {
+      stageToJob.put(stageId, startedJobId);
     }
-    jobSpans.put(jobStart.jobId(), jobSpan);
+    jobToStageIds.put(startedJobId, stageIds);
+    jobSpans.put(startedJobId, jobSpan);
     notifyOl(x -> openLineageSparkListener.onJobStart(x), jobStart);
   }
 
@@ -786,8 +793,14 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       }
     }
 
-    int endedJobId = jobEnd.jobId();
-    stageToJob.values().removeIf(jobId -> jobId == endedJobId);
+    Integer endedJobId = jobEnd.jobId();
+    List<Integer> endedStageIds = jobToStageIds.remove(endedJobId);
+    if (endedStageIds != null) {
+      for (Integer stageId : endedStageIds) {
+        // A later job may have claimed the stage; keep its lookup.
+        stageToJob.remove(stageId, endedJobId);
+      }
+    }
 
     AgentSpan jobSpan = jobSpans.remove(jobEnd.jobId());
     if (jobSpan == null) {
