@@ -120,6 +120,7 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
     this.configurationPoller.removeListeners(FFE_FLAGS);
     synchronized (this.subscribers) {
       // The poller forgot its keys, so it never reports the removal of those already gone.
+      this.currentKey = null;
       this.rejectedKeys.clear();
     }
     listen();

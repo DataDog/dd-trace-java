@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -516,6 +517,26 @@ class RemoteConfigServiceImplTest {
       shared.accept("b", replacement, null);
 
       assertEquals(singletonList("from b"), received);
+    }
+
+    @Test
+    void requestingTheDocumentsAgainForgetsTheKeyInUse() {
+      final ConfigurationPoller poller = mock(ConfigurationPoller.class);
+      final RemoteConfigServiceImpl shared = new RemoteConfigServiceImpl(poller);
+      shared.accept("a", invalid, null);
+      // The poller applies another key just before it forgets every key.
+      doAnswer(
+              invocation -> {
+                shared.accept("b", "from b".getBytes(UTF_8), null);
+                return null;
+              })
+          .when(poller)
+          .removeListeners(Product.FFE_FLAGS);
+      shared.subscribe(this::receive);
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("c", invalid, null));
+      shared.accept("c", null, null);
+
+      assertEquals(asList("from b", null), received);
     }
 
     @Test
