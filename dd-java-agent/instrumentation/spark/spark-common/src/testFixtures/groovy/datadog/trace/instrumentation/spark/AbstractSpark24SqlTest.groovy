@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.spark
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import datadog.trace.agent.test.InstrumentationSpecification
+import datadog.trace.agent.test.asserts.TraceAssert
 import groovy.json.JsonSlurper
 import org.apache.spark.sql.Dataset
 import org.apache.spark.sql.Row
@@ -33,11 +34,11 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
 
   static assertStringSQLPlanIn(ArrayList<String> expectedStrings, String actualString, String name) {
     def jsonSlurper = new JsonSlurper()
-    def actual = jsonSlurper.parseText(actualString)
+    def actual = jsonSlurper.parseText(normalizeColumnRefs(actualString))
 
     for (String expectedString : expectedStrings) {
       try {
-        def expected = jsonSlurper.parseText(expectedString)
+        def expected = jsonSlurper.parseText(normalizeColumnRefs(expectedString))
         assertSQLPlanEquals(expected, actual, name)
         return
       } catch (AssertionError e) {
@@ -51,8 +52,8 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
   static assertStringSQLPlanEquals(String expectedString, String actualString, String name) {
     def jsonSlurper = new JsonSlurper()
 
-    def expected = jsonSlurper.parseText(expectedString)
-    def actual = jsonSlurper.parseText(actualString)
+    def expected = jsonSlurper.parseText(normalizeColumnRefs(expectedString))
+    def actual = jsonSlurper.parseText(normalizeColumnRefs(actualString))
 
     assertSQLPlanEquals(expected, actual, name)
   }
@@ -62,8 +63,8 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
   protected static assertStringSQLPlanSubset(String expectedString, String actualString, String name) {
     def jsonSlurper = new JsonSlurper()
 
-    def expected = jsonSlurper.parseText(expectedString)
-    def actual = jsonSlurper.parseText(actualString)
+    def expected = jsonSlurper.parseText(normalizeColumnRefs(expectedString))
+    def actual = jsonSlurper.parseText(normalizeColumnRefs(actualString))
 
     try {
       assertSQLPlanEquals(expected.children[0], actual, name)
@@ -197,6 +198,18 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     return res.sort()
   }
 
+  // Expression IDs are process-global and depend on which query ran first.
+  protected static Object normalizeColumnRefs(Object plan) {
+    if (plan instanceof String) {
+      return plan.replaceAll(/#\d+L?/, '#N').replaceAll(/plan_id=\d+/, 'plan_id=N')
+    } else if (plan instanceof List) {
+      return plan.collect { normalizeColumnRefs(it) }
+    } else if (plan instanceof Map) {
+      return plan.collectEntries { k, v -> [k, normalizeColumnRefs(v)] }
+    }
+    return plan
+  }
+
   static String escapeJsonString(String source) {
     for (char c : """{}"[]()""".toCharArray()) {
       source = source.replace(c.toString(), "\\" + c.toString())
@@ -223,6 +236,116 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     System.err.println("$actual.node\n\tname=$name\n\tchild=$child\n\tvalues=$prettyValues\n\tsimpleString=$simpleString")
   }
 
+  def "preserve SQL stage lineage when reusing a grouped Dataset shuffle"() {
+    def sparkSession = SparkSession.builder()
+      .config("spark.master", "local[2]")
+      .config("spark.sql.shuffle.partitions", "2")
+      .getOrCreate()
+
+    def grouped = generateSampleDataframe(sparkSession).groupBy("string_col").avg("double_col")
+    def firstResult
+    def secondResult
+    try {
+      firstResult = grouped.collectAsList()
+      // Process SQLExecutionEnd before the next execution reuses the completed shuffle.
+      sparkSession.sparkContext().listenerBus().waitUntilEmpty(10000)
+      secondResult = grouped.collectAsList()
+    } finally {
+      sparkSession.stop()
+    }
+
+    expect:
+    firstResult.collectEntries { [(it.getString(0)): it.getDouble(1)] } == [first: 1.25d, second: 1.6d]
+    secondResult.toSet() == firstResult.toSet()
+    assertTraces(1) {
+      trace(8) {
+        assertReusedShuffleTrace(it)
+      }
+    }
+  }
+
+  static void assertReusedShuffleTrace(TraceAssert traceAssert) {
+    def spans = (0..<8).collect { traceAssert.span(it) }
+    def application = spans.find { it.spanName.toString() == "spark.application" }
+    def sqlSpans = spans.findAll { it.spanName.toString() == "spark.sql" }
+    def jobs = spans.findAll { it.spanName.toString() == "spark.job" }
+    def stages = spans.findAll { it.spanName.toString() == "spark.stage" }
+    assert application != null
+    assert sqlSpans.size() == 2
+    assert jobs.size() == 2
+    assert stages.size() == 3
+
+    def producer = stages.find { it.tags["parent_stage_ids"] == "[]" }
+    assert producer != null
+    def firstJob = jobs.find { it.spanId == producer.parentId }
+    assert firstJob != null
+    def firstSql = sqlSpans.find { it.spanId == firstJob.parentId }
+    assert firstSql != null
+    def secondSql = sqlSpans.find { it != firstSql }
+    def secondJob = jobs.find { it.parentId == secondSql.spanId }
+    assert secondJob != null
+    def firstResultStage = stages.find { it != producer && it.parentId == firstJob.spanId }
+    def secondResultStage = stages.find { it.parentId == secondJob.spanId }
+    assert firstResultStage != null
+    assert secondResultStage != null
+    assert firstSql.startTime + firstSql.durationNano <= secondSql.startTime
+
+    traceAssert.span(spans.indexOf(application)) {
+      operationName "spark.application"
+      spanType "spark"
+      errored false
+    }
+    sqlSpans.each { sql ->
+      traceAssert.span(spans.indexOf(sql)) {
+        operationName "spark.sql"
+        spanType "spark"
+        errored false
+        childOf(application)
+      }
+    }
+    jobs.each { job ->
+      traceAssert.span(spans.indexOf(job)) {
+        operationName "spark.job"
+        spanType "spark"
+        errored false
+        childOf(sqlSpans.find { it.spanId == job.parentId })
+        // Both jobs depend on the producer, but it runs only for the first job.
+        assert span.tags["stage_count"] == 2
+      }
+    }
+    stages.each { stage ->
+      traceAssert.span(spans.indexOf(stage)) {
+        operationName "spark.stage"
+        spanType "spark"
+        errored false
+        childOf(jobs.find { it.spanId == stage.parentId })
+      }
+    }
+
+    def jsonSlurper = new JsonSlurper()
+    def producerId = producer.tags["stage_id"]
+    assert jsonSlurper.parseText(producer.tags["_dd.spark.sql_parent_stage_ids"]) == []
+    def planNodes
+    planNodes = { plan ->
+      [plan] + (plan.children ?: []).collectMany {
+        planNodes(it)
+      }
+    }
+    def producerNodes = planNodes(jsonSlurper.parseText(producer.tags["_dd.spark.sql_plan"]))
+    assert producerNodes*.node.contains("Exchange")
+    assert producerNodes*.node.contains("LocalTableScan")
+
+    [firstResultStage, secondResultStage].each { resultStage ->
+      assert jsonSlurper.parseText(resultStage.tags["_dd.spark.sql_parent_stage_ids"]) == [producerId]
+      def resultNodes = planNodes(jsonSlurper.parseText(resultStage.tags["_dd.spark.sql_plan"]))
+      assert resultNodes.count { it.node == "HashAggregate" } == 1
+      assert resultNodes.find { it.node == "HashAggregate" }.nodeDetailString.contains("avg(")
+      assert resultNodes.every { it.node != "LocalTableScan" }
+      // Spark 3 also attributes shuffle-read metrics to Exchange, but not its producer subtree.
+      assert resultNodes.findAll { it.node == "Exchange" }.every { !it.children }
+    }
+  }
+
   def "compute a GROUP BY sql query plan"() {
     def sparkSession = SparkSession.builder()
       .config("spark.master", "local[2]")
@@ -244,7 +367,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     def firstStagePlan = """
       {
         "node": "Exchange",
-        "nodeId": -1909876497,
+        "nodeId": "any",
         "nodeDetailString": "hashpartitioning(string_col#0, 2)",
         "meta": {
           "_dd.unknown_key.0" : {
@@ -266,7 +389,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
         "children": [
           {
             "node": "WholeStageCodegen",
-            "nodeId": 724251804,
+            "nodeId": "any",
             "meta": {"_dd.unparsed": "any"},
             "metrics": [
               {
@@ -278,7 +401,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
             "children": [
               {
                 "node": "HashAggregate",
-                "nodeId": 1128016273,
+                "nodeId": "any",
                 "nodeDetailString": "(keys=[string_col#0], functions=[partial_avg(double_col#1)])",
                 "meta": {
                   "_dd.unknown_key.0" : "none",
@@ -319,12 +442,12 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                 "children": [
                   {
                     "node": "InputAdapter",
-                    "nodeId": 180293,
+                    "nodeId": "any",
                     "meta": {"_dd.unparsed": "any"},
                     "children": [
                       {
                         "node": "LocalTableScan",
-                        "nodeId": 1632930767,
+                        "nodeId": "any",
                         "nodeDetailString": "[string_col#0, double_col#1]",
                         "meta": {
                           "_dd.unknown_key.0" : [ "string_col#0", "double_col#1" ],
@@ -351,7 +474,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     def secondStagePlan = """
       {
         "node": "WholeStageCodegen",
-        "nodeId": 724251804,
+        "nodeId": "any",
         "meta": {"_dd.unparsed": "any"},
         "metrics": [
           {
@@ -363,7 +486,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
         "children": [
           {
             "node": "HashAggregate",
-            "nodeId": 126020943,
+            "nodeId": "any",
             "nodeDetailString": "(keys=[string_col#0], functions=[avg(double_col#1)])",
             "meta": {
               "_dd.unknown_key.0" : [ "string_col#0" ],
@@ -404,7 +527,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
             "children": [
               {
                 "node": "InputAdapter",
-                "nodeId": 180293,
+                "nodeId": "any",
                 "meta": {"_dd.unparsed": "any"}
               }
             ]
@@ -554,7 +677,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     def thirdStagePlan = """
       {
         "node": "Exchange",
-        "nodeId": -1350402171,
+        "nodeId": "any",
         "nodeDetailString": "SinglePartition",
         "meta": {
           "_dd.unknown_key.0" : "SinglePartition",
@@ -571,7 +694,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
         "children": [
           {
             "node": "WholeStageCodegen",
-            "nodeId": 724251804,
+            "nodeId": "any",
             "meta": {"_dd.unparsed": "any"},
             "metrics": [
               {
@@ -583,7 +706,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
             "children": [
               {
                 "node": "HashAggregate",
-                "nodeId": -879128980,
+                "nodeId": "any",
                 "nodeDetailString": "(keys=[], functions=[partial_count(1)])",
                 "meta": {
                   "_dd.unknown_key.0" : "none",
@@ -624,7 +747,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                 "children": [
                   {
                     "node": "Project",
-                    "nodeId": 1355342585,
+                    "nodeId": "any",
                     "meta": {
                       "_dd.unknown_key.0" : [ ],
                       "_dd.unparsed" : "any"
@@ -632,7 +755,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                     "children": [
                       {
                         "node": "SortMergeJoin",
-                        "nodeId": -1975876610,
+                        "nodeId": "any",
                         "nodeDetailString": "[string_col#21], [string_col#25], Inner",
                         "meta": {
                           "_dd.unknown_key.0" : [ "string_col#21" ],
@@ -651,12 +774,12 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                         "children": [
                           {
                             "node": "InputAdapter",
-                            "nodeId": 180293,
+                            "nodeId": "any",
                             "meta": {"_dd.unparsed": "any"},
                             "children": [
                               {
                                 "node": "WholeStageCodegen",
-                                "nodeId": 724251804,
+                                "nodeId": "any",
                                 "meta": {"_dd.unparsed": "any"},
                                 "metrics": [
                                   {
@@ -668,7 +791,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                                 "children": [
                                   {
                                     "node": "Sort",
-                                    "nodeId": 66807398,
+                                    "nodeId": "any",
                                     "nodeDetailString": "[string_col#21 ASC NULLS FIRST], false, 0",
                                     "meta": {
                                       "_dd.unknown_key.0" : [ "string_col#21 ASC NULLS FIRST" ],
@@ -696,7 +819,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                                     "children": [
                                       {
                                         "node": "InputAdapter",
-                                        "nodeId": 180293,
+                                        "nodeId": "any",
                                         "meta": {"_dd.unparsed": "any"}
                                       }
                                     ]
@@ -707,12 +830,12 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                           },
                           {
                             "node": "InputAdapter",
-                            "nodeId": 180293,
+                            "nodeId": "any",
                             "meta": {"_dd.unparsed": "any"},
                             "children": [
                               {
                                 "node": "WholeStageCodegen",
-                                "nodeId": 724251804,
+                                "nodeId": "any",
                                 "meta": {"_dd.unparsed": "any"},
                                 "metrics": [
                                   {
@@ -724,7 +847,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                                 "children": [
                                   {
                                     "node": "Sort",
-                                    "nodeId": -952138782,
+                                    "nodeId": "any",
                                     "nodeDetailString": "[string_col#25 ASC NULLS FIRST], false, 0",
                                     "meta": {
                                       "_dd.unknown_key.0" : [ "string_col#25 ASC NULLS FIRST" ],
@@ -752,7 +875,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
                                     "children": [
                                       {
                                         "node": "InputAdapter",
-                                        "nodeId": 180293,
+                                        "nodeId": "any",
                                         "meta": {"_dd.unparsed": "any"}
                                       }
                                     ]
@@ -775,7 +898,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
     def fourthStagePlan = """
       {
         "node": "WholeStageCodegen",
-        "nodeId": 724251804,
+        "nodeId": "any",
         "meta": {"_dd.unparsed": "any"},
         "metrics": [
           {
@@ -787,7 +910,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
         "children": [
           {
             "node": "HashAggregate",
-            "nodeId": 724815342,
+            "nodeId": "any",
             "nodeDetailString": "(keys=[], functions=[count(1)])",
             "meta": {
               "_dd.unknown_key.0" : [ ],
@@ -808,7 +931,7 @@ abstract class AbstractSpark24SqlTest extends InstrumentationSpecification {
             "children": [
               {
                 "node": "InputAdapter",
-                "nodeId": 180293,
+                "nodeId": "any",
                 "meta": {"_dd.unparsed": "any"}
               }
             ]

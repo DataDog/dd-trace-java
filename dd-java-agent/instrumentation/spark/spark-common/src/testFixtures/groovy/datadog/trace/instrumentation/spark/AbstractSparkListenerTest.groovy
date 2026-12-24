@@ -14,6 +14,7 @@ import datadog.trace.api.ProcessTags
 import org.apache.spark.SparkConf
 import org.apache.spark.Success$
 import org.apache.spark.executor.TaskMetrics
+import org.apache.spark.scheduler.AccumulableInfo
 import org.apache.spark.scheduler.JobSucceeded$
 import org.apache.spark.scheduler.SparkListenerApplicationEnd
 import org.apache.spark.scheduler.SparkListenerApplicationStart
@@ -29,6 +30,8 @@ import org.apache.spark.scheduler.StageInfo
 import org.apache.spark.scheduler.TaskInfo
 import org.apache.spark.scheduler.TaskLocality
 import org.apache.spark.scheduler.cluster.ExecutorInfo
+import org.apache.spark.sql.execution.SQLExecution
+import org.apache.spark.sql.execution.ui.SparkListenerSQLExecutionEnd
 import org.apache.spark.storage.RDDInfo
 import scala.Option
 import scala.collection.immutable.HashMap
@@ -216,6 +219,211 @@ abstract class AbstractSparkListenerTest extends InstrumentationSpecification {
       executorId,
       "some_reason"
       )
+  }
+
+  protected sqlStageSubmittedEvent(Integer stageId, Long time, Long sqlExecutionId) {
+    def stageInfo = stageSubmittedEvent(stageId, time).stageInfo()
+    def properties = new Properties()
+    properties.setProperty(SQLExecution.EXECUTION_ID_KEY(), sqlExecutionId.toString())
+    return new SparkListenerStageSubmitted(stageInfo, properties)
+  }
+
+  protected stageCompletedEvent(Integer stageId, Long time, List<Long> accumulatorIds) {
+    def stageInfo = stageCompletedEvent(stageId, time).stageInfo()
+    accumulatorIds.each { Long id ->
+      stageInfo.accumulables().put(id, new AccumulableInfo(
+        id, Option.apply("acc"), Option.empty(), Option.empty(), false, false, Option.empty()))
+    }
+    return new SparkListenerStageCompleted(stageInfo)
+  }
+
+  protected sqlExecutionEndEvent(Long executionId, Long time) {
+    // Spark 3.4 added an errorMessage parameter.
+    if (TestSparkComputation.getSparkVersion() < "3.4") {
+      return new SparkListenerSQLExecutionEnd(executionId, time)
+    }
+    return new SparkListenerSQLExecutionEnd(executionId, time, Option.empty())
+  }
+
+  protected listenerField(AbstractDatadogSparkListener listener, String name) {
+    def field = AbstractDatadogSparkListener.getDeclaredField(name)
+    field.setAccessible(true)
+    return field.get(listener)
+  }
+
+  def "accumulator lookups survive SQL end and late stage completion"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    def accumulators = listenerField(listener, "accumulatorToStageID")
+    def stages = listenerField(listener, "stageToJob")
+
+    when:
+    listener.onJobStart(jobStartEvent(128, 1900L, [1, 2]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(1, 2000L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2100L, [100L, 101L]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(2, 2200L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(2, 2300L, [102L]))
+
+    listener.onJobStart(jobStartEvent(129, 2300L, [3]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(3, 2300L, 8L))
+    listener.onStageCompleted(stageCompletedEvent(3, 2400L, [103L]))
+    listener.onJobEnd(jobEndEvent(128, 2400L))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3]
+    stages == [3: 129]
+
+    when:
+    // An adaptive SQL execution can submit another job after the first job ends.
+    listener.onJobStart(jobStartEvent(130, 2500L, [4, 5]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(4, 2500L, 7L))
+    listener.onStageCompleted(stageCompletedEvent(4, 2600L, [104L]))
+    listener.onStageSubmitted(sqlStageSubmittedEvent(5, 2600L, 7L))
+    def lateStageSpan = listenerField(listener, "stageSpans").values().first()
+    listener.onJobEnd(jobEndEvent(130, 2700L))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4]
+    stages == [3: 129]
+
+    when:
+    listener.onOtherEvent(sqlExecutionEndEvent(7L, 2800L))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4]
+    !lateStageSpan.isFinished()
+
+    when:
+    listener.onStageCompleted(stageCompletedEvent(5, 2850L, [105L]))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4, 105L: 5]
+    lateStageSpan.isFinished()
+    listenerField(listener, "stageSpans").isEmpty()
+    listenerField(listener, "stageProperties").isEmpty()
+    listenerField(listener, "stageMetrics").isEmpty()
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2900L))
+    listener.onOtherEvent(sqlExecutionEndEvent(8L, 3000L))
+    listener.onApplicationEnd(applicationEndEvent(3100L))
+
+    then:
+    accumulators == [100L: 1, 101L: 1, 102L: 2, 103L: 3, 104L: 4, 105L: 5]
+    stages.isEmpty()
+    listenerField(listener, "jobToStageIds").isEmpty()
+  }
+
+  def "RDD-only jobs retain bounded accumulator lookups across job end"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+
+    when:
+    listener.onJobStart(jobStartEvent(128, 1900L, [1]))
+    listener.onStageSubmitted(stageSubmittedEvent(1, 2000L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2100L, [100L]))
+
+    then:
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2200L))
+    listener.onApplicationEnd(applicationEndEvent(2300L))
+
+    then:
+    listenerField(listener, "stageToJob").isEmpty()
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
+  }
+
+  def "shared stages finish after the job owning their lookup ends"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    listener.onJobStart(jobStartEvent(128, 1900L, [1]))
+    listener.onStageSubmitted(stageSubmittedEvent(1, 2000L))
+    def stageSpan = listenerField(listener, "stageSpans").values().first()
+
+    when:
+    listener.onJobStart(jobStartEvent(129, 2050L, [1]))
+    listener.onJobEnd(jobFailedEvent(129, 2100L, "cancelled shared-stage job"))
+
+    then:
+    listenerField(listener, "stageToJob").isEmpty()
+    !stageSpan.isFinished()
+
+    when:
+    listener.onTaskEnd(taskEndEvent(1, 2000L, 200L))
+    listener.onStageCompleted(stageCompletedEvent(1, 2200L, [100L]))
+
+    then:
+    stageSpan.isFinished()
+    stageSpan.getTag("spark.executor_run_time") == 200L
+    listenerField(listener, "stageSpans").isEmpty()
+    listenerField(listener, "stageProperties").isEmpty()
+    listenerField(listener, "stageMetrics").isEmpty()
+    listenerField(listener, "stageToDatabricksTaskRun").isEmpty()
+    listenerField(listener, "jobMetrics").isEmpty()
+    listenerField(listener, "accumulatorToStageID") == [100L: 1]
+
+    cleanup:
+    listener.onJobEnd(jobEndEvent(128, 2300L))
+    listener.onApplicationEnd(applicationEndEvent(2400L))
+  }
+
+  def "job end preserves a later job's stage claims and ignores unknown jobs"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    listener.onApplicationStart(applicationStartEvent(1000L))
+    listener.onJobStart(jobStartEvent(128, 1900L, [1, 2]))
+    listener.onJobStart(jobStartEvent(129, 2000L, [2, 3]))
+    def stages = listenerField(listener, "stageToJob")
+    def jobs = listenerField(listener, "jobToStageIds")
+
+    when:
+    listener.onJobEnd(jobEndEvent(999, 2100L))
+
+    then:
+    stages == [1: 128, 2: 129, 3: 129]
+    jobs == [128: [1, 2], 129: [2, 3]]
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2200L))
+
+    then:
+    stages == [2: 129, 3: 129]
+    jobs == [129: [2, 3]]
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2300L))
+    listener.onApplicationEnd(applicationEndEvent(2400L))
+
+    then:
+    stages.isEmpty()
+    jobs.isEmpty()
+  }
+
+  def "job end releases stage lookups even without a job span"() {
+    setup:
+    def listener = getTestDatadogSparkListener()
+    def stages = listenerField(listener, "stageToJob")
+    stages.putAll([1: 128, 2: 129])
+    def jobs = listenerField(listener, "jobToStageIds")
+    jobs.putAll([128: [1], 129: [2]])
+
+    when:
+    listener.onJobEnd(jobEndEvent(128, 2000L))
+
+    then:
+    stages == [2: 129]
+
+    when:
+    listener.onJobEnd(jobEndEvent(129, 2100L))
+
+    then:
+    stages.isEmpty()
+    jobs.isEmpty()
   }
 
   def "compute available executor time for the whole application"() {
