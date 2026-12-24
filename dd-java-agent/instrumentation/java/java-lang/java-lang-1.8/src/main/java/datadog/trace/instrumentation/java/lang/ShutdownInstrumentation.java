@@ -13,8 +13,8 @@ import java.util.Set;
 import net.bytebuddy.asm.Advice;
 
 /**
- * Runs agent cleanup around JVM shutdown hooks. CI Visibility waits until the hooks finish so its
- * final session metrics reach telemetry.
+ * Runs agent cleanup around JVM shutdown hooks. CI Visibility keeps telemetry running until the
+ * hooks finish so its final session metrics reach telemetry.
  */
 @AutoService(InstrumenterModule.class)
 public class ShutdownInstrumentation extends InstrumenterModule
@@ -47,9 +47,14 @@ public class ShutdownInstrumentation extends InstrumenterModule
 
   public static class CiVisibilityShutdownAdvice {
 
+    @Advice.OnMethodEnter(suppress = Throwable.class)
+    public static void methodEnter() {
+      ShutdownHelper.shutdownAgentWithoutTelemetry();
+    }
+
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void methodExit() {
-      ShutdownHelper.shutdownAgent();
+      ShutdownHelper.shutdownTelemetry();
     }
 
     public static void muzzleCheck() {}

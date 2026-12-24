@@ -12,4 +12,14 @@ public final class ShutdownHelper {
     Agent.shutdown(true);
     log.debug("Agent was properly shut down");
   }
+
+  /** Stops agent services before hooks while retaining telemetry for final CI metrics. */
+  public static void shutdownAgentWithoutTelemetry() {
+    Agent.shutdownWithoutTelemetry(true);
+  }
+
+  /** Drains telemetry after the JVM shutdown hooks finish. */
+  public static void shutdownTelemetry() {
+    Agent.shutdownTelemetry();
+  }
 }

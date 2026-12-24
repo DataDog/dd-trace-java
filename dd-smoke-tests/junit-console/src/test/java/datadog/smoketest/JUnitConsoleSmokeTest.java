@@ -46,6 +46,7 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
   private static final String TEST_SERVICE_NAME = "test-headless-service";
 
   private static final int PROCESS_TIMEOUT_SECS = 60;
+  private static final int METRIC_POINT_VALUE_INDEX = 1;
   private static final String JUNIT_CONSOLE_JAR_PATH =
       System.getProperty("datadog.smoketest.junit.console.jar.path");
   private static final String JAVA_HOME = buildJavaHome();
@@ -84,7 +85,8 @@ class JUnitConsoleSmokeTest extends CiVisibilitySmokeTest {
             .filter(metric -> ((List<?>) metric.get("tags")).contains("event_type:session"))
             .filter(metric -> ((List<?>) metric.get("tags")).contains("is_headless:true"))
             .flatMap(metric -> ((List<?>) metric.get("points")).stream())
-            .mapToLong(point -> ((Number) ((List<?>) point).get(1)).longValue())
+            .mapToLong(
+                point -> ((Number) ((List<?>) point).get(METRIC_POINT_VALUE_INDEX)).longValue())
             .sum();
     assertEquals(1, finishedSessions);
   }

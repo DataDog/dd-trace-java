@@ -46,23 +46,47 @@ class ShutdownInstrumentationTest {
   }
 
   @TableTest({
-    "Scenario             | ciVisibilityEnabled | hookThrows",
-    "tracing completion   | false               | false     ",
-    "tracing hook failure | false               | true      ",
-    "CI completion        | true                | false     ",
-    "CI hook failure      | true                | true      "
+    "Scenario               | ciVisibilityEnabled | apmTracingEnabled | hookThrows",
+    "tracing completion     | false               | true              | false     ",
+    "tracing hook failure   | false               | true              | true      ",
+    "CI without APM         | true                | false             | false     ",
+    "CI without APM failure | true                | false             | true      ",
+    "CI with APM            | true                | true              | false     ",
+    "CI with APM failure    | true                | true              | true      "
   })
-  void drainsTelemetryInTheCorrectShutdownPhase(boolean ciVisibilityEnabled, boolean hookThrows)
-      throws Exception {
+  void drainsTelemetryInTheCorrectShutdownPhase(
+      boolean ciVisibilityEnabled, boolean apmTracingEnabled, boolean hookThrows) throws Exception {
     List<String> order = new ArrayList<>();
     InstrumenterConfig config = mock(InstrumenterConfig.class);
     when(config.isCiVisibilityEnabled()).thenReturn(ciVisibilityEnabled);
+    when(config.isTraceEnabled()).thenReturn(apmTracingEnabled);
+    EnumSet<TargetSystem> enabledSystems = EnumSet.noneOf(TargetSystem.class);
+    if (ciVisibilityEnabled) {
+      enabledSystems.add(CIVISIBILITY);
+    }
+    if (apmTracingEnabled) {
+      enabledSystems.add(TRACING);
+    }
+    assertTrue(instrumentation.isApplicable(enabledSystems));
 
     try (MockedStatic<InstrumenterConfig> configuration = mockStatic(InstrumenterConfig.class);
         MockedStatic<ShutdownHelper> shutdown = mockStatic(ShutdownHelper.class)) {
       configuration.when(InstrumenterConfig::get).thenReturn(config);
       shutdown
           .when(ShutdownHelper::shutdownAgent)
+          .thenAnswer(invocation -> {
+            order.add("agent-services-stopped");
+            order.add("telemetry-drained");
+            return null;
+          });
+      shutdown
+          .when(ShutdownHelper::shutdownAgentWithoutTelemetry)
+          .thenAnswer(invocation -> {
+            order.add("agent-services-stopped");
+            return null;
+          });
+      shutdown
+          .when(ShutdownHelper::shutdownTelemetry)
           .thenAnswer(invocation -> {
             order.add("telemetry-drained");
             return null;
@@ -99,8 +123,8 @@ class ShutdownInstrumentationTest {
 
     assertEquals(
         ciVisibilityEnabled
-            ? asList("session-finished", "telemetry-drained")
-            : asList("telemetry-drained", "session-finished"),
+            ? asList("agent-services-stopped", "session-finished", "telemetry-drained")
+            : asList("agent-services-stopped", "telemetry-drained", "session-finished"),
         order);
   }
 

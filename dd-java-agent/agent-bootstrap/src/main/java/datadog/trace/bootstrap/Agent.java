@@ -527,6 +527,22 @@ public class Agent {
   }
 
   public static void shutdown(final boolean sync) {
+    shutdown(sync, true);
+  }
+
+  /** Stops other agent services while leaving telemetry available to JVM shutdown hooks. */
+  public static void shutdownWithoutTelemetry(final boolean sync) {
+    shutdown(sync, false);
+  }
+
+  /** Drains enabled telemetry after its producers finish. */
+  public static void shutdownTelemetry() {
+    if (telemetryEnabled) {
+      stopTelemetry();
+    }
+  }
+
+  private static void shutdown(final boolean sync, final boolean includeTelemetry) {
     StaticEventLogger.end("Agent");
     StaticEventLogger.stop();
 
@@ -538,8 +554,8 @@ public class Agent {
     if (featureFlaggingEnabled) {
       shutdownFeatureFlagging(AGENT_CLASSLOADER);
     }
-    if (telemetryEnabled) {
-      stopTelemetry();
+    if (includeTelemetry) {
+      shutdownTelemetry();
     }
     if (flareEnabled) {
       stopFlarePoller();
