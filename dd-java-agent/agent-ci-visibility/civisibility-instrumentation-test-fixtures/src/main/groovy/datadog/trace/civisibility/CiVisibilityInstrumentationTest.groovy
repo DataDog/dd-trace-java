@@ -122,6 +122,7 @@ abstract class CiVisibilityInstrumentationTest extends InstrumentationSpecificat
     private volatile boolean itrEnabled
     private volatile boolean flakyRetryEnabled
     private volatile boolean earlyFlakinessDetectionEnabled
+    private volatile List<ExecutionsByDuration> earlyFlakinessDetectionExecutionsByDuration
     private volatile boolean impactedTestsDetectionEnabled
     private volatile boolean testManagementEnabled
     private volatile boolean failedTestReplayEnabled = false
@@ -224,11 +225,14 @@ abstract class CiVisibilityInstrumentationTest extends InstrumentationSpecificat
 
     @Override
     ExecutionSettings create(JvmInfo jvmInfo, String moduleName) {
-      def earlyFlakinessDetectionSettings = settings.earlyFlakinessDetectionEnabled
-      ? new EarlyFlakeDetectionSettings(true, [
+      def executionsByDuration = settings.earlyFlakinessDetectionExecutionsByDuration != null
+      ? settings.earlyFlakinessDetectionExecutionsByDuration
+      : [
         new ExecutionsByDuration(SLOW_TEST_THRESHOLD_MILLIS, 3),
         new ExecutionsByDuration(VERY_SLOW_TEST_THRESHOLD_MILLIS, 2)
-      ], 0)
+      ]
+      def earlyFlakinessDetectionSettings = settings.earlyFlakinessDetectionEnabled
+      ? new EarlyFlakeDetectionSettings(true, executionsByDuration, 0)
       : EarlyFlakeDetectionSettings.DEFAULT
 
       def testManagementSettings = settings.testManagementEnabled
@@ -359,6 +363,10 @@ abstract class CiVisibilityInstrumentationTest extends InstrumentationSpecificat
 
   def givenEarlyFlakinessDetectionEnabled(boolean earlyFlakinessDetectionEnabled) {
     settings.earlyFlakinessDetectionEnabled = earlyFlakinessDetectionEnabled
+  }
+
+  def givenEarlyFlakinessDetectionExecutionsByDuration(List<ExecutionsByDuration> executionsByDuration) {
+    settings.earlyFlakinessDetectionExecutionsByDuration = executionsByDuration != null ? new ArrayList<>(executionsByDuration) : null
   }
 
   def givenImpactedTestsDetectionEnabled(boolean impactedTestsDetectionEnabled) {

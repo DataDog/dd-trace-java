@@ -250,6 +250,10 @@ public class TestImpl implements DDTest {
     return (TestStatus) span.getTag(Tags.TEST_STATUS);
   }
 
+  public long getStartMicros() {
+    return startMicros;
+  }
+
   public long getDuration(@Nullable Long endMicros) {
     if (endMicros == null) {
       endMicros = SystemTimeSource.INSTANCE.getCurrentTimeMicros();

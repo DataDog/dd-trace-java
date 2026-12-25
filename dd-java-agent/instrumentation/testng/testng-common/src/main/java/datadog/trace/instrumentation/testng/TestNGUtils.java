@@ -49,6 +49,9 @@ public abstract class TestNGUtils {
       METHOD_HANDLES.method(ITestNGMethod.class, "getRetryAnalyzer", ITestResult.class);
   private static final MethodHandle TEST_METHOD_GET_RETRY_ANALYZER_LEGACY =
       METHOD_HANDLES.method(ITestNGMethod.class, "getRetryAnalyzer");
+  private static final MethodHandle STATUS_HOLDER_STATUS =
+      METHOD_HANDLES.privateFieldGetter(
+          "org.testng.internal.invokers.TestInvoker$StatusHolder", "status");
 
   private static final ComparableVersion testNGv75 = new ComparableVersion("7.5");
   private static final ComparableVersion testNGv70 = new ComparableVersion("7.0");
@@ -253,6 +256,16 @@ public abstract class TestNGUtils {
     } catch (Throwable e) {
       return false;
     }
+  }
+
+  public static int getResolvedStatus(ITestResult result, Object statusHolder) {
+    if (statusHolder != null && STATUS_HOLDER_STATUS != null) {
+      Integer status = METHOD_HANDLES.invoke(STATUS_HOLDER_STATUS, statusHolder);
+      if (status != null) {
+        return status;
+      }
+    }
+    return result.getStatus();
   }
 
   public static IRetryAnalyzer getRetryAnalyzer(ITestResult result) {

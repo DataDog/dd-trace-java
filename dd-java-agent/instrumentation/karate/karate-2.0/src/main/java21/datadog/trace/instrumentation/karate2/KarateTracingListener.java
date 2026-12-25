@@ -37,7 +37,7 @@ public class KarateTracingListener implements RunListener {
   public static final String FRAMEWORK_VERSION = KarateUtils.getKarateVersion();
   public static final String KARATE_STEP_SPAN_NAME = "karate.step";
 
-  private final ContextStore<Scenario, ExecutionContext> scenarioContext;
+  private final ContextStore<ScenarioResult, ExecutionContext> scenarioContext;
   private final ContextStore<FeatureRuntime, FeatureSuite> featureSuites;
   private final ContextStore<ScenarioRuntime, StepContext> stepContexts;
 
@@ -52,7 +52,7 @@ public class KarateTracingListener implements RunListener {
   }
 
   public KarateTracingListener(
-      ContextStore<Scenario, ExecutionContext> scenarioContext,
+      ContextStore<ScenarioResult, ExecutionContext> scenarioContext,
       ContextStore<FeatureRuntime, FeatureSuite> featureSuites,
       ContextStore<ScenarioRuntime, StepContext> stepContexts) {
     this.scenarioContext = scenarioContext;
@@ -84,10 +84,9 @@ public class KarateTracingListener implements RunListener {
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       finishStep(sr);
     }
-    Scenario scenario = sr.getScenario();
     // A context means call advice will finish the test after scenario post-processing.
-    if (scenarioContext.get(scenario) == null) {
-      afterScenario(sr, event.result(), null, featureSuites);
+    if (scenarioContext.get(sr.getResult()) == null) {
+      afterScenario(sr, event.result(), null, null, featureSuites);
     }
   }
 
@@ -207,7 +206,7 @@ public class KarateTracingListener implements RunListener {
     String parameters = KarateUtils.getParameters(scenario);
     Collection<String> categories = KarateUtils.getCategories(scenario.getTagsEffective());
 
-    ExecutionContext context = scenarioContext.get(scenario);
+    ExecutionContext context = scenarioContext.get(sr.getResult());
     TestExecutionTracker executionTracker = context != null ? context.getExecutionPolicy() : null;
 
     if (Config.get().isCiVisibilityTestSkippingEnabled()
@@ -258,11 +257,11 @@ public class KarateTracingListener implements RunListener {
       ScenarioRuntime sr,
       ScenarioResult result,
       ExecutionContext context,
+      TestExecutionTracker executionTracker,
       ContextStore<FeatureRuntime, FeatureSuite> featureSuites) {
     if (skipTracking(sr)) {
       return;
     }
-    Scenario scenario = sr.getScenario();
     TestDescriptor testDescriptor = KarateUtils.toTestDescriptor(sr);
 
     Throwable suppressedError = context != null ? context.getAndClearSuppressedError() : null;
@@ -274,11 +273,10 @@ public class KarateTracingListener implements RunListener {
 
     if (resultFailed || failedReason != null) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFailure(testDescriptor, failedReason);
-    } else if (result == null || result.getStepResults().isEmpty()) {
+    } else if (result == null || sr.isAborted() || result.getStepResults().isEmpty()) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestSkip(testDescriptor, null);
     }
 
-    TestExecutionTracker executionTracker = context != null ? context.getExecutionPolicy() : null;
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFinish(
         testDescriptor, null, executionTracker);
 

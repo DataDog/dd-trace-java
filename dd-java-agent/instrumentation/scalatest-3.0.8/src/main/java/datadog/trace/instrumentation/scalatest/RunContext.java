@@ -12,9 +12,12 @@ import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.api.civisibility.telemetry.tag.SkipReason;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import javax.annotation.Nullable;
@@ -54,7 +57,9 @@ public class RunContext {
       new ConcurrentHashMap<>();
   private final java.util.Map<TestIdentifier, Collection<String>> tagsByTest =
       new ConcurrentHashMap<>();
-  private final java.util.Map<TestIdentifier, TestExecutionPolicy> executionPolicies =
+  private final ThreadLocal<java.util.Map<TestIdentifier, Deque<TestExecutionPolicy>>>
+      executionPolicies = new ThreadLocal<>();
+  private final java.util.Map<TestSuiteDescriptor, Integer> activeSuites =
       new ConcurrentHashMap<>();
 
   public RunContext(int runStamp) {
@@ -164,27 +169,65 @@ public class RunContext {
     return true;
   }
 
-  public TestExecutionPolicy getOrCreateExecutionPolicy(
+  public void onSuiteStart(TestSuiteDescriptor descriptor, Runnable startAction) {
+    activeSuites.compute(
+        descriptor,
+        (k, count) -> {
+          if (count == null) {
+            startAction.run();
+            return 1;
+          }
+          return count + 1;
+        });
+  }
+
+  public void onSuiteFinish(TestSuiteDescriptor descriptor, Runnable finishAction) {
+    activeSuites.compute(
+        descriptor,
+        (k, count) -> {
+          if (count == null || count <= 1) {
+            finishAction.run();
+            return null;
+          }
+          return count - 1;
+        });
+  }
+
+  public TestExecutionPolicy createExecutionPolicy(
       TestIdentifier testIdentifier, TestSourceData testSourceData, Collection<String> testTags) {
-    return executionPolicies.computeIfAbsent(
-        testIdentifier, test -> eventHandler.executionPolicy(test, testSourceData, testTags));
+    TestExecutionPolicy policy =
+        eventHandler.executionPolicy(testIdentifier, testSourceData, testTags);
+    java.util.Map<TestIdentifier, Deque<TestExecutionPolicy>> threadPolicies =
+        executionPolicies.get();
+    if (threadPolicies == null) {
+      threadPolicies = new HashMap<>();
+      executionPolicies.set(threadPolicies);
+    }
+    threadPolicies.computeIfAbsent(testIdentifier, k -> new ArrayDeque<>()).push(policy);
+    return policy;
   }
 
   @Nullable
   public TestExecutionTracker getExecutionTracker(TestIdentifier testIdentifier) {
-    return executionPolicies.get(testIdentifier);
+    java.util.Map<TestIdentifier, Deque<TestExecutionPolicy>> threadPolicies =
+        executionPolicies.get();
+    Deque<TestExecutionPolicy> stack =
+        threadPolicies != null ? threadPolicies.get(testIdentifier) : null;
+    return stack != null ? stack.peek() : null;
   }
 
-  @Nullable
-  public TestExecutionTracker popExecutionTracker(TestIdentifier testIdentifier) {
-    TestExecutionPolicy[] holder = new TestExecutionPolicy[1];
-    executionPolicies.computeIfPresent(
-        testIdentifier,
-        (ti, policy) -> {
-          holder[0] = policy;
-          return policy.applicable() ? policy : null;
-        });
-    return holder[0];
+  public void removeExecutionPolicy(
+      TestIdentifier testIdentifier, TestExecutionPolicy executionPolicy) {
+    java.util.Map<TestIdentifier, Deque<TestExecutionPolicy>> threadPolicies =
+        executionPolicies.get();
+    Deque<TestExecutionPolicy> stack =
+        threadPolicies != null ? threadPolicies.get(testIdentifier) : null;
+    if (stack != null && stack.removeFirstOccurrence(executionPolicy) && stack.isEmpty()) {
+      threadPolicies.remove(testIdentifier);
+      if (threadPolicies.isEmpty()) {
+        executionPolicies.remove();
+      }
+    }
   }
 
   public void destroy() {

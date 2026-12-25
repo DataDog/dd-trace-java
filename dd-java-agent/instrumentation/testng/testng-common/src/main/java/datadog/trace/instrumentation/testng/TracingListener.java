@@ -33,7 +33,7 @@ public class TracingListener extends TestNGClassListener
 
   @Override
   public void onFinish(final ITestContext context) {
-    // ignore
+    TestEventsHandlerHolder.clearPolicyClaims(context);
   }
 
   @Override

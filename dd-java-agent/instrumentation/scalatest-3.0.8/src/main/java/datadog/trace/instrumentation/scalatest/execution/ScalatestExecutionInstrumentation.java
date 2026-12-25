@@ -70,14 +70,15 @@ public class ScalatestExecutionInstrumentation extends InstrumenterModule.CiVisi
         TestIdentifier testIdentifier = new TestIdentifier(suite.suiteId(), testName, null);
         TestSourceData testSourceData = new TestSourceData(suite.getClass(), null, null);
         TestExecutionPolicy executionPolicy =
-            context.getOrCreateExecutionPolicy(
+            context.createExecutionPolicy(
                 testIdentifier, testSourceData, context.tags(testIdentifier));
 
-        invokeWithFixture = new TestExecutionWrapper(invokeWithFixture, executionPolicy);
+        invokeWithFixture =
+            new TestExecutionWrapper(invokeWithFixture, executionPolicy, context, testIdentifier);
       }
     }
 
-    @Advice.OnMethodExit
+    @Advice.OnMethodExit(onThrowable = Throwable.class)
     public static void afterTest(
         @Advice.Origin MethodHandle runTest,
         @Advice.This SuperEngine engine,
@@ -87,14 +88,17 @@ public class ScalatestExecutionInstrumentation extends InstrumenterModule.CiVisi
         @Advice.Argument(value = 3) Object includeIcon,
         @Advice.Argument(value = 4)
             scala.Function1<SuperEngine<?>.TestLeaf, Outcome> invokeWithFixture,
-        @Advice.Return(readOnly = false) Status status)
+        @Advice.Return(readOnly = false) Status status,
+        @Advice.Thrown Throwable thrown)
         throws Throwable {
       TestExecutionWrapper invokeWrapper = (TestExecutionWrapper) invokeWithFixture;
-      if (invokeWrapper.applicable()) {
+      if (thrown == null && invokeWrapper.applicable()) {
         status =
             (Status)
                 runTest.invokeWithArguments(
                     engine, suite, testName, args, includeIcon, invokeWithFixture);
+      } else {
+        invokeWrapper.cleanup();
       }
     }
   }

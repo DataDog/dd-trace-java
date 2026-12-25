@@ -14,6 +14,7 @@ import datadog.trace.api.civisibility.config.TestIdentifier
 import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.api.telemetry.LogCollector
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
+import datadog.trace.civisibility.config.ExecutionsByDuration
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils
 import datadog.trace.instrumentation.junit5.LegacyJupiterRunner
@@ -21,19 +22,24 @@ import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import org.example.TestAssumption
-import org.example.TestAutomationExcluded
 import org.example.TestAssumptionAndSucceed
 import org.example.TestAssumptionLegacy
+import org.example.TestAssumptionSubclassSlow
+import org.example.TestAssumptionThenCleanupFailure
+import org.example.TestAutomationExcluded
 import org.example.TestError
 import org.example.TestFactory
 import org.example.TestFailed
 import org.example.TestFailedAndSucceed
+import org.example.TestFailedAndThenSkip
+import org.example.TestFailedAndThenSucceed
 import org.example.TestFailedFactory
 import org.example.TestFailedParameterized
 import org.example.TestFailedSuiteSetup
 import org.example.TestFailedSuiteTearDown
 import org.example.TestFailedTemplate
 import org.example.TestFailedThenSucceed
+import org.example.TestFailedVerySlow
 import org.example.TestInheritance
 import org.example.TestParameterized
 import org.example.TestRepeated
@@ -43,6 +49,7 @@ import org.example.TestSkippedClass
 import org.example.TestSkippedNested
 import org.example.TestSucceed
 import org.example.TestSucceedAndSkipped
+import org.example.TestSucceedAndThenFail
 import org.example.TestSucceedExpectedException
 import org.example.TestSucceedNested
 import org.example.TestSucceedSkipEfd
@@ -208,6 +215,272 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "test-efd-new-very-slow-test"                   | true    | [TestSucceedVerySlow]  | [] // is executed only once
     "test-efd-faulty-session-threshold"             | false   | [TestFailedAndSucceed] | []
     "test-efd-skip-new-test"                        | true    | [TestSucceedSkipEfd]   | []
+  }
+
+  def "test early flakiness detection mixed outcomes suppress failure and pass build (#testcaseName)"() {
+    given:
+    TestFailedAndThenSucceed.EXECUTIONS = 0
+    TestSucceedAndThenFail.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([testClass], true)
+
+    then:
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == firstStatus
+    testSpans[0].getTag("test.failure_suppressed") == (firstStatus == fail ? true : null)
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == secondStatus
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == (secondStatus == fail ? true : null)
+    testSpans[1].getTag("test.final_status") == pass
+    testSpans[1].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == pass }
+
+    where:
+    testcaseName | testClass              | firstStatus | secondStatus
+    "fail-pass"  | TestFailedAndThenSucceed | fail        | pass
+    "pass-fail"  | TestSucceedAndThenFail | pass        | fail
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestFailedVerySlow], false)
+
+    then:
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection fail then skip preserves build failure"() {
+    given:
+    TestFailedAndThenSkip.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestFailedAndThenSkip], false)
+
+    then:
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == skip
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status") == fail
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection slow prepare does not prevent suppressing fast failing test"() {
+    given:
+    def engine = TestRetryEngine.withSlowPrepareFailThenPass("2.0.0", 2100L)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 2
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    listener.testsByStatus[SUCCESSFUL].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[1].getTag("test.status") == pass
+    testSpans[1].getTag("test.final_status") == pass
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection slow TestAbortedException subclass stays aborted"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestAssumptionSubclassSlow], true)
+
+    then:
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == skip
+    testSpans[0].getTag("test.final_status") == skip
+  }
+
+  def "test early flakiness detection cleanup failure after assumption is not masked"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestAssumptionThenCleanupFailure], false)
+
+    then:
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans.every { it.getTag("test.status") == fail }
+    testSpans[0..1].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+  }
+
+  def "test early flakiness detection OpenTest4J collector exact legacy assumption stays skipped"() {
+    given:
+    def engine = TestRetryEngine.withLegacyAssumptionExactSkip("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == skip
+    testSpans[0].getTag("test.final_status") == skip
+    testSpans[0].getTag("test.failure_suppressed") == null
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection OpenTest4J collector exact legacy assumption followed by cleanup failure stays failed"() {
+    given:
+    def engine = TestRetryEngine.withLegacyAssumptionThenCleanupFailure("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 3
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans.every { it.getTag("test.status") == fail }
+    testSpans[0..1].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection slow TestAbortedException classified as failure by custom engine fails build"() {
+    given:
+    def engine = TestRetryEngine.withTestAbortedClassifiedAsFailure("2.0.0", 100L)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenEarlyFlakinessDetectionExecutionsByDuration([new ExecutionsByDuration(50L, 3)])
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    listener.testsByStatus[ABORTED] == null || listener.testsByStatus[ABORTED].isEmpty()
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test quarantined TestAbortedException classified as failure by custom engine records suppressed failure"() {
+    given:
+    def engine = TestRetryEngine.withTestAbortedClassifiedAsFailure("2.0.0", 0L)
+    givenQuarantinedTests([new TestFQN(TestRetryEngine.name, "test")])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == pass
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection OpenTest4J collector FAILED legacy assumption subclass stays failed"() {
+    given:
+    def engine = TestRetryEngine.withLegacyAssumptionSubclassFailure("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 3
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans.every { it.getTag("test.status") == fail }
+    testSpans[0..1].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+
+    cleanup:
+    engine?.close()
   }
 
   def "test impacted tests detection #testcaseName"() {
@@ -661,6 +934,90 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     "early flake detection" | "later"   | true    | RetryReason.efd
     "attempt to fix"        | "initial" | false   | null
     "attempt to fix"        | "later"   | false   | RetryReason.attemptToFix
+  }
+
+  def "later-attempt retry preflight failure preserves EFD failure suppression after a prior pass"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailingLaterRetryFactoryPassThenFail("2.0.0", 1)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 2
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == 2
+    def initialSpan = spans.find { it.getTag("test.is_retry") == null }
+    def retrySpan = spans.find { it.getTag("test.is_retry") == true }
+    initialSpan.getTag("test.status") == pass
+    initialSpan.getTag("test.final_status") == null
+    retrySpan.getTag("test.status") == fail
+    retrySpan.getTag("test.retry_reason") == RetryReason.efd
+    retrySpan.getTag("test.failure_suppressed") == true
+    retrySpan.getTag("test.final_status") == pass
+    retrySpan.getTag("test.has_failed_all_retries") == null
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "engine-defined JUnit Platform abort stays aborted under EFD"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withCustomEngineAbort("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }
+    spans.size() == 1
+    spans[0].getTag("test.status") == skip
+    spans[0].getTag("test.final_status") == skip
+    spans[0].getTag("test.failure_suppressed") == null
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
+  }
+
+  def "fail followed by engine-defined JUnit Platform abort propagates failure under EFD"() {
+    given:
+    LogCollector.get().drain()
+    def engine = TestRetryEngine.withFailThenCustomEngineAbort("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 2
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def spans = TEST_WRITER.toList().flatten().findAll { it.getTag("test.name") == "test" }.sort { it.startTime }
+    spans.size() == 2
+    spans[0].getTag("test.status") == fail
+    spans[0].getTag("test.failure_suppressed") == true
+    spans[0].getTag("test.final_status") == null
+    spans[1].getTag("test.status") == skip
+    spans[1].getTag("test.retry_reason") == RetryReason.efd
+    spans[1].getTag("test.failure_suppressed") == null
+    spans[1].getTag("test.final_status") == fail
+
+    cleanup:
+    engine?.close()
+    LogCollector.get().drain()
   }
 
   def "an unsupported engine preserves disabled skip behavior without NoAutoRetry interference"() {

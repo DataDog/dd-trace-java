@@ -271,6 +271,7 @@ public class TestEventsHandlerImpl<SuiteKey, TestKey>
 
     if (testExecutionTracker != null) {
       test.getContext().set(TestExecutionTracker.class, testExecutionTracker);
+      testExecutionTracker.onExecutionStart(test.getStartMicros());
     }
 
     if (testFramework != null) {

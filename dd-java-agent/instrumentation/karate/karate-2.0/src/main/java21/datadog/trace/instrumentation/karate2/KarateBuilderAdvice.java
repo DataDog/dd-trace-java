@@ -6,8 +6,8 @@ import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.RunEvent;
 import io.karatelabs.core.RunListener;
 import io.karatelabs.core.Runner;
+import io.karatelabs.core.ScenarioResult;
 import io.karatelabs.core.ScenarioRuntime;
-import io.karatelabs.gherkin.Scenario;
 import net.bytebuddy.asm.Advice;
 
 /** Advice for the {@code io.karatelabs.core.Runner.Builder} constructor. */
@@ -15,8 +15,8 @@ public class KarateBuilderAdvice {
 
   @Advice.OnMethodExit
   public static void onRunnerBuilderConstructorExit(@Advice.This Runner.Builder builder) {
-    ContextStore<Scenario, ExecutionContext> scenarioContext =
-        InstrumentationContext.get(Scenario.class, ExecutionContext.class);
+    ContextStore<ScenarioResult, ExecutionContext> scenarioContext =
+        InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class);
     ContextStore<FeatureRuntime, FeatureSuite> featureSuites =
         InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class);
     ContextStore<ScenarioRuntime, KarateTracingListener.StepContext> stepContexts =

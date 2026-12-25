@@ -215,8 +215,203 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     "test-efd-new-very-slow-test"       | true    | [TestSucceedVerySlow]  | [] // is executed only once
     "test-efd-faulty-session-threshold" | false   | [TestFailedAndSucceed] | []
     "test-efd-skip-new-test"            | true    | [TestSucceedSkipEfd]   | []
-    "test-efd-new-flaky-test-pass-fail" | false   | [TestSucceedAndThenFail] | []
-    "test-efd-new-flaky-test-fail-pass" | false   | [TestFailAndThenSucceed] | []
+    "test-efd-new-flaky-test-pass-fail" | true    | [TestSucceedAndThenFail] | []
+    "test-efd-new-flaky-test-fail-pass" | true    | [TestFailAndThenSucceed] | []
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedVerySlow], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status").toString() == "fail"
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status").toString() == "fail"
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
+  }
+
+  def "test early flakiness detection fail then skip preserves build failure"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailAndThenSkip], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status").toString() == "fail"
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status").toString() == "skip"
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason").toString() == "early_flake_detection"
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status").toString() == "fail"
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
+  }
+
+  def "test early flakiness detection invocationCount isolates policy per invocation"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestInvocationCountPassThenFail], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    def passSpans = testSpans.findAll { it.getTag("test.status").toString() == "pass" }
+    def failSpans = testSpans.findAll { it.getTag("test.status").toString() == "fail" }
+    passSpans.size() == 3
+    passSpans[2].getTag("test.final_status").toString() == "pass"
+    failSpans.size() >= 1
+    failSpans.every {
+      it.getTag("test.is_retry") == null &&
+        it.getTag("test.failure_suppressed") == null &&
+        it.getTag("test.final_status").toString() == "fail" &&
+        it.getTag("test.has_failed_all_retries") == null
+    }
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
+  }
+
+  def "test early flakiness detection invocationCount counts test identity once toward threshold"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([new TestFQN("org.example.KnownSuite", "known_test")])
+
+    when:
+    runTests([TestInvocationCountThreshold], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def repeatedSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_repeated" }
+    def followingSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_following_new" }
+    repeatedSpans.size() == 5
+    followingSpans.size() == 3
+  }
+
+  def "test early flakiness detection parallel data provider retries distinct rows"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    TestParallelDataProviderEfd.reset()
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestParallelDataProviderEfd], null, true, { TestNG testNG ->
+      testNG.setDataProviderThreadCount(1)
+    })
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    def firstRowSpans = testSpans.findAll { it.getTag("test.parameters")?.toString()?.contains("first") }.sort { it.startTime }
+    def secondRowSpans = testSpans.findAll { it.getTag("test.parameters")?.toString()?.contains("second") }.sort { it.startTime }
+    [firstRowSpans, secondRowSpans].every { rowSpans ->
+      rowSpans.size() == 2 &&
+        rowSpans[0].getTag("test.status").toString() == "fail" &&
+        rowSpans[0].getTag("test.failure_suppressed") == true &&
+        rowSpans[1].getTag("test.status").toString() == "pass" &&
+        rowSpans[1].getTag("test.is_retry") == true &&
+        rowSpans[1].getTag("test.final_status").toString() == "pass"
+    }
+  }
+
+  def "test early flakiness detection pooled invocationCount counts test identity once toward threshold"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([new TestFQN("org.example.KnownSuite", "known_test")])
+
+    when:
+    runTests([TestPooledInvocationCountThreshold], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def repeatedSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_repeated_pooled" }
+    def followingSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_following_new" }
+    repeatedSpans.size() == 6
+    followingSpans.size() == 3
+  }
+
+  def "test auto test retries pooled invocationCount retries independent invocations"() {
+    Assumptions.assumeTrue(TestNGUtils.isExceptionSuppressionSupported(currentTestNGVersion))
+
+    given:
+    givenFlakyRetryEnabled(true)
+    givenFlakyTests([new TestFQN("org.example.TestPooledInvocationCountAtr", "test_pooled_atr")])
+
+    when:
+    runTests([TestPooledInvocationCountAtr], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_pooled_atr" }
+    def failSpans = testSpans.findAll { it.getTag("test.status").toString() == "fail" }
+    def passSpans = testSpans.findAll { it.getTag("test.status").toString() == "pass" }
+    testSpans.size() == 4
+    failSpans.size() == 2
+    failSpans.every { it.getTag("test.failure_suppressed") == true }
+    passSpans.size() == 2
+    passSpans.every {
+      it.getTag("test.is_retry") == true &&
+        it.getTag("test.retry_reason").toString() == "auto_test_retry" &&
+        it.getTag("test.final_status").toString() == "pass"
+    }
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "pass" }
+  }
+
+  def "test early flakiness detection factory instances retry independently"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFactoryEfd], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_factory_efd" }
+    def failSpans = testSpans.findAll { it.getTag("test.status").toString() == "fail" }
+    def passSpans = testSpans.findAll { it.getTag("test.status").toString() == "pass" }
+    testSpans.size() == 4
+    failSpans.size() == 2
+    failSpans.every { it.getTag("test.failure_suppressed") == true }
+    passSpans.size() == 2
+    passSpans.every {
+      it.getTag("test.is_retry") == true &&
+        it.getTag("test.final_status").toString() == "pass"
+    }
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "pass" }
   }
 
   def "test impacted tests detection #testcaseName"() {

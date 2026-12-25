@@ -1,9 +1,13 @@
+import static datadog.trace.api.civisibility.execution.TestStatus.fail
+import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static datadog.trace.api.civisibility.execution.TestStatus.skip
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_COUNT
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_FLAKY_RETRY_ONLY_KNOWN_FLAKES
 
 import datadog.trace.api.DisableTestTrace
 import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
+import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.api.civisibility.telemetry.tag.TestFrameworkInstrumentation
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
@@ -14,9 +18,11 @@ import org.example.*
 import org.junit.jupiter.api.Assumptions
 import org.junit.experimental.ParallelComputer
 import org.junit.runner.Computer
+import org.junit.runner.Description
 import org.junit.runner.JUnitCore
 import org.junit.runner.Request
 import org.junit.runner.Result
+import org.junit.runner.notification.RunListener
 import org.junit.runner.notification.RunNotifier
 
 import java.util.concurrent.CompletableFuture
@@ -279,6 +285,113 @@ class JUnit4Test extends CiVisibilityInstrumentationTest {
     "test-efd-new-very-slow-test"       | true    | [TestSucceedVerySlow]  | [] // is executed only once
     "test-efd-faulty-session-threshold" | false   | [TestFailedAndSucceed] | []
     "test-efd-skip-new-test"            | true    | [TestSucceedSkipEfd]   | []
+  }
+
+  def "test early flakiness detection mixed outcomes suppress failure and pass build (#testcaseName)"() {
+    given:
+    TestFailedAndThenSucceed.EXECUTIONS = 0
+    TestSucceedAndThenFail.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([testClass], true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == firstStatus
+    testSpans[0].getTag("test.failure_suppressed") == (firstStatus == fail ? true : null)
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == secondStatus
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == (secondStatus == fail ? true : null)
+    testSpans[1].getTag("test.final_status") == pass
+    testSpans[1].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == pass }
+
+    where:
+    testcaseName | testClass              | firstStatus | secondStatus
+    "fail-pass"  | TestFailedAndThenSucceed | fail        | pass
+    "pass-fail"  | TestSucceedAndThenFail | pass        | fail
+  }
+
+  def "test early flakiness detection very slow failing test runs once and fails build"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedVerySlow], false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection fail then skip preserves build failure"() {
+    given:
+    TestFailedAndThenSkip.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedAndThenSkip], false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == skip
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status") == fail
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection preserves RunListener testFinished failure"() {
+    given:
+    TestFailedAndThenSucceed.EXECUTIONS = 0
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+    def failingListener = new RunListener() {
+        private boolean threw
+
+        @Override
+        void testFinished(Description description) {
+          if (!threw) {
+            threw = true
+            throw new RuntimeException("listener testFinished boom")
+          }
+        }
+      }
+    runner.addListener(failingListener)
+
+    when:
+    def result = runTestClasses(new Computer(), [TestFailedAndThenSucceed])
+
+    then:
+    result.getFailureCount() == 1
+    result.getFailures()[0].getDescription() == Description.TEST_MECHANISM
+    result.getFailures()[0].getException().getMessage() == "listener testFinished boom"
+
+    cleanup:
+    runner.removeListener(failingListener)
   }
 
   def "test impacted tests detection #testcaseName"() {

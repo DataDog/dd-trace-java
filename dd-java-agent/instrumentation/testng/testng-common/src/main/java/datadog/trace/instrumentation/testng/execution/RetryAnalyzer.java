@@ -2,37 +2,149 @@ package datadog.trace.instrumentation.testng.execution;
 
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestSourceData;
+import datadog.trace.api.civisibility.events.TestEventsHandler;
+import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
+import datadog.trace.api.civisibility.execution.ExecutionAggregation;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
+import datadog.trace.api.civisibility.execution.TestStatus;
+import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
 import datadog.trace.instrumentation.testng.TestEventsHandlerHolder;
 import datadog.trace.instrumentation.testng.TestNGUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
+import javax.annotation.Nullable;
 import org.testng.IRetryAnalyzer;
+import org.testng.ITestContext;
 import org.testng.ITestResult;
 
 public class RetryAnalyzer implements IRetryAnalyzer {
 
-  private volatile TestExecutionPolicy executionPolicy;
+  private static final class InvocationState {
+    TestExecutionPolicy executionPolicy;
+    boolean suppressFailures;
+    Throwable lastFailureThrowable;
+    boolean willRetry;
+  }
 
-  @SuppressFBWarnings(
-      value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
-      justification = "the field is confined to a single thread")
-  private boolean suppressFailures;
+  private static final class PostRetryExecutionPolicy implements TestExecutionPolicy {
+    private static final PostRetryExecutionPolicy NO_SUPPRESS_FAILURES =
+        new PostRetryExecutionPolicy(false);
+    private static final PostRetryExecutionPolicy SUPPRESS_FAILURES =
+        new PostRetryExecutionPolicy(true);
+
+    private final boolean suppressFailures;
+
+    private PostRetryExecutionPolicy(boolean suppressFailures) {
+      this.suppressFailures = suppressFailures;
+    }
+
+    @Override
+    public ExecutionOutcome registerExecution(TestStatus status, long durationMillis) {
+      boolean failureSuppressed = suppressFailures && status == TestStatus.fail;
+      ExecutionAggregation aggregation = ExecutionAggregation.NONE.withExecution(status);
+      TestStatus finalStatus = failureSuppressed ? TestStatus.pass : status;
+      return new ExecutionOutcome() {
+        @Override
+        public boolean failureSuppressed() {
+          return failureSuppressed;
+        }
+
+        @Override
+        public boolean lastExecution() {
+          return true;
+        }
+
+        @Override
+        public ExecutionAggregation aggregation() {
+          return aggregation;
+        }
+
+        @Nullable
+        @Override
+        public RetryReason retryReason() {
+          return null;
+        }
+
+        @Nullable
+        @Override
+        public TestStatus finalStatus() {
+          return finalStatus;
+        }
+      };
+    }
+
+    @Override
+    public boolean applicable() {
+      return false;
+    }
+
+    @Override
+    public boolean suppressFailures() {
+      return suppressFailures;
+    }
+
+    @Override
+    public boolean suppressFailuresOnLastExecution() {
+      return suppressFailures;
+    }
+
+    @Override
+    public boolean failedTestReplayApplicable() {
+      return false;
+    }
+  }
+
+  private final ThreadLocal<InvocationState> invocationState = new ThreadLocal<>();
+
+  private InvocationState getOrCreateState() {
+    InvocationState state = invocationState.get();
+    if (state == null) {
+      state = new InvocationState();
+      invocationState.set(state);
+    }
+    return state;
+  }
 
   public void createExecutionPolicy(ITestResult result) {
-    if (executionPolicy == null) {
-      synchronized (this) {
-        if (executionPolicy == null) {
-          TestIdentifier testIdentifier = TestNGUtils.toTestIdentifier(result);
-          TestSourceData testSourceData = TestNGUtils.toTestSourceData(result);
-          Collection<String> testTags = TestNGUtils.getGroups(result);
-          executionPolicy =
-              TestEventsHandlerHolder.TEST_EVENTS_HANDLER.executionPolicy(
-                  testIdentifier, testSourceData, testTags);
-        }
+    InvocationState state = getOrCreateState();
+    if (state.executionPolicy == null) {
+      TestEventsHandler<TestSuiteDescriptor, ITestResult> handler =
+          TestEventsHandlerHolder.TEST_EVENTS_HANDLER;
+      if (handler == null) {
+        state.executionPolicy = PostRetryExecutionPolicy.NO_SUPPRESS_FAILURES;
+        return;
       }
+      TestIdentifier testIdentifier = TestNGUtils.toTestIdentifier(result);
+      TestSourceData testSourceData = TestNGUtils.toTestSourceData(result);
+      Collection<String> testTags = TestNGUtils.getGroups(result);
+      state.executionPolicy =
+          claimExecutionPolicy(
+              handler,
+              result.getTestContext(),
+              result.getInstance(),
+              testIdentifier,
+              testSourceData,
+              testTags);
     }
+  }
+
+  private static TestExecutionPolicy claimExecutionPolicy(
+      TestEventsHandler<TestSuiteDescriptor, ITestResult> handler,
+      @Nullable ITestContext testContext,
+      @Nullable Object instance,
+      TestIdentifier testIdentifier,
+      TestSourceData testSourceData,
+      Collection<String> testTags) {
+    return TestEventsHandlerHolder.claimExecutionPolicy(
+        handler,
+        testContext,
+        instance,
+        testIdentifier,
+        () -> handler.executionPolicy(testIdentifier, testSourceData, testTags),
+        suppressSubsequentFailures ->
+            Boolean.TRUE.equals(suppressSubsequentFailures)
+                ? PostRetryExecutionPolicy.SUPPRESS_FAILURES
+                : PostRetryExecutionPolicy.NO_SUPPRESS_FAILURES);
   }
 
   @Override
@@ -41,29 +153,80 @@ public class RetryAnalyzer implements IRetryAnalyzer {
       return false;
     }
     createExecutionPolicy(result);
-    return executionPolicy.applicable();
+    return invocationState.get().executionPolicy.applicable();
   }
 
   public void setSuppressFailures(ITestResult result) {
     createExecutionPolicy(result);
-    suppressFailures = executionPolicy.suppressFailures();
+    InvocationState state = invocationState.get();
+    if (result.getStatus() == ITestResult.FAILURE && result.getThrowable() != null) {
+      state.lastFailureThrowable = result.getThrowable();
+    } else if (result.isSuccess()) {
+      state.lastFailureThrowable = null;
+    }
+    state.suppressFailures = state.executionPolicy.suppressFailures();
   }
 
-  public boolean shouldPropagateFailure() {
-    return executionPolicy != null && executionPolicy.propagateFailure();
+  public void setWillRetry(boolean willRetry) {
+    InvocationState state = invocationState.get();
+    if (state != null) {
+      state.willRetry = willRetry;
+    }
   }
 
   public boolean getAndResetSuppressFailures() {
-    boolean suppressFailures = this.suppressFailures;
-    this.suppressFailures = false;
+    InvocationState state = invocationState.get();
+    if (state == null) {
+      return false;
+    }
+    boolean suppressFailures = state.suppressFailures;
+    state.suppressFailures = false;
     return suppressFailures;
   }
 
+  public boolean shouldPropagateFailure() {
+    InvocationState state = invocationState.get();
+    return state != null
+        && state.executionPolicy != null
+        && state.executionPolicy.shouldPropagateFailure();
+  }
+
+  public Throwable getAndResetLastFailureThrowable() {
+    InvocationState state = invocationState.get();
+    if (state == null) {
+      return null;
+    }
+    Throwable throwable = state.lastFailureThrowable;
+    state.lastFailureThrowable = null;
+    return throwable;
+  }
+
+  public void finishAttempt() {
+    InvocationState state = invocationState.get();
+    if (state == null) {
+      return;
+    }
+    if (state.willRetry) {
+      state.willRetry = false;
+      state.suppressFailures = false;
+    } else {
+      invocationState.remove();
+    }
+  }
+
   public TestExecutionTracker getExecutionTracker() {
-    return executionPolicy;
+    InvocationState state = invocationState.get();
+    return state != null ? state.executionPolicy : null;
   }
 
   public static void modifyStatus(ITestResult result) {
+    int status = result.getStatus();
+    if (status != ITestResult.SUCCESS
+        && status != ITestResult.FAILURE
+        && status != ITestResult.SKIP
+        && status != ITestResult.SUCCESS_PERCENTAGE_FAILURE) {
+      return;
+    }
     IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
     if (!(retryAnalyzer instanceof RetryAnalyzer)) {
       // test execution policies not injected
@@ -71,16 +234,18 @@ public class RetryAnalyzer implements IRetryAnalyzer {
     }
     RetryAnalyzer ddRetryAnalyzer = (RetryAnalyzer) retryAnalyzer;
 
-    if (result.getStatus() == ITestResult.FAILURE
-        && ddRetryAnalyzer.getAndResetSuppressFailures()) {
+    if (status == ITestResult.FAILURE && ddRetryAnalyzer.getAndResetSuppressFailures()) {
       // "failed but within success percentage"
       result.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
-    } else if (result.isSuccess() && ddRetryAnalyzer.shouldPropagateFailure()) {
-      // mark status as failed to propagate an earlier failure suppressed by TestNG
+    } else if (status == ITestResult.SKIP && ddRetryAnalyzer.shouldPropagateFailure()) {
+      // An earlier failure was suppressed pending retry, and the retry skipped before any pass.
+      Throwable failure = ddRetryAnalyzer.getAndResetLastFailureThrowable();
       result.setStatus(ITestResult.FAILURE);
       result.setThrowable(
-          new AssertionError(
-              "Datadog: propagating test failure based on aggregated execution results"));
+          failure != null
+              ? failure
+              : new AssertionError("Previous test execution failed before retry was skipped"));
     }
+    ddRetryAnalyzer.finishAttempt();
   }
 }
