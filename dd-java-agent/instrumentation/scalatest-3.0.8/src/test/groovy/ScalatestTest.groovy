@@ -26,6 +26,7 @@ import org.example.TestIgnoredCanceled
 import org.example.TestIgnoredPending
 import org.example.TestParallelFailedThenSucceed
 import org.example.TestParallelSucceed
+import org.example.TestRepeatedSuitePassThenFailEfd
 import org.example.TestSucceed
 import org.example.TestSucceedFlatSpec
 import org.example.TestSucceedMoreCases
@@ -339,6 +340,30 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
 
     where:
     mode << ["runner", "sbt"]
+  }
+
+  def "test early flakiness detection isolates policies across repeated suites with same test id"() {
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestRepeatedSuitePassThenFailEfd], false)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 6
+    testSpans[0..2].every { it.getTag("test.status") == pass }
+    testSpans[2].getTag("test.final_status") == pass
+    testSpans[3..5].every { it.getTag("test.status") == fail }
+    testSpans[3..4].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[5].getTag("test.failure_suppressed") == null
+    testSpans[5].getTag("test.final_status") == fail
+    testSpans[5].getTag("test.has_failed_all_retries") == true
+    allSpans.findAll { it.getTag("span.kind") in ["test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test early flakiness detection all-failing test fails build and sets has_failed_all_retries"() {

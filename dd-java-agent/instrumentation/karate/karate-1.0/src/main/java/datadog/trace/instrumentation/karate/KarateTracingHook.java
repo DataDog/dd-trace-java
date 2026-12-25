@@ -242,7 +242,7 @@ public class KarateTracingHook implements RuntimeHook {
     TestDescriptor testDescriptor = KarateUtils.toTestDescriptor(sr);
     if (result.isFailed() || failedReason != null) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFailure(testDescriptor, failedReason);
-    } else if (result.getStepResults().isEmpty()) {
+    } else if ((sr.engine != null && sr.engine.isAborted()) || result.getStepResults().isEmpty()) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestSkip(testDescriptor, null);
     }
 

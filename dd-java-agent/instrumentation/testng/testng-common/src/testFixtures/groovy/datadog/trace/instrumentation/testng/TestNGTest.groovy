@@ -292,6 +292,24 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status").toString() == "fail" }
   }
 
+  def "test early flakiness detection invocationCount counts test identity once toward threshold"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([new TestFQN("org.example.KnownSuite", "known_test")])
+
+    when:
+    runTests([TestInvocationCountThreshold], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def repeatedSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_repeated" }
+    def followingSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_following_new" }
+    repeatedSpans.size() == 9
+    followingSpans.size() == 3
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)

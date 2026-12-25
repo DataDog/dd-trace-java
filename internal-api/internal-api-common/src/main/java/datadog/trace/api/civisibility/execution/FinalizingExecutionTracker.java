@@ -1,14 +1,12 @@
-package datadog.trace.instrumentation.karate2;
+package datadog.trace.api.civisibility.execution;
 
-import datadog.trace.api.civisibility.execution.ExecutionAggregation;
-import datadog.trace.api.civisibility.execution.TestExecutionTracker;
-import datadog.trace.api.civisibility.execution.TestStatus;
 import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
+import javax.annotation.Nullable;
 
 /**
- * Wraps an in-progress {@link TestExecutionTracker} when Karate aborts the suite and cannot run
- * further retries, recording the current execution as final with its actual failure suppression
- * outcome while preserving accumulated retry metadata and counters.
+ * Wraps an in-progress {@link TestExecutionTracker} when a test framework cannot run further
+ * retries, forcing the current execution to be recorded as the final execution while preserving
+ * accumulated retry metadata, counters, and actual failure suppression state.
  */
 public final class FinalizingExecutionTracker implements TestExecutionTracker {
 
@@ -77,6 +75,7 @@ public final class FinalizingExecutionTracker implements TestExecutionTracker {
       return delegate.aggregation();
     }
 
+    @Nullable
     @Override
     public RetryReason retryReason() {
       return delegate.retryReason();

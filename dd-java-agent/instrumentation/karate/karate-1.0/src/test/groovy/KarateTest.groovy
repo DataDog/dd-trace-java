@@ -21,6 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 import static datadog.trace.api.civisibility.execution.TestStatus.fail
 import static datadog.trace.api.civisibility.execution.TestStatus.pass
+import static datadog.trace.api.civisibility.execution.TestStatus.skip
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 
@@ -188,6 +189,31 @@ class KarateForkedTest extends CiVisibilityInstrumentationTest {
     testcaseName | testClass                   | firstStatus | secondStatus
     "fail-pass"  | TestFailedThenPassEfdKarate | fail        | pass
     "pass-fail"  | TestSucceedThenFailEfdKarate | pass       | fail
+  }
+
+  def "test early flakiness detection fail then abort preserves build failure"() {
+    given:
+    Flaky.resetEfd()
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFailedThenAbortEfdKarate], false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 2
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == null
+    testSpans[1].getTag("test.status") == skip
+    testSpans[1].getTag("test.is_retry") == true
+    testSpans[1].getTag("test.retry_reason") == RetryReason.efd
+    testSpans[1].getTag("test.failure_suppressed") == null
+    testSpans[1].getTag("test.final_status") == fail
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test early flakiness detection very slow failing test runs once and fails build"() {

@@ -26,6 +26,8 @@ import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -36,6 +38,7 @@ public class ExecutionStrategy {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ExecutionStrategy.class);
 
+  private final Set<TestIdentifier> earlyFlakeDetectedTests = ConcurrentHashMap.newKeySet();
   private final AtomicInteger earlyFlakeDetectionsUsed = new AtomicInteger(0);
   private final AtomicInteger autoRetriesUsed = new AtomicInteger(0);
 
@@ -147,7 +150,9 @@ public class ExecutionStrategy {
     if (!noAutoRetry && isEFDApplicable(test, testSource, testTags)) {
       // check-then-act with "earlyFlakeDetectionsUsed" is not atomic here,
       // but we don't care if we go "a bit" over the limit, it does not have to be precise
-      earlyFlakeDetectionsUsed.incrementAndGet();
+      if (executionSettings.isKnownTestsDataAvailable() && earlyFlakeDetectedTests.add(test)) {
+        earlyFlakeDetectionsUsed.incrementAndGet();
+      }
       return new EarlyFlakeDetection(
           executionSettings.getEarlyFlakeDetectionSettings().getExecutionsByDuration(),
           quarantined);

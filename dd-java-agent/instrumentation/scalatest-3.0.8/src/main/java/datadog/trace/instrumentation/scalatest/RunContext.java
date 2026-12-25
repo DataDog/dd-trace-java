@@ -164,10 +164,12 @@ public class RunContext {
     return true;
   }
 
-  public TestExecutionPolicy getOrCreateExecutionPolicy(
+  public TestExecutionPolicy createExecutionPolicy(
       TestIdentifier testIdentifier, TestSourceData testSourceData, Collection<String> testTags) {
-    return executionPolicies.computeIfAbsent(
-        testIdentifier, test -> eventHandler.executionPolicy(test, testSourceData, testTags));
+    TestExecutionPolicy policy =
+        eventHandler.executionPolicy(testIdentifier, testSourceData, testTags);
+    executionPolicies.put(testIdentifier, policy);
+    return policy;
   }
 
   @Nullable
@@ -175,16 +177,17 @@ public class RunContext {
     return executionPolicies.get(testIdentifier);
   }
 
-  @Nullable
-  public TestExecutionTracker popExecutionTracker(TestIdentifier testIdentifier) {
-    TestExecutionPolicy[] holder = new TestExecutionPolicy[1];
-    executionPolicies.computeIfPresent(
-        testIdentifier,
-        (ti, policy) -> {
-          holder[0] = policy;
-          return policy.applicable() ? policy : null;
-        });
-    return holder[0];
+  public void removeCompletedExecutionPolicy(
+      TestIdentifier testIdentifier, @Nullable TestExecutionTracker executionTracker) {
+    if (executionTracker instanceof TestExecutionPolicy
+        && !((TestExecutionPolicy) executionTracker).applicable()) {
+      executionPolicies.remove(testIdentifier, executionTracker);
+    }
+  }
+
+  public void removeExecutionPolicy(
+      TestIdentifier testIdentifier, TestExecutionPolicy executionPolicy) {
+    executionPolicies.remove(testIdentifier, executionPolicy);
   }
 
   public void destroy() {

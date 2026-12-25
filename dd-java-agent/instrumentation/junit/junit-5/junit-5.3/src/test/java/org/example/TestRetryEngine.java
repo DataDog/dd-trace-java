@@ -237,25 +237,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public static TestRetryEngine withSlowPrepareFailThenPass(
       String version, long prepareDelayMillis) {
     String engineId = "custom-slow-prepare-" + UUID.randomUUID();
-    TestRetryEngine engine =
+    return registerLeafRetryFactory(
         new TestRetryEngine(
-            engineId, version, 1, 0, prepareDelayMillis, false, false, false, true, 1, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof Leaf;
-          }
-
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            return engine.new Leaf(newId, ((Leaf) original).methodName);
-          }
-        });
-    return engine;
+            engineId, version, 1, 0, prepareDelayMillis, false, false, false, true, 1, false));
   }
 
   /**
@@ -264,24 +248,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    */
   public static TestRetryEngine withCustomEngineAbort(String version) {
     String engineId = "custom-engine-abort-" + UUID.randomUUID();
-    TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 0, 0, 0L, true, false, false, true, 1, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof Leaf;
-          }
-
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            return engine.new Leaf(newId, ((Leaf) original).methodName);
-          }
-        });
-    return engine;
+    return registerLeafRetryFactory(
+        new TestRetryEngine(engineId, version, 0, 0, 0L, true, false, false, true, 1, false));
   }
 
   /**
@@ -290,24 +258,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    */
   public static TestRetryEngine withFailThenCustomEngineAbort(String version) {
     String engineId = "custom-fail-then-abort-" + UUID.randomUUID();
-    TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 1, 0, 0L, false, true, false, true, 1, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof Leaf;
-          }
-
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            return engine.new Leaf(newId, ((Leaf) original).methodName);
-          }
-        });
-    return engine;
+    return registerLeafRetryFactory(
+        new TestRetryEngine(engineId, version, 1, 0, 0L, false, true, false, true, 1, false));
   }
 
   /**
@@ -317,10 +269,13 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    */
   public static TestRetryEngine withLegacyAssumptionSubclassFailure(String version) {
     String engineId = "custom-legacy-assumption-subclass-" + UUID.randomUUID();
-    TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 0, 0, 0L, false, false, true, true, 1, false);
+    return registerLeafRetryFactory(
+        new TestRetryEngine(engineId, version, 0, 0, 0L, false, false, true, true, 1, false));
+  }
+
+  private static TestRetryEngine registerLeafRetryFactory(TestRetryEngine engine) {
     RetryDescriptorFactories.register(
-        engineId,
+        engine.engineId,
         new RetryDescriptorFactory() {
           @Override
           public boolean canCopy(TestDescriptor original) {

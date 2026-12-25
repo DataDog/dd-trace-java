@@ -17,6 +17,10 @@ public class Flaky {
     efdCounter = 0;
   }
 
+  public static int nextEfdAttempt() {
+    return ++efdCounter;
+  }
+
   public static void failThenPass() {
     assertTrue(++efdCounter >= 2);
   }

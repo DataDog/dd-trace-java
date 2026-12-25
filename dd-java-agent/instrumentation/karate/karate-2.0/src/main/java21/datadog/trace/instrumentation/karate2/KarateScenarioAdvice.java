@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.karate2;
 
+import datadog.trace.api.civisibility.execution.FinalizingExecutionTracker;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;

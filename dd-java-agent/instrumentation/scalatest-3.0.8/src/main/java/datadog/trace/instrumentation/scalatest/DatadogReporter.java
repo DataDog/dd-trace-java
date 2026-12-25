@@ -188,10 +188,11 @@ public class DatadogReporter {
         new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
 
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.popExecutionTracker(testIdentifier);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
+    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestFailure(TestFailed event) {
@@ -211,7 +212,7 @@ public class DatadogReporter {
         new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
 
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.popExecutionTracker(testIdentifier);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     if (throwable instanceof PropagatedTestFailedException) {
@@ -221,6 +222,7 @@ public class DatadogReporter {
       eventHandler.onTestFailure(testDescriptor, throwable);
     }
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
+    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestIgnore(TestIgnored event) {
@@ -239,6 +241,7 @@ public class DatadogReporter {
     TestIdentifier skippableTest = new TestIdentifier(testSuiteName, testName, null);
     Collection<String> categories = context.exclusionTags(skippableTest);
     SkipReason reason = context.getSkipReason(skippableTest);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(skippableTest);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestIgnore(
@@ -251,7 +254,8 @@ public class DatadogReporter {
         categories,
         new TestSourceData(testClass, null, null),
         reason != null ? reason.getDescription() : null,
-        context.popExecutionTracker(skippableTest));
+        executionTracker);
+    context.removeCompletedExecutionPolicy(skippableTest, executionTracker);
   }
 
   private static void onTestCancel(TestCanceled event) {
@@ -279,9 +283,10 @@ public class DatadogReporter {
     }
 
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.popExecutionTracker(testIdentifier);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
 
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
+    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestPending(TestPending event) {
@@ -304,8 +309,9 @@ public class DatadogReporter {
     eventHandler.onTestSkip(testDescriptor, reason);
 
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.popExecutionTracker(testIdentifier);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
 
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
+    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 }
