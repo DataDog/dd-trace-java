@@ -11,6 +11,10 @@ public class TestFailTagRetryDoesNotAbortSuiteKarate {
 
   private static int attempts;
 
+  public static void resetAttempts() {
+    attempts = 0;
+  }
+
   public static void failFirstAttempt() {
     assertTrue(++attempts > 1);
   }

@@ -1,7 +1,9 @@
 package datadog.trace.instrumentation.karate2;
 
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
+import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.RunEvent;
@@ -23,20 +25,25 @@ public class KarateScenarioAdvice {
         return null;
       }
 
-      Scenario scenario = scenarioRuntime.getScenario();
-      ExecutionContext executionContext =
-          InstrumentationContext.get(Scenario.class, ExecutionContext.class)
-              .getOrCompute(scenario, ExecutionContext::create);
+      // Scope each ExecutionContext to the active attempt's ScenarioResult (shared only with this
+      // run's retries below) so reused parsed Features/Scenarios across suites or standalone runs
+      // never inherit stale policy or suppression state.
+      ScenarioResult scenarioResult = scenarioRuntime.getResult();
+      ContextStore<ScenarioResult, ExecutionContext> resultContext =
+          InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class);
+      ExecutionContext executionContext = resultContext.get(scenarioResult);
+      if (executionContext == null) {
+        if (KarateUtils.isSuiteAborted(scenarioRuntime)) {
+          return null;
+        }
+        executionContext = ExecutionContext.create(scenarioRuntime.getScenario());
+        resultContext.put(scenarioResult, executionContext);
+      }
       executionContext.setTestStarted(false);
 
       // Indicate beforehand whether failures should be suppressed. This aligns the ordering with
       // the rest of the frameworks.
       executionContext.beforeExecution();
-      if (scenario.isFail()) {
-        // A parsed scenario can be reused. Associate suppression with this attempt's result.
-        InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class)
-            .put(scenarioRuntime.getResult(), executionContext);
-      }
       return executionContext;
     }
 
@@ -50,28 +57,39 @@ public class KarateScenarioAdvice {
         return;
       }
 
-      Scenario scenario = scenarioRuntime.getScenario();
-      if (scenario.isFail()) {
-        InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class)
-            .remove(scenarioRuntime.getResult());
-      }
+      ContextStore<ScenarioResult, ExecutionContext> resultContext =
+          InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class);
+      resultContext.remove(scenarioRuntime.getResult());
+
       if (thrown != null || !context.isTestStarted()) {
         // avoid retrying an aborted scenario that did not start, as the execution policy will not
         // advance and loop
         return;
       }
+
+      Scenario scenario = scenarioRuntime.getScenario();
       boolean suiteAborted = KarateUtils.isSuiteAborted(scenarioRuntime);
+      TestExecutionPolicy executionPolicy = context.getExecutionPolicy();
       boolean suppressInvertedFailure =
           scenario.isFail()
               && result != null
               && result.isFailed()
-              && context.shouldSuppressFailures()
-              && (!suiteAborted || context.getExecutionPolicy().suppressFailuresOnLastExecution());
+              && (!suiteAborted || executionPolicy.suppressFailuresOnLastExecution())
+              && context.shouldSuppressFailures();
       Throwable invertedError = suppressInvertedFailure ? result.getError() : null;
+      TestExecutionTracker executionTracker = executionPolicy;
+      if (suiteAborted && executionPolicy.suppressFailures()) {
+        boolean failureSuppressedOnAbort =
+            executionPolicy.suppressFailuresOnLastExecution()
+                && (suppressInvertedFailure || result == null || !result.isFailed());
+        executionTracker =
+            FinalizingExecutionTracker.wrap(executionPolicy, failureSuppressedOnAbort);
+      }
       KarateTracingListener.afterScenario(
           scenarioRuntime,
           result,
           context,
+          executionTracker,
           InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class));
       if (suppressInvertedFailure) {
         context.setLastSuppressedError(invertedError);
@@ -85,12 +103,21 @@ public class KarateScenarioAdvice {
 
       try {
         ScenarioResult finalResult = result;
-        TestExecutionPolicy executionPolicy = context.getExecutionPolicy();
         boolean retryAborted = false;
         while (executionPolicy.applicable()) {
+          if (KarateUtils.isSuiteAborted(scenarioRuntime)) {
+            retryAborted = true;
+            break;
+          }
           ScenarioRuntime retry =
               new ScenarioRuntime(scenarioRuntime.getFeatureRuntime(), scenario);
-          ScenarioResult retryResult = retry.call();
+          resultContext.put(retry.getResult(), context);
+          ScenarioResult retryResult;
+          try {
+            retryResult = retry.call();
+          } finally {
+            resultContext.remove(retry.getResult());
+          }
           if (!context.isTestStarted()) {
             retryAborted = true;
             break;
@@ -129,13 +156,14 @@ public class KarateScenarioAdvice {
   public static class SuppressErrorAdvice {
     @Advice.OnMethodEnter
     public static void onAddingStepResult(
+        @Advice.This ScenarioResult result,
         @Advice.Argument(value = 0, readOnly = false) StepResult stepResult,
         @Advice.FieldValue("scenario") Scenario scenario) {
 
       // Keep expected failures intact so Karate can apply the @fail result inversion.
       if (stepResult.isFailed() && !scenario.isFail()) {
         ExecutionContext executionContext =
-            InstrumentationContext.get(Scenario.class, ExecutionContext.class).get(scenario);
+            InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class).get(result);
         if (executionContext == null) {
           return;
         }

@@ -21,6 +21,7 @@ import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.RunEventType;
 import io.karatelabs.core.RunListener;
 import io.karatelabs.core.Runner;
+import io.karatelabs.core.ScenarioResult;
 import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.core.StepRunEvent;
 import io.karatelabs.core.Suite;
@@ -55,7 +56,7 @@ class StepVetoForkedTest extends StepContextRestorationTest {
         testContextStore(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
     KarateTracingListener listener =
         new KarateTracingListener(
-            testContextStore(Scenario.class, ExecutionContext.class),
+            testContextStore(ScenarioResult.class, ExecutionContext.class),
             testContextStore(FeatureRuntime.class, FeatureSuite.class),
             steps);
     List<DDSpan> stepSpans = new ArrayList<>();

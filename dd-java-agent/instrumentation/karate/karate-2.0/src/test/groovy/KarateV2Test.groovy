@@ -218,6 +218,11 @@ class KarateV2ForkedTest extends CiVisibilityInstrumentationTest {
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
     testSpans.size() == 1
     testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+    testSpans[0].getTag("test.has_failed_all_retries") == null
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
   }
 
   def "test suppressed fail-tag EFD retry does not abort the suite"() {

@@ -32,7 +32,7 @@ public class KarateInstrumentation extends InstrumenterModule.CiVisibility
   @Override
   public Map<String, String> contextStore() {
     Map<String, String> contextStores = new HashMap<>();
-    contextStores.put("io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");
+    contextStores.put("io.karatelabs.core.ScenarioResult", packageName + ".ExecutionContext");
     contextStores.put("io.karatelabs.core.FeatureRuntime", packageName + ".FeatureSuite");
     contextStores.put(
         "io.karatelabs.core.ScenarioRuntime", packageName + ".KarateTracingListener$StepContext");
