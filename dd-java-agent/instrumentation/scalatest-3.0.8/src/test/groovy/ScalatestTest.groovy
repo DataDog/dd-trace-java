@@ -51,6 +51,8 @@ import sbt.testing.TaskDef
 
 class ScalatestTest extends CiVisibilityInstrumentationTest {
 
+  private static final long SESSION_END_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(20)
+
   def "test automation exclusions preserve a blocking failure and execute once"() {
     given:
     TestAutomationExcluded.executions().set(0)
@@ -288,7 +290,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     }
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
     testSpans.size() == 2
@@ -325,7 +327,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     }
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
     testSpans.size() == 2
@@ -353,7 +355,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTests([TestRepeatedSuitePassThenFailEfd], false)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
     testSpans.size() == 6
@@ -379,7 +381,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsParallel([TestConcurrentSuitePassThenFailEfd], false)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
     testSpans.size() == 6
@@ -403,7 +405,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsWithSbtFramework([TestFailed], false)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
     testSpans.size() == 3
@@ -425,7 +427,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsWithSbtFramework([TestFailedVerySlow], false)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
     testSpans.size() == 1
@@ -456,7 +458,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsParallel([TestParallelSucceed], true)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
     testSpans.size() == 2
@@ -477,7 +479,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     runTestsParallel([TestParallelFailedThenSucceed], true)
 
     then:
-    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, SESSION_END_TIMEOUT_MILLIS)
     TestParallelFailedThenSucceed.executions().get() == 2
     def testSpans = TEST_WRITER.toList().flatten().findAll { it.getTag("span.kind") == "test" }
     testSpans.size() == 2
