@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
 import com.google.auto.service.AutoService;
 import com.intuit.karate.RuntimeHook;
 import com.intuit.karate.core.Result;
-import com.intuit.karate.core.Scenario;
 import com.intuit.karate.core.ScenarioResult;
 import com.intuit.karate.core.ScenarioRuntime;
 import com.intuit.karate.core.StepResult;
@@ -17,6 +16,7 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import java.util.Collections;
 import java.util.Map;
@@ -45,7 +45,7 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public Map<String, String> contextStore() {
     return Collections.singletonMap(
-        "com.intuit.karate.core.Scenario", packageName + ".ExecutionContext");
+        "com.intuit.karate.core.ScenarioResult", packageName + ".ExecutionContext");
   }
 
   @Override
@@ -65,14 +65,25 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
 
   public static class RetryAdvice {
     @Advice.OnMethodEnter
-    public static void beforeExecute(@Advice.This ScenarioRuntime scenarioRuntime) {
+    public static ExecutionContext beforeExecute(@Advice.This ScenarioRuntime scenarioRuntime) {
       if (KarateTracingHook.skipTracking(scenarioRuntime)) {
-        return;
+        return null;
       }
 
-      ExecutionContext executionContext =
-          InstrumentationContext.get(Scenario.class, ExecutionContext.class)
-              .getOrCompute(scenarioRuntime.scenario, ExecutionContext::create);
+      // Scope each ExecutionContext to the active attempt's ScenarioResult (shared only with this
+      // run's retries below) so reused parsed Features/Scenarios across runs never inherit stale
+      // policy or suppression state.
+      ScenarioResult scenarioResult = scenarioRuntime.result;
+      if (scenarioResult == null) {
+        return null;
+      }
+      ContextStore<ScenarioResult, ExecutionContext> resultContext =
+          InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class);
+      ExecutionContext executionContext = resultContext.get(scenarioResult);
+      if (executionContext == null) {
+        executionContext = ExecutionContext.create(scenarioRuntime.scenario);
+        resultContext.put(scenarioResult, executionContext);
+      }
 
       // Indicate beforehand if the failures should be suppressed. This aligns the ordering with the
       // rest of the frameworks
@@ -81,11 +92,24 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
 
       scenarioRuntime.magicVariables.putIfAbsent(
           KarateUtils.EXECUTION_TRACKER_MAGICVARIABLE, executionPolicy);
+      return executionContext;
     }
 
-    @Advice.OnMethodExit
-    public static void afterExecute(@Advice.This ScenarioRuntime scenarioRuntime) {
-      if (KarateTracingHook.skipTracking(scenarioRuntime)) {
+    @Advice.OnMethodExit(onThrowable = Throwable.class)
+    public static void afterExecute(
+        @Advice.This ScenarioRuntime scenarioRuntime,
+        @Advice.Enter ExecutionContext context,
+        @Advice.Thrown Throwable thrown) {
+      if (context == null) {
+        return;
+      }
+
+      ScenarioResult originalResult = scenarioRuntime.result;
+      ContextStore<ScenarioResult, ExecutionContext> resultContext =
+          InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class);
+      resultContext.remove(originalResult);
+
+      if (thrown != null) {
         return;
       }
 
@@ -94,43 +118,39 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
         return;
       }
 
-      Scenario scenario = scenarioRuntime.scenario;
-      ExecutionContext context =
-          InstrumentationContext.get(Scenario.class, ExecutionContext.class).get(scenario);
-      if (context == null) {
-        return;
-      }
-
-      ScenarioResult originalResult = scenarioRuntime.result;
-      ScenarioResult finalResult = originalResult;
-
-      TestExecutionPolicy executionPolicy = context.getExecutionPolicy();
-      while (executionPolicy.applicable()) {
-        ScenarioRuntime retry =
-            new ScenarioRuntime(scenarioRuntime.featureRuntime, scenarioRuntime.scenario);
-        retry.magicVariables.put(KarateUtils.EXECUTION_TRACKER_MAGICVARIABLE, executionPolicy);
-        retry.run();
-        retry.featureRuntime.result.addResult(retry.result);
-        finalResult = retry.result;
-      }
-
-      // When the scenario is retried, the original runtime's result must reflect the final
-      // attempt's outcome. To avoid final field modifications, the final attempt's failure is
-      // reflected onto the original result via addStepResult
-      if (finalResult.isFailed() && !originalResult.isFailed()) {
-        context.clearSuppressFailures();
-        originalResult.addStepResult(finalResult.getFailedStep());
-      } else if (!finalResult.isFailed()
-          && !originalResult.isFailed()
-          && executionPolicy.shouldPropagateFailure()) {
-        StepResult suppressedStep = context.getAndClearLastSuppressedStepResult();
-        if (suppressedStep != null) {
-          context.clearSuppressFailures();
-          originalResult.addStepResult(suppressedStep);
+      try {
+        ScenarioResult finalResult = originalResult;
+        TestExecutionPolicy executionPolicy = context.getExecutionPolicy();
+        while (executionPolicy.applicable()) {
+          ScenarioRuntime retry =
+              new ScenarioRuntime(scenarioRuntime.featureRuntime, scenarioRuntime.scenario);
+          resultContext.put(retry.result, context);
+          retry.magicVariables.put(KarateUtils.EXECUTION_TRACKER_MAGICVARIABLE, executionPolicy);
+          try {
+            retry.run();
+          } finally {
+            resultContext.remove(retry.result);
+          }
+          retry.featureRuntime.result.addResult(retry.result);
+          finalResult = retry.result;
         }
-      }
 
-      CallDepthThreadLocalMap.reset(ScenarioRuntime.class);
+        // When the scenario is retried, the original runtime's result must reflect the final
+        // attempt's outcome. To avoid final field modifications, the final attempt's failure is
+        // reflected onto the original result via addStepResult
+        if (finalResult.isFailed() && !originalResult.isFailed()) {
+          originalResult.addStepResult(finalResult.getFailedStep());
+        } else if (!finalResult.isFailed()
+            && !originalResult.isFailed()
+            && executionPolicy.shouldPropagateFailure()) {
+          StepResult suppressedStep = context.getAndClearLastSuppressedStepResult();
+          if (suppressedStep != null) {
+            originalResult.addStepResult(suppressedStep);
+          }
+        }
+      } finally {
+        CallDepthThreadLocalMap.reset(ScenarioRuntime.class);
+      }
     }
 
     // Karate 1.0.0 and above
@@ -142,13 +162,14 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
   public static class SuppressErrorAdvice {
     @Advice.OnMethodEnter
     public static void onAddingStepResult(
-        @Advice.Argument(value = 0, readOnly = false) StepResult stepResult,
-        @Advice.FieldValue("scenario") Scenario scenario) {
+        @Advice.This ScenarioResult scenarioResult,
+        @Advice.Argument(value = 0, readOnly = false) StepResult stepResult) {
 
       Result result = stepResult.getResult();
       if (result.isFailed()) {
         ExecutionContext executionContext =
-            InstrumentationContext.get(Scenario.class, ExecutionContext.class).get(scenario);
+            InstrumentationContext.get(ScenarioResult.class, ExecutionContext.class)
+                .get(scenarioResult);
         if (executionContext == null) {
           return;
         }

@@ -24,10 +24,6 @@ public class ExecutionContext {
     this.suppressFailures = executionPolicy.suppressFailures();
   }
 
-  public void clearSuppressFailures() {
-    this.suppressFailures = false;
-  }
-
   public boolean shouldSuppressFailures() {
     if (!suppressFailures) {
       return false;
