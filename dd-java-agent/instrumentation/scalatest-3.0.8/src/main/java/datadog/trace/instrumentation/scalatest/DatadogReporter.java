@@ -98,16 +98,20 @@ public class DatadogReporter {
     boolean parallelized = true;
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
-    eventHandler.onTestSuiteStart(
-        new TestSuiteDescriptor(testSuiteName, testClass),
-        testSuiteName,
-        TEST_FRAMEWORK,
-        TEST_FRAMEWORK_VERSION,
-        testClass,
-        categories,
-        parallelized,
-        TestFrameworkInstrumentation.SCALATEST,
-        null);
+    TestSuiteDescriptor suiteDescriptor = new TestSuiteDescriptor(testSuiteName, testClass);
+    context.onSuiteStart(
+        suiteDescriptor,
+        () ->
+            eventHandler.onTestSuiteStart(
+                suiteDescriptor,
+                testSuiteName,
+                TEST_FRAMEWORK,
+                TEST_FRAMEWORK_VERSION,
+                testClass,
+                categories,
+                parallelized,
+                TestFrameworkInstrumentation.SCALATEST,
+                null));
   }
 
   private static void onSuiteFinish(SuiteCompleted event) {
@@ -121,7 +125,9 @@ public class DatadogReporter {
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
-    eventHandler.onTestSuiteFinish(new TestSuiteDescriptor(testSuiteName, testClass), null);
+    TestSuiteDescriptor suiteDescriptor = new TestSuiteDescriptor(testSuiteName, testClass);
+    context.onSuiteFinish(
+        suiteDescriptor, () -> eventHandler.onTestSuiteFinish(suiteDescriptor, null));
   }
 
   private static void onSuiteAbort(SuiteAborted event) {
@@ -136,8 +142,10 @@ public class DatadogReporter {
     Throwable throwable = event.throwable().getOrElse(null);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
-    eventHandler.onTestSuiteFailure(new TestSuiteDescriptor(testSuiteName, testClass), throwable);
-    eventHandler.onTestSuiteFinish(new TestSuiteDescriptor(testSuiteName, testClass), null);
+    TestSuiteDescriptor suiteDescriptor = new TestSuiteDescriptor(testSuiteName, testClass);
+    eventHandler.onTestSuiteFailure(suiteDescriptor, throwable);
+    context.onSuiteFinish(
+        suiteDescriptor, () -> eventHandler.onTestSuiteFinish(suiteDescriptor, null));
   }
 
   private static void onTestStart(TestStarting event) {
@@ -149,9 +157,9 @@ public class DatadogReporter {
 
     String testSuiteName = event.suiteId();
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
     Collection<String> categories = context.exclusionTags(testIdentifier);
     if (context.itrUnskippable(testIdentifier)) {
       categories.add(CIConstants.Tags.ITR_UNSKIPPABLE_TAG);
@@ -161,7 +169,7 @@ public class DatadogReporter {
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestStart(
         new TestSuiteDescriptor(testSuiteName, testClass),
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier),
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker),
         testName,
         TEST_FRAMEWORK,
         TEST_FRAMEWORK_VERSION,
@@ -169,7 +177,7 @@ public class DatadogReporter {
         categories,
         new TestSourceData(testClass, null, null),
         null,
-        context.getExecutionTracker(testIdentifier));
+        executionTracker);
   }
 
   private static void onTestSuccess(TestSucceeded event) {
@@ -182,17 +190,14 @@ public class DatadogReporter {
     String testSuiteName = event.suiteId();
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
-    TestDescriptor testDescriptor =
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
-
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
     TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
+    TestDescriptor testDescriptor =
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
-    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestFailure(TestFailed event) {
@@ -205,14 +210,12 @@ public class DatadogReporter {
     String testSuiteName = event.suiteId();
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
     Throwable throwable = event.throwable().getOrElse(null);
-    TestDescriptor testDescriptor =
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
-
     TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
     TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
+    TestDescriptor testDescriptor =
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker);
 
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     if (throwable instanceof PropagatedTestFailedException) {
@@ -222,7 +225,6 @@ public class DatadogReporter {
       eventHandler.onTestFailure(testDescriptor, throwable);
     }
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
-    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestIgnore(TestIgnored event) {
@@ -234,7 +236,6 @@ public class DatadogReporter {
 
     String testSuiteName = event.suiteId();
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
 
@@ -246,7 +247,7 @@ public class DatadogReporter {
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestIgnore(
         new TestSuiteDescriptor(testSuiteName, testClass),
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier),
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker),
         testName,
         TEST_FRAMEWORK,
         TEST_FRAMEWORK_VERSION,
@@ -255,7 +256,6 @@ public class DatadogReporter {
         new TestSourceData(testClass, null, null),
         reason != null ? reason.getDescription() : null,
         executionTracker);
-    context.removeCompletedExecutionPolicy(skippableTest, executionTracker);
   }
 
   private static void onTestCancel(TestCanceled event) {
@@ -267,14 +267,15 @@ public class DatadogReporter {
 
     String testSuiteName = event.suiteId();
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
     Throwable throwable = event.throwable().getOrElse(null);
     String reason = throwable != null ? throwable.getMessage() : null;
 
+    TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
     TestDescriptor testDescriptor =
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker);
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     if (throwable instanceof SuppressedTestFailedException) {
       eventHandler.onTestFailure(testDescriptor, throwable.getCause());
@@ -282,11 +283,7 @@ public class DatadogReporter {
       eventHandler.onTestSkip(testDescriptor, reason);
     }
 
-    TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
-
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
-    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 
   private static void onTestPending(TestPending event) {
@@ -298,20 +295,17 @@ public class DatadogReporter {
 
     String testSuiteName = event.suiteId();
     String testName = event.testName();
-    Object testQualifier = null;
     String testParameters = null;
     Class<?> testClass = ScalatestUtils.getClass(event.suiteClassName());
     String reason = "pending";
 
+    TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
+    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
     TestDescriptor testDescriptor =
-        new TestDescriptor(testSuiteName, testClass, testName, testParameters, testQualifier);
+        new TestDescriptor(testSuiteName, testClass, testName, testParameters, executionTracker);
     TestEventsHandler<TestSuiteDescriptor, TestDescriptor> eventHandler = context.getEventHandler();
     eventHandler.onTestSkip(testDescriptor, reason);
 
-    TestIdentifier testIdentifier = new TestIdentifier(testSuiteName, testName, null);
-    TestExecutionTracker executionTracker = context.getExecutionTracker(testIdentifier);
-
     eventHandler.onTestFinish(testDescriptor, null, executionTracker);
-    context.removeCompletedExecutionPolicy(testIdentifier, executionTracker);
   }
 }

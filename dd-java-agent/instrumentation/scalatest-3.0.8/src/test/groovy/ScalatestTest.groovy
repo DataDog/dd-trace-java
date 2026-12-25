@@ -24,6 +24,7 @@ import org.example.TestIgnored
 import org.example.TestIgnoredAsync
 import org.example.TestIgnoredCanceled
 import org.example.TestIgnoredPending
+import org.example.TestConcurrentSuitePassThenFailEfd
 import org.example.TestParallelFailedThenSucceed
 import org.example.TestParallelSucceed
 import org.example.TestRepeatedSuitePassThenFailEfd
@@ -362,6 +363,31 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     testSpans[5].getTag("test.failure_suppressed") == null
     testSpans[5].getTag("test.final_status") == fail
     testSpans[5].getTag("test.has_failed_all_retries") == true
+    allSpans.findAll { it.getTag("span.kind") in ["test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status") == fail }
+  }
+
+  def "test early flakiness detection isolates policies across concurrent suites with same test id"() {
+    given:
+    TestConcurrentSuitePassThenFailEfd.reset()
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTestsParallel([TestConcurrentSuitePassThenFailEfd], false)
+
+    then:
+    spanFilter.waitForSpan({ it.spanType == "test_session_end" }, TimeUnit.SECONDS.toMillis(20))
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 6
+    def passSpans = testSpans.findAll { it.getTag("test.status") == pass }
+    def failSpans = testSpans.findAll { it.getTag("test.status") == fail }
+    passSpans.size() == 3
+    passSpans.count { it.getTag("test.final_status") == pass } == 1
+    failSpans.size() == 3
+    failSpans.count { it.getTag("test.failure_suppressed") == true } == 2
+    failSpans.count { it.getTag("test.failure_suppressed") == null && it.getTag("test.final_status") == fail && it.getTag("test.has_failed_all_retries") == true } == 1
     allSpans.findAll { it.getTag("span.kind") in ["test_module_end", "test_session_end"] }
     .every { it.getTag("test.status") == fail }
   }
