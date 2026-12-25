@@ -51,6 +51,12 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
    */
   private boolean unvalidated;
 
+  /**
+   * Whether a subscriber added during the delivery in progress accepted its document. Guarded by
+   * the subscribers lock.
+   */
+  private boolean acceptedOnReplay;
+
   private boolean started;
 
   public RemoteConfigServiceImpl(final ConfigurationPoller configurationPoller) {
@@ -93,6 +99,7 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
       if (document != null) {
         try {
           subscriber.accept(document);
+          this.acceptedOnReplay = true;
         } catch (final RuntimeException e) {
           // A rejection of a document received with subscribers is already reported.
           requestAgain = this.unvalidated;
@@ -181,6 +188,7 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
       this.currentKey = configKey;
       this.rejectedKeys.remove(configKey);
       this.unvalidated = this.subscribers.isEmpty();
+      this.acceptedOnReplay = false;
       notified = new ArrayList<>(this.subscribers);
     }
     final List<RuntimeException> failures = new ArrayList<>();
@@ -188,7 +196,8 @@ public class RemoteConfigServiceImpl implements ConfigurationChangesTypedListene
     if (!failures.isEmpty() && !accepted) {
       synchronized (this.subscribers) {
         // Only close() can have changed the document in use, as the poller serializes deliveries.
-        if (this.current == content) {
+        // A subscriber added during the delivery counts too: it already uses the document.
+        if (this.current == content && !this.acceptedOnReplay) {
           this.current = previous;
           this.currentKey = previousKey;
           this.rejectedKeys.add(configKey);

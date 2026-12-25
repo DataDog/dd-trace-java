@@ -504,6 +504,29 @@ class RemoteConfigServiceImplTest {
     }
 
     @Test
+    void documentAcceptedByASubscriberAddedDuringItsDeliveryIsInUse() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final List<byte[]> lenient = new ArrayList<>();
+      shared.subscribe(content -> {
+        if (content == invalid) {
+          shared.subscribe(lenient::add);
+          throw new IllegalArgumentException("malformed");
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("b", invalid, null));
+      shared.accept("a", null, null);
+
+      assertEquals(singletonList(invalid), lenient);
+
+      shared.accept("b", null, null);
+
+      assertEquals(asList(invalid, null), lenient);
+    }
+
+    @Test
     void subscriberAddedDuringADeliveryGetsTheNewDocument() {
       final RemoteConfigServiceImpl shared =
           new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
