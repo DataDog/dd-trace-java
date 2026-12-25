@@ -60,14 +60,12 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
       throwableCollector =
           new SuppressingThrowableCollector(
               t -> {
-                if (delegatePredicate.test(t)) {
+                if (delegatePredicate.test(t)
+                    || JUnitPlatformUtils.isExactLegacyAssumptionFailure(t)) {
                   return true;
                 }
                 if (executeDepth[0] > 0) {
                   return false;
-                }
-                if (JUnitPlatformUtils.isExactAssumptionFailure(t)) {
-                  return true;
                 }
                 if (!decided[0]) {
                   decided[1] = policy.suppressCurrentFailure(0L);
@@ -85,14 +83,12 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
       throwableCollector =
           new SuppressingThrowableCollector(
               t -> {
-                if (delegatePredicate.test(t)) {
+                if (delegatePredicate.test(t)
+                    || JUnitPlatformUtils.isExactLegacyAssumptionFailure(t)) {
                   return true;
                 }
                 if (executeDepth[0] > 0) {
                   return false;
-                }
-                if (JUnitPlatformUtils.isExactAssumptionFailure(t)) {
-                  return true;
                 }
                 TestEventsHandlerHolder.markCurrentAttemptFailureSuppressed(t);
                 return true;

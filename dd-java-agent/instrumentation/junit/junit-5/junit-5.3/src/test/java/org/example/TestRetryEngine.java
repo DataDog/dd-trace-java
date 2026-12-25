@@ -45,8 +45,11 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   private final long prepareDelayMillis;
   private final boolean customEngineAbortOnFirst;
   private final boolean customEngineAbortOnSecond;
+  private final boolean customEngineFailsOnTestAborted;
   private final boolean legacyAssumptionExactSkip;
   private final boolean legacyAssumptionSubclassFailure;
+  private final boolean cleanupFailure;
+  private final long testDelayMillis;
   private final boolean registeredFactory;
   private final int leafCount;
   private final boolean includeFailingSnapshotLeaf;
@@ -57,7 +60,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public int supportedLeafExecutions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, 0, 0L, false, false, false, false, false, 1, false);
+    this(
+        engineId, version, failCount, 0, 0L, 0L, false, false, false, false, false, false, false, 1,
+        false);
   }
 
   private TestRetryEngine(
@@ -73,6 +78,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
         failCount,
         0,
         0L,
+        0L,
+        false,
+        false,
         false,
         false,
         false,
@@ -88,10 +96,13 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       int failCount,
       int passCountBeforeFail,
       long prepareDelayMillis,
+      long testDelayMillis,
       boolean customEngineAbortOnFirst,
       boolean customEngineAbortOnSecond,
+      boolean customEngineFailsOnTestAborted,
       boolean legacyAssumptionExactSkip,
       boolean legacyAssumptionSubclassFailure,
+      boolean cleanupFailure,
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
@@ -100,10 +111,13 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     this.failCount = failCount;
     this.passCountBeforeFail = passCountBeforeFail;
     this.prepareDelayMillis = prepareDelayMillis;
+    this.testDelayMillis = testDelayMillis;
     this.customEngineAbortOnFirst = customEngineAbortOnFirst;
     this.customEngineAbortOnSecond = customEngineAbortOnSecond;
+    this.customEngineFailsOnTestAborted = customEngineFailsOnTestAborted;
     this.legacyAssumptionExactSkip = legacyAssumptionExactSkip;
     this.legacyAssumptionSubclassFailure = legacyAssumptionSubclassFailure;
+    this.cleanupFailure = cleanupFailure;
     this.registeredFactory = registeredFactory;
     this.leafCount = leafCount;
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
@@ -206,6 +220,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
             failCount,
             passCountBeforeFail,
             0L,
+            0L,
+            false,
+            false,
             false,
             false,
             false,
@@ -249,6 +266,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
             1,
             0,
             prepareDelayMillis,
+            0L,
+            false,
+            false,
             false,
             false,
             false,
@@ -266,7 +286,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-engine-abort-" + UUID.randomUUID();
     return registerLeafRetryFactory(
         new TestRetryEngine(
-            engineId, version, 0, 0, 0L, true, false, false, false, true, 1, false));
+            engineId, version, 0, 0, 0L, 0L, true, false, false, false, false, false, true, 1,
+            false));
   }
 
   /**
@@ -277,7 +298,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-fail-then-abort-" + UUID.randomUUID();
     return registerLeafRetryFactory(
         new TestRetryEngine(
-            engineId, version, 1, 0, 0L, false, true, false, false, true, 1, false));
+            engineId, version, 1, 0, 0L, 0L, false, true, false, false, false, false, true, 1,
+            false));
   }
 
   /**
@@ -289,7 +311,21 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-legacy-assumption-exact-" + UUID.randomUUID();
     return registerLeafRetryFactory(
         new TestRetryEngine(
-            engineId, version, 0, 0, 0L, false, false, true, false, true, 1, false));
+            engineId, version, 0, 0, 0L, 0L, false, false, false, true, false, false, true, 1,
+            false));
+  }
+
+  /**
+   * Registers a retry-capable engine using JUnit Platform's default {@code
+   * OpenTest4JAwareThrowableCollector} whose test throws an exact JUnit 4 {@link
+   * AssumptionViolatedException} followed by a cleanup failure.
+   */
+  public static TestRetryEngine withLegacyAssumptionThenCleanupFailure(String version) {
+    String engineId = "custom-legacy-assumption-cleanup-" + UUID.randomUUID();
+    return registerLeafRetryFactory(
+        new TestRetryEngine(
+            engineId, version, 0, 0, 0L, 0L, false, false, false, true, false, true, true, 1,
+            false));
   }
 
   /**
@@ -301,7 +337,34 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-legacy-assumption-subclass-" + UUID.randomUUID();
     return registerLeafRetryFactory(
         new TestRetryEngine(
-            engineId, version, 0, 0, 0L, false, false, false, true, true, 1, false));
+            engineId, version, 0, 0, 0L, 0L, false, false, false, false, true, false, true, 1,
+            false));
+  }
+
+  /**
+   * Registers a retry-capable engine whose own {@code ThrowableCollector} classifies {@link
+   * TestAbortedException} as a failure (only {@link CustomEngineAbortException} is an abort).
+   */
+  public static TestRetryEngine withTestAbortedClassifiedAsFailure(
+      String version, long testDelayMillis) {
+    String engineId = "custom-test-aborted-failure-" + UUID.randomUUID();
+    return registerLeafRetryFactory(
+        new TestRetryEngine(
+            engineId,
+            version,
+            0,
+            0,
+            0L,
+            testDelayMillis,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            1,
+            false));
   }
 
   private static TestRetryEngine registerLeafRetryFactory(TestRetryEngine engine) {
@@ -399,6 +462,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   @Override
   protected ThrowableCollector.Factory createThrowableCollectorFactory(ExecutionRequest request) {
+    if (customEngineFailsOnTestAborted) {
+      return () -> new ThrowableCollector(t -> t instanceof CustomEngineAbortException);
+    }
     if (customEngineAbortOnFirst || customEngineAbortOnSecond) {
       return () ->
           new ThrowableCollector(
@@ -414,6 +480,16 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   public void test() {
     executions++;
+    if (testDelayMillis > 0L) {
+      try {
+        Thread.sleep(testDelayMillis);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+    if (customEngineFailsOnTestAborted) {
+      throw new TestAbortedException("engine treats TestAbortedException as failure");
+    }
     if (legacyAssumptionExactSkip) {
       throw new AssumptionViolatedException("legacy assumption skip");
     }
@@ -479,6 +555,13 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       supportedLeafExecutions++;
       test();
       return context;
+    }
+
+    @Override
+    public void cleanUp(EngineExecutionContext context) {
+      if (cleanupFailure) {
+        throw new IllegalStateException("cleanup failed after assumption");
+      }
     }
   }
 

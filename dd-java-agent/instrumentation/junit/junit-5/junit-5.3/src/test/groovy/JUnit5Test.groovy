@@ -14,6 +14,7 @@ import datadog.trace.api.civisibility.config.TestIdentifier
 import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.api.telemetry.LogCollector
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
+import datadog.trace.civisibility.config.ExecutionsByDuration
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils
 import datadog.trace.instrumentation.junit5.LegacyJupiterRunner
@@ -379,6 +380,79 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     testSpans[0].getTag("test.status") == skip
     testSpans[0].getTag("test.final_status") == skip
     testSpans[0].getTag("test.failure_suppressed") == null
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection OpenTest4J collector exact legacy assumption followed by cleanup failure stays failed"() {
+    given:
+    def engine = TestRetryEngine.withLegacyAssumptionThenCleanupFailure("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 3
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans.every { it.getTag("test.status") == fail }
+    testSpans[0..1].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test early flakiness detection slow TestAbortedException classified as failure by custom engine fails build"() {
+    given:
+    def engine = TestRetryEngine.withTestAbortedClassifiedAsFailure("2.0.0", 100L)
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenEarlyFlakinessDetectionExecutionsByDuration([new ExecutionsByDuration(50L, 3)])
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    listener.testsByStatus[ABORTED] == null || listener.testsByStatus[ABORTED].isEmpty()
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == null
+    testSpans[0].getTag("test.final_status") == fail
+
+    cleanup:
+    engine?.close()
+  }
+
+  def "test quarantined TestAbortedException classified as failure by custom engine records suppressed failure"() {
+    given:
+    def engine = TestRetryEngine.withTestAbortedClassifiedAsFailure("2.0.0", 0L)
+    givenQuarantinedTests([new TestFQN(TestRetryEngine.name, "test")])
+
+    when:
+    def listener = runTests([TestRetryEngine], true, engine)
+
+    then:
+    engine.executions == 1
+    listener.testsByStatus[FAILED] == null || listener.testsByStatus[FAILED].isEmpty()
+    listener.testsByStatus[ABORTED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    testSpans.size() == 1
+    testSpans[0].getTag("test.status") == fail
+    testSpans[0].getTag("test.failure_suppressed") == true
+    testSpans[0].getTag("test.final_status") == pass
 
     cleanup:
     engine?.close()

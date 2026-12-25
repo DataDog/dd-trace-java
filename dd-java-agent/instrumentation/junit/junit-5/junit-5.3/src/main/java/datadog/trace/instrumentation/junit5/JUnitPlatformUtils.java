@@ -208,22 +208,55 @@ public abstract class JUnitPlatformUtils {
     if (testExecutionResult.getStatus() == TestExecutionResult.Status.ABORTED) {
       return !TestEventsHandlerHolder.isCurrentAttemptFailureSuppressed(throwable);
     }
-    // Preserve legacy exact-type assumption handling for non-aborted results.
-    return throwable != null && isExactAssumptionFailure(throwable);
+    // Preserve legacy exact-type JUnit 4 assumption handling for non-aborted results,
+    // unless a non-assumption failure (e.g. from cleanup) was attached as suppressed.
+    return throwable != null
+        && isExactLegacyAssumptionFailure(throwable)
+        && !hasNonAssumptionSuppressed(throwable);
   }
 
-  public static boolean isExactAssumptionFailure(Throwable throwable) {
-    return isAssumptionFailure(throwable, false);
+  public static boolean isExactLegacyAssumptionFailure(Throwable throwable) {
+    if (throwable == null) {
+      return false;
+    }
+    switch (throwable.getClass().getName()) {
+      case "org.junit.AssumptionViolatedException":
+      case "org.junit.internal.AssumptionViolatedException":
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private static boolean hasNonAssumptionSuppressed(Throwable throwable) {
+    for (Throwable suppressed : throwable.getSuppressed()) {
+      if (!isExactLegacyAssumptionFailure(suppressed)
+          && !isOpenTest4jAssumptionFailure(suppressed)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isOpenTest4jAssumptionFailure(Throwable throwable) {
+    for (Class<?> clazz = throwable.getClass();
+        clazz != null && clazz != Object.class;
+        clazz = clazz.getSuperclass()) {
+      switch (clazz.getName()) {
+        case "org.opentest4j.TestAbortedException":
+        case "org.opentest4j.TestSkippedException":
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
   }
 
   public static boolean isAssumptionFailure(Throwable throwable) {
-    return isAssumptionFailure(throwable, true);
-  }
-
-  private static boolean isAssumptionFailure(Throwable throwable, boolean includeSubclasses) {
     for (Class<?> clazz = throwable.getClass();
         clazz != null && clazz != Object.class;
-        clazz = includeSubclasses ? clazz.getSuperclass() : null) {
+        clazz = clazz.getSuperclass()) {
       switch (clazz.getName()) {
         case "org.junit.AssumptionViolatedException":
         case "org.junit.internal.AssumptionViolatedException":
