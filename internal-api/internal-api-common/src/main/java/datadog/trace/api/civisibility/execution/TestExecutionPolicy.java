@@ -75,4 +75,13 @@ public interface TestExecutionPolicy extends TestExecutionTracker {
   default boolean suppressFailuresOnLastExecution() {
     return false;
   }
+
+  /**
+   * Returns whether repeated framework-level invocations of the same test identity on one test
+   * instance (such as TestNG {@code invocationCount}) should share a single policy claim so that
+   * session-level detection thresholds are counted once.
+   */
+  default boolean claimOncePerTestIdentity() {
+    return false;
+  }
 }

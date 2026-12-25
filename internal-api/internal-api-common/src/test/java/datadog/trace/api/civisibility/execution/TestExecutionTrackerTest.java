@@ -62,6 +62,7 @@ class TestExecutionTrackerTest {
     assertFalse(nonSuppressing.suppressCurrentFailure(10L));
     assertFalse(nonSuppressing.hasSuppressedFailure());
     assertFalse(nonSuppressing.suppressFailuresOnLastExecution());
+    assertFalse(nonSuppressing.claimOncePerTestIdentity());
 
     TestExecutionPolicy suppressing = new StubPolicy(true);
     assertTrue(suppressing.suppressFailures(10L));

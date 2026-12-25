@@ -66,6 +66,9 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
                 if (executeDepth[0] > 0) {
                   return false;
                 }
+                if (JUnitPlatformUtils.isExactAssumptionFailure(t)) {
+                  return true;
+                }
                 if (!decided[0]) {
                   decided[1] = policy.suppressCurrentFailure(0L);
                   decided[0] = true;
@@ -87,6 +90,9 @@ public class ThrowableCollectorFactoryWrapper implements ThrowableCollector.Fact
                 }
                 if (executeDepth[0] > 0) {
                   return false;
+                }
+                if (JUnitPlatformUtils.isExactAssumptionFailure(t)) {
+                  return true;
                 }
                 TestEventsHandlerHolder.markCurrentAttemptFailureSuppressed(t);
                 return true;

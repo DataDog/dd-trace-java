@@ -158,6 +158,11 @@ public class EarlyFlakeDetection implements TestExecutionPolicy {
     return suppressFailures || passed;
   }
 
+  @Override
+  public boolean claimOncePerTestIdentity() {
+    return true;
+  }
+
   private int getExecutions(long durationMillis) {
     for (ExecutionsByDuration e : executionsByDuration) {
       if (durationMillis <= e.getDurationMillis()) {

@@ -209,7 +209,11 @@ public abstract class JUnitPlatformUtils {
       return !TestEventsHandlerHolder.isCurrentAttemptFailureSuppressed(throwable);
     }
     // Preserve legacy exact-type assumption handling for non-aborted results.
-    return throwable != null && isAssumptionFailure(throwable, false);
+    return throwable != null && isExactAssumptionFailure(throwable);
+  }
+
+  public static boolean isExactAssumptionFailure(Throwable throwable) {
+    return isAssumptionFailure(throwable, false);
   }
 
   public static boolean isAssumptionFailure(Throwable throwable) {

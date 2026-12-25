@@ -14,6 +14,7 @@ import datadog.trace.instrumentation.testng.TestNGUtils;
 import java.util.Collection;
 import javax.annotation.Nullable;
 import org.testng.IRetryAnalyzer;
+import org.testng.ITestContext;
 import org.testng.ITestResult;
 
 public class RetryAnalyzer implements IRetryAnalyzer {
@@ -118,18 +119,25 @@ public class RetryAnalyzer implements IRetryAnalyzer {
       Collection<String> testTags = TestNGUtils.getGroups(result);
       state.executionPolicy =
           claimExecutionPolicy(
-              handler, result.getInstance(), testIdentifier, testSourceData, testTags);
+              handler,
+              result.getTestContext(),
+              result.getInstance(),
+              testIdentifier,
+              testSourceData,
+              testTags);
     }
   }
 
   private static TestExecutionPolicy claimExecutionPolicy(
       TestEventsHandler<TestSuiteDescriptor, ITestResult> handler,
+      @Nullable ITestContext testContext,
       @Nullable Object instance,
       TestIdentifier testIdentifier,
       TestSourceData testSourceData,
       Collection<String> testTags) {
     return TestEventsHandlerHolder.claimExecutionPolicy(
         handler,
+        testContext,
         instance,
         testIdentifier,
         () -> handler.executionPolicy(testIdentifier, testSourceData, testTags),

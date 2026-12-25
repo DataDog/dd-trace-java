@@ -5,8 +5,6 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.DDTest;
-import datadog.trace.api.civisibility.events.TestEventsHandler;
-import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.testng.execution.RetryAnnotationTransformer;
@@ -64,17 +62,13 @@ public class TestNGInstrumentation extends InstrumenterModule.CiVisibility
       ContextStore<ITestResult, DDTest> contextStore =
           InstrumentationContext.get(ITestResult.class, DDTest.class);
       TestEventsHandlerHolder.setContextStore(contextStore);
-      TestEventsHandler<TestSuiteDescriptor, ITestResult> handler =
-          TestEventsHandlerHolder.startAndGetHandler();
+      TestEventsHandlerHolder.start();
 
       final TracingListener tracingListener = new TracingListener();
       testNG.addListener((ITestNGListener) tracingListener);
 
       TestNGSuiteListener suiteListener = new TestNGSuiteListener(tracingListener);
       testNG.addListener((ITestNGListener) suiteListener);
-
-      TestNGExecutionListener executionListener = new TestNGExecutionListener(handler);
-      testNG.addListener((ITestNGListener) executionListener);
 
       if (Config.get().isCiVisibilityExecutionPoliciesEnabled()) {
         final RetryAnnotationTransformer transformer =
