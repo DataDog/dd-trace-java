@@ -1,6 +1,9 @@
 package com.datadog.featureflag;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
+import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -12,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -296,6 +300,284 @@ class RemoteConfigServiceImplTest {
 
     verify(poller, times(2)).start();
     verify(poller, times(2)).stop();
+  }
+
+  /**
+   * A configuration moving between keys, as Remote Configuration does when it changes targeting.
+   */
+  @Nested
+  class KeyReplacement {
+    private final byte[] invalid = "invalid".getBytes(UTF_8);
+    private final RemoteConfigServiceImpl service =
+        new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+
+    /** What the subscriber was told, in order: documents, or {@code null} to clear the flags. */
+    private final List<String> received = new ArrayList<>();
+
+    @BeforeEach
+    void subscribe() {
+      service.subscribe(this::receive);
+    }
+
+    private void receive(final byte[] content) {
+      if (content == invalid) {
+        throw new IllegalArgumentException("malformed");
+      }
+      received.add(content == null ? null : new String(content, UTF_8));
+    }
+
+    private void deliver(final String key, final String document) {
+      service.accept(key, document.getBytes(UTF_8), null);
+    }
+
+    private void reject(final String key) {
+      assertThrows(IllegalArgumentException.class, () -> service.accept(key, invalid, null));
+    }
+
+    private void remove(final String key) {
+      service.accept(key, null, null);
+    }
+
+    private List<String> replayed() throws Exception {
+      final List<String> replayed = new ArrayList<>();
+      service.subscribe(content -> replayed.add(new String(content, UTF_8))).close();
+      return replayed;
+    }
+
+    @Test
+    void repeatedReplacementsNeverClearTheFlags() throws Exception {
+      final List<String> expected = new ArrayList<>();
+      deliver("a", "from a");
+      expected.add("from a");
+      for (int i = 0; i < 10; i++) {
+        final String next = i % 2 == 0 ? "b" : "a";
+        // The poller delivers changes before removals.
+        deliver(next, "from " + next);
+        remove(i % 2 == 0 ? "a" : "b");
+        expected.add("from " + next);
+      }
+
+      assertEquals(expected, received);
+      assertEquals(singletonList("from a"), replayed());
+    }
+
+    @Test
+    void removalBeforeTheReplacementEndsWithTheReplacement() throws Exception {
+      deliver("a", "from a");
+      remove("a");
+      deliver("b", "from b");
+
+      assertEquals(asList("from a", null, "from b"), received);
+      assertEquals(singletonList("from b"), replayed());
+    }
+
+    @Test
+    void removingAKeyNotInUseChangesNothing() throws Exception {
+      deliver("a", "from a");
+      remove("never delivered");
+
+      assertEquals(singletonList("from a"), received);
+      assertEquals(singletonList("from a"), replayed());
+    }
+
+    @Test
+    void removingTheKeyInUseClearsTheFlagsOnce() throws Exception {
+      deliver("a", "from a");
+      deliver("b", "from b");
+      remove("a");
+      remove("b");
+      remove("b");
+
+      assertEquals(asList("from a", "from b", null), received);
+      assertEquals(emptyList(), replayed());
+    }
+
+    @Test
+    void rejectedReplacementKeepsTheLastDocumentUntilItIsRemoved() throws Exception {
+      deliver("a", "from a");
+      reject("b");
+      remove("a");
+
+      assertEquals(singletonList("from a"), received);
+      assertEquals(singletonList("from a"), replayed());
+
+      remove("b");
+
+      assertEquals(asList("from a", null), received);
+      assertEquals(emptyList(), replayed());
+    }
+
+    @Test
+    void secondRejectedReplacementKeepsTheLastDocument() {
+      deliver("a", "from a");
+      reject("b");
+      remove("a");
+      reject("c");
+      remove("b");
+
+      assertEquals(singletonList("from a"), received);
+
+      remove("c");
+
+      assertEquals(asList("from a", null), received);
+    }
+
+    @Test
+    void correctedReplacementIsApplied() {
+      deliver("a", "from a");
+      reject("b");
+      remove("a");
+      deliver("b", "from b");
+      remove("b");
+
+      assertEquals(asList("from a", "from b", null), received);
+    }
+
+    @Test
+    void rejectedUpdateOfTheKeyInUseKeepsItUntilItIsRemoved() {
+      deliver("a", "from a");
+      reject("a");
+
+      assertEquals(singletonList("from a"), received);
+
+      remove("a");
+
+      assertEquals(asList("from a", null), received);
+    }
+
+    @Test
+    void documentAcceptedByOneSubscriberIsInUse() throws Exception {
+      final List<byte[]> lenient = new ArrayList<>();
+      service.subscribe(lenient::add);
+      deliver("a", "from a");
+      reject("b");
+      assertEquals(singletonList("invalid"), replayed());
+      remove("a");
+      remove("b");
+
+      assertEquals(3, lenient.size());
+      assertSame(invalid, lenient.get(1));
+      assertNull(lenient.get(2));
+      assertEquals(asList("from a", null), received);
+    }
+
+    @Test
+    void closeForgetsTheKeys() throws Exception {
+      deliver("a", "from a");
+      reject("b");
+      service.close();
+
+      assertEquals(emptyList(), replayed());
+
+      subscribe();
+      deliver("c", "from c");
+      remove("c");
+
+      assertEquals(asList("from a", "from c", null), received);
+    }
+
+    @Test
+    void removingARejectedKeyKeepsTheDocumentInUse() throws Exception {
+      deliver("a", "from a");
+      reject("b");
+      remove("b");
+
+      assertEquals(singletonList("from a"), received);
+      assertEquals(singletonList("from a"), replayed());
+    }
+
+    @Test
+    void subscriberAddedDuringARejectedDeliveryGetsTheDocumentInUse() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      shared.subscribe(content -> {
+        if (content == invalid) {
+          shared.subscribe(this::receive);
+          throw new IllegalArgumentException("malformed");
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("b", invalid, null));
+
+      assertEquals(singletonList("from a"), received);
+    }
+
+    @Test
+    void documentAcceptedByASubscriberAddedDuringItsDeliveryIsInUse() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final List<byte[]> lenient = new ArrayList<>();
+      shared.subscribe(content -> {
+        if (content == invalid) {
+          shared.subscribe(lenient::add);
+          throw new IllegalArgumentException("malformed");
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("b", invalid, null));
+      shared.accept("a", null, null);
+
+      assertEquals(singletonList(invalid), lenient);
+
+      shared.accept("b", null, null);
+
+      assertEquals(asList(invalid, null), lenient);
+    }
+
+    @Test
+    void subscriberAddedDuringADeliveryGetsTheNewDocument() {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final byte[] replacement = "from b".getBytes(UTF_8);
+      shared.subscribe(content -> {
+        if (content == replacement) {
+          shared.subscribe(this::receive);
+        }
+      });
+      shared.accept("a", "from a".getBytes(UTF_8), null);
+      shared.accept("b", replacement, null);
+
+      assertEquals(singletonList("from b"), received);
+    }
+
+    @Test
+    void requestingTheDocumentsAgainForgetsTheKeyInUse() {
+      final ConfigurationPoller poller = mock(ConfigurationPoller.class);
+      final RemoteConfigServiceImpl shared = new RemoteConfigServiceImpl(poller);
+      shared.accept("a", invalid, null);
+      // The poller applies another key just before it forgets every key.
+      doAnswer(
+              invocation -> {
+                shared.accept("b", "from b".getBytes(UTF_8), null);
+                return null;
+              })
+          .when(poller)
+          .removeListeners(Product.FFE_FLAGS);
+      shared.subscribe(this::receive);
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("c", invalid, null));
+      shared.accept("c", null, null);
+
+      assertEquals(asList("from b", null), received);
+    }
+
+    @Test
+    void requestingTheDocumentsAgainForgetsTheRejectedKeys() throws Exception {
+      final RemoteConfigServiceImpl shared =
+          new RemoteConfigServiceImpl(mock(ConfigurationPoller.class));
+      final AutoCloseable first = shared.subscribe(this::receive);
+      assertThrows(IllegalArgumentException.class, () -> shared.accept("a", invalid, null));
+      first.close();
+      shared.accept("b", invalid, null);
+      // Rejecting a document no subscriber had validated makes the poller forget every key, so it
+      // never reports the removal of the ones that are gone by its next response.
+      shared.subscribe(this::receive);
+      shared.accept("c", "from c".getBytes(UTF_8), null);
+      shared.accept("c", null, null);
+
+      assertEquals(asList("from c", null), received);
+    }
   }
 
   @Nested

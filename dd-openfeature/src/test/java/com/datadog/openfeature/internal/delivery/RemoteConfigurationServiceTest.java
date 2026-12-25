@@ -49,6 +49,19 @@ class RemoteConfigurationServiceTest {
   }
 
   @Test
+  void rejectsANullDocument() {
+    final CapturingSource source = new CapturingSource();
+    final List<ServerConfiguration> received = new ArrayList<>();
+    final RemoteConfigurationService service = new RemoteConfigurationService(source);
+    service.start(received::add);
+
+    assertThrows(
+        IllegalArgumentException.class, () -> source.listener.accept("null".getBytes(UTF_8)));
+
+    assertEquals(0, received.size());
+  }
+
+  @Test
   void closeUnsubscribesOnce() {
     final CapturingSource source = new CapturingSource();
     final RemoteConfigurationService service = new RemoteConfigurationService(source);
