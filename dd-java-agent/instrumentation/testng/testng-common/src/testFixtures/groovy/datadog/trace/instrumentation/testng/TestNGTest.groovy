@@ -359,6 +359,33 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     followingSpans.size() == 3
   }
 
+  def "test early flakiness detection factory instances retry independently"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestFactoryEfd], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_factory_efd" }
+    def failSpans = testSpans.findAll { it.getTag("test.status").toString() == "fail" }
+    def passSpans = testSpans.findAll { it.getTag("test.status").toString() == "pass" }
+    testSpans.size() == 4
+    failSpans.size() == 2
+    failSpans.every { it.getTag("test.failure_suppressed") == true }
+    passSpans.size() == 2
+    passSpans.every {
+      it.getTag("test.is_retry") == true &&
+        it.getTag("test.final_status").toString() == "pass"
+    }
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "pass" }
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)

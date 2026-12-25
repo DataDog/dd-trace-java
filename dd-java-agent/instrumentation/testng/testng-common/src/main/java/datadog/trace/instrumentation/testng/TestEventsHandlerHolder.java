@@ -7,14 +7,43 @@ import datadog.trace.api.civisibility.events.TestEventsHandler;
 import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.bootstrap.ContextStore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 import org.testng.ITestResult;
 
 public abstract class TestEventsHandlerHolder {
 
+  public static final class PolicyClaimKey {
+    @Nullable private final Object instance;
+    private final TestIdentifier testIdentifier;
+
+    public PolicyClaimKey(@Nullable Object instance, TestIdentifier testIdentifier) {
+      this.instance = instance;
+      this.testIdentifier = testIdentifier;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      if (this == o) {
+        return true;
+      }
+      if (!(o instanceof PolicyClaimKey)) {
+        return false;
+      }
+      PolicyClaimKey that = (PolicyClaimKey) o;
+      return instance == that.instance && Objects.equals(testIdentifier, that.testIdentifier);
+    }
+
+    @Override
+    public int hashCode() {
+      return 31 * System.identityHashCode(instance) + Objects.hashCode(testIdentifier);
+    }
+  }
+
   private static final class PolicyClaims {
     final TestEventsHandler<TestSuiteDescriptor, ITestResult> handler;
-    final ConcurrentHashMap<TestIdentifier, Boolean> suppressSubsequentFailures =
+    final ConcurrentHashMap<PolicyClaimKey, Boolean> suppressSubsequentFailures =
         new ConcurrentHashMap<>();
 
     PolicyClaims(TestEventsHandler<TestSuiteDescriptor, ITestResult> handler) {
@@ -49,7 +78,7 @@ public abstract class TestEventsHandlerHolder {
     }
   }
 
-  public static ConcurrentHashMap<TestIdentifier, Boolean> getPolicyClaims(
+  public static ConcurrentHashMap<PolicyClaimKey, Boolean> getPolicyClaims(
       TestEventsHandler<TestSuiteDescriptor, ITestResult> handler) {
     PolicyClaims current = POLICY_CLAIMS;
     if (current != null && current.handler == handler) {

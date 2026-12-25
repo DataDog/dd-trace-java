@@ -118,26 +118,31 @@ public class RetryAnalyzer implements IRetryAnalyzer {
       TestSourceData testSourceData = TestNGUtils.toTestSourceData(result);
       Collection<String> testTags = TestNGUtils.getGroups(result);
       state.executionPolicy =
-          claimExecutionPolicy(handler, testIdentifier, testSourceData, testTags);
+          claimExecutionPolicy(
+              handler, result.getInstance(), testIdentifier, testSourceData, testTags);
     }
   }
 
   private static TestExecutionPolicy claimExecutionPolicy(
       TestEventsHandler<TestSuiteDescriptor, ITestResult> handler,
+      @Nullable Object instance,
       TestIdentifier testIdentifier,
       TestSourceData testSourceData,
       Collection<String> testTags) {
-    ConcurrentHashMap<TestIdentifier, Boolean> claims =
+    ConcurrentHashMap<TestEventsHandlerHolder.PolicyClaimKey, Boolean> claims =
         TestEventsHandlerHolder.getPolicyClaims(handler);
+    TestEventsHandlerHolder.PolicyClaimKey claimKey =
+        new TestEventsHandlerHolder.PolicyClaimKey(instance, testIdentifier);
     TestExecutionPolicy[] claimed = new TestExecutionPolicy[1];
     Boolean suppressSubsequentFailures =
         claims.compute(
-            testIdentifier,
-            (id, existingSuppress) -> {
+            claimKey,
+            (key, existingSuppress) -> {
               if (existingSuppress != null) {
                 return existingSuppress;
               }
-              TestExecutionPolicy policy = handler.executionPolicy(id, testSourceData, testTags);
+              TestExecutionPolicy policy =
+                  handler.executionPolicy(testIdentifier, testSourceData, testTags);
               claimed[0] = policy;
               return policy.suppressFailuresOnLastExecution();
             });

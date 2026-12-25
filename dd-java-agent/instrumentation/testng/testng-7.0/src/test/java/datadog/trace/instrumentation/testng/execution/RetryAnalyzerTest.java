@@ -26,6 +26,18 @@ import org.testng.ITestResult;
 
 class RetryAnalyzerTest {
 
+  private static final class EqualFactoryInstance {
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof EqualFactoryInstance;
+    }
+
+    @Override
+    public int hashCode() {
+      return 1;
+    }
+  }
+
   private static final class CountingEfdHandler
       extends NoOpTestEventsHandler<TestSuiteDescriptor, ITestResult> {
     private final boolean suppressFailures;
@@ -44,13 +56,15 @@ class RetryAnalyzerTest {
     }
   }
 
-  private static ITestResult testResult(String testName, Object... parameters) {
+  private static ITestResult testResult(Object instance, String testName, Object... parameters) {
     return (ITestResult)
         newProxyInstance(
             ITestResult.class.getClassLoader(),
             new Class<?>[] {ITestResult.class},
             (proxy, method, args) -> {
               switch (method.getName()) {
+                case "getInstance":
+                  return instance;
                 case "getInstanceName":
                   return "org.example.TestSuite";
                 case "getName":
@@ -68,15 +82,16 @@ class RetryAnalyzerTest {
     CountingEfdHandler handler = new CountingEfdHandler(false);
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER = handler;
     try {
+      Object instance = new Object();
       RetryAnalyzer sharedAnalyzer = new RetryAnalyzer();
 
-      ITestResult firstRow = testResult("test_dp", "first");
+      ITestResult firstRow = testResult(instance, "test_dp", "first");
       sharedAnalyzer.createExecutionPolicy(firstRow);
       TestExecutionTracker firstTracker = sharedAnalyzer.getExecutionTracker();
       assertTrue(sharedAnalyzer.retry(firstRow));
       sharedAnalyzer.finishAttempt();
 
-      ITestResult secondRow = testResult("test_dp", "second");
+      ITestResult secondRow = testResult(instance, "test_dp", "second");
       sharedAnalyzer.createExecutionPolicy(secondRow);
       TestExecutionTracker secondTracker = sharedAnalyzer.getExecutionTracker();
       assertTrue(sharedAnalyzer.retry(secondRow));
@@ -89,19 +104,51 @@ class RetryAnalyzerTest {
     }
   }
 
+  @Test
+  void separateFactoryInstancesClaimSeparatePoliciesForSameTestIdentity() {
+    CountingEfdHandler handler = new CountingEfdHandler(false);
+    TestEventsHandlerHolder.TEST_EVENTS_HANDLER = handler;
+    try {
+      EqualFactoryInstance firstInstance = new EqualFactoryInstance();
+      EqualFactoryInstance secondInstance = new EqualFactoryInstance();
+
+      ITestResult firstResult = testResult(firstInstance, "test_factory");
+      RetryAnalyzer firstAnalyzer = new RetryAnalyzer();
+      firstAnalyzer.createExecutionPolicy(firstResult);
+      TestExecutionTracker firstTracker = firstAnalyzer.getExecutionTracker();
+      assertTrue(firstAnalyzer.retry(firstResult));
+      firstAnalyzer.finishAttempt();
+
+      ITestResult secondResult = testResult(secondInstance, "test_factory");
+      RetryAnalyzer secondAnalyzer = new RetryAnalyzer();
+      secondAnalyzer.createExecutionPolicy(secondResult);
+      TestExecutionTracker secondTracker = secondAnalyzer.getExecutionTracker();
+      assertTrue(secondAnalyzer.retry(secondResult));
+      secondAnalyzer.finishAttempt();
+
+      assertEquals(2, handler.policyRequests.get());
+      assertNotSame(firstTracker, secondTracker);
+    } finally {
+      TestEventsHandlerHolder.stop();
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void separateAnalyzersShareSinglePolicyClaimForRepeatedTestIdentity(boolean quarantined) {
+  void separateAnalyzersShareSinglePolicyClaimForRepeatedTestIdentityOnSameInstance(
+      boolean quarantined) {
     CountingEfdHandler handler = new CountingEfdHandler(quarantined);
     TestEventsHandlerHolder.TEST_EVENTS_HANDLER = handler;
     try {
-      ITestResult firstRepetition = testResult("test_repeated");
+      Object sharedInstance = new Object();
+
+      ITestResult firstRepetition = testResult(sharedInstance, "test_repeated");
       RetryAnalyzer firstAnalyzer = new RetryAnalyzer();
       firstAnalyzer.createExecutionPolicy(firstRepetition);
       assertTrue(firstAnalyzer.retry(firstRepetition));
       firstAnalyzer.finishAttempt();
 
-      ITestResult secondRepetition = testResult("test_repeated");
+      ITestResult secondRepetition = testResult(sharedInstance, "test_repeated");
       RetryAnalyzer secondAnalyzer = new RetryAnalyzer();
       secondAnalyzer.createExecutionPolicy(secondRepetition);
       assertFalse(secondAnalyzer.retry(secondRepetition));
