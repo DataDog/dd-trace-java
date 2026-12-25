@@ -313,6 +313,52 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     followingSpans.size() == 3
   }
 
+  def "test early flakiness detection parallel data provider retries distinct rows"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    TestParallelDataProviderEfd.reset()
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestParallelDataProviderEfd], null, true, { TestNG testNG ->
+      testNG.setDataProviderThreadCount(1)
+    })
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }
+    def firstRowSpans = testSpans.findAll { it.getTag("test.parameters")?.toString()?.contains("first") }.sort { it.startTime }
+    def secondRowSpans = testSpans.findAll { it.getTag("test.parameters")?.toString()?.contains("second") }.sort { it.startTime }
+    [firstRowSpans, secondRowSpans].every { rowSpans ->
+      rowSpans.size() == 2 &&
+        rowSpans[0].getTag("test.status").toString() == "fail" &&
+        rowSpans[0].getTag("test.failure_suppressed") == true &&
+        rowSpans[1].getTag("test.status").toString() == "pass" &&
+        rowSpans[1].getTag("test.is_retry") == true &&
+        rowSpans[1].getTag("test.final_status").toString() == "pass"
+    }
+  }
+
+  def "test early flakiness detection pooled invocationCount counts test identity once toward threshold"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([new TestFQN("org.example.KnownSuite", "known_test")])
+
+    when:
+    runTests([TestPooledInvocationCountThreshold], null, true)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def repeatedSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_repeated_pooled" }
+    def followingSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_following_new" }
+    repeatedSpans.size() == 6
+    followingSpans.size() == 3
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)

@@ -48,14 +48,9 @@ public class FailureSuppressingNotifier extends RunNotifier {
     List<RunListener> listeners = JUnit4Utils.runListenersFromRunNotifier(this);
     notifyListeners(listeners, true, listener -> listener.testFinished(description));
 
-    boolean propagate = executionPolicy.shouldPropagateFailure();
-    Failure suppressedFailure = lastSuppressedFailure;
-    if (propagate || !executionPolicy.hasSuppressedFailure()) {
-      lastSuppressedFailure = null;
-    }
-
-    if (propagate) {
-      notifyListeners(listeners, false, listener -> listener.testFailure(suppressedFailure));
+    Failure failureToPropagate = consumeFailureToPropagate();
+    if (failureToPropagate != null) {
+      notifyListeners(listeners, false, listener -> listener.testFailure(failureToPropagate));
     }
     notifyListeners(listeners, false, listener -> listener.testFinished(description));
   }
@@ -70,19 +65,23 @@ public class FailureSuppressingNotifier extends RunNotifier {
     List<RunListener> listeners = JUnit4Utils.runListenersFromRunNotifier(this);
     notifyListeners(listeners, true, listener -> listener.testIgnored(description));
 
+    Failure failureToPropagate = consumeFailureToPropagate();
+    if (failureToPropagate != null) {
+      notifyListeners(listeners, false, listener -> listener.testStarted(description));
+      notifyListeners(listeners, false, listener -> listener.testFailure(failureToPropagate));
+      notifyListeners(listeners, false, listener -> listener.testFinished(description));
+    } else {
+      notifyListeners(listeners, false, listener -> listener.testIgnored(description));
+    }
+  }
+
+  private Failure consumeFailureToPropagate() {
     boolean propagate = executionPolicy.shouldPropagateFailure();
     Failure suppressedFailure = lastSuppressedFailure;
     if (propagate || !executionPolicy.hasSuppressedFailure()) {
       lastSuppressedFailure = null;
     }
-
-    if (propagate) {
-      notifyListeners(listeners, false, listener -> listener.testStarted(description));
-      notifyListeners(listeners, false, listener -> listener.testFailure(suppressedFailure));
-      notifyListeners(listeners, false, listener -> listener.testFinished(description));
-    } else {
-      notifyListeners(listeners, false, listener -> listener.testIgnored(description));
-    }
+    return propagate ? suppressedFailure : null;
   }
 
   @Override

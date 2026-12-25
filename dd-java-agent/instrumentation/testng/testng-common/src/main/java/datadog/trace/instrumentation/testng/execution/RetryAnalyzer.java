@@ -2,6 +2,8 @@ package datadog.trace.instrumentation.testng.execution;
 
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.config.TestSourceData;
+import datadog.trace.api.civisibility.events.TestEventsHandler;
+import datadog.trace.api.civisibility.events.TestSuiteDescriptor;
 import datadog.trace.api.civisibility.execution.ExecutionAggregation;
 import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
@@ -10,6 +12,7 @@ import datadog.trace.api.civisibility.telemetry.tag.RetryReason;
 import datadog.trace.instrumentation.testng.TestEventsHandlerHolder;
 import datadog.trace.instrumentation.testng.TestNGUtils;
 import java.util.Collection;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 import org.testng.IRetryAnalyzer;
 import org.testng.ITestResult;
@@ -92,8 +95,6 @@ public class RetryAnalyzer implements IRetryAnalyzer {
   }
 
   private final ThreadLocal<InvocationState> invocationState = new ThreadLocal<>();
-  private boolean policyInitialized;
-  private boolean suppressSubsequentFailures;
 
   private InvocationState getOrCreateState() {
     InvocationState state = invocationState.get();
@@ -107,26 +108,45 @@ public class RetryAnalyzer implements IRetryAnalyzer {
   public void createExecutionPolicy(ITestResult result) {
     InvocationState state = getOrCreateState();
     if (state.executionPolicy == null) {
-      TestExecutionPolicy policy;
-      synchronized (this) {
-        if (!policyInitialized) {
-          TestIdentifier testIdentifier = TestNGUtils.toTestIdentifier(result);
-          TestSourceData testSourceData = TestNGUtils.toTestSourceData(result);
-          Collection<String> testTags = TestNGUtils.getGroups(result);
-          policy =
-              TestEventsHandlerHolder.TEST_EVENTS_HANDLER.executionPolicy(
-                  testIdentifier, testSourceData, testTags);
-          suppressSubsequentFailures = policy.suppressFailuresOnLastExecution();
-          policyInitialized = true;
-        } else {
-          policy =
-              suppressSubsequentFailures
-                  ? PostRetryExecutionPolicy.SUPPRESS_FAILURES
-                  : PostRetryExecutionPolicy.NO_SUPPRESS_FAILURES;
-        }
+      TestEventsHandler<TestSuiteDescriptor, ITestResult> handler =
+          TestEventsHandlerHolder.TEST_EVENTS_HANDLER;
+      if (handler == null) {
+        state.executionPolicy = PostRetryExecutionPolicy.NO_SUPPRESS_FAILURES;
+        return;
       }
-      state.executionPolicy = policy;
+      TestIdentifier testIdentifier = TestNGUtils.toTestIdentifier(result);
+      TestSourceData testSourceData = TestNGUtils.toTestSourceData(result);
+      Collection<String> testTags = TestNGUtils.getGroups(result);
+      state.executionPolicy =
+          claimExecutionPolicy(handler, testIdentifier, testSourceData, testTags);
     }
+  }
+
+  private static TestExecutionPolicy claimExecutionPolicy(
+      TestEventsHandler<TestSuiteDescriptor, ITestResult> handler,
+      TestIdentifier testIdentifier,
+      TestSourceData testSourceData,
+      Collection<String> testTags) {
+    ConcurrentHashMap<TestIdentifier, Boolean> claims =
+        TestEventsHandlerHolder.getPolicyClaims(handler);
+    TestExecutionPolicy[] claimed = new TestExecutionPolicy[1];
+    Boolean suppressSubsequentFailures =
+        claims.compute(
+            testIdentifier,
+            (id, existingSuppress) -> {
+              if (existingSuppress != null) {
+                return existingSuppress;
+              }
+              TestExecutionPolicy policy = handler.executionPolicy(id, testSourceData, testTags);
+              claimed[0] = policy;
+              return policy.suppressFailuresOnLastExecution();
+            });
+    if (claimed[0] != null) {
+      return claimed[0];
+    }
+    return Boolean.TRUE.equals(suppressSubsequentFailures)
+        ? PostRetryExecutionPolicy.SUPPRESS_FAILURES
+        : PostRetryExecutionPolicy.NO_SUPPRESS_FAILURES;
   }
 
   @Override

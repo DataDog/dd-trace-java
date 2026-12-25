@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.karate2;
 
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
+import static java.util.List.of;
 import static org.example.KarateReports.OUTPUT_DIRECTORY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,8 +57,7 @@ class FailTagSuppressionForkedTest extends AbstractInstrumentationTest {
           @Override
           public TestExecutionPolicy executionPolicy(
               TestIdentifier test, TestSourceData source, Collection<String> tags) {
-            return new EarlyFlakeDetection(
-                List.of(new ExecutionsByDuration(Long.MAX_VALUE, 2)), false);
+            return new EarlyFlakeDetection(of(new ExecutionsByDuration(Long.MAX_VALUE, 2)), false);
           }
 
           @Override
@@ -93,14 +93,14 @@ class FailTagSuppressionForkedTest extends AbstractInstrumentationTest {
     ScenarioRuntime tracked = new ScenarioRuntime(FeatureRuntime.of(suite, feature), scenario);
 
     assertTrue(tracked.call().isPassed());
-    assertEquals(List.of(TestStatus.pass, TestStatus.fail), attempts);
+    assertEquals(of(TestStatus.pass, TestStatus.fail), attempts);
 
     ScenarioResult standalone = new ScenarioRuntime(new KarateJs(resource), scenario).call();
 
     assertTrue(standalone.isFailed(), "Karate must fail an @fail scenario when its steps pass");
     assertEquals(
         ScenarioResult.EXPECT_TEST_TO_FAIL_BECAUSE_OF_FAIL_TAG, standalone.getError().getMessage());
-    assertEquals(List.of(TestStatus.pass, TestStatus.fail), attempts);
+    assertEquals(of(TestStatus.pass, TestStatus.fail), attempts);
   }
 
   @Test
@@ -115,12 +115,12 @@ class FailTagSuppressionForkedTest extends AbstractInstrumentationTest {
     ScenarioRuntime tracked = new ScenarioRuntime(FeatureRuntime.of(suite, feature), scenario);
 
     assertTrue(tracked.call().isPassed());
-    assertEquals(List.of(TestStatus.pass, TestStatus.fail), attempts);
+    assertEquals(of(TestStatus.pass, TestStatus.fail), attempts);
 
     ScenarioResult standalone = new ScenarioRuntime(new KarateJs(resource), scenario).call();
 
     assertTrue(standalone.isFailed(), "Standalone scenario must keep its failing step");
-    assertEquals(List.of(TestStatus.pass, TestStatus.fail), attempts);
+    assertEquals(of(TestStatus.pass, TestStatus.fail), attempts);
   }
 
   @Test
@@ -153,8 +153,7 @@ class FailTagSuppressionForkedTest extends AbstractInstrumentationTest {
             .parallel(1);
     assertEquals(1, secondSuite.getScenarioFailedCount());
     assertEquals(0, secondSuite.getScenarioPassedCount());
-    assertEquals(
-        List.of(TestStatus.fail), attempts.subList(attemptsBeforeSecondSuite, attempts.size()));
+    assertEquals(of(TestStatus.fail), attempts.subList(attemptsBeforeSecondSuite, attempts.size()));
     List<TestExecutionTracker.ExecutionOutcome> secondSuiteOutcomes =
         outcomes.subList(outcomesBeforeSecondSuite, outcomes.size());
     assertEquals(1, secondSuiteOutcomes.size());

@@ -2,6 +2,7 @@ package datadog.trace.api.civisibility.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -90,7 +91,7 @@ class FinalizingExecutionTrackerTest {
     assertFalse(finalized.failureSuppressed());
     assertEquals(TestStatus.skip, finalized.finalStatus());
     assertEquals(ExecutionAggregation.ONLY_PASSED, finalized.aggregation());
-    assertEquals(null, finalized.retryReason());
+    assertNull(finalized.retryReason());
   }
 
   private static TestExecutionTracker.ExecutionOutcome outcome(
