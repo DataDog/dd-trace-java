@@ -5,6 +5,7 @@ import datadog.trace.instrumentation.junit5.execution.RetryDescriptorFactory;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.AssumptionViolatedException;
 import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.ExecutionRequest;
 import org.junit.platform.engine.TestDescriptor;
@@ -31,6 +32,12 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     }
   }
 
+  public static final class LegacyAssumptionSubclassException extends AssumptionViolatedException {
+    public LegacyAssumptionSubclassException(String message) {
+      super(message);
+    }
+  }
+
   private final String engineId;
   private final String version;
   private final int failCount;
@@ -38,6 +45,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   private final long prepareDelayMillis;
   private final boolean customEngineAbortOnFirst;
   private final boolean customEngineAbortOnSecond;
+  private final boolean legacyAssumptionSubclassFailure;
   private final boolean registeredFactory;
   private final int leafCount;
   private final boolean includeFailingSnapshotLeaf;
@@ -48,7 +56,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public int supportedLeafExecutions;
 
   public TestRetryEngine(String engineId, String version, int failCount) {
-    this(engineId, version, failCount, 0, 0L, false, false, false, 1, false);
+    this(engineId, version, failCount, 0, 0L, false, false, false, false, 1, false);
   }
 
   private TestRetryEngine(
@@ -66,6 +74,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
         0L,
         false,
         false,
+        false,
         registeredFactory,
         leafCount,
         includeFailingSnapshotLeaf);
@@ -79,6 +88,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       long prepareDelayMillis,
       boolean customEngineAbortOnFirst,
       boolean customEngineAbortOnSecond,
+      boolean legacyAssumptionSubclassFailure,
       boolean registeredFactory,
       int leafCount,
       boolean includeFailingSnapshotLeaf) {
@@ -89,6 +99,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     this.prepareDelayMillis = prepareDelayMillis;
     this.customEngineAbortOnFirst = customEngineAbortOnFirst;
     this.customEngineAbortOnSecond = customEngineAbortOnSecond;
+    this.legacyAssumptionSubclassFailure = legacyAssumptionSubclassFailure;
     this.registeredFactory = registeredFactory;
     this.leafCount = leafCount;
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
@@ -186,7 +197,17 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
     TestRetryEngine engine =
         new TestRetryEngine(
-            engineId, version, failCount, passCountBeforeFail, 0L, false, false, true, 1, false);
+            engineId,
+            version,
+            failCount,
+            passCountBeforeFail,
+            0L,
+            false,
+            false,
+            false,
+            true,
+            1,
+            false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -218,7 +239,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-slow-prepare-" + UUID.randomUUID();
     TestRetryEngine engine =
         new TestRetryEngine(
-            engineId, version, 1, 0, prepareDelayMillis, false, false, true, 1, false);
+            engineId, version, 1, 0, prepareDelayMillis, false, false, false, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -244,7 +265,7 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public static TestRetryEngine withCustomEngineAbort(String version) {
     String engineId = "custom-engine-abort-" + UUID.randomUUID();
     TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 0, 0, 0L, true, false, true, 1, false);
+        new TestRetryEngine(engineId, version, 0, 0, 0L, true, false, false, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -270,7 +291,34 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public static TestRetryEngine withFailThenCustomEngineAbort(String version) {
     String engineId = "custom-fail-then-abort-" + UUID.randomUUID();
     TestRetryEngine engine =
-        new TestRetryEngine(engineId, version, 1, 0, 0L, false, true, true, 1, false);
+        new TestRetryEngine(engineId, version, 1, 0, 0L, false, true, false, true, 1, false);
+    RetryDescriptorFactories.register(
+        engineId,
+        new RetryDescriptorFactory() {
+          @Override
+          public boolean canCopy(TestDescriptor original) {
+            engine.canCopyCalls.incrementAndGet();
+            return original instanceof Leaf;
+          }
+
+          @Override
+          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+            engine.copyCalls.incrementAndGet();
+            return engine.new Leaf(newId, ((Leaf) original).methodName);
+          }
+        });
+    return engine;
+  }
+
+  /**
+   * Registers a retry-capable engine using JUnit Platform's default {@code
+   * OpenTest4JAwareThrowableCollector} whose test throws a subclass of JUnit 4's {@link
+   * AssumptionViolatedException} (classified as {@code FAILED} by the engine).
+   */
+  public static TestRetryEngine withLegacyAssumptionSubclassFailure(String version) {
+    String engineId = "custom-legacy-assumption-subclass-" + UUID.randomUUID();
+    TestRetryEngine engine =
+        new TestRetryEngine(engineId, version, 0, 0, 0L, false, false, true, true, 1, false);
     RetryDescriptorFactories.register(
         engineId,
         new RetryDescriptorFactory() {
@@ -380,6 +428,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   public void test() {
     executions++;
+    if (legacyAssumptionSubclassFailure) {
+      throw new LegacyAssumptionSubclassException("legacy assumption subclass failure");
+    }
     if (customEngineAbortOnFirst && executions == 1) {
       throw new CustomEngineAbortException("engine-defined abort");
     }

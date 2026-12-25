@@ -273,7 +273,7 @@ public class KarateTracingListener implements RunListener {
 
     if (resultFailed || failedReason != null) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFailure(testDescriptor, failedReason);
-    } else if (result == null || result.getStepResults().isEmpty()) {
+    } else if (result == null || sr.isAborted() || result.getStepResults().isEmpty()) {
       TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestSkip(testDescriptor, null);
     }
 

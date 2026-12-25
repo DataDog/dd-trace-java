@@ -119,11 +119,12 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
     public static void shouldRetryTestMethod(
         @Advice.Argument(1) final ITestResult result,
         @Advice.Return(readOnly = false) boolean retry) {
-      if (!retry && result.isSuccess()) {
-        IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
-        if (retryAnalyzer instanceof RetryAnalyzer) {
+      IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
+      if (retryAnalyzer instanceof RetryAnalyzer) {
+        if (!retry && result.isSuccess()) {
           retry = retryAnalyzer.retry(result);
         }
+        ((RetryAnalyzer) retryAnalyzer).setWillRetry(retry);
       }
     }
   }

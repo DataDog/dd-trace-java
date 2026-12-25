@@ -23,6 +23,10 @@ public class Flaky {
     assertTrue(++efdCounter < 2);
   }
 
+  public static int nextEfdAttempt() {
+    return ++efdCounter;
+  }
+
   public static void failVerySlow() throws InterruptedException {
     Thread.sleep(2100);
     assertTrue(false);

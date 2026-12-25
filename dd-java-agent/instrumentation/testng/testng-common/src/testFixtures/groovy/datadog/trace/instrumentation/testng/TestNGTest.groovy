@@ -267,6 +267,31 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     .every { it.getTag("test.status").toString() == "fail" }
   }
 
+  def "test early flakiness detection invocationCount isolates policy per invocation"() {
+    Assumptions.assumeTrue(TestNGUtils.isEFDSupported(currentTestNGVersion))
+
+    given:
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    runTests([TestInvocationCountPassThenFail], null, false)
+
+    then:
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 6
+    testSpans[0..2].every { it.getTag("test.status").toString() == "pass" }
+    testSpans[2].getTag("test.final_status").toString() == "pass"
+    testSpans[3..5].every { it.getTag("test.status").toString() == "fail" }
+    testSpans[3..4].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[5].getTag("test.failure_suppressed") == null
+    testSpans[5].getTag("test.final_status").toString() == "fail"
+    testSpans[5].getTag("test.has_failed_all_retries") == true
+    allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
+    .every { it.getTag("test.status").toString() == "fail" }
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)

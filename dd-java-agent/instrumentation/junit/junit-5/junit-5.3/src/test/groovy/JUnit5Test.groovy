@@ -360,6 +360,31 @@ class JUnit5Test extends CiVisibilityInstrumentationTest {
     testSpans[2].getTag("test.has_failed_all_retries") == true
   }
 
+  def "test early flakiness detection OpenTest4J collector FAILED legacy assumption subclass stays failed"() {
+    given:
+    def engine = TestRetryEngine.withLegacyAssumptionSubclassFailure("2.0.0")
+    givenEarlyFlakinessDetectionEnabled(true)
+    givenKnownTests([])
+
+    when:
+    def listener = runTests([TestRetryEngine], false, engine)
+
+    then:
+    engine.executions == 3
+    listener.testsByStatus[FAILED].count { it.test } == 1
+    def allSpans = TEST_WRITER.toList().flatten()
+    def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
+    testSpans.size() == 3
+    testSpans.every { it.getTag("test.status") == fail }
+    testSpans[0..1].every { it.getTag("test.failure_suppressed") == true }
+    testSpans[2].getTag("test.failure_suppressed") == null
+    testSpans[2].getTag("test.final_status") == fail
+    testSpans[2].getTag("test.has_failed_all_retries") == true
+
+    cleanup:
+    engine?.close()
+  }
+
   def "test impacted tests detection #testcaseName"() {
     givenImpactedTestsDetectionEnabled(true)
     givenDiff(prDiff)
