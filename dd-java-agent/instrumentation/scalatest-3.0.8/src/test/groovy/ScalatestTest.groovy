@@ -6,6 +6,7 @@ import datadog.trace.api.civisibility.config.TestFQN
 import datadog.trace.api.civisibility.config.TestIdentifier
 import datadog.trace.api.civisibility.telemetry.tag.RetryReason
 import datadog.trace.civisibility.CiVisibilityInstrumentationTest
+import datadog.trace.civisibility.config.ExecutionsByDuration
 import datadog.trace.civisibility.diff.LineDiff
 import datadog.trace.instrumentation.scalatest.ScalatestUtils
 import java.util.concurrent.TimeUnit
@@ -371,6 +372,7 @@ class ScalatestTest extends CiVisibilityInstrumentationTest {
     given:
     TestConcurrentSuitePassThenFailEfd.reset()
     givenEarlyFlakinessDetectionEnabled(true)
+    givenEarlyFlakinessDetectionExecutionsByDuration([new ExecutionsByDuration(Long.MAX_VALUE, 3)])
     givenKnownTests([])
 
     when:

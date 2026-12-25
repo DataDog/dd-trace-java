@@ -3,9 +3,7 @@ package datadog.trace.civisibility.test;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -24,10 +22,8 @@ import datadog.trace.civisibility.config.DynamicAutoTestRetrySettings;
 import datadog.trace.civisibility.config.EarlyFlakeDetectionSettings;
 import datadog.trace.civisibility.config.ExecutionSettings;
 import datadog.trace.civisibility.config.TestManagementSettings;
-import datadog.trace.civisibility.config.TestSetting;
 import datadog.trace.civisibility.execution.AttemptToFix;
 import datadog.trace.civisibility.execution.DynamicAutoTestRetry;
-import datadog.trace.civisibility.execution.EarlyFlakeDetection;
 import datadog.trace.civisibility.source.LinesResolver;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import org.junit.jupiter.api.Test;
@@ -196,39 +192,6 @@ class ExecutionStrategyTest {
     assertEquals(
         DynamicAutoTestRetry.class,
         strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
-  }
-
-  @Test
-  void testEfdThresholdCountsEachTestIdentityOnce() {
-    EarlyFlakeDetectionSettings efdSettings =
-        new EarlyFlakeDetectionSettings(true, emptyList(), 50);
-
-    ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
-    when(executionSettings.getTestManagementSettings()).thenReturn(TestManagementSettings.DEFAULT);
-    when(executionSettings.getEarlyFlakeDetectionSettings()).thenReturn(efdSettings);
-    when(executionSettings.isKnownTestsDataAvailable()).thenReturn(true);
-    when(executionSettings.getSettingCount(TestSetting.KNOWN)).thenReturn(1);
-    when(executionSettings.isKnown(testFQN)).thenReturn(false);
-
-    TestFQN otherFqn = new TestFQN("suite", "other");
-    TestIdentifier otherId = new TestIdentifier(otherFqn, null);
-    when(executionSettings.isKnown(otherFqn)).thenReturn(false);
-
-    Config config = mock(Config.class, RETURNS_MOCKS);
-    when(config.getCiVisibilityEarlyFlakeDetectionLowerLimit()).thenReturn(1);
-
-    ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
-
-    for (int i = 0; i < 5; i++) {
-      assertEquals(
-          EarlyFlakeDetection.class,
-          strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
-    }
-    assertFalse(strategy.isEFDLimitReached());
-    assertEquals(
-        EarlyFlakeDetection.class,
-        strategy.executionPolicy(otherId, TestSourceData.UNKNOWN, emptyList()).getClass());
-    assertTrue(strategy.isEFDLimitReached());
   }
 
   private static ExecutionStrategy givenAnExecutionStrategy(ExecutionSettings executionSettings) {

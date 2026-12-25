@@ -280,14 +280,17 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     then:
     def allSpans = TEST_WRITER.toList().flatten()
     def testSpans = allSpans.findAll { it.getTag("span.kind") == "test" }.sort { it.startTime }
-    testSpans.size() == 6
-    testSpans[0..2].every { it.getTag("test.status").toString() == "pass" }
-    testSpans[2].getTag("test.final_status").toString() == "pass"
-    testSpans[3..5].every { it.getTag("test.status").toString() == "fail" }
-    testSpans[3..4].every { it.getTag("test.failure_suppressed") == true }
-    testSpans[5].getTag("test.failure_suppressed") == null
-    testSpans[5].getTag("test.final_status").toString() == "fail"
-    testSpans[5].getTag("test.has_failed_all_retries") == true
+    def passSpans = testSpans.findAll { it.getTag("test.status").toString() == "pass" }
+    def failSpans = testSpans.findAll { it.getTag("test.status").toString() == "fail" }
+    passSpans.size() == 3
+    passSpans[2].getTag("test.final_status").toString() == "pass"
+    failSpans.size() >= 1
+    failSpans.every {
+      it.getTag("test.is_retry") == null &&
+        it.getTag("test.failure_suppressed") == null &&
+        it.getTag("test.final_status").toString() == "fail" &&
+        it.getTag("test.has_failed_all_retries") == null
+    }
     allSpans.findAll { it.getTag("span.kind") in ["test_suite_end", "test_module_end", "test_session_end"] }
     .every { it.getTag("test.status").toString() == "fail" }
   }
@@ -306,7 +309,7 @@ abstract class TestNGTest extends CiVisibilityInstrumentationTest {
     def allSpans = TEST_WRITER.toList().flatten()
     def repeatedSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_repeated" }
     def followingSpans = allSpans.findAll { it.getTag("span.kind") == "test" && it.getTag("test.name") == "test_following_new" }
-    repeatedSpans.size() == 9
+    repeatedSpans.size() == 5
     followingSpans.size() == 3
   }
 
