@@ -173,6 +173,26 @@ class HttpCallTest {
   }
 
   @Test
+  void normalizesClientTimeoutDuringBodyRead() {
+    final HttpClient client = mock(HttpClient.class);
+    final IOException failure =
+        new IOException(
+            "fixed content-length: 100, bytes received: 1",
+            new IOException(
+                "connection closed locally", new HttpTimeoutException("request timed out")));
+    doReturn(CompletableFuture.failedFuture(failure)).when(client).sendAsync(any(), any());
+    final HttpCall<byte[]> call =
+        new HttpCall<>(
+            client,
+            HttpRequest.newBuilder(URI.create("http://localhost/"))
+                .timeout(Duration.ofSeconds(1))
+                .build(),
+            HttpResponse.BodyHandlers.ofByteArray());
+
+    assertSame(failure, assertThrows(HttpTimeoutException.class, call::execute).getCause());
+  }
+
+  @Test
   void successfulResponsesRemainUsableAfterCancel() throws Exception {
     try (LocalHttpServer server = new LocalHttpServer()) {
       server.enqueue(200, "first").enqueue(200, "second");
