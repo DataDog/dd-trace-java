@@ -1525,6 +1525,14 @@
         "aliases": []
       }
     ],
+    "DD_ENTITY_ID": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_ENV": [
       {
         "version": "A",
@@ -2595,6 +2603,14 @@
         "version": "A",
         "type": "boolean",
         "default": "false",
+        "aliases": []
+      }
+    ],
+    "DD_METRICS_OTEL_CONTAINER_IDENTITY": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "ALL",
         "aliases": []
       }
     ],
@@ -9762,6 +9778,14 @@
         "type": "boolean",
         "default": "true",
         "aliases": ["DD_TRACE_INTEGRATION_REDIS_ENABLED", "DD_INTEGRATION_REDIS_ENABLED"]
+      }
+    ],
+    "DD_TRACE_REDIS_POOL_VALIDATION_ENABLED": [
+      {
+        "version": "B",
+        "type": "boolean",
+        "default": "true",
+        "aliases": ["DD_TRACE_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED", "DD_INTEGRATION_REDIS_POOL_VALIDATION_ENABLED"]
       }
     ],
     "DD_TRACE_REJECTED_EXECUTION_HANDLER_ENABLED": [

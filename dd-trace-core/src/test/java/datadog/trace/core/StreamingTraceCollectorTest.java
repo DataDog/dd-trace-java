@@ -108,8 +108,6 @@ class StreamingTraceCollectorTest {
             false,
             "",
             collector,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty()),

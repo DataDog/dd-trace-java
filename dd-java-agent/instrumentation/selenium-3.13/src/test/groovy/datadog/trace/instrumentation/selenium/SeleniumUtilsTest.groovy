@@ -1,15 +1,15 @@
 package datadog.trace.instrumentation.selenium
 
-import datadog.trace.agent.test.InstrumentationSpecification
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import org.openqa.selenium.SearchContext
+import spock.lang.Specification
 import spock.lang.TempDir
 
-class SeleniumUtilsTest extends InstrumentationSpecification {
+class SeleniumUtilsTest extends Specification {
 
   @TempDir
   Path tempDir

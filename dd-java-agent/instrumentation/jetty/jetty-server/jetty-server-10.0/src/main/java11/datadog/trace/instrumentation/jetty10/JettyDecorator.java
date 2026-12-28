@@ -1,8 +1,9 @@
 package datadog.trace.instrumentation.jetty10;
 
+import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
+
 import datadog.context.Context;
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.instrumentation.jetty.JettyRequestCompletion;
 import javax.servlet.ServletException;
@@ -40,7 +41,7 @@ public class JettyDecorator extends JettySharedDecorator {
     Request request = channel.getRequest();
     Response response = channel.getResponse();
     if (Config.get().isServletPrincipalEnabled() && request.getUserPrincipal() != null) {
-      span.setTag(DDTags.USER_NAME, request.getUserPrincipal().getName());
+      span.setTag(USER_PRINCIPAL, request.getUserPrincipal().getName());
     }
     Object ex = request.getAttribute("javax.servlet.error.exception");
     if (ex instanceof Throwable) {

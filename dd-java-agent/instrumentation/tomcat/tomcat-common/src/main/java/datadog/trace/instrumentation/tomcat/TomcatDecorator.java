@@ -1,12 +1,14 @@
 package datadog.trace.instrumentation.tomcat;
 
+import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
+import static datadog.trace.api.KnownTags.SERVLET_PATH;
+import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_REQUEST_HEADERS_X_DATADOG_ENDPOINT_SCAN;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_REQUEST_HEADERS_X_DATADOG_SECURITY_TEST;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.context.Context;
 import datadog.trace.api.Config;
-import datadog.trace.api.DDTags;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
@@ -138,9 +140,9 @@ public class TomcatDecorator
       if (null == contextPath || contextPath.isEmpty()) {
         contextPath = "/";
       }
-      span.setTag("servlet.context", contextPath);
+      span.setTag(SERVLET_CONTEXT, contextPath);
       if (null != servletPath && !servletPath.isEmpty()) {
-        span.setTag("servlet.path", servletPath);
+        span.setTag(SERVLET_PATH, servletPath);
       }
 
       // Used by AsyncContextInstrumentation because the context path may be reset
@@ -160,7 +162,7 @@ public class TomcatDecorator
   protected void doOnResponse(AgentSpan span, Response response) {
     Request req = response.getRequest();
     if (Config.get().isServletPrincipalEnabled() && req.getUserPrincipal() != null) {
-      span.setTag(DDTags.USER_NAME, req.getUserPrincipal().getName());
+      span.setTag(USER_PRINCIPAL, req.getUserPrincipal().getName());
     }
     Object throwable = req.getAttribute("javax.servlet.error.exception");
     if (throwable == null) {

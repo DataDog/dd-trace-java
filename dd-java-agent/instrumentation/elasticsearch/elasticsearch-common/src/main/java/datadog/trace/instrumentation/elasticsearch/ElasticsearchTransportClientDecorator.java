@@ -1,5 +1,8 @@
 package datadog.trace.instrumentation.elasticsearch;
 
+import static datadog.trace.api.KnownTags.ELASTICSEARCH_ACTION;
+import static datadog.trace.api.KnownTags.ELASTICSEARCH_REQUEST;
+
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
@@ -69,10 +72,10 @@ public class ElasticsearchTransportClientDecorator extends DBTypeProcessingDatab
         actionName = "PutMappingAction";
       }
       span.setResourceName(actionName);
-      span.setTag("elasticsearch.action", actionName);
+      span.setTag(ELASTICSEARCH_ACTION, actionName);
     }
     if (request != null) {
-      span.setTag("elasticsearch.request", request.getSimpleName());
+      span.setTag(ELASTICSEARCH_REQUEST, request.getSimpleName());
     }
   }
 }
