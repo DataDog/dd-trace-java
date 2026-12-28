@@ -1,22 +1,34 @@
 package datadog.trace.instrumentation.aws.v2;
 
+import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.SelectedAuthScheme;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpResponse;
+import software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner;
+import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
+import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
@@ -55,6 +67,28 @@ class DynamoDbCredentialsAccountTest extends AbstractInstrumentationTest {
     writer.waitForTraces(1);
     DDSpan span = writer.firstTrace().get(0);
     assertEquals(expectedAccount, span.getTag("aws_account"));
+  }
+
+  @Test
+  void skipsAccountTagWhenReadingTheDerivedCredentialsFails() {
+    AwsCredentialsIdentity identity = mock(AwsCredentialsIdentity.class);
+    when(identity.accessKeyId()).thenReturn("key");
+    when(identity.secretAccessKey()).thenReturn("secret");
+    when(identity.accountId()).thenThrow(new IllegalStateException("account lookup failed"));
+    SelectedAuthScheme<AwsCredentialsIdentity> authScheme =
+        new SelectedAuthScheme<>(
+            completedFuture(identity),
+            AwsV4HttpSigner.create(),
+            AuthSchemeOption.builder().schemeId("aws.auth#sigv4").build());
+    ExecutionAttributes attributes =
+        new ExecutionAttributes()
+            .putAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME, authScheme)
+            .putAttribute(AwsSdkClientDecorator.DYNAMODB_BARE_TABLE_NAME_ATTRIBUTE, true);
+    AgentSpan span = mock(AgentSpan.class);
+
+    AwsSdkClientDecorator.DECORATE.onSignedRequest(span, attributes);
+
+    verifyNoInteractions(span);
   }
 
   /** Answers every request with 200 and an empty JSON object, without any network I/O. */

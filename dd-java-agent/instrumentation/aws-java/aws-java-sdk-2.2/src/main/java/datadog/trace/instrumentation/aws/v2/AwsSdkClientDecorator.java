@@ -411,8 +411,15 @@ public class AwsSdkClientDecorator extends HttpClientDecorator<SdkHttpRequest, S
    * do not expose {@code AwsCredentialsIdentity.accountId()}.
    */
   private static String dynamoDbOwnerAccountFromCredentials(final ExecutionAttributes attributes) {
-    AwsCredentials credentials =
-        attributes.getAttribute(AwsSignerExecutionAttribute.AWS_CREDENTIALS);
+    final AwsCredentials credentials;
+    try {
+      // The SDK may invoke the identity's accountId() while deriving AWS_CREDENTIALS.
+      credentials = attributes.getAttribute(AwsSignerExecutionAttribute.AWS_CREDENTIALS);
+    } catch (VirtualMachineError | ThreadDeath fatal) {
+      throw fatal;
+    } catch (Throwable ignored) {
+      return null;
+    }
     return credentials == null ? null : credentialsAccountId(credentials);
   }
 
