@@ -120,10 +120,24 @@ public abstract class ProfilerSettingsSupport {
       ConfigProvider configProvider,
       String ddprofUnavailableReason,
       boolean hasJfrStackDepthApplied) {
+    this(configProvider, ddprofUnavailableReason, hasJfrStackDepthApplied, null);
+  }
+
+  /**
+   * @param uploadPeriodSeconds the upload period of the recording, e.g. set by remote config, or
+   *     null for the configured one
+   */
+  protected ProfilerSettingsSupport(
+      ConfigProvider configProvider,
+      String ddprofUnavailableReason,
+      boolean hasJfrStackDepthApplied,
+      Integer uploadPeriodSeconds) {
     uploadPeriod =
-        configProvider.getInteger(
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD,
-            ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT);
+        uploadPeriodSeconds != null
+            ? uploadPeriodSeconds
+            : configProvider.getInteger(
+                ProfilingConfig.PROFILING_UPLOAD_PERIOD,
+                ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT);
     uploadTimeout =
         configProvider.getInteger(
             ProfilingConfig.PROFILING_UPLOAD_TIMEOUT,

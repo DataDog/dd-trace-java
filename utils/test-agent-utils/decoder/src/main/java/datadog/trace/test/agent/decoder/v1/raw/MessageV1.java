@@ -27,10 +27,7 @@ public class MessageV1 implements DecodedMessage {
 
   static MessageV1 unpack(MessageUnpacker unpacker) {
     try {
-      // Initialize string table for streaming string decoding
-      // Index 0 is reserved for empty string
-      List<String> stringTable = new ArrayList<>();
-      stringTable.add("");
+      DuplicateRejectingStringTable stringTable = new DuplicateRejectingStringTable();
 
       // Check what format we have
       if (!unpacker.hasNext()) {
@@ -75,7 +72,8 @@ public class MessageV1 implements DecodedMessage {
   private final DecodedTrace[] traces;
 
   private static void skipPayloadField(
-      MessageUnpacker unpacker, int fieldId, List<String> stringTable) throws IOException {
+      MessageUnpacker unpacker, int fieldId, DuplicateRejectingStringTable stringTable)
+      throws IOException {
     switch (fieldId) {
       case 2:
       case 3:

@@ -574,6 +574,15 @@ check-codeowners:
     - python3 -m unittest discover -s tooling/tests -p 'test_check_codeowners.py'
     - python3 tooling/check_codeowners.py
 
+test-mirror-community-pr:
+  # The Java builder base includes Bash, Git, jq, and Python 3 needed by the mirror script tests.
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: tests
+  needs: []
+  script:
+    - bash -n tooling/mirror-community-pull-request.sh
+    - python3 -m unittest discover -s tooling/tests -p 'test_mirror_community_pull_request.py' -v
+
 config-inversion-linter:
   extends: .gradle_build
   stage: tests

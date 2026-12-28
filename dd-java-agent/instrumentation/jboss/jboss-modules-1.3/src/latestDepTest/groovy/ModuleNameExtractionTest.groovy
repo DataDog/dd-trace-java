@@ -1,10 +1,10 @@
-import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.instrumentation.jbossmodules.ModuleNameHelper
 import org.jboss.modules.DependencySpec
 import org.jboss.modules.Module
 import org.jboss.modules.ModuleSpec
+import spock.lang.Specification
 
-class ModuleNameExtractionTest extends InstrumentationSpecification {
+class ModuleNameExtractionTest extends Specification {
   def "should be able to extract a module name"() {
     given:
 

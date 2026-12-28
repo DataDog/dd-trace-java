@@ -82,6 +82,7 @@ import static datadog.trace.api.config.LlmObsConfig.LLMOBS_AGENTLESS_ENABLED;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ENABLED;
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ML_APP;
 import static datadog.trace.api.config.OtlpConfig.LOGS_OTEL_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_CONTAINER_IDENTITY;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPERIMENTAL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPORTER;
@@ -203,6 +204,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 
 import datadog.environment.EnvironmentVariables;
+import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
 import datadog.trace.bootstrap.config.provider.AgentArgsInjector;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
@@ -1186,6 +1188,23 @@ class ConfigTest {
     Config config = newConfig();
 
     assertEquals(expected, config.isOtelSdkSelfMonitoringMetricsActive());
+  }
+
+  @TableTest({
+    "scenario              | value | expected",
+    "all by default        |       | ALL     ",
+    "all                   | all   | ALL     ",
+    "pod                   | pod   | POD     ",
+    "case-insensitive      | Pod   | POD     ",
+    "unknown value ignored | none  | ALL     "
+  })
+  void metricsOtelContainerIdentityIsParsed(String value, OtlpConfig.ContainerIdentity expected)
+      throws Exception {
+    if (value != null) {
+      System.setProperty(PREFIX + METRICS_OTEL_CONTAINER_IDENTITY, value);
+    }
+
+    assertEquals(expected, newConfig().getMetricsOtelContainerIdentity());
   }
 
   @Test

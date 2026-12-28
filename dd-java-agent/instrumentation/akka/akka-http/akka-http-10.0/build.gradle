@@ -17,6 +17,16 @@ addTestSuiteForDir 'version101IastTest', 'iastTest'
 addTestSuiteForDir 'version102IastTest', 'iastTest'
 addTestSuiteForDir 'latestDepIastTest', 'iastTest'
 
+// Each instrumentation test class reinstalls the agent, which retransforms matching classes
+// already loaded in its JVM. Before JDK 13, HotSpot walks the code cache once per retransformed
+// class (JDK-8139551). Splitting the installs across two JVMs, as JDBC and Lettuce do, cut
+// version101Test from 104s to 52s locally on JDK 11. Forked tasks keep their own settings.
+tasks.withType(Test).configureEach {
+  if (name in ['baseTest', 'version101Test', 'version102Scala213Test', 'latestDepTest']) {
+    maxParallelForks = 2
+  }
+}
+
 tasks.named("lagomTest", Test) {
   testJvmConstraints {
     maxJavaVersion = JavaVersion.VERSION_1_8

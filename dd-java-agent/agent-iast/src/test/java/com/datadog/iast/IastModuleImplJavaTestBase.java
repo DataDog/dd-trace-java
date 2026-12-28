@@ -25,8 +25,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 
 /**
- * JUnit counterpart of the Spock {@code IastModuleImplTestBase}: wires an IAST request context, a
- * stubbed tracer and span, and the {@link Dependencies} used to build IAST modules.
+ * Base class for IAST module tests: wires an IAST request context, a stubbed tracer and span, and
+ * the {@link Dependencies} used to build IAST modules.
  */
 public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
 

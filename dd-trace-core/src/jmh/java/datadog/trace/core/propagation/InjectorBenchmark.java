@@ -126,8 +126,6 @@ public class InjectorBenchmark {
             "type",
             tracer.createTraceCollector(traceId),
             null,
-            null,
-            null,
             false,
             propagationTags);
   }
