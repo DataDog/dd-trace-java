@@ -141,11 +141,10 @@ class ListWriterTest extends DDCoreJavaSpecification {
   void sameFilterIsNotInvokedTwiceForAcceptedTrace() {
     AtomicInteger invocations = new AtomicInteger();
     ListWriter writer = new ListWriter();
-    writer.setFilter(
-        trace -> {
-          invocations.incrementAndGet();
-          return true;
-        });
+    writer.setFilter(trace -> {
+      invocations.incrementAndGet();
+      return true;
+    });
 
     writer.write(emptyList());
 
