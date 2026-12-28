@@ -320,6 +320,7 @@ public class ClientIpAddressResolver {
     (byte) 0xC0, (byte) 0xA8, 0, 0, /**/ (byte) 0xFF, (byte) 0xFF, 0, 0, // 192.168.0.0/16
     (byte) 0x7F, 0, 0, 0, /**/ (byte) 0xFF, 0, 0, 0, // 127.0.0.0/8
     (byte) 0xA9, (byte) 0xFE, 0, 0, /**/ (byte) 0xFF, (byte) 0xFF, 0, 0, // 169.254.0.0/16
+    (byte) 0x64, (byte) 0x40, 0, 0, /**/ (byte) 0xFF, (byte) 0xC0, 0, 0, // 100.64.0.0/10 (RFC 6598)
   };
   private static final int PRIVATE_IPV4_RANGES_SIZE = PRIVATE_IPV4_RANGES.length / (4 + 4);
 
