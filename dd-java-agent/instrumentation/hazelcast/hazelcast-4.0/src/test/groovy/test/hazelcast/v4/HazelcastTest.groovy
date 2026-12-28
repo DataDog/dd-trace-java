@@ -66,6 +66,8 @@ abstract class HazelcastTest extends VersionedNamingTestBase {
     h1 = Hazelcast.newHazelcastInstance(serverConfig)
 
     def clientConfig = new ClientConfig()
+    // Periodic Client.Statistics traces can slip through while the test writer's filter is reset.
+    clientConfig.metricsConfig.setEnabled(false)
     clientConfig.networkConfig.addAddress("127.0.0.1:$port")
     client = HazelcastClient.newHazelcastClient(clientConfig)
 
