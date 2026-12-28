@@ -175,6 +175,11 @@ val shadedJar = tasks.register<ShadowJar>("shadedJar") {
     }
   }
 }
+// Shadow registers this configuration only when shadedJar is realized, so its lock entries would come
+// and go between lockfile refreshes. Minimizing ignores the external modules they pin.
+configurations.matching { it.name == "shadowMinimizeApi" }.configureEach {
+  resolutionStrategy.deactivateDependencyLocking()
+}
 // The reproducible-build check (jardiff) compares the published jar: the shaded one, not the
 // unbundled plain jar it would pick without the Shadow plugin.
 tasks.named<JardiffTask>("compareToReferenceJar") {
