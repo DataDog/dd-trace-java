@@ -1525,6 +1525,14 @@
         "aliases": []
       }
     ],
+    "DD_ENTITY_ID": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": null,
+        "aliases": []
+      }
+    ],
     "DD_ENV": [
       {
         "version": "A",
@@ -2595,6 +2603,14 @@
         "version": "A",
         "type": "boolean",
         "default": "false",
+        "aliases": []
+      }
+    ],
+    "DD_METRICS_OTEL_CONTAINER_IDENTITY": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "ALL",
         "aliases": []
       }
     ],
