@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.java.lang
 
+import datadog.context.Context
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.api.config.AppSecConfig
 import datadog.trace.api.gateway.CallbackProvider
@@ -34,6 +35,8 @@ class RaspRuntimeInstrumentationForkedTest extends InstrumentationSpecification{
     }
     tracer = Stub(AgentTracer.TracerAPI) {
       activeSpan() >> span
+      // The Context API reads the current context from the registered tracer
+      currentContext() >> Context.root()
     }
     AgentTracer.forceRegister(tracer)
   }

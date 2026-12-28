@@ -1,5 +1,8 @@
 package datadog.trace.instrumentation.aws.v2;
 
+import static datadog.trace.api.KnownTags.AWS_TABLE_ARN;
+import static datadog.trace.api.KnownTags.AWS_TABLE_NAME;
+import static datadog.trace.api.KnownTags.TABLENAME;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,14 +37,14 @@ public class DynamoDbTableAccountTest {
   void onlyDynamoDbBareNamesUseTheCredentialsAccount(String service, boolean enrich) {
     AgentSpan span = tagBareRequest(service, "orders");
 
-    verify(span).setTag("aws.table.name", "orders");
-    verify(span).setTag("tablename", "orders");
+    verify(span).setTag(AWS_TABLE_NAME, "orders");
+    verify(span).setTag(TABLENAME, "orders");
     if (enrich) {
       verify(span).setTag("aws_account", "123456789012");
     } else {
       verify(span, never()).setTag(eq("aws_account"), anyString());
     }
-    verify(span, never()).setTag(eq("aws.table.arn"), anyString());
+    verify(span, never()).setTag(eq(AWS_TABLE_ARN), anyString());
   }
 
   @TableTest({
@@ -58,12 +61,12 @@ public class DynamoDbTableAccountTest {
     // The credentials carry 123456789012, which must not appear for any ARN form
     AgentSpan span = tagBareRequest("DynamoDb", tableName);
 
-    verify(span).setTag("aws.table.name", tableName);
-    verify(span).setTag("tablename", tableName);
+    verify(span).setTag(AWS_TABLE_NAME, tableName);
+    verify(span).setTag(TABLENAME, tableName);
     if (tableArn) {
-      verify(span).setTag("aws.table.arn", tableName);
+      verify(span).setTag(AWS_TABLE_ARN, tableName);
     } else {
-      verify(span, never()).setTag(eq("aws.table.arn"), anyString());
+      verify(span, never()).setTag(eq(AWS_TABLE_ARN), anyString());
     }
     if (account != null) {
       verify(span).setTag("aws_account", account);

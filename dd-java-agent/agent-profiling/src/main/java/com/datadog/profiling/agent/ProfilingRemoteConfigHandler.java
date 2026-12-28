@@ -23,6 +23,8 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILE
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_LIVEHEAP_TRACK_HEAPSIZE;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_HEAP_ENABLED;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD;
+import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD_DEFAULT;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableMap;
@@ -36,6 +38,7 @@ import com.datadog.profiling.remoteconfig.RemoteConfigurationStack;
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.trace.api.ConfigCollector;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
@@ -77,6 +80,14 @@ import org.slf4j.LoggerFactory;
  * ProfilingMode#MEMLEAK} and {@link ProfilingMode#LIVEHEAP_SIZE}. The values applied are reported
  * to config telemetry with the remote config origin, under the names of the local settings they
  * override.
+ *
+ * <p>The {@code uploadInterval} setting, in seconds, replaces the local upload period, i.e. how
+ * often the profiles are snapshot and uploaded, and is the upload period recorded in the profiles.
+ * The samplers that limit the events of each profile, e.g. exceptions, keep their limit per profile
+ * over it. It is clamped from 10 seconds, so that the samplers have enough windows per profile to
+ * keep their limit, to 5 minutes, how long the JFR recording keeps its chunks. A change of it alone
+ * restarts the profiler to apply it. It is reported to config telemetry like the features, under
+ * the name of the local upload period setting.
  *
  * <p>Known limitations:
  *
@@ -315,6 +326,9 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
           return;
         }
         profilingSystem.reconfigure(localConfig, overrides);
+        final Integer uploadInterval = remote.getUploadIntervalSeconds();
+        profilingSystem.setUploadPeriod(
+            uploadInterval == null ? null : Duration.ofSeconds(uploadInterval));
         final boolean immediately =
             recordingSeen || (startImmediately && profilingSystem.isPastStartupDelay());
         profilingSystem.start(immediately);
@@ -335,7 +349,7 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
       }
       appliedConfiguration = remote;
       stateKnown = true;
-      reportToTelemetry(overrides);
+      reportToTelemetry(overrides, remote == null ? null : remote.getUploadIntervalSeconds());
     } catch (ProfilingSystem.PreviousRecordingStillStoppingException e) {
       stateKnown = false;
       // remote config doesn't send the configs again while they don't change, so retry once the
@@ -436,20 +450,24 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    * otherwise keep its remote value in telemetry. Nothing is reported while remote config has never
    * overridden any.
    */
-  private void reportToTelemetry(Map<ProfilingMode, Boolean> overrides) {
-    if (overrides.isEmpty() && !reportedToTelemetry) {
+  private void reportToTelemetry(
+      Map<ProfilingMode, Boolean> overrides, Integer uploadIntervalSeconds) {
+    if (overrides.isEmpty() && uploadIntervalSeconds == null && !reportedToTelemetry) {
       return;
     }
-    ConfigCollector.get().putRemote(telemetryValues(overrides, localConfig));
+    ConfigCollector.get().putRemote(telemetryValues(overrides, uploadIntervalSeconds, localConfig));
     reportedToTelemetry = true;
   }
 
   /**
+   * @param uploadIntervalSeconds the remote upload period, or null if remote config doesn't set it
    * @return the value of each overridden setting: the override if there is one, the local value
    *     otherwise, by the name of the setting
    */
   static Map<String, Object> telemetryValues(
-      Map<ProfilingMode, Boolean> overrides, ConfigProvider localConfig) {
+      Map<ProfilingMode, Boolean> overrides,
+      Integer uploadIntervalSeconds,
+      ConfigProvider localConfig) {
     Map<String, Object> values = new HashMap<>();
     for (Map.Entry<ProfilingMode, String> setting : OVERRIDDEN_SETTINGS.entrySet()) {
       Boolean override = overrides.get(setting.getKey());
@@ -457,6 +475,11 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
           setting.getValue(),
           override != null ? override : localValue(setting.getKey(), localConfig));
     }
+    values.put(
+        PROFILING_UPLOAD_PERIOD,
+        uploadIntervalSeconds != null
+            ? uploadIntervalSeconds
+            : localConfig.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT));
     return values;
   }
 

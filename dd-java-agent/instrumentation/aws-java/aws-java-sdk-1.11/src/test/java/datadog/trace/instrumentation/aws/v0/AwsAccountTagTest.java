@@ -1,5 +1,8 @@
 package datadog.trace.instrumentation.aws.v0;
 
+import static datadog.trace.api.KnownTags.AWS_TABLE_ARN;
+import static datadog.trace.api.KnownTags.AWS_TABLE_NAME;
+import static datadog.trace.api.KnownTags.TABLENAME;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,12 +49,12 @@ class AwsAccountTagTest {
 
     AwsSdkClientDecorator.DECORATE.onRequest(span, request);
 
-    verify(span).setTag("aws.table.name", tableName);
-    verify(span).setTag("tablename", tableName);
+    verify(span).setTag(AWS_TABLE_NAME, tableName);
+    verify(span).setTag(TABLENAME, tableName);
     if (tableArn) {
-      verify(span).setTag("aws.table.arn", tableName);
+      verify(span).setTag(AWS_TABLE_ARN, tableName);
     } else {
-      verify(span, never()).setTag(eq("aws.table.arn"), anyString());
+      verify(span, never()).setTag(eq(AWS_TABLE_ARN), anyString());
     }
     if (account != null) {
       verify(span).setTag("aws_account", account);
@@ -72,7 +75,7 @@ class AwsAccountTagTest {
 
     AwsSdkClientDecorator.DECORATE.onRequest(span, request);
 
-    verify(span).setTag("aws.table.name", tableName);
+    verify(span).setTag(AWS_TABLE_NAME, tableName);
     verify(span, never()).setTag(eq("aws_account"), anyString());
   }
 

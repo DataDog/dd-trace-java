@@ -229,8 +229,6 @@ public class LongRunningTracesTrackerTest extends DDJavaSpecification {
             false,
             "fakeType",
             trace,
-            null,
-            null,
             NoopPathwayContext.INSTANCE,
             false,
             PropagationTags.factory().empty());

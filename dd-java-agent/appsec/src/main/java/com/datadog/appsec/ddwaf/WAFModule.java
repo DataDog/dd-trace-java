@@ -35,6 +35,7 @@ import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.LogCollector;
+import datadog.trace.api.telemetry.RaspBlockOutcome;
 import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -380,65 +381,90 @@ public class WAFModule implements AppSecModule {
         }
 
         String securityResponseId = null;
-        for (Map.Entry<String, Map<String, Object>> action : resultWithData.actions.entrySet()) {
-          String actionType = action.getKey();
-          Map<String, Object> actionParams = action.getValue();
+        boolean blockingActionParseFailed = false;
+        // The RASP outcome is recorded in a finally block: an exception thrown by a later action
+        // must not lose the outcome of a blocking action already set on the flow, since the
+        // EventDispatcher swallows it and the sink still commits the block.
+        try {
+          for (Map.Entry<String, Map<String, Object>> action : resultWithData.actions.entrySet()) {
+            String actionType = action.getKey();
+            Map<String, Object> actionParams = action.getValue();
 
-          ActionInfo actionInfo = new ActionInfo(actionType, actionParams);
+            ActionInfo actionInfo = new ActionInfo(actionType, actionParams);
 
-          if ("block_request".equals(actionInfo.type)) {
-            // Extract security_response_id from action parameters for use in triggers
-            securityResponseId = (String) actionInfo.parameters.get("security_response_id");
-            Flow.Action.RequestBlockingAction rba =
-                createBlockRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
-            if (rba != null) {
-              flow.setAction(rba);
-            }
-          } else if ("redirect_request".equals(actionInfo.type)) {
-            // Extract security_response_id from action parameters for use in triggers
-            securityResponseId = (String) actionInfo.parameters.get("security_response_id");
-            Flow.Action.RequestBlockingAction rba =
-                createRedirectRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
-            if (rba != null) {
-              flow.setAction(rba);
-            }
-          } else if ("generate_stack".equals(actionInfo.type)) {
-            if (Config.get().isAppSecStackTraceEnabled()) {
-              String stackId = (String) actionInfo.parameters.get("stack_id");
-              StackTraceEvent stackTraceEvent = createExploitStackTraceEvent(stackId);
-              reqCtx.reportStackTrace(stackTraceEvent);
+            if ("block_request".equals(actionInfo.type)) {
+              // Extract security_response_id from action parameters for use in triggers
+              securityResponseId = (String) actionInfo.parameters.get("security_response_id");
+              Flow.Action.RequestBlockingAction rba =
+                  createBlockRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
+              if (rba != null) {
+                flow.setAction(rba);
+              } else {
+                blockingActionParseFailed = true;
+              }
+            } else if ("redirect_request".equals(actionInfo.type)) {
+              // Extract security_response_id from action parameters for use in triggers
+              securityResponseId = (String) actionInfo.parameters.get("security_response_id");
+              Flow.Action.RequestBlockingAction rba =
+                  createRedirectRequestAction(actionInfo, reqCtx, gwCtx.isRasp, securityResponseId);
+              if (rba != null) {
+                flow.setAction(rba);
+              } else {
+                blockingActionParseFailed = true;
+              }
+            } else if ("generate_stack".equals(actionInfo.type)) {
+              if (Config.get().isAppSecStackTraceEnabled()) {
+                String stackId = (String) actionInfo.parameters.get("stack_id");
+                StackTraceEvent stackTraceEvent = createExploitStackTraceEvent(stackId);
+                reqCtx.reportStackTrace(stackTraceEvent);
+              } else {
+                log.debug("Ignoring action with type generate_stack (disabled by config)");
+              }
+            } else if ("extended_data_collection".equals(actionInfo.type)) {
+              // Extended data collection is handled by the GatewayBridge
+              reqCtx.setExtendedDataCollection(true);
+              // Handle max_collected_headers parameter which can come as Number or String
+              // representation of a number
+              int maxHeaders = AppSecRequestContext.DEFAULT_EXTENDED_DATA_COLLECTION_MAX_HEADERS;
+              Object maxHeadersParam =
+                  actionInfo.parameters.getOrDefault(
+                      "max_collected_headers",
+                      AppSecRequestContext.DEFAULT_EXTENDED_DATA_COLLECTION_MAX_HEADERS);
+              if (maxHeadersParam instanceof Number) {
+                maxHeaders = ((Number) maxHeadersParam).intValue();
+              } else if (maxHeadersParam instanceof String) {
+                try {
+                  maxHeaders = Integer.parseInt((String) maxHeadersParam);
+                } catch (NumberFormatException e) {
+                  log.debug("Failed to parse max_collected_headers value: {}", maxHeadersParam);
+                }
+              }
+              reqCtx.setExtendedDataCollectionMaxHeaders(maxHeaders);
             } else {
-              log.debug("Ignoring action with type generate_stack (disabled by config)");
-            }
-          } else if ("extended_data_collection".equals(actionInfo.type)) {
-            // Extended data collection is handled by the GatewayBridge
-            reqCtx.setExtendedDataCollection(true);
-            // Handle max_collected_headers parameter which can come as Number or String
-            // representation of a number
-            int maxHeaders = AppSecRequestContext.DEFAULT_EXTENDED_DATA_COLLECTION_MAX_HEADERS;
-            Object maxHeadersParam =
-                actionInfo.parameters.getOrDefault(
-                    "max_collected_headers",
-                    AppSecRequestContext.DEFAULT_EXTENDED_DATA_COLLECTION_MAX_HEADERS);
-            if (maxHeadersParam instanceof Number) {
-              maxHeaders = ((Number) maxHeadersParam).intValue();
-            } else if (maxHeadersParam instanceof String) {
-              try {
-                maxHeaders = Integer.parseInt((String) maxHeadersParam);
-              } catch (NumberFormatException e) {
-                log.debug("Failed to parse max_collected_headers value: {}", maxHeadersParam);
+              log.info("Ignoring action with type {}", actionInfo.type);
+              if (!gwCtx.isRasp) {
+                reqCtx.setWafRequestBlockFailure();
               }
             }
-            reqCtx.setExtendedDataCollectionMaxHeaders(maxHeaders);
-          } else {
-            log.info("Ignoring action with type {}", actionInfo.type);
-            if (!gwCtx.isRasp) {
-              reqCtx.setWafRequestBlockFailure();
+          }
+        } finally {
+          if (gwCtx.isRasp) {
+            // Exactly one rasp.rule.match outcome per RASP match: a blocking action is registered
+            // as pending and resolved later by the sink commit or by AppSecRequestContext.close();
+            // an unparseable block/redirect action is a failure; anything else is irrelevant.
+            // The parse-failure branch is defensive: libddwaf normalizes malformed block/redirect
+            // actions into a default block_request, so it is not reachable through the real WAF.
+            Flow.Action action = flow.getAction();
+            if (flow.isBlocking() && action instanceof Flow.Action.RequestBlockingAction) {
+              reqCtx.registerPendingRaspBlock(
+                  (Flow.Action.RequestBlockingAction) action, gwCtx.raspRuleType);
+            } else if (blockingActionParseFailed) {
+              WafMetricCollector.get().raspRuleMatch(gwCtx.raspRuleType, RaspBlockOutcome.FAILURE);
+            } else {
+              WafMetricCollector.get()
+                  .raspRuleMatch(gwCtx.raspRuleType, RaspBlockOutcome.IRRELEVANT);
             }
           }
-        }
-        if (gwCtx.isRasp) {
-          WafMetricCollector.get().raspRuleMatch(gwCtx.raspRuleType, flow.isBlocking());
         }
         Collection<AppSecEvent> events = buildEvents(resultWithData, securityResponseId);
         // The limiter gates force-keeping the trace, not WAF execution or event reporting.

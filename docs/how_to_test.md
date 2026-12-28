@@ -22,9 +22,12 @@ The project leverages different types of tests:
    Their purpose is similar to unit tests, but the tested code is instrumented by the java agent
    (`:dd-trace-java:java-agent`) while running.
    JUnit tests extend [AbstractInstrumentationTest](how_to_test_with_junit.md#instrumentation-tests-with-abstractinstrumentationtest).
-   Existing Spock tests extend `datadog.trace.agent.test.InstrumentationSpecification`.
+   Existing Spock instrumentation tests extend `datadog.trace.agent.test.InstrumentationSpecification`.
    Instrumentation test harnesses always use strict trace writes so unfinished asynchronous work fails visibly instead
    of producing an incomplete trace.
+
+   A helper-only spec can extend `spock.lang.Specification` if it needs no Datadog test setup and neither the spec nor
+   the code under test uses the Context API.
 
 3. The third type of tests is **Muzzle checks**.  
    Their goal is to check the [Muzzle directives](./how_instrumentations_work.md#muzzle), making sure instrumentations

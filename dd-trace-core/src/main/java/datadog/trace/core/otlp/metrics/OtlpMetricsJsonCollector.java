@@ -5,7 +5,7 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.OBSERVABLE
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeAttribute;
 import static datadog.trace.core.otlp.common.OtlpCommonJson.writeScopeAndSchema;
 import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
-import static datadog.trace.core.otlp.common.OtlpResourceJson.RESOURCE_FRAGMENT;
+import static datadog.trace.core.otlp.common.OtlpResourceJson.metricsResourceFragment;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.closeMetric;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.openMetric;
 import static datadog.trace.core.otlp.metrics.OtlpMetricsJson.writeDataPointValue;
@@ -46,8 +46,8 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
 
   private final boolean forceHistogramDelta;
 
-  // resource fragment prepended to every payload; lets callers pick the plain vendor-neutral
-  // resource or the datadog-attrs variant (datadog.runtime_id / process tags)
+  // resource fragment prepended to every payload; lets callers pick the metrics resource (pod UID
+  // and container identity) or the datadog-attrs variant (datadog.runtime_id / process tags)
   private final String resourceFragment;
 
   private long startNanos;
@@ -71,7 +71,7 @@ public final class OtlpMetricsJsonCollector extends OtlpMetricsCollector
   }
 
   OtlpMetricsJsonCollector(TimeSource timeSource, boolean forceHistogramDelta) {
-    this(timeSource, forceHistogramDelta, RESOURCE_FRAGMENT);
+    this(timeSource, forceHistogramDelta, metricsResourceFragment());
   }
 
   OtlpMetricsJsonCollector(

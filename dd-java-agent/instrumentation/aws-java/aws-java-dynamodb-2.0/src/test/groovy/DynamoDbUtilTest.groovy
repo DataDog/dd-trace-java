@@ -1,3 +1,4 @@
+import datadog.trace.api.KnownTagCodec
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags
 import datadog.trace.instrumentation.aws.v2.dynamodb.DynamoDbUtil
@@ -10,8 +11,9 @@ class DynamoDbUtilTest {
     def tags = [:]
 
     def mockSpan = [
-      setTag: { String key, String value ->
-        tags[key] = value
+      setTag: { key, String value ->
+        // the decorator sets known tags by id; record them by name
+        tags[key instanceof Long ? KnownTagCodec.nameOf(key) : key] = value
         return null
       }
     ] as AgentSpan

@@ -62,7 +62,7 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
   private static final AtomicLongArray raspRuleSkippedCounter =
       new AtomicLongArray(RuleType.getNumValues());
   private static final AtomicLongArray raspRuleMatchCounter =
-      new AtomicLongArray(RuleType.getNumValues() * 2);
+      new AtomicLongArray(RuleType.getNumValues() * RaspBlockOutcome.getNumValues());
   private static final AtomicLongArray raspTimeoutCounter =
       new AtomicLongArray(RuleType.getNumValues());
   private static final AtomicLongArray raspErrorCodeCounter =
@@ -224,8 +224,12 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
     raspRuleSkippedCounter.incrementAndGet(ruleType.ordinal());
   }
 
-  public void raspRuleMatch(final RuleType ruleType, final boolean blocked) {
-    raspRuleMatchCounter.incrementAndGet(ruleType.ordinal() * 2 + (blocked ? 1 : 0));
+  public void raspRuleMatch(final RuleType ruleType, final RaspBlockOutcome outcome) {
+    raspRuleMatchCounter.incrementAndGet(raspRuleMatchIndex(ruleType, outcome));
+  }
+
+  private static int raspRuleMatchIndex(final RuleType ruleType, final RaspBlockOutcome outcome) {
+    return ruleType.ordinal() * RaspBlockOutcome.getNumValues() + outcome.ordinal();
   }
 
   public void raspTimeout(final RuleType ruleType) {
@@ -439,21 +443,16 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
       }
     }
 
-    // RASP rule match per rule type: two slots per RuleType: ordinal*2 (non-blocked),
-    // ordinal*2+1 (blocked)
+    // RASP rule match per rule type: one slot per RaspBlockOutcome for each RuleType, at
+    // ordinal * RaspBlockOutcome.getNumValues() + outcome.ordinal()
     for (RuleType ruleType : RuleType.values()) {
-      long blockedCount = raspRuleMatchCounter.getAndSet(ruleType.ordinal() * 2 + 1, 0);
-      if (blockedCount > 0) {
-        if (!rawMetricsQueue.offer(
-            new RaspRuleMatch(blockedCount, ruleType, WafMetricCollector.wafVersion, true))) {
-          return;
-        }
-      }
-      long nonBlockedCount = raspRuleMatchCounter.getAndSet(ruleType.ordinal() * 2, 0);
-      if (nonBlockedCount > 0) {
-        if (!rawMetricsQueue.offer(
-            new RaspRuleMatch(nonBlockedCount, ruleType, WafMetricCollector.wafVersion, false))) {
-          return;
+      for (RaspBlockOutcome outcome : RaspBlockOutcome.values()) {
+        long counter = raspRuleMatchCounter.getAndSet(raspRuleMatchIndex(ruleType, outcome), 0);
+        if (counter > 0) {
+          if (!rawMetricsQueue.offer(
+              new RaspRuleMatch(counter, ruleType, WafMetricCollector.wafVersion, outcome))) {
+            return;
+          }
         }
       }
     }
@@ -802,7 +801,7 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
         final long counter,
         final RuleType ruleType,
         final String wafVersion,
-        final boolean blocked) {
+        final RaspBlockOutcome outcome) {
       super(
           "rasp.rule.match",
           counter,
@@ -812,10 +811,13 @@ public class WafMetricCollector implements MetricCollector<WafMetricCollector.Wa
                 "rule_variant:" + ruleType.variant,
                 "waf_version:" + wafVersion,
                 "event_rules_version:" + rulesVersion,
-                "block:" + blocked
+                "block:" + outcome.tagValue
               }
               : new String[] {
-                "rule_type:" + ruleType.type, "waf_version:" + wafVersion, "block:" + blocked
+                "rule_type:" + ruleType.type,
+                "waf_version:" + wafVersion,
+                "event_rules_version:" + rulesVersion,
+                "block:" + outcome.tagValue
               });
     }
   }
