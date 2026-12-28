@@ -11,6 +11,7 @@ import datadog.context.ImplicitContextKeyed;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.KnownTagCodec;
+import datadog.trace.api.TagLookup;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.function.StrategyConsumer;
@@ -230,6 +231,34 @@ public interface AgentSpan
   TagMap getTags();
 
   Object getTag(String key);
+
+  /**
+   * Bulk {@link #getTag(String)}: each of {@code lookup}'s tags this span holds, as {@code getTag}
+   * returns it, in an array parallel to the lookup's names, or null when it holds none of them (the
+   * array is allocated on the first hit). This default reads them one by one; the core span reads
+   * them all under one acquisition of its tag lock.
+   */
+  @Nullable
+  default Object[] getTags(TagLookup lookup) {
+    Object[] out = null;
+    for (int i = 0, n = lookup.size(); i < n; i++) {
+      out = lookup.put(out, false, i, getTag(lookup.name(i)));
+    }
+    return out;
+  }
+
+  /** {@link #getTags}, as each value's string form. */
+  @Nullable
+  default String[] getTagsAsStrings(TagLookup lookup) {
+    Object[] out = null;
+    for (int i = 0, n = lookup.size(); i < n; i++) {
+      Object value = getTag(lookup.name(i));
+      if (value != null) {
+        out = lookup.put(out, true, i, value.toString());
+      }
+    }
+    return (String[]) out;
+  }
 
   /**
    * Id-keyed {@link #getTag(String)}: the caller passes a {@code KnownTags} id instead of a name.

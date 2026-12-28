@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * The hash {@link IdStore}: known tags in their own bucket array ({@link HashSupport}), keyed by
@@ -115,6 +116,73 @@ final class HashIdStore extends IdStore {
   public Object load(long tagId) {
     Entry entry = this.getEntry(tagId);
     return entry == null ? null : entry.objectValue();
+  }
+
+  /**
+   * The bulk read, scanning this store's entries against the lookup when the span holds fewer tags
+   * than the lookup has known names: each entry's id indexes straight into the lookup ({@link
+   * TagLookup#indexBySerial}), so the cost follows the span's tag count. An ancestor's entry counts
+   * only when no nearer level holds that id, as the cursor has it.
+   */
+  @Override
+  Object[] fill(TagLookup lookup, boolean asStrings, @Nullable Object[] out) {
+    int entries = 0;
+    for (HashIdStore level = this; level != null; level = level.parent) {
+      entries += level.count;
+    }
+    if (!lookup.scanBeats(entries)) {
+      return this.probe(lookup, asStrings, out);
+    }
+    for (HashIdStore level = this; level != null; level = level.parent) {
+      Object[] buckets = level.buckets;
+      for (int b = 0; b < buckets.length; ++b) {
+        Object bucket = buckets[b];
+        if (bucket instanceof Entry) {
+          out = this.scatter((Entry) bucket, level, lookup, asStrings, out);
+        } else if (bucket instanceof BucketGroup) {
+          for (BucketGroup group = (BucketGroup) bucket; group != null; group = group.prev) {
+            for (int j = 0; j < BucketGroup.LEN; ++j) {
+              Entry entry = group._entryAt(j);
+              if (entry != null) {
+                out = this.scatter(entry, level, lookup, asStrings, out);
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The bulk read by a lookup per known name, converting each entry found directly. */
+  private Object[] probe(TagLookup lookup, boolean asStrings, Object[] out) {
+    long[] ids = lookup.ids;
+    for (int i = 0; i < ids.length; i++) {
+      if (ids[i] != 0) {
+        Entry entry = this.getEntry(ids[i]);
+        if (entry != null) {
+          out =
+              lookup.put(out, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Writes {@code entry} to its lookup position if the lookup wants it and it's visible here. */
+  private Object[] scatter(
+      Entry entry, HashIdStore level, TagLookup lookup, boolean asStrings, Object[] out) {
+    if (entry.tombstone) {
+      return out;
+    }
+    int serial = KnownTagCodec.serialNum(entry.tagHash);
+    short[] indexBySerial = lookup.indexBySerial;
+    int i = serial < indexBySerial.length ? indexBySerial[serial] : -1;
+    if (i < 0 || (level != this && !this.parentEntryVisible(entry, level))) {
+      return out;
+    }
+    return lookup.putSameTag(
+        out, asStrings, i, asStrings ? entry.stringValue() : entry.objectValue());
   }
 
   @Override

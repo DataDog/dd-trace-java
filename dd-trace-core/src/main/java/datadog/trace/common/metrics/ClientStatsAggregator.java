@@ -530,7 +530,7 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
    * canonicalization run on the aggregator thread.
    */
   private String[] captureAdditionalTagValues(CoreSpan<?> span) {
-    return captureTagValues(span, additionalTagsSchema.names);
+    return span.unsafeGetTagsAsStrings(additionalTagsSchema.lookup);
   }
 
   /**
@@ -650,26 +650,12 @@ public final class ClientStatsAggregator implements MetricsAggregator, EventList
   }
 
   /**
-   * Captures the span's peer tag values into a {@code String[]} parallel to {@code schema.names}.
-   * Returns {@code null} when none of the configured peer tags are set on the span.
+   * Captures the span's peer tag values into a {@code String[]} parallel to {@code schema.names},
+   * in one bulk read over the schema's prebuilt lookup rather than a lookup per name. Returns
+   * {@code null} when none of the configured peer tags are set on the span, allocating nothing.
    */
   private static String[] capturePeerTagValues(CoreSpan<?> span, PeerTagSchema schema) {
-    return captureTagValues(span, schema.names);
-  }
-
-  private static String[] captureTagValues(CoreSpan<?> span, String[] names) {
-    int n = names.length;
-    String[] values = null;
-    for (int i = 0; i < n; i++) {
-      Object v = span.unsafeGetTag(names[i]);
-      if (v != null) {
-        if (values == null) {
-          values = new String[n];
-        }
-        values[i] = v.toString();
-      }
-    }
-    return values;
+    return span.unsafeGetTagsAsStrings(schema.lookup);
   }
 
   private static boolean isSynthetic(CoreSpan<?> span) {
