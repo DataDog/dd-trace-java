@@ -782,35 +782,13 @@ muzzle:
     reports:
       junit: results/*.xml
 
-muzzle-dep-report:
-  extends: .gradle_build
-  needs: *needs_build_tests_inst
-  stage: tests
-  rules:
-    - when: on_success
-  variables:
-    CACHE_TYPE: "inst"
-  script:
-    - export SKIP_BUILDSCAN="true"
-    - ./gradlew --version
-    - run_gradle :dd-java-agent:instrumentation:aggregateMuzzleReports $GRADLE_ARGS
-  after_script:
-    - *container_info
-    - *cgroup_info
-    - .gitlab/collect_muzzle_deps.sh
-  artifacts:
-    when: always
-    paths:
-      - ./reports
-      - *gradle_daemon_logs
-
-# One-pipeline's packaging image has no JDK, so generate the file like the muzzle dependency report.
+# One-pipeline's packaging image has no JDK, so generate the file in the Gradle build image.
 generate-supported-versions:
   extends: .gradle_build
   needs: *needs_build_tests_inst
   variables:
     CACHE_TYPE: "inst"
-  # Skip merge queue pipelines like muzzle-dep-report. The jobs needing this one must skip them too.
+  # Skip merge queue pipelines. The jobs needing this one must skip them too.
   rules: &supported_versions_rules
     - if: '$CI_COMMIT_BRANCH =~ /^mq-working-branch-/'
       when: never
