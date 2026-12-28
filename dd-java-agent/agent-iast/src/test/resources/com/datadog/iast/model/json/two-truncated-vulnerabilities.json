@@ -1,0 +1,30 @@
+{
+  "vulnerabilities": [
+    {
+      "evidence": {
+        "value": "MAX_SIZE_EXCEEDED"
+      },
+      "hash": 1042880134,
+      "location": {
+        "spanId": 123456,
+        "line": 1,
+        "method": "fooMethod",
+        "path": "foo"
+      },
+      "type": "WEAK_HASH"
+    },
+    {
+      "evidence": {
+        "value": "MAX_SIZE_EXCEEDED"
+      },
+      "hash": 1042880134,
+      "location": {
+        "spanId": 123456,
+        "line": 1,
+        "method": "fooMethod",
+        "path": "foo"
+      },
+      "type": "WEAK_HASH"
+    }
+  ]
+}

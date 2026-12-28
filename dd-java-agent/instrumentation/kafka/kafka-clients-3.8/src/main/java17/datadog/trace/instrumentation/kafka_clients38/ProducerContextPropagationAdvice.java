@@ -58,9 +58,7 @@ public class ProducerContextPropagationAdvice {
     }
     try {
       defaultPropagator().inject(context, record.headers(), setter);
-      if (tags != null
-          && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-              || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+      if (tags != null && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
         // inject the context in the headers, but delay sending the stats until we know the
         // message size.
         // The stats are saved in the pathway context and sent in PayloadSizeAdvice.
@@ -80,9 +78,7 @@ public class ProducerContextPropagationAdvice {
               record.headers());
 
       defaultPropagator().inject(context, record.headers(), setter);
-      if (tags != null
-          && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-              || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+      if (tags != null && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
         Propagator dsmPropagator = Propagators.forConcern(DSM_CONCERN);
         DataStreamsContext dsmContext = fromTagsWithoutCheckpoint(tags);
         dsmPropagator.inject(span.with(dsmContext), record.headers(), setter);

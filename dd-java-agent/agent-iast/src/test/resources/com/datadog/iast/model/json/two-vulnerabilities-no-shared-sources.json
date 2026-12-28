@@ -1,0 +1,48 @@
+{
+  "vulnerabilities": [
+    {
+      "evidence": {
+        "valueParts": [
+          {"value": "B", "source": 0},
+          {"value": "AD"}
+        ]
+      },
+      "hash": 1042880134,
+      "location": {
+        "spanId": 123456,
+        "line": 1,
+        "method": "fooMethod",
+        "path": "foo"
+      },
+      "type": "WEAK_HASH"
+    },
+    {
+      "evidence": {
+        "valueParts": [
+          {"value": "B", "source": 1},
+          {"value": "AD"}
+        ]
+      },
+      "hash": 1042880134,
+      "location": {
+        "spanId": 123456,
+        "line": 1,
+        "method": "fooMethod",
+        "path": "foo"
+      },
+      "type": "WEAK_HASH"
+    }
+  ],
+  "sources": [
+    {
+      "name": "key1",
+      "origin": "http.request.parameter",
+      "value": "value"
+    },
+    {
+      "name": "key2",
+      "origin": "http.request.parameter",
+      "value": "value"
+    }
+  ]
+}

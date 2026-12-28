@@ -1,11 +1,12 @@
 package datadog.trace.instrumentation.r2dbc;
 
+import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
+
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.DatabaseClientDecorator;
 import io.r2dbc.spi.ConnectionFactoryOptions;
@@ -120,7 +121,7 @@ public class R2dbcDecorator extends DatabaseClientDecorator<ConnectionFactoryOpt
     if (INJECT_COMMENT && DBM_INJECT_SQL_BASE_HASH && PROPAGATE_PROCESS_TAGS) {
       String baseHash = BaseHash.getBaseHashStr();
       if (baseHash != null) {
-        span.setTag(Tags.BASE_HASH, baseHash);
+        span.setTag(DD_PROPAGATED_HASH, baseHash);
       }
     }
   }

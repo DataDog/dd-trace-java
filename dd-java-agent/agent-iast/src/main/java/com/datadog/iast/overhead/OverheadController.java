@@ -12,6 +12,7 @@ import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.VulnerabilityTypes;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -252,7 +253,8 @@ public interface OverheadController {
      * @param httpPath the HTTP path of the request
      * @return true if the vulnerability should be skipped, false otherwise
      */
-    private boolean maybeSkipVulnerability(
+    @VisibleForTesting
+    boolean maybeSkipVulnerability(
         @Nullable final OverheadContext ctx,
         @Nullable final VulnerabilityType type,
         @Nullable final String httpMethod,

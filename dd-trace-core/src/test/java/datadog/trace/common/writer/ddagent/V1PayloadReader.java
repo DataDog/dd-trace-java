@@ -16,8 +16,10 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.msgpack.core.MessageFormat;
 import org.msgpack.core.MessagePack;
 import org.msgpack.core.MessageUnpacker;
@@ -118,7 +120,7 @@ public final class V1PayloadReader {
   /** Decodes the first chunk of an encoded V1 payload. */
   public static V1Chunk readFirstChunk(byte[] encoded) throws IOException {
     MessageUnpacker unpacker = MessagePack.newDefaultUnpacker(new ArrayBufferInput(encoded));
-    List<String> stringTable = newStringTable();
+    DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
     int payloadFieldCount = unpacker.unpackMapHeader();
     for (int i = 0; i < payloadFieldCount; i++) {
       int payloadFieldId = unpacker.unpackInt();
@@ -153,7 +155,7 @@ public final class V1PayloadReader {
   /** Decodes the payload-level attribute map (field 10) of an encoded V1 payload. */
   public static Map<String, Object> readPayloadAttributes(byte[] encoded) throws IOException {
     MessageUnpacker unpacker = MessagePack.newDefaultUnpacker(new ArrayBufferInput(encoded));
-    List<String> stringTable = newStringTable();
+    DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
     int payloadFieldCount = unpacker.unpackMapHeader();
     for (int i = 0; i < payloadFieldCount; i++) {
       int payloadFieldId = unpacker.unpackInt();
@@ -166,14 +168,31 @@ public final class V1PayloadReader {
   }
 
   /** Creates a string table seeded with the empty string at index 0, as the writer expects. */
-  public static List<String> newStringTable() {
-    List<String> stringTable = new ArrayList<>();
-    stringTable.add("");
-    return stringTable;
+  public static DuplicateRejectingStringTable newDuplicateRejectingStringTable() {
+    return new DuplicateRejectingStringTable();
   }
 
-  public static V1Span readFirstSpan(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  /**
+   * Streaming-string table that fails the test when a string is sent inline a second time, as the
+   * Agent would reject the payload.
+   */
+  public static final class DuplicateRejectingStringTable {
+    private final List<String> entries = new ArrayList<>();
+    private final Set<String> seen = new HashSet<>();
+
+    private DuplicateRejectingStringTable() {
+      add("");
+    }
+
+    private void add(String value) {
+      boolean added = seen.add(value);
+      assertTrue(added, () -> "Duplicate inline streaming string: " + value);
+      entries.add(value);
+    }
+  }
+
+  public static V1Span readFirstSpan(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int payloadFieldCount = unpacker.unpackMapHeader();
     for (int i = 0; i < payloadFieldCount; i++) {
       int payloadFieldId = unpacker.unpackInt();
@@ -198,8 +217,8 @@ public final class V1PayloadReader {
     throw new AssertionError("Could not find first span in v1 payload");
   }
 
-  private static V1Span decodeSpan(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  private static V1Span decodeSpan(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int spanFieldCount = unpacker.unpackMapHeader();
     Map<String, Object> attributes = Collections.emptyMap();
     List<V1SpanLink> links = Collections.emptyList();
@@ -224,7 +243,7 @@ public final class V1PayloadReader {
   }
 
   public static Map<String, Object> readAttributes(
-      MessageUnpacker unpacker, List<String> stringTable) throws IOException {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int arraySize = unpacker.unpackArrayHeader();
     assertEquals(0, arraySize % 3);
     int attributeCount = arraySize / 3;
@@ -238,7 +257,8 @@ public final class V1PayloadReader {
   }
 
   private static Object readAttributeValue(
-      MessageUnpacker unpacker, List<String> stringTable, int valueType) throws IOException {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable, int valueType)
+      throws IOException {
     switch (valueType) {
       case VALUE_TYPE_STRING:
         return readStreamingString(unpacker, stringTable);
@@ -253,8 +273,8 @@ public final class V1PayloadReader {
     }
   }
 
-  public static List<V1SpanLink> readSpanLinks(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  public static List<V1SpanLink> readSpanLinks(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int linkCount = unpacker.unpackArrayHeader();
     List<V1SpanLink> links = new ArrayList<>(linkCount);
     for (int i = 0; i < linkCount; i++) {
@@ -291,8 +311,8 @@ public final class V1PayloadReader {
     return links;
   }
 
-  public static List<V1SpanEvent> readSpanEvents(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  public static List<V1SpanEvent> readSpanEvents(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int eventCount = unpacker.unpackArrayHeader();
     List<V1SpanEvent> events = new ArrayList<>(eventCount);
     for (int i = 0; i < eventCount; i++) {
@@ -323,7 +343,7 @@ public final class V1PayloadReader {
   }
 
   private static Map<String, Object> readEventAttributes(
-      MessageUnpacker unpacker, List<String> stringTable) throws IOException {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int arraySize = unpacker.unpackArrayHeader();
     assertEquals(0, arraySize % 3);
     int attributeCount = arraySize / 3;
@@ -357,7 +377,7 @@ public final class V1PayloadReader {
   }
 
   private static List<Object> readEventArrayValue(
-      MessageUnpacker unpacker, List<String> stringTable) throws IOException {
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     int arraySize = unpacker.unpackArrayHeader();
     assertEquals(0, arraySize % 2);
     int itemCount = arraySize / 2;
@@ -385,7 +405,8 @@ public final class V1PayloadReader {
   }
 
   public static void skipPayloadField(
-      MessageUnpacker unpacker, int fieldId, List<String> stringTable) throws IOException {
+      MessageUnpacker unpacker, int fieldId, DuplicateRejectingStringTable stringTable)
+      throws IOException {
     switch (fieldId) {
       case PayloadField.CONTAINER_ID:
       case PayloadField.LANGUAGE_NAME:
@@ -405,7 +426,8 @@ public final class V1PayloadReader {
     }
   }
 
-  public static void skipChunkField(MessageUnpacker unpacker, int fieldId, List<String> stringTable)
+  public static void skipChunkField(
+      MessageUnpacker unpacker, int fieldId, DuplicateRejectingStringTable stringTable)
       throws IOException {
     switch (fieldId) {
       case ChunkField.PRIORITY:
@@ -432,7 +454,8 @@ public final class V1PayloadReader {
     }
   }
 
-  public static void skipSpanField(MessageUnpacker unpacker, int fieldId, List<String> stringTable)
+  public static void skipSpanField(
+      MessageUnpacker unpacker, int fieldId, DuplicateRejectingStringTable stringTable)
       throws IOException {
     switch (fieldId) {
       case SpanField.SERVICE:
@@ -474,10 +497,12 @@ public final class V1PayloadReader {
 
   /**
    * Reads a streaming string: either an inline literal (which is appended to the table) or an
-   * integer index into the table populated by earlier literals.
+   * integer index into the table populated by earlier literals. A repeated literal is a writer bug:
+   * current Agents reject the whole payload with a 400, and Agent 7.86.0 and earlier silently reuse
+   * the existing index, shifting every later index by one. This test reader rejects it immediately.
    */
-  public static String readStreamingString(MessageUnpacker unpacker, List<String> stringTable)
-      throws IOException {
+  public static String readStreamingString(
+      MessageUnpacker unpacker, DuplicateRejectingStringTable stringTable) throws IOException {
     ValueType valueType = unpacker.getNextFormat().getValueType();
     if (valueType == ValueType.STRING) {
       String value = unpacker.unpackString();
@@ -486,8 +511,9 @@ public final class V1PayloadReader {
     }
     if (valueType == ValueType.INTEGER) {
       int index = unpacker.unpackInt();
-      assertTrue(index >= 0 && index < stringTable.size(), "Invalid string-table index: " + index);
-      return stringTable.get(index);
+      assertTrue(
+          index >= 0 && index < stringTable.entries.size(), "Invalid string-table index: " + index);
+      return stringTable.entries.get(index);
     }
     throw new IllegalArgumentException("Expected v1 streaming string, got: " + valueType);
   }

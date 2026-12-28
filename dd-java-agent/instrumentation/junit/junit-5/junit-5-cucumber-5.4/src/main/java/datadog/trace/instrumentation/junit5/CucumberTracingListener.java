@@ -25,6 +25,7 @@ public class CucumberTracingListener implements EngineExecutionListener {
   public CucumberTracingListener(TestEngine testEngine) {
     testFramework = testEngine.getId();
     testFrameworkVersion = CucumberUtils.getCucumberVersion(testEngine);
+    TestEventsHandlerHolder.registerEngineVersion(testFramework, testFrameworkVersion);
   }
 
   @Override

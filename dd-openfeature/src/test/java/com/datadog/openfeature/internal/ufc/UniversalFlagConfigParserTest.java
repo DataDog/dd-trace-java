@@ -49,10 +49,10 @@ class UniversalFlagConfigParserTest {
   }
 
   @TableTest({
-    "scenario              | flag                                                                                                ",
-    "overflowing variant   | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":1e400}}}'                            ",
-    "negative overflow     | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":-1e400}}}'                           ",
-    "overflowing condition | '{\"key\":\"f\",\"allocations\":[{\"key\":\"a\",\"rules\":[{\"conditions\":[{\"value\":1e400}]}]}]}'"
+    "scenario              | flag                                                                                                                ",
+    "overflowing variant   | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":1e400}}}'                                            ",
+    "negative overflow     | '{\"key\":\"f\",\"variations\":{\"v\":{\"key\":\"v\",\"value\":-1e400}}}'                                           ",
+    "overflowing condition | '{\"key\":\"f\",\"allocations\":[{\"doLog\":false,\"key\":\"a\",\"rules\":[{\"conditions\":[{\"value\":1e400}]}]}]}'"
   })
   void rejectsNonFiniteNumbers(final String flag) {
     assertThrows(IOException.class, () -> deserialize("{\"flags\":{\"f\":" + flag + "}}"));
@@ -392,7 +392,7 @@ class UniversalFlagConfigParserTest {
     final ServerConfiguration config =
         deserialize(
             "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\"startAt\":"
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"a\",\"startAt\":"
                 + startAt
                 + "}]}}}");
 
@@ -420,7 +420,7 @@ class UniversalFlagConfigParserTest {
         deserialize(
             "{\"flags\":{"
                 + "\"bad\":{\"key\":\"bad\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\""
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"a\",\""
                 + field
                 + "\":"
                 + date
@@ -439,7 +439,7 @@ class UniversalFlagConfigParserTest {
     final ServerConfiguration config =
         deserialize(
             "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,"
-                + "\"allocations\":[{\"key\":\"a\",\"startAt\":1672531200,\"endAt\":1.5}]}}}");
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"a\",\"startAt\":1672531200,\"endAt\":1.5}]}}}");
 
     final Allocation allocation = config.flags.get("f").allocations.get(0);
     assertNull(allocation.startAt);
@@ -453,7 +453,7 @@ class UniversalFlagConfigParserTest {
         deserialize(
             "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"STRING\","
                 + "\"variations\":{\"in\":{\"key\":\"in\",\"value\":\"in\"}},"
-                + "\"allocations\":[{\"key\":\"a\",\"rules\":[{\"conditions\":["
+                + "\"allocations\":[{\"doLog\":false,\"key\":\"a\",\"rules\":[{\"conditions\":["
                 + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"1\",\"2\"]},"
                 + "{\"attribute\":\"x\",\"operator\":\"NOT_ONE_OF\",\"value\":[\"3\",4]},"
                 + "{\"attribute\":\"x\",\"operator\":\"ONE_OF\",\"value\":[\"5\"]}]}],"

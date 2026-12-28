@@ -73,20 +73,6 @@ public final class LegacyKafkaConsumerInfoInstrumentation extends InstrumenterMo
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".KafkaDecorator",
-      packageName + ".KafkaConsumerInfo",
-      packageName + ".KafkaConsumerInstrumentationHelper",
-      "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
-      "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor()

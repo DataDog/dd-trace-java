@@ -36,4 +36,5 @@ dependencies {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    environment 'GRADLE_INSTALLATION_DIR', gradle.gradleHomeDir.absolutePath
 }

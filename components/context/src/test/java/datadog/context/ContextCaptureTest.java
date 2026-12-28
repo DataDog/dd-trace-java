@@ -247,6 +247,37 @@ class ContextCaptureTest extends ContextTestBase {
   }
 
   @TableTest({
+    "Scenario                           | before | during | sameContext",
+    "new context enabled throughout     | true   | true   | false      ",
+    "new context restores enabled       | true   | false  | false      ",
+    "new context restores suppressed    | false  | true   | false      ",
+    "new context suppressed throughout  | false  | false  | false      ",
+    "same context enabled throughout    | true   | true   | true       ",
+    "same context retains suppression   | true   | false  | true       ",
+    "same context retains enabled       | false  | true   | true       ",
+    "same context suppressed throughout | false  | false  | true       "
+  })
+  void manualAttachmentInheritsCaptureFlag(boolean before, boolean during, boolean sameContext) {
+    Context parent = root().with(TEST_KEY, "parent");
+    Context child = sameContext ? parent : parent.with(TEST_KEY, "child");
+    try (ContextScope ignored = parent.attach()) {
+      setCaptureEnabled(before);
+      try (ContextScope scope = child.manualAttach()) {
+        assertSame(child, current());
+        assertSame(child, scope.context());
+        assertEquals(before, isCaptureEnabled());
+        ContextContinuation continuation = current().capture();
+        assertSame(before ? child : root(), continuation.context());
+        continuation.release();
+        setCaptureEnabled(during);
+      }
+      assertSame(parent, current());
+      assertEquals(sameContext ? during : before, isCaptureEnabled());
+    }
+    assertTrue(isCaptureEnabled());
+  }
+
+  @TableTest({
     "Scenario              | before | during",
     "enabled throughout    | true   | true  ",
     "retain suppression    | true   | false ",

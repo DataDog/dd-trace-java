@@ -16,14 +16,20 @@ import static org.mockito.Mockito.when;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
+import datadog.trace.api.civisibility.coverage.CoverageStore;
+import datadog.trace.api.civisibility.coverage.TestReport;
 import datadog.trace.api.civisibility.domain.BuildModuleLayout;
 import datadog.trace.api.civisibility.domain.SourceSet;
+import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.civisibility.config.ExecutionSettings;
+import datadog.trace.civisibility.coverage.line.LineCoverageStore;
 import datadog.trace.civisibility.domain.buildsystem.ModuleSignalRouter;
 import datadog.trace.civisibility.ipc.ModuleCoverageDataJacoco;
+import datadog.trace.civisibility.source.SourcePathResolver;
 import datadog.trace.civisibility.source.index.PackageResolverImpl;
 import datadog.trace.civisibility.source.index.RepoIndex;
 import datadog.trace.civisibility.source.index.RepoIndexProvider;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,11 +40,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.data.ExecutionDataStore;
 import org.jacoco.core.data.ExecutionDataWriter;
 import org.jacoco.core.data.SessionInfoStore;
@@ -134,6 +142,25 @@ class JacocoCoverageProcessorTest {
           + "  public static Runnable create() {\n"
           + "    Runnable r = () -> System.getProperty(\"unused\");\n"
           + "    return r;\n"
+          + "  }\n"
+          + "}\n";
+
+  private static final String WITH_CONSTRUCTOR =
+      "package com.example;\n"
+          + "\n"
+          + "public class WithConstructor {\n"
+          + "  private final int value;\n"
+          + "\n"
+          + "  public WithConstructor() {\n"
+          + "    this.value = 42;\n"
+          + "  }\n"
+          + "\n"
+          + "  public int compute() {\n"
+          + "    return value;\n"
+          + "  }\n"
+          + "\n"
+          + "  public static int helper() {\n"
+          + "    return 1;\n"
           + "  }\n"
           + "}\n";
 
@@ -454,6 +481,44 @@ class JacocoCoverageProcessorTest {
   }
 
   @Test
+  void skippedTestWithExcludeConstructorsBackfillsConstructorLinesForExercisedClass()
+      throws Exception {
+    Module a =
+        module("module-a").source("com/example/WithConstructor.java", WITH_CONSTRUCTOR).compile();
+    String repoPath = "module-a/src/main/java/com/example/WithConstructor.java";
+
+    // Simulate a previous run of Test 1 with excludeConstructors=true: Test 1 is the only test
+    // that instantiates WithConstructor (covering constructor lines 6-8) and exercises compute()
+    // (line 11).
+    BitSet skippedTestLines =
+        a.collectPerTestLineCoverage("com.example.WithConstructor", repoPath, true);
+    assertTrue(skippedTestLines.get(7), "Constructor body line must be preserved for ITR backfill");
+    assertTrue(skippedTestLines.get(11), "Exercised method line must be recorded");
+
+    // In the current run, ITR skips Test 1 and backfills its line history while Test 2 only runs
+    // static helper() (line 15), never invoking the constructor.
+    ExecutionSettings skipping = mock(ExecutionSettings.class);
+    when(skipping.isTestSkippingEnabled()).thenReturn(true);
+    when(skipping.getSkippableTestsCoverage())
+        .thenReturn(Collections.singletonMap(repoPath, skippedTestLines));
+
+    JacocoCoverageProcessor session = factory.sessionCoverage(0);
+    JacocoCoverageProcessor moduleA = moduleCoverage(session, a, skipping);
+    a.run(moduleA, "com.example.WithConstructor", "helper");
+
+    // All 5 executable lines (6, 7, 8, 11, 15) must be covered in both module and session reports.
+    assertEquals(100L, moduleA.processCoverageData());
+    assertEquals(100L, session.processCoverageData());
+    assertEquals(1, uploadedReports.size());
+    String report = uploadedReports.get(0);
+    assertTrue(report.contains("DA:6,1\n"), report);
+    assertTrue(report.contains("DA:7,1\n"), report);
+    assertTrue(report.contains("DA:8,1\n"), report);
+    assertTrue(report.contains("DA:11,1\n"), report);
+    assertTrue(report.contains("DA:15,1\n"), report);
+  }
+
+  @Test
   void noCoverageDataGivesNoReport() throws Exception {
     Module a = module("module-a").source("com/example/Shared.java", SHARED_A).compile();
     JacocoCoverageProcessor session = factory.sessionCoverage(0);
@@ -585,16 +650,76 @@ class JacocoCoverageProcessorTest {
         runtime.shutdown();
       }
     }
+
+    /**
+     * Instantiates {@code className}, invokes its no-arg {@code compute()} method under JaCoCo, and
+     * returns the per-test {@link LineCoverageStore} covered lines for {@code repoPath}.
+     */
+    private BitSet collectPerTestLineCoverage(
+        String className, String repoPath, boolean excludeConstructors) throws Exception {
+      String internalName = className.replace('.', '/');
+      String resource = internalName + ".class";
+      byte[] original = Files.readAllBytes(classesDir.resolve(resource));
+
+      IRuntime runtime = new LoggerRuntime();
+      RuntimeData data = new RuntimeData();
+      runtime.startup(data);
+      try {
+        byte[] instrumented = new Instrumenter(runtime).instrument(original, className);
+        Class<?> clazz =
+            new SingleClassLoader(className, instrumented, original).loadClass(className);
+        Object instance = clazz.getDeclaredConstructor().newInstance();
+        clazz.getMethod("compute").invoke(instance);
+
+        ExecutionDataStore executionDataStore = new ExecutionDataStore();
+        data.collect(executionDataStore, new SessionInfoStore(), false);
+        ExecutionData executionData = null;
+        for (ExecutionData candidate : executionDataStore.getContents()) {
+          if (internalName.equals(candidate.getName())) {
+            executionData = candidate;
+            break;
+          }
+        }
+        assertNotNull(executionData);
+
+        CiVisibilityMetricCollector metrics = mock(CiVisibilityMetricCollector.class);
+        SourcePathResolver resolver = mock(SourcePathResolver.class);
+        when(resolver.getSourcePaths(clazz)).thenReturn(Collections.singletonList(repoPath));
+        LineCoverageStore.Factory storeFactory =
+            new LineCoverageStore.Factory(metrics, resolver, excludeConstructors);
+        boolean[] probes = executionData.getProbes();
+        storeFactory.setTotalProbeCount(internalName, probes.length);
+        CoverageStore store = storeFactory.create(null);
+        for (int i = 0; i < probes.length; i++) {
+          if (probes[i]) {
+            store.getProbes().record(clazz, executionData.getId(), i);
+          }
+        }
+        assertTrue(store.report(DDTraceId.ONE, 1L, 1L));
+        TestReport report = store.getReport();
+        assertNotNull(report);
+        assertEquals(1, report.getTestReportFileEntries().size());
+        return report.getTestReportFileEntries().iterator().next().getCoveredLines();
+      } finally {
+        runtime.shutdown();
+      }
+    }
   }
 
   private static final class SingleClassLoader extends ClassLoader {
     private final String className;
     private final byte[] bytes;
+    private final byte[] resourceBytes;
 
     private SingleClassLoader(String className, byte[] bytes) {
+      this(className, bytes, null);
+    }
+
+    private SingleClassLoader(String className, byte[] bytes, byte[] resourceBytes) {
       super(JacocoCoverageProcessorTest.class.getClassLoader());
       this.className = className;
       this.bytes = bytes;
+      this.resourceBytes = resourceBytes;
     }
 
     @Override
@@ -609,6 +734,14 @@ class JacocoCoverageProcessorTest {
         }
       }
       return super.loadClass(name, resolve);
+    }
+
+    @Override
+    public InputStream getResourceAsStream(String name) {
+      if (resourceBytes != null && name.equals(className.replace('.', '/') + ".class")) {
+        return new ByteArrayInputStream(resourceBytes);
+      }
+      return super.getResourceAsStream(name);
     }
   }
 

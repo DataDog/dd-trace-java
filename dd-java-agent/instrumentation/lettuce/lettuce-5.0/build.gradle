@@ -56,3 +56,15 @@ dependencies {
     usesService(testcontainersLimit)
   }
 }
+
+// Each test class reinstalls the agent, which retransforms every matching class already loaded
+// in its JVM: about 500 (Reactor, Netty, Groovy closures) once a few classes have run. Before
+// JDK 13, HotSpot walks the code cache once per retransformed class (JDK-8139551), so each
+// install then takes about 25s on JDK 11, against 2s on JDK 17. Running the non-forked test
+// classes in two JVMs halves the installs in each JVM and the classes each install retransforms.
+// Forked test tasks keep their own fork settings.
+tasks.withType(Test).configureEach {
+  if (!(name.startsWith('forkedTest') || name.endsWith('ForkedTest'))) {
+    maxParallelForks = 2
+  }
+}

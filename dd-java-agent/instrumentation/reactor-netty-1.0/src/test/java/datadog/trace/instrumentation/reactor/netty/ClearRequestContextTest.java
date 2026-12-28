@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.reactor.netty;
 
+import static datadog.trace.agent.test.utils.TestContextStores.testContextStore;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
@@ -39,6 +40,7 @@ class ClearRequestContextTest {
 
     fixture.cleanup.accept(fixture.connection);
 
+    assertNull(fixture.requestContexts.get(fixture.request));
     assertNull(fixture.channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
     assertNull(fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
   }
@@ -161,22 +163,22 @@ class ClearRequestContextTest {
     final HttpClientRequest request =
         mock(HttpClientRequest.class, withSettings().extraInterfaces(Connection.class));
     final Connection connection = (Connection) request;
+    final ContextStore<HttpClientRequest, Context> requestContexts =
+        testContextStore(HttpClientRequest.class, Context.class);
     final ClearRequestContext cleanup;
 
     Fixture() {
       this(Context.root().with(mock(AgentSpan.class, CALLS_REAL_METHODS)));
     }
 
-    @SuppressWarnings("unchecked")
     Fixture(Context context) {
       this.context = context;
       this.parent = AgentSpan.fromContext(context);
       when(connection.channel()).thenReturn(channel);
       channel.attr(CONTEXT_ATTRIBUTE_KEY).set(context);
       channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(parent);
-      ContextStore<HttpClientRequest, Context> contexts = mock(ContextStore.class);
-      when(contexts.remove(request)).thenReturn(context).thenReturn(null);
-      cleanup = new ClearRequestContext(contexts);
+      requestContexts.put(request, context);
+      cleanup = new ClearRequestContext(requestContexts);
     }
   }
 }

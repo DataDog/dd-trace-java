@@ -17,6 +17,7 @@ import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.JsonWriter;
 import com.squareup.moshi.Moshi;
 import datadog.trace.api.Config;
+import datadog.trace.api.internal.VisibleForTesting;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -359,7 +360,8 @@ public class EvidenceAdapter extends FormattingAdapter<Evidence> {
 
     @Nullable private final String value;
 
-    private StringValuePart(@Nullable final String value) {
+    @VisibleForTesting
+    StringValuePart(@Nullable final String value) {
       this.value = value;
     }
 
@@ -379,7 +381,8 @@ public class EvidenceAdapter extends FormattingAdapter<Evidence> {
 
     private final String value;
 
-    private RedactedValuePart(final String value) {
+    @VisibleForTesting
+    RedactedValuePart(final String value) {
       this.value = value;
     }
 
@@ -520,7 +523,8 @@ public class EvidenceAdapter extends FormattingAdapter<Evidence> {
 
     @Nullable private final Set<VulnerabilityType> markedTypes;
 
-    private TaintedValuePart(
+    @VisibleForTesting
+    TaintedValuePart(
         final JsonAdapter<Source> adapter,
         final Source source,
         final String value,

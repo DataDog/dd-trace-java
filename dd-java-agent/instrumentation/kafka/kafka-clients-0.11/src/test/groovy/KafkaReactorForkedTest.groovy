@@ -30,7 +30,7 @@ class KafkaReactorForkedTest extends InstrumentationSpecification {
   KafkaEmbedded embeddedKafka
 
   def setup() {
-    embeddedKafka = new KafkaEmbedded(1, true, 4, KafkaClientTestBase.SHARED_TOPIC)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, 4, KafkaClientTestBase.SHARED_TOPIC)
     embeddedKafka.before()
     TEST_WRITER.setFilter(KafkaClientTestBase.DROP_KAFKA_POLL)
   }

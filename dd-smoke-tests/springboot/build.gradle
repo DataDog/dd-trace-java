@@ -51,6 +51,12 @@ dependencies {
   implementation group: 'org.apache-extras.beanshell', name: 'bsh', version: '2.0b6'
 }
 
+tasks.named("test", Test) {
+  // Give Gradle only the specs to distribute across workers, including the global-context variant.
+  include '**/*SmokeTest.class', '**/IastSpringBootSmokeTest$WithGlobalContext.class'
+  maxParallelForks = 4
+}
+
 tasks.withType(Test).configureEach {
   dependsOn "shadowJar"
 

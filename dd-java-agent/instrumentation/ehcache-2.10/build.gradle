@@ -1,0 +1,17 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+muzzle {
+  pass {
+    name = 'async-propagation-suppression'
+    group = 'net.sf.ehcache'
+    module = 'ehcache'
+    versions = '2.10.4'
+    skipFromReport = true
+  }
+}
+
+dependencies {
+  testRuntimeOnly 'net.sf.ehcache:ehcache:2.10.4'
+}

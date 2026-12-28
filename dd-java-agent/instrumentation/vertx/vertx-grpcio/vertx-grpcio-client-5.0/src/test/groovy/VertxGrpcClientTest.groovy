@@ -26,6 +26,12 @@ class VertxGrpcClientTest extends GrpcTest {
     true
   }
 
+  /** The server here is a plain grpc-java server; its AppSec reporting is covered by the grpc-1.5 and Vert.x server suites. */
+  @Override
+  protected boolean testAppSecBlockFailure() {
+    false
+  }
+
   @Override
   protected GrpcTestServer startServer(BindableService service, Executor executor) {
     new VertxGrpcClientTestServer(service, executor)

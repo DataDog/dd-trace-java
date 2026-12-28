@@ -1,5 +1,6 @@
 package datadog.trace.civisibility.coverage.line;
 
+import datadog.communication.util.IOUtils;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.coverage.CoverageStore;
@@ -10,8 +11,10 @@ import datadog.trace.api.civisibility.telemetry.CiVisibilityDistributionMetric;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.civisibility.telemetry.tag.CoverageErrorType;
 import datadog.trace.civisibility.coverage.ConcurrentCoverageStore;
+import datadog.trace.civisibility.coverage.file.instrumentation.CoverageUtils;
 import datadog.trace.civisibility.source.SourcePathResolver;
 import datadog.trace.civisibility.source.Utils;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -28,6 +31,13 @@ import javax.annotation.Nullable;
 import org.jacoco.core.analysis.Analyzer;
 import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.data.ExecutionDataStore;
+import org.jacoco.core.internal.data.CRC64;
+import org.jacoco.core.internal.flow.ClassProbesAdapter;
+import org.jacoco.core.internal.flow.ClassProbesVisitor;
+import org.jacoco.core.internal.flow.MethodProbesVisitor;
+import org.jacoco.core.internal.instr.InstrSupport;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,8 +65,16 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
    */
   private static final int APPROX_ENTRY_OVERHEAD_BYTES = 160;
 
+  /**
+   * Sentinel cached in {@link #analysisCache} when {@link #excludeConstructors} is enabled and a
+   * class only executed constructors or initializers. Distinguished by identity from an empty
+   * {@link BitSet} produced for a covered method compiled without line numbers. Never mutated.
+   */
+  private static final BitSet NO_COVERED_METHODS = new BitSet(0);
+
   private final CiVisibilityMetricCollector metrics;
   private final SourcePathResolver sourcePathResolver;
+  private final boolean excludeConstructors;
   // Module-wide cache: (class id + probe set) -> covered lines, shared across tests so a class
   // covered identically by many tests is parsed by Jacoco's Analyzer only once.
   private final Map<AnalysisCacheKey, BitSet> analysisCache;
@@ -67,11 +85,13 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
       Function<Boolean, LineProbes> probesFactory,
       CiVisibilityMetricCollector metrics,
       SourcePathResolver sourcePathResolver,
+      boolean excludeConstructors,
       Map<AnalysisCacheKey, BitSet> analysisCache,
       AtomicLong analysisCacheBytes) {
     super(probesFactory);
     this.metrics = metrics;
     this.sourcePathResolver = sourcePathResolver;
+    this.excludeConstructors = excludeConstructors;
     this.analysisCache = analysisCache;
     this.analysisCacheBytes = analysisCacheBytes;
   }
@@ -111,7 +131,7 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
       String sourcePath = sourcePaths.iterator().next();
 
       BitSet coveredLines = analyzeClass(clazz, executionDataAdapter);
-      if (coveredLines != null) {
+      if (coveredLines != null && coveredLines != NO_COVERED_METHODS) {
         coveredLinesBySourcePath.computeIfAbsent(sourcePath, key -> new BitSet()).or(coveredLines);
       }
     }
@@ -135,6 +155,10 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
       for (String resourcePath : resourcePaths) {
         fileEntries.add(new TestReportFileEntry(resourcePath, null));
       }
+    }
+
+    if (excludeConstructors && fileEntries.isEmpty()) {
+      return null;
     }
 
     TestReport report = new TestReport(testSessionId, testSuiteId, testSpanId, fileEntries);
@@ -167,25 +191,36 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
     }
 
     try (InputStream is = Utils.getClassStream(clazz)) {
+      ByteArrayOutputStream classBytesOut = new ByteArrayOutputStream();
+      IOUtils.readFully(is, classBytesOut);
+      byte[] classBytes = classBytesOut.toByteArray();
       BitSet coveredLines = new BitSet();
       ExecutionDataStore store = new ExecutionDataStore();
-      store.put(new ExecutionData(classId, executionDataAdapter.getClassName(), probes));
-      Analyzer analyzer = new Analyzer(store, new SourceAnalyzer(coveredLines));
-      analyzer.analyzeClass(is, null);
+      store.put(
+          new ExecutionData(
+              classId, executionDataAdapter.getClassName().replace('.', '/'), probes));
+      SourceAnalyzer sourceAnalyzer = new SourceAnalyzer(coveredLines, excludeConstructors);
+      Analyzer analyzer = new Analyzer(store, sourceAnalyzer);
+      analyzer.analyzeClass(classBytes, null);
+
+      boolean hasCoveredMethods =
+          !excludeConstructors
+              || sourceAnalyzer.hasCoveredMethods()
+              || hasUnfilteredNonConstructorProbe(classBytes, classId, probes);
+      BitSet result = hasCoveredMethods ? coveredLines : NO_COVERED_METHODS;
 
       // Reserve the entry's weight before inserting so concurrent inserts near the limit can't
       // collectively overshoot the bound; release the reservation if we exceed it or another thread
       // cached the class first.
-      long entryBytes =
-          APPROX_ENTRY_OVERHEAD_BYTES + key.packedBytes() + (coveredLines.size() >>> 3);
+      long entryBytes = APPROX_ENTRY_OVERHEAD_BYTES + key.packedBytes() + (result.size() >>> 3);
       if (analysisCacheBytes.addAndGet(entryBytes) <= MAX_ANALYSIS_CACHE_BYTES) {
-        if (analysisCache.putIfAbsent(key, coveredLines) != null) {
+        if (analysisCache.putIfAbsent(key, result) != null) {
           analysisCacheBytes.addAndGet(-entryBytes);
         }
       } else {
         analysisCacheBytes.addAndGet(-entryBytes);
       }
-      return coveredLines;
+      return result;
 
     } catch (Exception exception) {
       log.debug(
@@ -195,6 +230,57 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
       metrics.add(CiVisibilityCountMetric.CODE_COVERAGE_ERRORS, 1);
       return null;
     }
+  }
+
+  /**
+   * Determines from the raw, unfiltered bytecode whether any activated probe belongs to a
+   * non-constructor/non-initializer method. Used when {@link #excludeConstructors} is enabled and
+   * JaCoCo's filtered {@link SourceAnalyzer} reports no covered non-constructor methods (for
+   * example, when a test only invokes a method filtered out by JaCoCo, such as {@code
+   * Enum.values()}). Returns {@code true} conservatively when the class bytes do not match the
+   * recorded class id or probe count.
+   */
+  private static boolean hasUnfilteredNonConstructorProbe(
+      byte[] classBytes, long classId, boolean[] probes) {
+    if (CRC64.classId(classBytes) != classId) {
+      return true;
+    }
+    ClassReader reader = InstrSupport.classReaderFor(classBytes);
+    if ((reader.getAccess() & Opcodes.ACC_MODULE) != 0
+        || reader.getClassName().endsWith("/package-info")) {
+      return true;
+    }
+    boolean[] nonConstructorCovered = new boolean[1];
+    boolean[] currentIsConstructor = new boolean[1];
+    ClassProbesVisitor tracker =
+        new ClassProbesVisitor() {
+          @Override
+          public MethodProbesVisitor visitMethod(
+              int access, String name, String desc, String signature, String[] exceptions) {
+            currentIsConstructor[0] = CoverageUtils.isConstructorOrInitializer(name);
+            return null;
+          }
+
+          @Override
+          public void visitTotalProbeCount(int count) {
+            if (count != probes.length) {
+              nonConstructorCovered[0] = true;
+            }
+          }
+        };
+    ClassProbesAdapter adapter =
+        new ClassProbesAdapter(tracker, false) {
+          @Override
+          public int nextId() {
+            int probeId = super.nextId();
+            if (!currentIsConstructor[0] && probeId < probes.length && probes[probeId]) {
+              nonConstructorCovered[0] = true;
+            }
+            return probeId;
+          }
+        };
+    reader.accept(adapter, 0);
+    return nonConstructorCovered[0];
   }
 
   /**
@@ -251,16 +337,30 @@ public class LineCoverageStore extends ConcurrentCoverageStore<LineProbes> {
 
     private final CiVisibilityMetricCollector metrics;
     private final SourcePathResolver sourcePathResolver;
+    private final boolean excludeConstructors;
 
     public Factory(CiVisibilityMetricCollector metrics, SourcePathResolver sourcePathResolver) {
+      this(metrics, sourcePathResolver, false);
+    }
+
+    public Factory(
+        CiVisibilityMetricCollector metrics,
+        SourcePathResolver sourcePathResolver,
+        boolean excludeConstructors) {
       this.metrics = metrics;
       this.sourcePathResolver = sourcePathResolver;
+      this.excludeConstructors = excludeConstructors;
     }
 
     @Override
     public CoverageStore create(@Nullable TestIdentifier testIdentifier) {
       return new LineCoverageStore(
-          this::createProbes, metrics, sourcePathResolver, analysisCache, analysisCacheBytes);
+          this::createProbes,
+          metrics,
+          sourcePathResolver,
+          excludeConstructors,
+          analysisCache,
+          analysisCacheBytes);
     }
 
     private LineProbes createProbes(boolean isTestThread) {

@@ -11,6 +11,6 @@ class SparkListenerTest extends AbstractSparkListenerTest {
 
   @Override
   protected DatadogSpark213Listener getTestDatadogSparkListener(SparkConf conf) {
-    return new DatadogSpark213Listener(conf, "some_app_id", "some_version")
+    return new DatadogSpark213Listener(conf, conf.get("spark.app.id", "some_app_id"), "some_version")
   }
 }

@@ -4,6 +4,7 @@ import static datadog.trace.api.iast.IastDetectionMode.UNLIMITED;
 
 import com.datadog.iast.util.NonBlockingSemaphore;
 import datadog.trace.api.iast.VulnerabilityTypes;
+import datadog.trace.api.internal.VisibleForTesting;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,7 +17,7 @@ import javax.annotation.Nullable;
 public class OverheadContext {
 
   /** Maximum number of distinct endpoints to remember in the global cache. */
-  private static final int GLOBAL_MAP_MAX_SIZE = 4096;
+  @VisibleForTesting static final int GLOBAL_MAP_MAX_SIZE = 4096;
 
   /**
    * Global concurrent cache mapping each “method + path” key to its historical vulnerabilityCounts

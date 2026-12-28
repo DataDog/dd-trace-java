@@ -1,6 +1,5 @@
 package datadog.telemetry;
 
-import datadog.common.container.ContainerInfo;
 import datadog.communication.ddagent.TracerVersion;
 import datadog.telemetry.api.DistributionSeries;
 import datadog.telemetry.api.Integration;
@@ -68,15 +67,6 @@ public class TelemetryRequest {
             .addHeader("DD-Client-Library-Version", TracerVersion.TRACER_VERSION)
             .post(requestBody);
 
-    final String containerId = ContainerInfo.get().getContainerId();
-    if (containerId != null) {
-      builder.addHeader("Datadog-Container-ID", containerId);
-    }
-    final String entityId = ContainerInfo.getEntityId();
-    if (entityId != null) {
-      builder.addHeader("Datadog-Entity-ID", entityId);
-    }
-
     if (debug) {
       builder.addHeader("DD-Telemetry-Debug-Enabled", "true");
     }
@@ -125,12 +115,13 @@ public class TelemetryRequest {
   }
 
   /**
-   * Whether the profiler is reported enabled when the application starts: an armed profiler is idle
-   * until remote config starts it, which the profiler reports as a product change then.
+   * Whether the profiler is reported enabled when the application starts: a profiler enabled with
+   * 'ready' is idle until remote config starts it, which the profiler reports as a product change
+   * then.
    */
   static boolean isProfilerEnabledAtStartup(
       boolean profilingEnabled, ProfilingEnablement enablement) {
-    return profilingEnabled && enablement != ProfilingEnablement.ARMED;
+    return profilingEnabled && enablement != ProfilingEnablement.READY;
   }
 
   public void writeInstallSignature() {

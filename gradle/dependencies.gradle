@@ -18,6 +18,8 @@ final class CachedData {
         filter.exclude(filter.project(':dd-java-agent:agent-logging'))
         filter.exclude(filter.project(':dd-trace-api'))
         filter.exclude(filter.project(':internal-api'))
+        filter.exclude(filter.project(':internal-api:internal-api-common'))
+        filter.exclude(filter.project(':internal-api:internal-api-8'))
         filter.exclude(filter.project(':internal-api:internal-api-9'))
         filter.exclude(filter.project(':communication'))
         filter.exclude(filter.project(':components:context'))

@@ -61,20 +61,6 @@ public class JUnit5CucumberSkipInstrumentation extends InstrumenterModule.CiVisi
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".TestDataFactory",
-      packageName + ".JUnitPlatformUtils",
-      packageName + ".execution.RetryDescriptorFactory",
-      packageName + ".execution.RetryDescriptorFactories",
-      packageName + ".EmptyConfigurationParameters",
-      packageName + ".CucumberRetryDescriptorFactory",
-      packageName + ".CucumberUtils",
-      packageName + ".TestEventsHandlerHolder",
-    };
-  }
-
-  @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("shouldBeSkipped").and(takesArguments(1)),

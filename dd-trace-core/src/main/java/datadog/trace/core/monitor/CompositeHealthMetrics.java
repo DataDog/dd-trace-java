@@ -52,6 +52,13 @@ public final class CompositeHealthMetrics extends HealthMetrics {
   }
 
   @Override
+  public void onSpanBudgetClosed(final SpanBudget spanBudget) {
+    for (HealthMetrics delegate : delegates) {
+      delegate.onSpanBudgetClosed(spanBudget);
+    }
+  }
+
+  @Override
   public void onShutdown(final boolean flushSuccess) {
     for (HealthMetrics delegate : delegates) {
       delegate.onShutdown(flushSuccess);
@@ -262,20 +269,6 @@ public final class CompositeHealthMetrics extends HealthMetrics {
       final OtelComponentId reader, final long durationNanos, final Throwable error) {
     for (HealthMetrics delegate : delegates) {
       delegate.onMetricCollection(reader, durationNanos, error);
-    }
-  }
-
-  @Override
-  public void onProcessorQueueStart(final int queueCapacity) {
-    for (HealthMetrics delegate : delegates) {
-      delegate.onProcessorQueueStart(queueCapacity);
-    }
-  }
-
-  @Override
-  public void onProcessorQueueStop() {
-    for (HealthMetrics delegate : delegates) {
-      delegate.onProcessorQueueStop();
     }
   }
 

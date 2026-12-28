@@ -1,5 +1,7 @@
 package datadog.trace.instrumentation.junit5.execution;
 
+import static java.util.Collections.singletonList;
+
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.agent.tooling.muzzle.ReferenceProvider;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
@@ -7,7 +9,7 @@ import datadog.trace.util.MethodHandles;
 import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
+import javax.annotation.Nullable;
 import net.bytebuddy.pool.TypePool;
 import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.engine.EngineExecutionListener;
@@ -25,6 +27,7 @@ public class TestTaskHandle {
       "org.junit.platform.engine.support.hierarchical.NodeTestTask";
   private static final String TEST_TASK_CONTEXT_CLASS =
       "org.junit.platform.engine.support.hierarchical.NodeTestTaskContext";
+  private static final String EXECUTOR_SERVICE_FIELD = "executorService";
 
   private static final MethodHandle TEST_DESCRIPTOR_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "testDescriptor");
@@ -44,27 +47,21 @@ public class TestTaskHandle {
               TEST_TASK_CLASS, TEST_TASK_CONTEXT_CLASS_REF, TestDescriptor.class)
           : null;
 
-  // Legacy fallback setters, lazily created to avoid JEP 500 warnings, only used on 1.3.0
-  private static volatile MethodHandle testDescriptorSetter;
-  private static volatile MethodHandle nodeSetter;
+  /** NodeTestTask's four-argument constructor before NodeTestTaskContext was introduced (1.3.0). */
+  private static final MethodHandle LEGACY_TEST_TASK_CONSTRUCTOR =
+      TEST_TASK_CONTEXT_CLASS_REF == null
+          ? METHOD_HANDLES.constructor(
+              TEST_TASK_CLASS,
+              TestDescriptor.class,
+              EngineExecutionListener.class,
+              HierarchicalTestExecutorService.class,
+              ThrowableCollector.Factory.class)
+          : null;
 
-  private static MethodHandle testDescriptorSetter() {
-    MethodHandle handle = testDescriptorSetter;
-    if (handle == null) {
-      handle = METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "testDescriptor");
-      testDescriptorSetter = handle;
-    }
-    return handle;
-  }
-
-  private static MethodHandle nodeSetter() {
-    MethodHandle handle = nodeSetter;
-    if (handle == null) {
-      handle = METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "node");
-      nodeSetter = handle;
-    }
-    return handle;
-  }
+  private static final MethodHandle EXECUTOR_SERVICE_GETTER =
+      TEST_TASK_CONTEXT_CLASS_REF == null
+          ? METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, EXECUTOR_SERVICE_FIELD)
+          : null;
 
   private static final MethodHandle THROWABLE_COLLECTOR_FACTORY_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "throwableCollectorFactory");
@@ -99,25 +96,28 @@ public class TestTaskHandle {
                     "Lorg/junit/platform/engine/EngineExecutionListener;")
                 .build());
       } else {
-        // junit-platform-engine 1.3.0 and earlier
-        return Collections.singletonList(
+        // junit-platform-engine 1.3.0
+        return singletonList(
             new Reference.Builder(TEST_TASK_CLASS)
                 .withField(
                     new String[0],
                     0,
                     "listener",
                     "Lorg/junit/platform/engine/EngineExecutionListener;")
+                .withField(
+                    new String[0],
+                    0,
+                    EXECUTOR_SERVICE_FIELD,
+                    "Lorg/junit/platform/engine/support/hierarchical/HierarchicalTestExecutorService;")
                 .build());
       }
     }
 
     public static Collection<? extends Reference> compileReferences() {
-      return Collections.singletonList(
+      return singletonList(
           new Reference.Builder(TEST_TASK_CLASS)
               .withField(
                   new String[0], 0, "testDescriptor", "Lorg/junit/platform/engine/TestDescriptor;")
-              .withField(
-                  new String[0], 0, "node", "Lorg/junit/platform/engine/support/hierarchical/Node;")
               .withField(
                   new String[0],
                   0,
@@ -133,12 +133,19 @@ public class TestTaskHandle {
   }
 
   private final HierarchicalTestExecutorService.TestTask testTask;
+
+  @Nullable
   private final Object /* org.junit.platform.engine.support.hierarchical.NodeTestTaskContext */
       testTaskContext;
 
   public TestTaskHandle(HierarchicalTestExecutorService.TestTask testTask) {
+    this(testTask, METHOD_HANDLES.invoke(TASK_CONTEXT_GETTER, testTask));
+  }
+
+  TestTaskHandle(
+      HierarchicalTestExecutorService.TestTask testTask, @Nullable Object testTaskContext) {
     this.testTask = testTask;
-    this.testTaskContext = METHOD_HANDLES.invoke(TASK_CONTEXT_GETTER, testTask);
+    this.testTaskContext = testTaskContext;
   }
 
   public TestDescriptor getTestDescriptor() {
@@ -150,24 +157,62 @@ public class TestTaskHandle {
   }
 
   /**
-   * Returns a task that will execute the given retry descriptor. If possible, a brand-new
-   * NodeTestTask is constructed; otherwise we fall back to overwriting the current task's fields
-   * (non-compliant with JEP500).
+   * Returns whether a fresh retry {@code NodeTestTask} can be constructed without mutating final
+   * fields.
    */
+  public boolean canCreateRetryTask() {
+    if (PARENT_CONTEXT_SETTER == null) {
+      return false;
+    }
+    if (testTaskContext != null) {
+      return TEST_TASK_CONSTRUCTOR != null;
+    }
+    return LEGACY_TEST_TASK_CONSTRUCTOR != null
+        && EXECUTOR_SERVICE_GETTER != null
+        && getListener() != null
+        && METHOD_HANDLES.invoke(EXECUTOR_SERVICE_GETTER, testTask) != null
+        && getThrowableCollectorFactory() != null;
+  }
+
+  /**
+   * Creates a fresh task for the retry descriptor using the original task's execution
+   * infrastructure, or returns {@code null} if the task cannot be constructed.
+   */
+  @Nullable
   public HierarchicalTestExecutorService.TestTask createRetryTask(
       TestDescriptor descriptor, EngineExecutionContext parentContext) {
-    if (TEST_TASK_CONSTRUCTOR != null && testTaskContext != null) {
-      Object retryTask = METHOD_HANDLES.invoke(TEST_TASK_CONSTRUCTOR, testTaskContext, descriptor);
-      if (retryTask != null) {
-        METHOD_HANDLES.invoke(PARENT_CONTEXT_SETTER, retryTask, parentContext);
-        return (HierarchicalTestExecutorService.TestTask) retryTask;
-      }
+    if (PARENT_CONTEXT_SETTER == null) {
+      return null;
     }
-    // fallback (< 1.3.1): reuse the current task by overwriting its final fields.
-    METHOD_HANDLES.invoke(testDescriptorSetter(), testTask, descriptor);
-    METHOD_HANDLES.invoke(nodeSetter(), testTask, descriptor);
-    METHOD_HANDLES.invoke(PARENT_CONTEXT_SETTER, testTask, parentContext);
-    return testTask;
+    HierarchicalTestExecutorService.TestTask retryTask;
+    if (testTaskContext != null) {
+      if (TEST_TASK_CONSTRUCTOR == null) {
+        return null;
+      }
+      retryTask = METHOD_HANDLES.invoke(TEST_TASK_CONSTRUCTOR, testTaskContext, descriptor);
+    } else {
+      if (LEGACY_TEST_TASK_CONSTRUCTOR == null || EXECUTOR_SERVICE_GETTER == null) {
+        return null;
+      }
+      Object listener = getListener();
+      Object executorService = METHOD_HANDLES.invoke(EXECUTOR_SERVICE_GETTER, testTask);
+      Object throwableCollectorFactory = getThrowableCollectorFactory();
+      if (listener == null || executorService == null || throwableCollectorFactory == null) {
+        return null;
+      }
+      retryTask =
+          METHOD_HANDLES.invoke(
+              LEGACY_TEST_TASK_CONSTRUCTOR,
+              descriptor,
+              listener,
+              executorService,
+              throwableCollectorFactory);
+    }
+    if (retryTask == null) {
+      return null;
+    }
+    METHOD_HANDLES.invoke(PARENT_CONTEXT_SETTER, retryTask, parentContext);
+    return retryTask;
   }
 
   public EngineExecutionListener getListener() {

@@ -139,7 +139,7 @@ abstract class KafkaClientTestBase extends VersionedNamingTestBase {
   }
 
   def setup() {
-    embeddedKafka = new KafkaEmbedded(1, true, SHARED_TOPIC)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, SHARED_TOPIC)
     embeddedKafka.before()
     TEST_WRITER.setFilter(DROP_KAFKA_POLL)
   }
@@ -1552,7 +1552,7 @@ class KafkaClientBadBase64HeaderForkedTest extends InstrumentationSpecification 
   KafkaEmbedded embeddedKafka
 
   def setup() {
-    embeddedKafka = new KafkaEmbedded(1, true, KafkaClientTestBase.SHARED_TOPIC)
+    embeddedKafka = new EphemeralPortKafkaEmbedded(1, true, KafkaClientTestBase.SHARED_TOPIC)
     embeddedKafka.before()
   }
 

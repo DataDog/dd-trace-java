@@ -87,25 +87,6 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
   }
 
   @Override
-  public String[] helperClassNames() {
-    return new String[] {
-      packageName + ".KafkaDecorator",
-      packageName + ".TextMapInjectAdapterInterface",
-      packageName + ".TextMapInjectAdapter",
-      packageName + ".TextMapExtractAdapter",
-      packageName + ".NoopTextMapInjectAdapter",
-      packageName + ".KafkaProducerCallback",
-      "datadog.trace.instrumentation.kafka_common.StreamingContext",
-      "datadog.trace.instrumentation.kafka_common.ClusterIdHolder",
-      "datadog.trace.instrumentation.kafka_common.Utils",
-      "datadog.trace.instrumentation.kafka_common.KafkaConfigHelper",
-      "datadog.trace.instrumentation.kafka_common.PendingConfig",
-      "datadog.trace.instrumentation.kafka_common.PendingConsumerGroupMember",
-      "datadog.trace.instrumentation.kafka_common.MetadataState",
-    };
-  }
-
-  @Override
   public Map<String, String> contextStore() {
     return singletonMap(
         "org.apache.kafka.clients.Metadata",
@@ -261,9 +242,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
       }
       try {
         defaultPropagator().inject(context, record.headers(), setter);
-        if (tags != null
-            && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-                || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+        if (tags != null && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
           // inject the context in the headers, but delay sending the stats until we know the
           // message size.
           // The stats are saved in the pathway context and sent in PayloadSizeAdvice.
@@ -283,9 +262,7 @@ public final class KafkaProducerInstrumentation extends InstrumenterModule.Traci
                 record.headers());
 
         defaultPropagator().inject(context, record.headers(), setter);
-        if (tags != null
-            && (STREAMING_CONTEXT.isDisabledForTopic(record.topic())
-                || STREAMING_CONTEXT.isSinkTopic(record.topic()))) {
+        if (tags != null && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {
           Propagator dsmPropagator = Propagators.forConcern(DSM_CONCERN);
           DataStreamsContext dsmContext = fromTagsWithoutCheckpoint(tags);
           dsmPropagator.inject(span.with(dsmContext), record.headers(), setter);
