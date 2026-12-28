@@ -819,6 +819,11 @@ generate-supported-versions:
     - when: on_success
   # Don't block pipelines while the generator is new.
   allow_failure: true
+  # .gradle_build uploads artifacts only on failure, and that would merge into the one-pipeline artifact.
+  artifacts:
+    when: on_success
+    paths:
+      - supported_versions.json
 
 validate-supported-versions:
   rules: *supported_versions_rules
