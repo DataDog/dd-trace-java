@@ -50,6 +50,103 @@ class JsonReaderTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "-7",
+        "1.5",
+        "-0.5",
+        "5e2",
+        "-2.5E-3",
+        "9223372036854775807",
+        "-9223372036854775808"
+      })
+  void testStartsWithDigitLeavesTheValueUnread(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(" \n\t" + json + " ")) {
+      assertTrue(reader.startsWithDigit());
+      assertTrue(reader.startsWithDigit());
+      assertEquals(Double.parseDouble(json), ((Number) reader.nextValue()).doubleValue());
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "null",
+        "true",
+        "false",
+        "\"\"",
+        "\"503\"",
+        "\"-1\"",
+        "[]",
+        "{}",
+        "[1]",
+        "{\"n\":1}"
+      })
+  void testStartsWithDigitLeavesOtherValuesUnread(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(" \n\t" + json)) {
+      assertFalse(reader.startsWithDigit());
+      assertFalse(reader.startsWithDigit());
+      reader.skipValue();
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", " \n\t\r"})
+  void testStartsWithDigitAtEndOfDocument(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      assertFalse(reader.startsWithDigit());
+      assertFalse(reader.startsWithDigit());
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"-", "1e", "-."})
+  void testStartsWithDigitOnlyClassifiesTheLeadingCharacter(String json) throws IOException {
+    try (JsonReader reader = new JsonReader(json)) {
+      assertTrue(reader.startsWithDigit());
+      assertThrows(IOException.class, reader::nextValue);
+    }
+  }
+
+  @Test
+  void testStartsWithDigitBetweenArrayValues() throws IOException {
+    try (JsonReader reader = new JsonReader("[true, 503, {}, -1.5, \"500\", null, -2]")) {
+      reader.beginArray();
+      assertFalse(reader.startsWithDigit());
+      reader.skipValue();
+      assertTrue(reader.startsWithDigit());
+      assertEquals(503L, reader.nextLong());
+      assertFalse(reader.startsWithDigit());
+      reader.skipValue();
+      assertTrue(reader.startsWithDigit());
+      assertEquals(-1.5, reader.nextDouble());
+      assertFalse(reader.startsWithDigit());
+      reader.skipValue();
+      assertFalse(reader.startsWithDigit());
+      reader.skipValue();
+      assertTrue(reader.startsWithDigit());
+      assertEquals(-2, reader.nextInt());
+      assertFalse(reader.hasNext());
+      reader.endArray();
+      assertTrue(reader.isEndOfDocument());
+    }
+  }
+
   @Test
   void testEndOfDocument() throws IOException {
     try (JsonReader reader = new JsonReader("{\"a\":1} \n")) {
