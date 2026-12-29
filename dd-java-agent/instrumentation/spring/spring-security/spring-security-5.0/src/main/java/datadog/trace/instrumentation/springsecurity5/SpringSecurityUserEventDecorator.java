@@ -87,7 +87,7 @@ public class SpringSecurityUserEventDecorator {
     }
 
     UserIdCollectionMode mode = UserIdCollectionMode.get();
-    String username = result != null ? result.getName() : authentication.getName();
+    String username = loginOf(authentication, result);
     if (throwable == null && result != null && result.isAuthenticated()) {
       if (missingUsername(username, LoginEvent.LOGIN_SUCCESS)) {
         return;
@@ -174,6 +174,12 @@ public class SpringSecurityUserEventDecorator {
       return true;
     }
     return false;
+  }
+
+  /** Prefers the authenticated name, falling back to the login that was submitted. */
+  private static String loginOf(final Authentication authentication, final Authentication result) {
+    final String name = result != null ? result.getName() : null;
+    return name == null || name.isEmpty() ? authentication.getName() : name;
   }
 
   private static boolean missingUsername(final String username, final LoginEvent event) {
