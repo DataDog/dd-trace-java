@@ -28,6 +28,11 @@ public final class MemoizedMatchers implements HierarchyMatchers.Supplier {
     Memoizer.resetState();
   }
 
+  /** Called once the agent has finished matching types that were loaded before it started. */
+  public static void endInstall() {
+    Memoizer.endInstall();
+  }
+
   @Override
   public ElementMatcher.Junction<TypeDescription> declaresAnnotation(
       ElementMatcher<? super NamedElement> matcher) {
