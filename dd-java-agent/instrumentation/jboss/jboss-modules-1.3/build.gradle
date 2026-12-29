@@ -20,7 +20,9 @@ dependencies {
 
 // jboss-modules requires Java 11: https://github.com/jboss-modules/jboss-modules/blob/2.x/README.md
 tasks.named("latestDepTest", Test) {
-  onlyIf { javaVersion.isJava11Compatible() }
+  testJvmConstraints {
+    minJavaVersion = JavaVersion.VERSION_11
+  }
 }
 
 tasks.withType(Test).configureEach {
