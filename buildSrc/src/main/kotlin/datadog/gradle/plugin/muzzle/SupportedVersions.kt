@@ -127,11 +127,12 @@ internal object SupportedVersions {
       .mapNotNull { (key, matches) ->
         val (libraryName, integrationName) = key
         val outOfRange = mutableSetOf<String>()
+        val lockedVersions = lockfile[libraryName].orEmpty().keys
         val runtimes = javaVersions.mapNotNull { javaVersion ->
           val ranges = matches
             .map { it.first }
             .filter { it.javaVersion == null || it.javaVersion <= javaVersion }
-            .map { excludeVersions(it.versions, it.skipVersions) }
+            .map { excludeVersions(it.versions, rangeExclusions(it.skipVersions, lockedVersions)) }
             .toSet()
           if (ranges.isEmpty()) return@mapNotNull null
           val (tested, untested) = lockfile[libraryName].orEmpty()
@@ -213,6 +214,15 @@ internal object SupportedVersions {
     if (merged.size == 1 && merged[0].lower == null && merged[0].upper == null) return "*"
     return merged.joinToString(",") { it.toString() }
   }
+
+  /**
+   * The [skipVersions] to remove from a Maven range. Muzzle skips exact version strings, but a range removes every
+   * version Maven considers equal, so skipping the `2.0-final` alias would also remove a tested `2.0`. Those aliases
+   * stay in the range.
+   */
+  fun rangeExclusions(skipVersions: Set<String>, testedVersions: Set<String>): Set<String> = skipVersions.filterNot { skipped ->
+    testedVersions.any { it != skipped && compareVersions(it, skipped) == 0 }
+  }.toSet()
 
   /** Removes [versions] from a Maven [range], like `[4,8)` without `4.4.19` is `[4,4.4.19), (4.4.19,8)`. */
   fun excludeVersions(range: String, versions: Set<String>): String {

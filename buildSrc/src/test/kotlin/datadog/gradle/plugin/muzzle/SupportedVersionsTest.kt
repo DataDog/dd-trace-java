@@ -253,6 +253,32 @@ class SupportedVersionsTest {
   }
 
   @Test
+  fun `keeps tested versions equal to a skipped alias in the range`() {
+    assertThat(SupportedVersions.rangeExclusions(setOf("2.0-final", "20020423"), setOf("2.0", "3.1"))).containsExactly("20020423")
+    assertThat(SupportedVersions.rangeExclusions(setOf("2.0-final"), setOf("2.0-final"))).containsExactly("2.0-final")
+
+    val fragments = SupportedVersions.fragments(
+      listOf(Directive("commons-httpclient:commons-httpclient", "[2.0,]", null, mapOf("commons-http-client" to true), setOf("2.0-final", "20020423"))),
+      mapOf(
+        "commons-httpclient:commons-httpclient" to mapOf(
+          "2.0" to setOf("testRuntimeClasspath"),
+          "3.1" to setOf("latestDepTestRuntimeClasspath"),
+        )
+      ),
+      mapOf("testRuntimeClasspath" to setOf(8), "latestDepTestRuntimeClasspath" to setOf(8)),
+    )
+
+    assertThat(fragments).containsExactly(
+      SupportedVersionsFragment(
+        "commons-httpclient:commons-httpclient",
+        "commons-http-client",
+        true,
+        mapOf(8 to RuntimeSupport(setOf("[2.0,20020423),(20020423,)"), setOf("2.0", "3.1"))),
+      )
+    )
+  }
+
+  @Test
   fun `checks whether a version is in Maven ranges`() {
     assertThat(SupportedVersions.inRange(setOf("[4,8)"), "7.2.3")).isTrue()
     assertThat(SupportedVersions.inRange(setOf("[4,8)"), "8.0.0")).isFalse()
