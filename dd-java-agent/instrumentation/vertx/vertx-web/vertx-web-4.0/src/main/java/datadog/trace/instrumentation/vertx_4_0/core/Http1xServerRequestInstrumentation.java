@@ -11,7 +11,7 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class Http1xServerRequestInstrumentation extends AbstractHttpServerRequestInstrumentation
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
 
   @Override
   protected ElementMatcher.Junction<MethodDescription> attributesFilter() {
@@ -19,7 +19,10 @@ public class Http1xServerRequestInstrumentation extends AbstractHttpServerReques
   }
 
   @Override
-  public String instrumentedType() {
-    return "io.vertx.core.http.impl.Http1xServerRequest";
+  public String[] knownMatchingTypes() {
+    return new String[] {
+      "io.vertx.core.http.impl.Http1xServerRequest",
+      "io.vertx.core.http.impl.http1.Http1ServerRequest"
+    };
   }
 }
