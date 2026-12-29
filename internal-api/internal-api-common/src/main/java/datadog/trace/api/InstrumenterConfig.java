@@ -549,7 +549,7 @@ public class InstrumenterConfig {
     return featureFlaggingConfigurationSource;
   }
 
-  private static SdkMode resolveSdkMode(final ConfigProvider configProvider) {
+  static SdkMode resolveSdkMode(final ConfigProvider configProvider) {
     final String value = configProvider.getString(SDK_MODE, DEFAULT_SDK_MODE);
     final SdkMode mode = SdkMode.parse(value);
     if (mode != null) {

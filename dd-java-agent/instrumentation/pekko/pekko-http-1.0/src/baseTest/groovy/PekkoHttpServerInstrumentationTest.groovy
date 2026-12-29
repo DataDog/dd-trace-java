@@ -6,6 +6,7 @@ import datadog.trace.agent.test.base.WithHttpServer
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
 import datadog.trace.api.config.GeneralConfig
+import datadog.trace.api.config.OtlpConfig
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.test.util.ThreadUtils
 import datadog.trace.instrumentation.pekkohttp.PekkoHttpServerDecorator
@@ -272,8 +273,8 @@ class PekkoHttpRouteSdkModeOtelForkedTest extends PekkoHttpRouteOtelSemanticsTes
     removeSysConfig(GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED)
     injectSysConfig(GeneralConfig.SDK_MODE, 'otel')
     // the OTLP metrics and logs exporters are not on the instrumentation test classpath
-    injectSysConfig('metrics.otel.enabled', 'false')
-    injectSysConfig('logs.otel.enabled', 'false')
+    injectSysConfig(OtlpConfig.METRICS_OTEL_ENABLED, 'false')
+    injectSysConfig(OtlpConfig.LOGS_OTEL_ENABLED, 'false')
   }
 }
 

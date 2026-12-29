@@ -3,8 +3,10 @@ package datadog.trace.api;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
 import static datadog.trace.api.config.TracerConfig.ENABLE_TRACE_AGENT_V05;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
+import static datadog.trace.api.config.TracerConfig.WRITER_TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -20,6 +22,7 @@ import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -178,13 +181,13 @@ class ConfigSdkModeTest {
 
   @Test
   void datadogModeKeepsDefaultsWhenUnset() throws ReflectiveOperationException {
-    assertDatadogModeDefaults(newConfig());
+    assertDatadogModeDefaults();
   }
 
   @Test
   @WithConfig(key = SDK_MODE, value = "datadog")
   void datadogModeKeepsDefaults() throws ReflectiveOperationException {
-    assertDatadogModeDefaults(newConfig());
+    assertDatadogModeDefaults();
   }
 
   @Test
@@ -308,6 +311,192 @@ class ConfigSdkModeTest {
     }
   }
 
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  void explicitLogsFalseKeepsTheOtherSignals() throws ReflectiveOperationException {
+    Config config = newConfig();
+
+    assertFalse(config.isLogsOtelEnabled());
+    assertTrue(config.isMetricsOtelEnabled());
+    assertTrue(config.isTraceOtelEnabled());
+    assertTrue(config.isTraceOtlpExporterEnabled());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void tracesEndpointIsMappedWhenTracingApiIsOff() throws ReflectiveOperationException {
+    Config config = newConfig();
+
+    assertEquals("http://collector:4318/v1/traces", config.getOtlpTracesEndpoint());
+    assertEquals(OTLP_WRITER, config.getWriterType());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
+  void tracesExporterNoneDisablesTracingWhenTracingApiIsOff() throws ReflectiveOperationException {
+    Config config = newConfig();
+
+    assertFalse(config.isTraceEnabled());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_METRICS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void tracesSettingsAreMappedWhenAllSignalsAreOff() throws ReflectiveOperationException {
+    ConfigCollector.get().collect();
+
+    Config config = newConfig();
+    Map<String, ConfigSetting> latest = latestSettings(ConfigCollector.get().collect());
+
+    assertEquals("http://collector:4318/v1/traces", config.getOtlpTracesEndpoint());
+    assertEquals(OTLP_WRITER, config.getWriterType());
+    assertEquals("otlp", latest.get("OTEL_TRACES_EXPORTER").stringValue());
+    assertEquals(ConfigOrigin.DEFAULT, latest.get("OTEL_TRACES_EXPORTER").origin);
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_METRICS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
+  void tracesExporterNoneIsReportedWhenAllSignalsAreOff() throws ReflectiveOperationException {
+    ConfigCollector.get().collect();
+
+    Config config = newConfig();
+    Map<String, ConfigSetting> latest = latestSettings(ConfigCollector.get().collect());
+
+    assertFalse(config.isTraceEnabled());
+    assertEquals("none", latest.get("OTEL_TRACES_EXPORTER").stringValue());
+    assertEquals(ConfigOrigin.ENV, latest.get("OTEL_TRACES_EXPORTER").origin);
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = TRACE_AGENT_PROTOCOL_VERSION, value = "0.4")
+  void explicitProtocolVersionIsAlsoIgnoredInOtelMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertEquals(ProtocolVersion.V0_4, config.getProtocolVersion());
+      assertEquals(1, warnings(appender).size());
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = TRACE_AGENT_PROTOCOL_VERSION, value = "1.0")
+  void protocolVersionDefaultIsStillReportedInOtelMode() throws ReflectiveOperationException {
+    ConfigCollector.get().collect();
+
+    newConfig();
+    ConfigSetting protocolDefault = null;
+    for (ConfigSetting setting :
+        ConfigCollector.get()
+            .collect()
+            .getOrDefault(ConfigOrigin.DEFAULT, Collections.emptyMap())
+            .values()) {
+      if ("DD_TRACE_AGENT_PROTOCOL_VERSION".equals(setting.key)) {
+        protocolDefault = setting;
+      }
+    }
+
+    assertEquals("0.4", protocolDefault.stringValue());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = TRACE_AGENT_PROTOCOL_VERSION, value = "1.0")
+  @WithConfig(key = ENABLE_TRACE_AGENT_V05, value = "true")
+  void v05FlagIsIgnoredAlongsideProtocolOneInOtelMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertEquals(ProtocolVersion.V0_4, config.getProtocolVersion());
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(2, warnings.size());
+      assertTrue(warnings.get(0).getFormattedMessage().contains("DD_TRACE_AGENT_PROTOCOL_VERSION"));
+      assertTrue(warnings.get(1).getFormattedMessage().contains("DD_TRACE_AGENT_V0_5_ENABLED"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(
+      key = "DD_TRACE_OTEL_SEMANTICS_ENABLED",
+      value = "false",
+      env = true,
+      addPrefix = false)
+  void sdkDisabledWithTraceEnabledWarnsAboutDatadogSemanticsInOtelMode()
+      throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      newConfig();
+
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(1, warnings.size());
+      String message = warnings.get(0).getFormattedMessage();
+      assertTrue(message.contains("over OTLP"));
+      assertTrue(message.contains("Datadog semantics"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(
+      key = "DD_TRACE_OTEL_SEMANTICS_ENABLED",
+      value = "false",
+      env = true,
+      addPrefix = false)
+  @WithConfig(key = "DD_WRITER_TYPE", value = "DDAgentWriter", env = true, addPrefix = false)
+  void sdkDisabledWithTraceEnabledWarnsAboutTheDatadogProtocolInOtelMode()
+      throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      newConfig();
+
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(1, warnings.size());
+      String message = warnings.get(0).getFormattedMessage();
+      assertTrue(message.contains("with the Datadog protocol"));
+      assertTrue(message.contains("Datadog semantics"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
   private static ListAppender<ILoggingEvent> attachAppender() {
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
     appender.start();
@@ -329,8 +518,14 @@ class ConfigSdkModeTest {
     return warnings;
   }
 
-  private static void assertDatadogModeDefaults(Config config) {
+  private static void assertDatadogModeDefaults() throws ReflectiveOperationException {
     ConfigCollector.get().collect();
+
+    Config config = newConfig();
+    Map<String, ConfigSetting> calculated =
+        ConfigCollector.get()
+            .collect()
+            .getOrDefault(ConfigOrigin.CALCULATED, Collections.emptyMap());
 
     assertEquals(SdkMode.DATADOG, config.getSdkMode());
     assertFalse(config.isTraceOtelEnabled());
@@ -340,11 +535,8 @@ class ConfigSdkModeTest {
     assertFalse(config.isTraceOtlpExporterEnabled());
     assertFalse(config.isTraceOtelSdkSelfMonitoringMetricsEnabled());
     assertEquals(DEFAULT_AGENT_WRITER_TYPE, config.getWriterType());
-    assertNull(
-        ConfigCollector.get()
-            .collect()
-            .getOrDefault(ConfigOrigin.CALCULATED, new HashMap<>())
-            .get("writer.type"));
+    assertNull(calculated.get(WRITER_TYPE));
+    assertNull(calculated.get(TRACE_OTEL_EXPORTER));
   }
 
   private static Map<String, ConfigSetting> latestSettings(

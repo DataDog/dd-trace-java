@@ -1089,6 +1089,7 @@ public class Config {
   private final OtlpConfig.Temporality otlpMetricsTemporalityPreference;
 
   private final boolean otelTracesSpanMetricsEnabled;
+  private final SdkMode sdkMode;
   private final boolean traceOtelSemanticsEnabled;
 
   private final String traceOtelExporter;
@@ -1615,8 +1616,13 @@ public class Config {
 
     integrationSynapseLegacyOperationName =
         configProvider.getBoolean(INTEGRATION_SYNAPSE_LEGACY_OPERATION_NAME, false);
-    traceOtelSemanticsEnabled = instrumenterConfig.isTraceOtelSemanticsEnabled();
-    final boolean otelMode = instrumenterConfig.getSdkMode() == SdkMode.OTEL;
+    // The instrumenter configuration is fixed at build time in a native image
+    sdkMode =
+        Platform.isNativeImage()
+            ? InstrumenterConfig.resolveSdkMode(configProvider)
+            : instrumenterConfig.getSdkMode();
+    final boolean otelMode = sdkMode == SdkMode.OTEL;
+    traceOtelSemanticsEnabled = configProvider.getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, otelMode);
     String configuredTraceOtelExporter =
         configProvider.getString(TRACE_OTEL_EXPORTER, otelMode ? OTLP_EXPORTER : null);
     if (otelMode) {
@@ -2298,9 +2304,7 @@ public class Config {
             DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY);
 
     traceOtelSdkSelfMonitoringMetricsEnabled =
-        configProvider.getBoolean(
-            TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED,
-            instrumenterConfig.getSdkMode() == SdkMode.OTEL);
+        configProvider.getBoolean(TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED, otelMode);
 
     // keep OTLP default timeout below the overall export timeout
     int defaultOtlpMetricsTimeout = Math.min(metricsOtelTimeout, DEFAULT_METRICS_OTEL_TIMEOUT);
@@ -2526,7 +2530,7 @@ public class Config {
                 TRACE_AGENT_PROTOCOL_VERSION, DEFAULT_TRACE_AGENT_PROTOCOL_VERSION));
     // Check if we need to fall back to legacy flag of `0.5` protocol.
     final boolean legacyV05Enabled =
-        protocol != ProtocolVersion.V1_0
+        (otelMode || protocol != ProtocolVersion.V1_0)
             && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false);
 
     if (otelMode) {
@@ -6364,7 +6368,7 @@ public class Config {
   }
 
   public SdkMode getSdkMode() {
-    return instrumenterConfig.getSdkMode();
+    return sdkMode;
   }
 
   public boolean isTraceOtelEnabled() {
@@ -7732,6 +7736,8 @@ public class Config {
         + otlpMetricsTemporalityPreference
         + ", otelTracesSpanMetricsEnabled="
         + otelTracesSpanMetricsEnabled
+        + ", sdkMode="
+        + sdkMode
         + ", traceOtelSemanticsEnabled="
         + traceOtelSemanticsEnabled
         + ", traceStatsInterval="
