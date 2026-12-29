@@ -9,6 +9,7 @@ import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.EndpointCheckpointer;
 import datadog.trace.api.EndpointTracker;
+import datadog.trace.api.KnownTagCodec;
 import datadog.trace.api.Pair;
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
@@ -398,6 +399,39 @@ public class AgentTracer {
     SpanBuilder withTag(String key, Number value);
 
     SpanBuilder withTag(String tag, Object value);
+
+    /*
+     * Id-keyed withTag family: the caller passes a KnownTags id instead of a name. The defaults
+     * resolve the id to its name and delegate, which is correct for every implementation; the core
+     * builder overrides them to skip the name lookup.
+     */
+    default SpanBuilder withTag(long tagId, String value) {
+      return withTag(KnownTagCodec.nameOf(tagId), value);
+    }
+
+    default SpanBuilder withTag(long tagId, boolean value) {
+      return withTag(KnownTagCodec.nameOf(tagId), value);
+    }
+
+    default SpanBuilder withTag(long tagId, int value) {
+      return withTag(KnownTagCodec.nameOf(tagId), (Number) value);
+    }
+
+    default SpanBuilder withTag(long tagId, long value) {
+      return withTag(KnownTagCodec.nameOf(tagId), (Number) value);
+    }
+
+    default SpanBuilder withTag(long tagId, float value) {
+      return withTag(KnownTagCodec.nameOf(tagId), (Number) value);
+    }
+
+    default SpanBuilder withTag(long tagId, double value) {
+      return withTag(KnownTagCodec.nameOf(tagId), (Number) value);
+    }
+
+    default SpanBuilder withTag(long tagId, Object value) {
+      return withTag(KnownTagCodec.nameOf(tagId), value);
+    }
 
     SpanBuilder withStartTimestamp(long microseconds);
 
