@@ -3,6 +3,7 @@ package datadog.trace.bootstrap.config.provider;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.LOG_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
@@ -837,6 +838,85 @@ class OtelEnvironmentConfigSourceTest {
                 "grpc"));
 
     assertEquals("http://collector:4317", source.get("otlp." + signal + ".endpoint"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "systemProperty",
+        "envVar",
+        "propertiesFile",
+        "localStableConfig",
+        "fleetStableConfig"
+      })
+  void modeFromEachSourceMapsOtelSettings(String modeSource) throws IOException {
+    injectEnvConfig("OTEL_SERVICE_NAME", "TEST_SERVICE", false);
+
+    OtelEnvironmentConfigSource source = sourceWithMode(modeSource, "otel");
+
+    assertEquals("TEST_SERVICE", source.get(SERVICE_NAME));
+    assertEquals("otlp", source.get(METRICS_OTEL_EXPORTER));
+    assertEquals("otlp", source.get(LOGS_OTEL_EXPORTER));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "otel", env = true, addPrefix = false)
+  void explicitLogsFalseInFleetKeepsLogsUnmappedWithModeEnv() throws IOException {
+    StableConfigSource fleet =
+        stableConfig(ConfigOrigin.FLEET_STABLE_CONFIG, "DD_LOGS_OTEL_ENABLED", "false");
+
+    OtelEnvironmentConfigSource source =
+        new OtelEnvironmentConfigSource(
+            null,
+            ConfigProvider.otelGateSettings(
+                new SystemPropertiesConfigSource(), fleet, new EnvironmentConfigSource()));
+
+    assertEquals("otlp", source.get(METRICS_OTEL_EXPORTER));
+    assertNull(source.get(LOGS_OTEL_EXPORTER));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "bogus", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  void invalidModeDoesNotEnableGate() {
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
+
+    assertNoOtelSettingsMapped(source);
+    assertNull(source.get(METRICS_OTEL_EXPORTER));
+  }
+
+  private OtelEnvironmentConfigSource sourceWithMode(String modeSource, String mode)
+      throws IOException {
+    SystemPropertiesConfigSource systemProperties = new SystemPropertiesConfigSource();
+    EnvironmentConfigSource environment = new EnvironmentConfigSource();
+    switch (modeSource) {
+      case "systemProperty":
+        injectSysConfig(SDK_MODE, mode);
+        return new OtelEnvironmentConfigSource();
+      case "envVar":
+        injectEnvConfig("DD_SDK_MODE", mode, false);
+        return new OtelEnvironmentConfigSource();
+      case "propertiesFile":
+        Properties properties = new Properties();
+        properties.setProperty("dd.sdk.mode", mode);
+        return new OtelEnvironmentConfigSource(properties);
+      case "localStableConfig":
+        return new OtelEnvironmentConfigSource(
+            null,
+            ConfigProvider.otelGateSettings(
+                systemProperties,
+                environment,
+                stableConfig(ConfigOrigin.LOCAL_STABLE_CONFIG, "DD_SDK_MODE", mode)));
+      case "fleetStableConfig":
+        return new OtelEnvironmentConfigSource(
+            null,
+            ConfigProvider.otelGateSettings(
+                systemProperties,
+                stableConfig(ConfigOrigin.FLEET_STABLE_CONFIG, "DD_SDK_MODE", mode),
+                environment));
+      default:
+        throw new IllegalArgumentException(modeSource);
+    }
   }
 
   private static void assertTracesMapped(OtelEnvironmentConfigSource source) {

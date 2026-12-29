@@ -79,6 +79,8 @@ public final class GeneralConfig {
   public static final String TRACE_STATS_PEER_TAGS_CARDINALITY_LIMIT =
       "trace.stats.peer_tags.cardinality.limit";
 
+  public static final String SDK_MODE = "sdk.mode";
+
   public static final String TRACE_OTEL_SEMANTICS_ENABLED = "trace.otel.semantics.enabled";
 
   public static final String TRACER_METRICS_ENABLED = "trace.tracer.metrics.enabled";

@@ -1,11 +1,9 @@
 package datadog.trace.bootstrap.config.provider;
 
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.LOG_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
@@ -51,6 +49,7 @@ import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
 
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigOrigin;
+import datadog.trace.api.SdkMode;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.config.inversion.ConfigHelper;
@@ -83,6 +82,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private final Properties datadogConfigFile;
 
   private final ConfigProvider gateSettings;
+
+  private final boolean otelMode;
 
   @Override
   protected String get(String key) {
@@ -121,6 +122,7 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   OtelEnvironmentConfigSource(Properties datadogConfigFile, ConfigProvider gateSettings) {
     this.datadogConfigFile = datadogConfigFile;
     this.gateSettings = gateSettings;
+    this.otelMode = SdkMode.parse(gateSettings.getString(SDK_MODE)) == SdkMode.OTEL;
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
     this.enabled =
@@ -321,15 +323,15 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   private boolean traceOtelEnabled() {
-    return gateSettings.getBoolean(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED);
+    return gateSettings.getBoolean(TRACE_OTEL_ENABLED, otelMode);
   }
 
   private boolean metricsOtelEnabled() {
-    return gateSettings.getBoolean(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED);
+    return gateSettings.getBoolean(METRICS_OTEL_ENABLED, otelMode);
   }
 
   private boolean logsOtelEnabled() {
-    return gateSettings.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED);
+    return gateSettings.getBoolean(LOGS_OTEL_ENABLED, otelMode);
   }
 
   /**

@@ -4052,6 +4052,14 @@
         "aliases": []
       }
     ],
+    "DD_SDK_MODE": [
+      {
+        "version": "A",
+        "type": "string",
+        "default": "datadog",
+        "aliases": []
+      }
+    ],
     "DD_SERVICE": [
       {
         "version": "D",

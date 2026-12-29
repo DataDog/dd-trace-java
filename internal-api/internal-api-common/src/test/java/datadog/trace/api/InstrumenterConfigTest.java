@@ -1,6 +1,7 @@
 package datadog.trace.api;
 
 import static datadog.trace.api.config.AppSecConfig.APPSEC_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.IastConfig.IAST_ENABLED;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RESOLVER_CACHE_CONFIG;
 import static datadog.trace.api.config.TraceInstrumentationConfig.RUNTIME_CONTEXT_MAP_PER_STORE;
@@ -11,18 +12,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
@@ -39,6 +48,101 @@ class InstrumenterConfigTest {
   @AfterEach
   void cleanup() {
     ConfigHelper.get().setConfigInversionStrict(strictness);
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "DD_SDK_MODE", value = "datadog", env = true, addPrefix = false)
+  void sdkModeFromSystemPropertyWinsOverEnv() {
+    assertEquals(SdkMode.OTEL, newInstrumenterConfig().getSdkMode());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "invalid")
+  @WithConfig(key = "DD_SDK_MODE", value = "otel", env = true, addPrefix = false)
+  void invalidHigherSourceFallsBackToDatadog() {
+    InstrumenterConfig config = newInstrumenterConfig();
+
+    assertEquals(SdkMode.DATADOG, config.getSdkMode());
+    assertFalse(config.isTraceOtelEnabled());
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "invalid")
+  void invalidModeLogsOneWarning() {
+    List<ILoggingEvent> warnings = captureWarnings(InstrumenterConfigTest::newInstrumenterConfig);
+
+    assertEquals(1, warnings.size());
+    String message = warnings.get(0).getFormattedMessage();
+    assertTrue(message.contains("DD_SDK_MODE"));
+    assertTrue(message.contains("'invalid'"));
+    assertTrue(message.contains("datadog"));
+    assertTrue(message.contains("otel"));
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "bad\nvalue\u0001")
+  void invalidValueIsEscapedInWarning() {
+    List<ILoggingEvent> warnings = captureWarnings(InstrumenterConfigTest::newInstrumenterConfig);
+
+    assertEquals(1, warnings.size());
+    String message = warnings.get(0).getFormattedMessage();
+    assertTrue(message.contains("'bad\\nvalue\\u0001'"), message);
+    assertFalse(message.contains("\n"));
+  }
+
+  @Test
+  void unsetModeIsReportedWithDefaultOrigin() {
+    ConfigCollector.get().collect();
+
+    InstrumenterConfig config = newInstrumenterConfig();
+
+    assertEquals(SdkMode.DATADOG, config.getSdkMode());
+    ConfigSetting setting = latestSetting("DD_SDK_MODE");
+    assertEquals(ConfigOrigin.DEFAULT, setting.origin);
+    assertEquals("datadog", setting.value);
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "OpenTelemetry")
+  void otelModeEnablesTheThreeSwitchesByDefault() {
+    InstrumenterConfig config = newInstrumenterConfig();
+
+    assertEquals(SdkMode.OTEL, config.getSdkMode());
+    assertTrue(config.isTraceOtelEnabled());
+    assertTrue(config.isMetricsOtelEnabled());
+    assertTrue(config.isLogsOtelEnabled());
+  }
+
+  private static InstrumenterConfig newInstrumenterConfig() {
+    return new InstrumenterConfig(ConfigProvider.createDefault());
+  }
+
+  private static List<ILoggingEvent> captureWarnings(Runnable action) {
+    Logger logger = (Logger) LoggerFactory.getLogger(InstrumenterConfig.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      action.run();
+    } finally {
+      logger.detachAppender(appender);
+    }
+    return appender.list.stream()
+        .filter(event -> event.getLevel() == Level.WARN)
+        .collect(Collectors.toList());
+  }
+
+  private static ConfigSetting latestSetting(String key) {
+    ConfigSetting latest = null;
+    for (Map<String, ConfigSetting> settings : ConfigCollector.get().collect().values()) {
+      for (ConfigSetting setting : settings.values()) {
+        if (setting.key.equals(key) && (latest == null || setting.seqId > latest.seqId)) {
+          latest = setting;
+        }
+      }
+    }
+    return latest;
   }
 
   @TableTest({

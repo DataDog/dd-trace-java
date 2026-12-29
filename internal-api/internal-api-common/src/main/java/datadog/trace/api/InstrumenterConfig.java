@@ -10,14 +10,13 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_IAST_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_INTEGRATIONS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_LLM_OBS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_MEASURE_NATIVE_METHODS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RESOLVER_RESET_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUNTIME_CONTEXT_FIELD_INJECTION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_RUNTIME_CONTEXT_MAP_PER_STORE;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_SDK_MODE;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_SERIALVERSIONUID_FIELD_INJECTION;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TELEMETRY_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ANNOTATIONS;
@@ -27,7 +26,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_EXECUTORS_ALL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_METHODS;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_NATIVE_METHODS;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_USM_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_WEBSOCKET_MESSAGES_ENABLED;
 import static datadog.trace.api.FeatureFlaggingSource.AGENTLESS;
@@ -45,6 +43,7 @@ import static datadog.trace.api.config.GeneralConfig.AGENTLESS_LOG_SUBMISSION_EN
 import static datadog.trace.api.config.GeneralConfig.APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.INTERNAL_EXIT_ON_FAILURE;
+import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_DEBUG;
 import static datadog.trace.api.config.GeneralConfig.TRACE_TRIAGE;
@@ -127,6 +126,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * This config is needed before instrumentation is applied
@@ -147,6 +148,8 @@ import java.util.Set;
     value = "SING_SINGLETON_HAS_NONPRIVATE_CONSTRUCTOR",
     justification = "Instance also created in Config")
 public class InstrumenterConfig {
+  private static final Logger log = LoggerFactory.getLogger(InstrumenterConfig.class);
+
   static {
     // skip registration when building native-images as telemetry is not available
     if (!Platform.isNativeImageBuilder()) {
@@ -174,6 +177,7 @@ public class InstrumenterConfig {
   private final boolean codeOriginEnabled;
   private final boolean codeOriginInterfaceSupport;
   private final boolean traceEnabled;
+  private final SdkMode sdkMode;
   private final boolean traceOtelEnabled;
   private final boolean metricsOtelEnabled;
   private final boolean logsOtelEnabled;
@@ -308,13 +312,12 @@ public class InstrumenterConfig {
     }
     // OTEL_SDK_DISABLED=true turns off every OpenTelemetry signal, whatever its Datadog setting
     final boolean otelSdkEnabled = !configProvider.isOtelSdkDisabled();
-    traceOtelEnabled =
-        configProvider.getBoolean(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED) && otelSdkEnabled;
+    sdkMode = resolveSdkMode(configProvider);
+    final boolean otelMode = sdkMode == SdkMode.OTEL;
+    traceOtelEnabled = configProvider.getBoolean(TRACE_OTEL_ENABLED, otelMode) && otelSdkEnabled;
     metricsOtelEnabled =
-        configProvider.getBoolean(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED)
-            && otelSdkEnabled;
-    logsOtelEnabled =
-        configProvider.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED) && otelSdkEnabled;
+        configProvider.getBoolean(METRICS_OTEL_ENABLED, otelMode) && otelSdkEnabled;
+    logsOtelEnabled = configProvider.getBoolean(LOGS_OTEL_ENABLED, otelMode) && otelSdkEnabled;
 
     profilingEnabled =
         ProfilingEnablement.of(
@@ -543,6 +546,41 @@ public class InstrumenterConfig {
     return featureFlaggingConfigurationSource;
   }
 
+  private static SdkMode resolveSdkMode(final ConfigProvider configProvider) {
+    final String value = configProvider.getString(SDK_MODE, DEFAULT_SDK_MODE);
+    final SdkMode mode = SdkMode.parse(value);
+    if (mode != null) {
+      return mode;
+    }
+    final String message =
+        "DD_SDK_MODE is set to the invalid value '"
+            + visible(value)
+            + "'. Valid values are 'datadog' and 'otel' (or its alias 'opentelemetry'). Using 'datadog'.";
+    log.warn(message);
+    return SdkMode.DATADOG;
+  }
+
+  /** Renders control characters and line breaks visibly, so a value cannot forge log lines. */
+  static String visible(final String value) {
+    final StringBuilder rendered = new StringBuilder(value.length());
+    for (int i = 0; i < value.length(); i++) {
+      final char c = value.charAt(i);
+      if (c == '\n') {
+        rendered.append("\\n");
+      } else if (c == '\r') {
+        rendered.append("\\r");
+      } else if (c == '\t') {
+        rendered.append("\\t");
+      } else if (Character.isISOControl(c)) {
+        final String hex = Integer.toHexString(c);
+        rendered.append("\\u").append("0000", hex.length(), 4).append(hex);
+      } else {
+        rendered.append(c);
+      }
+    }
+    return rendered.toString();
+  }
+
   private static FeatureFlaggingSource featureFlaggingSource(final ConfigProvider configProvider) {
     final String value = configProvider.getString(FEATURE_FLAGS_CONFIGURATION_SOURCE);
     if (value == null || value.trim().isEmpty()) {
@@ -553,6 +591,10 @@ public class InstrumenterConfig {
             FEATURE_FLAGS_CONFIGURATION_SOURCE, FeatureFlaggingSource.class, INVALID);
     // UNSET is not a valid value to configure.
     return source == UNSET ? INVALID : source;
+  }
+
+  public SdkMode getSdkMode() {
+    return sdkMode;
   }
 
   public boolean isTraceOtelEnabled() {
@@ -878,6 +920,8 @@ public class InstrumenterConfig {
         + integrationsEnabled
         + ", traceEnabled="
         + traceEnabled
+        + ", sdkMode="
+        + sdkMode
         + ", traceOtelEnabled="
         + traceOtelEnabled
         + ", metricsOtelEnabled="

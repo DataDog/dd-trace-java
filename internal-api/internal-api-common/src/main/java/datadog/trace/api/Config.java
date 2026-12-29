@@ -6342,6 +6342,10 @@ public class Config {
     return traceOtelSemanticsEnabled;
   }
 
+  public SdkMode getSdkMode() {
+    return instrumenterConfig.getSdkMode();
+  }
+
   public boolean isTraceOtelEnabled() {
     return instrumenterConfig.isTraceOtelEnabled();
   }
