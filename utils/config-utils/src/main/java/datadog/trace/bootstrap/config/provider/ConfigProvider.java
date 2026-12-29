@@ -563,6 +563,15 @@ public final class ConfigProvider {
                 ConfigOrigin.ENV)
             : null;
 
+    ConfigProvider gateSettings =
+        otelGateSettings(
+            new SystemPropertiesConfigSource(),
+            StableConfigSource.FLEET,
+            ciEnvironmentSource,
+            new EnvironmentConfigSource(),
+            propertiesSource,
+            StableConfigSource.LOCAL);
+
     return new ConfigProvider(
         filterNonNull(
             new SystemPropertiesConfigSource(),
@@ -570,9 +579,18 @@ public final class ConfigProvider {
             ciEnvironmentSource,
             new EnvironmentConfigSource(),
             propertiesSource,
-            new OtelEnvironmentConfigSource(),
+            new OtelEnvironmentConfigSource(null, gateSettings),
             StableConfigSource.LOCAL,
             new CapturedEnvironmentConfigSource()));
+  }
+
+  /**
+   * Creates the provider that resolves the settings gating the OpenTelemetry mapping. It reads the
+   * given Datadog sources, which must not include the OpenTelemetry source, without reporting to
+   * telemetry.
+   */
+  static ConfigProvider otelGateSettings(ConfigProvider.Source... sources) {
+    return new ConfigProvider(false, filterNonNull(sources));
   }
 
   private static ConfigProvider.Source[] filterNonNull(ConfigProvider.Source... values) {
@@ -585,22 +603,36 @@ public final class ConfigProvider {
             new ConfigProvider(
                 false, new SystemPropertiesConfigSource(), new EnvironmentConfigSource()));
     if (configProperties.isEmpty()) {
+      ConfigProvider gateSettings =
+          otelGateSettings(
+              new SystemPropertiesConfigSource(),
+              StableConfigSource.FLEET,
+              new EnvironmentConfigSource(),
+              StableConfigSource.LOCAL);
       return new ConfigProvider(
           false,
           new SystemPropertiesConfigSource(),
           StableConfigSource.FLEET,
           new EnvironmentConfigSource(),
-          new OtelEnvironmentConfigSource(),
+          new OtelEnvironmentConfigSource(null, gateSettings),
           StableConfigSource.LOCAL,
           new CapturedEnvironmentConfigSource());
     } else {
+      PropertiesConfigSource propertiesSource = new PropertiesConfigSource(configProperties, true);
+      ConfigProvider gateSettings =
+          otelGateSettings(
+              new SystemPropertiesConfigSource(),
+              StableConfigSource.FLEET,
+              new EnvironmentConfigSource(),
+              propertiesSource,
+              StableConfigSource.LOCAL);
       return new ConfigProvider(
           false,
           new SystemPropertiesConfigSource(),
           StableConfigSource.FLEET,
           new EnvironmentConfigSource(),
-          new PropertiesConfigSource(configProperties, true),
-          new OtelEnvironmentConfigSource(configProperties),
+          propertiesSource,
+          new OtelEnvironmentConfigSource(configProperties, gateSettings),
           StableConfigSource.LOCAL,
           new CapturedEnvironmentConfigSource());
     }
@@ -615,22 +647,38 @@ public final class ConfigProvider {
                 new EnvironmentConfigSource(),
                 providedConfigSource));
     if (configProperties.isEmpty()) {
+      ConfigProvider gateSettings =
+          otelGateSettings(
+              new SystemPropertiesConfigSource(),
+              StableConfigSource.FLEET,
+              new EnvironmentConfigSource(),
+              providedConfigSource,
+              StableConfigSource.LOCAL);
       return new ConfigProvider(
           new SystemPropertiesConfigSource(),
           StableConfigSource.FLEET,
           new EnvironmentConfigSource(),
           providedConfigSource,
-          new OtelEnvironmentConfigSource(),
+          new OtelEnvironmentConfigSource(null, gateSettings),
           StableConfigSource.LOCAL,
           new CapturedEnvironmentConfigSource());
     } else {
+      PropertiesConfigSource propertiesSource = new PropertiesConfigSource(configProperties, true);
+      ConfigProvider gateSettings =
+          otelGateSettings(
+              providedConfigSource,
+              new SystemPropertiesConfigSource(),
+              StableConfigSource.FLEET,
+              new EnvironmentConfigSource(),
+              propertiesSource,
+              StableConfigSource.LOCAL);
       return new ConfigProvider(
           providedConfigSource,
           new SystemPropertiesConfigSource(),
           StableConfigSource.FLEET,
           new EnvironmentConfigSource(),
-          new PropertiesConfigSource(configProperties, true),
-          new OtelEnvironmentConfigSource(configProperties),
+          propertiesSource,
+          new OtelEnvironmentConfigSource(configProperties, gateSettings),
           StableConfigSource.LOCAL,
           new CapturedEnvironmentConfigSource());
     }

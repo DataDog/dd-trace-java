@@ -13,6 +13,7 @@ import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_EXPORTER;
 import static datadog.trace.api.config.OtlpConfig.OTEL_TRACES_SPAN_METRICS_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.OTLP_LOGS_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_TIMEOUT;
+import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_ENDPOINT;
 import static datadog.trace.api.config.OtlpConfig.OTLP_TRACES_TIMEOUT;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_EXPORTER;
@@ -25,6 +26,7 @@ import static datadog.trace.api.config.TracerConfig.TRACE_SAMPLE_RATE;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.removeSysConfig;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.trace.api.ConfigOrigin;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.io.IOException;
@@ -703,6 +706,113 @@ class OtelEnvironmentConfigSourceTest {
 
     assertEquals("otlp", source.get(METRICS_OTEL_EXPORTER));
     assertNull(source.get(RUNTIME_METRICS_ENABLED));
+  }
+
+  @Test
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "otlp", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void traceSwitchFromLocalStableConfigMapsOtelSettings() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(stableConfig(ConfigOrigin.LOCAL_STABLE_CONFIG, "DD_TRACE_OTEL_ENABLED", "true"));
+
+    assertTracesMapped(source);
+  }
+
+  @Test
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "otlp", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void traceSwitchFromFleetStableConfigMapsOtelSettings() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(stableConfig(ConfigOrigin.FLEET_STABLE_CONFIG, "DD_TRACE_OTEL_ENABLED", "true"));
+
+    assertTracesMapped(source);
+  }
+
+  @Test
+  void metricsAndLogsSwitchesFromStableConfigDefaultExportersToOtlp() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(
+            stableConfig(
+                ConfigOrigin.FLEET_STABLE_CONFIG,
+                "DD_METRICS_OTEL_ENABLED",
+                "true",
+                "DD_LOGS_OTEL_ENABLED",
+                "true"));
+
+    assertEquals("otlp", source.get(METRICS_OTEL_EXPORTER));
+    assertEquals("otlp", source.get(LOGS_OTEL_EXPORTER));
+  }
+
+  @Test
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  void explicitFalseInHigherSourceWins() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(stableConfig(ConfigOrigin.LOCAL_STABLE_CONFIG, "DD_TRACE_OTEL_ENABLED", "true"));
+
+    assertNoOtelSettingsMapped(source);
+  }
+
+  @Test
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "1", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  void numericTrueEnablesMapping() {
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
+
+    assertEquals("TEST_SERVICE", source.get(SERVICE_NAME));
+  }
+
+  @Test
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  void sdkDisabledStillWins() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(stableConfig(ConfigOrigin.FLEET_STABLE_CONFIG, "DD_TRACE_OTEL_ENABLED", "true"));
+
+    assertOtelSdkDisabled(source);
+  }
+
+  private static void assertTracesMapped(OtelEnvironmentConfigSource source) {
+    assertEquals("TEST_SERVICE", source.get(SERVICE_NAME));
+    assertEquals("http://collector:4318/v1/traces", source.get(OTLP_TRACES_ENDPOINT));
+  }
+
+  /** Creates a stable configuration source with the given settings from a temporary file. */
+  private StableConfigSource stableConfig(ConfigOrigin origin, String... keysAndValues)
+      throws IOException {
+    StringBuilder yaml = new StringBuilder("apm_configuration_default:\n");
+    for (int i = 0; i < keysAndValues.length; i += 2) {
+      yaml.append("  ")
+          .append(keysAndValues[i])
+          .append(": \"")
+          .append(keysAndValues[i + 1])
+          .append("\"\n");
+    }
+    Path file = Files.createTempFile(tempDir, origin.name(), ".yaml");
+    Files.write(file, yaml.toString().getBytes(UTF_8));
+    return new StableConfigSource(file.toString(), origin);
+  }
+
+  /** Creates the source over the usual Datadog sources, with the given stable configuration. */
+  private static OtelEnvironmentConfigSource gateSource(StableConfigSource stableConfig) {
+    boolean fleet = stableConfig.origin() == ConfigOrigin.FLEET_STABLE_CONFIG;
+    ConfigProvider gateSettings =
+        fleet
+            ? ConfigProvider.otelGateSettings(
+                new SystemPropertiesConfigSource(), stableConfig, new EnvironmentConfigSource())
+            : ConfigProvider.otelGateSettings(
+                new SystemPropertiesConfigSource(), new EnvironmentConfigSource(), stableConfig);
+    return new OtelEnvironmentConfigSource(null, gateSettings);
   }
 
   private static void assertOtelSdkDisabled(OtelEnvironmentConfigSource source) {

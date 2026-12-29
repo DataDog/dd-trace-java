@@ -82,6 +82,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
 
   private final Properties datadogConfigFile;
 
+  private final ConfigProvider gateSettings;
+
   @Override
   protected String get(String key) {
     String value = otelEnvironment.get(key);
@@ -101,7 +103,24 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   OtelEnvironmentConfigSource(Properties datadogConfigFile) {
+    this(
+        datadogConfigFile,
+        ConfigProvider.otelGateSettings(
+            new SystemPropertiesConfigSource(),
+            new EnvironmentConfigSource(),
+            null != datadogConfigFile
+                ? new PropertiesConfigSource(datadogConfigFile, true)
+                : null));
+  }
+
+  /**
+   * @param datadogConfigFile the Datadog configuration file, or {@code null}
+   * @param gateSettings resolves the Datadog settings that turn the mapping on, from the same
+   *     sources as the provider this source belongs to
+   */
+  OtelEnvironmentConfigSource(Properties datadogConfigFile, ConfigProvider gateSettings) {
     this.datadogConfigFile = datadogConfigFile;
+    this.gateSettings = gateSettings;
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
     this.enabled =
@@ -293,30 +312,15 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   private boolean traceOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + TRACE_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_TRACE_OTEL_ENABLED;
-    }
+    return gateSettings.getBoolean(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED);
   }
 
   private boolean metricsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + METRICS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_METRICS_OTEL_ENABLED;
-    }
+    return gateSettings.getBoolean(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED);
   }
 
   private boolean logsOtelEnabled() {
-    String enabled = getDatadogProperty("dd." + LOGS_OTEL_ENABLED);
-    if (null != enabled) {
-      return Boolean.parseBoolean(enabled);
-    } else {
-      return DEFAULT_LOGS_OTEL_ENABLED;
-    }
+    return gateSettings.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED);
   }
 
   /**
