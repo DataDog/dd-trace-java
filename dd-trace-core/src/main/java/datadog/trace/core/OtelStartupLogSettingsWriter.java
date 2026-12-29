@@ -48,6 +48,7 @@ final class OtelStartupLogSettingsWriter {
         config.isMetricsOtelEnabled() && config.isMetricsOtlpExporterEnabled();
     boolean logsOverOtlp = config.isOtlpLogsExportEnabled();
 
+    writer.name("DD_SDK_MODE").value(config.getSdkMode().configValue());
     writer.name("DD_TRACE_OTEL_ENABLED").value(config.isTraceOtelEnabled());
     writer.name("DD_METRICS_OTEL_ENABLED").value(config.isMetricsOtelEnabled());
     writer.name("DD_LOGS_OTEL_ENABLED").value(config.isLogsOtelEnabled());
