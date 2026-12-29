@@ -1,5 +1,7 @@
 package datadog.trace.core.otlp.trace;
 
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE_OTEL_NAME;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_SERVER;
 import static datadog.trace.core.DDSpanContext.SPAN_SAMPLING_MECHANISM_TAG;
@@ -56,6 +58,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.msgpack.jackson.dataformat.MessagePackFactory;
 import org.tabletest.junit.TableTest;
@@ -68,6 +72,53 @@ import org.tabletest.junit.TableTest;
 class OtlpTraceJsonCollectorTest {
 
   private static final CoreTracer TRACER = CoreTracer.builder().writer(new LoggingWriter()).build();
+
+  @ParameterizedTest
+  @ValueSource(
+      longs = {
+        Long.MIN_VALUE,
+        Short.MIN_VALUE - 1L,
+        Short.MIN_VALUE,
+        0,
+        200,
+        Short.MAX_VALUE,
+        Short.MAX_VALUE + 1L,
+        Long.MAX_VALUE
+      })
+  void integerHttpStatusesUseIntegerAttributes(long status) throws IOException {
+    String spanName = "http.status.integer";
+    Config realConfig = Config.get();
+    for (boolean otelSemantics : new boolean[] {false, true}) {
+      try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
+        Config config = mock(Config.class, delegatesTo(realConfig));
+        when(config.isTraceOtelSemanticsEnabled()).thenReturn(otelSemantics);
+        configMock.when(Config::get).thenReturn(config);
+        for (boolean numeric : new boolean[] {false, true}) {
+          AgentSpan span = TRACER.startSpan("test", spanName);
+          span.setResourceName(spanName);
+          if (numeric) {
+            span.setTag(HTTP_STATUS, status);
+          } else {
+            span.setTag(HTTP_STATUS, Long.toString(status));
+          }
+          span.finish();
+          String key = otelSemantics ? HTTP_STATUS_CODE_OTEL_NAME : HTTP_STATUS;
+          OtlpTraceJsonCollector collector = new OtlpTraceJsonCollector();
+          collector.addTrace(asList((CoreSpan<?>) span));
+          Map<String, Object> parsed = onlySpan(collector.collectTraces());
+          int count = 0;
+          for (Object attribute : (List<?>) parsed.get("attributes")) {
+            Map<?, ?> entry = (Map<?, ?>) attribute;
+            if (key.equals(entry.get("key"))) {
+              assertEquals(singletonMap("intValue", Long.toString(status)), entry.get("value"));
+              count++;
+            }
+          }
+          assertEquals(1, count);
+        }
+      }
+    }
+  }
 
   @Test
   void emptyTraceProducesEmptyPayload() {

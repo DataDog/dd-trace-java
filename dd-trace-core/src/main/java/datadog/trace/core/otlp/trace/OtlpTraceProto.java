@@ -40,6 +40,7 @@ import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.SKIPPED_BAGGAGE_K
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.SPAN_TYPE;
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.encodeMetaStruct;
 import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.isExportedTagKey;
+import static datadog.trace.core.otlp.trace.OtlpSpanAttributes.writeIntegerHttpStatus;
 import static datadog.trace.core.otlp.trace.OtlpSpanKind.spanKind;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptySet;
@@ -59,7 +60,9 @@ import datadog.trace.core.DDSpan;
 import datadog.trace.core.Metadata;
 import datadog.trace.core.MetadataConsumer;
 import datadog.trace.core.PendingTrace;
+import datadog.trace.core.otlp.common.OtlpCommonProto;
 import datadog.trace.core.otlp.common.OtlpProtoBuffer;
+import datadog.trace.core.otlp.trace.OtlpSpanAttributes.LongAttributeWriter;
 import datadog.trace.core.propagation.PropagationTags;
 import datadog.trace.core.propagation.PropagationTags.SamplingState;
 import java.util.HashSet;
@@ -68,6 +71,8 @@ import java.util.Set;
 
 /** Provides optimized writers for OpenTelemetry's "trace.proto" wire protocol. */
 public final class OtlpTraceProto {
+  private static final LongAttributeWriter<StreamingBuffer> HTTP_STATUS_ATTRIBUTE_WRITER =
+      OtlpCommonProto::writeAttribute;
 
   private OtlpTraceProto() {}
 
@@ -246,10 +251,8 @@ public final class OtlpTraceProto {
     // OpenTelemetry-namespace name only when OTel semantics are enabled, else the entry's own
     // (Datadog) name, so existing consumers keep seeing Datadog names until they opt in. A few
     // OpenTelemetry names depend on the span's direction (peer.port is server.port on a client).
-    String key =
-        Config.get().isTraceOtelSemanticsEnabled()
-            ? tagEntry.openTelemetryTag(direction)
-            : tagEntry.tag();
+    boolean otelSemantics = Config.get().isTraceOtelSemanticsEnabled();
+    String key = otelSemantics ? tagEntry.openTelemetryTag(direction) : tagEntry.tag();
     switch (tagEntry.type()) {
       case TagMap.EntryReader.BOOLEAN:
         writeAttribute(buf, BOOLEAN_ATTRIBUTE, key, tagEntry.objectValue());
@@ -263,6 +266,9 @@ public final class OtlpTraceProto {
         writeAttribute(buf, DOUBLE_ATTRIBUTE, key, tagEntry.objectValue());
         break;
       default:
+        if (writeIntegerHttpStatus(buf, tagEntry, otelSemantics, HTTP_STATUS_ATTRIBUTE_WRITER)) {
+          return;
+        }
         writeAttribute(buf, STRING_ATTRIBUTE, key, tagEntry.stringValue());
     }
   }

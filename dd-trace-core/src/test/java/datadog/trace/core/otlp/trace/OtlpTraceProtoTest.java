@@ -1,5 +1,7 @@
 package datadog.trace.core.otlp.trace;
 
+import static datadog.trace.api.KnownTags.HTTP_STATUS_CODE_OTEL_NAME;
+import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_STATUS;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CLIENT;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_CONSUMER;
@@ -20,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -92,6 +95,8 @@ import org.msgpack.jackson.dataformat.MessagePackFactory;
  * </pre>
  */
 class OtlpTraceProtoTest {
+
+  private static final int INT_VALUE_FIELD = 3;
 
   static final CoreTracer TRACER = CoreTracer.builder().writer(new LoggingWriter()).build();
 
@@ -582,6 +587,50 @@ class OtlpTraceProtoTest {
           specs.get(i),
           caseName,
           otelSemanticsEnabled);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      longs = {
+        Long.MIN_VALUE,
+        Short.MIN_VALUE - 1L,
+        Short.MIN_VALUE,
+        0,
+        200,
+        Short.MAX_VALUE,
+        Short.MAX_VALUE + 1L,
+        Long.MAX_VALUE
+      })
+  void integerHttpStatusesUseIntegerAttributes(long status) throws IOException {
+    String spanName = "http.status.integer";
+    Config realConfig = Config.get();
+    for (boolean otelSemantics : new boolean[] {false, true}) {
+      try (MockedStatic<Config> configMock = mockStatic(Config.class)) {
+        Config config = mock(Config.class, delegatesTo(realConfig));
+        when(config.isTraceOtelSemanticsEnabled()).thenReturn(otelSemantics);
+        configMock.when(Config::get).thenReturn(config);
+        for (boolean numeric : new boolean[] {false, true}) {
+          AgentSpan span = TRACER.startSpan("test", spanName);
+          span.setResourceName(spanName);
+          if (numeric) {
+            span.setTag(HTTP_STATUS, status);
+          } else {
+            span.setTag(HTTP_STATUS, Long.toString(status));
+          }
+          span.finish();
+          String key = otelSemantics ? HTTP_STATUS_CODE_OTEL_NAME : HTTP_STATUS;
+          OtlpTraceProtoCollector collector = new OtlpTraceProtoCollector();
+          collector.addTrace(asList((CoreSpan<?>) span));
+          OtlpPayload payload = collector.collectTraces();
+          List<String[]> integers =
+              parseAttributeListsBySpanName(payload, INT_VALUE_FIELD).get(spanName);
+          assertNotNull(integers);
+          assertEquals(asList(Long.toString(status)), stringAttributeValues(integers, key));
+          List<String[]> strings = parseStringAttributeListsBySpanName(payload).get(spanName);
+          assertTrue(stringAttributeValues(strings, key).isEmpty());
+        }
+      }
     }
   }
 
@@ -1084,7 +1133,7 @@ class OtlpTraceProtoTest {
     return result;
   }
 
-  /** Reads string values (field 1) or base64-encoded byte values (field 7), keeping duplicates. */
+  /** Reads string, signed-integer or base64-encoded byte attributes, keeping duplicates. */
   private static String[] readKeyValue(CodedInputStream keyValue, int valueField)
       throws IOException {
     String key = null;
@@ -1100,10 +1149,14 @@ class OtlpTraceProtoTest {
           while (!anyValue.isAtEnd()) {
             int valueTag = anyValue.readTag();
             if (WireFormat.getTagFieldNumber(valueTag) == valueField) {
-              value =
-                  valueField == 7
-                      ? Base64.getEncoder().encodeToString(anyValue.readByteArray())
-                      : anyValue.readString();
+              if (valueField == INT_VALUE_FIELD) {
+                value = Long.toString(anyValue.readInt64());
+              } else {
+                value =
+                    valueField == 7
+                        ? Base64.getEncoder().encodeToString(anyValue.readByteArray())
+                        : anyValue.readString();
+              }
             } else {
               anyValue.skipField(valueTag);
             }
