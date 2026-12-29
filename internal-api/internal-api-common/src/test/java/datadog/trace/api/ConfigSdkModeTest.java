@@ -3,20 +3,29 @@ package datadog.trace.api;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_WRITER_TYPE;
 import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
+import static datadog.trace.api.config.TracerConfig.ENABLE_TRACE_AGENT_V05;
+import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_PROTOCOL_VERSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigSdkModeTest {
@@ -191,6 +200,133 @@ class ConfigSdkModeTest {
     assertEquals("otlp", calculated.get("trace.otel.exporter").stringValue());
     assertEquals(OTLP_WRITER, config.getWriterType());
     assertNull(calculated.get("writer.type"));
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = TRACE_AGENT_PROTOCOL_VERSION, value = "1.0")
+  void protocolVersionIgnoredInOtelMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertEquals(ProtocolVersion.V0_4, config.getProtocolVersion());
+      assertEquals(OTLP_WRITER, config.getWriterType());
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(1, warnings.size());
+      assertTrue(warnings.get(0).getFormattedMessage().contains("DD_TRACE_AGENT_PROTOCOL_VERSION"));
+      assertTrue(warnings.get(0).getFormattedMessage().contains("DD_SDK_MODE"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = ENABLE_TRACE_AGENT_V05, value = "true")
+  void v05FlagIgnoredInOtelMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertEquals(ProtocolVersion.V0_4, config.getProtocolVersion());
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(1, warnings.size());
+      assertTrue(warnings.get(0).getFormattedMessage().contains("DD_TRACE_AGENT_V0_5_ENABLED"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = TRACE_AGENT_PROTOCOL_VERSION, value = "1.0")
+  void protocolVersionHonoredInDatadogMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertEquals(ProtocolVersion.V1_0, config.getProtocolVersion());
+      assertTrue(warnings(appender).isEmpty());
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_ENABLED", value = "true", env = true, addPrefix = false)
+  void sdkDisabledWithTraceEnabledWarnsInOtelMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      newConfig();
+
+      List<ILoggingEvent> warnings = warnings(appender);
+      assertEquals(1, warnings.size());
+      String message = warnings.get(0).getFormattedMessage();
+      assertTrue(message.contains("OTEL_SDK_DISABLED"));
+      assertTrue(message.contains("DD_TRACE_ENABLED"));
+      assertTrue(message.contains("over OTLP"));
+      assertTrue(message.contains("OpenTelemetry semantics"));
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_ENABLED", value = "true", env = true, addPrefix = false)
+  void sdkDisabledWithTraceEnabledSilentInDatadogMode() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      newConfig();
+
+      assertTrue(warnings(appender).isEmpty());
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
+  @WithConfig(key = SDK_MODE, value = "otel")
+  @WithConfig(key = "OTEL_SDK_DISABLED", value = "true", env = true, addPrefix = false)
+  void sdkDisabledAloneDisablesEverything() throws ReflectiveOperationException {
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    try {
+      Config config = newConfig();
+
+      assertFalse(config.isTraceEnabled());
+      assertTrue(warnings(appender).isEmpty());
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  private static ListAppender<ILoggingEvent> attachAppender() {
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    ((Logger) LoggerFactory.getLogger(Config.class)).addAppender(appender);
+    return appender;
+  }
+
+  private static void detachAppender(ListAppender<ILoggingEvent> appender) {
+    ((Logger) LoggerFactory.getLogger(Config.class)).detachAppender(appender);
+  }
+
+  private static List<ILoggingEvent> warnings(ListAppender<ILoggingEvent> appender) {
+    List<ILoggingEvent> warnings = new ArrayList<>();
+    for (ILoggingEvent event : appender.list) {
+      if (event.getLevel() == Level.WARN) {
+        warnings.add(event);
+      }
+    }
+    return warnings;
   }
 
   private static void assertDatadogModeDefaults(Config config) {

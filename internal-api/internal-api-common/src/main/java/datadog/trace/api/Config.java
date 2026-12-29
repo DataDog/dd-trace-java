@@ -1648,6 +1648,9 @@ public class Config {
     } else {
       writerType = configuredWriterType;
     }
+    if (otelMode && configProvider.isOtelSdkDisabled() && isTraceEnabled()) {
+      logOtelSdkDisabledWithTracingEnabled();
+    }
     boolean isDatadogTraceWriter = !otlpTracesExporter;
     injectBaggageAsTagsEnabled =
         configProvider.getBoolean(WRITER_BAGGAGE_INJECT, isDatadogTraceWriter);
@@ -2521,10 +2524,22 @@ public class Config {
         ProtocolVersion.fromConfigValue(
             configProvider.getString(
                 TRACE_AGENT_PROTOCOL_VERSION, DEFAULT_TRACE_AGENT_PROTOCOL_VERSION));
-
     // Check if we need to fall back to legacy flag of `0.5` protocol.
-    if (protocol != ProtocolVersion.V1_0
-        && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false)) {
+    final boolean legacyV05Enabled =
+        protocol != ProtocolVersion.V1_0
+            && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false);
+
+    if (otelMode) {
+      // read after the default above, so that its null default is not reported first
+      final String configuredProtocol = configProvider.getString(TRACE_AGENT_PROTOCOL_VERSION);
+      if (configuredProtocol != null && !configuredProtocol.isEmpty()) {
+        logIgnoredAgentProtocolSetting(TRACE_AGENT_PROTOCOL_VERSION, configuredProtocol);
+      }
+      if (legacyV05Enabled) {
+        logIgnoredAgentProtocolSetting(ENABLE_TRACE_AGENT_V05, "true");
+      }
+      protocol = ProtocolVersion.fromConfigValue(DEFAULT_TRACE_AGENT_PROTOCOL_VERSION);
+    } else if (legacyV05Enabled) {
       protocol = ProtocolVersion.V0_5;
     }
 
@@ -6552,6 +6567,27 @@ public class Config {
         propertyNameToSystemPropertyName(setting),
         propertyNameToSystemPropertyName(overridingSetting),
         value);
+  }
+
+  private static void logIgnoredAgentProtocolSetting(String setting, String value) {
+    final String message =
+        "Ignoring "
+            + propertyNameToEnvironmentVariableName(setting)
+            + "="
+            + InstrumenterConfig.visible(value)
+            + ": DD_SDK_MODE=otel exports traces over OTLP, and the Datadog trace protocol settings do not apply in OpenTelemetry mode.";
+    log.warn(message);
+  }
+
+  private void logOtelSdkDisabledWithTracingEnabled() {
+    final String exportTarget =
+        isOtlpTracesExportEnabled() ? "over OTLP" : "with the Datadog protocol";
+    final String semantics = traceOtelSemanticsEnabled ? "OpenTelemetry" : "Datadog";
+    log.warn(
+        "Misconfiguration: DD_SDK_MODE=otel, OTEL_SDK_DISABLED=true and DD_TRACE_ENABLED=true are set together. "
+            + "Tracing is enabled, but the OpenTelemetry tracing API, metrics and logs are disabled. "
+            + "Traces are exported {} semantics.",
+        exportTarget + ", with " + semantics);
   }
 
   private static void reportOtelSemanticsOverride(String setting, Object value) {
