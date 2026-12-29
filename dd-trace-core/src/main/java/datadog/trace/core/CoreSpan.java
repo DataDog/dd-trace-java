@@ -108,7 +108,7 @@ public interface CoreSpan<T extends CoreSpan<T>> {
    */
   int OWN_PROPAGATION_TAGS = 1 << 2;
 
-  /** Serializes the local root span context propagation tags, as for the first span of a chunk. */
+  /** Serializes the trace's propagation tags, as for the first span of a chunk. */
   int ROOT_PROPAGATION_TAGS = 1 << 3;
 
   /**
