@@ -8,6 +8,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
+import static datadog.trace.instrumentation.servlet5.FinishAsyncListener.PENDING_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.servlet5.Servlet5Decorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
@@ -27,7 +28,6 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.concurrent.atomic.AtomicBoolean;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.matcher.ElementMatcher;
@@ -128,6 +128,8 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
       DECORATE.onRequest(span, httpServletRequest, httpServletRequest, parentContext);
 
       httpServletRequest.setAttribute(DD_CONTEXT_ATTRIBUTE, context);
+      // Removed by FinishAsyncListener.register if the request goes async.
+      httpServletRequest.setAttribute(PENDING_CONTEXT_ATTRIBUTE, context);
       httpServletRequest.setAttribute(
           CorrelationIdentifier.getTraceIdKey(), CorrelationIdentifier.getTraceId());
       httpServletRequest.setAttribute(
@@ -160,41 +162,26 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
         scope.close();
         return;
       }
+      if (request.getAttribute(PENDING_CONTEXT_ATTRIBUTE) == null) {
+        // The request went async: FinishAsyncListener finishes the span when the cycle ends.
+        scope.close();
+        return;
+      }
+      request.removeAttribute(PENDING_CONTEXT_ATTRIBUTE);
       // This advice created the span, so it must also finish it. The casts are safe here.
       final AgentSpan span = spanFromContext(scope.context());
       final HttpServletResponse httpServletResponse = (HttpServletResponse) response;
-      boolean finishSpan = false;
-      if (request.isAsyncStarted()) {
-        final AtomicBoolean activated = new AtomicBoolean();
-        try {
-          request
-              .getAsyncContext()
-              .addListener(new FinishAsyncListener(scope.context(), activated));
-        } catch (final IllegalStateException ignored) {
-          // the async request may have completed after the check above
+      DECORATE.onResponse(span, httpServletResponse);
+      if (throwable != null) {
+        if (httpServletResponse.getStatus() == HttpServletResponse.SC_OK) {
+          // exception is thrown in filter chain, but status code is likely incorrect
+          span.setHttpStatusCode(500);
         }
-        if (!request.isAsyncStarted() && activated.compareAndSet(false, true)) {
-          DECORATE.onResponse(span, httpServletResponse);
-          finishSpan = true;
-        }
-      } else {
-        DECORATE.onResponse(span, httpServletResponse);
-        if (throwable != null) {
-          if (httpServletResponse.getStatus() == HttpServletResponse.SC_OK) {
-            // exception is thrown in filter chain, but status code is likely incorrect
-            span.setHttpStatusCode(500);
-          }
-          DECORATE.onError(span, throwable);
-        }
-        finishSpan = true;
+        DECORATE.onError(span, throwable);
       }
-      if (finishSpan) {
-        DECORATE.beforeFinish(scope.context());
-      }
+      DECORATE.beforeFinish(scope.context());
       scope.close();
-      if (finishSpan) {
-        span.finish();
-      }
+      span.finish();
     }
   }
 }

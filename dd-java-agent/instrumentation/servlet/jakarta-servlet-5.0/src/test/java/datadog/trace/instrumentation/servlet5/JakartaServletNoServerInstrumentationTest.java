@@ -98,6 +98,20 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     }
   }
 
+  /** Dispatches before returning, so the target runs after the original servlet exits. */
+  public static class DispatchBeforeReturnServlet extends HttpServlet {
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+      if (req.getDispatcherType() == DispatcherType.ASYNC) {
+        resp.setStatus(HttpServletResponse.SC_CREATED);
+        resp.setContentType("text/plain");
+        resp.getWriter().write("created");
+        return;
+      }
+      req.startAsync().dispatch();
+    }
+  }
+
   /** Blocks after request entry, as AppSec does for decisions made inside the application. */
   public static class BlockingServlet extends HttpServlet {
     @Override
@@ -151,6 +165,9 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     Wrapper dispatch = Tomcat.addServlet(ctx, "dispatch", new DispatchServlet());
     dispatch.setAsyncSupported(true);
     ctx.addServletMappingDecoded("/dispatch", "dispatch");
+    Wrapper dispatchNow = Tomcat.addServlet(ctx, "dispatch-now", new DispatchBeforeReturnServlet());
+    dispatchNow.setAsyncSupported(true);
+    ctx.addServletMappingDecoded("/dispatch-now", "dispatch-now");
     Tomcat.addServlet(ctx, "block", new BlockingServlet());
     ctx.addServletMappingDecoded("/block", "block");
     Tomcat.addServlet(ctx, "block-committed", new CommittedBlockingServlet());
@@ -223,6 +240,15 @@ class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationT
     AgentSpan active = DispatchServlet.activeOnDispatch.get();
     assertNotNull(active, "no active span during the async redispatch");
     assertEquals(span.getSpanId(), active.getSpanId());
+  }
+
+  @Test
+  void reportsStatusOfDispatchCalledBeforeReturn() throws Exception {
+    String response = get(port, "/dispatch-now");
+    assertTrue(response.startsWith("HTTP/1.1 201"), response);
+
+    DDSpan span = assertServletRequestSpan();
+    assertEquals(201, span.getTag("http.status_code"));
   }
 
   @Test
