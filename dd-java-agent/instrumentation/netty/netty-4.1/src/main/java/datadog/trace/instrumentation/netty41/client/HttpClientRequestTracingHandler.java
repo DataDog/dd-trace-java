@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty41.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -84,7 +83,7 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
 
     final AgentSpan span = startSpan(NETTY_CLIENT.toString(), NETTY_CLIENT_REQUEST);
     final Context context = Context.current().with(span);
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = context.attach()) {
       decorate.afterStart(span);
       decorate.onRequest(span, request);
 
