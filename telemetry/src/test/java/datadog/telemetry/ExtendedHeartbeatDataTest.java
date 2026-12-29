@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.config.ConfigOrigin;
 import datadog.telemetry.api.Integration;
 import datadog.telemetry.dependency.Dependency;
-import datadog.trace.api.ConfigOrigin;
 import datadog.trace.api.ConfigSetting;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;

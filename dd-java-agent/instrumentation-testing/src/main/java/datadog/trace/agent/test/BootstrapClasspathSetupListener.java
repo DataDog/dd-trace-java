@@ -63,6 +63,7 @@ public class BootstrapClasspathSetupListener implements LauncherSessionListener 
   public static final String[] BOOTSTRAP_PACKAGE_PREFIXES_COPY = {
     "datadog.slf4j",
     "datadog.common.filesystem",
+    "datadog.config",
     "datadog.context",
     "datadog.environment",
     "datadog.json",
