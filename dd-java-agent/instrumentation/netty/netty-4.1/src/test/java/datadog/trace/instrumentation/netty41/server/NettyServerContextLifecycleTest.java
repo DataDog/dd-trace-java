@@ -67,7 +67,8 @@ class NettyServerContextLifecycleTest extends AbstractInstrumentationTest {
       assertNotNull(downstreamContext.get());
       assertSame(serverSpan.get(), AgentSpan.fromContext(downstreamContext.get()));
       assertSame(handlerBaggage, Baggage.fromContext(downstreamContext.get()));
-      assertSame(serverSpan.get(), client.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+      assertSame(
+          serverSpan.get(), AgentSpan.fromContext(client.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
       assertSame(handlerBaggage, Baggage.fromContext(client.attr(CONTEXT_ATTRIBUTE_KEY).get()));
     } finally {
       client.writeInbound(new DefaultFullHttpResponse(HTTP_1_1, OK));

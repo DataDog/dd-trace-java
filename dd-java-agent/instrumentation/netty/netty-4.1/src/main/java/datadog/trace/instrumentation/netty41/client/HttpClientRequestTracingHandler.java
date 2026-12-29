@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty41.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
@@ -76,7 +75,7 @@ public class HttpClientRequestTracingHandler extends ChannelOutboundHandlerAdapt
       }
     }
     if (ctx.channel().parent() == null) {
-      ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(activeSpan());
+      ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(Context.current());
     }
     boolean isSecure = SSL_HANDLER != null && ctx.pipeline().get(SSL_HANDLER) != null;
     NettyHttpClientDecorator decorate = isSecure ? DECORATE_SECURE : DECORATE;
