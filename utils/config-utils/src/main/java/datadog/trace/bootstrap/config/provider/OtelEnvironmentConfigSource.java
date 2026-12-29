@@ -126,7 +126,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
     this.enabled =
-        !sdkDisabled && (traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
+        !sdkDisabled
+            && (otelMode || traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
 
     if (sdkDisabled) {
       // DD_TRACE_ENABLED can turn tracing back on, unlike the other switches, which
@@ -170,6 +171,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
 
     if (traceOtelEnabled()) {
       setupTraceOtelEnvironment();
+    } else if (otelMode) {
+      // the mode exports traces over OTLP even when the OpenTelemetry tracing API is off
+      setupTracesExporterEnvironment();
     }
 
     if (metricsOtelEnabled()) {
@@ -201,6 +205,10 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         getOtelProperty(
             "otel.traces.span.metrics.enabled", "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED));
 
+    setupTracesExporterEnvironment();
+  }
+
+  private void setupTracesExporterEnvironment() {
     switch (selectExporter("traces")) {
       case UNSET: // traces defaults to OTLP in otel mode, and to non-OTLP (i.e. datadog) otherwise
         if (otelMode) {

@@ -923,6 +923,57 @@ class OtelEnvironmentConfigSourceTest {
   }
 
   @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "otel", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void modeMapsTracesEndpointWhenTracingApiIsOff() {
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
+
+    assertTracesMapped(source);
+    assertNull(source.get(TRACE_OTEL_EXPORTER));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "otel", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_TRACES_EXPORTER", value = "none", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void modeWithTracesExporterNoneDisablesTracingWhenTracingApiIsOff() {
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
+
+    assertEquals("false", source.get(TRACE_ENABLED));
+    assertNull(source.get(OTLP_TRACES_ENDPOINT));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "otel", env = true, addPrefix = false)
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_METRICS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "false", env = true, addPrefix = false)
+  @WithConfig(key = "OTEL_SERVICE_NAME", value = "TEST_SERVICE", env = true, addPrefix = false)
+  @WithConfig(
+      key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      value = "http://collector:4318/v1/traces",
+      env = true,
+      addPrefix = false)
+  void modeMapsOtelSettingsWhenAllSignalsAreOff() {
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource();
+
+    assertTracesMapped(source);
+    assertNull(source.get(METRICS_OTEL_EXPORTER));
+    assertNull(source.get(LOGS_OTEL_EXPORTER));
+  }
+
+  @Test
   @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
   @WithConfig(
       key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
