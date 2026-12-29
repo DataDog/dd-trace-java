@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.servlet3;
 
 import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_DISPATCH_SPAN_ATTRIBUTE;
@@ -73,9 +74,11 @@ public class Servlet3Advice {
       // the dispatch span was already activated in Jetty's HandleAdvice. We let it finish the span
       // to avoid trying to finish twice
       finishSpan = activeSpan() != dispatchSpan;
-      // If we have an existing context, create a new context with the dispatch span
-      // Otherwise just attach the dispatch span
-      if (contextAttr instanceof Context) {
+      // Reuse the current context if the dispatch span is already active.
+      // Otherwise restore the request context with the dispatch span.
+      if (!finishSpan) {
+        scope = currentContext().attach();
+      } else if (contextAttr instanceof Context) {
         Context contextWithDispatchSpan = ((Context) contextAttr).with(castDispatchSpan);
         scope = contextWithDispatchSpan.attach();
       } else {
