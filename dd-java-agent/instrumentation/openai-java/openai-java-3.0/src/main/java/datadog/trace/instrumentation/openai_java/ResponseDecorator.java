@@ -172,7 +172,7 @@ public class ResponseDecorator {
   }
 
   private Map<String, Object> extractFunctionToolDefinition(FunctionTool functionTool) {
-    String name = functionTool.name();
+    String name = functionTool._name().asKnown().orElse(null);
     if (name == null || name.isEmpty()) {
       return null;
     }
@@ -183,7 +183,7 @@ public class ResponseDecorator {
     functionTool
         .parameters()
         .ifPresent(parameters ->
-            toolDef.put("schema", jsonValueMapToObject(parameters._additionalProperties())));
+            toolDef.put("schema", jsonValueMapToObject(OpenAiCompat.allProperties(parameters))));
     return toolDef;
   }
 
@@ -423,7 +423,8 @@ public class ResponseDecorator {
 
   private String extractInputMessageContent(ResponseInputItem.Message message) {
     StringBuilder contentBuilder = new StringBuilder();
-    for (ResponseInputContent content : message.content()) {
+    for (ResponseInputContent content :
+        message._content().asKnown().orElse(Collections.emptyList())) {
       String contentPart = extractInputContentText(content);
       if (contentPart != null) {
         contentBuilder.append(contentPart);
@@ -434,7 +435,7 @@ public class ResponseDecorator {
   }
 
   private String extractInputContentText(ResponseInputContent content) {
-    Optional<String> inputText = content.inputText().map(v -> v.text());
+    Optional<String> inputText = content.inputText().flatMap(v -> v._text().asKnown());
     if (inputText.isPresent()) {
       return inputText.get();
     }
@@ -494,13 +495,17 @@ public class ResponseDecorator {
   public void withResponseStreamEvents(AgentSpan span, List<ResponseStreamEvent> events) {
     for (ResponseStreamEvent event : events) {
       if (event.isCompleted()) {
-        Response response = event.asCompleted().response();
-        withResponse(span, response, true);
+        Optional<Response> response = event.asCompleted()._response().asKnown();
+        if (response.isPresent()) {
+          withResponse(span, response.get(), true);
+        }
         return;
       }
       if (event.isIncomplete()) {
-        Response response = event.asIncomplete().response();
-        withResponse(span, response, true);
+        Optional<Response> response = event.asIncomplete()._response().asKnown();
+        if (response.isPresent()) {
+          withResponse(span, response.get(), true);
+        }
         return;
       }
     }
@@ -547,7 +552,8 @@ public class ResponseDecorator {
           if (!metadata.containsKey("tool_choice")) {
             toolChoice
                 .types()
-                .map(v -> v.type().toString().toLowerCase(Locale.ROOT))
+                .flatMap(v -> v._type().asKnown())
+                .map(v -> v.toString().toLowerCase(Locale.ROOT))
                 .ifPresent(v -> metadata.put("tool_choice", v));
           }
           if (!metadata.containsKey("tool_choice") && toolChoice.function().isPresent()) {
@@ -596,13 +602,22 @@ public class ResponseDecorator {
   }
 
   private static void withUsage(AgentSpan span, ResponseUsage usage) {
-    TokenUsage.set(span, CommonTags.INPUT_TOKENS, usage.inputTokens());
-    TokenUsage.set(span, CommonTags.OUTPUT_TOKENS, usage.outputTokens());
-    TokenUsage.set(span, CommonTags.TOTAL_TOKENS, usage.totalTokens());
-    TokenUsage.set(
-        span, CommonTags.CACHE_READ_INPUT_TOKENS, usage.inputTokensDetails().cachedTokens());
-    TokenUsage.set(
-        span, CommonTags.REASONING_OUTPUT_TOKENS, usage.outputTokensDetails().reasoningTokens());
+    usage._inputTokens().asKnown().ifPresent(v -> TokenUsage.set(span, CommonTags.INPUT_TOKENS, v));
+    usage
+        ._outputTokens()
+        .asKnown()
+        .ifPresent(v -> TokenUsage.set(span, CommonTags.OUTPUT_TOKENS, v));
+    usage._totalTokens().asKnown().ifPresent(v -> TokenUsage.set(span, CommonTags.TOTAL_TOKENS, v));
+    usage
+        ._inputTokensDetails()
+        .asKnown()
+        .flatMap(details -> details._cachedTokens().asKnown())
+        .ifPresent(v -> TokenUsage.set(span, CommonTags.CACHE_READ_INPUT_TOKENS, v));
+    usage
+        ._outputTokensDetails()
+        .asKnown()
+        .flatMap(details -> details._reasoningTokens().asKnown())
+        .ifPresent(v -> TokenUsage.set(span, CommonTags.REASONING_OUTPUT_TOKENS, v));
   }
 
   private void enrichInputWithPromptTracking(AgentSpan span, Response response) {
@@ -768,7 +783,7 @@ public class ResponseDecorator {
   }
 
   private Map<String, Object> normalizePromptVariables(ResponsePrompt.Variables variables) {
-    return normalizePromptVariables(variables._additionalProperties());
+    return normalizePromptVariables(OpenAiCompat.allProperties(variables));
   }
 
   private Map<String, Object> normalizePromptVariables(Map<String, JsonValue> variables) {
@@ -871,7 +886,11 @@ public class ResponseDecorator {
             toolCall == null ? null : Collections.singletonList(toolCall);
         String outputText = mcpCall.output().orElse("");
         LLMObs.ToolResult toolResult =
-            LLMObs.ToolResult.from(mcpCall.name(), "mcp_tool_result", mcpCall.id(), outputText);
+            LLMObs.ToolResult.from(
+                mcpCall._name().asKnown().orElse(null),
+                "mcp_tool_result",
+                mcpCall._id().asKnown().orElse(null),
+                outputText);
         List<LLMObs.ToolResult> toolResults = Collections.singletonList(toolResult);
         messages.add(LLMObs.LLMMessage.from("assistant", null, toolCalls, toolResults));
         continue;
@@ -881,9 +900,9 @@ public class ResponseDecorator {
       if (messageOpt.isPresent()) {
         ResponseOutputMessage message = messageOpt.get();
         String textContent = extractMessageContent(message);
-        Optional<String> roleOpt = message._role().asString();
-        String role = roleOpt.orElse("assistant");
-        messages.add(LLMObs.LLMMessage.from(role, textContent));
+        // A ResponseOutputMessage role is always "assistant". Do not call _role(): its return
+        // type changed from JsonValue to JsonField in openai-java 5.
+        messages.add(LLMObs.LLMMessage.from("assistant", textContent));
         continue;
       }
 
@@ -931,7 +950,10 @@ public class ResponseDecorator {
     StringBuilder contentBuilder = new StringBuilder();
     for (ResponseOutputMessage.Content content :
         message._content().asKnown().orElse(Collections.emptyList())) {
-      content.outputText().ifPresent(outputText -> contentBuilder.append(outputText.text()));
+      content
+          .outputText()
+          .flatMap(outputText -> outputText._text().asKnown())
+          .ifPresent(contentBuilder::append);
     }
     String result = contentBuilder.toString();
     return result.isEmpty() ? null : result;

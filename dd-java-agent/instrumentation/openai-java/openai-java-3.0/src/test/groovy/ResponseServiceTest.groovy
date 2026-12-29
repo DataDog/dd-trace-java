@@ -16,6 +16,7 @@ import datadog.trace.bootstrap.instrumentation.api.Tags
 import datadog.trace.instrumentation.openai_java.CommonTags
 import java.util.concurrent.CompletableFuture
 import java.util.stream.Stream
+import spock.lang.Requires
 
 class ResponseServiceTest extends OpenAiTest {
 
@@ -34,6 +35,48 @@ class ResponseServiceTest extends OpenAiTest {
 
     where:
     params << [responseCreateParams(false), responseCreateParams(true)]
+  }
+
+  /**
+   * openai-java 5 adds the slim openai-java-responses artifact. Its client calls the relocated
+   * services.blocking.responses.ResponseServiceImpl directly. The full SDK client calls it through
+   * a delegating wrapper. Both paths must produce exactly one openai.request span.
+   */
+  @Requires({ ResponseServiceTest.slimResponsesClientClass() != null })
+  def "create response test with the openai-java-responses client"() {
+    setup:
+    def slimClient = slimResponsesClientClass().builder()
+      .baseUrl(openAiBaseApi as String)
+      .credential(BearerTokenCredential.create(MOCK_OPENAI_TOKEN))
+      .build()
+
+    when:
+    Response resp = runUnderTrace("parent") {
+      slimClient.responses().create(params)
+    }
+
+    then:
+    resp != null
+    and:
+    Map<String, Object> metadata = [:]
+    assertResponseTrace(false, "gpt-3.5-turbo", "gpt-3.5-turbo-0125", null, null, null, metadata)
+    and:
+    metadata.stream == false
+
+    cleanup:
+    slimClient?.close()
+
+    where:
+    params << [responseCreateParams(false), responseCreateParams(true)]
+  }
+
+  /** Returns the openai-java 5 slim Responses client class, or null on older SDK versions. */
+  static Class<?> slimResponsesClientClass() {
+    try {
+      return Class.forName("com.openai.responses.okhttp.OpenAIResponsesOkHttpClient")
+    } catch (ClassNotFoundException ignored) {
+      return null
+    }
   }
 
   def "create response test withRawResponse"() {
