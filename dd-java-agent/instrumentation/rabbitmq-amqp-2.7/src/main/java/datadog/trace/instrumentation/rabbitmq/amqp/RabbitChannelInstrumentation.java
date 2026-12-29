@@ -52,6 +52,7 @@ import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import java.net.InetAddress;
 import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -121,7 +122,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
   }
 
   public static class ChannelMethodAdvice {
-    @Advice.OnMethodEnter
+    @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.This final Channel channel, @Advice.Origin("Channel.#m") final String method) {
       final int callDepth = CallDepthThreadLocalMap.incrementCallDepth(Channel.class);
@@ -130,18 +131,21 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       }
 
       final Connection connection = channel.getConnection();
+      final int port = connection.getPort();
+      final InetAddress address = connection.getAddress();
 
       final AgentSpan span = startSpan(RABBITMQ_AMQP.toString(), OPERATION_AMQP_COMMAND);
       span.setResourceName(method);
-      CLIENT_DECORATE.setPeerPort(span, connection.getPort());
+      CLIENT_DECORATE.setPeerPort(span, port);
       CLIENT_DECORATE.afterStart(span);
-      CLIENT_DECORATE.onPeerConnection(span, connection.getAddress());
+      CLIENT_DECORATE.onPeerConnection(span, address);
       return activateSpan(span);
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void stopSpan(
         @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+      CallDepthThreadLocalMap.decrementCallDepth(Channel.class);
       if (scope == null) {
         return;
       }
@@ -149,7 +153,6 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       CLIENT_DECORATE.beforeFinish(scope);
       scope.close();
       spanFromScope(scope).finish();
-      CallDepthThreadLocalMap.reset(Channel.class);
     }
   }
 
@@ -167,15 +170,17 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       }
 
       final Connection connection = channel.getConnection();
+      final int port = connection.getPort();
+      final InetAddress address = connection.getAddress();
+      final Integer deliveryMode = props != null ? props.getDeliveryMode() : null;
 
       final AgentSpan span = startSpan(RABBITMQ_AMQP.toString(), OPERATION_AMQP_OUTBOUND);
-      PRODUCER_DECORATE.setPeerPort(span, connection.getPort());
+      PRODUCER_DECORATE.setPeerPort(span, port);
       PRODUCER_DECORATE.afterStart(span);
-      PRODUCER_DECORATE.onPeerConnection(span, connection.getAddress());
+      PRODUCER_DECORATE.onPeerConnection(span, address);
       PRODUCER_DECORATE.onPublish(span, exchange, routingKey);
       span.setTag(MESSAGE_SIZE, body == null ? 0 : body.length);
 
-      final Integer deliveryMode = props != null ? props.getDeliveryMode() : null;
       if (deliveryMode != null) {
         span.setTag(AMQP_DELIVERY_MODE, deliveryMode);
       }
@@ -186,6 +191,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void stopSpan(
         @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+      CallDepthThreadLocalMap.decrementCallDepth(Channel.class);
       if (scope == null) {
         return;
       }
@@ -193,7 +199,6 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       PRODUCER_DECORATE.beforeFinish(scope);
       scope.close();
       spanFromScope(scope).finish();
-      CallDepthThreadLocalMap.reset(Channel.class);
     }
   }
 
@@ -281,30 +286,33 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         @Advice.Local("callDepth") final int callDepth,
         @Advice.Return final GetResponse response,
         @Advice.Thrown final Throwable throwable) {
-      placeholderScope.close(); // noop span, so no need to finish.
-      if (callDepth > 0) {
-        return;
+      try {
+        placeholderScope.close(); // noop span, so no need to finish.
+        if (callDepth > 0) {
+          return;
+        }
+        final Connection connection = channel.getConnection();
+        final Config config = Config.get();
+        final boolean propagate =
+            config.isRabbitPropagationEnabled()
+                && !config.isRabbitPropagationDisabledForDestination(queue);
+        final ContextScope scope =
+            RabbitDecorator.startReceivingSpan(
+                propagate,
+                spanStartMillis,
+                null != response ? response.getProps() : null,
+                null != response ? response.getBody() : null,
+                queue);
+        final AgentSpan span = spanFromScope(scope);
+        CONSUMER_DECORATE.setPeerPort(span, connection.getPort());
+        CONSUMER_DECORATE.onGet(span, queue);
+        CONSUMER_DECORATE.onPeerConnection(span, connection.getAddress());
+        CONSUMER_DECORATE.onError(span, throwable);
+        CONSUMER_DECORATE.beforeFinish(span);
+        RabbitDecorator.finishReceivingSpan(scope);
+      } finally {
+        CallDepthThreadLocalMap.decrementCallDepth(Channel.class);
       }
-      final Connection connection = channel.getConnection();
-      final Config config = Config.get();
-      final boolean propagate =
-          config.isRabbitPropagationEnabled()
-              && !config.isRabbitPropagationDisabledForDestination(queue);
-      final ContextScope scope =
-          RabbitDecorator.startReceivingSpan(
-              propagate,
-              spanStartMillis,
-              null != response ? response.getProps() : null,
-              null != response ? response.getBody() : null,
-              queue);
-      final AgentSpan span = spanFromScope(scope);
-      CONSUMER_DECORATE.setPeerPort(span, connection.getPort());
-      CONSUMER_DECORATE.onGet(span, queue);
-      CONSUMER_DECORATE.onPeerConnection(span, connection.getAddress());
-      CONSUMER_DECORATE.onError(span, throwable);
-      CONSUMER_DECORATE.beforeFinish(span);
-      RabbitDecorator.finishReceivingSpan(scope);
-      CallDepthThreadLocalMap.reset(Channel.class);
     }
   }
 
