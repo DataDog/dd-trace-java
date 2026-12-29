@@ -1,6 +1,7 @@
 package datadog.trace.instrumentation.pekkohttp;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
@@ -64,7 +65,7 @@ public final class PekkoHttpServerInstrumentation extends InstrumenterModule.Tra
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        named("bindAndHandle")
+        namedOneOf("bindAndHandle", "bindAndHandleImpl")
             .and(takesArgument(0, named("org.apache.pekko.stream.scaladsl.Flow"))),
         getClass().getName() + "$PekkoHttpBindAndHandleAdvice");
   }
