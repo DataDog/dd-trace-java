@@ -202,23 +202,14 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
             "otel.traces.span.metrics.enabled", "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED));
 
     switch (selectExporter("traces")) {
-      case OTLP: // traces defaults to non-OTLP (i.e. datadog)
+      case UNSET: // traces defaults to OTLP in otel mode, and to non-OTLP (i.e. datadog) otherwise
+        if (otelMode) {
+          setupOtlpTracesEnvironment();
+        }
+        break;
+      case OTLP:
         capture(TRACE_OTEL_EXPORTER, "otlp");
-        capture(
-            OTLP_TRACES_HEADERS,
-            getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS));
-        capture(
-            OTLP_TRACES_PROTOCOL,
-            getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL));
-        capture(
-            OTLP_TRACES_COMPRESSION,
-            getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION));
-        capture(
-            OTLP_TRACES_TIMEOUT,
-            getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT));
-        capture(
-            OTLP_TRACES_ENDPOINT,
-            getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT));
+        setupOtlpTracesEnvironment();
         break;
       case NONE:
         capture(TRACE_ENABLED, "false");
@@ -226,6 +217,22 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       default:
         break;
     }
+  }
+
+  private void setupOtlpTracesEnvironment() {
+    capture(
+        OTLP_TRACES_HEADERS, getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS));
+    capture(
+        OTLP_TRACES_PROTOCOL,
+        getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL));
+    capture(
+        OTLP_TRACES_COMPRESSION,
+        getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION));
+    capture(
+        OTLP_TRACES_TIMEOUT, getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT));
+    capture(
+        OTLP_TRACES_ENDPOINT,
+        getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT));
   }
 
   private void setupMetricsOtelEnvironment() {

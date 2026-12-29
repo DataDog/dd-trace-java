@@ -57,7 +57,6 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_CODE_ORIGIN_FOR_SPANS_INTERFACE_SUPPORT = false;
   static final int DEFAULT_CODE_ORIGIN_MAX_USER_FRAMES = 8;
   static final boolean DEFAULT_TRACE_ENABLED = true;
-  public static final boolean DEFAULT_TRACE_OTEL_ENABLED = false;
   public static final String DEFAULT_SDK_MODE = "datadog";
   static final boolean DEFAULT_INTEGRATIONS_ENABLED = true;
 
@@ -117,13 +116,11 @@ public final class ConfigDefaults {
   static final boolean DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_ENABLED = false;
   static final int DEFAULT_JMX_FETCH_MULTIPLE_RUNTIME_SERVICES_LIMIT = 10;
 
-  public static final boolean DEFAULT_LOGS_OTEL_ENABLED = false;
   static final int DEFAULT_LOGS_OTEL_INTERVAL = 1_000; // ms
   static final int DEFAULT_LOGS_OTEL_TIMEOUT = 30_000; // ms
   static final int DEFAULT_LOGS_OTEL_QUEUE_SIZE = 2048;
   static final int DEFAULT_LOGS_OTEL_BATCH_SIZE = 512;
 
-  public static final boolean DEFAULT_METRICS_OTEL_ENABLED = false;
   // Default recommended by Datadog; it differs from Otel’s default of 60000 (60s)
   static final int DEFAULT_METRICS_OTEL_INTERVAL = 10_000; // ms
   // Default recommended by Datadog; it differs from Otel’s  default of 30000 (30s)
@@ -135,9 +132,7 @@ public final class ConfigDefaults {
   public static final boolean DEFAULT_METRICS_OTEL_EXPERIMENTAL_ENABLED = true;
   static final OtlpConfig.ContainerIdentity DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY =
       OtlpConfig.ContainerIdentity.ALL;
-  static final boolean DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED = false;
 
-  public static final boolean DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED = false;
   public static final int DEFAULT_OTLP_TRACES_TIMEOUT = 10_000; // ms
 
   static final String DEFAULT_OTLP_HTTP_LOGS_ENDPOINT = "v1/logs";

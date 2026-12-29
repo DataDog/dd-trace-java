@@ -46,6 +46,7 @@ import static datadog.trace.api.config.GeneralConfig.INTERNAL_EXIT_ON_FAILURE;
 import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.TELEMETRY_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_DEBUG;
+import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.TRACE_TRIAGE;
 import static datadog.trace.api.config.GeneralConfig.TRIAGE_REPORT_TRIGGER;
 import static datadog.trace.api.config.IastConfig.IAST_ENABLED;
@@ -178,6 +179,7 @@ public class InstrumenterConfig {
   private final boolean codeOriginInterfaceSupport;
   private final boolean traceEnabled;
   private final SdkMode sdkMode;
+  private final boolean traceOtelSemanticsEnabled;
   private final boolean traceOtelEnabled;
   private final boolean metricsOtelEnabled;
   private final boolean logsOtelEnabled;
@@ -318,6 +320,7 @@ public class InstrumenterConfig {
     metricsOtelEnabled =
         configProvider.getBoolean(METRICS_OTEL_ENABLED, otelMode) && otelSdkEnabled;
     logsOtelEnabled = configProvider.getBoolean(LOGS_OTEL_ENABLED, otelMode) && otelSdkEnabled;
+    traceOtelSemanticsEnabled = configProvider.getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, otelMode);
 
     profilingEnabled =
         ProfilingEnablement.of(
@@ -599,6 +602,10 @@ public class InstrumenterConfig {
 
   public boolean isTraceOtelEnabled() {
     return traceOtelEnabled;
+  }
+
+  public boolean isTraceOtelSemanticsEnabled() {
+    return traceOtelSemanticsEnabled;
   }
 
   public boolean isMetricsOtelEnabled() {
@@ -924,6 +931,8 @@ public class InstrumenterConfig {
         + sdkMode
         + ", traceOtelEnabled="
         + traceOtelEnabled
+        + ", traceOtelSemanticsEnabled="
+        + traceOtelSemanticsEnabled
         + ", metricsOtelEnabled="
         + metricsOtelEnabled
         + ", logsOtelEnabled="

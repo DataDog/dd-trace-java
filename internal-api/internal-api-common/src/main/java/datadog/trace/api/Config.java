@@ -193,8 +193,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LAMBDA_SNAPSTART_CL
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_EXTRACT_FIRST;
@@ -893,6 +891,8 @@ public class Config {
 
   // General OTLP settings, which the signals without their own fall back to. They have no
   // DD_-prefixed form, so they are not declared with the Datadog settings in OtlpConfig.
+  private static final String OTLP_EXPORTER = "otlp";
+  private static final String OTEL_TRACES_EXPORTER = "otel.traces.exporter";
   private static final String OTEL_EXPORTER_OTLP_ENDPOINT = "otel.exporter.otlp.endpoint";
   private static final String OTEL_EXPORTER_OTLP_HEADERS = "otel.exporter.otlp.headers";
   private static final String OTEL_EXPORTER_OTLP_PROTOCOL = "otel.exporter.otlp.protocol";
@@ -1615,17 +1615,23 @@ public class Config {
 
     integrationSynapseLegacyOperationName =
         configProvider.getBoolean(INTEGRATION_SYNAPSE_LEGACY_OPERATION_NAME, false);
-    traceOtelSemanticsEnabled =
-        configProvider.getBoolean(
-            TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
-    String configuredTraceOtelExporter = configProvider.getString(TRACE_OTEL_EXPORTER);
+    traceOtelSemanticsEnabled = instrumenterConfig.isTraceOtelSemanticsEnabled();
+    final boolean otelMode = instrumenterConfig.getSdkMode() == SdkMode.OTEL;
+    String configuredTraceOtelExporter =
+        configProvider.getString(TRACE_OTEL_EXPORTER, otelMode ? OTLP_EXPORTER : null);
+    if (otelMode) {
+      ConfigCollector.get().putDefault(OTEL_TRACES_EXPORTER, OTLP_EXPORTER);
+      configProvider.getOtelSetting(OTEL_TRACES_EXPORTER);
+    }
     if (traceOtelSemanticsEnabled) {
-      if (configuredTraceOtelExporter != null
-          && !"otlp".equalsIgnoreCase(configuredTraceOtelExporter)) {
-        logOverriddenSettingWarning(TRACE_OTEL_EXPORTER, TRACE_OTEL_SEMANTICS_ENABLED, "otlp");
+      traceOtelExporter = OTLP_EXPORTER;
+      if (!OTLP_EXPORTER.equalsIgnoreCase(configuredTraceOtelExporter)) {
+        if (configuredTraceOtelExporter != null) {
+          logOverriddenSettingWarning(
+              TRACE_OTEL_EXPORTER, TRACE_OTEL_SEMANTICS_ENABLED, OTLP_EXPORTER);
+        }
+        reportOtelSemanticsOverride(TRACE_OTEL_EXPORTER, traceOtelExporter);
       }
-      traceOtelExporter = "otlp";
-      reportOtelSemanticsOverride(TRACE_OTEL_EXPORTER, traceOtelExporter);
     } else {
       traceOtelExporter = configuredTraceOtelExporter;
     }
@@ -1634,11 +1640,11 @@ public class Config {
         configProvider.getString(
             WRITER_TYPE, otlpTracesExporter ? OTLP_WRITER_TYPE : DEFAULT_AGENT_WRITER_TYPE);
     if (traceOtelSemanticsEnabled) {
+      writerType = OTLP_WRITER_TYPE;
       if (!OTLP_WRITER_TYPE.equals(configuredWriterType)) {
         logOverriddenSettingWarning(WRITER_TYPE, TRACE_OTEL_SEMANTICS_ENABLED, OTLP_WRITER_TYPE);
+        reportOtelSemanticsOverride(WRITER_TYPE, writerType);
       }
-      writerType = OTLP_WRITER_TYPE;
-      reportOtelSemanticsOverride(WRITER_TYPE, writerType);
     } else {
       writerType = configuredWriterType;
     }
@@ -2291,7 +2297,7 @@ public class Config {
     traceOtelSdkSelfMonitoringMetricsEnabled =
         configProvider.getBoolean(
             TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED,
-            DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED);
+            instrumenterConfig.getSdkMode() == SdkMode.OTEL);
 
     // keep OTLP default timeout below the overall export timeout
     int defaultOtlpMetricsTimeout = Math.min(metricsOtelTimeout, DEFAULT_METRICS_OTEL_TIMEOUT);
@@ -6210,7 +6216,7 @@ public class Config {
   }
 
   public boolean isLogsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(logsOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(logsOtelExporter);
   }
 
   public boolean isOtlpLogsExportEnabled() {
@@ -6258,7 +6264,7 @@ public class Config {
   }
 
   public boolean isMetricsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(metricsOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(metricsOtelExporter);
   }
 
   public boolean isOtlpMetricsExportEnabled() {
@@ -6351,7 +6357,7 @@ public class Config {
   }
 
   public boolean isTraceOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(traceOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(traceOtelExporter);
   }
 
   public boolean isOtlpTracesExportEnabled() {
