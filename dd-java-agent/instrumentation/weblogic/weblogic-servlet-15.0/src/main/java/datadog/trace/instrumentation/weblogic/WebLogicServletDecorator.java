@@ -1,4 +1,4 @@
-package datadog.trace.instrumentation.servlet5;
+package datadog.trace.instrumentation.weblogic;
 
 import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
 import static datadog.trace.api.KnownTags.SERVLET_PATH;
@@ -10,6 +10,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.URIDataAdapter;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
+import datadog.trace.instrumentation.servlet5.HttpServletExtractAdapter;
+import datadog.trace.instrumentation.servlet5.ServletRequestURIAdapter;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,12 +21,12 @@ import javax.annotation.Nonnull;
  * Decorates the {@code servlet.request} span that {@link WebLogicServletInstrumentation} creates on
  * WebLogic 15+. Jakarta twin of the javax {@code Servlet3Decorator}.
  */
-public class Servlet5Decorator
+public class WebLogicServletDecorator
     extends HttpServerDecorator<
         HttpServletRequest, HttpServletRequest, HttpServletResponse, HttpServletRequest> {
   private static final CharSequence JAVA_WEB_SERVLET = UTF8BytesString.create("java-web-servlet");
 
-  public static final Servlet5Decorator DECORATE = new Servlet5Decorator();
+  public static final WebLogicServletDecorator DECORATE = new WebLogicServletDecorator();
   private static final CharSequence SERVLET_REQUEST =
       UTF8BytesString.create(DECORATE.operationName());
 

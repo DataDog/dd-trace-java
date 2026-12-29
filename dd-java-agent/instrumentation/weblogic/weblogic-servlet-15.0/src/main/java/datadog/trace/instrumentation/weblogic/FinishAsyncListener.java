@@ -1,7 +1,7 @@
-package datadog.trace.instrumentation.servlet5;
+package datadog.trace.instrumentation.weblogic;
 
 import static datadog.trace.api.KnownTags.TIMEOUT;
-import static datadog.trace.instrumentation.servlet5.Servlet5Decorator.DECORATE;
+import static datadog.trace.instrumentation.weblogic.WebLogicServletDecorator.DECORATE;
 
 import datadog.context.Context;
 import datadog.trace.api.Config;

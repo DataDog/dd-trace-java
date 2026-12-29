@@ -1,4 +1,4 @@
-package datadog.trace.instrumentation.servlet5;
+package datadog.trace.instrumentation.weblogic;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.hasClassNamed;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasSuperType;
@@ -8,8 +8,8 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
-import static datadog.trace.instrumentation.servlet5.FinishAsyncListener.PENDING_CONTEXT_ATTRIBUTE;
-import static datadog.trace.instrumentation.servlet5.Servlet5Decorator.DECORATE;
+import static datadog.trace.instrumentation.weblogic.FinishAsyncListener.PENDING_CONTEXT_ATTRIBUTE;
+import static datadog.trace.instrumentation.weblogic.WebLogicServletDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -24,6 +24,7 @@ import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.instrumentation.servlet5.JakartaServletBlockingHelper;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,14 +47,14 @@ public class WebLogicServletInstrumentation extends InstrumenterModule.Tracing
 
   @Override
   public int order() {
-    // Wrap JakartaServletInstrumentation so it sees, and enriches, the span created here.
+    // Wrap the jakarta-servlet-5.0 JakartaServletInstrumentation so it sees, and enriches, the span
+    // created here.
     return -1;
   }
 
   /**
-   * Skips the module's servlet-api muzzle checks, which would fail on the WebLogic class-loader
-   * matcher: WebLogic has no public artifact to check against. Its references are the Jakarta
-   * Servlet API ones that {@link JakartaServletInstrumentation} is checked for.
+   * Opts out of build-time muzzle, which would always fail on the WebLogic class-loader matcher:
+   * WebLogic has no public artifact to check against. Runtime reference checks still apply.
    */
   @Override
   public String muzzleDirective() {

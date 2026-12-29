@@ -1,8 +1,9 @@
-package datadog.trace.instrumentation.servlet5;
+package datadog.trace.instrumentation.weblogic;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.internal.TraceSegment;
+import datadog.trace.instrumentation.servlet5.JakartaServletBlockingHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;

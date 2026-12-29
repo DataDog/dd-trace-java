@@ -1,4 +1,4 @@
-package datadog.trace.instrumentation.servlet5;
+package datadog.trace.instrumentation.weblogic;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static java.util.Collections.emptyMap;
@@ -43,7 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Embedded Tomcat 10 without Tomcat instrumentation, plus a stub WebLogic class, stands in for
  * WebLogic 15: only {@code WebLogicServletInstrumentation} can create the span.
  */
-class JakartaServletNoServerInstrumentationTest extends AbstractInstrumentationTest {
+class WebLogicServletInstrumentationTest extends AbstractInstrumentationTest {
 
   @TempDir static File baseDir;
 
