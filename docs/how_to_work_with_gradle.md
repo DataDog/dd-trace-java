@@ -2011,9 +2011,9 @@ Include the pipeline ID in release overrides to preserve isolation.
 
 ### Forcing Fresh CI Task Execution
 
-Set the GitLab CI variable `SKIP_BUILD_CACHE=true` when starting a pipeline, or include
-the case-sensitive `[ci: SKIP_BUILD_CACHE]` option in the commit message. Combine it with
-other CI options as needed, for example `[ci: ARM64, SKIP_BUILD_CACHE]`.
+Add the `ci: cache skip` pull request label, or set the GitLab CI variable
+`SKIP_BUILD_CACHE=true` when starting a pipeline. Combine it with other `ci:` labels as needed,
+for example `ci: tests rerun`.
 For a fresh rerun, start a new pipeline for the same ref with this variable.
 This appends `--no-build-cache --rerun-tasks` to the shared Gradle arguments,
 bypassing local and remote task-output caches (including S3 when configured)
@@ -2022,7 +2022,7 @@ Existing task filters and skip conditions still apply.
 
 The default is `false`. Dependency and plugin caches remain available.
 
-The commit-message option is ignored in the `publish` and `publish-release-artifacts` stages.
+The label is ignored in the `publish` and `publish-release-artifacts` stages.
 The explicit `SKIP_BUILD_CACHE=true` variable still applies there.
 
 For the same behavior locally, pass the Gradle flags directly:

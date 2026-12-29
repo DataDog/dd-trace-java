@@ -145,8 +145,9 @@ jobs:
               'comp:',
               'inst:',
               'tag:',
-              'performance:',  // To refactor to 'ci: ' in the future
-              'run-tests:'     // Unused since GitLab migration
+              'performance:',
+              'ci:',           // Applied to GitLab pipelines by .gitlab/ci_labels.sh
+              'run-tests:'     // TODO: remove once the labels are renamed to the `ci:` category
             ]
             // Re-fetch labels only if the clean up step removed some of them
             let prLabels

@@ -82,8 +82,8 @@ junit_upload() {
         custom_tags_args+=(--tags "test.configuration.job_name:${job_base_name}")
     fi
 
-    # The commit message must contain the case-sensitive token `[ci: DEBUG_LOGS]` (may include other ci options as well).
-    if printf '%s\n' "${CI_COMMIT_MESSAGE:-}" | grep -E '\[ci:[^]]*\bDEBUG_LOGS\b[^]]*\]' > /dev/null; then
+    # Enabled by the `ci: logs debug` PR label, read by the fetch_ci_labels job.
+    if [[ ",${PR_CI_LABELS:-}," == *",logs:debug,"* ]]; then
         DD_CIVISIBILITY_LOGS_ENABLED=true
     fi
     if [[ "${DD_CIVISIBILITY_LOGS_ENABLED:-false}" == "true" ]]; then

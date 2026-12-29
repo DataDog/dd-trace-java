@@ -2,6 +2,8 @@
 
 set -e
 
+source "$(dirname "$0")/gitlab-utils.sh"
+
 add_dummy_job() {
   cat <<EOF >>ci-visibility-test-environment.yml
 skip-ci-visibility-tests:
@@ -27,7 +29,7 @@ fi
 
 echo "Performing trigger checks for ci-visibility test-environment..."
 set +e
-pr_number=$(gh pr list --repo DataDog/dd-trace-java --head "$CI_COMMIT_BRANCH" --state open --json number --jq '.[0].number' 2>&1)
+pr_number=$(find_open_pr_number "$CI_COMMIT_BRANCH" 2>&1)
 pr_number_status=$?
 set -e
 

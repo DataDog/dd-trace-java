@@ -25,3 +25,11 @@ export TEXT_MAGENTA="\e[35m"
 export TEXT_CYAN="\e[36m"
 export TEXT_CLEAR="\e[0m"
 export TEXT_BOLD="\e[1m"
+
+# Prints the number of the open dd-trace-java pull request for a branch, or nothing if there is none.
+# Requires an authenticated gh CLI. Returns the gh exit status.
+function find_open_pr_number () {
+  local branch="${1}"
+
+  gh pr list --repo DataDog/dd-trace-java --head "$branch" --state open --json number --jq '.[0].number'
+}

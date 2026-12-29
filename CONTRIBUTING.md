@@ -205,8 +205,7 @@ Labels are used to not only categorize but also alter the continuous integration
   * CI and build tools improvements
   * Minor changes like typo
 * `tag: override pr size check` to bypass [the pull request size check](#pull-request-size) when a pull request cannot be split
-* [The `run-tests:` category](https://github.com/DataDog/dd-trace-java/labels?q=run-tests%3A) to run continuous integration tests on a specific JVM in case of JVM specific changes
-* `run-tests: flaky` to run the flaky tests on continuous integration as they are disabled by default
+* [The `ci:` category](https://github.com/DataDog/dd-trace-java/labels?q=ci%3A) to select the continuous integration tests, like `ci: jvm zulu8` for JVM specific changes, `ci: arch arm64`, `ci: tests flaky` as flaky tests are disabled by default, or `ci: skip`. See [how to test](docs/how_to_test.md#running-tests-on-another-jvm)
 
 >[!NOTE]
 > For reference, the [full list of all labels available](https://github.com/DataDog/dd-trace-java/labels).
