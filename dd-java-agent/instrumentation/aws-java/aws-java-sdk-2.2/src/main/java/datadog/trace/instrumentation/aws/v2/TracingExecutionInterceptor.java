@@ -99,6 +99,10 @@ public class TracingExecutionInterceptor implements ExecutionInterceptor {
   @Override
   public void beforeTransmission(
       final BeforeTransmission context, final ExecutionAttributes executionAttributes) {
+    final AgentSpan requestSpan = fromContext(executionAttributes.getAttribute(CONTEXT_ATTRIBUTE));
+    if (requestSpan != null) {
+      DECORATE.onSignedRequest(requestSpan, executionAttributes);
+    }
     if (!InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       // Non-legacy activation is paired with restoration in the HTTP stage advice.
       return;
