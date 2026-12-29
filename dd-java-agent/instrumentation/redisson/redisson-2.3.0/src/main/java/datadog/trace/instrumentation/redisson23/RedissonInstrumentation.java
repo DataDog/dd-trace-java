@@ -1,13 +1,14 @@
 package datadog.trace.instrumentation.redisson23;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -62,9 +63,9 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
       RedissonClientDecorator.DECORATE.afterStart(span);
       RedissonClientDecorator.DECORATE.onPeerConnection(span, thiz.getRedisClient().getAddr());
       RedissonClientDecorator.DECORATE.onStatement(span, command.getCommand().getName());
-      ((RFuture<?>) command.getPromise())
-          .addListener(new SpanFinishListener(span.captureWithContext()));
-      return activateSpan(span);
+      final Context context = currentContext().with(span);
+      ((RFuture<?>) command.getPromise()).addListener(new SpanFinishListener(context.capture()));
+      return context.attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -93,9 +94,9 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
         commandResourceNames.add(commandData.getCommand().getName());
       }
       RedissonClientDecorator.DECORATE.onStatement(span, String.join(";", commandResourceNames));
-      ((RFuture<?>) command.getPromise())
-          .addListener(new SpanFinishListener(span.captureWithContext()));
-      return activateSpan(span);
+      final Context context = currentContext().with(span);
+      ((RFuture<?>) command.getPromise()).addListener(new SpanFinishListener(context.capture()));
+      return context.attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
