@@ -10,7 +10,7 @@ import org.gradle.workers.WorkParameters
 interface SupportedVersionsScanParameters : WorkParameters {
   val instrumentationClassPath: ConfigurableFileCollection
 
-  /** The muzzle directive names to scan, with an empty name for an unnamed directive. */
+  /** The muzzle directive names to scan, as muzzle validation names them: the module for an unnamed directive. */
   val directiveNames: ListProperty<String>
 
   /** Receives, for each directive, its instrumentation names to whether they are enabled by default. */

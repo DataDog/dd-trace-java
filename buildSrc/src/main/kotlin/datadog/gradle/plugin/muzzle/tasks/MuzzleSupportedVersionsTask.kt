@@ -71,7 +71,8 @@ abstract class MuzzleSupportedVersionsTask : AbstractMuzzleTask() {
       }
     }.submit(SupportedVersionsScanAction::class.java) {
       instrumentationClassPath.from(this@MuzzleSupportedVersionsTask.instrumentationClasspath)
-      directiveNames.set(reporting.map { it.name.orEmpty() })
+      // Match muzzle validation, which falls back to the module for an unnamed directive.
+      directiveNames.set(reporting.map { it.name ?: it.module.orEmpty() })
       resultFile.set(scanResult)
     }
     workerExecutor.await()
