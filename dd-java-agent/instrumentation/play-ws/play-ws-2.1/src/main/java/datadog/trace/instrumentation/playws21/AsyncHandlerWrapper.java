@@ -2,6 +2,7 @@ package datadog.trace.instrumentation.playws21;
 
 import static datadog.trace.instrumentation.playws.PlayWSClientDecorator.DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -23,10 +24,10 @@ public class AsyncHandlerWrapper implements AsyncHandler {
 
   private final Response.ResponseBuilder builder = new Response.ResponseBuilder();
 
-  public AsyncHandlerWrapper(final AsyncHandler delegate, final AgentSpan span) {
+  public AsyncHandlerWrapper(final AsyncHandler delegate, final Context context) {
     this.delegate = delegate;
-    this.span = span;
-    this.continuation = span.captureWithContext();
+    this.span = AgentSpan.fromContext(context);
+    this.continuation = context.capture();
   }
 
   @Override
