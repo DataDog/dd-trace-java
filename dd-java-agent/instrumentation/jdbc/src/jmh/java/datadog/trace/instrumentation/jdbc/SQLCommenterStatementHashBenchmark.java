@@ -15,14 +15,13 @@ import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * The cost of the statement hash when a statement is prepared. Both prepares look up the cached
- * query info and inject the comment, as the prepare advice does; {@link #withStatementHash} also
- * adds {@code ddsth} from the cached hash. {@link #statementHashOnCacheMiss} is the hashing done
- * once per distinct SQL text.
+ * Measures cached query-info lookup and SQL comment injection with and without a statement hash.
+ * The 151-character query has two bind markers and no inline literals. {@link
+ * #statementHashOnCacheMiss()} measures SQL scanning and hashing directly.
  *
- * <pre>
- *   ./gradlew :dd-java-agent:instrumentation:jdbc:jmh -Pjmh.includes=SQLCommenterStatementHashBenchmark -Pjmh.profilers=gc
- * </pre>
+ * <pre>{@code
+ * ./gradlew :dd-java-agent:instrumentation:jdbc:jmh -Pjmh.includes=SQLCommenterStatementHashBenchmark -Pjmh.profilers=gc
+ * }</pre>
  *
  * <p>Results (JDK 25, Linux aarch64, 16 cores, {@code @Fork(2)}, {@code -prof gc}):
  *
@@ -33,9 +32,10 @@ import org.openjdk.jmh.annotations.Warmup;
  *   statementHashOnCacheMiss   1657.9 ± 83.4   592
  * </pre>
  *
- * The longer comment costs about 60 ns and 120 B per prepare. Removing the values from the 151
- * characters of SQL and hashing the result costs about 1660 ns and 592 B (the SQL without its
- * values, its UTF-8 bytes and the decimal string), once per cached SQL text.
+ * The cached-hash path adds about 60 ns and 120 B per prepare. Scanning and hashing this SQL costs
+ * about 1660 ns and 592 B for the literal-free SQL, its UTF-8 bytes and the decimal string. That
+ * result is reused for the first dialect while the query info remains cached; other dialects
+ * recompute it on each prepare.
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)

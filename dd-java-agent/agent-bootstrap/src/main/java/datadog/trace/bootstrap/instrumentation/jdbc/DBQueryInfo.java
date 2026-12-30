@@ -40,15 +40,22 @@ public class DBQueryInfo {
   }
 
   /**
-   * Returns the info of {@link #ofPreparedStatement} with the {@link #getStatementHash() statement
-   * hash} of {@code sql}, for statements whose comment carries the hash, or {@code null} when
-   * {@code sql} has no statement hash. It is a separate instance, created and hashed once while the
-   * info stays cached (for the first type of database that prepares {@code sql}), so that
-   * statements whose comment doesn't carry the hash keep the cached info, without one. SQL longer
-   * than {@code STATEMENT_HASH_SQL_LIMIT} characters has no hash, and is neither looked up in the
-   * cache nor scanned.
+   * Returns query info with a statement hash for the connection's SQL dialect.
    *
-   * @param dbType the {@link LiteralFreeSQL#dbType(DBInfo) database type} of the connection
+   * <p>SQL longer than {@code STATEMENT_HASH_SQL_LIMIT} (32 Ki) characters has no hash, and is
+   * neither looked up in the cache nor scanned.
+   *
+   * <p>The hash result, including failure to produce a hash, is cached for the first dialect until
+   * the prepared-statement cache entry is evicted. Hashes for other dialects are recomputed on each
+   * call.
+   *
+   * <p>Hashed info is a separate instance so statements whose SQL comment has no hash can keep
+   * using the shared info returned by {@link #ofPreparedStatement(String)}.
+   *
+   * @param sql the SQL passed to {@code prepareStatement} or {@code prepareCall}, before comment
+   *     injection
+   * @param dbType the connection's {@link LiteralFreeSQL#dbType(DBInfo) database type}
+   * @return query info with a hash, or {@code null} when a hash cannot be computed
    */
   public static DBQueryInfo ofPreparedStatementWithHash(String sql, String dbType) {
     if (null == sql || sql.length() > STATEMENT_HASH_SQL_LIMIT) {
@@ -61,9 +68,8 @@ public class DBQueryInfo {
   @SuppressFBWarnings(
       value = "DC_DOUBLECHECK",
       justification =
-          "Hashed only has final fields, so the unlocked read sees it fully built without volatile")
+          "Hashed is assigned after construction; unlocked reads see its initialized final fields.")
   private DBQueryInfo withStatementHash(String rawSql, LiteralFreeSQL.Dialect dialect) {
-    // no volatile: Hashed only has final fields, so any thread that reads it sees it fully built
     Hashed hashed = this.hashed;
     if (null == hashed) {
       synchronized (this) {
@@ -84,19 +90,19 @@ public class DBQueryInfo {
   }
 
   /**
-   * The statement hash links a prepared statement span to the SQL text the database receives: the
-   * tracer writes it in the comment injected in the SQL and on the span, and the backend only
-   * compares the two, so it only has to be the same for the same SQL text within the tracer.
+   * Computes the statement hash used to match a prepared-statement span to its DBM SQL comment.
    *
-   * <p>It is the 64-bit FNV-1a hash of the UTF-8 bytes of the {@link LiteralFreeSQL literal-free
-   * form} of the SQL text passed to {@code Connection.prepareStatement} or {@code prepareCall},
-   * before any comment is injected, written as a signed decimal like {@link Long#toString(long)}.
-   * Hashing the text without its values keeps the hash from revealing an inline value that SQL
-   * obfuscation removes from the span resource. The values are told apart with the quoting rules of
-   * the database.
+   * <p>The hash is 64-bit FNV-1a over the UTF-8 bytes of the {@link LiteralFreeSQL literal-free
+   * form} of the SQL passed to {@code prepareStatement} or {@code prepareCall}, before DBM comment
+   * injection. The result is formatted as signed decimal with {@link Long#toString(long)}.
    *
-   * @param dbType the {@link LiteralFreeSQL#dbType(DBInfo) database type} of the connection
-   * @return the hash, or {@code null} when the values can't be told apart in {@code sql}
+   * <p>Inline values are removed using the database's quoting rules to preserve span-resource
+   * obfuscation. Using the same value in the SQL comment and span lets DBM correlate them without
+   * recomputing the hash from the database's SQL text.
+   *
+   * @param sql the SQL text before DBM comment injection
+   * @param dbType the connection's {@link LiteralFreeSQL#dbType(DBInfo) database type}
+   * @return the hash, or {@code null} if literal removal or hashing fails
    */
   public static String statementHash(String sql, String dbType) {
     return statementHash(sql, LiteralFreeSQL.Dialect.of(dbType));
@@ -126,7 +132,7 @@ public class DBQueryInfo {
   @SuppressFBWarnings(
       value = "IS2_INCONSISTENT_SYNC",
       justification =
-          "read without the lock on purpose: Hashed only has final fields, so it is safely published")
+          "A null read is rechecked under the lock; non-null reads use Hashed's final fields.")
   private Hashed hashed;
 
   public DBQueryInfo(String sql) {
@@ -148,8 +154,8 @@ public class DBQueryInfo {
   }
 
   /**
-   * @return the {@link #statementHash(String) statement hash} of an info returned by {@link
-   *     #ofPreparedStatementWithHash}, {@code null} for the others
+   * @return the {@link #statementHash(String, String) statement hash}, or {@code null} for query
+   *     info created without a hash
    */
   public String getStatementHash() {
     return null;

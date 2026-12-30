@@ -3,36 +3,38 @@ package datadog.trace.bootstrap.instrumentation.jdbc;
 import java.util.Locale;
 
 /**
- * Removes the values from SQL text, so that a hash of the result reveals nothing that SQL
- * obfuscation removes: the string, numeric, boolean and {@code NULL} literals become {@link
- * #LITERAL}, and the comments are dropped. The rest of the text, including the {@code ?} bind
- * markers and the quoted identifiers, is kept, so that statements with a different shape or
- * different binds keep a different form. Dropping text never reveals a value, so the form may be
- * the same for two different statements, but it must never keep a value.
+ * Removes inline values from SQL before statement hashing. String, numeric, boolean and {@code
+ * NULL} literals become {@link #LITERAL}; comments are removed. Bind markers remain {@code ?},
+ * distinct from redacted literals.
  *
- * <p>A {@code +} or {@code -} sign is dropped, so that it doesn't reveal the sign of a value. It is
- * taken for an operator, and kept, only after a value, a quoted identifier, a {@code ?}, a {@code
- * )} or a {@code ]}, or right after a word that isn't a keyword like {@code SELECT} or {@code
- * THEN}: {@code balance+10} keeps its operator, while {@code a + 1} and {@code a - 1} have the same
- * form. A {@code +} or {@code -} before a {@code ?} is always kept, since no value follows it.
+ * <p>The database type determines quoting and comment rules. Double-quoted text is redacted for
+ * MySQL, MariaDB, SQL Server and unknown types because it can be a string literal. Identifiers are
+ * retained where their syntax is unambiguous in the selected dialect. Conservative redaction can
+ * give different statements the same form, but the form must never keep an inline value.
  *
- * <p>It follows the quoting and comment rules of the database type of the connection, and gives up,
- * returning {@code null}, when a construct could hide a value or executable SQL:
+ * <p>The scanner drops {@code +} and {@code -} when it treats them as unary signs. It keeps them as
+ * operators after a value, a quoted identifier, {@code ?}, {@code )} or {@code ]}, or immediately
+ * after a word outside {@code OPERAND_KEYWORDS}. Thus {@code balance+10} retains its operator,
+ * while {@code a + 1} and {@code a - 1} share a form, as do {@code balance + COALESCE(?, 0)} and
+ * {@code balance - COALESCE(?, 0)}. Signs before bind markers are always kept, including when
+ * whitespace, comments or opening parentheses precede the marker.
+ *
+ * <p>The scanner returns {@code null} for constructs it cannot redact safely:
  *
  * <ul>
- *   <li>in every database: a backslash in quoted text (an escape in MySQL and in Postgres {@code
- *       E'...'} strings, but not in standard SQL), an unterminated quote or comment, or an Oracle
- *       {@code q'...'} string;
- *   <li>in another database than MySQL and Postgres: a carriage return without a line feed after it
- *       in a line comment (MySQL ends these comments at a line feed only, Postgres at either);
- *   <li>in MySQL: a comment starting with {@code /*!} or {@code /*M!}, whose content runs, and a
- *       {@code [}, which quotes an identifier in the MSSQL mode of MariaDB;
- *   <li>in another database than MySQL, Postgres, SQL Server or Oracle, where {@code "..."} is
- *       taken for a string: also these MySQL comments, a {@code #}, a {@code --} without a space
- *       after it, a nested comment, a quote or comment in {@code [...]} (an identifier in SQL
- *       Server), a {@code $tag$} right after a {@code @} or a character above ASCII, which can be
- *       part of an identifier, and a backtick (an identifier quote in MySQL, an operator character
- *       in Postgres).
+ *   <li>All dialects: a backslash in single- or double-quoted text or a MySQL/MariaDB backtick
+ *       identifier, an unterminated quote, bracketed identifier, dollar-quoted string or comment,
+ *       or Oracle {@code q'...'} or {@code nq'...'} quoting.
+ *   <li>SQL Server, Oracle and unknown types: a carriage return not followed by a line feed in a
+ *       line comment. MySQL and MariaDB comments end at a line feed; Postgres comments end at
+ *       either a carriage return or a line feed.
+ *   <li>MySQL and MariaDB: executable comments starting with {@code /*!} or {@code /*M!}, and
+ *       {@code [}, which can quote an identifier in MariaDB's MSSQL mode.
+ *   <li>Unknown types: executable MySQL comments, {@code #}, {@code --} not followed by a space or
+ *       control character, nested block comments, quotes, dollar signs or block comments inside
+ *       {@code [...]}, escaped {@code ]}, {@code $tag$} immediately after {@code @} or a character
+ *       above ASCII, and backticks. These constructs have different quoting or comment meanings
+ *       across dialects.
  * </ul>
  */
 public final class LiteralFreeSQL {
