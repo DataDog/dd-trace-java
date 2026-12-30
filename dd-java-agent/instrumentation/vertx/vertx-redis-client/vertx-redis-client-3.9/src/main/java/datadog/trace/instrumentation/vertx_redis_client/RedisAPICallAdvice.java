@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 
 import datadog.context.ContextContinuation;
@@ -101,7 +100,7 @@ public class RedisAPICallAdvice {
       return null;
     }
 
-    final AgentSpan parentSpan = activeSpan();
+    final AgentSpan parentSpan = currentSpan();
     final AgentSpan clientSpan = DECORATE.startAndDecorateSpan(method.getName());
     ContextContinuation parentContinuation =
         null == parentSpan ? noopSpan().captureWithContext() : parentSpan.captureWithContext();
@@ -110,7 +109,7 @@ public class RedisAPICallAdvice {
     The potential racy condition when the handler may be added to an already finished task is handled
     by RedisAPIImplSendAdvice.
     */
-    ContextScope scope = activateSpan(clientSpan);
+    ContextScope scope = clientSpan.attachWithContext();
     ResponseHandlerWrapper respHandler =
         new ResponseHandlerWrapper(handler, clientSpan, parentContinuation);
     handler = respHandler;

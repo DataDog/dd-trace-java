@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,7 +40,7 @@ class CamelNativeTracingTest extends AbstractCamelTest {
             public void configure() {
               from("direct:native")
                   .routeId("native")
-                  .process(exchange -> observed.set(activeSpan()))
+                  .process(exchange -> observed.set(AgentSpan.current()))
                   .to("mock:wire")
                   .process(exchange -> observedHeaders.set(exchange.getMessage().getHeaders()));
             }
@@ -54,7 +52,7 @@ class CamelNativeTracingTest extends AbstractCamelTest {
       context.start();
       if (warmup) {
         try (ProducerTemplate producer = context.createProducerTemplate();
-            ContextScope ignored = activateSpan(parent)) {
+            ContextScope ignored = parent.attachWithContext()) {
           producer.requestBody("direct:native", "warmup", String.class);
         }
       }
@@ -63,9 +61,9 @@ class CamelNativeTracingTest extends AbstractCamelTest {
       }
       assertSame(service, context.hasService(CamelTracingService.class));
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         assertEquals("payload", producer.requestBody("direct:native", "payload", String.class));
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
       assertSame(parent, observed.get(), "the installed tracing service owns route tracing");
       assertFalse(
@@ -100,13 +98,13 @@ class CamelNativeTracingTest extends AbstractCamelTest {
             public void configure() {
               from("direct:changes")
                   .routeId("changes")
-                  .process(exchange -> observed.set(activeSpan()));
+                  .process(exchange -> observed.set(AgentSpan.current()));
             }
           });
       context.start();
       context.tracingLookups.set(0);
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         producer.requestBody("direct:changes", "first");
         assertNotSame(parent, observed.get());
         producer.requestBody("direct:changes", "second");
@@ -155,12 +153,12 @@ class CamelNativeTracingTest extends AbstractCamelTest {
             public void configure() {
               from("direct:restart")
                   .routeId("restart")
-                  .process(exchange -> observed.set(activeSpan()));
+                  .process(exchange -> observed.set(AgentSpan.current()));
             }
           });
       context.start();
       context.addService(new NativeTracingService());
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         try (ProducerTemplate producer = context.createProducerTemplate()) {
           producer.requestBody("direct:restart", "native");
           assertSame(parent, observed.get());

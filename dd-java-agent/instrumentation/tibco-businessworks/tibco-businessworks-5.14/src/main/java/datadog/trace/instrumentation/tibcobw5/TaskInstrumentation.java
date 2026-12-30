@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.tibcobw5;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.tibcobw5.TibcoDecorator.DECORATE;
 import static datadog.trace.instrumentation.tibcobw5.TibcoDecorator.TIBCO_ACTIVITY_OPERATION;
 
@@ -40,7 +39,7 @@ public class TaskInstrumentation extends AbstractTibcoInstrumentation
   public static class ErrorAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void captureError(@Advice.Argument(2) Throwable t) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span != null) {
         DECORATE.onError(span, t);
       }
@@ -65,7 +64,7 @@ public class TaskInstrumentation extends AbstractTibcoInstrumentation
       ddActivityInfo = ActivityHelper.activityInfo(self);
       AgentSpan span = map.get(ddActivityInfo.id);
       if (span == null) {
-        AgentSpan parent = map.getOrDefault(ddActivityInfo.parent, activeSpan());
+        AgentSpan parent = map.getOrDefault(ddActivityInfo.parent, currentSpan());
         span =
             startSpan(
                 "tibco_bw", TIBCO_ACTIVITY_OPERATION, parent != null ? parent.spanContext() : null);
@@ -74,7 +73,7 @@ public class TaskInstrumentation extends AbstractTibcoInstrumentation
         map.put(ddActivityInfo.id, span);
       }
       if (ddActivityInfo.trace) {
-        ddScope = activateSpan(span);
+        ddScope = span.attachWithContext();
       }
       return ddActivityInfo.trace;
     }

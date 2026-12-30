@@ -1,5 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -47,9 +45,9 @@ class LettuceAsyncCallbackExclusionTest extends AbstractInstrumentationTest {
     ApplicationCallback application = new ApplicationCallback();
     ApplicationCallback ordinary = new ApplicationCallback();
     AgentSpan parent = startSpan("test", "parent");
-    ContextScope parentScope = activateSpan(parent);
+    ContextScope parentScope = parent.attachWithContext();
     AgentSpan clientSpan = startSpan("test", "redis");
-    ContextScope clientScope = activateSpan(clientSpan);
+    ContextScope clientScope = clientSpan.attachWithContext();
 
     try {
       int before = captures();
@@ -124,7 +122,7 @@ class LettuceAsyncCallbackExclusionTest extends AbstractInstrumentationTest {
 
     @Override
     public void accept(String value, Throwable error) {
-      span = activeSpan();
+      span = AgentSpan.current();
       calls++;
     }
   }

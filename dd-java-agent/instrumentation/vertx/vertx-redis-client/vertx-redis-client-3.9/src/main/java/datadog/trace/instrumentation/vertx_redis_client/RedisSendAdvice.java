@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.REDIS_COMMAND;
@@ -58,7 +57,7 @@ public class RedisSendAdvice {
       return null;
     }
 
-    AgentSpan parentSpan = activeSpan();
+    AgentSpan parentSpan = currentSpan();
 
     if (parentSpan != null && REDIS_COMMAND.equals(parentSpan.getOperationName())) {
       return null;
@@ -71,7 +70,7 @@ public class RedisSendAdvice {
             request.command(), InstrumentationContext.get(Command.class, UTF8BytesString.class));
 
     handler = new ResponseHandlerWrapper(handler, clientSpan, parentContinuation);
-    return activateSpan(clientSpan);
+    return clientSpan.attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -82,8 +81,8 @@ public class RedisSendAdvice {
       final SocketAddress socketAddress =
           InstrumentationContext.get(RedisConnection.class, SocketAddress.class)
               .get((RedisConnection) thiz);
-      final AgentSpan span = clientScope != null ? spanFromScope(clientScope) : activeSpan();
-      // Verify the activeSpan() fallback is actually a REDIS_COMMAND span
+      final AgentSpan span = clientScope != null ? spanFromScope(clientScope) : currentSpan();
+      // Verify the currentSpan() fallback is actually a REDIS_COMMAND span
       if (socketAddress != null && span != null && REDIS_COMMAND.equals(span.getOperationName())) {
         DECORATE.onConnection(span, socketAddress);
         DECORATE.setPeerPort(span, socketAddress.port());

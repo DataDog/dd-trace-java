@@ -1,9 +1,8 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
@@ -68,7 +67,7 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
       PoolConfiguration pool = connection.getPoolProperties();
       if (pool.getValidator() != null
           || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)
-          || activeSpan() instanceof BlackHoleSpan) {
+          || currentSpan() instanceof BlackHoleSpan) {
         return null;
       }
       // Tomcat calls this on every borrow and return, and returns early when the action's test is
@@ -101,7 +100,7 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
           && System.currentTimeMillis() - connection.getLastValidated() < interval) {
         return null;
       }
-      return activateSpan(blackholeSpan());
+      return blackholeSpan().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.gax;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,7 +39,7 @@ class GaxRetryContinuationTest extends AbstractInstrumentationTest {
       RetryingFuture<String> retryingFuture = executor.createFuture(() -> "ok");
 
       AgentSpan span = startSpan("gax", "publish");
-      try (ContextScope scope = activateSpan(span)) {
+      try (ContextScope scope = span.attachWithContext()) {
         // reserve the attempt slot with a placeholder that is never completed
         SettableApiFuture<String> placeholder = SettableApiFuture.create();
         retryingFuture.setAttemptFuture(placeholder);
@@ -77,7 +76,7 @@ class GaxRetryContinuationTest extends AbstractInstrumentationTest {
             }
           });
 
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         future.setAttemptFuture(executor.submit(future));
         assertEquals("ok", future.get(5, TimeUnit.SECONDS));
       }
@@ -116,7 +115,7 @@ class GaxRetryContinuationTest extends AbstractInstrumentationTest {
             }
           });
 
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         future.setAttemptFuture(executor.submit(future));
         assertEquals("ok", future.get(5, TimeUnit.SECONDS));
       }
@@ -153,7 +152,7 @@ class GaxRetryContinuationTest extends AbstractInstrumentationTest {
             }
           });
 
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         future.setAttemptFuture(executor.submit(future));
         assertThrows(ExecutionException.class, () -> future.get(5, TimeUnit.SECONDS));
       }

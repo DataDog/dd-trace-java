@@ -1,7 +1,5 @@
 package testdog.trace.instrumentation.rabbitmq.amqp;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Arrays.asList;
 import static net.bytebuddy.matcher.ElementMatchers.isAbstract;
@@ -114,11 +112,11 @@ class RabbitChannelInstrumentationForkedTest extends AbstractInstrumentationTest
   void tracesOverridesWithoutCheckedExceptionsAndNestedOverloadsOnce() throws Exception {
     TestChannel channel = newChannel();
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       channel.basicQos(10);
-      assertSame(parent, activeSpan());
+      assertSame(parent, AgentSpan.current());
       channel.basicQos(20);
-      assertSame(parent, activeSpan());
+      assertSame(parent, AgentSpan.current());
     } finally {
       parent.finish();
     }
@@ -194,10 +192,10 @@ class RabbitChannelInstrumentationForkedTest extends AbstractInstrumentationTest
 
     @Override
     public void basicQos(int prefetch) {
-      AgentSpan outer = activeSpan();
+      AgentSpan outer = AgentSpan.current();
       assertNotNull(outer);
       basicQos(0, prefetch, false);
-      assertSame(outer, activeSpan());
+      assertSame(outer, AgentSpan.current());
     }
 
     @Override
@@ -212,7 +210,7 @@ class RabbitChannelInstrumentationForkedTest extends AbstractInstrumentationTest
     }
 
     public void unrelatedOperation() throws IOException {
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     }
   }
 }

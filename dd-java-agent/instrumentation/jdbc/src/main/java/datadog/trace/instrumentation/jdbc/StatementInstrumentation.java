@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.im
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
@@ -167,7 +166,7 @@ public final class StatementInstrumentation extends InstrumenterModule.Tracing
         }
         DECORATE.onStatement(span, copy);
         DECORATE.withBaseHash(span, dbInfo, oracleServiceHash);
-        return activateSpan(span);
+        return span.attachWithContext();
       } catch (SQLException e) {
         // if we can't get the connection for any reason
         return null;

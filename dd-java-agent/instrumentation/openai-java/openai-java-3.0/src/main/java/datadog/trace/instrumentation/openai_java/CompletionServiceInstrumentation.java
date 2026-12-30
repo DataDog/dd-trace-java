@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.openai_java;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresField;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.openai_java.OpenAiDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -61,7 +60,7 @@ public class CompletionServiceInstrumentation
       // NOTE: skip LLMObsContext.attach(span.context()) here because never expect an inner
       // LLMObsSpan
       CompletionDecorator.DECORATE.withCompletionCreateParams(span, params);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -88,7 +87,7 @@ public class CompletionServiceInstrumentation
         @Advice.FieldValue("clientOptions") ClientOptions clientOptions) {
       AgentSpan span = DECORATE.startSpan(clientOptions);
       CompletionDecorator.DECORATE.withCompletionCreateParams(span, params);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

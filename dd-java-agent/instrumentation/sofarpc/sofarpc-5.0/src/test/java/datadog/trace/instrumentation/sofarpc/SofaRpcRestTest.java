@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.sofarpc;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,7 +79,7 @@ public class SofaRpcRestTest extends AbstractInstrumentationTest {
     String serviceUniqueName = RestGreeterService.class.getName() + ":1.0";
 
     AgentSpan callerSpan = startSpan("test", "caller");
-    ContextScope callerScope = activateSpan(callerSpan);
+    ContextScope callerScope = callerSpan.attachWithContext();
     String reply;
     try {
       reply = greeterService.sayHello("World");

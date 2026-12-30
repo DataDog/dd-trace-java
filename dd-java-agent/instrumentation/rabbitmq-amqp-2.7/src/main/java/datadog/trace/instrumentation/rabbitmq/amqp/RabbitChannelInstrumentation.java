@@ -12,7 +12,6 @@ import static datadog.trace.api.KnownTags.MESSAGE_SIZE;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTags.createWithExchange;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
@@ -139,7 +138,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
       CLIENT_DECORATE.setPeerPort(span, port);
       CLIENT_DECORATE.afterStart(span);
       CLIENT_DECORATE.onPeerConnection(span, address);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -185,7 +184,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
         span.setTag(AMQP_DELIVERY_MODE, deliveryMode);
       }
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -273,7 +272,7 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
 
       callDepth = CallDepthThreadLocalMap.incrementCallDepth(Channel.class);
       // Don't want RabbitCommandInstrumentation to mess up our actual parent span.
-      placeholderScope = activateSpan(noopSpan());
+      placeholderScope = noopSpan().attachWithContext();
       return System.currentTimeMillis();
     }
 

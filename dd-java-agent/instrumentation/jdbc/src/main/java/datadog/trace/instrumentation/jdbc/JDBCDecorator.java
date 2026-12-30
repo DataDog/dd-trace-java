@@ -11,7 +11,6 @@ import static datadog.trace.api.KnownTags.DB_WAREHOUSE;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
 import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.context.ContextScope;
@@ -473,7 +472,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
             .start();
     DECORATE.afterStart(instrumentationSpan);
     DECORATE.onConnection(instrumentationSpan, connectionContext);
-    try (ContextScope scope = activateSpan(instrumentationSpan)) {
+    try (ContextScope scope = instrumentationSpan.attachWithContext()) {
       final Integer priority = instrumentationSpan.forceSamplingDecision();
       if (priority == null) {
         // no trace to correlate with, e.g. tracing is muted for this call

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.sofarpc;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -99,7 +98,7 @@ public class SofaRpcTripleWithGrpcForkedTest extends AbstractInstrumentationTest
   @Test
   void tripleServerSpanIsNestedUnderGrpcServer() throws InterruptedException, TimeoutException {
     AgentSpan callerSpan = startSpan("test", "caller");
-    ContextScope callerScope = activateSpan(callerSpan);
+    ContextScope callerScope = callerSpan.attachWithContext();
     String reply;
     try {
       reply = greeterService.sayHello("World");

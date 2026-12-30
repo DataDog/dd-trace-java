@@ -2,9 +2,8 @@ package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 
 import com.google.auto.service.AutoService;
@@ -96,10 +95,10 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter() {
       // a forwarding overload, or an outer mute, already silences this thread
-      if (activeSpan() instanceof BlackHoleSpan) {
+      if (currentSpan() instanceof BlackHoleSpan) {
         return null;
       }
-      return activateSpan(blackholeSpan());
+      return blackholeSpan().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -125,10 +124,10 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
       // no tester (c3p0 0.10+'s default) means c3p0's built-in check: a Connection.isValid call or
       // its preferredTestQuery
       if ((tester != null && !tester.getClass().getName().startsWith("com.mchange.v2.c3p0."))
-          || activeSpan() instanceof BlackHoleSpan) {
+          || currentSpan() instanceof BlackHoleSpan) {
         return null;
       }
-      return activateSpan(blackholeSpan());
+      return blackholeSpan().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

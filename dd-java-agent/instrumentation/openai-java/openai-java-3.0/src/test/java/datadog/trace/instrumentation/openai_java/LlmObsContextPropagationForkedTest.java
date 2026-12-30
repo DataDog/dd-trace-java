@@ -155,7 +155,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     String expectedSessionId = "session-propagation-test-abc";
 
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(parentSpan.spanContext(), expectedSessionId)) {
         openAiClient.chat().completions().create(buildMinimalChatParams());
@@ -185,7 +185,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     String expectedAgentVersion = "agent-version-propagation-test-1.2.3";
 
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(parentSpan.spanContext(), null, expectedAgentVersion)) {
         openAiClient.chat().completions().create(buildMinimalChatParams());
@@ -203,7 +203,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
   @Test
   void openAiRequestSpanInheritsDroppedSamplingDecisionFromActiveContext() throws Exception {
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(
               parentSpan.spanContext(),
@@ -233,7 +233,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
   @Test
   void openAiRequestSpanInheritsRetainedSamplingDecisionFromActiveContext() throws Exception {
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(
               parentSpan.spanContext(),
@@ -284,7 +284,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     String adoptedTraceId = "6ab41f6e00000000fea4f6b7295bd5e9";
 
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(
               parentSpan.spanContext(),
@@ -314,7 +314,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     String expectedMlApp = "upstream-app";
 
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(
               parentSpan.spanContext(),
@@ -356,7 +356,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     // The parent continued a trace whose caller sent no verdict, so it has none. The LLM span must
     // not roll its own: below a rate of 1 that could drop the span while its parent is kept.
     AgentSpan parentSpan = AgentTracer.startSpan("test", "parent");
-    try (ContextScope ignored1 = AgentTracer.activateSpan(parentSpan)) {
+    try (ContextScope ignored1 = parentSpan.attachWithContext()) {
       try (ContextScope ignored2 =
           LLMObsContext.attach(
               parentSpan.spanContext(), null, null, null, null, null, null, null, null)) {
@@ -485,7 +485,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
     try (ServerScope ignored1 =
         startServerScope(inboundHeaders(UPSTREAM_TAGS + "," + SAMPLED_TAGS))) {
       AgentSpan localParent = AgentTracer.startSpan("test", "local-workflow");
-      try (ContextScope ignored2 = AgentTracer.activateSpan(localParent);
+      try (ContextScope ignored2 = localParent.attachWithContext();
           ContextScope ignored3 =
               LLMObsContext.attach(localParent.spanContext(), "local-session")) {
         openAiClient.chat().completions().create(buildMinimalChatParams());
@@ -638,7 +638,7 @@ class LlmObsContextPropagationForkedTest extends AbstractLlmObsOpenAiForkedTest 
               .buildSpan("test", "http.request")
               .asChildOf(remoteParent.spanContext())
               .start();
-      scope = AgentTracer.activateSpan(server);
+      scope = server.attachWithContext();
     }
 
     @Override

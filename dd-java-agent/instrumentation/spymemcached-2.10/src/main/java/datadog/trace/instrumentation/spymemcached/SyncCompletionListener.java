@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.spymemcached;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.concurrent.ExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,7 +12,7 @@ public class SyncCompletionListener extends CompletionListener<Void> {
 
   public SyncCompletionListener(final AgentSpan span, final String methodName) {
     super(span, methodName);
-    scope = AgentTracer.activateSpan(span);
+    scope = span.attachWithContext();
   }
 
   @Override

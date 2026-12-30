@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.azure.cosmos;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.azure.cosmos.AzureCosmosDecorator.DECORATE;
 
 import com.azure.cosmos.implementation.RxDocumentServiceResponse;
@@ -93,7 +92,7 @@ public final class TracingCosmosSubscriber
       return;
     }
     // the transport work that the demand starts belongs to the request span
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       upstream.request(n);
     }
   }

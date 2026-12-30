@@ -5,8 +5,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.defaultTags;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static datadog.trace.test.junit.utils.assertions.Matchers.isNonNull;
@@ -127,7 +125,7 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     CountDownLatch drained = new CountDownLatch(1);
     eventLoops.next().execute(drained::countDown);
     assertTrue(drained.await(10, SECONDS));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertEquals(1, result.terminals.get());
     assertEquals(shape.equals("sequence") ? 2 : 0, result.received.size());
     List<SpanMatcher> spans = new ArrayList<>();
@@ -263,10 +261,10 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
 
     void call(String name, Runnable action) {
       AgentSpan span = startSpan("test", name);
-      try (ContextScope ignored = activateSpan(span);
+      try (ContextScope ignored = span.attachWithContext();
           ContextScope marker = Context.current().with(MARKER, "captured").attach()) {
         action.run();
-        assertSame(span, activeSpan());
+        assertSame(span, AgentSpan.current());
       } finally {
         span.finish();
       }
@@ -275,10 +273,10 @@ abstract class AerospikeAsyncBatchTest extends AbstractInstrumentationTest {
     void callback(String name) {
       assertEquals(0, callerClosed.getCount());
       assertEquals("captured", Context.current().get(MARKER));
-      assertNotNull(activeSpan());
-      assertEquals("AerospikeClient.operate", activeSpan().getResourceName().toString());
-      operationId.compareAndSet(0, activeSpan().getSpanId());
-      assertEquals(operationId.get(), activeSpan().getSpanId());
+      assertNotNull(AgentSpan.current());
+      assertEquals("AerospikeClient.operate", AgentSpan.current().getResourceName().toString());
+      operationId.compareAndSet(0, AgentSpan.current().getSpanId());
+      assertEquals(operationId.get(), AgentSpan.current().getSpanId());
       call(name, () -> {});
     }
 

@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.hazelcast4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.hazelcast4.HazelcastConstants.COMPONENT_NAME;
@@ -65,7 +64,7 @@ public final class ClientListenerInstrumentation
       DECORATE.afterStart(span);
       DECORATE.onServiceExecution(span, operationName, null, correlationId);
 
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     /** Method exit instrumentation. */

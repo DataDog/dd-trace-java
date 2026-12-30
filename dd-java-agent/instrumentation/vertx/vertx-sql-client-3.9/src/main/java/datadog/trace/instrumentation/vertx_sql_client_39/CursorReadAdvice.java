@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.vertx_sql_client_39;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.vertx_sql_client_39.VertxSqlClientDecorator.DECORATE;
 
 import datadog.context.ContextContinuation;
@@ -26,7 +25,7 @@ public class CursorReadAdvice {
     if (handler instanceof QueryResultHandlerWrapper) {
       return null;
     }
-    final AgentSpan parentSpan = activeSpan();
+    final AgentSpan parentSpan = currentSpan();
     final ContextContinuation parentContinuation =
         null == parentSpan ? null : parentSpan.captureWithContext();
     final AgentSpan clientSpan =
@@ -37,7 +36,7 @@ public class CursorReadAdvice {
     }
     handler = new QueryResultHandlerWrapper<>(handler, clientSpan, parentContinuation);
 
-    return activateSpan(clientSpan);
+    return clientSpan.attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

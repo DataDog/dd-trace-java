@@ -5,8 +5,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_DROP;
 import static datadog.trace.api.sampling.PrioritySampling.SAMPLER_KEEP;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static datadog.trace.test.junit.utils.assertions.Matchers.matches;
@@ -209,7 +207,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
   void orchestrationWithoutRemoteParentDoesNotJoinAmbientTrace() throws Exception {
     MiddlewareContext context = contextFor("DurableOrchestrationTrigger", "Orchestrator");
     AgentSpan unrelated = startSpan("test", "unrelated");
-    try (ContextScope scope = activateSpan(unrelated)) {
+    try (ContextScope scope = unrelated.attachWithContext()) {
       invokeOrchestration(
           context, emptyList(), singletonList(executionStarted()), mock(MiddlewareChain.class));
     } finally {
@@ -248,13 +246,13 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     when(traceContext.getTraceparent())
         .thenReturn("00-0000000000000000000000000000002a-000000000000002b-01");
     when(context.getTraceContext()).thenReturn(traceContext);
-    AgentSpan previousSpan = activeSpan();
+    AgentSpan previousSpan = AgentSpan.current();
 
     assertThrows(
         IllegalArgumentException.class,
         () -> new OrchestrationMiddleware().invoke(context, mock(MiddlewareChain.class)));
 
-    assertSame(previousSpan, activeSpan());
+    assertSame(previousSpan, AgentSpan.current());
     assertNull(DurableOrchestrationState.current());
     writer.waitForTraces(1);
     assertEquals(1, writer.size());
@@ -298,18 +296,18 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     Field actionsMethod = DurableOrchestrationUtils.class.getDeclaredField("getActionsMethod");
     actionsMethod.setAccessible(true);
     Object previousMethod = actionsMethod.get(null);
-    AgentSpan previousSpan = activeSpan();
+    AgentSpan previousSpan = AgentSpan.current();
     try {
       try (ContextScope context = DurableOrchestrationState.activate(null, "Orchestrator")) {
         DurableOrchestrationState state = DurableOrchestrationState.current();
         ContextScope scope = DurableOrchestrationUtils.startSpanScope(state);
-        state.setSpan(activeSpan());
+        state.setSpan(AgentSpan.current());
 
         DurableOrchestrationExecutorInstrumentation.ExecuteAdvice.onExit(
             scope, state, null, 0, null, new NullActionsResult());
 
         assertNull(state.span());
-        assertSame(previousSpan, activeSpan());
+        assertSame(previousSpan, AgentSpan.current());
         DurableOrchestrationExecutorInstrumentation.ExecuteAdvice.onExit(
             null, state, null, DurableFunctionsUtils.nowMicros(), null, new NullActionsResult());
         assertFalse(state.errorRecorded());
@@ -346,7 +344,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
 
   @Test
   void closesActivityScopeWhenDecorationThrows() throws Exception {
-    AgentSpan previousSpan = activeSpan();
+    AgentSpan previousSpan = AgentSpan.current();
     AgentSpan span = mock(AgentSpan.class, CALLS_REAL_METHODS);
     when(span.addThrowable(any(Throwable.class), anyByte()))
         .thenThrow(new BlockingException("blocked"));
@@ -363,7 +361,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
                 0,
                 new IllegalStateException("failure")));
 
-    assertSame(previousSpan, activeSpan());
+    assertSame(previousSpan, AgentSpan.current());
     verify(span).finish();
     assertTraces();
   }
@@ -383,7 +381,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     doAnswer(
             invocation -> {
               AgentSpan intervening = startSpan("test", "intervening");
-              try (ContextScope scope = activateSpan(intervening)) {
+              try (ContextScope scope = intervening.attachWithContext()) {
                 new FunctionExecutionMiddleware().invoke(context, mock(MiddlewareChain.class));
               } finally {
                 intervening.finish();
@@ -702,7 +700,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
@@ -730,7 +728,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
@@ -758,7 +756,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
@@ -786,7 +784,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
@@ -814,7 +812,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
@@ -837,7 +835,7 @@ abstract class AzureFunctionsWorkerTest extends AbstractInstrumentationTest {
     MiddlewareChain chain = mock(MiddlewareChain.class);
     doAnswer(
             invocation -> {
-              priority.set(activeSpan().spanContext().getSamplingPriority());
+              priority.set(AgentSpan.current().spanContext().getSamplingPriority());
               return null;
             })
         .when(chain)
