@@ -264,7 +264,35 @@ class LiteralFreeSQLTest {
         arguments("SELECT a + (?) FROM t", "SELECT a - (?) FROM t", true),
         arguments("SELECT a + ( ( ? ) ) FROM t", "SELECT a - ( ( ? ) ) FROM t", true),
         // a value in the parentheses: its sign is still dropped
-        arguments("SELECT * FROM t WHERE x = -(5)", "SELECT * FROM t WHERE x = (5)", false));
+        arguments("SELECT * FROM t WHERE x = -(5)", "SELECT * FROM t WHERE x = (5)", false),
+        // comments before the bind marker
+        arguments(
+            "UPDATE t SET a = balance + /*note*/ ?", "UPDATE t SET a = balance - /*note*/ ?", true),
+        arguments(
+            "UPDATE t SET a = balance + -- note\n?", "UPDATE t SET a = balance - -- note\n?", true),
+        arguments(
+            "UPDATE t SET a = balance + ( /*note*/ ?)",
+            "UPDATE t SET a = balance - ( /*note*/ ?)",
+            true),
+        // a value after the comment: its sign is still dropped
+        arguments(
+            "SELECT * FROM t WHERE x = -/*note*/5", "SELECT * FROM t WHERE x = /*note*/5", false),
+        arguments("UPDATE t SET a = balance + ?::int", "UPDATE t SET a = balance - ?::int", true),
+        // after a space, a sign before a function call or a cast is dropped, as before a word:
+        // these statements share a form by design
+        arguments(
+            "UPDATE t SET a = balance + COALESCE(?, 0)",
+            "UPDATE t SET a = balance - COALESCE(?, 0)",
+            false),
+        arguments(
+            "UPDATE t SET a = balance + CAST(? AS int)",
+            "UPDATE t SET a = balance - CAST(? AS int)",
+            false),
+        // right after a word, they are operators
+        arguments(
+            "UPDATE t SET a = balance+COALESCE(?, 0)",
+            "UPDATE t SET a = balance-COALESCE(?, 0)",
+            true));
   }
 
   @ParameterizedTest(name = "{0} | {1}")

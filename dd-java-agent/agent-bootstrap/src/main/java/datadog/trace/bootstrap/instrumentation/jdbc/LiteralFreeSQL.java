@@ -182,7 +182,7 @@ public final class LiteralFreeSQL {
       } else if ((c == '+' || c == '-')
           && !afterValue
           && (wordEnd != i || isOperandKeyword(sql, wordStart, wordEnd))
-          && !isBeforeBindMarker(sql, i + 1)) {
+          && !isBeforeBindMarker(sql, i + 1, dialect)) {
         // a sign, dropped: an operator can follow it, but not a value
         i++;
         wordEnd = -1;
@@ -261,14 +261,28 @@ public final class LiteralFreeSQL {
   }
 
   /**
-   * Whether a bind marker follows, possibly in parentheses: {@code ?}, {@code (?)}, {@code ( ? )}.
+   * Whether a bind marker follows, possibly after whitespace, comments or opening parentheses, like
+   * in {@code ?}, {@code (?)} or {@code ( ? )}. The scan stops at the first other token, so the
+   * lookaheads of successive signs don't overlap.
    */
-  private static boolean isBeforeBindMarker(String sql, int start) {
+  private static boolean isBeforeBindMarker(String sql, int start, Dialect dialect) {
     int i = start;
-    while (i < sql.length() && (Character.isWhitespace(sql.charAt(i)) || sql.charAt(i) == '(')) {
-      i++;
+    while (i >= 0 && i < sql.length()) {
+      final char c = sql.charAt(i);
+      final char next = i + 1 < sql.length() ? sql.charAt(i + 1) : 0;
+      if (Character.isWhitespace(c) || c == '(') {
+        i++;
+      } else if (isBlockComment(c, next)) {
+        // -1 when the comment can't be dropped, which also fails the main scan
+        i = endOfBlockComment(sql, i, dialect);
+      } else if ((c == '-' && next == '-' && isLineComment(sql, i + 2, dialect))
+          || (c == '#' && dialect == Dialect.MYSQL)) {
+        i = endOfLineComment(sql, i, dialect);
+      } else {
+        return c == '?';
+      }
     }
-    return i < sql.length() && sql.charAt(i) == '?';
+    return false;
   }
 
   private static boolean isBlockComment(char c, char next) {
