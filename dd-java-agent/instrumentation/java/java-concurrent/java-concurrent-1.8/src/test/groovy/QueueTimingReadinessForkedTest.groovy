@@ -1,5 +1,5 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.jfr.InstrumentationBasedProfiling
 
 import java.util.concurrent.CountDownLatch
@@ -69,14 +69,14 @@ class QueueTimingReadinessForkedTest extends InstrumentationSpecification {
 
   private static void runTasks(ThreadPoolExecutor executor, String phase) {
     runUnderTrace("execute-" + phase) {
-      def expectedSpanId = AgentTracer.activeSpan().spanId
+      def expectedSpanId = AgentSpan.current().spanId
       def task = new ContextCheckingTask()
       executor.execute(task)
       assert task.done.await(5, TimeUnit.SECONDS)
       assert task.spanId == expectedSpanId
     }
     runUnderTrace("submit-" + phase) {
-      def expectedSpanId = AgentTracer.activeSpan().spanId
+      def expectedSpanId = AgentSpan.current().spanId
       def task = new ContextCheckingTask()
       executor.submit(task).get(5, TimeUnit.SECONDS)
       assert task.spanId == expectedSpanId
@@ -89,7 +89,7 @@ class QueueTimingReadinessForkedTest extends InstrumentationSpecification {
 
     @Override
     void run() {
-      def span = AgentTracer.activeSpan()
+      def span = AgentSpan.current()
       spanId = span == null ? 0 : span.spanId
       done.countDown()
     }

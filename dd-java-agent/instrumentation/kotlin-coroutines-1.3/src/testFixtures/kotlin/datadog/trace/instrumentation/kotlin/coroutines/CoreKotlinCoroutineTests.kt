@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.kotlin.coroutines
 import datadog.context.Context
 import datadog.trace.api.Trace
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.get
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -74,7 +73,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
                 )
               }
               check(MDC.get("request-id") == "request")
-              check(activeSpan() === scoped) { "Scoped span was lost across suspension" }
+              check(AgentSpan.current() === scoped) { "Scoped span was lost across suspension" }
               launch { childSpan("child").finish() }.join()
             }
           }
@@ -160,9 +159,9 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
               val span = childSpan("emission")
               span.activateAndUse {
                 if (suspendFlow) delay(10)
-                check(activeSpan() === span) { "Emission span was lost across suspension" }
+                check(AgentSpan.current() === span) { "Emission span was lost across suspension" }
                 emit(1)
-                check(activeSpan() === span) { "Collector changed the active emission span" }
+                check(AgentSpan.current() === span) { "Collector changed the active emission span" }
               }
             }
           }
@@ -197,9 +196,9 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
         childSpan("root").activateAndUse {
           withContext(jobName("same")) {
             childSpan("scoped").activateAndUse {
-              val span = activeSpan()
+              val span = AgentSpan.current()
               delay(10)
-              check(activeSpan() === span) { "Equal-context scoped span was lost across suspension" }
+              check(AgentSpan.current() === span) { "Equal-context scoped span was lost across suspension" }
               childSpan("child").finish()
             }
           }
@@ -213,7 +212,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
   fun withContextKeepsEarlyFinishedRootOpen() {
     runTest {
       childSpan("early-root").activateAndUse {
-        val root = activeSpan()
+        val root = AgentSpan.current()
         withContext(MDCContext()) {
           root.finish()
           launch { childSpan("late-child").finish() }.join()
@@ -224,13 +223,13 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
 
   fun withContextWithReplacedJobKeepsEarlyFinishedRootOpen(nonCancellable: Boolean) = runTest {
     childSpan("early-root").activateAndUse {
-      val root = activeSpan()
+      val root = AgentSpan.current()
       // The caller captures the root before withContext replaces its Job.
       launch(start = CoroutineStart.UNDISPATCHED) {
         withContext(if (nonCancellable) NonCancellable else Job()) {
           root.finish()
           delay(10)
-          check(activeSpan() === root) { "Replacing Job lost the root across suspension" }
+          check(AgentSpan.current() === root) { "Replacing Job lost the root across suspension" }
           childSpan("late-child").finish()
         }
         childSpan("after-context").finish()
@@ -240,7 +239,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
 
   fun withContextChildInheritsEarlyFinishedRoot() = runTest {
     childSpan("early-root").activateAndUse {
-      val root = activeSpan()
+      val root = AgentSpan.current()
       launch(start = CoroutineStart.UNDISPATCHED) {
         // Only the caller's continuation can keep the root open across the fresh context merge.
         root.finish()
@@ -248,7 +247,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
           delay(10)
           launch(coroutineContext + jobName("late-child")) {
             delay(10)
-            check(activeSpan() === root) { "Child lost the inherited finished root" }
+            check(AgentSpan.current() === root) { "Child lost the inherited finished root" }
             childSpan("late-child").finish()
           }.join()
         }
@@ -609,7 +608,7 @@ abstract class CoreKotlinCoroutineTests(private val dispatcher: CoroutineDispatc
 
   @Trace
   protected open fun tracedChild(opName: String) {
-    activeSpan().setSpanName(opName)
+    AgentSpan.current().setSpanName(opName)
   }
 
   protected fun childSpan(opName: String): AgentSpan = get().buildSpan("kotlin_coroutine", opName)

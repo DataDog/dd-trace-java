@@ -9,7 +9,7 @@ public class Resilience4jSpan {
   public static final CharSequence SPAN_NAME = UTF8BytesString.create(INSTRUMENTATION_NAME);
 
   public static AgentSpan current() {
-    AgentSpan span = AgentTracer.activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       return null;
     }

@@ -26,11 +26,11 @@ abstract class BaseIoRaspCallSiteTest extends BaseIoCallSiteTest {
     }
     span = Stub(AgentSpan) {
       getRequestContext() >> reqCtx
+      get(_) >> { callRealMethod() }
     }
     tracer = Stub(AgentTracer.TracerAPI) {
-      activeSpan() >> span
       // The Context API reads the current context from the registered tracer
-      currentContext() >> Context.root()
+      currentContext() >> span
     }
     AgentTracer.forceRegister(tracer)
   }
