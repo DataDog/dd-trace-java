@@ -156,7 +156,7 @@ public class WeakRandomnessModuleBenchmark {
         tagContext.withRequestContextDataIast(iastContext);
       }
       span = AgentTracer.startSpan("iast", "benchmark", tagContext);
-      scope = AgentTracer.activateSpan(span);
+      scope = span.attachWithContext();
       // Reach the steady state before measuring: the finding is reported and the quota is spent.
       for (int i = 0; i < 100; i++) {
         real.module.onWeakRandom(ThreadLocalRandom.class);

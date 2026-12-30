@@ -9,7 +9,6 @@ import datadog.trace.core.DDSpan
 
 import java.util.concurrent.Callable
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 class TraceUtils {
@@ -48,7 +47,7 @@ class TraceUtils {
     final AgentSpan span = inheritCurrent ? startSpan("test", rootOperationName) : startSpan("test", rootOperationName, (AgentSpanContext) null)
     DECORATOR.afterStart(span)
 
-    ContextScope scope = activateSpan(span)
+    ContextScope scope = span.attachWithContext()
 
     try {
       return r.call()

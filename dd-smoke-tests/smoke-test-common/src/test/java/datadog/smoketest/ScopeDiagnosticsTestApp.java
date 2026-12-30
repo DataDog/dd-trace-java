@@ -60,7 +60,7 @@ public final class ScopeDiagnosticsTestApp {
       scope.close();
     }
     if ("unclosed".equals(action) || "leak-and-unclosed".equals(action)) {
-      AgentTracer.activateSpan(span);
+      span.attachWithContext();
     }
     span.finish();
     if (action.startsWith("resume-retained")) {

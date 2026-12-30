@@ -16,7 +16,7 @@ public class CodeOrigin03 {
 
   public static int main(String arg) throws ReflectiveOperationException {
     AgentSpan span = newSpan("main");
-    ContextScope scope = tracerAPI.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     if (arg.equals("debug_1")) {
       ((DDSpan) span.getLocalRootSpan()).setTag("_dd.p.debug", "1");
     } else if (arg.equals("debug_0")) {
@@ -33,7 +33,7 @@ public class CodeOrigin03 {
 
   private static void fullTrace() throws NoSuchMethodException {
     AgentSpan span = newSpan("entry");
-    ContextScope scope = tracerAPI.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     marker();
     DebuggerContext.captureCodeOrigin(true);
     entry();
@@ -41,7 +41,7 @@ public class CodeOrigin03 {
     scope.close();
 
     span = newSpan("exit");
-    scope = tracerAPI.activateSpan(span);
+    scope = span.attachWithContext();
     exit();
     span.finish();
     scope.close();

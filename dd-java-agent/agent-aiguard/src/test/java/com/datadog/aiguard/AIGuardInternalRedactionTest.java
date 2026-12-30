@@ -32,6 +32,7 @@ import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -51,7 +52,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Covers how {@link AIGuardInternal} wires the backend redaction decision into an evaluation. */
 @ExtendWith(WithConfigExtension.class)
-class AIGuardInternalRedactionTest {
+class AIGuardInternalRedactionTest extends DDJavaSpecification {
 
   private static final HttpUrl URL =
       HttpUrl.parse("https://app.datadoghq.com/api/v2/ai-guard/evaluate");
@@ -86,7 +87,7 @@ class AIGuardInternalRedactionTest {
     lenient().when(builder.start()).thenReturn(span);
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     lenient().when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    lenient().when(tracer.activateSpan(any())).thenReturn(mock(ContextScope.class));
+    lenient().when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
     AgentTracer.forceRegister(tracer);
   }
 

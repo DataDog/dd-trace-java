@@ -116,7 +116,7 @@ class AgentTestRunnerTest extends InstrumentationSpecification {
     when:
     ContextScope scope
     runUnderTrace("parent") {
-      scope = TEST_TRACER.activateSpan(noopSpan())
+      scope = TEST_TRACER.attach(TEST_TRACER.currentContext().with(noopSpan()))
 
       blockUntilChildSpansFinished(1)
     }

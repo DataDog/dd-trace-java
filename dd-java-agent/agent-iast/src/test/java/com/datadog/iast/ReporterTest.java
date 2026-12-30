@@ -245,7 +245,7 @@ class ReporterTest extends DDJavaSpecification {
     long hash = vulnerability.getHash();
     when(tracerAPI.startSpan(eq("iast"), eq("vulnerability"), any(AgentSpanContext.class)))
         .thenReturn(span);
-    when(tracerAPI.activateSpan(span)).thenReturn(scope);
+    when(span.attachWithContext()).thenReturn(scope);
     when(span.getRequestContext()).thenReturn(reqCtx);
     when(span.setSpanType(InternalSpanTypes.VULNERABILITY)).thenReturn(span);
     when(span.getServiceName()).thenReturn(serviceName);
@@ -256,7 +256,7 @@ class ReporterTest extends DDJavaSpecification {
 
     // then
     verify(tracerAPI).startSpan(eq("iast"), eq("vulnerability"), any(AgentSpanContext.class));
-    verify(tracerAPI).activateSpan(span);
+    verify(span).attachWithContext();
     verify(span).getRequestContext();
     verify(span).setSpanType(InternalSpanTypes.VULNERABILITY);
     verify(span).setTag(IAST_ENABLED_TAG, (Object) 1);
