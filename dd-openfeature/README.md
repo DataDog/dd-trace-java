@@ -39,6 +39,8 @@ Client client = OpenFeatureAPI.getInstance().getClient();
 
 The provider sends exposures from an OpenFeature provider hook. If you wrap it in OpenFeature's `MultiProvider`, use `dev.openfeature:sdk` 1.23.0 or later: earlier versions do not run the hooks of the providers inside a `MultiProvider`, so the provider sends no exposures there.
 
+For native 64-bit `INTEGER` evaluation, register the Datadog provider directly. In OpenFeature SDK 1.23.0, `MultiProvider` routes `getLongValue` and `getLongDetails` through the child provider's double evaluation, so Datadog `INTEGER` flags return the caller default with `TYPE_MISMATCH`. See [Migrating from earlier versions](#migrating-from-earlier-versions).
+
 ## Configuration
 
 Settings are read from the Datadog Java agent configuration when attached, then from `dd.`-prefixed system properties, then from environment variables.
@@ -355,6 +357,7 @@ unrelated tracing remain active. Previously recorded or queued data is not remov
 * `dd-openfeature` releases before 1.69.0 link to agent classes that `dd-java-agent` 1.69.0 removes: with `dd-java-agent` 1.69.0 or later, they return the caller default values. Upgrade `dd-openfeature` to 1.69.0 or later together with `dd-java-agent`.
 * Integers in JSON flag values are now `Integer` or `Long` (for example `5`, not `5.0`), and integers in the `Long` range keep their exact value. This also applies to `Value.asObject()` and `Value.equals`. OpenFeature SDK 1.22.0 and older cannot read back a structured `Long`, so with them a JSON flag integer outside the `Integer` range stays a `Double`. Scalar `INTEGER` flag evaluation through `getLongValue` or `getLongDetails` retains exact 64-bit integers independently of structured-value support. Integers outside the `Long` range, and numbers with a decimal point or an exponent such as `5.0` or `1e3`, are always `Double`. To read a number as a double, use `Value.asDouble()` or `((Number) map.get("n")).doubleValue()`. `asInteger()` on a value outside the `Integer` range now returns its low 32 bits; use `asLong()`, or `Math.toIntExact(value.asLong())` for a checked conversion.
 * `getLongValue` and `getLongDetails` now evaluate `INTEGER` flags natively. Variants encoded as JSON integer tokens retain exact signed 64-bit values, including `Long.MIN_VALUE` and `Long.MAX_VALUE`. These methods no longer accept `NUMERIC` flags, including whole-number values such as `42.0`; they return the caller default with `TYPE_MISMATCH`. Use `getDoubleValue` or `getDoubleDetails` for `NUMERIC` flags.
+* Native `INTEGER` evaluation as `Long` requires registering the Datadog provider directly with OpenFeature SDK 1.23.0. That version's `MultiProvider` does not forward Long evaluations to the child provider's `getLongEvaluation`; it uses double evaluation instead, so `getLongValue` and `getLongDetails` return the caller default with `TYPE_MISMATCH` for Datadog `INTEGER` flags. Use a client bound directly to the Datadog provider for these flags.
 
 ## Design notes for contributors
 
