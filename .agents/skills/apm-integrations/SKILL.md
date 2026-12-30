@@ -142,7 +142,7 @@ After `updateAgentJarIntegrationsGoldenFile` runs, commit the updated `metadata/
 
 Then add the integration manifest, or update the existing one if the module joins an existing integration.
 Security-only, profiling-only, and internal modules usually need none. **Read
-[`docs/integration_manifests.md`](docs/integration_manifests.md)**, fetch the public v1 JSON Schema it links to, choose
+[`docs/integration_manifests.md`](../../../docs/integration_manifests.md)**, fetch the public v1 JSON Schema it links to, choose
 `category` and `systems` from that schema's definitions, and validate the manifest against it. Check every enum value
 against the fetched schema, including values taken from another manifest.
 
@@ -181,7 +181,7 @@ Output this checklist and confirm each item is satisfied:
 - [ ] No `inline=false` left in production code
 - [ ] No `java.util.logging.*` / `java.nio.file.*` / `javax.management.*` in bootstrap path
 - [ ] `metadata/agent-jar-checks.properties` updated via `./gradlew :dd-java-agent:updateAgentJarIntegrationsGoldenFile` and committed
-- [ ] `<name>.manifest.yaml` added or updated if the integration needs one, and validated against the public v1 JSON Schema (see [`docs/integration_manifests.md`](docs/integration_manifests.md))
+- [ ] `<name>.manifest.yaml` added or updated if the integration needs one, and validated against the public v1 JSON Schema (see [`docs/integration_manifests.md`](../../../docs/integration_manifests.md))
 - [ ] Span lifecycle order is correct: startSpan → afterStart → activateSpan (enter); onError → beforeFinish → close → finish (exit)
 - [ ] All Step 10 verification commands passed with no failures
 
