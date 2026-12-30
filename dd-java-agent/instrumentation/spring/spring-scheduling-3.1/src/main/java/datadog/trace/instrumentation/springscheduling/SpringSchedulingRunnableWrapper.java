@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.springscheduling;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType.RUNNABLE;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.exclude;
@@ -61,7 +60,7 @@ public class SpringSchedulingRunnableWrapper implements Runnable {
     DECORATE.afterStart(span);
     DECORATE.measureIfEnabled(span);
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       DECORATE.onRun(span, runnable);
 
       try {

@@ -2,8 +2,6 @@ package testdog.trace.instrumentation.java.lang.jdk21;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -38,7 +36,7 @@ class PollerContextForkedTest extends AbstractInstrumentationTest {
     assertFalse(GlobalIgnores.isIgnored("sun.nio.ch.Poller$VThreadsPollerGroup", false));
     assertTrue(GlobalIgnores.isIgnored("sun.nio.ch.Poller", false));
     AgentSpan parent = startSpan("test", "poller-owner");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       Class<?> poller = Class.forName("sun.nio.ch.Poller");
       Object pollers =
           field(poller, Runtime.version().feature() >= 27 ? "POLLER_GROUP" : "POLLERS").get(null);
@@ -52,7 +50,7 @@ class PollerContextForkedTest extends AbstractInstrumentationTest {
         assertNull(
             virtualThreadState(thread), "poller must retain neither context nor continuation");
       }
-      assertSame(parent, activeSpan(), "poller startup must restore the caller context");
+      assertSame(parent, AgentSpan.current(), "poller startup must restore the caller context");
     } finally {
       parent.finish();
     }

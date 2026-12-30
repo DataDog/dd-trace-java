@@ -1,6 +1,5 @@
 package runnable;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -17,7 +16,7 @@ public final class Descendant implements Runnable {
   @Override
   public void run() {
     AgentSpan span = startSpan("test", parent + "-child");
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
 
     } finally {
       span.finish();

@@ -4,7 +4,6 @@ import static datadog.context.Context.current;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.DAYS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -395,7 +394,7 @@ class ForkJoinPoolSchedulingTest extends AbstractInstrumentationTest {
       virtualThread =
           Thread.ofVirtual()
               .start(() -> {
-                try (ContextScope ignoredScope = activateSpan((AgentSpan) expectedParent)) {
+                try (ContextScope ignoredScope = ((AgentSpan) expectedParent).attachWithContext()) {
                   readyToPark.countDown();
                   LockSupport.parkNanos(DAYS.toNanos(1));
                 }

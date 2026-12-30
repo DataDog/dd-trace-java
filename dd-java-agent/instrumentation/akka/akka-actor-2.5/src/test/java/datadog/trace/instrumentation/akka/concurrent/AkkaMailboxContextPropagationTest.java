@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.akka.concurrent;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_ANCESTRY;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,7 +51,7 @@ class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
                   .withDispatcher("mailbox-test-dispatcher"));
 
       AgentSpan parent = startSpan("test", "parent");
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         actor.tell("first", ActorRef.noSender());
       } finally {
         parent.finish();
@@ -100,7 +99,7 @@ class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
 
     private void handleFirstMessage() throws Exception {
       AgentSpan span = startSpan("test", "first");
-      try (ContextScope ignored = activateSpan(span)) {
+      try (ContextScope ignored = span.attachWithContext()) {
         firstMessageStarted.countDown();
         if (!releaseFirstMessage.await(10, SECONDS)) {
           throw new IllegalStateException("Timed out waiting to release first message");
@@ -112,7 +111,7 @@ class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
 
     private void handleSecondMessage() {
       AgentSpan span = startSpan("test", "second");
-      try (ContextScope ignored = activateSpan(span)) {
+      try (ContextScope ignored = span.attachWithContext()) {
         secondMessageFinished.countDown();
       } finally {
         span.finish();

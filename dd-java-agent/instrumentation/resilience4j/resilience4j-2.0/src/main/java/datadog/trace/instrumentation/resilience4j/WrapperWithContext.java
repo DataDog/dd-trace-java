@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.resilience4j;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
 import io.github.resilience4j.core.functions.CheckedConsumer;
 import io.github.resilience4j.core.functions.CheckedFunction;
@@ -316,7 +315,7 @@ public class WrapperWithContext<T> {
       this.span = owned;
     }
     spanDecorator.decorate(current, data);
-    return AgentTracer.activateSpan(current);
+    return current.attachWithContext();
   }
 
   public void finishSpanIfNeeded() {

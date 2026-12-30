@@ -2,8 +2,6 @@ package testdog.trace.instrumentation.java.lang.jdk21;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,7 +41,7 @@ class PerCarrierPollerContextForkedTest extends AbstractInstrumentationTest {
     Object parentSpan = parent;
     AtomicReference<Throwable> failure = new AtomicReference<>();
     Thread reader = null;
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       Class<?> poller = Class.forName("sun.nio.ch.Poller");
       Object group = field(poller, "POLLER_GROUP").get(null);
       @SuppressWarnings("unchecked")
@@ -58,10 +56,12 @@ class PerCarrierPollerContextForkedTest extends AbstractInstrumentationTest {
             Thread.ofVirtual()
                 .start(() -> {
                   try {
-                    assertSame(parentSpan, activeSpan());
+                    assertSame(parentSpan, AgentSpan.current());
                     assertEquals(1, socket.getInputStream().read());
                     assertSame(
-                        parentSpan, activeSpan(), "poller creation must restore request context");
+                        parentSpan,
+                        AgentSpan.current(),
+                        "poller creation must restore request context");
                   } catch (Throwable error) {
                     failure.set(error);
                   }
@@ -82,7 +82,7 @@ class PerCarrierPollerContextForkedTest extends AbstractInstrumentationTest {
         peer.getOutputStream().write(1);
         assertTrue(reader.join(Duration.ofSeconds(10)));
         assertNull(failure.get());
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
     } finally {
       // Closing the sockets also releases the reader if an assertion above fails.

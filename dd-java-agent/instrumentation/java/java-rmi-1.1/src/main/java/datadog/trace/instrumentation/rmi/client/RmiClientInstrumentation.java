@@ -2,9 +2,8 @@ package datadog.trace.instrumentation.rmi.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.bootstrap.instrumentation.rmi.RmiClientDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.rmi.RmiClientDecorator.RMI_CLIENT;
@@ -55,13 +54,13 @@ public final class RmiClientInstrumentation extends InstrumenterModule.Tracing
   public static class RmiClientAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(@Advice.Argument(value = 1) final Method method) {
-      if (activeSpan() == null) {
+      if (currentSpan() == null) {
         return null;
       }
       final AgentSpan span = startSpan(RMI_CLIENT.toString(), RMI_INVOKE);
       DECORATE.afterStart(span);
       DECORATE.onMethodInvocation(span, method);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

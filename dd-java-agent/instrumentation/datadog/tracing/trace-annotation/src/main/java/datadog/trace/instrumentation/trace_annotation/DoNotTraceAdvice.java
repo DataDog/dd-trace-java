@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.trace_annotation;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.trace_annotation.TraceDecorator.DECORATE;
@@ -13,7 +12,7 @@ import net.bytebuddy.implementation.bytecode.assign.Assigner;
 public class DoNotTraceAdvice {
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope before() {
-    return activateSpan(blackholeSpan());
+    return blackholeSpan().attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

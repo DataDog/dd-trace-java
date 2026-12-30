@@ -4,8 +4,6 @@ import static datadog.environment.JavaVirtualMachine.isJavaVersion;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -39,16 +37,16 @@ public class VirtualThreadLifeCycleTest extends AbstractInstrumentationTest {
   @Test
   void propagationDoesNotDependOnInheritableThreadLocals() throws InterruptedException {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       for (boolean inheritThreadLocals : new boolean[] {true, false}) {
         AtomicReference<AgentSpan> inherited = new AtomicReference<>();
         Thread child =
             Thread.ofVirtual()
                 .inheritInheritableThreadLocals(inheritThreadLocals)
-                .start(() -> inherited.set(activeSpan()));
+                .start(() -> inherited.set(AgentSpan.current()));
         assertTrue(child.join(TIMEOUT));
         assertSame(parent, inherited.get());
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
     } finally {
       parent.finish();

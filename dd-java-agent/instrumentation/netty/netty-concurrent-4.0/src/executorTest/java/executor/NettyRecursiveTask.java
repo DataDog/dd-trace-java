@@ -1,6 +1,5 @@
 package executor;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -32,7 +31,7 @@ public final class NettyRecursiveTask implements Runnable {
       return;
     }
     AgentSpan span = startSpan("test", String.valueOf(depth));
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       NettyRecursiveTask next = new NettyRecursiveTask(executor, maxDepth, depth + 1, dispatch);
       if (dispatch == Dispatch.EXECUTE || (dispatch == Dispatch.MIXED && depth % 2 != 0)) {
         executor.execute(next);
