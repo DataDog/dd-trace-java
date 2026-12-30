@@ -1,6 +1,9 @@
 package datadog.trace.bootstrap.instrumentation.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.concurrent.TimeUnit;
@@ -317,6 +320,184 @@ class LiteralFreeSQLTest {
     assertEquals(
         distinct,
         !LiteralFreeSQL.of(sql, "postgresql").equals(LiteralFreeSQL.of(otherSql, "postgresql")));
+  }
+
+  /** Statements that differ only by their values, combined with the other scanner rules. */
+  static Stream<Arguments> statementsWithOtherValues() {
+    return Stream.of(
+        arguments(
+            "signs and operators around comments",
+            "postgresql",
+            "SELECT a + 1 /* 'x' */ - 2 FROM t WHERE b = -3 -- 4\n",
+            "SELECT a + 9 /* 'y' */ - 8 FROM t WHERE b = 7 -- 6\n"),
+        arguments(
+            "signs in parentheses and function calls",
+            "postgresql",
+            "SELECT (-1), -(2), f(-3, +4), ((5)) - 6",
+            "SELECT (7), (8), f(9, 10), ((11)) - 12"),
+        arguments(
+            "signs and operators around casts",
+            "postgresql",
+            "SELECT '5'::int - 1, CAST(-2 AS numeric), -3::text",
+            "SELECT 'x'::int - 9, CAST(8 AS numeric), 7::text"),
+        arguments(
+            "strings and dollar-quoted strings in a function call",
+            "postgresql",
+            "SELECT f('a', $$b$$, $t$c$t$, E'd')",
+            "SELECT f('xx', $$y$$, $u$z$u$, E'w')"),
+        arguments(
+            "values next to signed bind markers",
+            "postgresql",
+            "UPDATE t SET a = a - ? + 1, b = -? * 2",
+            "UPDATE t SET a = a - ? + 3, b = -? * 4"),
+        arguments(
+            "signs right after keywords",
+            "postgresql",
+            "SELECT-1 WHERE x BETWEEN-2 AND+3",
+            "SELECT+4 WHERE x BETWEEN+5 AND-6"),
+        arguments(
+            "comment boundaries",
+            "postgresql",
+            "SELECT 1 /*/ 'a' */ FROM t -- 'b' \r\n",
+            "SELECT 2 /*/ 'c' */ FROM t -- 'd' \r\n"),
+        arguments(
+            "MySQL backtick identifier, double-quoted string and # comment",
+            "mysql",
+            "SELECT `a` - 1, \"x\" FROM t # 'c'\nWHERE b = -2.5e-3",
+            "SELECT `a` - 9, 'y' FROM t # 'd'\nWHERE b = 7"),
+        arguments(
+            "SQL Server bracketed identifier, double-quoted text and nested comment",
+            "sqlserver",
+            "SELECT [a] - 1, N'x', \"y\" FROM t /* /* 'z' */ */ WHERE b = -2",
+            "SELECT [a] - 9, N'xx', \"yy\" FROM t /* /* 'w' */ */ WHERE b = 8"),
+        arguments(
+            "Oracle quoted identifier and optimizer hint",
+            "oracle",
+            "SELECT \"a\" - 1, 'x' FROM t /*+ INDEX(t i) */ WHERE b = -2",
+            "SELECT \"a\" - 9, 'y' FROM t /*+ INDEX(t i) */ WHERE b = 3"),
+        arguments(
+            "double-quoted text and comment in another database",
+            null,
+            "SELECT a - 1, \"x\" FROM t -- 'c'\nWHERE b = -2",
+            "SELECT a - 9, 'y' FROM t -- 'd'\nWHERE b = 7"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("statementsWithOtherValues")
+  void changingOnlyTheValuesKeepsTheForm(
+      String scenario, String dbType, String sql, String otherSql) {
+    String literalFree = LiteralFreeSQL.of(sql, dbType);
+
+    assertNotNull(literalFree);
+    assertEquals(literalFree, LiteralFreeSQL.of(otherSql, dbType));
+  }
+
+  /** Statements that differ by an operator or identifier that the form keeps. */
+  static Stream<Arguments> statementsWithAnotherOperatorOrIdentifier() {
+    return Stream.of(
+        arguments(
+            "operator after a value and a comment",
+            "postgresql",
+            "SELECT 5 /* c */ - 3",
+            "SELECT 5 /* c */ + 3"),
+        arguments(
+            "operator after a function call", "postgresql", "SELECT f(x) - 1", "SELECT f(x) + 1"),
+        arguments("operator after a cast", "postgresql", "SELECT x::int-1", "SELECT x::int+1"),
+        arguments(
+            "operator after a Postgres quoted identifier",
+            "postgresql",
+            "SELECT \"a\" - 1",
+            "SELECT \"a\" + 1"),
+        arguments(
+            "operator after a dollar-quoted string",
+            "postgresql",
+            "SELECT $$a$$ - 1",
+            "SELECT $$a$$ + 1"),
+        arguments(
+            "operator after a MySQL backtick identifier",
+            "mysql",
+            "SELECT `a` - 1",
+            "SELECT `a` + 1"),
+        arguments(
+            "operator after a SQL Server bracketed identifier",
+            "sqlserver",
+            "SELECT [a] - 1",
+            "SELECT [a] + 1"),
+        arguments(
+            "operator before a MySQL # comment and a bind marker",
+            "mysql",
+            "SELECT a - # c\n?",
+            "SELECT a + # c\n?"),
+        arguments(
+            "operator before a SQL Server nested comment and a bind marker",
+            "sqlserver",
+            "SELECT a - /* /* c */ */ ?",
+            "SELECT a + /* /* c */ */ ?"),
+        arguments(
+            "Postgres quoted identifier",
+            "postgresql",
+            "SELECT \"a\" FROM t",
+            "SELECT \"b\" FROM t"),
+        arguments("MySQL backtick identifier", "mysql", "SELECT `a` FROM t", "SELECT `b` FROM t"),
+        arguments(
+            "SQL Server bracketed identifier",
+            "sqlserver",
+            "SELECT [a] FROM t",
+            "SELECT [b] FROM t"),
+        arguments(
+            "Oracle quoted identifier", "oracle", "SELECT \"a\" FROM t", "SELECT \"b\" FROM t"),
+        arguments(
+            "Postgres identifier with a dollar sign",
+            "postgresql",
+            "SELECT a$x$ FROM t",
+            "SELECT a$y$ FROM t"),
+        arguments("Postgres # and & operators", "postgresql", "SELECT a # b", "SELECT a & b"),
+        arguments("bind marker and literal", "postgresql", "SELECT ?", "SELECT 1"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("statementsWithAnotherOperatorOrIdentifier")
+  void changingAKeptOperatorOrIdentifierChangesTheForm(
+      String scenario, String dbType, String sql, String otherSql) {
+    String literalFree = LiteralFreeSQL.of(sql, dbType);
+    String otherLiteralFree = LiteralFreeSQL.of(otherSql, dbType);
+
+    assertNotNull(literalFree);
+    assertNotNull(otherLiteralFree);
+    assertNotEquals(literalFree, otherLiteralFree);
+  }
+
+  /** Ambiguous constructs combined with operators, comments, casts and function calls. */
+  static Stream<Arguments> ambiguousStatements() {
+    return Stream.of(
+        arguments("unterminated dollar-quoted string in a call", "postgresql", "SELECT f($$a)"),
+        arguments(
+            "MySQL executable comment before a bind marker", "mysql", "SELECT a - /*!50000 1*/ ?"),
+        arguments(
+            "Oracle alternative quoting after an operator", "oracle", "SELECT a || q'[it's]'"),
+        arguments(
+            "carriage return in a SQL Server comment before a bind marker",
+            "sqlserver",
+            "SELECT a - -- c\r? FROM t"),
+        arguments("-- right after an operator in another database", null, "SELECT a --1"),
+        arguments(
+            "nested comment after a sign in another database",
+            null,
+            "SELECT - /* a /* b */ 'x' */ 1"),
+        arguments("quote in brackets in a call in another database", null, "SELECT f([a'b])"),
+        arguments("backslash in a Postgres escape string cast", "postgresql", "SELECT E'\\x'::int"),
+        arguments("brackets in a MySQL cast", "mysql", "SELECT CAST([a] AS int)"),
+        arguments("backtick in a call in another database", null, "SELECT f(`a`)"),
+        arguments(
+            "unterminated Postgres quoted identifier in a cast", "postgresql", "SELECT x::\"int"),
+        arguments("unterminated SQL Server bracketed identifier", "sqlserver", "SELECT [a FROM t"),
+        arguments("backslash in a MySQL backtick identifier", "mysql", "SELECT `a\\b`"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("ambiguousStatements")
+  void ambiguousSyntaxHasNoForm(String scenario, String dbType, String sql) {
+    assertNull(LiteralFreeSQL.of(sql, dbType));
   }
 
   @Test
