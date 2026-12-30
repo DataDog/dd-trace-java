@@ -2,6 +2,7 @@ package datadog.trace.bootstrap.instrumentation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -99,6 +100,17 @@ class DBQueryInfoTest {
     String sql = "SELECT * FROM orders WHERE note = 'it\\'s' AND id = ?";
 
     assertNull(DBQueryInfo.ofPreparedStatementWithHash(sql, "mysql"));
+  }
+
+  /** Scanning and hashing long SQL would hold up every prepare that misses the cache. */
+  @Test
+  void preparedStatementLongerThanTheLimitHasNoStatementHash() {
+    // 32 Ki characters, the longest SQL with a hash
+    String longest =
+        String.format("%-32768s", "SELECT * FROM orders WHERE id = ? AND DBQueryInfoTest = 'long'");
+
+    assertNotNull(DBQueryInfo.ofPreparedStatementWithHash(longest, "postgresql"));
+    assertNull(DBQueryInfo.ofPreparedStatementWithHash(longest + " ", "postgresql"));
   }
 
   @Test

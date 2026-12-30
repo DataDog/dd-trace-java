@@ -17,6 +17,15 @@ public class DBQueryInfo {
 
   private static final int COMBINED_SQL_LIMIT = 2 * 1024 * 1024; // characters
 
+  /**
+   * SQL longer than this has no statement hash, which bounds the scan and hash on the application
+   * thread to about 0.5 ms and 100 KiB (about 15 ns and 3 B per character). They run again on each
+   * prepare for SQL the cache doesn't keep, likelier for long SQL since the cache is weighed by
+   * length, and for SQL prepared for a second type of database. Hand-written and ORM SQL is rarely
+   * this long.
+   */
+  private static final int STATEMENT_HASH_SQL_LIMIT = 32 * 1024; // characters
+
   private static final ToIntFunction<DBQueryInfo> SQL_WEIGHER = DBQueryInfo::weight;
   private static final DDCache<String, DBQueryInfo> CACHED_PREPARED_STATEMENTS =
       DDCaches.newFixedSizeWeightedCache(512, SQL_WEIGHER, COMBINED_SQL_LIMIT);
@@ -35,11 +44,16 @@ public class DBQueryInfo {
    * hash} of {@code sql}, for statements whose comment carries the hash, or {@code null} when
    * {@code sql} has no statement hash. It is a separate instance, created and hashed once while the
    * info stays cached (for the first type of database that prepares {@code sql}), so that
-   * statements whose comment doesn't carry the hash keep the cached info, without one.
+   * statements whose comment doesn't carry the hash keep the cached info, without one. SQL longer
+   * than {@code STATEMENT_HASH_SQL_LIMIT} characters has no hash, and is neither looked up in the
+   * cache nor scanned.
    *
    * @param dbType the {@link LiteralFreeSQL#dbType(DBInfo) database type} of the connection
    */
   public static DBQueryInfo ofPreparedStatementWithHash(String sql, String dbType) {
+    if (null == sql || sql.length() > STATEMENT_HASH_SQL_LIMIT) {
+      return null;
+    }
     final DBQueryInfo info = ofPreparedStatement(sql);
     return null == info ? null : info.withStatementHash(sql, LiteralFreeSQL.Dialect.of(dbType));
   }
