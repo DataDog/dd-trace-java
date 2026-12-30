@@ -13,9 +13,79 @@ import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.util.Attribute;
 import io.netty.util.DefaultAttributeMap;
 import org.junit.jupiter.api.Test;
+import org.tabletest.junit.TableTest;
 
 class ServerRequestContextTest {
   private static final int PIPELINING_LIMIT = 1000;
+
+  @TableTest({
+    "Scenario                       | Earlier request",
+    "only the upgrade is pending    | false          ",
+    "an earlier response is pending | true           "
+  })
+  void transfersOnlyTheMatchingRequestAndPreservesItsState(boolean earlierRequest) {
+    DefaultAttributeMap connection = new DefaultAttributeMap();
+    DefaultAttributeMap stream = new DefaultAttributeMap();
+    ContextKey<String> key = ContextKey.named("request");
+    ServerRequestContext earlier =
+        earlierRequest
+            ? ServerRequestContext.add(connection, Context.root().with(key, "earlier"), null)
+            : null;
+    Context context = Context.root().with(key, "upgrade");
+    ServerRequestContext upgrade = ServerRequestContext.add(connection, context, "text/plain");
+    upgrade.markResponseStarted();
+    upgrade.markResponseAnalyzed();
+    upgrade.markBeforeFinishCalled();
+    stream.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).set(context);
+
+    assertSame(upgrade, ServerRequestContext.takeRequestHandoff(connection, stream));
+
+    assertSame(earlier, ServerRequestContext.nextResponse(connection));
+    assertSame(
+        earlier == null ? null : earlier.tracingContext(),
+        connection.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).get());
+    assertSame(upgrade, ServerRequestContext.nextResponse(stream));
+    assertSame(context, stream.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).get());
+    assertEquals("text/plain", upgrade.acceptHeader());
+    assertTrue(upgrade.isResponseStarted());
+    assertTrue(upgrade.isResponseAnalyzed());
+    assertTrue(upgrade.isBeforeFinishCalled());
+    assertNull(ServerRequestContext.takeRequestHandoff(connection, stream));
+
+    ServerRequestContext.remove(stream, upgrade);
+
+    assertNull(ServerRequestContext.nextResponse(stream));
+    assertNull(stream.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).get());
+  }
+
+  @Test
+  void doesNotTransferAnUnrelatedContext() {
+    DefaultAttributeMap connection = new DefaultAttributeMap();
+    DefaultAttributeMap stream = new DefaultAttributeMap();
+    ServerRequestContext request = ServerRequestContext.add(connection, Context.root(), null);
+
+    Context other = Context.root().with(ContextKey.named("other"), "context");
+    stream.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).set(other);
+
+    assertNull(ServerRequestContext.takeRequestHandoff(connection, stream));
+
+    assertSame(request, ServerRequestContext.nextResponse(connection));
+    assertNull(ServerRequestContext.currentRequest(stream));
+    assertSame(other, stream.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).get());
+  }
+
+  @Test
+  void doesNotOverwriteAnExistingStreamRequest() {
+    DefaultAttributeMap connection = new DefaultAttributeMap();
+    DefaultAttributeMap stream = new DefaultAttributeMap();
+    ServerRequestContext request = ServerRequestContext.add(connection, Context.root(), null);
+    ServerRequestContext existing = ServerRequestContext.add(stream, Context.root(), null);
+
+    assertNull(ServerRequestContext.takeRequestHandoff(connection, stream));
+
+    assertSame(request, ServerRequestContext.nextResponse(connection));
+    assertSame(existing, ServerRequestContext.nextResponse(stream));
+  }
 
   @Test
   void clearsRequestContextAndReusesAttributeAcrossRequests() {

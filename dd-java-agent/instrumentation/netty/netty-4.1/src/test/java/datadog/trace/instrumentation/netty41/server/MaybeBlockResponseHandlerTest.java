@@ -96,8 +96,13 @@ class MaybeBlockResponseHandlerTest extends AbstractInstrumentationTest {
     }
   }
 
-  @Test
-  void blocksNonWebSocketSwitchingProtocolsResponse() {
+  @TableTest({
+    "Scenario          | Protocol  | Expected status",
+    "WebSocket upgrade | websocket | 403            ",
+    "other upgrade     | example   | 403            ",
+    "h2c handshake     | h2c       | 101            "
+  })
+  void analyzesTerminalSwitchingProtocolsResponses(String protocol, int expectedStatus) {
     enableAppSecResponseBlocking();
     Context context = DECORATE.startSpan(new DefaultHttpHeaders(), Context.root());
     AgentSpan span = AgentSpan.fromContext(context);
@@ -108,13 +113,13 @@ class MaybeBlockResponseHandlerTest extends AbstractInstrumentationTest {
     try {
       FullHttpResponse switchingProtocols =
           new DefaultFullHttpResponse(HTTP_1_1, SWITCHING_PROTOCOLS);
-      switchingProtocols.headers().set(UPGRADE, "h2c");
+      switchingProtocols.headers().set(UPGRADE, protocol);
 
       channel.writeOutbound(switchingProtocols);
 
       response = channel.readOutbound();
       assertNotNull(response);
-      assertEquals(FORBIDDEN, response.status());
+      assertEquals(expectedStatus, response.status().code());
     } finally {
       ReferenceCountUtil.release(response);
       channel.finishAndReleaseAll();

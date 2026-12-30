@@ -43,9 +43,7 @@ public class HttpServerResponseTracingHandler extends ChannelOutboundHandlerAdap
 
     final Context storedContext =
         serverContext == null
-            // HTTP/2 multiplex stream channels only inherit the mirrored context attribute from
-            // Http2MultiplexHandlerStreamChannelInstrumentation.PropagateContextAdvice, without a
-            // per-stream request queue.
+            // Retain the fallback for mirrored contexts without a matching server queue entry.
             ? ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get()
             : serverContext.tracingContext();
     final AgentSpan span = AgentSpan.fromContext(storedContext);
