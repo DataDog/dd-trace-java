@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
@@ -119,6 +120,24 @@ class UniversalFlagConfigParserTest {
     assertEquals(Long.MAX_VALUE, config.flags.get("f").variations.get("maxLong").value);
     assertEquals(Long.MIN_VALUE, config.flags.get("f").variations.get("minLong").value);
     assertEquals(9.223372036854776E18, config.flags.get("f").variations.get("overLong").value);
+  }
+
+  @Test
+  void readsJsonIntegersAccordingToStructuredValueSupport() throws Exception {
+    final ServerConfiguration config =
+        deserialize(
+            "{\"flags\":{\"f\":{\"key\":\"f\",\"variationType\":\"JSON\","
+                + "\"variations\":{\"v\":{\"key\":\"v\","
+                + "\"value\":{\"numbers\":[3,9007199254740993]}}}}}}");
+
+    final Map<?, ?> json = (Map<?, ?>) config.flags.get("f").variations.get("v").value;
+    final List<?> numbers = (List<?>) json.get("numbers");
+    assertEquals(3, numbers.get(0));
+    if (UniversalFlagConfigParser.LONG_VALUES) {
+      assertEquals(9007199254740993L, numbers.get(1));
+    } else {
+      assertEquals(9007199254740992.0, numbers.get(1));
+    }
   }
 
   @Test
