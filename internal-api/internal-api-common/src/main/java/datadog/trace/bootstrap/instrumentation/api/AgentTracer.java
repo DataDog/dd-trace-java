@@ -77,14 +77,6 @@ public class AgentTracer {
     return get().startSpan(prototype, operationName);
   }
 
-  public static ContextScope activateSpan(final AgentSpan span) {
-    return get().activateSpan(span);
-  }
-
-  public static AgentSpan activeSpan() {
-    return get().activeSpan();
-  }
-
   public static TraceConfig traceConfig(final AgentSpan span) {
     return null != span ? span.traceConfig() : traceConfig();
   }
@@ -305,13 +297,6 @@ public class AgentTracer {
 
     void close();
 
-    // internal scope methods which will soon be replaced with their Context equivalents
-
-    /** Activate a span from inside auto-instrumentation. */
-    ContextScope activateSpan(AgentSpan span);
-
-    AgentSpan activeSpan();
-
     // deprecated public Tracer API methods which we can't remove yet for compatibility reasons
 
     @Override
@@ -457,11 +442,6 @@ public class AgentTracer {
     }
 
     @Override
-    public ContextScope activateSpan(final AgentSpan span) {
-      return NoopScope.INSTANCE;
-    }
-
-    @Override
     public void activateSpanWithoutScope(final AgentSpan span) {}
 
     @Override
@@ -479,11 +459,6 @@ public class AgentTracer {
     @Override
     public ContextScope activateNext(final Context context) {
       return NoopScope.INSTANCE;
-    }
-
-    @Override
-    public AgentSpan activeSpan() {
-      return NoopSpan.INSTANCE;
     }
 
     @Override

@@ -1287,11 +1287,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateSpan(AgentSpan span) {
-    return scopeManager.activateSpan(span);
-  }
-
-  @Override
   @SuppressWarnings("resource")
   public void activateSpanWithoutScope(AgentSpan span) {
     if (span != null) {
@@ -1323,11 +1318,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   public int getPartialFlushMinSpans() {
     return partialFlushMinSpans;
-  }
-
-  @Override
-  public AgentSpan activeSpan() {
-    return scopeManager.activeSpan();
   }
 
   @Override
