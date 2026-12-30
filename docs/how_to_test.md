@@ -352,6 +352,11 @@ The diagnostic policy determines which findings fail a test and which are adviso
 check affects enforcement without removing its diagnostic evidence. Reports distinguish findings
 that caused a failure from those retained for context.
 
+When multiple explicit `release()` calls start before the continuation resolves and observe
+resolution on exit, the report records `OVERLAPPING_RELEASE` as advisory. Only one call can
+remove the continuation from the trace. Cleanup that starts after resolution or causes counter
+underflow takes precedence and fails the test with `DOUBLE_FINISH`.
+
 Disable recording or individual checks only for a proven incompatibility with the diagnostic itself,
 never to hide an unresolved lifecycle bug.
 Strict trace writes remain enabled.

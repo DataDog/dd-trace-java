@@ -49,7 +49,7 @@ public final class ContinuationRecord {
     failedActivations.add(event);
   }
 
-  /** First terminal sets {@link #terminal}; any subsequent terminal is a double-finish signal. */
+  /** Retains the first resolution and any additional cleanup attempts in callback order. */
   synchronized void setTerminalOrExtra(ScopeEvent event) {
     setTerminalOrExtra(event, false);
   }
@@ -60,6 +60,8 @@ public final class ContinuationRecord {
     if (terminal == null) {
       terminal = event;
     } else {
+      // The recorder filters legitimate overlapping scope closes before they reach this record.
+      duplicateTerminalAttempt |= event.type == ScopeEvent.Type.RESOLVE_FINISH;
       extraTerminals.add(event);
     }
   }
@@ -140,8 +142,10 @@ public final class ContinuationRecord {
     if (!orphan && !isResolved()) {
       failures.add(ScopeDiagnosticsCheck.LEAKED);
     }
-    if (duplicateTerminalAttempt || !extraTerminals.isEmpty()) {
+    if (duplicateTerminalAttempt) {
       failures.add(ScopeDiagnosticsCheck.DOUBLE_FINISH);
+    } else if (!extraTerminals.isEmpty()) {
+      failures.add(ScopeDiagnosticsCheck.OVERLAPPING_RELEASE);
     }
     // Cleanup entry timestamps do not order resolution against concurrent successful resumes.
     if (!failedActivations.isEmpty()) {

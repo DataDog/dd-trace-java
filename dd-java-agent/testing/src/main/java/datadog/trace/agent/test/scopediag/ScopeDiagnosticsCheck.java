@@ -9,8 +9,10 @@ public enum ScopeDiagnosticsCheck {
   LEAKED,
   /** Continuation resolved/resumed after the root span of its trace was already written. */
   LATE_FINISH,
-  /** Continuation resolved more than once. */
+  /** Cleanup started after resolution or the continuation counter underflowed. */
   DOUBLE_FINISH,
+  /** Multiple explicit releases entered before resolution and observed it on exit. */
+  OVERLAPPING_RELEASE,
   /** Continuation activated after it had already been resolved. */
   ACTIVATE_AFTER_RESOLVE,
   /** Scope closed while not on top of its thread's stack (closed on the wrong thread / order). */

@@ -111,6 +111,10 @@ public final class ScopeDiagnosticsReport {
     return countWith(continuationFailures, ScopeDiagnosticsCheck.DOUBLE_FINISH);
   }
 
+  public int overlappingReleaseCount() {
+    return countWith(continuationFailures, ScopeDiagnosticsCheck.OVERLAPPING_RELEASE);
+  }
+
   public int activateAfterResolveCount() {
     return countWith(continuationFailures, ScopeDiagnosticsCheck.ACTIVATE_AFTER_RESOLVE);
   }
@@ -177,6 +181,8 @@ public final class ScopeDiagnosticsReport {
         return lateCount();
       case DOUBLE_FINISH:
         return doubleCount();
+      case OVERLAPPING_RELEASE:
+        return overlappingReleaseCount();
       case ACTIVATE_AFTER_RESOLVE:
         return activateAfterResolveCount();
       case CLOSE_WRONG_THREAD:
@@ -206,6 +212,8 @@ public final class ScopeDiagnosticsReport {
         .append(" late, ")
         .append(doubleCount())
         .append(" double, ")
+        .append(overlappingReleaseCount())
+        .append(" overlapping releases, ")
         .append(activateAfterResolveCount())
         .append(" activate-after-resolve | scopes: ")
         .append(neverClosedScopeCount())
@@ -337,7 +345,10 @@ public final class ScopeDiagnosticsReport {
             terminal);
       }
       for (ScopeEvent extra : r.extraTerminals()) {
-        appendEvent(sb, "DOUBLE  ", extra);
+        appendEvent(
+            sb,
+            failures.contains(ScopeDiagnosticsCheck.OVERLAPPING_RELEASE) ? "overlap " : "DOUBLE  ",
+            extra);
       }
       for (long scopeSeq : r.scopeRecordSeqs()) {
         ScopeRecord scope = scopeBySeq.get(scopeSeq);
