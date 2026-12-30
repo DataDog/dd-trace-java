@@ -39,7 +39,7 @@ public class OTScopeManager implements ScopeManager {
     }
 
     final AgentSpan agentSpan = converter.toAgentSpan(span);
-    final ContextScope agentScope = tracer.activateManualSpan(agentSpan);
+    final ContextScope agentScope = Context.current().with(agentSpan).manualAttach();
 
     return converter.toScope(agentScope, finishSpanOnClose);
   }

@@ -310,9 +310,6 @@ public class AgentTracer {
     /** Activate a span from inside auto-instrumentation. */
     ContextScope activateSpan(AgentSpan span);
 
-    /** Activate a span from outside auto-instrumentation, i.e. a manual or custom span. */
-    ContextScope activateManualSpan(AgentSpan span);
-
     AgentSpan activeSpan();
 
     // deprecated public Tracer API methods which we can't remove yet for compatibility reasons
@@ -461,11 +458,6 @@ public class AgentTracer {
 
     @Override
     public ContextScope activateSpan(final AgentSpan span) {
-      return NoopScope.INSTANCE;
-    }
-
-    @Override
-    public ContextScope activateManualSpan(final AgentSpan span) {
       return NoopScope.INSTANCE;
     }
 

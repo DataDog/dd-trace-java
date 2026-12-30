@@ -1292,11 +1292,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
   }
 
   @Override
-  public ContextScope activateManualSpan(final AgentSpan span) {
-    return scopeManager.activateManualSpan(span);
-  }
-
-  @Override
   @SuppressWarnings("resource")
   public void activateSpanWithoutScope(AgentSpan span) {
     scopeManager.activateSpan(span);
