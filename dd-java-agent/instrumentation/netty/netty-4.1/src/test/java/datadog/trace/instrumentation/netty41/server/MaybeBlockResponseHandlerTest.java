@@ -100,7 +100,7 @@ class MaybeBlockResponseHandlerTest extends AbstractInstrumentationTest {
     "Scenario          | Protocol  | Expected status",
     "WebSocket upgrade | websocket | 403            ",
     "other upgrade     | example   | 403            ",
-    "h2c handshake     | h2c       | 101            "
+    "h2c handshake     | h2c       | 403            "
   })
   void analyzesTerminalSwitchingProtocolsResponses(String protocol, int expectedStatus) {
     enableAppSecResponseBlocking();
