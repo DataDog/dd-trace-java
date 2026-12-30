@@ -73,13 +73,12 @@ public class MaybeBlockResponseHandler extends ChannelOutboundHandlerAdapter {
     }
     HttpResponse origResponse = (HttpResponse) msg;
     int statusCode = origResponse.status().code();
-    // Interim 1xx responses (e.g. 100 Continue, 103 Early Hints) precede the final response.
-    // Analyzing one here would consume the one-shot response analysis before the final response is
-    // written, so its status and headers would never be inspected. Switching Protocols (101) is
-    // terminal, so it is still analyzed.
+    // Interim 1xx responses and the h2c handshake precede the final response. Preserve one-shot
+    // response analysis for that response; other 101 upgrades are terminal and still analyzed.
     if (statusCode >= 100
         && statusCode < 200
-        && statusCode != HttpResponseStatus.SWITCHING_PROTOCOLS.code()) {
+        && (statusCode != HttpResponseStatus.SWITCHING_PROTOCOLS.code()
+            || "h2c".equalsIgnoreCase(origResponse.headers().get(HttpHeaders.Names.UPGRADE)))) {
       super.write(ctx, msg, prm);
       return;
     }

@@ -37,6 +37,7 @@ muzzle {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+sourceSets.latestDepTest.java.srcDir('src/latestDepTest/java')
 
 dependencies {
   compileOnly group: 'io.netty', name: 'netty-codec-http', version: '4.1.0.Final'

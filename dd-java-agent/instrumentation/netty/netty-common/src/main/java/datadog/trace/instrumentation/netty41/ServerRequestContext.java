@@ -34,10 +34,26 @@ public final class ServerRequestContext {
     contexts.addLast(serverContext);
     // The deque is authoritative for server request/response matching. CONTEXT_ATTRIBUTE_KEY is a
     // context mirror of the current inbound request used by
-    // NettyChannelHandlerContextInstrumentation.FireAdvice and copied to HTTP/2 stream channels by
-    // Http2MultiplexHandlerStreamChannelInstrumentation.
+    // NettyChannelHandlerContextInstrumentation.FireAdvice and propagated to HTTP/2 stream channels
+    // by Http2MultiplexHandlerStreamChannelInstrumentation. Stream request tracing handlers claim
+    // the corresponding queue entry when they receive the upgrade request.
     attributes.attr(CONTEXT_ATTRIBUTE_KEY).set(context);
     return serverContext;
+  }
+
+  /** Claims a connection's matching request when tracing starts on its HTTP/2 stream. */
+  public static ServerRequestContext takeRequestHandoff(
+      final AttributeMap from, final AttributeMap to) {
+    final ServerRequestContext request = from == null ? null : currentRequest(from);
+    if (request == null
+        || request.tracingContext != to.attr(CONTEXT_ATTRIBUTE_KEY).get()
+        || (to.hasAttr(SERVER_REQUEST_CONTEXTS_ATTRIBUTE_KEY)
+            && to.attr(SERVER_REQUEST_CONTEXTS_ATTRIBUTE_KEY).get() != null)) {
+      return null;
+    }
+    remove(from, request);
+    getOrCreate(to).addLast(request);
+    return request;
   }
 
   /** Returns the server request context for the next response. */
