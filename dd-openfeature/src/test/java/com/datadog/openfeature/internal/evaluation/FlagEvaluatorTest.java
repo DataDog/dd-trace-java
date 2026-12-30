@@ -478,18 +478,22 @@ class FlagEvaluatorTest {
   }
 
   @TableTest({
-    "scenario               | jsonValue              | expected            ",
-    "zero                   | 0                      | 0                   ",
-    "int range              | 42                     | 42                  ",
-    "negative int           | -42                    | -42                 ",
-    "over int max           | 4096000000             | 4096000000          ",
-    "large 64-bit           | 16384000000            | 16384000000         ",
-    "negative over int min  | -4096000000            | -4096000000         ",
-    "above double precision | 9007199254740993       | 9007199254740993    ",
-    "long max               | 9223372036854775807    | 9223372036854775807 ",
-    "long min               | -9223372036854775808   | -9223372036854775808",
-    "numeric string         | '\"9007199254740993\"' | 9007199254740993    ",
-    "fractional string      | '\"3.14\"'             | 3                   "
+    "scenario               | jsonValue                    | expected            ",
+    "zero                   | 0                            | 0                   ",
+    "int range              | 42                           | 42                  ",
+    "negative int           | -42                          | -42                 ",
+    "over int max           | 4096000000                   | 4096000000          ",
+    "large 64-bit           | 16384000000                  | 16384000000         ",
+    "negative over int min  | -4096000000                  | -4096000000         ",
+    "above double precision | 9007199254740993             | 9007199254740993    ",
+    "long max               | 9223372036854775807          | 9223372036854775807 ",
+    "long min               | -9223372036854775808         | -9223372036854775808",
+    "numeric string         | '\"9007199254740993\"'       | 9007199254740993    ",
+    "padded numeric string  | '\" 9007199254740993 \"'     | 9007199254740993    ",
+    "padded negative string | '\" -9007199254740993 \"'    | -9007199254740993   ",
+    "padded long max        | '\" 9223372036854775807 \"'  | 9223372036854775807 ",
+    "padded long min        | '\" -9223372036854775808 \"' | -9223372036854775808",
+    "fractional string      | '\"3.14\"'                   | 3                   "
   })
   void evaluatesLongOnIntegerFlag(final String jsonValue, final long expected) throws IOException {
     final ServerConfiguration config =

@@ -716,7 +716,7 @@ public final class FlagEvaluator {
     if (value instanceof Number) {
       return ((Number) value).longValue();
     }
-    final String text = String.valueOf(value);
+    final String text = String.valueOf(value).trim();
     try {
       return Long.parseLong(text);
     } catch (final NumberFormatException e) {
