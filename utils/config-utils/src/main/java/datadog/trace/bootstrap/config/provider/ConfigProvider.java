@@ -573,9 +573,9 @@ public final class ConfigProvider {
   }
 
   /**
-   * Creates the provider that resolves the settings gating the OpenTelemetry mapping. It reads the
-   * given Datadog sources, which must not include the OpenTelemetry source, without reporting to
-   * telemetry.
+   * Creates the provider that resolves the Datadog settings that turn the OpenTelemetry mapping on
+   * or change its result. It reads the given Datadog sources, which must not include the
+   * OpenTelemetry source, without reporting to telemetry.
    */
   static ConfigProvider otelGateSettings(ConfigProvider.Source... sources) {
     return new ConfigProvider(false, filterNonNull(sources));

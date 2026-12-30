@@ -41,6 +41,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -780,6 +782,61 @@ class OtelEnvironmentConfigSourceTest {
         gateSource(stableConfig(ConfigOrigin.FLEET_STABLE_CONFIG, "DD_TRACE_OTEL_ENABLED", "true"));
 
     assertOtelSdkDisabled(source);
+  }
+
+  @Test
+  void exporterSelectedInLocalStableConfigIsNotReplacedByTheOtlpDefault() throws IOException {
+    OtelEnvironmentConfigSource source =
+        gateSource(
+            stableConfig(
+                ConfigOrigin.LOCAL_STABLE_CONFIG,
+                "DD_METRICS_OTEL_ENABLED",
+                "true",
+                "DD_METRICS_OTEL_EXPORTER",
+                "none",
+                "DD_LOGS_OTEL_ENABLED",
+                "true",
+                "DD_LOGS_OTEL_EXPORTER",
+                "none"));
+
+    assertNull(source.get(METRICS_OTEL_EXPORTER));
+    assertNull(source.get(LOGS_OTEL_EXPORTER));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"traces", "metrics", "logs"})
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_METRICS_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  void grpcProtocolFromDatadogConfigFileKeepsGeneralEndpoint(String signal) {
+    injectEnvConfig("OTEL_TRACES_EXPORTER", "otlp", false);
+    injectEnvConfig("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4317", false);
+    injectEnvConfig("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc", false);
+    Properties configFile = new Properties();
+    configFile.setProperty("dd.otlp." + signal + ".protocol", "grpc");
+
+    OtelEnvironmentConfigSource source = new OtelEnvironmentConfigSource(configFile);
+
+    assertEquals("http://collector:4317", source.get("otlp." + signal + ".endpoint"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"traces", "metrics", "logs"})
+  @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_METRICS_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  @WithConfig(key = "DD_LOGS_OTEL_ENABLED", value = "true", env = true, addPrefix = false)
+  void grpcProtocolFromLocalStableConfigKeepsGeneralEndpoint(String signal) throws IOException {
+    injectEnvConfig("OTEL_TRACES_EXPORTER", "otlp", false);
+    injectEnvConfig("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4317", false);
+
+    OtelEnvironmentConfigSource source =
+        gateSource(
+            stableConfig(
+                ConfigOrigin.LOCAL_STABLE_CONFIG,
+                "DD_OTLP_" + signal.toUpperCase(Locale.ROOT) + "_PROTOCOL",
+                "grpc"));
+
+    assertEquals("http://collector:4317", source.get("otlp." + signal + ".endpoint"));
   }
 
   private static void assertTracesMapped(OtelEnvironmentConfigSource source) {

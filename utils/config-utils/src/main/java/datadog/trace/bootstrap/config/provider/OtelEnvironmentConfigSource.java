@@ -115,8 +115,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
 
   /**
    * @param datadogConfigFile the Datadog configuration file, or {@code null}
-   * @param gateSettings resolves the Datadog settings that turn the mapping on, from the same
-   *     sources as the provider this source belongs to
+   * @param gateSettings resolves the Datadog settings that turn the mapping on or change its
+   *     result, from the same sources as the provider this source belongs to
    */
   OtelEnvironmentConfigSource(Properties datadogConfigFile, ConfigProvider gateSettings) {
     this.datadogConfigFile = datadogConfigFile;
@@ -243,10 +243,11 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
             "otel.instrumentation.runtime-telemetry.emit-experimental-metrics",
             "dd." + METRICS_OTEL_EXPERIMENTAL_ENABLED));
 
-    switch (selectExporter("metrics")) {
+    Exporter exporter = selectExporter("metrics");
+    switch (exporter) {
       case UNSET: // metrics defaults to OTLP
       case OTLP:
-        capture(METRICS_OTEL_EXPORTER, "otlp");
+        captureOtlpExporter(METRICS_OTEL_EXPORTER, exporter);
         capture(
             OTLP_METRICS_HEADERS,
             getOtelOtlpProperty("metrics", "headers", "dd." + OTLP_METRICS_HEADERS));
@@ -288,10 +289,11 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
     capture(
         LOGS_OTEL_BATCH_SIZE,
         getOtelProperty("otel.blrp.max.export.batch.size", "dd." + LOGS_OTEL_BATCH_SIZE));
-    switch (selectExporter("logs")) {
+    Exporter exporter = selectExporter("logs");
+    switch (exporter) {
       case UNSET: // logs defaults to OTLP
       case OTLP:
-        capture(LOGS_OTEL_EXPORTER, "otlp");
+        captureOtlpExporter(LOGS_OTEL_EXPORTER, exporter);
         capture(
             OTLP_LOGS_HEADERS, getOtelOtlpProperty("logs", "headers", "dd." + OTLP_LOGS_HEADERS));
         capture(
@@ -308,6 +310,13 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         break;
       default:
         break;
+    }
+  }
+
+  /** Captures the OTLP exporter, whose default must not override a Datadog exporter setting. */
+  private void captureOtlpExporter(String ddKey, Exporter selected) {
+    if (selected == Exporter.OTLP || null == gateSettings.getString(ddKey)) {
+      capture(ddKey, "otlp");
     }
   }
 
@@ -378,17 +387,14 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       otelValue = getOtelProperty(otelKey);
       // special case when using general endpoint as fallback: append appropriate suffix
       if ("endpoint".equals(subkey) && otelValue != null && !otelValue.startsWith("unix://")) {
-        if ("logs".equals(signal)
-            && !"grpc".equalsIgnoreCase(otelEnvironment.get(OTLP_LOGS_PROTOCOL))) {
-          otelValue = otelValue + (otelValue.endsWith("/") ? "v1/logs" : "/v1/logs");
+        // the OpenTelemetry protocol is unmapped if a property, variable or file sets the DD one
+        String protocolKey = "otlp." + signal + ".protocol";
+        String protocol = otelEnvironment.get(protocolKey);
+        if (null == protocol) {
+          protocol = gateSettings.getString(protocolKey);
         }
-        if ("metrics".equals(signal)
-            && !"grpc".equalsIgnoreCase(otelEnvironment.get(OTLP_METRICS_PROTOCOL))) {
-          otelValue = otelValue + (otelValue.endsWith("/") ? "v1/metrics" : "/v1/metrics");
-        }
-        if ("traces".equals(signal)
-            && !"grpc".equalsIgnoreCase(otelEnvironment.get(OTLP_TRACES_PROTOCOL))) {
-          otelValue = otelValue + (otelValue.endsWith("/") ? "v1/traces" : "/v1/traces");
+        if (!"grpc".equalsIgnoreCase(protocol)) {
+          otelValue = otelValue + (otelValue.endsWith("/") ? "v1/" : "/v1/") + signal;
         }
       }
     }
