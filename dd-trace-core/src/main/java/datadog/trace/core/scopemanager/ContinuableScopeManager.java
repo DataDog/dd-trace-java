@@ -105,10 +105,6 @@ public final class ContinuableScopeManager {
     return activate(span, INSTRUMENTATION);
   }
 
-  public ContextScope activateManualSpan(final AgentSpan span) {
-    return activate(span, MANUAL);
-  }
-
   private ContextScope activate(final AgentSpan span, final byte source) {
     if (span == null) {
       log.debug(SEND_TELEMETRY, "Attempted to activate a null span.  Returning NoopScope.");
