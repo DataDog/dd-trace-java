@@ -32,6 +32,7 @@ docs/                     Developer documentation (see below)
 | Contributing & PR guidelines | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | How instrumentations work | [docs/how_instrumentations_work.md](docs/how_instrumentations_work.md) |
 | Adding a new instrumentation | [docs/add_new_instrumentation.md](docs/add_new_instrumentation.md) |
+| Adding, updating, or validating integration manifests (`*.manifest.yaml`) | [docs/integration_manifests.md](docs/integration_manifests.md) |
 | Adding a new configuration | [docs/add_new_configurations.md](docs/add_new_configurations.md) |
 | Testing | [docs/how_to_test.md](docs/how_to_test.md) |
 | Reproducing timing-sensitive CI flakes | [Reproduction guide](docs/how_to_test.md#reproducing-timing-sensitive-ci-failures) |

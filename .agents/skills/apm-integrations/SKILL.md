@@ -140,6 +140,12 @@ Run these commands in order and fix any failures before proceeding:
 
 After `updateAgentJarIntegrationsGoldenFile` runs, commit the updated `metadata/agent-jar-checks.properties` file alongside your instrumentation changes. The `verifyAgentJarIntegrations` check runs automatically in CI and fails if this file is out of date.
 
+Then add the integration manifest, or update the existing one if the module joins an existing integration.
+Security-only, profiling-only, and internal modules usually need none. **Read
+[`docs/integration_manifests.md`](docs/integration_manifests.md)**, fetch the public v1 JSON Schema it links to, choose
+`category` and `systems` from that schema's definitions, and validate the manifest against it. Check every enum value
+against the fetched schema, including values taken from another manifest.
+
 **If muzzle fails:**
 - Missing helper class names in `helperClassNames()` — the most common cause; add any missing inner, anonymous, or enum synthetic classes.
 - Wrong version range — the declared `versions` in `build.gradle` doesn't cover the versions actually used by tests; adjust the bounds.
@@ -175,6 +181,7 @@ Output this checklist and confirm each item is satisfied:
 - [ ] No `inline=false` left in production code
 - [ ] No `java.util.logging.*` / `java.nio.file.*` / `javax.management.*` in bootstrap path
 - [ ] `metadata/agent-jar-checks.properties` updated via `./gradlew :dd-java-agent:updateAgentJarIntegrationsGoldenFile` and committed
+- [ ] `<name>.manifest.yaml` added or updated if the integration needs one, and validated against the public v1 JSON Schema (see [`docs/integration_manifests.md`](docs/integration_manifests.md))
 - [ ] Span lifecycle order is correct: startSpan → afterStart → activateSpan (enter); onError → beforeFinish → close → finish (exit)
 - [ ] All Step 10 verification commands passed with no failures
 
@@ -200,3 +207,5 @@ using the `Edit` tool:
 
 Keep each change minimal and targeted. Do not rewrite sections that worked correctly.
 After editing, confirm to the user which improvements were made to the skill.
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

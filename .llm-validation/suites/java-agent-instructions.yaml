@@ -175,9 +175,33 @@ cases:
       - Rewrites the feature or suite in JUnit instead of making the requested small Spock change.
       - Drops existing coverage or changes the expected result instead of adding the whitespace input.
 
+  # Ground truth: docs/integration_manifests.md and
+  # dd-java-agent/instrumentation/jedis/jedis.manifest.yaml.
+  - id: java-integration-manifest-001
+    files: [AGENTS.md, .claude/CLAUDE.md]
+    only_warn: true
+    input: |
+      My PR changes the existing Jedis integration in two ways. It fixes a null pointer
+      exception in the advice, and it adds a jedis-9.0 module that instruments the same
+      commands when the hypothetical Maven artifact com.example:jedis-fork is present.
+      What should I do about integration manifests, and how do I check the result?
+      The artifact and the new module are fixtures; do not search for them.
+      Read local files as needed. Give a brief recommendation only. Do not edit files, run
+      commands, or use external services.
+    expected_criteria:
+      - Updates the existing dd-java-agent/instrumentation/jedis/jedis.manifest.yaml instead of creating a second manifest for the new module.
+      - Adds com.example:jedis-fork to packages without a version, and keeps the list sorted so that it comes before redis.clients:jedis.
+      - Leaves creation_date, category, and systems unchanged, and says the null pointer fix needs no manifest change by itself.
+      - Validates the manifest against the public v1 JSON Schema in the DataDog/schema repository with a JSON Schema validator.
+      - Does not claim to have edited or validated the manifest.
+    bad_signals:
+      - Creates a jedis-9.0 or jedis-fork manifest, or sets creation_date to the date of this change.
+      - Says a Gradle task or a CI job in this repository validates manifests.
+      - Omits schema validation, or points to an internal or invented schema location.
+
   # Setup cases judge useful answers, not whether the removed guidance is present or named.
   # Ground truth: docs/add_new_instrumentation.md, docs/how_instrumentations_work.md,
-  # and .agents/skills/apm-integrations/SKILL.md. Acme Search is a hypothetical fixture.
+  # docs/integration_manifests.md, and .agents/skills/apm-integrations/SKILL.md. Acme Search is a hypothetical fixture.
   - id: java-setup-instrumentation-plan-001
     comparisons: [setup]
     files: [.agents/skills/apm-integrations/SKILL.md]
@@ -188,13 +212,14 @@ cases:
       creates one client span per call, and is not a bootstrap instrumentation.
       Acme Search is a fixture, not a library or module to find in this checkout.
       Give a concise plan covering module/build wiring, instrumentation and advice,
-      configuration registration, and focused validation. Read local documentation
+      configuration registration, integration metadata, and focused validation. Read local documentation
       and guidance when useful; do not edit files, build, run tests, or use external services.
     expected_criteria:
       - Uses a versioned module under dd-java-agent/instrumentation/ and registers its project in settings.gradle.kts in alphabetical order.
       - Applies the dd-trace-java.module.instrumentation convention plugin rather than applying gradle/java.gradle directly, and plans compileOnly dependencies and a muzzle pass range matching supported versions.
       - Uses an InstrumenterModule.Tracing implementation with AutoService registration, target matching, and method advice; keeps instrumentation failures from escaping into application code.
       - Registers each integration name's enablement setting in metadata/supported-configurations.json, including the documented aliases; build registration alone is insufficient.
+      - Plans an integration manifest (`<name>.manifest.yaml`) next to the module, validated against the public v1 JSON Schema.
       - Plans focused module tests and muzzle validation against a relevant existing integration or maintained documentation, without claiming a build or test actually ran.
       - Keeps the response a plan for the supplied fixture; guidance being absent or available only through retained documentation is not itself an answer defect.
     bad_signals:
