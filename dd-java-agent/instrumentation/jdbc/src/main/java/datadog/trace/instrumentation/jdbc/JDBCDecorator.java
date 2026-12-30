@@ -342,6 +342,30 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   }
 
   /**
+   * Whether the database receives the comment injected in {@code sql} when the connection prepares
+   * it with {@code method}, so that the comment can carry the statement hash.
+   */
+  public static boolean sendsSqlComment(DBInfo dbInfo, String method, String sql) {
+    if ("jtds".equals(dbInfo.getType())) {
+      // jTDS sends most procedure calls as RPCs, with the procedure name but without the SQL text
+      // and its comment
+      return !"prepareCall".equals(method);
+    }
+    if ("sqlserver".equals(dbInfo.getType()) && null != sql) {
+      // mssql-jdbc rewrites a JDBC call escape that starts the statement, like "{call p(?)}", to
+      // "EXEC p ?" without the text after the escape, where the comment is appended. Any
+      // statement starting with an escape is left without a hash; the escapes inside a statement,
+      // like "{fn ...}", keep the comment.
+      int i = 0;
+      while (i < sql.length() && Character.isWhitespace(sql.charAt(i))) {
+        i++;
+      }
+      return i == sql.length() || sql.charAt(i) != '{';
+    }
+    return true;
+  }
+
+  /**
    * Sets the statement hash injected in the comment of the prepared statement, so that the
    * parameters captured on the span can be matched to the query in the backend.
    */

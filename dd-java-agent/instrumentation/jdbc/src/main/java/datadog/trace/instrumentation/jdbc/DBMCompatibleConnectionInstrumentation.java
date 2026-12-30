@@ -9,6 +9,7 @@ import static datadog.trace.instrumentation.jdbc.JDBCDecorator.CAPTURE_QUERY_PAR
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DECORATE;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.INJECT_COMMENT;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.logQueryInfoInjection;
+import static datadog.trace.instrumentation.jdbc.JDBCDecorator.sendsSqlComment;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
@@ -135,10 +136,7 @@ public class DBMCompatibleConnectionInstrumentation extends AbstractConnectionIn
       boolean append =
           DECORATE.DBM_ALWAYS_APPEND_SQL_COMMENT || "sqlserver".equals(dbInfo.getType());
       String statementHash = null;
-      // jTDS sends most procedure calls as RPCs, with the procedure name but without the SQL text
-      // and its comment
-      if (CAPTURE_QUERY_PARAMETERS
-          && !("jtds".equals(dbInfo.getType()) && "prepareCall".equals(method))) {
+      if (CAPTURE_QUERY_PARAMETERS && sendsSqlComment(dbInfo, method, inputSql)) {
         // kept for the exit, since the cache may drop the entry while the driver prepares
         hashedQueryInfo =
             DBQueryInfo.ofPreparedStatementWithHash(inputSql, LiteralFreeSQL.dbType(dbInfo));

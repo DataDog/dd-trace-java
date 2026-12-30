@@ -1,10 +1,15 @@
+import com.microsoft.sqlserver.jdbc.SQLServerConnection
+import com.microsoft.sqlserver.jdbc.SQLServerPreparedStatement
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.agent.test.utils.TraceUtils
+import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.api.config.TraceInstrumentationConfig
 import test.TestConnection
 import test.TestDatabaseMetaData
 import test.TestStatement
+
+import java.sql.Connection
 
 abstract class InjectionForkedTest extends InstrumentationSpecification {
   @Override
@@ -122,5 +127,81 @@ class SQLServerMutedContextInfoForkedTest extends InjectionForkedTest {
 
     then: "only the traced query set context_info"
     TEST_WRITER.flatten().count { it.resourceName.toString() == "set context_info ?" } == 1
+  }
+}
+
+/**
+ * mssql-jdbc translates JDBC escapes when it prepares a statement, so a connection that isn't
+ * connected to a server shows the SQL the driver would send.
+ */
+class SQLServerStatementHashForkedTest extends InjectionForkedTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    // no context_info statement, which needs a server
+    injectSysConfig(TraceInstrumentationConfig.DB_DBM_PROPAGATION_MODE_MODE, "service")
+    injectSysConfig(TraceInstrumentationConfig.TRACE_CAPTURE_QUERY_PARAMETERS, "true")
+  }
+
+  def "mssql-jdbc #method gives a statement hash only when it sends the comment: #sql"() {
+    setup:
+    def connection = unconnectedSqlServerConnection()
+
+    when:
+    def statement = connection."$method"(sql)
+    try {
+      statement.execute()
+    } catch (Exception ignored) {
+      // no server: the span is still reported
+    }
+    TEST_WRITER.waitForTraces(1)
+    def statementHash = TEST_WRITER.flatten().find { it.spanType == DDSpanTypes.SQL }.getTag("_dd.dbm.statement_hash")
+
+    then:
+    def sentSql = sentSql(statement)
+    sentSql.startsWith(sentStart)
+    if (hashed) {
+      assert statementHash != null
+      assert sentSql.contains("ddsth='${statementHash}'")
+    } else {
+      // the driver drops the text after a call escape, where the comment is appended
+      assert statementHash == null
+      assert !sentSql.contains("ddsth=")
+    }
+
+    where:
+    method             | sql                                 | sentStart                           | hashed
+    "prepareStatement" | "SELECT * FROM orders WHERE id = ?" | "SELECT * FROM orders WHERE id = ?" | true
+    "prepareCall"      | "EXEC dbo.get_order ?"              | "EXEC dbo.get_order ?"              | true
+    "prepareCall"      | "{call dbo.get_order(?)}"           | "EXEC dbo.get_order ?"              | false
+    "prepareCall"      | " {? = call dbo.get_total(?)}"      | "EXEC ? = dbo.get_total ?"          | false
+    "prepareStatement" | "{call dbo.get_order(?)}"           | "EXEC dbo.get_order ?"              | false
+  }
+
+  /** A mssql-jdbc connection that prepares statements without a server, and fails to execute them. */
+  static Connection unconnectedSqlServerConnection() {
+    def constructor = SQLServerConnection.getDeclaredConstructor(String)
+    constructor.accessible = true
+    def connection = constructor.newInstance("SQLServerStatementHashForkedTest")
+    def properties = new Properties()
+    properties.setProperty("serverName", "localhost")
+    properties.setProperty("databaseName", "testdb")
+    setField(connection, "activeConnectionProperties", properties)
+    setField(connection, "responseBuffering", "adaptive")
+    setField(connection, "columnEncryptionSetting", "Disabled")
+    setField(connection, "state", Enum.valueOf(SQLServerConnection.getDeclaredField("state").type, "Opened"))
+    return connection
+  }
+
+  static String sentSql(statement) {
+    def field = SQLServerPreparedStatement.getDeclaredField("userSQL")
+    field.accessible = true
+    return field.get(statement)
+  }
+
+  static void setField(SQLServerConnection connection, String name, value) {
+    def field = SQLServerConnection.getDeclaredField(name)
+    field.accessible = true
+    field.set(connection, value)
   }
 }
