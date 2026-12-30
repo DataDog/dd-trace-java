@@ -58,6 +58,7 @@ import dev.openfeature.sdk.ProviderState;
 import dev.openfeature.sdk.Value;
 import dev.openfeature.sdk.exceptions.FatalError;
 import dev.openfeature.sdk.exceptions.ProviderNotReadyError;
+import dev.openfeature.sdk.multiprovider.MultiProvider;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -388,6 +389,31 @@ public class ProviderTest {
             FatalError.class,
             () -> OpenFeatureAPI.getInstance().setProviderAndWait(providerRef[0]));
     assertThat(error.getCause().getMessage(), equalTo("Feature Flags is disabled"));
+  }
+
+  @Test
+  public void testMultiProviderLongEvaluationReturnsTypeMismatchForIntegerFlag() throws Exception {
+    final Provider provider = newProvider();
+    final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
+    this.executor.submit(() -> api.setProviderAndWait(new MultiProvider(singletonList(provider))));
+    awaitInitialization();
+    dispatch(
+        UniversalFlagConfigParser.parse(
+            ("{\"flags\":{\"big-int\":{\"key\":\"big-int\",\"enabled\":true,"
+                    + "\"variationType\":\"INTEGER\","
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":9007199254740993}},"
+                    + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}}}")
+                .getBytes(UTF_8)));
+    awaitReady(api);
+
+    // OpenFeature SDK 1.23.0's MultiProvider inherits the Double-based Long fallback.
+    final FlagEvaluationDetails<Long> result =
+        api.getClient().getLongDetails("big-int", 17L, new MutableContext("user-1"));
+    assertThat(result.getValue(), equalTo(17L));
+    assertThat(result.getErrorCode(), equalTo(ErrorCode.TYPE_MISMATCH));
+    assertThat(result.getReason(), equalTo("ERROR"));
+    assertNull(result.getVariant());
   }
 
   @MethodSource("providerMethods")
