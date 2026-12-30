@@ -396,7 +396,9 @@ public final class LiteralFreeSQL {
           && (sql.charAt(i + 1) == '-' || sql.charAt(i + 1) == '+')
           && Character.isDigit(sql.charAt(i + 2))) {
         i += 2;
-      } else if (!isIdentifierPart(c, dialect) && c != '.') {
+      } else if ((!isIdentifierPart(c, dialect) && c != '.')
+          // the start of a "$tag$" string in Postgres, which a number doesn't swallow
+          || (c == '$' && (dialect == Dialect.POSTGRES || dialect == Dialect.OTHER))) {
         break;
       }
       i++;

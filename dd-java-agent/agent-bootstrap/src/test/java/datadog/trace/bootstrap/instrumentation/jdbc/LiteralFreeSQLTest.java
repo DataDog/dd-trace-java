@@ -99,6 +99,22 @@ class LiteralFreeSQLTest {
             "SELECT \u20AC$x$ FROM t WHERE b = '$x$ secret' -- '\n",
             "SELECT \u20AC$x$ FROM t WHERE b = <l> \n"),
         arguments(
+            "dollar-quoted string right after a number in Postgres",
+            "postgresql",
+            "SELECT 5$x$ secret $x$",
+            "SELECT <l><l>"),
+        // swallowing the first tag in the number would leave "secret" outside the strings
+        arguments(
+            "dollar-quoted string right after a number, unterminated, in Postgres",
+            "postgresql",
+            "SELECT 5$x$ secret $x$, $x$",
+            null),
+        arguments(
+            "dollar-quoted string right after a number, unterminated, in another database",
+            null,
+            "SELECT 5$x$ secret $x$, $x$",
+            null),
+        arguments(
             "dollar-quoted string after the @ operator in Postgres",
             "postgresql",
             "SELECT x@$t$secret$t$ FROM t",
