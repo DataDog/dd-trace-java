@@ -77,6 +77,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.event.Level;
 
 public class ProviderTest {
@@ -675,8 +676,10 @@ public class ProviderTest {
     };
   }
 
-  @Test
-  public void testClientGetLongDetailsEvaluatesIntegerFlag() throws Exception {
+  @ParameterizedTest
+  @ValueSource(longs = {16384000000L, 9007199254740993L, Long.MIN_VALUE, Long.MAX_VALUE})
+  public void testClientGetLongDetailsEvaluatesIntegerFlag(final long expectedValue)
+      throws Exception {
     final Provider provider = newProvider();
     final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
     this.executor.submit(() -> api.setProviderAndWait(provider));
@@ -686,12 +689,14 @@ public class ProviderTest {
             ("{\"flags\":{"
                     + "\"big-int\":{\"key\":\"big-int\",\"enabled\":true,"
                     + "\"variationType\":\"INTEGER\","
-                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":16384000000}},"
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":"
+                    + expectedValue
+                    + "}},"
                     + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
                     + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]},"
                     + "\"numeric-flag\":{\"key\":\"numeric-flag\",\"enabled\":true,"
                     + "\"variationType\":\"NUMERIC\","
-                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":1.5}},"
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":42.0}},"
                     + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
                     + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}"
                     + "}}")
@@ -701,7 +706,7 @@ public class ProviderTest {
     final Client client = api.getClient();
     final FlagEvaluationDetails<Long> bigInt =
         client.getLongDetails("big-int", 0L, new MutableContext("user-1"));
-    assertThat(bigInt.getValue(), equalTo(16384000000L));
+    assertThat(bigInt.getValue(), equalTo(expectedValue));
     assertThat(bigInt.getVariant(), equalTo("v"));
     assertNull(bigInt.getErrorCode());
 
