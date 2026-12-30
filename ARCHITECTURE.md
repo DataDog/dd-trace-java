@@ -203,10 +203,22 @@ Gradle consumers request shared test fixtures with `testFixtures(project(":inter
 
 Core tracing abstractions:
 
-- `AgentTracer` — Static tracer facade. Instrumentations call `AgentTracer.startSpan()`,
-  `AgentTracer.activateSpan()`, etc.
+All activation, active-context/span checks, capture, capture flags, and context switching use the
+[Context API](docs/how_instrumentations_work.md#context-api). `AgentTracer` supplies span creation
+and tracer services. Public OpenTracing/OTel adapters preserve their public APIs and use Context
+operations internally; standalone tracers keep those operations bound to their own context manager.
+
+- `AgentTracer` — Static tracer facade for span creation and tracer services. Instrumentations
+  activate a span with `span.attachWithContext()` and read it with `Java8BytecodeBridge.currentSpan()`
+  in advice, or `AgentSpan.current()` in ordinary code.
 - `AgentSpan` / `AgentSpanContext` — Internal span/context interfaces. Scopes use the tracer-agnostic
   `ContextScope` (`components/context`); `AgentSpan.fromScope(scope)` extracts the active span from one.
+  `attachWithContext()` retains live surrounding context. Current-context lookup excludes overdue
+  root iteration scopes, following the existing Context API behavior.
+- `Context` / `ContextScope` / `ContextContinuation` — Execution context, scoped attachment, and
+  asynchronous propagation (`components/context`). Context carries spans together with baggage and
+  other product values. Attach and close scopes for activation; capture, resume, and release
+  continuations to manage asynchronous ownership.
 - `AgentPropagation` — Context propagation interfaces (`Getter`, `Setter`) that instrumentations
   implement to inject/extract trace context from framework-specific carriers (HTTP headers, message
   properties, etc.).

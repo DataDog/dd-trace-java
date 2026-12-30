@@ -50,11 +50,12 @@ Repo-specific idioms: configuration, logging, shared helpers, test patterns, and
 - ❌ `// Stores a value outside the caller-controlled budget...`
 - ✅ `/** Stores a value outside the caller-controlled budget... */`
 
-### CONV-3.5: Use the Context API directly outside advice; use `Java8BytecodeBridge` only in advice
-- Flag: `Java8BytecodeBridge.currentContext()`/`currentSpan()` in helpers, decorators, handlers or tests (non-advice code), or `fromContext(current())` where `AgentSpan.current()` reads the active span.
-- Not when: the code is in an `@Advice` method, where static interface methods like `AgentSpan.current()`/`Context.current()` are not allowed and the bridge is required.
+### CONV-3.5: Use Context operations for activation, active checks, capture, and switching
+- Flag: new internal span/scope/continuation management through legacy `AgentTracer` helpers; `span.attach()` where automatic activation must retain surrounding context; a non-root-context test used as an active-span check; static `AgentSpan`/`Context` interface calls in inlined advice; `Java8BytecodeBridge.currentContext()`/`currentSpan()` in ordinary Java helpers, decorators, handlers or tests; or `fromContext(current())` where `AgentSpan.current()` reads the global active span. See the [Context API mappings](../../../../docs/how_instrumentations_work.md#context-api).
+- Not when: required public compatibility or existing iteration code uses its tracer-local Context operations; a standalone tracer reads `AgentSpan.fromContext(tracer.currentContext())`; `span.attach()` intentionally isolates the span; advice or emitted application bytecode requires the class bridge; or an older Scala compiler needs it for static-interface compatibility. Public OpenTracing/OTel method names remain valid.
 - ❌ `observed.set(fromContext(current()));`
 - ✅ `observed.set(AgentSpan.current());`
+- ✅ `try (ContextScope scope = span.attachWithContext()) { work(); }`
 
 ### CONV-3.6: Use braces for every `if` body
 - Flag: a braceless one-line `if`/`else` body; google-java-format doesn't add braces.
@@ -134,3 +135,5 @@ Repo-specific idioms: configuration, logging, shared helpers, test patterns, and
 ## Don't flag
 - `@ParametersAreNonnullByDefault` on each class instead of in `package-info.java` when sibling classes in the package already annotate per class.
 - Unqualified static-imported helper calls; preferring class-qualified calls contradicts [CONTRIBUTING.md](../../../../CONTRIBUTING.md#static-imports).
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

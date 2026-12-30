@@ -81,6 +81,11 @@ Read [Context-Tracking Instrumentation](references/context-tracking.md) and deci
 
 **Read [Writing the Advice Class](references/advice-class.md) — the highest-risk step.** Pay particular attention to: `@Advice.OnMethodEnter/Exit` annotations; `CallDepthThreadLocalMap` reentrancy guarding; span lifecycle order; and the "Must NOT do" list. If the target wraps or delegates to another async client, its "Do not double-span async HTTP clients" section covers whether to open a second span or rely on context-propagation-only advice. If a returned `CompletableFuture`/`CompletionStage` needs a completion callback, see [Context-Tracking Instrumentation](references/context-tracking.md)'s "Preserving cancellation" section for the read-only-return + named-callback pattern — do not reassign the future with `future = future.whenComplete(...)`.
 
+Use the [Context API](../../../docs/how_instrumentations_work.md#context-api) for activation,
+active-span checks, capture, capture flags, and context switching. Automatically activate spans with
+`span.attachWithContext()`; use `Java8BytecodeBridge.currentSpan()` in advice and `AgentSpan.current()`
+in ordinary Java helpers. `AgentTracer` supplies span creation and tracer services.
+
 ## Step 8 – Add SETTER/GETTER adapters (if applicable)
 
 For context propagation to and from upstream services, like HTTP headers,
@@ -175,7 +180,7 @@ Output this checklist and confirm each item is satisfied:
 - [ ] No `inline=false` left in production code
 - [ ] No `java.util.logging.*` / `java.nio.file.*` / `javax.management.*` in bootstrap path
 - [ ] `metadata/agent-jar-checks.properties` updated via `./gradlew :dd-java-agent:updateAgentJarIntegrationsGoldenFile` and committed
-- [ ] Span lifecycle order is correct: startSpan → afterStart → activateSpan (enter); onError → beforeFinish → close → finish (exit)
+- [ ] Span lifecycle order is correct: startSpan → afterStart → attachWithContext (enter); onError → beforeFinish → close → finish (exit); current-span checks and capture use the Context API, with class-based bridges in advice
 - [ ] All Step 10 verification commands passed with no failures
 
 ## Step 12 – Retrospective: update this skill with what was learned
@@ -200,3 +205,5 @@ using the `Edit` tool:
 
 Keep each change minimal and targeted. Do not rewrite sections that worked correctly.
 After editing, confirm to the user which improvements were made to the skill.
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

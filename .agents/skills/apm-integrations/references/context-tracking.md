@@ -33,6 +33,10 @@ For each boundary-crossing type in the library, the instrumentation needs to ide
 
 ## Capture controls and context switches
 
+Use the Context API for capturing, attaching, active-context/span checks, capture flags, and swapping.
+Read the full context with `Context.current()` in ordinary Java helpers or the class-based
+`Java8BytecodeBridge.currentContext()` in advice, so baggage and custom values propagate with the span.
+
 Follow the [capture controls and context switches](../../../../docs/how_instrumentations_work.md#capture-controls-and-context-switches)
 rules when passing context between execution units. For coroutine and fiber switches, use a checkpoint.
 Checkpoints do not keep a trace open. If the trace must remain open until asynchronous work completes,
@@ -174,3 +178,5 @@ public final class ClientCompletionCallback implements BiConsumer<Response, Thro
 Only add `readOnly = false` if you have a documented reason to substitute the return value. If your goal is just to observe completion, the read-only + named-callback pattern is safer (preserves cancellation), obeys the no-lambdas-in-advice rule, and handles the thrown-before-return case.
 
 If the wrapper genuinely needs to return a different `CompletionStage` (rare), forward `cancel(...)` to the original future explicitly.
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

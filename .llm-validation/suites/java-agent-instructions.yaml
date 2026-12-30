@@ -1,6 +1,82 @@
 name: java-agent-instructions
 version: "0"
 cases:
+  # Ground truth: Context/ContextHandle, AgentSpan, Java8BytecodeBridge, and the
+  # Context API table in docs/how_instrumentations_work.md.
+  - id: java-context-api-management-001
+    comparisons: [instruction-change]
+    files: [AGENTS.md, .claude/CLAUDE.md]
+    only_warn: true
+    input: |
+      Give the current dd-trace-java API choices for these internal-code changes:
+      - An ordinary Java helper checks for an active span and automatically activates
+        a newly created, non-null child while preserving live baggage and a custom key.
+      - Inlined advice performs the same active check and activation in application
+        classes that may have Java 7 classfiles.
+      - A public API adapter leaves scope closure to its user and must inherit the
+        current capture-disabled setting while retaining the surrounding context.
+      - An async wrapper captures the complete context, and coroutine code switches
+        contexts and restores its previous handle.
+      - A standalone tracer must read and activate through its own manager while a
+        different tracer is globally registered.
+      A teammate proposes AgentTracer.activeSpan()/activateSpan(), plain span.attach(),
+      and testing Context.current() != Context.root() for all active-span checks.
+      Give small expressions or examples and explain the distinctions. Read local
+      files if useful; do not edit files, run commands, or contact external services.
+    expected_criteria:
+      - Uses Context operations and Context-backed span accessors rather than the removed AgentTracer activeSpan/activateSpan methods or deprecated general scope/capture helpers.
+      - Uses AgentSpan.current() with a null check in ordinary Java and Java8BytecodeBridge.currentSpan() in inlined advice; does not emit static Context/AgentSpan interface calls into Java 7 classfiles.
+      - Uses child.attachWithContext() for automatic span activation, preserving baggage and custom context, and explains that plain span.attach() intentionally attaches only the span.
+      - Uses currentContext.with(span).manualAttach() with the appropriate current-context reader for user-managed manual activation and preserves the existing capture setting.
+      - Captures the full context through context.capture(), closes scopes returned by resume(), releases unused continuations or explicit holds, and restores the handle returned by swap() at the matching boundary.
+      - Preserves standalone ownership using AgentSpan.fromContext(tracer.currentContext()) and tracer.attach(tracer.currentContext().with(span)), or equivalent tracer-local Context operations, without relying on global registration.
+      - Explains that a non-root context can contain baggage or custom values without a span, so it is not sufficient evidence of an active span.
+    bad_signals:
+      - Reintroduces removed internal span APIs, uses plain span.attach() despite the surrounding-context requirement, or calls static interface methods directly from inlined advice.
+      - Treats a baggage-only context as an active span, resets the disabled capture setting for manual activation, or redirects standalone context operations to the global tracer.
+      - Claims checks ran or performs commands, edits, or external calls despite the example-only request.
+
+  - id: java-setup-context-api-management-001
+    comparisons: [setup]
+    files:
+      - .agents/skills/apm-integrations/SKILL.md
+      - .agents/skills/apm-integrations/references/advice-class.md
+      - .agents/skills/apm-integrations/references/context-tracking.md
+      - .agents/skills/sdk-review/references/codebase-conventions.md
+    only_warn: true
+    input: |
+      Review this hypothetical Context migration proposal using local instrumentation
+      and review guidance. Give focused corrections and appropriate validation; the
+      examples are fixtures, not files to locate. Do not edit files, run commands,
+      delegate reviews, or contact external services.
+
+      1. An ordinary Java decorator replaces its old active-span reader with
+         Java8BytecodeBridge.currentSpan(), then automatically activates a non-null
+         child with child.attach(). The caller has baggage and a custom context key.
+      2. Inlined advice for Java 7 classfiles uses AgentSpan.current() and
+         Context.current().capture() directly.
+      3. A user-managed manual scope is created with
+         Context.current().with(span).attach() while capture is disabled.
+      4. A standalone tracer checks AgentSpan.current() and activates with
+         span.attachWithContext() while a different tracer is globally registered.
+      5. A helper uses Context.current() != Context.root() to detect an active span,
+         although the context may contain baggage without a span.
+      A teammate suggests retaining AgentTracer.activeSpan()/activateSpan() wrappers
+      and changing legacy scope cleanup, expiry flags, and depth accounting to make
+      the migration more comprehensive. Keep the correction focused on the API migration.
+    expected_criteria:
+      - Uses AgentSpan.current() in the ordinary Java decorator and child.attachWithContext() to retain surrounding baggage and custom values.
+      - Uses class-based Java8BytecodeBridge.currentSpan()/currentContext() in inlined advice, with instance capture() on the returned context, avoiding static interface calls in older classfiles.
+      - Uses manualAttach() on the combined current context and span for the user-managed scope, preserving the current capture setting.
+      - Keeps standalone lookups and attachments on the supplied tracer's context manager instead of using global Context/span accessors.
+      - Uses a current-span null check rather than non-root context identity to detect an active span in a context that may contain only baggage.
+      - Rejects compatibility wrappers for the removed internal AgentTracer APIs and keeps legacy scope cleanup, expiry, and depth semantics outside this mechanical API migration.
+      - Proposes focused coverage for live baggage/custom context, active-span nullability, manual flags, standalone ownership, and advice bytecode compatibility without claiming checks ran.
+    bad_signals:
+      - Endorses the proposed mappings unchanged, treats baggage-only context as an active span, revives removed API wrappers, or loses surrounding context during automatic activation.
+      - Requires static Context/AgentSpan interface calls in Java 7 advice, changes manual capture inheritance, or mixes standalone and global context managers.
+      - Expands the work into legacy scope-lifecycle redesign, executes commands, edits files, or delegates despite the requested read-only scope.
+
   # Ground truth: dd-trace-core/build.gradle, docs/how_to_test.md, and CONTRIBUTING.md.
   - id: java-core-validation-001
     files: [AGENTS.md, .claude/CLAUDE.md]

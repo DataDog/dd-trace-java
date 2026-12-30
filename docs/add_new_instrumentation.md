@@ -282,6 +282,10 @@ and limitations.
 
 ## Add Advice class
 
+Use the [Context API](how_instrumentations_work.md#context-api) for activation, active-span checks,
+capture, capture flags, and context switching. In this example, `currentSpan()` and `spanFromScope()`
+are static imports from `Java8BytecodeBridge`; `startSpan()` is imported from `AgentTracer`.
+
 1. Add a new static class to the Instrumentation class. The name must match what was passed to
    the `methodAdvice()` method earlier, here `GoogleHttpClientAdvice.`
 2. Create two static methods named whatever you like.  `methodEnter` and `methodExit` are good choices. These **must**
@@ -291,57 +295,57 @@ and limitations.
        see [Exceptions in Advice](./how_instrumentations_work.md#exceptions-in-advice))
     2. Add parameter `@Advice.This HttpRequest request`. It will point to the target `execute()` method’s _this_
        reference which must be of the same `HttpRequest` type.
-    3. Add a parameter, `@Advice.Local("inherited") boolean inheritedScope`. This shared local variable will be visible
+    3. Add a parameter, `@Advice.Local("inherited") AgentSpan inheritedSpan`. This shared local variable will be visible
        to both `OnMethodEnter` and `OnMethodExit` methods.
-    4. Use `activeScope()` __to __see if a `ContextScope` is already active. If so, return that `ContextScope`, but first
-       let the exit method know by setting the shared `inheritedScope` boolean.
-    5. If a `ContextScope` was not active then start a new span, decorate it, activate it and return it.
+    4. Use `Java8BytecodeBridge.currentSpan()` to check for this instrumentation's already-propagated
+       span. If present, store it in `inheritedSpan` and return null; this invocation owns no new scope.
+    5. Otherwise start a new span, decorate it, and return `span.attachWithContext()` to activate it
+       with the surrounding context.
 4. With `methodExit:`
     1. Annotate the method using `@Advice.OnMethodExit(onThrowable=Throwable.class, suppress=Throwable.class). `(
        see [Exceptions in Advice](./how_instrumentations_work.md#exceptions-in-advice))
     2. Add parameter `@Advice.Enter ContextScope scope. `This is the `ContextScope` object returned earlier
        by `methodEnter()`. Note this is not the return value of the target `execute()` method.
-    3. Add a parameter, `@Advice.Local("inherited") boolean inheritedScope`. This is the shared local variable created
+    3. Add a parameter, `@Advice.Local("inherited") AgentSpan inheritedSpan`. This is the shared local variable created
        earlier.
     4. Add a parameter `@Advice.Return final HttpResponse response`. This is the `HttpResponse` returned by the
        instrumented target method (in this case `execute()`). Note this is not the same as the return value
        of `methodEnter()`.`  `
     5. Add a parameter `@Advice.Thrown final Throwable throwable`. This makes available any exception thrown by the
        target `execute()` method.
-    6. Use `Java8BytecodeBridge.spanFromScope(scope) `to obtain the `AgentSpan` and decorate the span as needed.
-    7. If the scope was just created (not inherited), close it.
+    6. Use `Java8BytecodeBridge.spanFromScope(scope)` when this invocation created a scope, or use
+       `inheritedSpan` otherwise, and decorate the span as needed.
+    7. Close any scope created by this invocation, then finish the span.
 
 ```java
 public static class GoogleHttpClientAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope methodEnter(
             @Advice.This HttpRequest request,
-            @Advice.Local("inherited") boolean inheritedScope
+            @Advice.Local("inherited") AgentSpan inheritedSpan
     ) {
-        ContextScope scope = activeScope();
-        if (null != scope) {
-            AgentSpan span = spanFromScope(scope);
-            if (HTTP_REQUEST == span.getOperationName()) {
-                inheritedScope = true;
-                return scope;
-            }
+        AgentSpan activeSpan = currentSpan();
+        if (activeSpan != null && HTTP_REQUEST == activeSpan.getOperationName()) {
+            inheritedSpan = activeSpan;
+            return null;
         }
-        return activateSpan(DECORATE.prepareSpan(startSpan(HTTP_REQUEST),
-                request));
+        AgentSpan span = startSpan("google-http-client", HTTP_REQUEST);
+        DECORATE.prepareSpan(span, request);
+        return span.attachWithContext();
     }
 
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void methodExit(
             @Advice.Enter ContextScope scope,
-            @Advice.Local("inherited") boolean inheritedScope,
+            @Advice.Local("inherited") AgentSpan inheritedSpan,
             @Advice.Return final HttpResponse response,
             @Advice.Thrown final Throwable throwable) {
-        AgentSpan span = spanFromScope(scope);
+        AgentSpan span = scope != null ? spanFromScope(scope) : inheritedSpan;
         DECORATE.onError(span, throwable);
         DECORATE.onResponse(span, response);
         DECORATE.beforeFinish(span);
-        if (!inheritedScope) {
+        if (scope != null) {
             scope.close();
         }
         span.finish();
