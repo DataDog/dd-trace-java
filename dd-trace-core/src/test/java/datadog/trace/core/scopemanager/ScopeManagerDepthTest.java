@@ -29,7 +29,7 @@ class ScopeManagerDepthTest extends DDCoreJavaSpecification {
     ContextScope scope = null;
     for (int i = 0; i < depth; i++) {
       AgentSpan testSpan = tracer.buildSpan("test", "test").start();
-      scope = tracer.activateSpan(testSpan);
+      scope = tracer.attach(tracer.currentContext().with(testSpan));
       assertInstanceOf(ContinuableScope.class, scope);
     }
 
@@ -38,13 +38,13 @@ class ScopeManagerDepthTest extends DDCoreJavaSpecification {
 
     // activate span over limit
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    scope = tracer.activateSpan(span);
+    scope = tracer.attach(tracer.currentContext().with(span));
 
     // a noop instance is returned
     assertInstanceOf(NoopScope.class, scope);
 
     // activate a noop scope over the limit
-    scope = scopeManager.activateSpan(noopSpan());
+    scope = scopeManager.attach(scopeManager.currentContext().with(noopSpan()));
 
     // still have a noop instance
     assertInstanceOf(NoopScope.class, scope);
@@ -69,7 +69,7 @@ class ScopeManagerDepthTest extends DDCoreJavaSpecification {
     ContextScope scope = null;
     for (int i = 0; i < defaultLimit; i++) {
       AgentSpan testSpan = tracer.buildSpan("test", "test").start();
-      scope = tracer.activateSpan(testSpan);
+      scope = tracer.attach(tracer.currentContext().with(testSpan));
       assertInstanceOf(ContinuableScope.class, scope);
     }
 
@@ -78,14 +78,14 @@ class ScopeManagerDepthTest extends DDCoreJavaSpecification {
 
     // activate a scope
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    scope = tracer.activateSpan(span);
+    scope = tracer.attach(tracer.currentContext().with(span));
 
     // a real scope is returned
     assertInstanceOf(ContinuableScope.class, scope);
     assertEquals(defaultLimit + 1, scopeManager.scopeStack().depth());
 
     // activate a noop span
-    scope = scopeManager.activateSpan(noopSpan());
+    scope = scopeManager.attach(scopeManager.currentContext().with(noopSpan()));
 
     // a real instance is still returned
     assertInstanceOf(ContinuableScope.class, scope);
@@ -106,10 +106,10 @@ class ScopeManagerDepthTest extends DDCoreJavaSpecification {
     ContinuableScopeManager scopeManager = ScopeManagerTestBridge.getScopeManager(tracer);
 
     AgentSpan firstSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope firstScope = tracer.activateSpan(firstSpan);
+    ContextScope firstScope = tracer.attach(tracer.currentContext().with(firstSpan));
 
     AgentSpan secondSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope secondScope = tracer.activateSpan(secondSpan);
+    ContextScope secondScope = tracer.attach(tracer.currentContext().with(secondSpan));
 
     assertEquals(2, scopeManager.scopeStack().depth());
 

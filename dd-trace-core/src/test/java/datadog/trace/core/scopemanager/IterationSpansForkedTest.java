@@ -1,5 +1,6 @@
 package datadog.trace.core.scopemanager;
 
+import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,12 +19,16 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(LegacyContextTestingExtension.class)
+@WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "true")
 @WithConfig(key = "trace.scope.iteration.keep.alive", value = "1")
 class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
@@ -36,6 +41,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     writer = new ListWriter();
     statsDClient = mock(StatsDClient.class);
     tracer = tracerBuilder().writer(writer).statsDClient(statsDClient).build();
+    AgentTracer.forceRegister(tracer);
   }
 
   @AfterEach
@@ -52,16 +58,16 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
       AgentSpan span = tracer.buildSpan("test", "message").start();
       AgentTracer.TracerAPI tracerApi = tracer;
       tracerApi.activateNext(span.with(message));
-      assertSame(span, tracer.activeSpan());
-      assertSame(message, Baggage.fromContext(tracer.currentContext()));
+      assertSame(span, AgentSpan.current());
+      assertSame(message, Baggage.current());
       tracer.closePrevious(true);
       assertTrue(spanFinished(span));
-      assertSame(parent, tracer.activeSpan());
-      assertSame(outer, Baggage.fromContext(tracer.currentContext()));
+      assertSame(parent, AgentSpan.current());
+      assertSame(outer, Baggage.current());
     } finally {
       parent.finish();
     }
-    assertNull(Baggage.fromContext(tracer.currentContext()));
+    assertNull(Baggage.current());
   }
 
   @Test
@@ -72,7 +78,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     assertTrue(writer.isEmpty());
     assertSame(span1, AgentSpan.fromScope(scope1));
-    assertSame(span1, tracer.activeSpan());
+    assertSame(span1, AgentSpan.current());
     assertFalse(spanFinished(span1));
 
     tracer.closePrevious(true);
@@ -83,20 +89,20 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertEquals(1, writer.size());
     assertSame(span1, writer.get(0).get(0));
     assertSame(span2, AgentSpan.fromScope(scope2));
-    assertSame(span2, tracer.activeSpan());
+    assertSame(span2, AgentSpan.current());
     assertFalse(spanFinished(span2));
 
     tracer.closePrevious(true);
     AgentSpan span3 = tracer.buildSpan("datadog", "next3").start();
     Baggage baggage = Baggage.create(singletonMap("user.id", "message"));
     ContextScope scope3 = tracer.activateNext(span3.with(baggage));
-    assertSame(baggage, Baggage.fromContext(tracer.currentContext()));
+    assertSame(baggage, Baggage.current());
     writer.waitForTraces(2);
 
     assertTrue(spanFinished(span2));
     assertEquals(2, writer.size());
     assertSame(span3, AgentSpan.fromScope(scope3));
-    assertSame(span3, tracer.activeSpan());
+    assertSame(span3, AgentSpan.current());
     assertFalse(spanFinished(span3));
 
     // 'next3' should time out & finish after 1s
@@ -104,14 +110,14 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     assertTrue(spanFinished(span3));
     assertEquals(3, writer.size());
-    assertNull(tracer.activeSpan());
-    assertNull(Baggage.fromContext(tracer.currentContext()));
+    assertNull(AgentSpan.current());
+    assertNull(Baggage.current());
   }
 
   @Test
   void nonRootIterationScopeLifecycle() throws Exception {
     AgentSpan span0 = tracer.buildSpan("datadog", "parent").start();
-    ContextScope scope0 = tracer.activateSpan(span0);
+    ContextScope scope0 = tracer.attach(tracer.currentContext().with(span0));
 
     tracer.closePrevious(true);
     AgentSpan span1 = tracer.buildSpan("datadog", "next1").start();
@@ -119,7 +125,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     assertTrue(writer.isEmpty());
     assertSame(span1, AgentSpan.fromScope(scope1));
-    assertSame(span1, tracer.activeSpan());
+    assertSame(span1, AgentSpan.current());
     assertFalse(spanFinished(span1));
 
     tracer.closePrevious(true);
@@ -129,7 +135,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertTrue(spanFinished(span1));
     assertTrue(writer.isEmpty());
     assertSame(span2, AgentSpan.fromScope(scope2));
-    assertSame(span2, tracer.activeSpan());
+    assertSame(span2, AgentSpan.current());
     assertFalse(spanFinished(span2));
 
     tracer.closePrevious(true);
@@ -139,7 +145,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertTrue(spanFinished(span2));
     assertTrue(writer.isEmpty());
     assertSame(span3, AgentSpan.fromScope(scope3));
-    assertSame(span3, tracer.activeSpan());
+    assertSame(span3, AgentSpan.current());
     assertFalse(spanFinished(span3));
 
     scope0.close();
@@ -156,7 +162,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertSame(span1, trace.get(1));
     assertSame(span2, trace.get(2));
     assertSame(span3, trace.get(3));
-    assertNull(tracer.activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -167,11 +173,11 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
 
     assertTrue(writer.isEmpty());
     assertSame(span1, AgentSpan.fromScope(scope1));
-    assertSame(span1, tracer.activeSpan());
+    assertSame(span1, AgentSpan.current());
     assertFalse(spanFinished(span1));
 
     AgentSpan span1A = tracer.buildSpan("datadog", "method").start();
-    ContextScope scope1A = tracer.activateSpan(span1A);
+    ContextScope scope1A = tracer.attach(tracer.currentContext().with(span1A));
 
     tracer.closePrevious(true);
     AgentSpan span1A1 = tracer.buildSpan("datadog", "next").start();
@@ -180,7 +186,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertFalse(spanFinished(span1));
     assertTrue(writer.isEmpty());
     assertSame(span1A1, AgentSpan.fromScope(scope1A1));
-    assertSame(span1A1, tracer.activeSpan());
+    assertSame(span1A1, AgentSpan.current());
     assertFalse(spanFinished(span1A1));
 
     tracer.closePrevious(true);
@@ -190,7 +196,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertTrue(spanFinished(span1A1));
     assertTrue(writer.isEmpty());
     assertSame(span1A2, AgentSpan.fromScope(scope1A2));
-    assertSame(span1A2, tracer.activeSpan());
+    assertSame(span1A2, AgentSpan.current());
     assertFalse(spanFinished(span1A2));
 
     // closing the intervening scope will close & finish 'next1A2'
@@ -213,7 +219,7 @@ class IterationSpansForkedTest extends DDCoreJavaSpecification {
     assertSame(span1A, trace.get(1));
     assertSame(span1A1, trace.get(2));
     assertSame(span1A2, trace.get(3));
-    assertNull(tracer.activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   private boolean spanFinished(AgentSpan span) {

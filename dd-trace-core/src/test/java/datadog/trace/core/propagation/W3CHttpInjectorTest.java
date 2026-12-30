@@ -194,7 +194,7 @@ class W3CHttpInjectorTest extends AbstractHttpInjectorTest {
     // injecting root span context
     AgentSpan rootSpan = this.tracer.startSpan("test", "root");
     long rootSpanId = rootSpan.getSpanId();
-    ContextScope rootScope = this.tracer.activateSpan(rootSpan);
+    ContextScope rootScope = this.tracer.attach(this.tracer.currentContext().with(rootSpan));
 
     this.injector.inject((DDSpanContext) rootSpan.spanContext(), carrier, Map::put);
 

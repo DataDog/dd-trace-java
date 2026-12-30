@@ -240,7 +240,7 @@ public class AgentTracer {
     SpanBuilder singleSpanBuilder(String instrumentationName, CharSequence spanName);
 
     default AgentSpan blackholeSpan() {
-      final AgentSpan active = activeSpan();
+      final AgentSpan active = AgentSpan.fromContext(currentContext());
       return new BlackHoleSpan(active != null ? active.getTraceId() : DDTraceId.ZERO);
     }
 

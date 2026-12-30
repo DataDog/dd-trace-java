@@ -514,7 +514,7 @@ public class PendingTraceBufferTest extends DDJavaSpecification {
   }
 
   private DDSpan addContinuation(DDSpan span) {
-    ContextScope scope = scopeManager.activateSpan(span);
+    ContextScope scope = scopeManager.attach(scopeManager.currentContext().with(span));
     continuations.add(scopeManager.capture(span));
     scope.close();
     return span;

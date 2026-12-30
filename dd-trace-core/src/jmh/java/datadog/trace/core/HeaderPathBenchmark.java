@@ -208,7 +208,7 @@ public class HeaderPathBenchmark {
         jdbc.setTag(Tags.DB_INSTANCE, "petclinic");
         jdbc.setTag(Tags.PEER_HOSTNAME, "db.internal");
         jdbc.setResourceName("SELECT * FROM owners WHERE id = ?");
-        try (ContextScope s = tracer.activateSpan(jdbc)) {
+        try (ContextScope s = tracer.attach(tracer.currentContext().with(jdbc))) {
           // the statement executes
         }
         jdbc.finish();

@@ -534,7 +534,7 @@ public class DDTracer implements Tracer, datadog.trace.api.Tracer, InternalTrace
 
   @Override
   public TraceSegment getTraceSegment() {
-    AgentSpanContext spanContext = tracer.activeSpan().spanContext();
+    AgentSpanContext spanContext = AgentSpan.fromContext(tracer.currentContext()).spanContext();
     if (spanContext instanceof DDSpanContext) {
       return ((DDSpanContext) spanContext).getTraceSegment();
     }

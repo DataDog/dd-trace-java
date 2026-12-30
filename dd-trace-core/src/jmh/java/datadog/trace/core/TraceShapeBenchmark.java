@@ -185,7 +185,7 @@ public class TraceShapeBenchmark {
     server.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
     server.setTag("language", "jvm");
     legacyRequest(server);
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = tracer.attach(tracer.currentContext().with(server))) {
       for (int i = 0; i < children; ++i) {
         AgentSpan jdbc = tracer.startSpan(JDBC_INSTRUMENTATION, JDBC_OPERATION);
         jdbc.setSpanType(SQL);
@@ -242,7 +242,7 @@ public class TraceShapeBenchmark {
     server.setTag(Tags.PEER_HOST_IPV4, CLIENT_IP);
     server.setTag(Tags.PEER_PORT, CLIENT_PORT); // setPeerPort
     server.setTag(Tags.HTTP_ROUTE, ROUTE); // the framework, once routing resolves
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = tracer.attach(tracer.currentContext().with(server))) {
       for (int i = 0; i < children; ++i) {
         // AbstractPreparedStatementInstrumentation: startSpan, afterStart, onConnection,
         // onPreparedStatement
@@ -283,7 +283,7 @@ public class TraceShapeBenchmark {
     server.setTag(KnownTags.PEER_IPV4, CLIENT_IP);
     server.setTag(KnownTags.PEER_PORT, CLIENT_PORT);
     server.setTag(KnownTags.HTTP_ROUTE, ROUTE);
-    try (ContextScope scope = tracer.activateSpan(server)) {
+    try (ContextScope scope = tracer.attach(tracer.currentContext().with(server))) {
       for (int i = 0; i < children; ++i) {
         AgentSpan jdbc = tracer.startSpan(jdbcProto, JDBC_OPERATION);
         jdbc.setTag(KnownTags.DB_TYPE, DB_TYPE);
@@ -334,7 +334,7 @@ public class TraceShapeBenchmark {
 
   /** The advice's exit: activate around the call, then close and finish. */
   void finishScoped(AgentSpan span) {
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     scope.close();
     span.finish();
   }

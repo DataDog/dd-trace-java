@@ -301,7 +301,7 @@ public final class ContinuableScopeManager {
     } else {
       scopeListeners.add(listener);
       log.debug("Added scope listener {}", listener);
-      AgentSpan activeSpan = activeSpan();
+      AgentSpan activeSpan = AgentSpan.fromContext(currentContext());
       if (activeSpan != null) {
         // Notify the listener about the currently active scope
         listener.afterScopeActivated();
@@ -312,7 +312,7 @@ public final class ContinuableScopeManager {
   private void addExtendedScopeListener(final ExtendedScopeListener listener) {
     extendedScopeListeners.add(listener);
     log.debug("Added scope listener {}", listener);
-    AgentSpan activeSpan = activeSpan();
+    AgentSpan activeSpan = AgentSpan.fromContext(currentContext());
     if (activeSpan != null && activeSpan != noopSpan()) {
       // Notify the listener about the currently active scope
       listener.afterScopeActivated(activeSpan.getTraceId(), activeSpan.getSpanId());
