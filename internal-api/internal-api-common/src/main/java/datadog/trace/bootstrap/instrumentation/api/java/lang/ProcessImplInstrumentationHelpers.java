@@ -225,7 +225,7 @@ public class ProcessImplInstrumentationHelpers {
         return;
       }
 
-      final AgentSpan span = AgentTracer.get().activeSpan();
+      final AgentSpan span = AgentSpan.current();
       if (span == null) {
         return;
       }
@@ -282,7 +282,7 @@ public class ProcessImplInstrumentationHelpers {
         return;
       }
 
-      final AgentSpan span = AgentTracer.get().activeSpan();
+      final AgentSpan span = AgentSpan.current();
       if (span == null) {
         return;
       }

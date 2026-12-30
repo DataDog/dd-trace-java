@@ -13,10 +13,14 @@ import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.util.Cookie;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class NoSameSiteCookieModuleTest extends IastModuleImplJavaTestBase {
 
   private HttpResponseHeaderModuleImpl module;
@@ -37,7 +41,7 @@ class NoSameSiteCookieModuleTest extends IastModuleImplJavaTestBase {
     module.onCookie(cookie);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
     Vulnerability savedVul = captor.getValue();
@@ -55,7 +59,7 @@ class NoSameSiteCookieModuleTest extends IastModuleImplJavaTestBase {
     module.onCookie(cookie);
 
     // then
-    verify(tracer, never()).activeSpan();
+    verify(tracer, never()).currentContext();
     verifyNoInteractions(reporter);
   }
 
@@ -68,7 +72,7 @@ class NoSameSiteCookieModuleTest extends IastModuleImplJavaTestBase {
     module.onCookie(cookie);
 
     // then
-    verify(tracer, never()).activeSpan();
+    verify(tracer, never()).currentContext();
     verify(reporter, never()).report(any(), any(Vulnerability.class));
   }
 }

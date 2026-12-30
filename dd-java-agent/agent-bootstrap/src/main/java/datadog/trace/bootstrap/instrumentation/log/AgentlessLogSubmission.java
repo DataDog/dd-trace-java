@@ -1,11 +1,11 @@
 package datadog.trace.bootstrap.instrumentation.log;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 
 import datadog.trace.api.Config;
 import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.logging.intake.LogsIntake;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import java.io.PrintWriter;
 import java.io.Writer;
@@ -84,7 +84,7 @@ public final class AgentlessLogSubmission {
       log.put("thrown", thrown(thrown));
     }
     Map<String, String> contextMap = new HashMap<>();
-    if (traceConfig(activeSpan()).isLogsInjectionEnabled()) {
+    if (traceConfig(AgentSpan.current()).isLogsInjectionEnabled()) {
       addCorrelationValues(contextMap);
     }
     if (context != null) {

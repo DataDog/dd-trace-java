@@ -15,13 +15,18 @@ import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
+import datadog.context.Context;
 import datadog.trace.api.iast.sink.CommandInjectionModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class CommandInjectionModuleTest extends IastModuleImplJavaTestBase {
 
   private CommandInjectionModule module;
@@ -108,7 +113,7 @@ class CommandInjectionModuleTest extends IastModuleImplJavaTestBase {
 
     // when
     clearInvocations(reporter);
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
     action.run();
 
     // then

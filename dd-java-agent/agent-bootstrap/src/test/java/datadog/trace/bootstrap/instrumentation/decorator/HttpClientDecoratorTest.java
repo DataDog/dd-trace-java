@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_MOCKS;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +44,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
@@ -50,8 +53,10 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class HttpClientDecoratorTest extends ClientDecoratorTest {
 
   private static final URI TEST_URL = URI.create("http://myhost:123/somepath");
@@ -71,7 +76,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     span2 = mock(AgentSpan.class, RETURNS_MOCKS);
     when(span2.getRequestContext()).thenReturn(reqCtx);
     tracer = mock(TracerAPI.class, RETURNS_MOCKS);
-    when(tracer.activeSpan()).thenReturn(span2);
+    when(tracer.currentContext()).thenReturn(span2);
     AgentTracer.forceRegister(tracer);
   }
 
@@ -114,6 +119,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
       }
       verify(span).traceConfig();
     }
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(span);
   }
 
@@ -175,6 +181,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
       verify(span).setResourceName(hasText(expectedPath));
     }
     verify(span).traceConfig();
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(span);
   }
 
@@ -211,6 +218,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     }
     verify(span).traceConfig();
     ignoreInteractions(span, "setTag", 2);
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(span);
   }
 
@@ -246,6 +254,7 @@ class HttpClientDecoratorTest extends ClientDecoratorTest {
     if (resp != null) {
       verify(span).traceConfig();
     }
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(span);
   }
 

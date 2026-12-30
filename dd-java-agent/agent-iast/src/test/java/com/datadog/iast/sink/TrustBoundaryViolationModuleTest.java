@@ -14,7 +14,10 @@ import com.datadog.iast.model.Source;
 import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import com.datadog.iast.taint.Ranges;
+import datadog.context.Context;
 import datadog.trace.api.iast.SourceTypes;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import foo.bar.VisitableClass;
 import java.util.AbstractList;
 import java.util.Arrays;
@@ -23,8 +26,10 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
 
   private TrustBoundaryViolationModuleImpl module;
@@ -37,7 +42,7 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
 
   @Test
   void reportTrustBoundaryVulnerabilityWithoutContext() {
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
 
     // when
     module.onSessionValue("test", "a value");

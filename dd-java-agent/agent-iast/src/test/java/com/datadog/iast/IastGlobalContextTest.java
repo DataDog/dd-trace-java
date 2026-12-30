@@ -3,6 +3,8 @@ package com.datadog.iast;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,12 +15,16 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class IastGlobalContextTest extends DDJavaSpecification {
 
   private static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -31,10 +37,11 @@ class IastGlobalContextTest extends DDJavaSpecification {
   void setup() {
     reqCtx = mock(RequestContext.class);
     AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getSpanId()).thenReturn(123456L);
     when(span.getRequestContext()).thenReturn(reqCtx);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
 
     AgentTracer.forceRegister(tracer);
     provider = new IastGlobalContext.Provider();

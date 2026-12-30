@@ -12,10 +12,14 @@ import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.iast.sink.StacktraceLeakModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
 
   private StacktraceLeakModule module;
@@ -37,7 +41,7 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
     module.onStacktraceLeak(throwable, moduleName, className, methodName);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
     Vulnerability vuln = captor.getValue();

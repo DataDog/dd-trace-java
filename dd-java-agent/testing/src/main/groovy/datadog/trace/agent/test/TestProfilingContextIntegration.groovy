@@ -6,7 +6,6 @@ import datadog.trace.api.profiling.ProfilingScope
 import datadog.trace.api.profiling.QueueTiming
 import datadog.trace.api.profiling.Timing
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration
 import datadog.trace.bootstrap.instrumentation.api.TaskWrapper
 import org.slf4j.Logger
@@ -113,7 +112,7 @@ class TestProfilingContextIntegration implements ProfilingContextIntegration {
     @Override
     void report() {
       counter.decrementAndGet()
-      AgentSpan span = AgentTracer.activeSpan()
+      AgentSpan span = AgentSpan.current()
       long activeSpanId = span == null ? 0 : span.getSpanId()
       long duration = System.currentTimeMillis() - start
       logger.debug("task {} with spanId={} migrated from {} to {} in {}ms, scheduled by {}",

@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.ignoreStubs;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -53,7 +54,10 @@ import datadog.trace.api.telemetry.WafMetricCollector;
 import datadog.trace.api.telemetry.WafMetricCollector.WafMetric;
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,14 +65,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 @SuppressWarnings("deprecation") // exercises the deprecated v1 EventTracker API on purpose
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class AppSecEventTrackerTest extends DDJavaSpecification {
 
   private static final String USER_LOGIN = "user";
@@ -86,6 +93,7 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
   private AgentSpan span;
   private CallbackProvider provider;
   private TracerAPI tracer;
+  private TracerAPI tracerBefore;
   private BiFunction<RequestContext, String, Flow<Void>> user;
   private TriFunction<RequestContext, LoginEvent, String, Flow<Void>> loginEvent;
 
@@ -111,9 +119,11 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
   @SuppressWarnings("unchecked")
   @BeforeEach
   void setup() {
+    tracerBefore = AgentTracer.get();
     traceSegment = mock(TraceSegment.class);
     requestContext = mock(RequestContext.class);
     span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getRequestContext()).thenReturn(requestContext);
     user = mock(BiFunction.class);
     loginEvent = mock(TriFunction.class);
@@ -126,8 +136,9 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
 
     tracer = mock(TracerAPI.class);
     when(tracer.getTraceSegment()).thenReturn(traceSegment);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(provider);
+    AgentTracer.forceRegister(tracer);
 
     tracker = new TestAppSecEventTracker(tracer);
     GlobalTracer.setEventTracker(tracker);
@@ -137,6 +148,11 @@ class AppSecEventTrackerTest extends DDJavaSpecification {
 
     // discard telemetry produced elsewhere so each assertion only sees its own event
     drainSdkEvents();
+  }
+
+  @AfterEach
+  void restoreTracer() {
+    AgentTracer.forceRegister(tracerBefore);
   }
 
   @Test

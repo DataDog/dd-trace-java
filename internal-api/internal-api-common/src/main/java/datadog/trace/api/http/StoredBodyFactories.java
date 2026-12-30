@@ -16,7 +16,7 @@ public class StoredBodyFactories {
   private StoredBodyFactories() {}
 
   public static StoredByteBody maybeCreateForByte(Charset charset, Object contentLengthHeader) {
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       return null;
     }
@@ -80,7 +80,7 @@ public class StoredBodyFactories {
   }
 
   public static StoredCharBody maybeCreateForChar(Object contentLengthHeader) {
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       return null;
     }

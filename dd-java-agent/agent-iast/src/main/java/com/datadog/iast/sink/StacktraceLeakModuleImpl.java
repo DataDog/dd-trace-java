@@ -7,7 +7,6 @@ import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
 import datadog.trace.api.iast.sink.StacktraceLeakModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import javax.annotation.Nonnull;
 
 public class StacktraceLeakModuleImpl extends SinkModuleBase implements StacktraceLeakModule {
@@ -20,7 +19,7 @@ public class StacktraceLeakModuleImpl extends SinkModuleBase implements Stacktra
   public void onStacktraceLeak(
       Throwable throwable, String moduleName, String className, String methodName) {
     if (throwable != null) {
-      final AgentSpan span = AgentTracer.activeSpan();
+      final AgentSpan span = AgentSpan.current();
       Evidence evidence =
           new Evidence(
               "ExceptionHandler in "

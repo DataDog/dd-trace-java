@@ -22,8 +22,11 @@ import com.datadog.iast.model.Source;
 import com.datadog.iast.taint.Ranges;
 import com.datadog.iast.taint.TaintedObject;
 import com.datadog.iast.taint.TaintedObjects;
+import datadog.context.Context;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.propagation.CodecModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -39,11 +42,13 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class CodecModuleTest extends IastModuleImplJavaTestBase {
 
   /** Token of the {@code context} column of {@link #urlCreation} for a {@code null} URL context. */
@@ -90,13 +95,13 @@ class CodecModuleTest extends IastModuleImplJavaTestBase {
   @ParameterizedTest(name = "{0} no context")
   @MethodSource("noContextArguments")
   void noContext(String method, Consumer<CodecModule> call) {
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
 
     // when
     call.accept(module);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
   }
 
   static Stream<Arguments> noContextArguments() {

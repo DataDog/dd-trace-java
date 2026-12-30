@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -29,7 +28,7 @@ class DurableOrchestrationStateTest {
       DurableOrchestrationState state = DurableOrchestrationState.current();
       assertSame(parent, state.parentSpan());
       assertSame("Orchestrator", state.functionName());
-      assertSame(parent, AgentSpan.fromContext(Context.current()));
+      assertSame(parent, AgentSpan.current());
       assertFalse(state.errorRecorded());
       state.markErrorRecorded();
       assertTrue(state.errorRecorded());
@@ -54,7 +53,7 @@ class DurableOrchestrationStateTest {
     }
     try (ContextScope scope = DurableOrchestrationState.activate(invalidParent, null)) {
       assertNull(DurableOrchestrationState.current().parentSpan());
-      assertNull(AgentSpan.fromContext(Context.current()));
+      assertNull(AgentSpan.current());
     }
     assertNull(DurableOrchestrationState.current());
   }

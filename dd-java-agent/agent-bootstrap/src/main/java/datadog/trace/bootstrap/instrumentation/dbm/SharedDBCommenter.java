@@ -1,7 +1,5 @@
 package datadog.trace.bootstrap.instrumentation.dbm;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -82,7 +80,7 @@ public class SharedDBCommenter {
   // Build database comment content without comment delimiters such as /* */
   public static String buildComment(
       String dbService, String dbType, String hostname, String dbName, String traceParent) {
-    return buildComment(dbService, dbType, hostname, dbName, traceParent, activeSpan());
+    return buildComment(dbService, dbType, hostname, dbName, traceParent, AgentSpan.current());
   }
 
   /** Builds a comment using the database span even when it is not active. */

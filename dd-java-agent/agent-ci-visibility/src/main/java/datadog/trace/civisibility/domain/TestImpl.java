@@ -270,7 +270,7 @@ public class TestImpl implements DDTest {
 
     closeOutstandingSpans();
 
-    final AgentSpan activeSpan = AgentTracer.activeSpan();
+    final AgentSpan activeSpan = AgentSpan.current();
     if (activeSpan == null) {
       throw new IllegalStateException(
           "No active span present, it is possible that end() was called multiple times");
@@ -394,7 +394,7 @@ public class TestImpl implements DDTest {
    */
   private void closeOutstandingSpans() {
     AgentSpan activeSpan;
-    while ((activeSpan = AgentTracer.activeSpan()) != null) {
+    while ((activeSpan = AgentSpan.current()) != null) {
 
       if (activeSpan == this.span || activeSpan.getTag(Tags.TEST_SESSION_ID) != null) {
         // encountered this span or another CI Visibility span (test, suite, module, session)

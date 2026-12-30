@@ -6,9 +6,10 @@ import static org.mockito.Mockito.mock;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
 
-class LLMObsContextTest {
+class LLMObsContextTest extends DDJavaSpecification {
   @Test
   void rootSpanIdIsUndefined() {
     assertEquals("undefined", LLMObsContext.ROOT_SPAN_ID);

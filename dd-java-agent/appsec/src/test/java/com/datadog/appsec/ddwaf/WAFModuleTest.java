@@ -47,6 +47,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.ignoreStubs;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -103,6 +104,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.stacktrace.StackTraceEvent;
 import datadog.trace.util.stacktrace.StackTraceFrame;
@@ -127,12 +130,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class WAFModuleTest extends DDJavaSpecification {
 
   private static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -164,7 +169,8 @@ class WAFModuleTest extends DDJavaSpecification {
 
   @BeforeEach
   void setup() {
-    when(tracer.activeSpan()).thenReturn(activeSpan);
+    lenient().when(activeSpan.get(any())).thenCallRealMethod();
+    when(tracer.currentContext()).thenReturn(activeSpan);
     when(activeSpan.getSpanId()).thenReturn(777L);
     when(activeSpan.getLocalRootSpan()).thenReturn(localRootSpan);
 
@@ -226,7 +232,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyConfigUpdated();
     verify(flow).setAction(argThat(blockingAction(501, BlockingContentType.JSON)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow);
@@ -252,7 +258,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(wafMetricCollector).wafUpdates(any(), eq(true));
     verify(flow).setAction(argThat(blockingAction(403, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
@@ -270,7 +276,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(newReconf).reloadSubscriptions();
     verify(flow).setAction(argThat(blockingAction(403, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
@@ -284,7 +290,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then
     verify(flow).setAction(argThat(blockingAction(403, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
@@ -306,7 +312,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(newReconf).reloadSubscriptions();
     verify(flow).setAction(argThat(blockingAction(403, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
@@ -347,7 +353,7 @@ class WAFModuleTest extends DDJavaSpecification {
 
     // then
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(ctx).setWafBlocked();
     verifyNoMoreMockInteractions();
@@ -394,7 +400,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verify(ctx).reportEvents(argThat(events -> events.size() == 1));
     verify(ctx, times(2)).getWafMetrics();
     verify(ctx).isWafContextClosed();
@@ -437,7 +443,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // original rule is replaced; no attack
     verify(flow).setAction(argThat(blockingAction(401, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow);
@@ -908,7 +914,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).isThrottled(null);
     verifyTraceKept();
     verify(ctx).closeWafContext();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyWafInit();
     verifyNoMoreMockInteractions();
   }
@@ -931,7 +937,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).setAction(argThat(Flow.Action::isBlocking));
     verify(flow).isBlocking();
@@ -987,7 +993,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then: now we have match
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verify(flow).setAction(argThat(Flow.Action::isBlocking));
     verify(flow).isBlocking();
@@ -1059,7 +1065,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyWafRunAndContextClose();
     verify(flow).isBlocking();
     verify(flow).setAction(argThat(Flow.Action::isBlocking));
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyEventReported();
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
@@ -1167,7 +1173,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     AppSecEvent firstEvent = verifyReportedEvent();
     assertEquals("/cybercop", firstEvent.getRuleMatches().get(0).parameters.get(0).value);
     verify(ctx, times(2)).getWafMetrics();
@@ -1187,7 +1193,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx, never()).getOrCreateWafContext(any(), anyBoolean(), anyBoolean());
     verify(flow).setAction(argThat(Flow.Action::isBlocking));
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     AppSecEvent secondEvent = verifyReportedEvent();
     assertEquals("Arachni/v0", secondEvent.getRuleMatches().get(0).parameters.get(0).value);
     verify(ctx, times(2)).getWafMetrics();
@@ -1267,7 +1273,7 @@ class WAFModuleTest extends DDJavaSpecification {
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verify(flow).isBlocking();
     verify(flow, never()).setAction(any());
     verifyNoMoreMockInteractions(flow);
@@ -1293,7 +1299,7 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow).isBlocking();
     verifyWafRunAndContextClose();
     verifyEventReported();
-    verify(tracer, times(2)).activeSpan();
+    verify(tracer, times(2)).currentContext();
     verifyNoMoreMockInteractions(flow);
   }
 
@@ -2037,6 +2043,7 @@ class WAFModuleTest extends DDJavaSpecification {
   private void verifyNoMoreMockInteractions(Object... otherMocks) {
     verifyNoMoreInteractions(ctx, wafMetricCollector, reconf);
     // the tracer and span stubs can be called any number of times
+    verify(activeSpan, atLeast(0)).get(any());
     verifyNoMoreInteractions(ignoreStubs(tracer, activeSpan, localRootSpan));
     if (otherMocks.length > 0) {
       verifyNoMoreInteractions(otherMocks);

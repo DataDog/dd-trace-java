@@ -23,7 +23,6 @@ import datadog.trace.bootstrap.debugger.ProbeImplementation;
 import datadog.trace.bootstrap.debugger.ProbeRateLimiter;
 import datadog.trace.bootstrap.debugger.util.TimeoutChecker;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.util.Strings;
 import datadog.trace.util.TagsHelper;
 import java.time.Duration;
@@ -318,8 +317,7 @@ public class SpanDecorationProbe extends ProbeDefinition implements CapturedCont
     if (tagsToDecorate == null) {
       return;
     }
-    AgentTracer.TracerAPI tracerAPI = AgentTracer.get();
-    AgentSpan agentSpan = tracerAPI.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       LOGGER.debug("Cannot find current active span");
       return;

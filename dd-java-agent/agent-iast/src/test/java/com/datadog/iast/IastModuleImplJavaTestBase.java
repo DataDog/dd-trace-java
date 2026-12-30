@@ -2,6 +2,7 @@ package com.datadog.iast;
 
 import static datadog.trace.api.iast.IastContext.Mode.GLOBAL;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +15,8 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import datadog.trace.util.stacktrace.StackWalker;
 import datadog.trace.util.stacktrace.StackWalkerFactory;
@@ -23,11 +26,13 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Base class for IAST module tests: wires an IAST request context, a stubbed tracer and span, and
  * the {@link Dependencies} used to build IAST modules.
  */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
 
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -117,6 +122,7 @@ public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
 
   protected AgentSpan buildAgentSpan() {
     AgentSpan agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     when(agentSpan.getSpanId()).thenReturn(123456L);
     when(agentSpan.getRequestContext()).thenReturn(reqCtx);
     return agentSpan;
@@ -124,7 +130,7 @@ public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
 
   protected AgentTracer.TracerAPI buildAgentTracer() {
     AgentTracer.TracerAPI tracerApi = mock(AgentTracer.TracerAPI.class);
-    when(tracerApi.activeSpan()).thenReturn(span);
+    when(tracerApi.currentContext()).thenReturn(span);
     when(tracerApi.getTraceSegment()).thenReturn(traceSegment);
     return tracerApi;
   }
