@@ -13,6 +13,7 @@ import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
@@ -53,7 +54,7 @@ public class SocketConnectInstrumentation extends InstrumenterModule.Profiling
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static boolean before() {
-      AgentSpan activeSpan = AgentTracer.activeSpan();
+      AgentSpan activeSpan = Java8BytecodeBridge.currentSpan();
       if (activeSpan != null) {
         AgentTracer.get().getProfilingContext().onDetach();
         return true;

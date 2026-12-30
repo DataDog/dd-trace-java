@@ -9,7 +9,7 @@ import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import io.vertx.core.Handler;
 import net.bytebuddy.asm.Advice;
 
@@ -38,7 +38,7 @@ public class VertxImplInstrumentation extends InstrumenterModule.AppSec
   static class ExceptionHandlerAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     static void after(@Advice.Return(readOnly = false) Handler<Throwable> ret) {
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
       if (agentSpan != null) {
         ret = new BlockingExceptionHandler(agentSpan, ret);
       }

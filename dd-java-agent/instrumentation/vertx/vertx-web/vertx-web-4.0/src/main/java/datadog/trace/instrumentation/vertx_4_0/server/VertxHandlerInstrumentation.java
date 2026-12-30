@@ -11,7 +11,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import net.bytebuddy.asm.Advice;
 
 // BlockingException when decoding the urlencoded POST body is not relayed to the
@@ -51,7 +51,7 @@ public class VertxHandlerInstrumentation extends InstrumenterModule.AppSec
       if (!(t instanceof BlockingException)) {
         return;
       }
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
       if (agentSpan != null) {
         agentSpan.addThrowable(t);
       }

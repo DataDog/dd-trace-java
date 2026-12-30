@@ -9,7 +9,6 @@ import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static datadog.trace.api.DDTags.DECISION_MAKER_INHERITED;
 import static datadog.trace.api.DDTags.DECISION_MAKER_RESOURCE;
 import static datadog.trace.api.DDTags.DECISION_MAKER_SERVICE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_CLOSE_CODE;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_CLOSE_REASON;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.WEBSOCKET_MESSAGE_FRAMES;
@@ -45,6 +44,7 @@ import datadog.trace.agent.test.assertions.SpanLinkMatcher;
 import datadog.trace.agent.test.assertions.SpanMatcher;
 import datadog.trace.agent.test.assertions.TagsMatcher;
 import datadog.trace.api.DDSpanTypes;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanLink;
 import datadog.trace.bootstrap.instrumentation.api.SpanAttributes;
 import datadog.trace.core.DDSpan;
@@ -110,13 +110,13 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
         deliver(frameHandler, new Frame(opcode(msgType), "hello world"));
       }
       // Queue behind Jetty's handler to check cleanup on the dispatch thread as well.
-      executor.submit(() -> assertNull(activeSpan())).get(5, SECONDS);
+      executor.submit(() -> assertNull(AgentSpan.current())).get(5, SECONDS);
 
       assertEquals(singletonList("hello world"), endpoint.messages);
       assertEquals(1, endpoint.messageSpans.size());
       assertNotNull(endpoint.messageSpans.get(0));
       assertEquals("websocket.receive", endpoint.messageSpans.get(0).getOperationName().toString());
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
       TagsMatcher[] errorTags =
           fail
               ? new TagsMatcher[] {error(IllegalStateException.class, "handler failed")}
@@ -162,7 +162,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertEquals(singletonList("hello world"), endpoint.messages);
     assertEquals(1, endpoint.messageSpans.size());
     assertEquals("websocket.receive", endpoint.messageSpans.get(0).getOperationName().toString());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertEquals(1000, endpoint.closeCode);
     assertEquals("bye", endpoint.closeReason);
     DDSpan handshake = handshake();
@@ -193,7 +193,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
 
     deliver(frameHandler, new Frame(opcode, "hello ").setFin(false));
 
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertEquals(singletonList("hello "), endpoint.messages);
     assertNotNull(endpoint.messageSpans.get(0));
     assertEquals(1, writer.size());
@@ -205,7 +205,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertEquals(asList(false, true, true), endpoint.finalFragments);
     assertSame(endpoint.messageSpans.get(0), endpoint.messageSpans.get(1));
     assertNotSame(endpoint.messageSpans.get(1), endpoint.messageSpans.get(2));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     DDSpan handshake = handshake();
     assertTraces(
         trace(handshakeSpan()),
@@ -234,7 +234,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
         assertThrows(ExecutionException.class, () -> deliver(frameHandler, frame));
 
     assertNotNull(error.getCause());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertNotNull(endpoint.messageSpans.get(0));
     assertTraces(
         trace(handshakeSpan()),
@@ -262,7 +262,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
             () -> deliver(frameHandler, CloseStatus.toFrame(CloseStatus.NORMAL, "bye")));
 
     assertNotNull(error.getCause());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertEquals(1000, endpoint.closeCode);
     assertEquals("bye", endpoint.closeReason);
     assertTraces(
@@ -295,7 +295,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertEquals(singletonList("hello"), endpoint.messages);
     assertEquals(singletonList(null), endpoint.messageSpans);
     assertEquals(1000, endpoint.closeCode);
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     assertTraces();
   }
 
@@ -317,7 +317,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
             () -> deliver(frameHandler, new Frame(OpCode.BINARY, "hello").setFin(last)));
 
     assertEquals("callback failed", error.getCause().getMessage());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     writer.waitForTraces(2);
     assertTrue(endpoint.messageSpans.get(0).isError());
     assertEquals("callback failed", endpoint.messageSpans.get(0).getTag("error.message"));
@@ -343,7 +343,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertNotNull(endpoint.pendingCallback);
     assertFalse(callback.isDone());
     assertEquals(1, writer.size());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
 
     CompletableFuture<Void> completion =
         CompletableFuture.runAsync(() -> {
@@ -352,7 +352,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
           } else {
             endpoint.pendingCallback.succeed();
           }
-          assertNull(activeSpan());
+          assertNull(AgentSpan.current());
         });
     completion.get(5, SECONDS);
 
@@ -361,7 +361,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertNotNull(endpoint.messageSpans.get(0));
     writer.waitForTraces(2);
     assertEquals(fail, endpoint.messageSpans.get(0).isError());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -380,13 +380,13 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
           openFrameHandler(frameHandler, Behavior.CLIENT, true);
           return null;
         });
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
 
     deliver(frameHandler, new Frame(opcode(msgType), "hello"));
 
     assertEquals(singletonList("hello"), endpoint.messages);
     assertNotNull(endpoint.messageSpans.get(0));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     writer.waitForTraces(2);
     DDSpan handshake =
         writer.get(0).stream()
@@ -424,7 +424,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
       assertFalse(callback.isDone());
     }
     assertEquals(1, writer.size());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
 
     if (reverse) {
       second.fail(new IllegalStateException("second callback failed"));
@@ -450,7 +450,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     assertTrue(callbacks[0].isDone());
     assertFalse(callbacks[0].isCompletedExceptionally());
     assertTrue(callbacks[1].isCompletedExceptionally());
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -491,7 +491,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     }
     assertEquals(11L, endpoint.messageSpans.get(0).getTag(WEBSOCKET_MESSAGE_LENGTH));
     assertEquals(2L, endpoint.messageSpans.get(0).getTag(WEBSOCKET_MESSAGE_FRAMES));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -506,7 +506,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     writer.waitForTraces(2);
     assertTrue(endpoint.messageSpans.get(0).isError());
     assertEquals("handler failed", endpoint.messageSpans.get(0).getTag("error.message"));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -524,7 +524,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     CompletableFuture<Void> releaseHandler = new CompletableFuture<>();
     endpoint.onMessage =
         () -> {
-          handlerEntered.complete((DDSpan) activeSpan());
+          handlerEntered.complete((DDSpan) AgentSpan.current());
           assertDoesNotThrow(() -> releaseHandler.get(5, SECONDS), "Text handler was not released");
           if (fail) {
             throw new IllegalStateException("handler failed after close");
@@ -539,7 +539,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
           CompletableFuture.runAsync(
               () -> {
                 frameHandler.onFrame(new Frame(OpCode.TEXT, "hello").setFin(last), message);
-                assertNull(activeSpan());
+                assertNull(AgentSpan.current());
               },
               executor);
       DDSpan receive = handlerEntered.get(5, SECONDS);
@@ -613,7 +613,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
       callback.get(5, SECONDS);
     }
 
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
     DDSpan handshake = handshake();
     if (closeHandler) {
       assertTraces(
@@ -647,7 +647,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
     last.get(5, SECONDS);
 
     assertTraces(trace(handshakeSpan()), trace(receiveSpan(handshake(), "binary", 11, 2)));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   @TableTest({
@@ -719,7 +719,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
         trace(expected),
         trace(closeSpan(handshake)));
     assertSame(endpoint.messageSpans.get(0), writer.get(3).get(0));
-    assertNull(activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   private static byte opcode(String msgType) {
@@ -769,7 +769,7 @@ public class NativeWebSocketTest extends AbstractInstrumentationTest {
       runUnderTrace(
           "parent",
           () -> {
-            activeSpan().setTag(HTTP_URL, URL);
+            AgentSpan.current().setTag(HTTP_URL, URL);
             frameHandler.onOpen(session, openCallback);
             openCallback.get(5, SECONDS);
             return null;

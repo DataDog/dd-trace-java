@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.spray;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.spray.SprayHttpServerDecorator.DECORATE;
@@ -23,7 +23,7 @@ public class SprayHttpServerRunSealedRouteAdvice {
     final Context parentContext;
     final Context context;
     final AgentSpan span;
-    if (activeSpan() == null) {
+    if (currentSpan() == null) {
       // Propagate context in case income request was going through several routes
       // TODO: Add test for it
       final HttpRequest request = ctx.request();

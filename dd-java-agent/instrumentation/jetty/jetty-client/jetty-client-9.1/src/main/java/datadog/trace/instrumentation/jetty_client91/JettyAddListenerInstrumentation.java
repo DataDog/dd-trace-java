@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.jetty_client91;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
@@ -76,7 +76,7 @@ public class JettyAddListenerInstrumentation extends InstrumenterModule.Tracing
       if (!(listener instanceof CallbackWrapper)) {
         listener =
             new CallbackWrapper(
-                activeSpan(),
+                currentSpan(),
                 InstrumentationContext.get(Request.class, AgentSpan.class).get(request),
                 listener);
       }
@@ -95,7 +95,7 @@ public class JettyAddListenerInstrumentation extends InstrumenterModule.Tracing
       if (!(listener instanceof CallbackWrapper)) {
         listener =
             new CallbackWrapper(
-                activeSpan(),
+                currentSpan(),
                 InstrumentationContext.get(Request.class, AgentSpan.class).get(request),
                 listener);
       }
@@ -114,7 +114,7 @@ public class JettyAddListenerInstrumentation extends InstrumenterModule.Tracing
       if (!(listener instanceof CallbackWrapper)) {
         listener =
             new CallbackWrapper(
-                activeSpan(),
+                currentSpan(),
                 InstrumentationContext.get(Request.class, AgentSpan.class).get(request),
                 listener);
       }
@@ -133,7 +133,7 @@ public class JettyAddListenerInstrumentation extends InstrumenterModule.Tracing
       if (!(listener instanceof CallbackWrapper)) {
         listener =
             new CallbackWrapper(
-                activeSpan(),
+                currentSpan(),
                 InstrumentationContext.get(Request.class, AgentSpan.class).get(request),
                 listener);
       }

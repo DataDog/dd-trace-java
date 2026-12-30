@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ import com.ibm.wsspi.http.channel.HttpRequestMessage;
 import com.ibm.wsspi.http.channel.HttpResponseMessage;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.function.TriConsumer;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -38,6 +40,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -46,8 +50,10 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class LibertyBlockingHelperTest {
 
   private TracerAPI previousTracer;
@@ -71,6 +77,7 @@ class LibertyBlockingHelperTest {
   void setUp() {
     previousTracer = AgentTracer.get();
     tracer = mock(TracerAPI.class);
+    lenient().when(tracer.currentContext()).thenReturn(Context.root());
     AgentTracer.forceRegister(tracer);
 
     cbp = mock(CallbackProvider.class);
@@ -92,6 +99,7 @@ class LibertyBlockingHelperTest {
     when(response.getStatusCodeAsInt()).thenReturn(200);
 
     span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     reqCtx = mock(RequestContext.class);
     segment = mock(TraceSegment.class);
     appSecCtx = mock(AppSecContext.class);
@@ -206,7 +214,7 @@ class LibertyBlockingHelperTest {
 
   @Test
   void returnsNullWhenNoSpanAndNoActiveSpan() {
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
 
     assertNull(LibertyBlockingHelper.syncBufferEnter(thiz, new WsByteBuffer[0], null));
     verifyNoInteractions(cbp);
@@ -214,7 +222,7 @@ class LibertyBlockingHelperTest {
 
   @Test
   void usesActiveSpanWhenSpanIsNull() {
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     when(flow.getAction()).thenReturn(Flow.Action.Noop.INSTANCE);
     when(response.getAllHeaders()).thenReturn(Collections.emptyList());
 

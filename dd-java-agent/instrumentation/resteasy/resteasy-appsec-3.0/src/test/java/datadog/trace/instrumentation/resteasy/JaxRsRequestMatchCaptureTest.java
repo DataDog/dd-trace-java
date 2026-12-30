@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,6 +28,8 @@ import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.ArrayList;
@@ -35,8 +39,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class JaxRsRequestMatchCaptureTest {
 
   private static final ContextStore<Object, Object> REQUEST_MATCHES =
@@ -175,6 +181,7 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void noLocalRootStoresNothing() {
     AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     storeKeys.add(span);
 
     JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES, null);
@@ -190,7 +197,7 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void aFailingActiveSpanLookupDoesNotThrow() {
     TracerAPI tracer = mock(TracerAPI.class);
-    when(tracer.activeSpan()).thenThrow(new IllegalStateException("boom"));
+    when(tracer.currentContext()).thenThrow(new IllegalStateException("boom"));
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {
@@ -245,12 +252,14 @@ class JaxRsRequestMatchCaptureTest {
 
   private AgentSpan localRoot() {
     AgentSpan localRoot = mock(AgentSpan.class);
+    lenient().when(localRoot.get(any())).thenCallRealMethod();
     storeKeys.add(localRoot);
     return localRoot;
   }
 
   private static AgentSpan spanUnder(AgentSpan localRoot) {
     AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getLocalRootSpan()).thenReturn(localRoot);
     return span;
   }

@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.Context;
 import datadog.trace.api.appsec.HttpClientRequest;
 import datadog.trace.api.appsec.HttpClientResponse;
 import datadog.trace.api.gateway.CallbackProvider;
@@ -21,6 +23,8 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.okhttp3.AppSecRetryAndFollowUpInstrumentation.FollowUpRequestAdvice;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,12 +39,14 @@ import okio.Okio;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Covers {@link AppSecInterceptor#onRedirect(Response, Request)} and the body cleanup of {@link
  * AppSecRetryAndFollowUpInstrumentation.FollowUpRequestAdvice}, including the cleanup of a blocked
  * redirect.
  */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class AppSecRedirectTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -64,6 +70,7 @@ class AppSecRedirectTest {
     when(ctx.getData(RequestContextSlot.APPSEC)).thenReturn(new Object());
 
     final AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getRequestContext()).thenReturn(ctx);
     when(span.getSpanId()).thenReturn(1L);
 
@@ -82,7 +89,7 @@ class AppSecRedirectTest {
     when(cbp.getCallback(EVENTS.httpClientResponse())).thenAnswer(invocation -> responseCallback);
 
     tracer = mock(AgentTracer.TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
     AgentTracer.forceRegister(tracer);
   }
@@ -105,7 +112,7 @@ class AppSecRedirectTest {
 
   @Test
   void ignoresRedirectWithoutActiveSpan() {
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
 
     assertDoesNotThrow(() -> AppSecInterceptor.onRedirect(redirect(), followUp));
 

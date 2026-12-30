@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.akkahttp.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import akka.http.javadsl.model.ContentType;
 import akka.http.javadsl.model.MediaType;
@@ -84,7 +83,7 @@ public class UnmarshallerHelpers {
   }
 
   private static void handleFormData(FormData formData) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     RequestContext reqCtx;
     if (span == null
         || (reqCtx = span.getRequestContext()) == null
@@ -174,7 +173,7 @@ public class UnmarshallerHelpers {
         mapf =
             t -> {
               try {
-                AgentSpan span = activeSpan();
+                AgentSpan span = AgentSpan.current();
                 if (span != null && !isStrictFormOngoing(span)) {
                   handleMultipartStrictFormData(t);
                 }
@@ -188,7 +187,7 @@ public class UnmarshallerHelpers {
 
   private static void handleMultipartStrictFormData(
       akka.http.scaladsl.model.Multipart$FormData$Strict st) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     RequestContext reqCtx;
     if (span == null
         || (reqCtx = span.getRequestContext()) == null
@@ -308,7 +307,7 @@ public class UnmarshallerHelpers {
     JFunction2<HttpEntity, String, String> f2 =
         (entity, str) -> {
           try {
-            AgentSpan agentSpan = activeSpan();
+            AgentSpan agentSpan = AgentSpan.current();
             if (agentSpan == null || isStrictFormOngoing(agentSpan)) {
               return str;
             }
@@ -413,7 +412,7 @@ public class UnmarshallerHelpers {
         return null;
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan != null) {
         unmarkStrictFormOngoing(agentSpan);
       }
@@ -430,7 +429,7 @@ public class UnmarshallerHelpers {
                   mat -> {
                     JFunction1<HttpEntity, Future<StrictForm>> h =
                         entity -> {
-                          AgentSpan agentSpan = activeSpan();
+                          AgentSpan agentSpan = AgentSpan.current();
                           if (agentSpan != null) {
                             markStrictFormOngoing(agentSpan);
                           }
@@ -525,7 +524,7 @@ public class UnmarshallerHelpers {
       }
     }
 
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     RequestContext reqCtx = null;
     if (span != null) {
       RequestContext ctx = span.getRequestContext();
@@ -588,7 +587,7 @@ public class UnmarshallerHelpers {
   }
 
   private static void handleArbitraryPostData(Object o, String source) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     RequestContext reqCtx;
     if (span == null
         || (reqCtx = span.getRequestContext()) == null

@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
 import akka.actor.{ActorLogging, ActorSystem, Props}
 import akka.io.IO
 import akka.pattern.ask
@@ -6,7 +7,6 @@ import datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint
 import datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint._
 import datadog.trace.agent.test.base.{HttpServer, HttpServerTest}
 import datadog.trace.agent.test.utils.PortUtils
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import datadog.trace.core.DDSpan
 import groovy.lang.Closure
 import spray.can.Http
@@ -52,7 +52,7 @@ class ServiceActor extends HttpServiceActor with ActorLogging {
   def receive = runRoute {
     path(SUCCESS.relativePath()) {
       get { ctx: RequestContext =>
-        val requestSpan = activeSpan().asInstanceOf[DDSpan]
+        val requestSpan = currentSpan().asInstanceOf[DDSpan]
         HttpServerTest.controller(
           SUCCESS,
           new ControllerHttpResponseToClosureAdapter(ctx, SUCCESS)

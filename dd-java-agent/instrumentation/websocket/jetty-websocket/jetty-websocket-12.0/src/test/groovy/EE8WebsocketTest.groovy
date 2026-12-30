@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
 import datadog.trace.core.DDSpan
 import org.eclipse.jetty.ee8.websocket.javax.common.UpgradeRequest
@@ -17,7 +18,6 @@ import static datadog.trace.agent.test.base.HttpServerTest.websocketCloseSpan
 import static datadog.trace.agent.test.base.HttpServerTest.websocketReceiveSpan
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_URL
 
 class EE8WebsocketTest extends InstrumentationSpecification {
@@ -48,7 +48,7 @@ class EE8WebsocketTest extends InstrumentationSpecification {
     when:
     runUnderTrace("parent") {
 
-      activeSpan().setTag(HTTP_URL, url)
+      AgentSpan.current().setTag(HTTP_URL, url)
       frameHandler.onOpen(session, Callback.NOOP)
     }
     frameHandler.onFrame(new Frame(msgType == "text" ? OpCode.TEXT : OpCode.BINARY, "hello world"), Callback.NOOP)

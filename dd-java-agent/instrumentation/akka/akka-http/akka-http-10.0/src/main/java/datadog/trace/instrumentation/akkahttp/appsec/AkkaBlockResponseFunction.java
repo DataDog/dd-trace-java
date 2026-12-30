@@ -7,7 +7,6 @@ import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import java.util.Map;
 
 /**
@@ -57,7 +56,7 @@ public class AkkaBlockResponseFunction implements BlockResponseFunction {
       BlockingContentType templateType,
       Map<String, String> extraHeaders,
       String securityResponseId) {
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       return false;
     }

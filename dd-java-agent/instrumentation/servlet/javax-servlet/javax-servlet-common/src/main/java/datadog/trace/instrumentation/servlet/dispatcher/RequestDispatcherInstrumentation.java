@@ -5,8 +5,8 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
 import static datadog.trace.api.KnownTags.SERVLET_PATH;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.servlet.ServletRequestSetter.SETTER;
@@ -81,7 +81,7 @@ public final class RequestDispatcherInstrumentation extends InstrumenterModule.T
         @Advice.This final RequestDispatcher dispatcher,
         @Advice.Local("_requestContext") Object requestContext,
         @Advice.Argument(0) final ServletRequest request) {
-      final AgentSpan parentSpan = activeSpan();
+      final AgentSpan parentSpan = currentSpan();
 
       final Object contextAttr = request.getAttribute(DD_CONTEXT_ATTRIBUTE);
       final AgentSpan servletSpan =

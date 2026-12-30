@@ -25,6 +25,7 @@ import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.propagation.PropagationModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -107,7 +108,7 @@ public class TemplateAndMatrixVariablesInstrumentation extends InstrumenterModul
         return;
       }
 
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
       if (agentSpan == null) {
         return;
       }

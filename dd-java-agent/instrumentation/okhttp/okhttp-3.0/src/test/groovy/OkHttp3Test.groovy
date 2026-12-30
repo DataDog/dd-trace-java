@@ -1,9 +1,9 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.appsec.api.blocking.BlockingException
 import datadog.trace.agent.test.base.HttpClientTest
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
 import datadog.trace.api.gateway.RequestContextSlot
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.instrumentation.okhttp3.OkHttpClientDecorator
 import okhttp3.*
 import okhttp3.internal.http.HttpMethod
@@ -79,7 +79,7 @@ abstract class OkHttp3Test extends HttpClientTest {
 
     when:
     def (ctx, blocked) = runUnderAppSecTrace {
-      final appSec = AgentTracer.activeSpan().requestContext.getData(RequestContextSlot.APPSEC) as IGCallbacks.Context
+      final appSec = AgentSpan.current().requestContext.getData(RequestContextSlot.APPSEC) as IGCallbacks.Context
       appSec.blockRequestUrlSuffix = '/json'
       try {
         client.newCall(request).execute()

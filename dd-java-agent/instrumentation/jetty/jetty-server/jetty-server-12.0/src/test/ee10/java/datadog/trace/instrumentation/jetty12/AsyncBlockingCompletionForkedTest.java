@@ -390,7 +390,7 @@ class AsyncBlockingCompletionForkedTest extends AbstractInstrumentationTest {
       if (!commitBlockingResponse) {
         throw new BlockingException("Blocked after startAsync without a blocking response");
       }
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       RequestContext reqCtx = span == null ? null : span.getRequestContext();
       BlockResponseFunction brf = reqCtx == null ? null : reqCtx.getBlockResponseFunction();
       if (brf == null) {

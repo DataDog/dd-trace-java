@@ -8,7 +8,7 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers;
 import datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers;
 import datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.type.TypeDescription;
@@ -49,7 +49,9 @@ public class InvokerInstrumentation extends InstrumenterModule.Tracing
   public static class PropagateSpanAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope beforeInvoke(@Advice.Argument(0) final Exchange exchange) {
-      if (exchange == null || exchange.getInMessage() == null || AgentTracer.activeSpan() != null) {
+      if (exchange == null
+          || exchange.getInMessage() == null
+          || Java8BytecodeBridge.currentSpan() != null) {
         return null;
       }
       final Object contextObj =

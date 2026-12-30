@@ -18,12 +18,12 @@ import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.SUCCES
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.UNKNOWN;
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.USER_BLOCK;
 import static datadog.trace.agent.test.utils.TraceUtils.runnableUnderTraceAsync;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import datadog.appsec.api.blocking.Blocking;
 import datadog.context.Context;
 import datadog.trace.agent.test.base.HttpServerTest;
 import datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
@@ -254,7 +254,7 @@ public class VertxTestServer extends AbstractVerticle {
 
   private static void controller(
       RoutingContext ctx, final ServerEndpoint endpoint, final Runnable runnable) {
-    assert activeSpan() != null : "Controller should have a parent span.";
+    assert AgentSpan.current() != null : "Controller should have a parent span.";
     assert Context.isCaptureEnabled() : "Context capture should be enabled.";
     ctx.response()
         .putHeader(

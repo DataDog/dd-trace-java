@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.play26;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.play26.PlayHttpServerDecorator.DECORATE;
@@ -31,7 +31,7 @@ public class PlayAdvice {
       return null;
     }
 
-    if (activeSpan() == null) {
+    if (currentSpan() == null) {
       final Headers headers = req.headers();
       parentContext = DECORATE.extract(headers);
       final Context context = DECORATE.startSpan(headers, parentContext);
@@ -80,7 +80,7 @@ public class PlayAdvice {
     playControllerScope.close();
     // span finished in RequestCompleteCallback
 
-    final AgentSpan parentSpan = activeSpan();
+    final AgentSpan parentSpan = currentSpan();
     if (parentSpan != null && playControllerSpan.getResourceName() != null) {
       parentSpan.setResourceName(
           playControllerSpan.getResourceName(), ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE);

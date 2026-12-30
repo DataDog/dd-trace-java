@@ -1,8 +1,8 @@
 package datadog.trace.instrumentation.springws2;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.ErrorPriorities.UNSET;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
 import com.google.auto.service.AutoService;
@@ -38,7 +38,7 @@ public class MethodEndpointInstrumentation extends InstrumenterModule.Tracing
         return;
       }
       // Try to get the root span
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span != null) {
         AgentSpan rootSpan = span.getLocalRootSpan();
         if (rootSpan != null) {

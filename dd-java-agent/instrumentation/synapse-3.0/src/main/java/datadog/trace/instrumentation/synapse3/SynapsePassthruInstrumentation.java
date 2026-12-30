@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.synapse3;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.synapse3.SynapseClientDecorator.SYNAPSE_CONTEXT_KEY;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -59,7 +59,7 @@ public final class SynapsePassthruInstrumentation extends InstrumenterModule.Tra
 
       // Propagate the server span to the client via the message context.
       // Prefer reading the span directly from the source connection's context (where
-      // SynapseServerInstrumentation stored it) over activeSpan(). SourceHandler dispatches
+      // SynapseServerInstrumentation stored it) over currentSpan(). SourceHandler dispatches
       // request processing to a worker thread pool, and while java-concurrent instrumentation
       // normally propagates context across ThreadPoolExecutor, the connection-based lookup is
       // more robust as it doesn't depend on automatic context propagation.
@@ -73,7 +73,7 @@ public final class SynapsePassthruInstrumentation extends InstrumenterModule.Tra
         }
       }
       if (null == span) {
-        span = activeSpan();
+        span = currentSpan();
       }
       if (null != span) {
         message.setNonReplicableProperty(SYNAPSE_CONTEXT_KEY, span);

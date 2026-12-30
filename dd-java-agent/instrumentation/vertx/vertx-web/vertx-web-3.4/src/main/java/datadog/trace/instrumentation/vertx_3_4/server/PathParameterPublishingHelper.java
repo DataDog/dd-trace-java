@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.vertx_3_4.server;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.BlockResponseFunction;
@@ -24,7 +23,7 @@ public class PathParameterPublishingHelper {
   private static final Logger log = LoggerFactory.getLogger(PathParameterPublishingHelper.class);
 
   public static Throwable publishParams(Map<String, String> params) {
-    AgentSpan agentSpan = activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan == null) {
       return null;
     }

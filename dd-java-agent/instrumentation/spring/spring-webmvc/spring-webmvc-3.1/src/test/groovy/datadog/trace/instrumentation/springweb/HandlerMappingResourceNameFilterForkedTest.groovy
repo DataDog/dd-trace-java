@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.springweb
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.ComponentScan
@@ -14,7 +15,6 @@ import javax.servlet.FilterChain
 import javax.servlet.http.HttpServletResponse
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE
 
 @WebAppConfiguration // TODO this doesn't exist in 3.1.0 so will need rework if we want to test that version
@@ -39,7 +39,7 @@ class HandlerMappingResourceNameFilterForkedTest extends InstrumentationSpecific
 
     when:
     runUnderTrace("test-servlet", {
-      request.setAttribute(DD_CONTEXT_ATTRIBUTE, activeSpan().spanContext())
+      request.setAttribute(DD_CONTEXT_ATTRIBUTE, AgentSpan.current().spanContext())
       filter.doFilterInternal(request, response, filterChain)
     })
 

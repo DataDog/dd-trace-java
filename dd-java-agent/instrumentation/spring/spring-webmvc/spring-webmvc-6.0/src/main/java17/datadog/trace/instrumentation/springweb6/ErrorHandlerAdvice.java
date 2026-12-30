@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.springweb6;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.ErrorPriorities;
@@ -9,7 +9,7 @@ import net.bytebuddy.asm.Advice;
 public class ErrorHandlerAdvice {
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void nameResource(@Advice.Argument(3) final Exception exception) {
-    final AgentSpan span = activeSpan();
+    final AgentSpan span = currentSpan();
     if (span != null && exception != null) {
       boolean alreadyError = span.isError();
       SpringWebHttpServerDecorator.DECORATE.onError(span, exception);

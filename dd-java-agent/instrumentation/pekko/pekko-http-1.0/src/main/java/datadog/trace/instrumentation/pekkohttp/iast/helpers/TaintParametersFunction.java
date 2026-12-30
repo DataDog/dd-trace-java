@@ -4,7 +4,7 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.propagation.PropagationModule;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import scala.Function1;
 import scala.Option;
 import scala.Tuple1;
@@ -34,7 +34,7 @@ public class TaintParametersFunction<T> implements Function1<Tuple1<T>, Tuple1<T
       value = option.get();
     }
 
-    IastContext ctx = IastContext.Provider.get(AgentTracer.activeSpan());
+    IastContext ctx = IastContext.Provider.get(AgentSpan.current());
     if (ctx == null) {
       return v1;
     }

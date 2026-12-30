@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.play27.appsec;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
@@ -46,7 +44,7 @@ public class ArgumentCaptureAdvice {
         return delegate.apply(req, null);
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan == null) {
         return delegate.apply(req, o1);
       }
@@ -83,7 +81,7 @@ public class ArgumentCaptureAdvice {
         return delegate.apply(req, null, null);
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan == null) {
         return delegate.apply(req, o1, o2);
       }
@@ -123,7 +121,7 @@ public class ArgumentCaptureAdvice {
         return delegate.apply(req, null, null, null);
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = AgentSpan.current();
       if (agentSpan == null) {
         return delegate.apply(req, o1, o2, o3);
       }

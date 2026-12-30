@@ -1,4 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -57,7 +56,7 @@ public class NativeEndpoints {
 
     void recordMessage(String message) {
       messages.add(message);
-      messageSpans.add(activeSpan());
+      messageSpans.add(AgentSpan.current());
       if (onMessage != null) {
         onMessage.run();
       }

@@ -1,6 +1,6 @@
 package server;
 
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 
@@ -11,7 +11,7 @@ public class VertxMiddlewareTestServer extends VertxTestServer {
   }
 
   private static void firstHandler(final RoutingContext ctx) {
-    AgentTracer.activeSpan().setTag("before", true);
+    AgentSpan.current().setTag("before", true);
     ctx.next();
   }
 }

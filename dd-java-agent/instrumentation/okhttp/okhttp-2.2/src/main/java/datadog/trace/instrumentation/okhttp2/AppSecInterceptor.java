@@ -50,7 +50,7 @@ public class AppSecInterceptor implements Interceptor {
   @Override
   public Response intercept(final Chain chain) throws IOException {
     Request request = chain.request();
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     final RequestContext ctx = span == null ? null : span.getRequestContext();
     if (ctx == null) {
       return chain.proceed(request);

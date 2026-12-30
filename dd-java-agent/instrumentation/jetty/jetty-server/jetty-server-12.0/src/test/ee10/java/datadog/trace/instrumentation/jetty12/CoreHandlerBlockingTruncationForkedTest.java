@@ -230,7 +230,7 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
     @Override
     public boolean handle(Request request, Response response, Callback callback) {
       try {
-        AgentSpan span = AgentTracer.activeSpan();
+        AgentSpan span = AgentSpan.current();
         RequestContext reqCtx = span == null ? null : span.getRequestContext();
         BlockResponseFunction brf = reqCtx == null ? null : reqCtx.getBlockResponseFunction();
         if (brf == null) {
