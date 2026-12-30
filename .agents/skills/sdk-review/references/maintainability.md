@@ -66,6 +66,8 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 
 ## 3. Comments and Javadoc
 
+Read and apply the [clarify-java-comments skill](../../clarify-java-comments/SKILL.md) to changed Java Javadocs and explanatory code comments. Use its documentation review guidance within this review's frozen scope and read-only restrictions, and report findings with this skill's severity scale and format.
+
 ### MAINT-3.1: Delete LLM reasoning, change narration and internal notes from comments
 - Flag: a new comment of three or more lines on a single statement, field, branch or class placement; a comment starting `NOTE:`; a comment that explains how the code differs from a previous version ("isValid(), not == ZERO: ..."); or a test class Javadoc longer than two lines. Check every new comment in the diff, including tests.
 - Not when: the comment explains a decision, contract or encoding that the code can't show (why a check is kept, what a numeric range means).
@@ -150,3 +152,5 @@ The [techdebt skill](../../techdebt/SKILL.md) is a separate, refactor-only revie
 - A hardcoded floor in a build check (class count, jar size) that is meant to catch regressions, when deriving it from sources would hide them.
 - A hand-written `compareTo` kept for measured performance, or a missing `toString()` on DTOs whose siblings don't have one.
 - An `xInBytes`-style accessor name that matches existing codebase naming (`Payload.sizeInBytes`).
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->
