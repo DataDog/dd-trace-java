@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import datadog.trace.api.datastreams.StatsPoint;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -15,7 +15,7 @@ public class PayloadSizeAdvice {
    */
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void onEnter(@Advice.Argument(value = 0) int estimatedPayloadSize) {
-    StatsPoint saved = activeSpan().spanContext().getPathwayContext().getSavedStats();
+    StatsPoint saved = currentSpan().spanContext().getPathwayContext().getSavedStats();
     if (saved != null) {
       // create new stats including the payload size
       StatsPoint updated =

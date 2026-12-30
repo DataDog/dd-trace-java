@@ -43,7 +43,7 @@ public class OTTracer implements Tracer {
 
   @Override
   public Span activeSpan() {
-    return converter.toSpan(AgentTracer.activeSpan());
+    return converter.toSpan(AgentSpan.current());
   }
 
   @Override

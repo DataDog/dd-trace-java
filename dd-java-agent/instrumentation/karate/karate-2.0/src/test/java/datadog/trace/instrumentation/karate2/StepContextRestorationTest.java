@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.common.writer.ListWriter;
@@ -73,7 +74,7 @@ class StepContextRestorationTest extends DDJavaSpecification {
             testContextStore(FeatureRuntime.class, FeatureSuite.class),
             steps);
     hook.onEvent(StepRunEvent.enter(step, runtime));
-    DDSpan stepSpan = (DDSpan) AgentTracer.activeSpan();
+    DDSpan stepSpan = (DDSpan) AgentSpan.current();
     DDSpan applicationSpan = (DDSpan) tracer.startSpan("test", "application");
     applicationSpan.swap();
 

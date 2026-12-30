@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.aerospike4
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.aerospike.client.AerospikeClient
 import com.aerospike.client.AerospikeException
 import com.aerospike.client.Bin
@@ -22,7 +23,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static java.util.concurrent.TimeUnit.SECONDS
 import static org.junit.jupiter.api.Assertions.fail
 
@@ -93,12 +93,12 @@ abstract class AerospikeAsyncClientTest extends AerospikeBaseTest {
 
     when:
     runUnderTrace("rejected-async-get") {
-      def caller = activeSpan()
+      def caller = AgentSpan.current()
       try {
         // Command construction dereferences the key before event-loop submission.
         client.get(eventLoop, listener, (Policy) null, (Key) null)
       } finally {
-        assert activeSpan().is(caller)
+        assert AgentSpan.current().is(caller)
       }
     }
 
@@ -107,7 +107,7 @@ abstract class AerospikeAsyncClientTest extends AerospikeBaseTest {
     failure.class == NullPointerException
     failure.stackTrace[0].className.startsWith("com.aerospike.client.")
     callbacks.get() == 0
-    activeSpan() == null
+    AgentSpan.current() == null
     assertTraces(1) {
       trace(2) {
         sortSpansByStart()
@@ -147,7 +147,7 @@ abstract class AerospikeAsyncClientTest extends AerospikeBaseTest {
     callbacks.get() == 0
     recovered.bins == [name: "recovered"]
     recovered.generation == 1
-    activeSpan() == null
+    AgentSpan.current() == null
     assertTraces(2) {
       sortSpansByStart()
       trace(1) {

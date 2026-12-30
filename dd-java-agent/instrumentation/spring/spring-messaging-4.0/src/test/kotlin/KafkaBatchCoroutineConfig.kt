@@ -1,6 +1,6 @@
 package listener
 
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 import datadog.trace.core.DDSpan
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +81,7 @@ class KafkaBatchCoroutineListener : AsyncObservationSupport() {
     containerFactory = "batchListenerContainerFactory"
   )
   suspend fun consume(records: List<ConsumerRecord<String, String>>) {
-    recordActiveParentFinished((activeSpan() as DDSpan).isFinished)
+    recordActiveParentFinished((AgentSpan.current() as DDSpan).isFinished)
     // Keep the test gate from blocking the coroutine dispatcher while the test holds the listener open.
     withContext(Dispatchers.IO) {
       markAsyncStarted()

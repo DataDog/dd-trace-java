@@ -25,6 +25,7 @@ import datadog.trace.api.civisibility.execution.TestExecutionPolicy;
 import datadog.trace.api.civisibility.execution.TestExecutionTracker;
 import datadog.trace.api.civisibility.execution.TestStatus;
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
 import datadog.trace.civisibility.events.NoOpTestEventsHandler;
@@ -81,7 +82,7 @@ class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
     assertTrue(handler.attempts.get(1).isError());
     assertFalse(handler.attempts.get(2).isError());
     assertTrue(handler.attempts.stream().allMatch(DDSpan::isFinished));
-    assertNull(AgentTracer.activeSpan());
+    assertNull(AgentSpan.current());
   }
 
   private static final class RetryHandler
@@ -132,7 +133,7 @@ class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
 
     @Override
     public void onTestFinish(TestDescriptor test, Long endTime, TestExecutionTracker tracker) {
-      assertSame(current, AgentTracer.activeSpan());
+      assertSame(current, AgentSpan.current());
       tracker.registerExecution(current.isError() ? TestStatus.fail : TestStatus.pass, 0);
       if (legacyContextManager) {
         AgentTracer.get().closeActive();

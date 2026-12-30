@@ -1,8 +1,8 @@
 package datadog.trace.instrumentation.aws.v0;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.aws.v0.OnErrorDecorator.CONTEXT_CONTEXT_KEY;
 import static datadog.trace.instrumentation.aws.v0.OnErrorDecorator.DECORATE;
@@ -56,7 +56,7 @@ public final class RequestExecutorInstrumentation
         @Advice.Thrown final Throwable throwable) {
 
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
-        final AgentSpan activeSpan = activeSpan();
+        final AgentSpan activeSpan = currentSpan();
         // check name in case TracingRequestHandler failed to activate the span
         if (activeSpan != null
             && (AwsNameCache.spanName(request).equals(activeSpan.getSpanName())

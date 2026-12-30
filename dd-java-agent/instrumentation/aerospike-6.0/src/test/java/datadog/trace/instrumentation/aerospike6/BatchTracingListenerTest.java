@@ -196,7 +196,7 @@ class BatchTracingListenerTest {
             invocation -> {
               Object[] args = invocation.getArguments();
               assertSame(ambient, Context.current());
-              assertSame(foreignSpan, AgentSpan.fromContext(Context.current()));
+              assertSame(foreignSpan, AgentSpan.current());
               assertEquals("foreign", Context.current().get(marker));
               calls.incrementAndGet();
               if (throwsOnLastRecord && args.length == 2 && (int) args[1] == 2) {
@@ -414,7 +414,7 @@ class BatchTracingListenerTest {
 
     void assertCapturedContext() {
       assertEquals("captured", Context.current().get(MARKER));
-      assertSame(span, AgentSpan.fromContext(Context.current()));
+      assertSame(span, AgentSpan.current());
     }
 
     void assertCompleted(int resumes, int releases) {

@@ -1,6 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.core.DDSpan;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -62,8 +62,9 @@ class CamelMessagingTest extends AbstractCamelTest {
                         assertEquals("payload", exchange.getMessage().getBody(String.class));
                         assertEquals(
                             "retained", exchange.getMessage().getHeader("applicationHeader"));
-                        assertNotNull(activeSpan());
-                        assertEquals("camel.route", activeSpan().getOperationName().toString());
+                        assertNotNull(AgentSpan.current());
+                        assertEquals(
+                            "camel.route", AgentSpan.current().getOperationName().toString());
                         JmsMessage message = (JmsMessage) exchange.getIn();
                         wireParent.set(
                             message
@@ -79,12 +80,12 @@ class CamelMessagingTest extends AbstractCamelTest {
             });
         context.start();
         try (ProducerTemplate producer = context.createProducerTemplate()) {
-          assertNull(activeSpan());
+          assertNull(AgentSpan.current());
           producer.sendBodyAndHeader("direct:send", "payload", "applicationHeader", "retained");
           assertTrue(
               received.await(TIMEOUT_SECONDS, SECONDS), "the broker must deliver the message");
           assertNull(failure.get(), "receiving route assertions must succeed");
-          assertNull(activeSpan());
+          assertNull(AgentSpan.current());
           // AUTO_ACKNOWLEDGE consumer spans finish on the next receive iteration.
           blockUntilTracesMatch(traces -> traces.stream().flatMap(List::stream).count() >= 4);
         }

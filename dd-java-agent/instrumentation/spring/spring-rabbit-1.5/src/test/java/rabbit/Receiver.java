@@ -1,7 +1,7 @@
 package rabbit;
 
 import datadog.trace.api.Trace;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.concurrent.CountDownLatch;
 import org.springframework.stereotype.Component;
 
@@ -12,7 +12,7 @@ public class Receiver {
 
   @Trace(operationName = "receive")
   public void receiveMessage(String message) {
-    assert null != AgentTracer.activeSpan() : "no active span during message receipt";
+    assert null != AgentSpan.current() : "no active span during message receipt";
     latch.countDown();
   }
 }

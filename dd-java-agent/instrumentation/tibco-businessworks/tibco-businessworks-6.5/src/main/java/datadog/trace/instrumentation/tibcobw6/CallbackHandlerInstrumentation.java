@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.tibcobw6;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.tibcobw6.TibcoDecorator.TIBCO_BW;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
@@ -41,8 +41,8 @@ public class CallbackHandlerInstrumentation extends AbstractTibcoInstrumentation
     public static void exit(@Advice.This JMSMessageCallBackHandler handler) {
       String pinnedName =
           InstrumentationContext.get(JMSMessageCallBackHandler.class, String.class).get(handler);
-      if (pinnedName != null && activeSpan() != null) {
-        final AgentSpan span = activeSpan();
+      if (pinnedName != null && currentSpan() != null) {
+        final AgentSpan span = currentSpan();
         AgentSpan root = span.getLocalRootSpan();
         if (root != null) {
           root.setServiceName(pinnedName, TIBCO_BW);

@@ -46,7 +46,7 @@ public class OTScopeManager implements ScopeManager {
   @Deprecated
   @Override
   public Scope active() {
-    AgentSpan agentSpan = tracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (null == agentSpan) {
       return null;
     }
@@ -101,7 +101,7 @@ public class OTScopeManager implements ScopeManager {
 
     @Override
     public void close() {
-      if (agentSpan == tracer.activeSpan()) {
+      if (agentSpan == AgentSpan.current()) {
         if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
           tracer.closeActive();
         } else if (!unsupportedCloseLogged) {

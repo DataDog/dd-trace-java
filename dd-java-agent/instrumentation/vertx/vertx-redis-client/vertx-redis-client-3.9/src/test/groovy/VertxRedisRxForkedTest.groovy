@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.core.DDSpan
 import io.vertx.reactivex.redis.client.Command
 import io.vertx.reactivex.redis.client.RedisConnection
@@ -9,7 +10,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 
 class VertxRedisRxForkedTest extends VertxRedisTestBase {
@@ -87,7 +87,7 @@ class VertxRedisRxForkedTest extends VertxRedisTestBase {
     def parentSpan = runUnderTrace("parent") {
       result = runWithHandler(request)
       blockUntilChildSpansFinished(1)
-      activeSpan() as DDSpan
+      AgentSpan.current() as DDSpan
     }
     TEST_WRITER.waitUntilReported(parentSpan)
     result

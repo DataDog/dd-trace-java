@@ -1,5 +1,6 @@
 package test.hazelcast.v4
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.hazelcast.client.HazelcastClient
 import com.hazelcast.client.config.ClientConfig
 import com.hazelcast.config.Config
@@ -25,7 +26,6 @@ import java.util.concurrent.TimeUnit
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 abstract class HazelcastTest extends VersionedNamingTestBase {
 
@@ -415,7 +415,7 @@ abstract class HazelcastTest extends VersionedNamingTestBase {
     cleanup:
     def cleanupSpan = runUnderTrace("cleanup") {
       semaphore?.release()
-      activeSpan()
+      AgentSpan.current()
     }
     TEST_WRITER.waitUntilReported(cleanupSpan as DDSpan)
   }

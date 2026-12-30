@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import com.redis.testcontainers.RedisContainer
 import datadog.trace.agent.test.asserts.ListWriterAssert
 import datadog.trace.agent.test.asserts.TraceAssert
@@ -27,7 +28,6 @@ import java.util.function.Function
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 abstract class VertxRedisTestBase extends VersionedNamingTestBase {
 
@@ -81,7 +81,7 @@ abstract class VertxRedisTestBase extends VersionedNamingTestBase {
     def cleanupSpan = runUnderTrace("cleanup") {
       redis.send(Request.cmd(Command.FLUSHALL), Promise.promise())
       blockUntilChildSpansFinished(1)
-      activeSpan() as DDSpan
+      AgentSpan.current() as DDSpan
     }
     TEST_WRITER.waitUntilReported(cleanupSpan)
     TEST_WRITER.start()
@@ -110,7 +110,7 @@ abstract class VertxRedisTestBase extends VersionedNamingTestBase {
     def parentSpan = runUnderTrace("parent") {
       result = runWithHandler(redisCommand, resultFunction)
       blockUntilChildSpansFinished(2)
-      activeSpan() as DDSpan
+      AgentSpan.current() as DDSpan
     }
     TEST_WRITER.waitUntilReported(parentSpan)
     result

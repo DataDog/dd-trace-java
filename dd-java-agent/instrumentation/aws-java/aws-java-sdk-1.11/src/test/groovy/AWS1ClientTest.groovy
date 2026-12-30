@@ -1,7 +1,7 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
 import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT_MANAGER_ENABLED
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 import com.amazonaws.AmazonClientException
 import com.amazonaws.AmazonWebServiceClient
@@ -393,7 +393,7 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
     client.getObject("someBucket", "someKey")
 
     then:
-    activeSpan() == null
+    AgentSpan.current() == null
     thrown RuntimeException
 
     assertTraces(1) {
@@ -445,7 +445,7 @@ abstract class AWS1ClientTest extends VersionedNamingTestBase {
     client.getObject("someBucket", "someKey")
 
     then:
-    activeSpan() == null
+    AgentSpan.current() == null
     thrown AmazonClientException
 
     assertTraces(1) {

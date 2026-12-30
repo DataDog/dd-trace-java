@@ -29,7 +29,7 @@ public class OtelTracer implements Tracer {
 
   @Override
   public Span getCurrentSpan() {
-    return converter.toSpan(tracer.activeSpan());
+    return converter.toSpan(AgentSpan.current());
   }
 
   @Override
