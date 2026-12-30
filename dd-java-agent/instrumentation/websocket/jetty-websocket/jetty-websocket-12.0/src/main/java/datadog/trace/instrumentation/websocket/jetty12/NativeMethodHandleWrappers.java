@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.websocket.jetty12;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static java.lang.invoke.MethodHandles.dropArguments;
 import static java.lang.invoke.MethodHandles.insertArguments;
@@ -114,7 +113,7 @@ public class NativeMethodHandleWrappers {
   private static ContextScope startMessage(
       HandlerContext.Receiver context, Object data, boolean partial) {
     try {
-      return activateSpan(DECORATE.startInboundFrameSpan(context, data, partial));
+      return DECORATE.startInboundFrameSpan(context, data, partial).attachWithContext();
     } catch (Throwable t) {
       ExceptionLogger.LOGGER.debug("Unable to start native Jetty WebSocket span", t);
       return null;
@@ -332,7 +331,7 @@ public class NativeMethodHandleWrappers {
       throws Throwable {
     ContextScope scope = null;
     try {
-      scope = activateSpan(DECORATE.startInboundCloseSpan(context, reason, code));
+      scope = DECORATE.startInboundCloseSpan(context, reason, code).attachWithContext();
     } catch (Throwable t) {
       ExceptionLogger.LOGGER.debug("Unable to start native Jetty WebSocket close span", t);
     }

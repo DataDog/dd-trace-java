@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.vertx_grpcio_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
 import static java.util.Collections.singleton;
 
@@ -37,20 +36,20 @@ public final class VertxGrpcClientListener<T>
 
   @Override
   public void onHeaders(Metadata headers) {
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       super.onHeaders(headers);
     }
   }
 
   @Override
   public void onMessage(T message) {
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       AgentSpan messageSpan = TRACE_MESSAGES ? DECORATE.startMessage(span) : null;
       if (messageSpan == null) {
         super.onMessage(message);
         return;
       }
-      try (ContextScope messageScope = activateSpan(messageSpan)) {
+      try (ContextScope messageScope = messageSpan.attachWithContext()) {
         super.onMessage(message);
       } finally {
         messageSpan.finish();
@@ -60,14 +59,14 @@ public final class VertxGrpcClientListener<T>
 
   @Override
   public void onReady() {
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       super.onReady();
     }
   }
 
   @Override
   public void onClose(Status status, Metadata trailers) {
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       try {
         super.onClose(status, trailers);
       } finally {

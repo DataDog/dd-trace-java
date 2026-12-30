@@ -22,7 +22,6 @@ import test.TestService
 
 import javax.xml.namespace.QName
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 import static org.apache.axiom.om.OMAbstractFactory.getSOAP11Factory
 import static org.apache.axis2.Constants.SERVICE_CLASS
@@ -85,7 +84,7 @@ class AxisTransportForkedTest extends InstrumentationSpecification {
     // no action, expect span to use testDestination
     AgentSpan span0 = startSpan('test', 'test')
     span0.setServiceName('testSpan')
-    activateSpan(span0).withCloseable {
+    span0.attachWithContext().withCloseable {
       AxisEngine.send(message1)
       AxisEngine.send(message2)
     }

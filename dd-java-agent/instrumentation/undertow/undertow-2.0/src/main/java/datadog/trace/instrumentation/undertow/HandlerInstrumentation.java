@@ -24,7 +24,7 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.api.gateway.Flow.Action.RequestBlockingAction;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 import net.bytebuddy.asm.Advice;
@@ -82,7 +82,7 @@ public final class HandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(value = 0, readOnly = false) HttpHandler handler,
         @Advice.Argument(1) final HttpServerExchange exchange,
         @Advice.Local("contextScope") ContextScope scope) {
-      AgentSpan activeSpan = AgentTracer.activeSpan();
+      AgentSpan activeSpan = Java8BytecodeBridge.currentSpan();
       if (activeSpan != null) {
         AgentSpan localRootSpan = activeSpan.getLocalRootSpan();
         if (DECORATE.spanName().equals(localRootSpan.getSpanName())) {
@@ -111,7 +111,7 @@ public final class HandlerInstrumentation extends InstrumenterModule.Tracing
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, exchange, exchange, parentContext);
 
-      exchange.putAttachment(DATADOG_UNDERTOW_CONTINUATION, span.captureWithContext());
+      exchange.putAttachment(DATADOG_UNDERTOW_CONTINUATION, context.capture());
 
       exchange.addExchangeCompleteListener(ExchangeEndSpanListener.INSTANCE);
 

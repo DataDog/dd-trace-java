@@ -1,8 +1,7 @@
 package datadog.trace.instrumentation.jaxrs2;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.JAX_RS_CONTROLLER;
@@ -33,7 +32,7 @@ public class DefaultRequestContextInstrumentation extends AbstractRequestContext
         @Advice.This final ContainerRequestContext context) {
 
       if (context.getProperty(JaxRsAnnotationsDecorator.ABORT_HANDLED) == null) {
-        final AgentSpan parent = activeSpan();
+        final AgentSpan parent = currentSpan();
         final AgentSpan span = startSpan(JAX_RS_CONTROLLER.toString(), JAX_RS_REQUEST_ABORT);
 
         // Save spans so a more specific instrumentation can run later
@@ -50,7 +49,7 @@ public class DefaultRequestContextInstrumentation extends AbstractRequestContext
           // can only be aborted inside the filter method
         }
 
-        final ContextScope scope = activateSpan(span);
+        final ContextScope scope = span.attachWithContext();
 
         DECORATE.afterStart(span);
         DECORATE.onJaxRsSpan(span, parent, filterClass, method);

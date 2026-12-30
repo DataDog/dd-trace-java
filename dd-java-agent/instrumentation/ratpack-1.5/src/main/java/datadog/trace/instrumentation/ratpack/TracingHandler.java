@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.ratpack;
 
 import static datadog.context.Context.root;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.ratpack.RatpackServerDecorator.DECORATE;
@@ -45,11 +44,11 @@ public final class TracingHandler implements Handler {
 
     boolean setFinalizer = false;
 
-    try (final ContextScope scope = activateSpan(ratpackSpan)) {
+    try (final ContextScope scope = ratpackSpan.attachWithContext()) {
 
       ctx.getResponse()
           .beforeSend(response -> {
-            try (final ContextScope ignored = activateSpan(ratpackSpan)) {
+            try (final ContextScope ignored = ratpackSpan.attachWithContext()) {
               if (nettySpan != null) {
                 // Rename the netty span resource name with the ratpack route.
                 DECORATE.onContext(nettySpan, ctx);

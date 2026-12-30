@@ -7,9 +7,8 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.ha
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.isAnnotatedWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.JAKARTA_RS_CONTROLLER;
@@ -109,7 +108,7 @@ public final class JakartaRsAnnotationsInstrumentation extends InstrumenterModul
       }
 
       // Rename the parent span according to the path represented by these annotations.
-      final AgentSpan parent = activeSpan();
+      final AgentSpan parent = currentSpan();
 
       final AgentSpan span =
           startSpan(JAKARTA_RS_CONTROLLER.toString(), JAKARTA_ENDPOINT_OPERATION_NAME);
@@ -117,7 +116,7 @@ public final class JakartaRsAnnotationsInstrumentation extends InstrumenterModul
       DECORATE.onJakartaRsSpan(span, parent, target.getClass(), method);
       DECORATE.afterStart(span);
 
-      final ContextScope scope = activateSpan(span);
+      final ContextScope scope = span.attachWithContext();
 
       if (contextStore != null && asyncResponse != null) {
         contextStore.put(asyncResponse, span);

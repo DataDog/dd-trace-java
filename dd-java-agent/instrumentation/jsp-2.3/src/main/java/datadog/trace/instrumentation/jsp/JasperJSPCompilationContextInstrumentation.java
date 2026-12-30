@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jsp;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jsp.JSPDecorator.DECORATE;
@@ -45,7 +44,7 @@ public final class JasperJSPCompilationContextInstrumentation extends Instrument
     public static ContextScope onEnter() {
       final AgentSpan span = startSpan(JSP_HTTP_SERVLET.toString(), JSP_COMPILE);
       DECORATE.afterStart(span);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -9,7 +9,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.function.BiConsumer
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 class ResponseConsumerExclusionTest extends InstrumentationSpecification {
@@ -25,7 +24,7 @@ class ResponseConsumerExclusionTest extends InstrumentationSpecification {
       complete(source, response, error)
     }
     def parent = startSpan("test", "parent")
-    def scope = activateSpan(parent)
+    def scope = parent.attachWithContext()
     def clientSpan = startSpan("test", "client")
     def consumer = new ResponseConsumer(clientSpan)
     def ordinary = new OrdinaryConsumer()

@@ -8,7 +8,6 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import io.servicetalk.context.api.ContextMap;
 import net.bytebuddy.asm.Advice;
 
@@ -57,7 +56,7 @@ public class ContextPreservingInstrumentation extends ServiceTalkInstrumentation
       AgentSpan parent =
           InstrumentationContext.get(ContextMap.class, AgentSpan.class).get(contextMap);
       if (parent != null) {
-        return AgentTracer.activateSpan(parent);
+        return parent.attachWithContext();
       }
       return null;
     }

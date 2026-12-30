@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.springwebflux.server;
 
 import static datadog.trace.api.KnownTags.HANDLER_TYPE;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.springwebflux.server.AdviceUtils.constructOperationName;
@@ -48,7 +47,7 @@ public class HandlerAdapterAdvice {
       span.setSpanName(operationName);
       span.setTag(HANDLER_TYPE, handlerType);
 
-      scope = activateSpan(span);
+      scope = span.attachWithContext();
     }
 
     final AgentSpan parentSpan = exchange.getAttribute(AdviceUtils.PARENT_SPAN_ATTRIBUTE);

@@ -3,7 +3,6 @@ import datadog.trace.api.iast.IastContext
 import datadog.trace.api.iast.InstrumentationBridge
 import datadog.trace.api.iast.SourceTypes
 import datadog.trace.api.iast.propagation.PropagationModule
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.TagContext
 
 
@@ -55,7 +54,7 @@ class MultipartInstrumentationTest extends InstrumentationSpecification {
     final ddctx = new TagContext().withRequestContextDataIast(iastCtx)
     final span = TEST_TRACER.startSpan("test", "test-iast-span", ddctx)
     try {
-      return AgentTracer.activateSpan(span).withCloseable(cl)
+      return span.attachWithContext().withCloseable(cl)
     } finally {
       span.finish()
     }

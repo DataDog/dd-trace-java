@@ -1,4 +1,3 @@
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 
@@ -14,7 +13,7 @@ class EndpointWrapper extends Endpoint {
     def endpoint = endpointConfig.getUserProperties().get(Endpoint.name) as Endpoint
     assert endpoint != null
     session.getUserProperties().put(Endpoint.name, endpoint)
-    try (def _ = span != null ? activateSpan(span) : null) {
+    try (def _ = span != null ? span.attachWithContext() : null) {
       endpoint.onOpen(session, endpointConfig)
     }
   }

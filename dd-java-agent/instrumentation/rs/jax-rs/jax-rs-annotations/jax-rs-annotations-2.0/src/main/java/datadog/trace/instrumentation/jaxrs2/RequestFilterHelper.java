@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.jaxrs2;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.DECORATE;
@@ -26,10 +24,10 @@ public class RequestFilterHelper {
       AgentSpan span = (AgentSpan) context.getProperty(JaxRsAnnotationsDecorator.ABORT_SPAN);
 
       if (span == null) {
-        parent = activeSpan();
+        parent = AgentSpan.current();
         span = startSpan(JAX_RS_CONTROLLER.toString(), JAX_RS_REQUEST_ABORT);
 
-        final ContextScope scope = activateSpan(span);
+        final ContextScope scope = span.attachWithContext();
 
         DECORATE.afterStart(span);
         DECORATE.onJaxRsSpan(span, parent, resourceClass, method);

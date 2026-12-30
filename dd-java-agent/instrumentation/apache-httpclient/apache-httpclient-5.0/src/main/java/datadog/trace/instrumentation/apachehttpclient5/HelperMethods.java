@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.apachehttpclient5;
 
 import static datadog.context.Context.current;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.apachehttpclient5.ApacheHttpClientDecorator.APACHE_HTTP_CLIENT;
@@ -38,7 +37,7 @@ public class HelperMethods {
 
   private static ContextScope activateHttpSpan(final HttpRequest request) {
     final AgentSpan span = startSpan(APACHE_HTTP_CLIENT.toString(), HTTP_REQUEST);
-    final ContextScope scope = activateSpan(span);
+    final ContextScope scope = span.attachWithContext();
 
     DECORATE.afterStart(span);
     DECORATE.onRequest(span, request);

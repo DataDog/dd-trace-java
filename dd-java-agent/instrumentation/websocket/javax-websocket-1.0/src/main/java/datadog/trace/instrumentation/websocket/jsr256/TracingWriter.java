@@ -1,11 +1,12 @@
 package datadog.trace.instrumentation.websocket.jsr256;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
 
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
+import datadog.trace.bootstrap.instrumentation.api.NoopScope;
 import datadog.trace.bootstrap.instrumentation.websocket.HandlerContext;
 import java.io.IOException;
 import java.io.Writer;
@@ -26,7 +27,9 @@ public class TracingWriter extends Writer {
     if (doTrace) {
       DECORATE.startOutboundFrameSpan(handlerContext, MESSAGE_TYPE_TEXT, len);
     }
-    try (final ContextScope ignored = activateSpan(handlerContext.getWebsocketSpan())) {
+    AgentSpan span = handlerContext.getWebsocketSpan();
+    try (final ContextScope ignored =
+        span != null ? span.attachWithContext() : NoopScope.INSTANCE) {
       delegate.write(cbuf, off, len);
     } finally {
       if (doTrace) {
@@ -43,10 +46,9 @@ public class TracingWriter extends Writer {
   @Override
   public void close() throws IOException {
     final boolean doTrace = CallDepthThreadLocalMap.incrementCallDepth(HandlerContext.class) == 0;
+    AgentSpan span = handlerContext.getWebsocketSpan();
     try (final ContextScope ignored =
-        handlerContext.getWebsocketSpan() != null
-            ? activateSpan(handlerContext.getWebsocketSpan())
-            : null) {
+        span != null ? span.attachWithContext() : NoopScope.INSTANCE) {
       delegate.close();
     } finally {
       if (doTrace) {

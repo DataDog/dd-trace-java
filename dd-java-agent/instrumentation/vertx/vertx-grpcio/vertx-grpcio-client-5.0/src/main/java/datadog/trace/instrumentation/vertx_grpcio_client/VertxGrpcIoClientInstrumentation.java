@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.vertx_grpcio_client;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.isSynthetic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
@@ -142,7 +141,7 @@ public final class VertxGrpcIoClientInstrumentation extends InstrumenterModule.T
       AgentSpan span = tracingListener.span();
       InstrumentationContext.get(ClientCall.class, AgentSpan.class).put(call, span);
       listener = tracingListener;
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

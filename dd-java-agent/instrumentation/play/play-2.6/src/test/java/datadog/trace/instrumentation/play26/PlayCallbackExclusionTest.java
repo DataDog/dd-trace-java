@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.play26;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -54,7 +52,7 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
                   @Override
                   public Flow<Void> apply(RequestContext context, IGSpanInfo spanInfo) {
                     hookCalls.incrementAndGet();
-                    hookSpan.set(activeSpan());
+                    hookSpan.set(AgentSpan.current());
                     hookContext.set(context);
                     return Flow.ResultFlow.empty();
                   }
@@ -71,21 +69,21 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
     AgentSpan worker = workerActive ? startSpan("test", "worker") : null;
     try {
       int before = ScopeDiagnostics.report().records().size();
-      try (ContextScope scope = activateSpan(request)) {
+      try (ContextScope scope = request.attachWithContext()) {
         promise.future().onComplete(new RequestCompleteCallback(scope), executor);
       }
       assertEquals(0, ScopeDiagnostics.report().records().size() - before);
-      try (ContextScope ignored = workerActive ? activateSpan(worker) : null) {
+      try (ContextScope ignored = workerActive ? worker.attachWithContext() : null) {
         before = ScopeDiagnostics.report().records().size();
         promise.complete(outcome);
         executor.drain();
         assertEquals(0, ScopeDiagnostics.report().records().size() - before);
-        assertSame(worker, activeSpan());
+        assertSame(worker, AgentSpan.current());
       }
       assertEquals(1, hookCalls.get());
       assertSame(request, hookSpan.get());
       assertSame(requestData, hookContext.get().getData(RequestContextSlot.IAST));
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       subscription.cancel();
       promise.tryComplete(outcome);
@@ -108,7 +106,7 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
     QueuedExecutionContext executor = new QueuedExecutionContext();
     ApplicationCallback application = new ApplicationCallback();
     AgentSpan request = startSpan("test", "play.request");
-    ContextScope scope = activateSpan(request);
+    ContextScope scope = request.attachWithContext();
 
     try {
       int before = ScopeDiagnostics.report().records().size();
@@ -153,7 +151,7 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
     @Override
     public Object apply(Try<Result> result) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
       child = (DDSpan) startSpan("test", "application");
       child.finish();
       return null;

@@ -2,8 +2,7 @@ package datadog.trace.instrumentation.grpc.client;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -50,8 +49,8 @@ public final class MessagesAvailableInstrumentation
   public static final class ReceiveMessages {
     @Advice.OnMethodEnter
     public static ContextScope before() {
-      AgentSpan messageSpan = DECORATE.startMessage(activeSpan());
-      return messageSpan == null ? null : activateSpan(messageSpan);
+      AgentSpan messageSpan = DECORATE.startMessage(currentSpan());
+      return messageSpan == null ? null : messageSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class)
