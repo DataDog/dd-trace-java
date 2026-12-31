@@ -62,6 +62,13 @@ public class Java8BytecodeBridge {
   }
 
   /**
+   * @see Baggage#current()
+   */
+  public static Baggage currentBaggage() {
+    return Baggage.current();
+  }
+
+  /**
    * @see Baggage#fromContext(Context)
    */
   public static Baggage baggageFromContext(Context context) {
