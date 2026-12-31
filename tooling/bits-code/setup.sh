@@ -42,8 +42,8 @@ all_commands_available() {
 }
 
 ensure_base_packages() {
-  local packages=(ca-certificates curl git unzip zip procps gcc g++ make)
-  if all_commands_available curl git unzip zip awk gcc g++ make; then
+  local packages=(ca-certificates curl git unzip zip procps gcc g++ make bc time netcat-openbsd)
+  if all_commands_available curl git unzip zip awk gcc g++ make bc nc && [ -x /usr/bin/time ]; then
     log "Base build packages are already available"
     return
   fi
@@ -141,6 +141,8 @@ configure_gradle_jvm_proxy() {
   local proxy_host_port
   local proxy_host
   local proxy_port
+  local gradle_props="${GRADLE_USER_HOME}/gradle.properties"
+  local tmp_props
 
   if [ -z "${proxy_url}" ]; then
     warn "HTTPS_PROXY is not configured; Gradle may not reach private repository endpoints"
@@ -157,25 +159,54 @@ configure_gradle_jvm_proxy() {
   fi
 
   log "Configuring Gradle to use the Bits runner HTTP proxy"
+  mkdir -p "${GRADLE_USER_HOME}"
+  tmp_props="$(mktemp "${GRADLE_USER_HOME}/gradle.properties.XXXXXX")"
+  if [ -f "${gradle_props}" ]; then
+    awk '
+      /^systemProp\.(http|https)\.proxy(Host|Port)=/ || /^systemProp\.http\.nonProxyHosts=/ { next }
+      { buf = buf $0 "\n" }
+      /[^[:space:]]/ { printf "%s", buf; buf = "" }
+    ' "${gradle_props}" >"${tmp_props}"
+  fi
+  if [ -s "${tmp_props}" ]; then
+    printf '\n' >>"${tmp_props}"
+  fi
   {
-    printf '\nsystemProp.http.proxyHost=%s\n' "${proxy_host}"
+    printf 'systemProp.http.proxyHost=%s\n' "${proxy_host}"
     printf 'systemProp.http.proxyPort=%s\n' "${proxy_port}"
     printf 'systemProp.https.proxyHost=%s\n' "${proxy_host}"
     printf 'systemProp.https.proxyPort=%s\n' "${proxy_port}"
     printf 'systemProp.http.nonProxyHosts=localhost|127.*\n'
-  } >>"${GRADLE_USER_HOME}/gradle.properties"
+  } >>"${tmp_props}"
+  mv "${tmp_props}" "${gradle_props}"
 }
 
 initialize_optional_submodules() {
+  local ffe_submodule="dd-openfeature/src/test/fixtures/ffe-system-test-data"
+
   if [ ! -f .gitmodules ]; then
     return
   fi
 
-  log "Initializing optional repository submodules for the snapshot"
-  git submodule sync --recursive
-  git submodule update --init --recursive --depth 1 || {
-    warn "Unable to initialize one or more optional submodules in this sandbox"
-  }
+  log "Initializing ${ffe_submodule} submodule for the snapshot"
+  if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
+    if git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
+      [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
+      git -C "${ffe_submodule}" reset --hard HEAD || warn "Unable to reset ${ffe_submodule}"
+    fi
+  fi
+
+  git submodule sync -- "${ffe_submodule}"
+  if ! git submodule update --init --force -- "${ffe_submodule}"; then
+    warn "Unable to initialize ${ffe_submodule} in this sandbox"
+    return
+  fi
+
+  if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
+    if [ "$(git -C "${ffe_submodule}" rev-parse --is-shallow-repository)" = "true" ]; then
+      git -C "${ffe_submodule}" fetch --unshallow || warn "Unable to unshallow ${ffe_submodule}"
+    fi
+  fi
 }
 
 record_snapshot_revision() {
@@ -184,21 +215,21 @@ record_snapshot_revision() {
   log "Recorded snapshot revision $(cat "${marker}")"
 }
 
-run_focused_test_with_retries() {
+run_gradle_with_retries() {
+  local label="$1"
+  shift
   local attempt=1
   local max_attempts=2
   local retry_delay=10
 
   while [ "$attempt" -le "$max_attempts" ]; do
-    log "Running DDSpanIdTest (attempt $attempt/$max_attempts)"
-    if ./gradlew --no-daemon --no-parallel --max-workers=2 \
-      :dd-trace-api:test \
-      --tests "datadog.trace.api.DDSpanIdTest"; then
+    log "Running ${label} (attempt $attempt/$max_attempts)"
+    if ./gradlew --no-daemon --no-parallel --max-workers=2 "$@"; then
       return 0
     fi
 
     if [ "$attempt" -eq "$max_attempts" ]; then
-      warn "Focused Gradle test failed after $max_attempts attempts"
+      warn "${label} failed after $max_attempts attempts"
       return 1
     fi
 
@@ -219,7 +250,9 @@ main() {
   initialize_optional_submodules
   configure_gradle_dependency_proxies
   configure_gradle_jvm_proxy
-  run_focused_test_with_retries
+  run_gradle_with_retries "DDSpanIdTest and Spotless warm-up" \
+    :dd-trace-api:spotlessCheck \
+    :dd-trace-api:test --tests "datadog.trace.api.DDSpanIdTest"
   record_snapshot_revision
   log "Repository setup and focused test complete"
 }

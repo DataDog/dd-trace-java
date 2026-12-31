@@ -13,6 +13,7 @@ gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
 snapshot_marker="${gradle_user_home}/.dd-trace-java-bits-snapshot-sha"
 proxy_init_source="build-logic/smoke-test-app/src/main/resources/datadog/buildlogic/smoketest/proxy-repositories.init.gradle.kts"
 proxy_init_target="${gradle_user_home}/init.d/dd-trace-java-proxy-repositories.init.gradle.kts"
+ffe_submodule="dd-openfeature/src/test/fixtures/ffe-system-test-data"
 snapshot_sha=""
 refresh_submodules=false
 refresh_gradle=false
@@ -24,8 +25,7 @@ fi
 if [ -n "${snapshot_sha}" ] && git cat-file -e "${snapshot_sha}^{commit}" 2>/dev/null; then
   if ! git diff --quiet "${snapshot_sha}" HEAD -- \
     .gitmodules \
-    dd-java-agent/agent-jmxfetch/integrations-core \
-    dd-openfeature/src/test/fixtures/ffe-system-test-data; then
+    "${ffe_submodule}"; then
     refresh_submodules=true
   fi
 
@@ -47,8 +47,7 @@ else
 
     if ! git diff --quiet "${snapshot_sha}" HEAD -- \
       .gitmodules \
-      dd-java-agent/agent-jmxfetch/integrations-core \
-      dd-openfeature/src/test/fixtures/ffe-system-test-data; then
+      "${ffe_submodule}"; then
       refresh_submodules=true
     fi
 
@@ -77,28 +76,48 @@ if [ -f "${proxy_init_source}" ]; then
   fi
 fi
 
-if [ "${refresh_submodules}" = false ]; then
-  if ! submodule_status="$(git submodule status --recursive)" ||
+if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
+  if git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
+    [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
+    log "Restoring clean working tree for ${ffe_submodule}"
+    git -C "${ffe_submodule}" reset --hard HEAD || {
+      warn "Unable to reset ${ffe_submodule} working tree"
+    }
+  fi
+fi
+
+if [ "${refresh_submodules}" = false ] && [ -f .gitmodules ]; then
+  if ! submodule_status="$(git submodule status -- "${ffe_submodule}")" ||
     grep -q '^[-+U]' <<<"${submodule_status}"; then
     refresh_submodules=true
   fi
 fi
 
-if [ "${refresh_submodules}" = true ]; then
-  log "Refreshing repository submodules"
-  git submodule sync --recursive
-  git submodule update --init --recursive --depth 1 || {
-    warn "Unable to update one or more optional submodules in this sandbox"
+if [ "${refresh_submodules}" = true ] && [ -f .gitmodules ]; then
+  log "Refreshing ${ffe_submodule} submodule"
+  git submodule sync -- "${ffe_submodule}"
+  git submodule update --init --force -- "${ffe_submodule}" || {
+    warn "Unable to update ${ffe_submodule} in this sandbox"
   }
 else
-  log "Submodule checkouts match the gitlinks; skipping update"
+  log "Submodule checkout matches the gitlink; skipping update"
+fi
+
+if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
+  if [ "$(git -C "${ffe_submodule}" rev-parse --is-shallow-repository)" = "true" ]; then
+    git -C "${ffe_submodule}" fetch --unshallow || warn "Unable to unshallow ${ffe_submodule}"
+  fi
 fi
 
 if [ "${refresh_gradle}" = true ]; then
   log "Gradle configuration changed; refreshing the configuration cache"
-  ./gradlew --no-daemon --no-parallel --max-workers=2 help || {
-    warn "Gradle configuration warm-up could not complete in this sandbox"
-  }
+  if ! ./gradlew --no-daemon --no-parallel --max-workers=2 help; then
+    warn "Gradle warm-up failed (attempt 1/2); retrying in 10s"
+    sleep 10
+    ./gradlew --no-daemon --no-parallel --max-workers=2 help || {
+      warn "Gradle configuration warm-up could not complete in this sandbox"
+    }
+  fi
 else
   log "Gradle configuration inputs are unchanged; preserving the snapshot cache"
 fi

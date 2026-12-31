@@ -16,12 +16,7 @@ In the dd-trace-java repository environment, configure:
 Run both commands from the repository checkout root. Keep the entry-point paths
 stable and validate which revision each hook sees before changing the UI calls.
 
-Setup installs missing build tools and JDK 21 or newer, attempts to initialize
-optional submodules, configures Gradle proxies, runs `DDSpanIdTest` with up to two
-attempts, and records the revision. Update uses that revision marker, falling
-back to `origin/master`, to decide whether to refresh submodules and warm Gradle.
-It also retries uninitialized or mismatched submodules and refreshes changed
-proxy init-script contents.
+Setup installs missing build tools (`bc`, `time`, `netcat-openbsd`, and base compilers) and JDK 21 or newer, initializes the `dd-openfeature/src/test/fixtures/ffe-system-test-data` submodule with full history (intentionally skipping `dd-java-agent/agent-jmxfetch/integrations-core`, which is not allowlisted in Bits Code sandboxes and is handled outside Bits Code by `agent-jmxfetch`'s `submodulesUpdate` task), configures Gradle proxies idempotently, runs `:dd-trace-api:spotlessCheck` and `DDSpanIdTest` in a single Gradle invocation with up to two attempts, and records the revision. Update uses that revision marker, falling back to `origin/master`, to decide whether to refresh `ffe-system-test-data` and warm Gradle (with up to two attempts). It also restores a dirty submodule working tree before checkout, unshallows if needed, and refreshes changed proxy init-script contents.
 
 The scripts use `dd-trace-java-proxy-repositories.init.gradle.kts` in Gradle's
 `init.d` directory and `.dd-trace-java-bits-snapshot-sha` in the Gradle user home.
@@ -43,15 +38,17 @@ activation instructions. A repository commit does not update those settings.
 
 ## Variables and secrets
 
-Use the repository environment's **Variables & Secrets** tab. The current proxy
-configuration has these four environment variables:
+Use the repository environment's **Variables & Secrets** tab. The current configuration uses these environment variables (including the four Gradle proxy variables):
 
 | Name | Used by |
 | --- | --- |
+| `DD_JAVA_VERSION` | Base sandbox JDK selection (keep `21`; Gradle Foojay resolves other toolchains on demand) |
 | `MAVEN_REPOSITORY_PROXY` | Setup's Maven proxy configuration |
 | `GRADLE_PLUGIN_PROXY` | Setup's Gradle plugin proxy configuration |
 | `ORG_GRADLE_PROJECT_mavenRepositoryProxy` | Gradle during setup and agent execution |
 | `ORG_GRADLE_PROJECT_gradlePluginProxy` | Gradle during setup and agent execution |
+| `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` | Optional Docker Hub mirror prefix for Testcontainers images |
+| `TESTCONTAINERS_RYUK_DISABLED` | Set to `true` when running Testcontainers under rootless Podman |
 
 Keep each Gradle property value aligned with its corresponding setup variable.
 The live internal proxy URLs are deployment settings, not repository defaults.
@@ -83,6 +80,8 @@ Preserve **Custom + Organization default** during the script migration. The
 current custom domains, in addition to inherited defaults, are:
 
 ```text
+api.foojay.io
+api.github.com
 archive.eclipse.org
 archive.ubuntu.com
 codeload.github.com
