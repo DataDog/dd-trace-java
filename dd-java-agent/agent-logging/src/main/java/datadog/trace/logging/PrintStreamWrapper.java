@@ -1,7 +1,6 @@
 package datadog.trace.logging;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.FileOutputStream;
@@ -30,7 +29,8 @@ public class PrintStreamWrapper extends PrintStream {
 
   @Override
   public void println(String x) {
-    super.println(x); // log as usual
+    // log as usual
+    super.println(x);
     if (captureOutput) {
       synchronized (this) {
         // Count UTF-8 bytes, including println's line ending. Check and write under one lock so

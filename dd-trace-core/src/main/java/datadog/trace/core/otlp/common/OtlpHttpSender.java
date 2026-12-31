@@ -6,7 +6,6 @@ import static datadog.communication.http.OkHttpUtils.sendWithRetries;
 import static datadog.trace.common.writer.RemoteApi.Response.failed;
 import static datadog.trace.common.writer.RemoteApi.Response.success;
 import static datadog.trace.core.otlp.common.OtlpPayload.JSON_CONTENT_TYPE;
-
 import datadog.communication.http.HttpRetryPolicy;
 import datadog.logging.RatelimitedLogger;
 import datadog.trace.api.config.OtlpConfig.Compression;
@@ -23,20 +22,18 @@ import okhttp3.Request;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Sends chunks of OTLP data over HTTP. */
+/**
+ * Sends chunks of OTLP data over HTTP.
+ */
 public final class OtlpHttpSender implements OtlpSender {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpHttpSender.class);
   private static final RatelimitedLogger RATELIMITED_LOGGER =
       new RatelimitedLogger(LOGGER, 5, TimeUnit.MINUTES);
-
-  private final HttpRetryPolicy.Factory retryPolicy =
-      new HttpRetryPolicy.Factory(5, 100, 2.0, true);
-
+  private final HttpRetryPolicy.Factory retryPolicy = new HttpRetryPolicy.Factory(5, 100, 2.0, true);
   private final HttpUrl url;
   private final boolean unixDomainSocket;
   private final Map<String, String> headers;
   private final boolean gzip;
-
   private final OkHttpClient client;
 
   public OtlpHttpSender(
@@ -44,15 +41,16 @@ public final class OtlpHttpSender implements OtlpSender {
       String signalPath,
       Map<String, String> headers,
       int timeoutMillis,
-      Compression compression) {
-
+      Compression compression
+  ) {
     String unixDomainSocketPath;
     if (endpoint.startsWith("unix://")) {
       unixDomainSocketPath = endpoint.substring(7);
       this.url = HttpUrl.get("http://localhost:4318" + signalPath);
     } else {
       unixDomainSocketPath = null;
-      this.url = HttpUrl.get(endpoint); // HTTP endpoint already includes signal path
+      // HTTP endpoint already includes signal path
+      this.url = HttpUrl.get(endpoint);
     }
 
     this.unixDomainSocket = unixDomainSocketPath != null;
@@ -75,7 +73,8 @@ public final class OtlpHttpSender implements OtlpSender {
     try (okhttp3.Response response = sendWithRetries(client, retryPolicy, request)) {
       if (response.isSuccessful()) {
         if (!declaresSameContentType(response, payload.getContentType())) {
-          return success(response.code()); // not an OTLP body, e.g. a proxy's HTML page
+          // not an OTLP body, e.g. a proxy's HTML page
+          return success(response.code());
         }
         Format format =
             JSON_CONTENT_TYPE.equals(payload.getContentType()) ? Format.JSON : Format.PROTOBUF;
@@ -85,11 +84,15 @@ public final class OtlpHttpSender implements OtlpSender {
           "OTLP export to {} failed with status {}: {}",
           request.url(),
           response.code(),
-          response.message());
+          response.message()
+      );
       return failed(response.code());
     } catch (IOException e) {
       RATELIMITED_LOGGER.warn(
-          "OTLP export to {} failed with exception: {}", request.url(), e.toString());
+          "OTLP export to {} failed with exception: {}",
+          request.url(),
+          e.toString()
+      );
       return failed(e);
     }
   }
@@ -121,7 +124,6 @@ public final class OtlpHttpSender implements OtlpSender {
     if (gzip) {
       requestBuilder.header("Content-Encoding", "gzip").header("Transfer-Encoding", "chunked");
     }
-
     // add configured headers to the request
     headers.forEach(requestBuilder::addHeader);
     // after the configured headers, replacing any Accept-Encoding: stops OkHttp's transparent

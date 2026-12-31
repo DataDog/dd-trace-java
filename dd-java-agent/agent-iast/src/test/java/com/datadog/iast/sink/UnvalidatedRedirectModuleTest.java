@@ -13,7 +13,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Range;
@@ -32,7 +31,6 @@ import org.tabletest.junit.TypeConverter;
 
 // public so that TableTest discovers the @TypeConverter method
 public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
-
   private UnvalidatedRedirectModule module;
 
   @BeforeEach
@@ -49,10 +47,8 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
   void iastModuleDetectsStringRedirect(String value, String expected) {
     // setup
     String param = mapTainted(value);
-
     // when
     module.onRedirect(param);
-
     // then
     assertReportedEvidence(expected);
   }
@@ -64,12 +60,9 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
   })
   void iastModuleDetectsUriRedirect(URI value, boolean reported) {
     // setup
-    ctx.getTaintedObjects()
-        .taint(value, Ranges.forObject(new Source(SourceTypes.NONE, null, null)));
-
+    ctx.getTaintedObjects().taint(value, Ranges.forObject(new Source(SourceTypes.NONE, null, null)));
     // when
     module.onURIRedirect(value);
-
     // then
     if (reported) {
       ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
@@ -91,10 +84,8 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
     String param = mapTainted(value);
     String clazz = "class";
     String method = "method";
-
     // when
     module.onRedirect(param, clazz, method);
-
     // then
     assertReportedEvidence(expected);
   }
@@ -108,10 +99,8 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
   void ifOnHeaderReceivesALocationHeaderCallOnRedirect(String headerName, int expected) {
     // setup
     UnvalidatedRedirectModuleImpl urm = spy(new UnvalidatedRedirectModuleImpl(dependencies));
-
     // when
     urm.onHeader(headerName, "value");
-
     // then
     verify(urm, times(expected)).onRedirect("value");
   }
@@ -121,23 +110,28 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
     // setup
     String value = "test01";
     Source refererSource = new Source(REQUEST_HEADER_VALUE, "referer", "value");
-    Range[] ranges = {
-      new Range(0, 2, refererSource, NOT_MARKED), new Range(4, 1, refererSource, NOT_MARKED)
-    };
+    Range[] ranges =
+        {new Range(0, 2, refererSource, NOT_MARKED), new Range(4, 1, refererSource, NOT_MARKED)};
     ctx.getTaintedObjects().taint(value, ranges);
-
     // when
     module.onRedirect(value);
-
     // then
     verify(reporter, never()).report(any(), any());
   }
 
   @TableTest({
-    "scenario                          | value  | firstStart | firstLength | firstOrigin          | firstName | firstValue | secondStart | secondLength | secondOrigin           | secondName | secondValue",
-    "other header name                 | test01 | 0          | 2           | REQUEST_HEADER_VALUE | referer   | value      | 4           | 1            | REQUEST_HEADER_VALUE   | other      | value      ",
-    "parameter named referer           | test02 | 0          | 2           | REQUEST_HEADER_VALUE | referer   | value      | 4           | 1            | REQUEST_PARAMETER_NAME | referer    | value      ",
-    "unnamed header, parameter referer | test03 | 0          | 2           | REQUEST_HEADER_VALUE |           |            | 4           | 1            | REQUEST_PARAMETER_NAME | referer    | value      "
+      "scenario                          | value  | firstStart | firstLength | "
+      + "firstOrigin          | firstName | firstValue | secondStart | secondLength | "
+      + "secondOrigin           | secondName | secondValue",
+      "other header name                 | test01 | 0          | 2           | REQUEST_"
+      + "HEADER_VALUE | referer   | value      | 4           | 1            | REQUEST_"
+      + "HEADER_VALUE   | other      | value      ",
+      "parameter named referer           | test02 | 0          | 2           | REQUEST_"
+      + "HEADER_VALUE | referer   | value      | 4           | 1            | REQUEST_"
+      + "PARAMETER_NAME | referer    | value      ",
+      "unnamed header, parameter referer | test03 | 0          | 2           | REQUEST_"
+      + "HEADER_VALUE |           |            | 4           | 1            | REQUEST_"
+      + "PARAMETER_NAME | referer    | value      "
   })
   void ifNotAllRangesFromTaintedElementHaveRefererHeaderAsSourceIsAnUnvalidatedRedirect(
       String value,
@@ -150,24 +144,33 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
       int secondLength,
       byte secondOrigin,
       String secondName,
-      String secondValue) {
+      String secondValue
+  ) {
     // setup
     Range[] ranges = {
-      new Range(
-          firstStart, firstLength, new Source(firstOrigin, firstName, firstValue), NOT_MARKED),
-      new Range(
-          secondStart, secondLength, new Source(secondOrigin, secondName, secondValue), NOT_MARKED)
+        new Range(
+            firstStart,
+            firstLength,
+            new Source(firstOrigin, firstName, firstValue),
+            NOT_MARKED
+    ),
+        new Range(
+            secondStart,
+            secondLength,
+            new Source(secondOrigin, secondName, secondValue),
+            NOT_MARKED
+    )
     };
     ctx.getTaintedObjects().taint(value, ranges);
-
     // when
     module.onRedirect(value);
-
     // then
     verify(reporter).report(any(), any());
   }
 
-  /** Converts a {@link SourceTypes} constant name to its value. */
+  /**
+   * Converts a {@link SourceTypes} constant name to its value.
+   */
   @TypeConverter
   public static byte toSourceType(String name) {
     switch (name) {
@@ -185,16 +188,22 @@ public class UnvalidatedRedirectModuleTest extends IastModuleImplJavaTestBase {
     // given
     String value = "test";
     Range[] ranges = {
-      new Range(
-          0, 2, new Source(REQUEST_HEADER_VALUE, "referer", "value"), UNVALIDATED_REDIRECT_MARK),
-      new Range(
-          4, 1, new Source(REQUEST_PARAMETER_NAME, "referer", "value"), UNVALIDATED_REDIRECT_MARK)
+        new Range(
+            0,
+            2,
+            new Source(REQUEST_HEADER_VALUE, "referer", "value"),
+            UNVALIDATED_REDIRECT_MARK
+    ),
+        new Range(
+            4,
+            1,
+            new Source(REQUEST_PARAMETER_NAME, "referer", "value"),
+            UNVALIDATED_REDIRECT_MARK
+    )
     };
     ctx.getTaintedObjects().taint(value, ranges);
-
     // when
     module.onRedirect(value);
-
     // then
     verify(reporter, never()).report(any(), any());
   }

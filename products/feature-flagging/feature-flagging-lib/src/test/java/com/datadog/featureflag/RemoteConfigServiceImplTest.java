@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -95,10 +94,11 @@ class RemoteConfigServiceImplTest {
       throw otherRejection;
     });
 
-    final IllegalArgumentException reported =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> service.accept("key", DOCUMENT, mock(PollingRateHinter.class)));
+    final IllegalArgumentException reported = assertThrows(IllegalArgumentException.class, () -> service.accept(
+        "key",
+        DOCUMENT,
+        mock(PollingRateHinter.class)
+    ));
 
     assertSame(rejection, reported);
     assertArrayEquals(new Throwable[] {otherRejection}, reported.getSuppressed());
@@ -113,13 +113,12 @@ class RemoteConfigServiceImplTest {
     service.accept("key", DOCUMENT, mock(PollingRateHinter.class));
     final List<byte[]> received = new ArrayList<>();
 
-    final AutoCloseable subscription =
-        service.subscribe(content -> {
-          if (content != null) {
-            throw new IllegalArgumentException("malformed");
-          }
-          received.add(null);
-        });
+    final AutoCloseable subscription = service.subscribe(content -> {
+      if (content != null) {
+        throw new IllegalArgumentException("malformed");
+      }
+      received.add(null);
+    });
     service.accept("key", null, mock(PollingRateHinter.class));
     subscription.close();
 
@@ -144,7 +143,7 @@ class RemoteConfigServiceImplTest {
 
     verify(poller, times(1)).removeListeners(Product.FFE_FLAGS);
     verify(poller, times(2))
-        .addListener(eq(Product.FFE_FLAGS), any(ConfigurationDeserializer.class), eq(service));
+      .addListener(eq(Product.FFE_FLAGS), any(ConfigurationDeserializer.class), eq(service));
   }
 
   @Test
@@ -166,9 +165,11 @@ class RemoteConfigServiceImplTest {
     service.subscribe(content -> {
       throw new IllegalArgumentException("malformed");
     });
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> service.accept("key", DOCUMENT, mock(PollingRateHinter.class)));
+    assertThrows(IllegalArgumentException.class, () -> service.accept(
+        "key",
+        DOCUMENT,
+        mock(PollingRateHinter.class)
+    ));
 
     service.subscribe(content -> {
       throw new IllegalArgumentException("malformed");
@@ -203,25 +204,23 @@ class RemoteConfigServiceImplTest {
     final ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
       final Future<AutoCloseable> subscription =
-          executor.submit(() ->
-              service.subscribe(content -> {
-                if (content != null) {
-                  replayStarted.countDown();
-                  try {
-                    assertTrue(finishReplay.await(5, SECONDS));
-                  } catch (final InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError(e);
-                  }
-                }
-                received.add(content);
-              }));
+          executor.submit(() -> service.subscribe(content -> {
+        if (content != null) {
+          replayStarted.countDown();
+          try {
+            assertTrue(finishReplay.await(5, SECONDS));
+          } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+          }
+        }
+        received.add(content);
+      }));
       assertTrue(replayStarted.await(5, SECONDS));
-      final Future<?> removal =
-          executor.submit(() -> {
-            removalStarted.countDown();
-            service.accept("key", null, null);
-          });
+      final Future<?> removal = executor.submit(() -> {
+        removalStarted.countDown();
+        service.accept("key", null, null);
+      });
       assertTrue(removalStarted.await(5, SECONDS));
       assertThrows(TimeoutException.class, () -> removal.get(100, MILLISECONDS));
 
@@ -277,8 +276,9 @@ class RemoteConfigServiceImplTest {
     service.close();
     service.accept("key", DOCUMENT, mock(PollingRateHinter.class));
 
-    verify(poller, times(1))
-        .removeCapabilities(Capabilities.CAPABILITY_FFE_FLAG_CONFIGURATION_RULES);
+    verify(poller, times(1)).removeCapabilities(
+        Capabilities.CAPABILITY_FFE_FLAG_CONFIGURATION_RULES
+    );
     verify(poller, times(1)).removeListeners(Product.FFE_FLAGS);
     verify(poller, times(1)).stop();
     assertEquals(0, received.size());
@@ -347,10 +347,10 @@ class RemoteConfigServiceImplTest {
     @Test
     void reportsTheDocumentOnlyOnceItIsDelivered() {
       final AtomicBoolean loggedBeforeDelivery = new AtomicBoolean(true);
-      service.subscribe(content ->
-          loggedBeforeDelivery.set(
-              appender.list.stream()
-                  .anyMatch(e -> e.getFormattedMessage().contains("configuration received"))));
+      service.subscribe(content -> loggedBeforeDelivery.set(appender.list
+        .stream()
+        .anyMatch(e -> e.getFormattedMessage().contains("configuration received"))
+      ));
 
       service.accept("config", DOCUMENT, mock(PollingRateHinter.class));
 
@@ -360,8 +360,11 @@ class RemoteConfigServiceImplTest {
 
     private void assertLogged(final String text) {
       assertTrue(
-          appender.list.stream().anyMatch(e -> e.getFormattedMessage().contains(text)),
-          "Missing log: " + text);
+          appender.list
+            .stream()
+            .anyMatch(e -> e.getFormattedMessage().contains(text)),
+          "Missing log: " + text
+      );
     }
   }
 }

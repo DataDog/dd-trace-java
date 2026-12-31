@@ -3,25 +3,34 @@ package datadog.trace.instrumentation.azure.cosmos;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.Pair;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class CosmosResourcePathsTest {
-
   @TableTest({
-    "Scenario                  | Path                                    | Expected                       ",
-    "empty                     | ''                                      | ''                             ",
-    "null                      |                                         |                                ",
-    "container                 | /dbs/myDb/colls/myColl                  | /dbs/myDb/colls/myColl         ",
-    "document trailing slash   | /dbs/myDb/colls/myColl/docs/item1/      | /dbs/myDb/colls/myColl/docs/?/ ",
-    "document feed             | /dbs/myDb/colls/myColl/docs/            | /dbs/myDb/colls/myColl/docs/   ",
-    "users and permissions     | /dbs/myDb/users/user1/permissions/perm1 | /dbs/myDb/users/?/permissions/?",
-    "no leading slash          | dbs/myDb/colls/myColl/docs/item1        | dbs/myDb/colls/myColl/docs/?   ",
-    "keys are case insensitive | /DBS/myDb/COLLS/myColl/docs/item1       | /DBS/myDb/COLLS/myColl/docs/?  ",
-    "databases feed            | /dbs                                    | /dbs                           ",
-    "collections feed          | /dbs/myDb/colls/                        | /dbs/myDb/colls/               "
+      "Scenario                  | Path                                    | Expected    "
+      + "                   ",
+      "empty                     | ''                                      | ''          "
+      + "                   ",
+      "null                      |                                         |             "
+      + "                   ",
+      "container                 | /dbs/myDb/colls/myColl                  | "
+      + "/dbs/myDb/colls/myColl         ",
+      "document trailing slash   | /dbs/myDb/colls/myColl/docs/item1/      | "
+      + "/dbs/myDb/colls/myColl/docs/?/ ",
+      "document feed             | /dbs/myDb/colls/myColl/docs/            | "
+      + "/dbs/myDb/colls/myColl/docs/   ",
+      "users and permissions     | /dbs/myDb/users/user1/permissions/perm1 | "
+      + "/dbs/myDb/users/?/permissions/?",
+      "no leading slash          | dbs/myDb/colls/myColl/docs/item1        | "
+      + "dbs/myDb/colls/myColl/docs/?   ",
+      "keys are case insensitive | /DBS/myDb/COLLS/myColl/docs/item1       | "
+      + "/DBS/myDb/COLLS/myColl/docs/?  ",
+      "databases feed            | /dbs                                    | /dbs        "
+      + "                   ",
+      "collections feed          | /dbs/myDb/colls/                        | "
+      + "/dbs/myDb/colls/               "
   })
   void normalize(String path, String expected) {
     assertEquals(expected, CosmosResourcePaths.normalize(path));

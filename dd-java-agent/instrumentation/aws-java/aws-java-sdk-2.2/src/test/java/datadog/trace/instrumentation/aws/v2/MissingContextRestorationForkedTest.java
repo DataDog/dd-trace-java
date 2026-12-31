@@ -5,7 +5,6 @@ import static datadog.trace.instrumentation.aws.v2.AwsContextRestorationTest.req
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.context.ContextKey;
@@ -27,9 +26,9 @@ class MissingContextRestorationForkedTest extends DDJavaSpecification {
       caller.swap();
       Context.setCaptureEnabled(false);
 
-      ContextHandle previous =
-          AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
-              requestContext(new ExecutionAttributes()));
+      ContextHandle previous = AwsHttpClientInstrumentation.SyncHttpRequestAdvice.methodEnter(
+          requestContext(new ExecutionAttributes())
+      );
       try {
         assertSame(AgentTracer.noopSpan(), Context.current());
       } finally {

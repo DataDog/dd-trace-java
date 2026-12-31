@@ -1,6 +1,8 @@
 package jvmbootstraptest;
 
-/** Prints whether the dd-jmx-collector thread was started once the agent is loaded. */
+/**
+ * Prints whether the dd-jmx-collector thread was started once the agent is loaded.
+ */
 public class JmxCollectorStateChecker {
   public static void main(final String[] args) throws Exception {
     AgentLoadedChecker.main(args);

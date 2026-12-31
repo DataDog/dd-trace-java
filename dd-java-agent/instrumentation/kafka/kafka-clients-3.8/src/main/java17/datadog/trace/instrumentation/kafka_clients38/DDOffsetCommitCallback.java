@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -20,7 +19,8 @@ public class DDOffsetCommitCallback implements OffsetCommitCallback {
   public DDOffsetCommitCallback(
       OffsetCommitCallback callback,
       KafkaConsumerInfo kafkaConsumerInfo,
-      ContextStore<Metadata, MetadataState> metadataStore) {
+      ContextStore<Metadata, MetadataState> metadataStore
+  ) {
     this.callback = callback;
     this.kafkaConsumerInfo = kafkaConsumerInfo;
     this.metadataStore = metadataStore;
@@ -51,13 +51,13 @@ public class DDOffsetCommitCallback implements OffsetCommitCallback {
         }
       }
 
-      DataStreamsTags tags =
-          DataStreamsTags.createWithPartition(
-              "kafka_commit",
-              entry.getKey().topic(),
-              String.valueOf(entry.getKey().partition()),
-              clusterId,
-              consumerGroup);
+      DataStreamsTags tags = DataStreamsTags.createWithPartition(
+          "kafka_commit",
+          entry.getKey().topic(),
+          String.valueOf(entry.getKey().partition()),
+          clusterId,
+          consumerGroup
+      );
       AgentTracer.get().getDataStreamsMonitoring().trackBacklog(tags, entry.getValue().offset());
     }
   }

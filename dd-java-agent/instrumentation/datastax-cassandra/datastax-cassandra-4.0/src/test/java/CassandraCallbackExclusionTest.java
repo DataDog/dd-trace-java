@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datastax.oss.driver.api.core.cql.AsyncResultSet;
 import com.datastax.oss.driver.api.core.cql.ExecutionInfo;
 import com.datastax.oss.driver.api.core.cql.SimpleStatement;
@@ -36,15 +35,16 @@ class CassandraCallbackExclusionTest extends AbstractInstrumentationTest {
     "completed wrapped failure | true      | wrapped"
   })
   void asyncRequestFinisherSkipsCaptureAndPreservesApplicationContext(
-      boolean completed, String outcome) throws Exception {
+      boolean completed,
+      String outcome
+  ) throws Exception {
     ExecutionInfo executionInfo = mock(ExecutionInfo.class);
     AsyncResultSet response = mock(AsyncResultSet.class);
     when(response.getExecutionInfo()).thenReturn(executionInfo);
     IllegalStateException cause = new IllegalStateException("query failed");
-    Throwable failure =
-        "success".equals(outcome)
-            ? null
-            : "wrapped".equals(outcome) ? new CompletionException(cause) : cause;
+    Throwable failure = "success".equals(outcome)
+        ? null
+        : "wrapped".equals(outcome) ? new CompletionException(cause) : cause;
     CompletableFuture<AsyncResultSet> source = new CompletableFuture<>();
     if (completed) {
       complete(source, response, failure);
@@ -53,11 +53,10 @@ class CassandraCallbackExclusionTest extends AbstractInstrumentationTest {
     SimpleStatement statement = SimpleStatement.newInstance("SELECT * FROM users");
     Session delegate = mock(Session.class);
     when(delegate.getKeyspace()).thenReturn(Optional.empty());
-    when(delegate.execute(statement, Statement.ASYNC))
-        .thenAnswer(invocation -> {
-          querySpan.set(activeSpan());
-          return source;
-        });
+    when(delegate.execute(statement, Statement.ASYNC)).thenAnswer(invocation -> {
+      querySpan.set(activeSpan());
+      return source;
+    });
     TracingSession session = new TracingSession(delegate, "localhost:9042");
     AgentSpan parent = startSpan("test", "parent");
     ContextScope scope = activateSpan(parent);
@@ -107,7 +106,10 @@ class CassandraCallbackExclusionTest extends AbstractInstrumentationTest {
   }
 
   private static void complete(
-      CompletableFuture<AsyncResultSet> source, AsyncResultSet response, Throwable failure) {
+      CompletableFuture<AsyncResultSet> source,
+      AsyncResultSet response,
+      Throwable failure
+  ) {
     if (failure == null) {
       source.complete(response);
     } else {

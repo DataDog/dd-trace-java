@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.TravisInfo.TRAVIS;
 import static datadog.trace.civisibility.ci.TravisInfo.TRAVIS_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class TravisInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return TravisInfo.TRAVIS_PROVIDER_NAME;

@@ -4,7 +4,6 @@ import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.instrumentation.servlet3.LegacyResponses.oldResponseWithStatus;
 import static datadog.trace.instrumentation.servlet3.Servlet3Decorator.DECORATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.context.Context;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.function.TriConsumer;
@@ -75,14 +74,12 @@ class Servlet3ResponseHeaderDoneTest extends AbstractInstrumentationTest {
     ActiveSubsystems.APPSEC_ACTIVE = true;
     // anonymous classes, not lambdas: a lambda's synthetic method on the test class would name
     // bootstrap types such as Flow
-    subscriptions.registerCallback(
-        EVENTS.requestStarted(),
-        new Supplier<Flow<Object>>() {
-          @Override
-          public Flow<Object> get() {
-            return new Flow.ResultFlow<>(new Object());
-          }
-        });
+    subscriptions.registerCallback(EVENTS.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(new Object());
+      }
+    });
     subscriptions.registerCallback(
         EVENTS.responseStarted(),
         new BiFunction<RequestContext, Integer, Flow<Void>>() {
@@ -91,7 +88,8 @@ class Servlet3ResponseHeaderDoneTest extends AbstractInstrumentationTest {
             statuses.add(status);
             return Flow.ResultFlow.empty();
           }
-        });
+        }
+    );
     subscriptions.registerCallback(
         EVENTS.responseHeader(),
         new TriConsumer<RequestContext, String, String>() {
@@ -99,7 +97,8 @@ class Servlet3ResponseHeaderDoneTest extends AbstractInstrumentationTest {
           public void accept(RequestContext ctx, String name, String value) {
             headers.add(name + "=" + value);
           }
-        });
+        }
+    );
     subscriptions.registerCallback(
         EVENTS.responseHeaderDone(),
         new Function<RequestContext, Flow<Void>>() {
@@ -108,23 +107,24 @@ class Servlet3ResponseHeaderDoneTest extends AbstractInstrumentationTest {
             headersDone.incrementAndGet();
             return Flow.ResultFlow.empty();
           }
-        });
+        }
+    );
   }
 
-  /** A request with no headers or attributes, enough to start a server span. */
+  /**
+   * A request with no headers or attributes, enough to start a server span.
+   */
   private static HttpServletRequest emptyRequest() {
-    return (HttpServletRequest)
-        Proxy.newProxyInstance(
-            HttpServletRequest.class.getClassLoader(),
-            new Class<?>[] {HttpServletRequest.class},
-            (proxy, method, args) -> {
-              switch (method.getName()) {
-                case "getHeaderNames":
-                case "getAttributeNames":
-                  return Collections.emptyEnumeration();
-                default:
-                  return null;
-              }
-            });
+    return (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(), new Class<?>[] {
+        HttpServletRequest.class
+    }, (proxy, method, args) -> {
+      switch (method.getName()) {
+        case "getHeaderNames":
+        case "getAttributeNames":
+          return Collections.emptyEnumeration();
+        default:
+          return null;
+      }
+    });
   }
 }

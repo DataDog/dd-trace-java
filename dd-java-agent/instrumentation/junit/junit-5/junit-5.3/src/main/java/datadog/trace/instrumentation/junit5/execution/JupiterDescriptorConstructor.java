@@ -30,54 +30,44 @@ final class JupiterDescriptorConstructor {
   private static final String METHOD = PACKAGE + "TestMethodTestDescriptor";
   private static final String TEMPLATE = PACKAGE + "TestTemplateInvocationTestDescriptor";
   private static final String DYNAMIC = PACKAGE + "DynamicTestTestDescriptor";
-
   private static final MethodHandles HANDLES =
       new MethodHandles(ClassLoaderUtils.getDefaultClassLoader());
-
-  /** {@code JupiterTestDescriptor#withUniqueId(UnaryOperator<UniqueId>)} (5.13+) */
+  /**
+   * {@code JupiterTestDescriptor#withUniqueId(UnaryOperator<UniqueId>)} (5.13+)
+   */
   private static final MethodHandle WITH_UNIQUE_ID =
       HANDLES.method(JUPITER_TEST_DESCRIPTOR, "withUniqueId", UnaryOperator.class);
-
   private static final MethodHandle TEST_CLASS =
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestClass");
-
   private static final MethodHandle TEST_METHOD =
       HANDLES.method(PACKAGE + "MethodBasedTestDescriptor", "getTestMethod");
-
   private static final MethodHandle CONFIGURATION =
       HANDLES.privateFieldGetter(JUPITER_TEST_DESCRIPTOR, "configuration");
-
   private static final MethodHandle INTERCEPTOR =
       HANDLES.privateFieldGetter(METHOD, "interceptorCall");
-
-  private static final JupiterDescriptorConstructor METHOD_COPY =
-      new JupiterDescriptorConstructor(
-          METHOD,
-          HANDLES.method(AbstractTestDescriptor.class, "getDisplayName"),
-          TEST_CLASS,
-          TEST_METHOD);
-
+  private static final JupiterDescriptorConstructor METHOD_COPY = new JupiterDescriptorConstructor(
+      METHOD,
+      HANDLES.method(AbstractTestDescriptor.class, "getDisplayName"),
+      TEST_CLASS,
+      TEST_METHOD
+  );
   private static final MethodHandle INVOCATION_CONTEXT =
       HANDLES.privateFieldGetter(TEMPLATE, "invocationContext");
-
-  private static final JupiterDescriptorConstructor TEMPLATE_COPY =
-      new JupiterDescriptorConstructor(
-          TEMPLATE,
-          TEST_CLASS,
-          TEST_METHOD,
-          INVOCATION_CONTEXT,
-          HANDLES.privateFieldGetter(TEMPLATE, "index"));
-
+  private static final JupiterDescriptorConstructor TEMPLATE_COPY = new JupiterDescriptorConstructor(
+      TEMPLATE,
+      TEST_CLASS,
+      TEST_METHOD,
+      INVOCATION_CONTEXT,
+      HANDLES.privateFieldGetter(TEMPLATE, "index")
+  );
   private static final MethodHandle DYNAMIC_TEST =
       HANDLES.privateFieldGetter(DYNAMIC, "dynamicTest");
-
-  private static final JupiterDescriptorConstructor DYNAMIC_COPY =
-      new JupiterDescriptorConstructor(
-          DYNAMIC,
-          HANDLES.privateFieldGetter(PACKAGE + "DynamicNodeTestDescriptor", "index"),
-          DYNAMIC_TEST,
-          HANDLES.privateFieldGetter(AbstractTestDescriptor.class, "source"));
-
+  private static final JupiterDescriptorConstructor DYNAMIC_COPY = new JupiterDescriptorConstructor(
+      DYNAMIC,
+      HANDLES.privateFieldGetter(PACKAGE + "DynamicNodeTestDescriptor", "index"),
+      DYNAMIC_TEST,
+      HANDLES.privateFieldGetter(AbstractTestDescriptor.class, "source")
+  );
   private final MethodHandle constructor;
   private final List<MethodHandle> getters;
 
@@ -162,7 +152,8 @@ final class JupiterDescriptorConstructor {
           LogCollector.EXCLUDE_TELEMETRY,
           "Could not copy Jupiter retry descriptor ({})",
           failure.getClass().getName(),
-          failure);
+          failure
+      );
       return null;
     }
   }
@@ -202,7 +193,9 @@ final class JupiterDescriptorConstructor {
     return (TestDescriptor) constructor.invokeWithArguments(arguments);
   }
 
-  /** Keep the name computed at discovery while letting the engine use the original extensions. */
+  /**
+   * Keep the name computed at discovery while letting the engine use the original extensions.
+   */
   private static final class RetryInvocationContext implements InvocationHandler {
     private final Object delegate;
     private final String displayName;
@@ -222,7 +215,8 @@ final class JupiterDescriptorConstructor {
       return Proxy.newProxyInstance(
           contextType.getClassLoader(),
           new Class<?>[] {contextType},
-          new RetryInvocationContext(context, displayName));
+          new RetryInvocationContext(context, displayName)
+      );
     }
 
     @Override

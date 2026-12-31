@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -17,7 +16,9 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class Servlet5RequestBodyInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public Servlet5RequestBodyInstrumentation() {
     super("servlet-request-body");
   }
@@ -30,25 +31,27 @@ public class Servlet5RequestBodyInstrumentation extends InstrumenterModule.AppSe
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return implementsInterface(named(hierarchyMarkerType()))
-        // ignore wrappers that ship with servlet-api
-        .and(namedNoneOf("jakarta.servlet.http.HttpServletRequestWrapper"))
-        .and(not(extendsClass(named("jakarta.servlet.http.HttpServletRequestWrapper"))));
+      // ignore wrappers that ship with servlet-api
+      .and(namedNoneOf("jakarta.servlet.http.HttpServletRequestWrapper"))
+      .and(not(extendsClass(named("jakarta.servlet.http.HttpServletRequestWrapper"))));
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("getInputStream")
-            .and(takesNoArguments())
-            .and(returns(named("jakarta.servlet.ServletInputStream")))
-            .and(isPublic()),
-        packageName + ".HttpServletGetInputStreamAdvice");
+          .and(takesNoArguments())
+          .and(returns(named("jakarta.servlet.ServletInputStream")))
+          .and(isPublic()),
+        packageName + ".HttpServletGetInputStreamAdvice"
+    );
     transformer.applyAdvice(
         named("getReader")
-            .and(takesNoArguments())
-            .and(returns(named("java.io.BufferedReader")))
-            .and(isPublic()),
-        packageName + ".HttpServletGetReaderAdvice");
+          .and(takesNoArguments())
+          .and(returns(named("java.io.BufferedReader")))
+          .and(isPublic()),
+        packageName + ".HttpServletGetReaderAdvice"
+    );
   }
 
   @Override

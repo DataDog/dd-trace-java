@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.Pair;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -102,19 +101,22 @@ class TransactionInfoTest {
   }
 
   @TableTest({
-    "Scenario                  | Prefix length | Character    | Expected suffix",
-    "split 2-byte character    | 254           | \u00e9       | ''             ",
-    "complete 2-byte character | 253           | \u00e9       | \u00e9         ",
-    "3-byte split after byte 1 | 254           | \u20ac       | ''             ",
-    "3-byte split after byte 2 | 253           | \u20ac       | ''             ",
-    "complete 3-byte character | 252           | \u20ac       | \u20ac         ",
-    "4-byte split after byte 1 | 254           | \uD83D\uDE00 | ''             ",
-    "4-byte split after byte 2 | 253           | \uD83D\uDE00 | ''             ",
-    "4-byte split after byte 3 | 252           | \uD83D\uDE00 | ''             ",
-    "complete 4-byte character | 251           | \uD83D\uDE00 | \uD83D\uDE00   "
+    "Scenario                  | Prefix length | Character | Expected suffix",
+    "split 2-byte character    | 254           | é         | ''             ",
+    "complete 2-byte character | 253           | é         | é              ",
+    "3-byte split after byte 1 | 254           | €         | ''             ",
+    "3-byte split after byte 2 | 253           | €         | ''             ",
+    "complete 3-byte character | 252           | €         | €              ",
+    "4-byte split after byte 1 | 254           | 😀        | ''             ",
+    "4-byte split after byte 2 | 253           | 😀        | ''             ",
+    "4-byte split after byte 3 | 252           | 😀        | ''             ",
+    "complete 4-byte character | 251           | 😀        | 😀             "
   })
   void testTruncationRespectsUtf8CodePointBoundaries(
-      int prefixLength, String character, String expectedSuffix) {
+      int prefixLength,
+      String character,
+      String expectedSuffix
+  ) {
     TransactionInfo.resetCache();
     String prefix = repeatChar('a', prefixLength);
     String input = prefix + character + "tail";
@@ -139,7 +141,7 @@ class TransactionInfoTest {
   void testLongCheckpointNameTruncatedTo255Bytes() {
     TransactionInfo.resetCache();
     String longCheckpoint = repeatChar('p', 300);
-    String multibyteCheckpoint = repeatChar('q', 254) + "\u00e9";
+    String multibyteCheckpoint = repeatChar('q', 254) + "é";
 
     new TransactionInfo("tx1", 1L, longCheckpoint);
     new TransactionInfo("tx2", 2L, multibyteCheckpoint);
@@ -177,7 +179,6 @@ class TransactionInfoTest {
     assertEquals(TransactionInfo.INVALID_CHECKPOINT_ID, overflow.getCheckpointId());
     assertEquals(0, overflow.getBytes().length);
     assertArrayEquals(bytesBeforeOverflow, TransactionInfo.getCheckpointIdCacheBytes());
-
     // Existing checkpoints continue to work after the registry is full.
     TransactionInfo reused = new TransactionInfo("tx-reused", 1000L, "cp-254");
     assertTrue(reused.isValid());

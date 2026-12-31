@@ -1,3 +1,4 @@
 import datadog.trace.instrumentation.graphqljava.AbstractGraphQLCallbackExclusionTest;
 
-class GraphQLCallbackExclusionTest extends AbstractGraphQLCallbackExclusionTest {}
+class GraphQLCallbackExclusionTest extends AbstractGraphQLCallbackExclusionTest {
+}

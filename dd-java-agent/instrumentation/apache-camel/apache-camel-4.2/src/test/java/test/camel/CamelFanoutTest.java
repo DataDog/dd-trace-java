@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -45,57 +44,47 @@ class CamelFanoutTest extends AbstractCamelTest {
     Context original = Context.current();
     AgentSpan parent = startSpan("test", "fanout-parent");
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              RouteDefinition outer =
-                  from("direct:fanout")
-                      .routeId("fanout")
-                      .process(exchange -> outerBefore.set(activeSpan().getSpanId()));
-              if (split) {
-                outer
-                    .split(body().tokenize(","))
-                    .parallelProcessing(parallel)
-                    .toD("direct:${body}")
-                    .end();
-              } else {
-                outer
-                    .multicast()
-                    .parallelProcessing(parallel)
-                    .to("direct:left", "direct:right")
-                    .end();
-              }
-              outer.process(exchange -> outerAfter.set(activeSpan().getSpanId()));
-              for (String name : new String[] {"left", "right"}) {
-                from("direct:" + name)
-                    .routeId(name)
-                    .process(exchange -> {
-                      long routeId = activeSpan().getSpanId();
-                      assertNull(observed.put(name, routeId), "each branch executes once");
-                      threads.put(name, Thread.currentThread().getId());
-                      branches.countDown();
-                      if (parallel) {
-                        assertTrue(
-                            branches.await(TIMEOUT_SECONDS, SECONDS), "both branches must overlap");
-                      }
-                      assertEquals(
-                          routeId,
-                          activeSpan().getSpanId(),
-                          "a sibling must not replace this branch context");
-                    });
-              }
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          RouteDefinition outer = from("direct:fanout")
+            .routeId("fanout")
+            .process(exchange -> outerBefore.set(activeSpan().getSpanId()));
+          if (split) {
+            outer.split(body().tokenize(",")).parallelProcessing(parallel).toD("direct:${body}").end();
+          } else {
+            outer.multicast().parallelProcessing(parallel).to("direct:left", "direct:right").end();
+          }
+          outer.process(exchange -> outerAfter.set(activeSpan().getSpanId()));
+          for (String name : new String[] {"left", "right"}) {
+            from("direct:" + name)
+              .routeId(name)
+              .process(exchange -> {
+                long routeId = activeSpan().getSpanId();
+                assertNull(observed.put(name, routeId), "each branch executes once");
+                threads.put(name, Thread.currentThread().getId());
+                branches.countDown();
+                if (parallel) {
+                  assertTrue(branches.await(TIMEOUT_SECONDS, SECONDS), "both branches must overlap");
+                }
+                assertEquals(
+                    routeId,
+                    activeSpan().getSpanId(),
+                    "a sibling must not replace this branch context"
+                );
+              });
+          }
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         Context caller = Context.current();
         Exchange result =
             producer.request("direct:fanout", exchange -> exchange.getIn().setBody("left,right"));
         assertNull(result.getException());
-        assertEquals(
-            0, branches.getCount(), "both branches must finish before the request returns");
+        assertEquals(0, branches.getCount(), "both branches must finish before the request returns");
         assertSame(parent, activeSpan());
         assertSame(caller, Context.current());
       }
@@ -104,15 +93,18 @@ class CamelFanoutTest extends AbstractCamelTest {
     }
     assertSame(original, Context.current());
     blockUntilTracesMatch(traces -> traces.stream().flatMap(List::stream).count() >= 4);
-    List<DDSpan> spans =
-        writer.stream()
-            .flatMap(List::stream)
-            .filter(span -> "camel.route".contentEquals(span.getOperationName()))
-            .collect(Collectors.toList());
+    List<DDSpan> spans = writer
+      .stream()
+      .flatMap(List::stream)
+      .filter(span -> "camel.route".contentEquals(span.getOperationName()))
+      .collect(Collectors.toList());
     assertEquals(3, spans.size());
     assertEquals(3, spans.stream().map(DDSpan::getSpanId).distinct().count());
     assertEquals(
-        outerBefore.get(), outerAfter.get(), "aggregation must restore the enclosing route");
+        outerBefore.get(),
+        outerAfter.get(),
+        "aggregation must restore the enclosing route"
+    );
     assertEquals(2, observed.size());
     if (parallel) {
       assertEquals(2, threads.values().stream().distinct().count());
@@ -121,10 +113,13 @@ class CamelFanoutTest extends AbstractCamelTest {
       String name = route.getResourceName().toString();
       assertEquals(parent.getTraceId(), route.getTraceId());
       assertEquals(
-          "fanout".equals(name) ? parent.getSpanId() : outerBefore.get(), route.getParentId());
+          "fanout".equals(name) ? parent.getSpanId() : outerBefore.get(),
+          route.getParentId()
+      );
       assertEquals(
           "fanout".equals(name) ? outerBefore.get() : observed.get(name).longValue(),
-          route.getSpanId());
+          route.getSpanId()
+      );
       assertFalse(route.isError());
       assertTrue(route.getDurationNano() > 0);
     }

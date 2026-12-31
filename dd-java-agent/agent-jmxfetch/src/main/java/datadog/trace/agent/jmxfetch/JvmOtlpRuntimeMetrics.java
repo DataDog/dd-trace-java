@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.COUNTER;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.GAUGE;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.HISTOGRAM;
 import static datadog.trace.bootstrap.otel.metrics.OtelInstrumentType.UP_DOWN_COUNTER;
-
 import com.sun.management.GarbageCollectionNotificationInfo;
 import com.sun.management.OperatingSystemMXBean;
 import com.sun.management.UnixOperatingSystemMXBean;
@@ -61,10 +60,8 @@ import org.slf4j.LoggerFactory;
  */
 public final class JvmOtlpRuntimeMetrics {
   private static final Logger log = LoggerFactory.getLogger(JvmOtlpRuntimeMetrics.class);
-
   private static final OtelInstrumentationScope JVM_SCOPE =
       new OtelInstrumentationScope("datadog.jvm.runtime", null, null);
-
   private static final AttributeKey<String> MEMORY_TYPE = AttributeKey.stringKey("jvm.memory.type");
   private static final AttributeKey<String> MEMORY_POOL =
       AttributeKey.stringKey("jvm.memory.pool.name");
@@ -78,7 +75,6 @@ public final class JvmOtlpRuntimeMetrics {
   private static final AttributeKey<String> THREAD_STATE =
       AttributeKey.stringKey("jvm.thread.state");
   private static final AttributeKey<String> JMX_DOMAIN = AttributeKey.stringKey("jmx_domain");
-
   // Match the identity of the JMXFetch runtime metrics being replaced. JMXFetch remains active with
   // default JVM metric collection disabled.
   private static final String INSTANCE = "instance";
@@ -86,19 +82,17 @@ public final class JvmOtlpRuntimeMetrics {
   private static final String LEGACY_JMX_INSTANCE = "dd-java-agent default";
   private static final String LEGACY_JMX_CHECK_NAME = "jmxfetch-config";
   private static final String INJECTION_MODE = "_dd.injection.mode";
-
   // Process tags with these keys are skipped so they cannot replace the JMXFetch identity, or set
   // "name" only on the MBeans without that ObjectName property. jmx_domain and type need no entry:
   // every platform MBean sets them after the process tags.
   private static final Set<String> RESERVED_KEYS =
-      new HashSet<>(
-          Arrays.asList(INSTANCE, JMX_CHECK_NAME, RUNTIME_ID_TAG, INJECTION_MODE, "name"));
+      new HashSet<>(Arrays.asList(INSTANCE, JMX_CHECK_NAME, RUNTIME_ID_TAG, INJECTION_MODE, "name"));
 
   private static Attributes buildLegacyJmxAttributes() {
-    AttributesBuilder builder =
-        Attributes.builder()
-            .put(INSTANCE, LEGACY_JMX_INSTANCE)
-            .put(JMX_CHECK_NAME, LEGACY_JMX_CHECK_NAME);
+    AttributesBuilder builder = Attributes
+      .builder()
+      .put(INSTANCE, LEGACY_JMX_INSTANCE)
+      .put(JMX_CHECK_NAME, LEGACY_JMX_CHECK_NAME);
     Map<String, String> jmxTags = Config.get().getMergedJmxTags();
     putIfNotEmpty(builder, RUNTIME_ID_TAG, jmxTags.get(RUNTIME_ID_TAG));
     putIfNotEmpty(builder, INJECTION_MODE, jmxTags.get(INJECTION_MODE));
@@ -120,10 +114,14 @@ public final class JvmOtlpRuntimeMetrics {
   }
 
   private static final int NUM_THREAD_STATES = Thread.State.values().length;
-
-  /** The states a live thread can be in; NEW and TERMINATED threads are never counted. */
+  /**
+   * The states a live thread can be in; NEW and TERMINATED threads are never counted.
+   */
   private static final Thread.State[] LIVE_THREAD_STATES = {
-    Thread.State.RUNNABLE, Thread.State.BLOCKED, Thread.State.WAITING, Thread.State.TIMED_WAITING
+      Thread.State.RUNNABLE,
+      Thread.State.BLOCKED,
+      Thread.State.WAITING,
+      Thread.State.TIMED_WAITING
   };
 
   /**
@@ -131,16 +129,18 @@ public final class JvmOtlpRuntimeMetrics {
    * jvm.thread.count. Only the {@link #LIVE_THREAD_STATES} entries are exported.
    */
   private static Attributes[] buildThreadStateAttrs(
-      Attributes legacyJmxAttributes, ThreadMXBean threadBean, boolean daemon) {
+      Attributes legacyJmxAttributes,
+      ThreadMXBean threadBean,
+      boolean daemon
+  ) {
     Thread.State[] states = Thread.State.values();
     Attributes[] result = new Attributes[states.length];
     for (Thread.State state : states) {
-      result[state.ordinal()] =
-          withJmxTags(
-              Attributes.of(
-                  THREAD_DAEMON, daemon, THREAD_STATE, state.name().toLowerCase(Locale.ROOT)),
-              threadBean,
-              legacyJmxAttributes);
+      result[state.ordinal()] = withJmxTags(
+          Attributes.of(THREAD_DAEMON, daemon, THREAD_STATE, state.name().toLowerCase(Locale.ROOT)),
+          threadBean,
+          legacyJmxAttributes
+      );
     }
     return result;
   }
@@ -154,31 +154,42 @@ public final class JvmOtlpRuntimeMetrics {
 
   private static MethodHandle resolveThreadInfoIsDaemon() {
     try {
-      return MethodHandles.publicLookup()
-          .findVirtual(ThreadInfo.class, "isDaemon", MethodType.methodType(boolean.class));
+      return MethodHandles
+        .publicLookup()
+        .findVirtual(ThreadInfo.class, "isDaemon", MethodType.methodType(boolean.class));
     } catch (NoSuchMethodException | IllegalAccessException e) {
-      return null; // Java 8 — fall back to ThreadGroup walk
+      // Java 8 — fall back to ThreadGroup walk
+      return null;
     }
   }
 
   private static Consumer<OtelMetricStorage> chooseThreadCountCollector(
-      ThreadMXBean threadBean, Attributes[] daemonStateAttrs, Attributes[] nonDaemonStateAttrs) {
+      ThreadMXBean threadBean,
+      Attributes[] daemonStateAttrs,
+      Attributes[] nonDaemonStateAttrs
+  ) {
     boolean isJava9OrNewer = THREAD_INFO_IS_DAEMON != null;
     boolean isNativeImage = System.getProperty("org.graalvm.nativeimage.imagecode") != null;
     if (isJava9OrNewer && !isNativeImage) {
-      return storage ->
-          collectThreadCountsViaThreadMXBean(
-              storage, threadBean, daemonStateAttrs, nonDaemonStateAttrs);
+      return storage -> collectThreadCountsViaThreadMXBean(
+          storage,
+          threadBean,
+          daemonStateAttrs,
+          nonDaemonStateAttrs
+      );
     }
-    return storage ->
-        collectThreadCountsViaThreadGroup(storage, daemonStateAttrs, nonDaemonStateAttrs);
+    return storage -> collectThreadCountsViaThreadGroup(
+        storage,
+        daemonStateAttrs,
+        nonDaemonStateAttrs
+    );
   }
 
-  /** Explicit bucket advice for jvm.gc.duration in seconds (matches OTel runtime-telemetry). */
+  /**
+   * Explicit bucket advice for jvm.gc.duration in seconds (matches OTel runtime-telemetry).
+   */
   private static final List<Double> GC_DURATION_BUCKETS = Arrays.asList(0.01, 0.1, 1.0, 10.0);
-
   private static final String GC_NOTIFICATION_TYPE = "com.sun.management.gc.notification";
-
   private static final AtomicBoolean started = new AtomicBoolean(false);
 
   /**
@@ -197,23 +208,21 @@ public final class JvmOtlpRuntimeMetrics {
       Attributes legacyJmxAttributes = buildLegacyJmxAttributes();
       MemoryAttributes memoryAttributes = new MemoryAttributes(legacyJmxAttributes);
       ThreadMXBean threadBean = ManagementFactory.getThreadMXBean();
-      Consumer<OtelMetricStorage> threadCountCollector =
-          chooseThreadCountCollector(
-              threadBean,
-              buildThreadStateAttrs(legacyJmxAttributes, threadBean, true),
-              buildThreadStateAttrs(legacyJmxAttributes, threadBean, false));
+      Consumer<OtelMetricStorage> threadCountCollector = chooseThreadCountCollector(
+          threadBean,
+          buildThreadStateAttrs(legacyJmxAttributes, threadBean, true),
+          buildThreadStateAttrs(legacyJmxAttributes, threadBean, false)
+      );
       java.lang.management.OperatingSystemMXBean operatingSystemBean =
           ManagementFactory.getOperatingSystemMXBean();
       Attributes operatingSystemAttributes =
           withJmxTags(Attributes.empty(), operatingSystemBean, legacyJmxAttributes);
-
       // Stable metrics — always registered.
       registerMemoryMetrics(memoryAttributes);
       registerThreadMetrics(threadCountCollector);
       registerClassLoadingMetrics(legacyJmxAttributes);
       registerCpuMetrics(operatingSystemBean, operatingSystemAttributes);
       registerGcDurationMetric(legacyJmxAttributes, emitExperimentalMetrics);
-
       // Development-status metrics — gated by the experimental flag.
       if (emitExperimentalMetrics) {
         registerMemoryInitMetric(memoryAttributes);
@@ -223,7 +232,8 @@ public final class JvmOtlpRuntimeMetrics {
       }
       log.debug(
           "Started OTLP runtime metrics with OTel-native naming (jvm.*), experimental={}",
-          emitExperimentalMetrics);
+          emitExperimentalMetrics
+      );
     } catch (Exception e) {
       log.error("Failed to start JVM OTLP runtime metrics", e);
     }
@@ -240,127 +250,112 @@ public final class JvmOtlpRuntimeMetrics {
     Attributes nonHeapAttrs = memory.nonHeap;
     Map<MemoryPoolMXBean, Attributes> poolAttrs = memory.poolAttrs;
 
-    registerLongObservable(
-        "jvm.memory.used",
-        "Measure of memory used.",
-        "By",
-        UP_DOWN_COUNTER,
-        storage -> {
-          storage.recordLong(memoryBean.getHeapMemoryUsage().getUsed(), heapAttrs);
-          storage.recordLong(memoryBean.getNonHeapMemoryUsage().getUsed(), nonHeapAttrs);
-          for (MemoryPoolMXBean pool : pools) {
-            storage.recordLong(pool.getUsage().getUsed(), poolAttrs.get(pool));
-          }
-        });
+    registerLongObservable("jvm.memory.used", "Measure of memory used.", "By", UP_DOWN_COUNTER, storage -> {
+      storage.recordLong(memoryBean.getHeapMemoryUsage().getUsed(), heapAttrs);
+      storage.recordLong(memoryBean.getNonHeapMemoryUsage().getUsed(), nonHeapAttrs);
+      for (MemoryPoolMXBean pool : pools) {
+        storage.recordLong(pool.getUsage().getUsed(), poolAttrs.get(pool));
+      }
+    });
 
-    registerLongObservable(
-        "jvm.memory.committed",
-        "Measure of memory committed.",
-        "By",
-        UP_DOWN_COUNTER,
-        storage -> {
-          storage.recordLong(memoryBean.getHeapMemoryUsage().getCommitted(), heapAttrs);
-          storage.recordLong(memoryBean.getNonHeapMemoryUsage().getCommitted(), nonHeapAttrs);
-          for (MemoryPoolMXBean pool : pools) {
-            storage.recordLong(pool.getUsage().getCommitted(), poolAttrs.get(pool));
-          }
-        });
+    registerLongObservable("jvm.memory.committed", "Measure of memory committed.", "By", UP_DOWN_COUNTER, storage -> {
+      storage.recordLong(memoryBean.getHeapMemoryUsage().getCommitted(), heapAttrs);
+      storage.recordLong(memoryBean.getNonHeapMemoryUsage().getCommitted(), nonHeapAttrs);
+      for (MemoryPoolMXBean pool : pools) {
+        storage.recordLong(pool.getUsage().getCommitted(), poolAttrs.get(pool));
+      }
+    });
 
-    registerLongObservable(
-        "jvm.memory.limit",
-        "Measure of max obtainable memory.",
-        "By",
-        UP_DOWN_COUNTER,
-        storage -> {
-          long heapMax = memoryBean.getHeapMemoryUsage().getMax();
-          if (heapMax != -1) {
-            storage.recordLong(heapMax, heapAttrs);
-          }
-          long nonHeapMax = memoryBean.getNonHeapMemoryUsage().getMax();
-          if (nonHeapMax != -1) {
-            storage.recordLong(nonHeapMax, nonHeapAttrs);
-          }
-          for (MemoryPoolMXBean pool : pools) {
-            long max = pool.getUsage().getMax();
-            if (max != -1) {
-              storage.recordLong(max, poolAttrs.get(pool));
-            }
-          }
-        });
+    registerLongObservable("jvm.memory.limit", "Measure of max obtainable memory.", "By", UP_DOWN_COUNTER, storage -> {
+      long heapMax = memoryBean.getHeapMemoryUsage().getMax();
+      if (heapMax != -1) {
+        storage.recordLong(heapMax, heapAttrs);
+      }
+      long nonHeapMax = memoryBean.getNonHeapMemoryUsage().getMax();
+      if (nonHeapMax != -1) {
+        storage.recordLong(nonHeapMax, nonHeapAttrs);
+      }
+      for (MemoryPoolMXBean pool : pools) {
+        long max = pool.getUsage().getMax();
+        if (max != -1) {
+          storage.recordLong(max, poolAttrs.get(pool));
+        }
+      }
+    });
 
-    registerLongObservable(
-        "jvm.memory.used_after_last_gc",
-        "Measure of memory used after the most recent garbage collection event.",
-        "By",
-        UP_DOWN_COUNTER,
-        storage -> {
-          for (MemoryPoolMXBean pool : pools) {
-            MemoryUsage collectionUsage = pool.getCollectionUsage();
-            if (collectionUsage != null && collectionUsage.getUsed() >= 0) {
-              storage.recordLong(collectionUsage.getUsed(), poolAttrs.get(pool));
-            }
-          }
-        });
+    registerLongObservable("jvm.memory.used_after_last_gc", "Measure of memory used after the "
+        + "most recent garbage collection event.", "By", UP_DOWN_COUNTER, storage -> {
+      for (MemoryPoolMXBean pool : pools) {
+        MemoryUsage collectionUsage = pool.getCollectionUsage();
+        if (collectionUsage != null && collectionUsage.getUsed() >= 0) {
+          storage.recordLong(collectionUsage.getUsed(), poolAttrs.get(pool));
+        }
+      }
+    });
   }
 
-  /** jvm.memory.init (UpDownCounter, Development). */
+  /**
+   * jvm.memory.init (UpDownCounter, Development).
+   */
   private static void registerMemoryInitMetric(MemoryAttributes memory) {
     MemoryMXBean memoryBean = memory.memoryBean;
     List<MemoryPoolMXBean> pools = memory.pools;
     Attributes heapAttrs = memory.heap;
     Attributes nonHeapAttrs = memory.nonHeap;
     Map<MemoryPoolMXBean, Attributes> poolAttrs = memory.poolAttrs;
-    registerLongObservable(
-        "jvm.memory.init",
-        "Measure of initial memory requested.",
-        "By",
-        UP_DOWN_COUNTER,
-        storage -> {
-          long heapInit = memoryBean.getHeapMemoryUsage().getInit();
-          if (heapInit != -1) {
-            storage.recordLong(heapInit, heapAttrs);
-          }
-          long nonHeapInit = memoryBean.getNonHeapMemoryUsage().getInit();
-          if (nonHeapInit != -1) {
-            storage.recordLong(nonHeapInit, nonHeapAttrs);
-          }
-          for (MemoryPoolMXBean pool : pools) {
-            long init = pool.getUsage().getInit();
-            if (init != -1) {
-              storage.recordLong(init, poolAttrs.get(pool));
-            }
-          }
-        });
+    registerLongObservable("jvm.memory.init", "Measure of initial memory requested.", "By", UP_DOWN_COUNTER, storage -> {
+      long heapInit = memoryBean.getHeapMemoryUsage().getInit();
+      if (heapInit != -1) {
+        storage.recordLong(heapInit, heapAttrs);
+      }
+      long nonHeapInit = memoryBean.getNonHeapMemoryUsage().getInit();
+      if (nonHeapInit != -1) {
+        storage.recordLong(nonHeapInit, nonHeapAttrs);
+      }
+      for (MemoryPoolMXBean pool : pools) {
+        long init = pool.getUsage().getInit();
+        if (init != -1) {
+          storage.recordLong(init, poolAttrs.get(pool));
+        }
+      }
+    });
   }
 
-  /** jvm.buffer.* (UpDownCounter, Development) — direct + mapped pool metrics. */
+  /**
+   * jvm.buffer.* (UpDownCounter, Development) — direct + mapped pool metrics.
+   */
   private static void registerBufferMetrics(Attributes legacyJmxAttributes) {
     List<BufferPoolMXBean> bufferPools =
         ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class);
-    Map<BufferPoolMXBean, Attributes> bufferPoolAttrs =
-        buildBeanAttributes(
-            bufferPools, pool -> Attributes.of(BUFFER_POOL, pool.getName()), legacyJmxAttributes);
+    Map<BufferPoolMXBean, Attributes> bufferPoolAttrs = buildBeanAttributes(
+        bufferPools,
+        pool -> Attributes.of(BUFFER_POOL, pool.getName()),
+        legacyJmxAttributes
+    );
     bufferPoolMetric(
         "jvm.buffer.memory.used",
         "Measure of memory used by buffers.",
         "By",
         bufferPools,
         bufferPoolAttrs,
-        BufferPoolMXBean::getMemoryUsed);
+        BufferPoolMXBean::getMemoryUsed
+    );
     bufferPoolMetric(
         "jvm.buffer.memory.limit",
         "Measure of total memory capacity of buffers.",
         "By",
         bufferPools,
         bufferPoolAttrs,
-        BufferPoolMXBean::getTotalCapacity);
+        BufferPoolMXBean::getTotalCapacity
+    );
     bufferPoolMetric(
         "jvm.buffer.count",
         "Number of buffers in the pool.",
         "{buffer}",
         bufferPools,
         bufferPoolAttrs,
-        BufferPoolMXBean::getCount);
+        BufferPoolMXBean::getCount
+    );
   }
 
   /**
@@ -373,7 +368,8 @@ public final class JvmOtlpRuntimeMetrics {
         "Number of executing platform threads.",
         "{thread}",
         UP_DOWN_COUNTER,
-        threadCountCollector);
+        threadCountCollector
+    );
   }
 
   /**
@@ -385,13 +381,15 @@ public final class JvmOtlpRuntimeMetrics {
       OtelMetricStorage storage,
       ThreadMXBean threadBean,
       Attributes[] daemonStateAttrs,
-      Attributes[] nonDaemonStateAttrs) {
+      Attributes[] nonDaemonStateAttrs
+  ) {
     long[] daemonCounts = new long[NUM_THREAD_STATES];
     long[] nonDaemonCounts = new long[NUM_THREAD_STATES];
     long[] ids = threadBean.getAllThreadIds();
     for (ThreadInfo info : threadBean.getThreadInfo(ids)) {
       if (info == null) {
-        continue; // thread terminated between getAllThreadIds and getThreadInfo
+        // thread terminated between getAllThreadIds and getThreadInfo
+        continue;
       }
       long[] bucket = threadInfoIsDaemon(info) ? daemonCounts : nonDaemonCounts;
       bucket[info.getThreadState().ordinal()]++;
@@ -406,7 +404,10 @@ public final class JvmOtlpRuntimeMetrics {
    * native images.
    */
   private static void collectThreadCountsViaThreadGroup(
-      OtelMetricStorage storage, Attributes[] daemonStateAttrs, Attributes[] nonDaemonStateAttrs) {
+      OtelMetricStorage storage,
+      Attributes[] daemonStateAttrs,
+      Attributes[] nonDaemonStateAttrs
+  ) {
     long[] daemonCounts = new long[NUM_THREAD_STATES];
     long[] nonDaemonCounts = new long[NUM_THREAD_STATES];
     for (Thread thread : enumerateAllThreads()) {
@@ -417,7 +418,9 @@ public final class JvmOtlpRuntimeMetrics {
     recordThreadStateCounts(storage, nonDaemonCounts, nonDaemonStateAttrs);
   }
 
-  /** Invokes {@code ThreadInfo#isDaemon()} via {@link #THREAD_INFO_IS_DAEMON} (Java 9+ only). */
+  /**
+   * Invokes {@code ThreadInfo#isDaemon()} via {@link #THREAD_INFO_IS_DAEMON} (Java 9+ only).
+   */
   private static boolean threadInfoIsDaemon(ThreadInfo info) {
     try {
       return (boolean) THREAD_INFO_IS_DAEMON.invoke(info);
@@ -454,7 +457,10 @@ public final class JvmOtlpRuntimeMetrics {
    * leave its last count exported.
    */
   private static void recordThreadStateCounts(
-      OtelMetricStorage storage, long[] countsByState, Attributes[] attrsByState) {
+      OtelMetricStorage storage,
+      long[] countsByState,
+      Attributes[] attrsByState
+  ) {
     for (Thread.State state : LIVE_THREAD_STATES) {
       storage.recordLong(countsByState[state.ordinal()], attrsByState[state.ordinal()]);
     }
@@ -467,26 +473,22 @@ public final class JvmOtlpRuntimeMetrics {
   private static void registerClassLoadingMetrics(Attributes legacyJmxAttributes) {
     ClassLoadingMXBean classLoadingBean = ManagementFactory.getClassLoadingMXBean();
     Attributes attrs = withJmxTags(Attributes.empty(), classLoadingBean, legacyJmxAttributes);
-    registerLongObservable(
-        "jvm.class.loaded",
-        "Number of classes loaded since JVM start.",
-        "{class}",
-        COUNTER,
-        storage -> storage.recordLong(classLoadingBean.getTotalLoadedClassCount(), attrs));
+    registerLongObservable("jvm.class.loaded", "Number of classes loaded since JVM start.", "{cla"
+        + "ss}", COUNTER, storage -> storage.recordLong(
+            classLoadingBean.getTotalLoadedClassCount(),
+            attrs
+    ));
 
-    registerLongObservable(
-        "jvm.class.count",
-        "Number of classes currently loaded.",
-        "{class}",
-        UP_DOWN_COUNTER,
-        storage -> storage.recordLong(classLoadingBean.getLoadedClassCount(), attrs));
+    registerLongObservable("jvm.class.count", "Number of classes currently loaded.", "{class}", UP_DOWN_COUNTER, storage -> storage.recordLong(
+        classLoadingBean.getLoadedClassCount(),
+        attrs
+    ));
 
-    registerLongObservable(
-        "jvm.class.unloaded",
-        "Number of classes unloaded since JVM start.",
-        "{class}",
-        COUNTER,
-        storage -> storage.recordLong(classLoadingBean.getUnloadedClassCount(), attrs));
+    registerLongObservable("jvm.class.unloaded", "Number of classes unloaded since JVM start.", "{"
+        + "class}", COUNTER, storage -> storage.recordLong(
+            classLoadingBean.getUnloadedClassCount(),
+            attrs
+    ));
   }
 
   /**
@@ -494,43 +496,37 @@ public final class JvmOtlpRuntimeMetrics {
    * Stable per spec.
    */
   private static void registerCpuMetrics(
-      java.lang.management.OperatingSystemMXBean rawOsBean, Attributes osAttrs) {
+      java.lang.management.OperatingSystemMXBean rawOsBean,
+      Attributes osAttrs
+  ) {
     if (rawOsBean instanceof OperatingSystemMXBean) {
       OperatingSystemMXBean sunOsBean = (OperatingSystemMXBean) rawOsBean;
-      registerDoubleObservable(
-          "jvm.cpu.time",
-          "CPU time used by the process as reported by the JVM.",
-          "s",
-          COUNTER,
-          storage -> {
-            long nanos = sunOsBean.getProcessCpuTime();
-            if (nanos >= 0) {
-              storage.recordDouble(nanos / 1e9, osAttrs);
-            }
-          });
+      registerDoubleObservable("jvm.cpu.time", "CPU time used by the process as reported by the "
+          + "JVM.", "s", COUNTER, storage -> {
+        long nanos = sunOsBean.getProcessCpuTime();
+        if (nanos >= 0) {
+          storage.recordDouble(nanos / 1e9, osAttrs);
+        }
+      });
 
-      registerDoubleObservable(
-          "jvm.cpu.recent_utilization",
-          "Recent CPU utilization for the process as reported by the JVM.",
-          "1",
-          GAUGE,
-          storage -> {
-            double cpuLoad = sunOsBean.getProcessCpuLoad();
-            if (cpuLoad >= 0) {
-              storage.recordDouble(cpuLoad, osAttrs);
-            }
-          });
+      registerDoubleObservable("jvm.cpu.recent_utilization", "Recent CPU utilization for the "
+          + "process as reported by the JVM.", "1", GAUGE, storage -> {
+        double cpuLoad = sunOsBean.getProcessCpuLoad();
+        if (cpuLoad >= 0) {
+          storage.recordDouble(cpuLoad, osAttrs);
+        }
+      });
     } else {
       log.debug(
-          "com.sun.management.OperatingSystemMXBean not available; skipping jvm.cpu.time and jvm.cpu.recent_utilization");
+          "com.sun.management.OperatingSystemMXBean not available; skipping jvm.cpu.time and "
+          + "jvm.cpu.recent_utilization"
+      );
     }
 
-    registerLongObservable(
-        "jvm.cpu.count",
-        "Number of processors available to the JVM.",
-        "{cpu}",
-        UP_DOWN_COUNTER,
-        storage -> storage.recordLong(Runtime.getRuntime().availableProcessors(), osAttrs));
+    registerLongObservable("jvm.cpu.count", "Number of processors available to the JVM.", "{cpu}", UP_DOWN_COUNTER, storage -> storage.recordLong(
+        Runtime.getRuntime().availableProcessors(),
+        osAttrs
+    ));
   }
 
   /**
@@ -541,26 +537,29 @@ public final class JvmOtlpRuntimeMetrics {
    * part of the stable attribute set in the OTel semantic conventions.
    */
   private static void registerGcDurationMetric(
-      Attributes legacyJmxAttributes, boolean captureGcCause) {
+      Attributes legacyJmxAttributes,
+      boolean captureGcCause
+  ) {
     if (!isGcNotificationInfoAvailable()) {
       log.debug(
-          "com.sun.management.GarbageCollectionNotificationInfo not available; skipping jvm.gc.duration");
+          "com.sun.management.GarbageCollectionNotificationInfo not available; skipping jvm.gc.duration"
+      );
       return;
     }
-    OtelMetricStorage storage =
-        registerDoubleHistogramStorage(
-            "jvm.gc.duration",
-            "Duration of JVM garbage collection actions.",
-            "s",
-            GC_DURATION_BUCKETS);
+    OtelMetricStorage storage = registerDoubleHistogramStorage(
+        "jvm.gc.duration",
+        "Duration of JVM garbage collection actions.",
+        "s",
+        GC_DURATION_BUCKETS
+    );
     NotificationFilter filter = n -> GC_NOTIFICATION_TYPE.equals(n.getType());
     for (GarbageCollectorMXBean bean : ManagementFactory.getGarbageCollectorMXBeans()) {
       if (bean instanceof NotificationEmitter) {
-        GcNotificationListener listener =
-            new GcNotificationListener(
-                storage,
-                captureGcCause,
-                withJmxTags(Attributes.empty(), bean, legacyJmxAttributes));
+        GcNotificationListener listener = new GcNotificationListener(
+            storage,
+            captureGcCause,
+            withJmxTags(Attributes.empty(), bean, legacyJmxAttributes)
+        );
         ((NotificationEmitter) bean).addNotificationListener(listener, filter, null);
       }
     }
@@ -571,7 +570,8 @@ public final class JvmOtlpRuntimeMetrics {
       Class.forName(
           "com.sun.management.GarbageCollectionNotificationInfo",
           false,
-          GarbageCollectorMXBean.class.getClassLoader());
+          GarbageCollectorMXBean.class.getClassLoader()
+      );
       return true;
     } catch (Exception e) {
       return false;
@@ -582,7 +582,8 @@ public final class JvmOtlpRuntimeMetrics {
       OtelMetricStorage storage,
       GarbageCollectionNotificationInfo info,
       boolean captureGcCause,
-      Attributes jmxAttributes) {
+      Attributes jmxAttributes
+  ) {
     double durationSeconds = info.getGcInfo().getDuration() / 1000d;
     AttributesBuilder builder = jmxAttributes.toBuilder();
     builder.put(GC_NAME, info.getGcName());
@@ -593,14 +594,19 @@ public final class JvmOtlpRuntimeMetrics {
     storage.recordDouble(durationSeconds, builder.build());
   }
 
-  /** Listener fired by the JVM on the JMX notification thread when a GC completes. */
+  /**
+   * Listener fired by the JVM on the JMX notification thread when a GC completes.
+   */
   static final class GcNotificationListener implements NotificationListener {
     private final OtelMetricStorage storage;
     private final boolean captureGcCause;
     private final Attributes jmxAttributes;
 
     GcNotificationListener(
-        OtelMetricStorage storage, boolean captureGcCause, Attributes jmxAttributes) {
+        OtelMetricStorage storage,
+        boolean captureGcCause,
+        Attributes jmxAttributes
+    ) {
       this.storage = storage;
       this.captureGcCause = captureGcCause;
       this.jmxAttributes = jmxAttributes;
@@ -623,36 +629,31 @@ public final class JvmOtlpRuntimeMetrics {
    * spec.
    */
   private static void registerSystemCpuMetrics(
-      java.lang.management.OperatingSystemMXBean rawOsBean, Attributes osAttrs) {
+      java.lang.management.OperatingSystemMXBean rawOsBean,
+      Attributes osAttrs
+  ) {
     if (rawOsBean instanceof OperatingSystemMXBean) {
       OperatingSystemMXBean sunOsBean = (OperatingSystemMXBean) rawOsBean;
-      registerDoubleObservable(
-          "jvm.system.cpu.utilization",
-          "Recent CPU utilization for the whole system as reported by the JVM.",
-          "1",
-          GAUGE,
-          storage -> {
-            double load = sunOsBean.getSystemCpuLoad();
-            if (load >= 0) {
-              storage.recordDouble(load, osAttrs);
-            }
-          });
+      registerDoubleObservable("jvm.system.cpu.utilization", "Recent CPU utilization for the "
+          + "whole system as reported by the JVM.", "1", GAUGE, storage -> {
+        double load = sunOsBean.getSystemCpuLoad();
+        if (load >= 0) {
+          storage.recordDouble(load, osAttrs);
+        }
+      });
     } else {
       log.debug(
-          "com.sun.management.OperatingSystemMXBean not available; skipping jvm.system.cpu.utilization");
+          "com.sun.management.OperatingSystemMXBean not available; skipping jvm.system.cpu.utilization"
+      );
     }
 
-    registerDoubleObservable(
-        "jvm.system.cpu.load_1m",
-        "Average CPU load of the whole system for the last minute as reported by the JVM.",
-        "{run_queue_item}",
-        GAUGE,
-        storage -> {
-          double load = rawOsBean.getSystemLoadAverage();
-          if (load >= 0) {
-            storage.recordDouble(load, osAttrs);
-          }
-        });
+    registerDoubleObservable("jvm.system.cpu.load_1m", "Average CPU load of the whole system for "
+        + "the last minute as reported by the JVM.", "{run_queue_item}", GAUGE, storage -> {
+      double load = rawOsBean.getSystemLoadAverage();
+      if (load >= 0) {
+        storage.recordDouble(load, osAttrs);
+      }
+    });
   }
 
   /**
@@ -661,37 +662,33 @@ public final class JvmOtlpRuntimeMetrics {
    * UnixOperatingSystemMXBean} (Unix-like platforms).
    */
   private static void registerFileDescriptorMetrics(
-      java.lang.management.OperatingSystemMXBean rawOsBean, Attributes osAttrs) {
+      java.lang.management.OperatingSystemMXBean rawOsBean,
+      Attributes osAttrs
+  ) {
     if (!(rawOsBean instanceof UnixOperatingSystemMXBean)) {
       log.debug(
-          "com.sun.management.UnixOperatingSystemMXBean not available (non-Unix JVM); skipping jvm.file_descriptor.count and jvm.file_descriptor.limit");
+          "com.sun.management.UnixOperatingSystemMXBean not available (non-Unix JVM); "
+          + "skipping jvm.file_descriptor.count and jvm.file_descriptor.limit"
+      );
       return;
     }
     UnixOperatingSystemMXBean unixOsBean = (UnixOperatingSystemMXBean) rawOsBean;
 
-    registerLongObservable(
-        "jvm.file_descriptor.count",
-        "Number of open file descriptors as reported by the JVM.",
-        "{file_descriptor}",
-        UP_DOWN_COUNTER,
-        storage -> {
-          long count = unixOsBean.getOpenFileDescriptorCount();
-          if (count >= 0) {
-            storage.recordLong(count, osAttrs);
-          }
-        });
+    registerLongObservable("jvm.file_descriptor.count", "Number of open file descriptors as "
+        + "reported by the JVM.", "{file_descriptor}", UP_DOWN_COUNTER, storage -> {
+      long count = unixOsBean.getOpenFileDescriptorCount();
+      if (count >= 0) {
+        storage.recordLong(count, osAttrs);
+      }
+    });
 
-    registerLongObservable(
-        "jvm.file_descriptor.limit",
-        "Measure of max open file descriptors as reported by the JVM.",
-        "{file_descriptor}",
-        UP_DOWN_COUNTER,
-        storage -> {
-          long limit = unixOsBean.getMaxFileDescriptorCount();
-          if (limit >= 0) {
-            storage.recordLong(limit, osAttrs);
-          }
-        });
+    registerLongObservable("jvm.file_descriptor.limit", "Measure of max open file descriptors as "
+        + "reported by the JVM.", "{file_descriptor}", UP_DOWN_COUNTER, storage -> {
+      long limit = unixOsBean.getMaxFileDescriptorCount();
+      if (limit >= 0) {
+        storage.recordLong(limit, osAttrs);
+      }
+    });
   }
 
   /**
@@ -704,53 +701,60 @@ public final class JvmOtlpRuntimeMetrics {
       String unit,
       List<BufferPoolMXBean> bufferPools,
       Map<BufferPoolMXBean, Attributes> bufferPoolAttrs,
-      ToLongFunction<BufferPoolMXBean> getter) {
-    registerLongObservable(
-        name,
-        description,
-        unit,
-        UP_DOWN_COUNTER,
-        storage -> {
-          for (BufferPoolMXBean pool : bufferPools) {
-            long value = getter.applyAsLong(pool);
-            if (value >= 0) {
-              storage.recordLong(value, bufferPoolAttrs.get(pool));
-            }
-          }
-        });
+      ToLongFunction<BufferPoolMXBean> getter
+  ) {
+    registerLongObservable(name, description, unit, UP_DOWN_COUNTER, storage -> {
+      for (BufferPoolMXBean pool : bufferPools) {
+        long value = getter.applyAsLong(pool);
+        if (value >= 0) {
+          storage.recordLong(value, bufferPoolAttrs.get(pool));
+        }
+      }
+    });
   }
 
-  /** Registers a long observable instrument and its callback against the bootstrap registry. */
+  /**
+   * Registers a long observable instrument and its callback against the bootstrap registry.
+   */
   private static void registerLongObservable(
       String name,
       String description,
       String unit,
       OtelInstrumentType type,
-      Consumer<OtelMetricStorage> callback) {
+      Consumer<OtelMetricStorage> callback
+  ) {
     registerObservable(OtelInstrumentBuilder.ofLongs(name, type), description, unit, callback);
   }
 
-  /** Registers a double observable instrument and its callback against the bootstrap registry. */
+  /**
+   * Registers a double observable instrument and its callback against the bootstrap registry.
+   */
   private static void registerDoubleObservable(
       String name,
       String description,
       String unit,
       OtelInstrumentType type,
-      Consumer<OtelMetricStorage> callback) {
+      Consumer<OtelMetricStorage> callback
+  ) {
     registerObservable(OtelInstrumentBuilder.ofDoubles(name, type), description, unit, callback);
   }
 
-  /** Registers an observable instrument and its callback against the bootstrap registry. */
+  /**
+   * Registers an observable instrument and its callback against the bootstrap registry.
+   */
   private static void registerObservable(
       OtelInstrumentBuilder builder,
       String description,
       String unit,
-      Consumer<OtelMetricStorage> callback) {
+      Consumer<OtelMetricStorage> callback
+  ) {
     builder.setDescription(description);
     builder.setUnit(unit);
     OtelMetricStorage storage = registerStorage(builder.observableDescriptor());
     OtelMetricRegistry.INSTANCE.registerObservable(
-        JVM_SCOPE, new OtelRunnableObservable(() -> callback.accept(storage)));
+        JVM_SCOPE,
+        new OtelRunnableObservable(() -> callback.accept(storage))
+    );
   }
 
   /**
@@ -758,34 +762,38 @@ public final class JvmOtlpRuntimeMetrics {
    * so callers can record values directly (e.g. from a JMX notification listener).
    */
   private static OtelMetricStorage registerDoubleHistogramStorage(
-      String name, String description, String unit, List<Double> bucketBoundaries) {
+      String name,
+      String description,
+      String unit,
+      List<Double> bucketBoundaries
+  ) {
     OtelInstrumentBuilder builder = OtelInstrumentBuilder.ofDoubles(name, HISTOGRAM);
     builder.setDescription(description);
     builder.setUnit(unit);
-    return OtelMetricRegistry.INSTANCE.registerStorage(
-        JVM_SCOPE,
-        builder.descriptor(),
-        descriptor -> OtelMetricStorage.newHistogramStorage(descriptor, bucketBoundaries));
+    return OtelMetricRegistry.INSTANCE.registerStorage(JVM_SCOPE, builder.descriptor(), descriptor -> OtelMetricStorage.newHistogramStorage(
+        descriptor,
+        bucketBoundaries
+    ));
   }
 
-  /** Registers metric storage for the instrument against the bootstrap registry. */
+  /**
+   * Registers metric storage for the instrument against the bootstrap registry.
+   */
   private static OtelMetricStorage registerStorage(OtelInstrumentDescriptor descriptor) {
     Function<OtelInstrumentDescriptor, OtelMetricStorage> storageFactory;
     switch (descriptor.getType()) {
       case OBSERVABLE_GAUGE:
         // observable gauges always use last-value
-        storageFactory =
-            descriptor.hasLongValues()
-                ? OtelMetricStorage::newLongValueStorage
-                : OtelMetricStorage::newDoubleValueStorage;
+        storageFactory = descriptor.hasLongValues()
+            ? OtelMetricStorage::newLongValueStorage
+            : OtelMetricStorage::newDoubleValueStorage;
         break;
       case OBSERVABLE_COUNTER:
       case OBSERVABLE_UP_DOWN_COUNTER:
         // observable counters use delta value since last reset
-        storageFactory =
-            descriptor.hasLongValues()
-                ? OtelMetricStorage::newLongDeltaStorage
-                : OtelMetricStorage::newDoubleDeltaStorage;
+        storageFactory = descriptor.hasLongValues()
+            ? OtelMetricStorage::newLongDeltaStorage
+            : OtelMetricStorage::newDoubleDeltaStorage;
         break;
       default:
         throw new IllegalStateException("Unexpected value: " + descriptor.getType());
@@ -793,7 +801,9 @@ public final class JvmOtlpRuntimeMetrics {
     return OtelMetricRegistry.INSTANCE.registerStorage(JVM_SCOPE, descriptor, storageFactory);
   }
 
-  /** Caches memory MXBeans and attributes so metric collection does not rebuild them. */
+  /**
+   * Caches memory MXBeans and attributes so metric collection does not rebuild them.
+   */
   private static final class MemoryAttributes {
     private final MemoryMXBean memoryBean;
     private final List<MemoryPoolMXBean> pools;
@@ -805,16 +815,20 @@ public final class JvmOtlpRuntimeMetrics {
       memoryBean = ManagementFactory.getMemoryMXBean();
       pools = ManagementFactory.getMemoryPoolMXBeans();
       heap = withJmxTags(Attributes.of(MEMORY_TYPE, "heap"), memoryBean, legacyJmxAttributes);
-      nonHeap =
-          withJmxTags(Attributes.of(MEMORY_TYPE, "non_heap"), memoryBean, legacyJmxAttributes);
-      poolAttrs =
-          buildBeanAttributes(
-              pools, JvmOtlpRuntimeMetrics::memoryPoolAttributes, legacyJmxAttributes);
+      nonHeap = withJmxTags(Attributes.of(MEMORY_TYPE, "non_heap"), memoryBean, legacyJmxAttributes);
+      poolAttrs = buildBeanAttributes(
+          pools,
+          JvmOtlpRuntimeMetrics::memoryPoolAttributes,
+          legacyJmxAttributes
+      );
     }
   }
 
   private static <T extends PlatformManagedObject> Map<T, Attributes> buildBeanAttributes(
-      List<T> beans, Function<T, Attributes> metricAttributes, Attributes legacyJmxAttributes) {
+      List<T> beans,
+      Function<T, Attributes> metricAttributes,
+      Attributes legacyJmxAttributes
+  ) {
     Map<T, Attributes> result = new IdentityHashMap<>(beans.size());
     for (T bean : beans) {
       result.put(bean, withJmxTags(metricAttributes.apply(bean), bean, legacyJmxAttributes));
@@ -824,8 +838,11 @@ public final class JvmOtlpRuntimeMetrics {
 
   private static Attributes memoryPoolAttributes(MemoryPoolMXBean pool) {
     return Attributes.of(
-        MEMORY_TYPE, pool.getType().name().toLowerCase(Locale.ROOT),
-        MEMORY_POOL, pool.getName());
+        MEMORY_TYPE,
+        pool.getType().name().toLowerCase(Locale.ROOT),
+        MEMORY_POOL,
+        pool.getName()
+    );
   }
 
   /**
@@ -833,7 +850,10 @@ public final class JvmOtlpRuntimeMetrics {
    * then metric-specific attributes.
    */
   private static Attributes withJmxTags(
-      Attributes metricAttributes, PlatformManagedObject bean, Attributes legacyJmxAttributes) {
+      Attributes metricAttributes,
+      PlatformManagedObject bean,
+      Attributes legacyJmxAttributes
+  ) {
     ObjectName objectName = bean.getObjectName();
     AttributesBuilder builder = legacyJmxAttributes.toBuilder();
     builder.put(JMX_DOMAIN, objectName.getDomain());
@@ -850,5 +870,6 @@ public final class JvmOtlpRuntimeMetrics {
     }
   }
 
-  private JvmOtlpRuntimeMetrics() {}
+  private JvmOtlpRuntimeMetrics() {
+  }
 }

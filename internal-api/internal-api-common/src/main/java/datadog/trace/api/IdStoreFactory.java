@@ -17,15 +17,19 @@ import javax.annotation.Nullable;
  * #createEmpty} whichever of the two classes initializes first.
  */
 abstract class IdStoreFactory {
-  /** The JVM's store, chosen once by the dense-store flag. */
+  /**
+   * The JVM's store, chosen once by the dense-store flag.
+   */
   static final class Default {
-    /** Whether the dense store is on; folds wherever it is tested. */
+    /**
+     * Whether the dense store is on; folds wherever it is tested.
+     */
     static final boolean DENSE = Config.get().isTraceDenseTagsEnabled();
-
     static final IdStoreFactory INSTANCE =
         DENSE ? DenseIdStoreFactory.INSTANCE : HashIdStoreFactory.INSTANCE;
 
-    private Default() {}
+    private Default() {
+    }
   }
 
   /**
@@ -58,11 +62,13 @@ abstract class IdStoreFactory {
 final class HashIdStoreFactory extends IdStoreFactory {
   static final HashIdStoreFactory INSTANCE = new HashIdStoreFactory();
 
-  private HashIdStoreFactory() {}
+  private HashIdStoreFactory() {
+  }
 
   @Override
   IdStore create(IdStore parent, @Nullable SizingHint hint) {
-    return new HashIdStore(parent); // buckets aren't sized per span; a hint is only for dense
+    // buckets aren't sized per span; a hint is only for dense
+    return new HashIdStore(parent);
   }
 
   @Override
@@ -74,7 +80,8 @@ final class HashIdStoreFactory extends IdStoreFactory {
 final class DenseIdStoreFactory extends IdStoreFactory {
   static final DenseIdStoreFactory INSTANCE = new DenseIdStoreFactory();
 
-  private DenseIdStoreFactory() {}
+  private DenseIdStoreFactory() {
+  }
 
   @Override
   IdStore create(IdStore parent, @Nullable SizingHint hint) {

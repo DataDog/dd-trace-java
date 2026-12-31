@@ -22,27 +22,29 @@ import org.slf4j.LoggerFactory;
  */
 public final class JettyDeferredCompletion implements Callback {
   private static final Logger log = LoggerFactory.getLogger(JettyDeferredCompletion.class);
-
   private static final AtomicReferenceFieldUpdater<JettyDeferredCompletion, Object> STATE =
       AtomicReferenceFieldUpdater.newUpdater(JettyDeferredCompletion.class, Object.class, "state");
-
-  /** No block write in flight: completions are forwarded. */
+  /**
+   * No block write in flight: completions are forwarded.
+   */
   private static final Object IDLE = new Object();
-
-  /** A block write is in flight: the first completion is parked. */
+  /**
+   * A block write is in flight: the first completion is parked.
+   */
   private static final Object WRITING = new Object();
-
-  /** The delegate was completed (forwarded or replayed): further completions are dropped. */
+  /**
+   * The delegate was completed (forwarded or replayed): further completions are dropped.
+   */
   private static final Object COMPLETED = new Object();
-
-  /** Parked outcome of {@link #succeeded()}. */
+  /**
+   * Parked outcome of {@link #succeeded()}.
+   */
   private static final Object PARKED_SUCCESS = new Object();
-
-  /** Parked outcome of {@code failed(null)}. */
+  /**
+   * Parked outcome of {@code failed(null)}.
+   */
   private static final Object PARKED_NULL_FAILURE = new Object();
-
   private final Callback delegate;
-
   /**
    * {@link #IDLE}, {@link #WRITING}, {@link #COMPLETED}, or the parked outcome: {@link
    * #PARKED_SUCCESS}, {@link #PARKED_NULL_FAILURE} or the parked failure {@link Throwable}. Keeping

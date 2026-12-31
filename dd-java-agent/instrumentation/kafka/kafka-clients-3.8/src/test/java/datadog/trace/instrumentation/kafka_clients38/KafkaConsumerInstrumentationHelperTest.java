@@ -5,14 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
-
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
 import org.apache.kafka.clients.Metadata;
 import org.junit.jupiter.api.Test;
 
 class KafkaConsumerInstrumentationHelperTest {
-
   private final ContextStore<Metadata, MetadataState> metadataContextStore =
       testContextStore(Metadata.class, MetadataState.class);
 
@@ -51,7 +49,8 @@ class KafkaConsumerInstrumentationHelperTest {
         new KafkaConsumerInfo("test-group", null, "localhost:9092");
     assertEquals(
         "localhost:9092",
-        KafkaConsumerInstrumentationHelper.extractBootstrapServers(kafkaConsumerInfo));
+        KafkaConsumerInstrumentationHelper.extractBootstrapServers(kafkaConsumerInfo)
+    );
   }
 
   @Test
@@ -63,9 +62,10 @@ class KafkaConsumerInstrumentationHelperTest {
   void extractClusterIdReturnsNullWhenMetadataIsNull() {
     KafkaConsumerInfo kafkaConsumerInfo =
         new KafkaConsumerInfo("test-group", null, "localhost:9092");
-    assertNull(
-        KafkaConsumerInstrumentationHelper.extractClusterId(
-            kafkaConsumerInfo, metadataContextStore));
+    assertNull(KafkaConsumerInstrumentationHelper.extractClusterId(
+        kafkaConsumerInfo,
+        metadataContextStore
+    ));
   }
 
   @Test
@@ -73,9 +73,10 @@ class KafkaConsumerInstrumentationHelperTest {
     Metadata metadata = mock(Metadata.class);
     KafkaConsumerInfo kafkaConsumerInfo =
         new KafkaConsumerInfo("test-group", metadata, "localhost:9092");
-    assertNull(
-        KafkaConsumerInstrumentationHelper.extractClusterId(
-            kafkaConsumerInfo, metadataContextStore));
+    assertNull(KafkaConsumerInstrumentationHelper.extractClusterId(
+        kafkaConsumerInfo,
+        metadataContextStore
+    ));
   }
 
   @Test
@@ -91,7 +92,10 @@ class KafkaConsumerInstrumentationHelperTest {
       assertEquals(
           "cluster-1",
           KafkaConsumerInstrumentationHelper.extractClusterId(
-              kafkaConsumerInfo, metadataContextStore));
+              kafkaConsumerInfo,
+              metadataContextStore
+          )
+      );
     } finally {
       metadataContextStore.remove(metadata);
     }

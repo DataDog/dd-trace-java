@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.RoutePart.catchAll;
 import static datadog.trace.api.appsec.route.RoutePart.constrainedParam;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -38,21 +37,21 @@ import org.slf4j.LoggerFactory;
  * RouteTemplate#NOT_EXPRESSIBLE}. Empty segments are ignored; a trailing {@code /} is kept.
  */
 public final class JaxRsRouteParser {
-
   private static final Logger log = LoggerFactory.getLogger(JaxRsRouteParser.class);
-
-  /** Routes are declared in code, so their cardinality is low; 256 bounds odd apps. */
+  /**
+   * Routes are declared in code, so their cardinality is low; 256 bounds odd apps.
+   */
   private static final int CACHE_CAPACITY = 256;
-
   private static final DDCache<String, RouteTemplate> CACHE =
       DDCaches.newFixedSizeCache(CACHE_CAPACITY);
-
-  /** {@code literalStart} when no static text is pending. */
+  /**
+   * {@code literalStart} when no static text is pending.
+   */
   private static final int NO_LITERAL = -1;
-
   private static final Function<String, RouteTemplate> SAFE_PARSE = safely(JaxRsRouteParser::parse);
 
-  private JaxRsRouteParser() {}
+  private JaxRsRouteParser() {
+  }
 
   /**
    * Same as {@link #parse(String)} but backed by a bounded cache keyed by the route, for the
@@ -71,7 +70,8 @@ public final class JaxRsRouteParser {
   static RouteTemplate cached(
       DDCache<String, RouteTemplate> cache,
       String route,
-      Function<String, RouteTemplate> producer) {
+      Function<String, RouteTemplate> producer
+  ) {
     // null cannot be a cache key, and empty is not worth an entry
     if (route == null || route.isEmpty()) {
       return RouteTemplate.NOT_EXPRESSIBLE;
@@ -173,7 +173,9 @@ public final class JaxRsRouteParser {
     return close + 1;
   }
 
-  /** JAX-RS names are letters, digits, {@code _}, {@code -} and {@code .}; never empty. */
+  /**
+   * JAX-RS names are letters, digits, {@code _}, {@code -} and {@code .}; never empty.
+   */
   private static boolean isValidName(String name) {
     if (name.isEmpty()) {
       return false;
@@ -238,7 +240,8 @@ public final class JaxRsRouteParser {
       } else if (c == '(') {
         if (i + 1 < len && regex.charAt(i + 1) == '?') {
           if (i + 2 >= len || regex.charAt(i + 2) != ':') {
-            return true; // flags, lookarounds, named and atomic groups
+            // flags, lookarounds, named and atomic groups
+            return true;
           }
           i += 2;
         }
@@ -259,7 +262,9 @@ public final class JaxRsRouteParser {
     return depth != 0;
   }
 
-  /** Literals that never match {@code /}: ASCII letters, digits, {@code _} and {@code -}. */
+  /**
+   * Literals that never match {@code /}: ASCII letters, digits, {@code _} and {@code -}.
+   */
   private static boolean isSafeLiteral(char c) {
     return (c >= 'a' && c <= 'z')
         || (c >= 'A' && c <= 'Z')
@@ -268,7 +273,9 @@ public final class JaxRsRouteParser {
         || c == '-';
   }
 
-  /** Whether the backslash at {@code at} starts {@code \d} or {@code \w}. */
+  /**
+   * Whether the backslash at {@code at} starts {@code \d} or {@code \w}.
+   */
   private static boolean isSafeEscape(String regex, int at) {
     if (at + 1 >= regex.length()) {
       return false;
@@ -314,7 +321,9 @@ public final class JaxRsRouteParser {
     return -1;
   }
 
-  /** A plain class member: not {@code /}, {@code [}, {@code ]} or the start of {@code &&}. */
+  /**
+   * A plain class member: not {@code /}, {@code [}, {@code ]} or the start of {@code &&}.
+   */
   private static boolean isSafeClassChar(String regex, int at) {
     char c = regex.charAt(at);
     return c != '/'
@@ -347,7 +356,9 @@ public final class JaxRsRouteParser {
     return i;
   }
 
-  /** Adds the literal in {@code [start, end)} with its {@code %XX} escapes decoded. */
+  /**
+   * Adds the literal in {@code [start, end)} with its {@code %XX} escapes decoded.
+   */
   private static void flushLiteral(String route, int start, int end, List<RoutePart> parts) {
     if (start != NO_LITERAL && end > start) {
       parts.add(literal(RouteEncoding.decodePath(route.substring(start, end))));

@@ -2,7 +2,6 @@ package datadog.trace.civisibility.coverage.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.civisibility.source.index.PackageResolverImpl;
 import java.io.File;
 import java.io.IOException;
@@ -16,8 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ModuleSourceResolverTest {
-
-  @TempDir Path repoRoot;
+  @TempDir
+  Path repoRoot;
 
   @Test
   void resolvesFileInItsPackageFolder() throws IOException {
@@ -26,7 +25,8 @@ class ModuleSourceResolverTest {
 
     assertEquals(
         "module-b/src/main/java/com/example/Shared.java",
-        resolver("module-b/src/main/java").resolve("com/example", "Shared.java"));
+        resolver("module-b/src/main/java").resolve("com/example", "Shared.java")
+    );
   }
 
   @Test
@@ -35,20 +35,24 @@ class ModuleSourceResolverTest {
 
     assertEquals(
         "module-a/src/main/java/Main.java",
-        resolver("module-a/src/main/java").resolve("", "Main.java"));
+        resolver("module-a/src/main/java").resolve("", "Main.java")
+    );
   }
 
   @Test
   void resolvesKotlinFileOutsideItsPackageFolder() throws IOException {
     write("module-a/src/main/kotlin/Util.kt", "package com.example.util\n\nfun util() = 1\n");
-    write(
-        "module-a/src/main/kotlin/other/Util.kt", "package com.example.other\n\nfun util() = 2\n");
+    write("module-a/src/main/kotlin/other/Util.kt", "package com.example.other\n\nfun util() = 2\n");
 
     ModuleSourceResolver resolver = resolver("module-a/src/main/java", "module-a/src/main/kotlin");
     assertEquals(
-        "module-a/src/main/kotlin/Util.kt", resolver.resolve("com/example/util", "Util.kt"));
+        "module-a/src/main/kotlin/Util.kt",
+        resolver.resolve("com/example/util", "Util.kt")
+    );
     assertEquals(
-        "module-a/src/main/kotlin/other/Util.kt", resolver.resolve("com/example/other", "Util.kt"));
+        "module-a/src/main/kotlin/other/Util.kt",
+        resolver.resolve("com/example/other", "Util.kt")
+    );
   }
 
   @Test
@@ -64,9 +68,9 @@ class ModuleSourceResolverTest {
     write("module-a/src/main/java/com/example/Support.java", "package com.example;");
     write("module-a/src/extra/java/com/example/Support.java", "package com.example;");
 
-    assertNull(
-        resolver("module-a/src/main/java", "module-a/src/extra/java")
-            .resolve("com/example", "Support.java"));
+    assertNull(resolver("module-a/src/main/java", "module-a/src/extra/java")
+      .resolve("com/example", "Support.java")
+    );
   }
 
   @Test
@@ -74,18 +78,21 @@ class ModuleSourceResolverTest {
     write("module-a/src/main/java/com/example/Support.java", "package com.example;");
     write("module-a/src/main/kotlin/Util.kt", "package com.example.util\n");
 
-    ModuleSourceResolver resolver =
-        resolver(
-            "module-a/src/main/java",
-            "module-a/src/main/java",
-            "module-a/src/main/../main/java",
-            "module-a/src/main/kotlin",
-            "module-a/src/main/../main/kotlin");
+    ModuleSourceResolver resolver = resolver(
+        "module-a/src/main/java",
+        "module-a/src/main/java",
+        "module-a/src/main/../main/java",
+        "module-a/src/main/kotlin",
+        "module-a/src/main/../main/kotlin"
+    );
     assertEquals(
         "module-a/src/main/java/com/example/Support.java",
-        resolver.resolve("com/example", "Support.java"));
+        resolver.resolve("com/example", "Support.java")
+    );
     assertEquals(
-        "module-a/src/main/kotlin/Util.kt", resolver.resolve("com/example/util", "Util.kt"));
+        "module-a/src/main/kotlin/Util.kt",
+        resolver.resolve("com/example/util", "Util.kt")
+    );
   }
 
   @Test
@@ -104,11 +111,11 @@ class ModuleSourceResolverTest {
     Files.createDirectories(file.getParent());
     Files.write(file, "package com.example;".getBytes(StandardCharsets.UTF_8));
 
-    ModuleSourceResolver resolver =
-        new ModuleSourceResolver(
-            Collections.singletonList(outside.toFile()),
-            repoRoot.toString(),
-            new PackageResolverImpl(FileSystems.getDefault()));
+    ModuleSourceResolver resolver = new ModuleSourceResolver(
+        Collections.singletonList(outside.toFile()),
+        repoRoot.toString(),
+        new PackageResolverImpl(FileSystems.getDefault())
+    );
     assertNull(resolver.resolve("com/example", "Outside.java"));
   }
 
@@ -116,11 +123,11 @@ class ModuleSourceResolverTest {
   void resolvesNothingWithoutARepositoryRoot() throws IOException {
     write("module-a/src/main/java/com/example/Shared.java", "package com.example;");
 
-    ModuleSourceResolver resolver =
-        new ModuleSourceResolver(
-            Collections.singletonList(repoRoot.resolve("module-a/src/main/java").toFile()),
-            null,
-            new PackageResolverImpl(FileSystems.getDefault()));
+    ModuleSourceResolver resolver = new ModuleSourceResolver(
+        Collections.singletonList(repoRoot.resolve("module-a/src/main/java").toFile()),
+        null,
+        new PackageResolverImpl(FileSystems.getDefault())
+    );
     assertNull(resolver.resolve("com/example", "Shared.java"));
   }
 
@@ -132,7 +139,8 @@ class ModuleSourceResolverTest {
     return new ModuleSourceResolver(
         Arrays.asList(roots),
         repoRoot.toString(),
-        new PackageResolverImpl(FileSystems.getDefault()));
+        new PackageResolverImpl(FileSystems.getDefault())
+    );
   }
 
   private void write(String relativePath, String content) throws IOException {

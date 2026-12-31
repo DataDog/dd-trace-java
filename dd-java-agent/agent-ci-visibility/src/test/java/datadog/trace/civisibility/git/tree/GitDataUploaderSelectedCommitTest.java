@@ -23,7 +23,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.api.git.CommitInfo;
@@ -43,7 +42,8 @@ import org.tabletest.junit.TableTest;
 class GitDataUploaderSelectedCommitTest {
   private static final long UPLOAD_WAIT_SECONDS = 5;
   private static final String URL = "https://example.com/repo.git";
-  @TempDir Path directory;
+  @TempDir
+  Path directory;
   private final Config config = mock(Config.class);
   private final GitDataApi api = mock(GitDataApi.class);
 
@@ -72,8 +72,8 @@ class GitDataUploaderSelectedCommitTest {
     when(api.searchCommits(eq(URL), any())).thenReturn(emptyList());
 
     uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
-        .startOrObserveGitDataUpload()
-        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+      .startOrObserveGitDataUpload()
+      .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
 
     assertEquals(asList(selected, head, ancestor), client.getLatestCommits(selected));
     assertEquals(local ? selected : head, client.getSha(GitClient.HEAD));
@@ -105,8 +105,8 @@ class GitDataUploaderSelectedCommitTest {
     assertEquals(expected, client.getLatestCommits(input));
     when(api.searchCommits(eq(URL), any())).thenReturn(emptyList());
     uploader(client, new GitRepoUnshallow(config, client), input, checkout.toString())
-        .startOrObserveGitDataUpload()
-        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+      .startOrObserveGitDataUpload()
+      .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
     verify(api).searchCommits(URL, expected);
     verify(api).uploadPackFile(eq(URL), eq(selected), any());
   }
@@ -119,7 +119,9 @@ class GitDataUploaderSelectedCommitTest {
     "disabled eager    | false    | false          "
   })
   void alreadyPresentSelectedBoundaryRecoversItsOwnAncestors(
-      boolean deferred, boolean recoveryEnabled) throws Exception {
+      boolean deferred,
+      boolean recoveryEnabled
+  ) throws Exception {
     Path origin = directory.resolve("origin");
     ShellCommandExecutor command = fixture(origin);
     String tree = git(command, "rev-parse", "HEAD^{tree}");
@@ -139,24 +141,33 @@ class GitDataUploaderSelectedCommitTest {
     when(config.isCiVisibilityGitUnshallowEnabled()).thenReturn(recoveryEnabled);
     when(api.searchCommits(eq(URL), any())).thenReturn(emptyList());
     uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
-        .startOrObserveGitDataUpload()
-        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+      .startOrObserveGitDataUpload()
+      .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
     assertEquals(
         recoveryEnabled ? asList(selected, ancestor) : singletonList(selected),
-        client.getLatestCommits(selected));
+        client.getLatestCommits(selected)
+    );
     assertEquals(head, client.getSha(GitClient.HEAD));
     verify(api).uploadPackFile(eq(URL), eq(selected), any());
   }
 
   @TableTest({
-    "Scenario         | deferred | since                  | transportAllowed | worktree | autoGc | conditional",
-    "deferred         | true     | '1 month ago'          | true             | false    | false  | false      ",
-    "eager            | false    | '1 month ago'          | true             | false    | false  | false      ",
-    "full window      | true     | '1970-01-01T00:00:00Z' | true             | false    | false  | false      ",
-    "transport denied | true     | '1 month ago'          | false            | false    | false  | false      ",
-    "linked worktree  | true     | '1 month ago'          | true             | true     | false  | false      ",
-    "automatic GC     | true     | '1 month ago'          | true             | false    | true   | false      ",
-    "conditional deny | true     | '1 month ago'          | false            | false    | false  | true       "
+      "Scenario         | deferred | since                  | transportAllowed | "
+      + "worktree | autoGc | conditional",
+      "deferred         | true     | '1 month ago'          | true             | false   "
+      + " | false  | false      ",
+      "eager            | false    | '1 month ago'          | true             | false   "
+      + " | false  | false      ",
+      "full window      | true     | '1970-01-01T00:00:00Z' | true             | false   "
+      + " | false  | false      ",
+      "transport denied | true     | '1 month ago'          | false            | false   "
+      + " | false  | false      ",
+      "linked worktree  | true     | '1 month ago'          | true             | true    "
+      + " | false  | false      ",
+      "automatic GC     | true     | '1 month ago'          | true             | false   "
+      + " | true   | false      ",
+      "conditional deny | true     | '1 month ago'          | false            | false   "
+      + " | false  | true       "
   })
   void recoveryDoesNotMakeACompleteCheckoutShallow(
       boolean deferred,
@@ -164,8 +175,8 @@ class GitDataUploaderSelectedCommitTest {
       boolean transportAllowed,
       boolean worktree,
       boolean autoGc,
-      boolean conditional)
-      throws Exception {
+      boolean conditional
+  ) throws Exception {
     Path origin = directory.resolve("origin");
     ShellCommandExecutor command = fixture(origin);
     Path clone = directory.resolve("checkout");
@@ -178,7 +189,8 @@ class GitDataUploaderSelectedCommitTest {
           "add",
           "--detach",
           checkout.toString(),
-          "HEAD");
+          "HEAD"
+      );
     }
     ShellCommandExecutor local =
         new ShellCommandExecutor(checkout.toFile(), GIT_COMMAND_TIMEOUT_MILLIS);
@@ -191,20 +203,24 @@ class GitDataUploaderSelectedCommitTest {
       git(local, "update-ref", "refs/heads/protected", protectedCommit);
       for (String[] setting :
           new String[][] {
-            {"gc.auto", "1"}, {"gc.autoPackLimit", "1"}, {"gc.autoDetach", "false"},
-            {"gc.pruneExpire", "now"}, {"fetch.unpackLimit", "0"}, {"maintenance.auto", "true"}
-          }) {
+          {"gc.auto", "1"},
+          {"gc.autoPackLimit", "1"},
+          {"gc.autoDetach", "false"},
+          {"gc.pruneExpire", "now"},
+          {"fetch.unpackLimit", "0"},
+          {"maintenance.auto", "true"}
+      }) {
         git(local, "config", setting[0], setting[1]);
       }
     }
-    String selected =
-        writeObject(
-            command,
-            "tree "
-                + tree
-                + "\nparent "
-                + head
-                + "\nauthor Test <test@example.com> 1 +0000\ncommitter Test <test@example.com> 1 +0000\n\nold remote revision\n");
+    String selected = writeObject(
+        command,
+        "tree "
+        + tree
+        + "\nparent "
+        + head
+        + "\nauthor Test <test@example.com> 1 +0000\ncommitter Test <test@example.com> 1 +0000\n\nold remote revision\n"
+    );
     git(command, "update-ref", "refs/heads/old-selected", selected);
     ShellGitClient client = client(checkout, since);
     assertFalse(client.isShallow());
@@ -213,8 +229,8 @@ class GitDataUploaderSelectedCommitTest {
     when(api.searchCommits(URL, singletonList(selected))).thenReturn(singletonList(selected));
     if (transportAllowed) {
       uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
-          .startOrObserveGitDataUpload()
-          .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+        .startOrObserveGitDataUpload()
+        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
       git(local, "cat-file", "-e", protectedCommit + "^{commit}");
       assertEquals(selected, client.getLatestCommits(selected).get(0));
     } else {
@@ -225,17 +241,20 @@ class GitDataUploaderSelectedCommitTest {
             local,
             "config",
             "includeIf.gitdir:" + checkout.resolve(".git").toRealPath() + ".path",
-            included.toString());
+            included.toString()
+        );
       } else {
         git(local, "config", "protocol.file.allow", "never");
       }
       assertEquals("never", git(local, "config", "--get", "protocol.file.allow"));
-      assertThrows(
-          ExecutionException.class,
-          () ->
-              uploader(client, new GitRepoUnshallow(config, client), selected, checkout.toString())
-                  .startOrObserveGitDataUpload()
-                  .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS));
+      assertThrows(ExecutionException.class, () -> uploader(
+          client,
+          new GitRepoUnshallow(config, client),
+          selected,
+          checkout.toString()
+      )
+        .startOrObserveGitDataUpload()
+        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS));
       assertTrue(client.getLatestCommits(selected).isEmpty());
     }
     assertEquals("false", git(local, "rev-parse", "--is-shallow-repository"));
@@ -261,8 +280,8 @@ class GitDataUploaderSelectedCommitTest {
     when(api.searchCommits(URL, singletonList(selected))).thenReturn(singletonList(selected));
 
     uploader(client, unshallow, selected, "/checkout")
-        .startOrObserveGitDataUpload()
-        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+      .startOrObserveGitDataUpload()
+      .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
 
     if (recoveryEnabled) {
       InOrder order = inOrder(client, unshallow, api);
@@ -289,7 +308,8 @@ class GitDataUploaderSelectedCommitTest {
         "--depth=1",
         "--no-checkout",
         origin.toUri().toString(),
-        checkout.toString());
+        checkout.toString()
+    );
     return checkout;
   }
 
@@ -315,8 +335,8 @@ class GitDataUploaderSelectedCommitTest {
     when(client.createPackFiles(any())).thenReturn(packs);
 
     uploader(client, unshallow, selected, "/checkout")
-        .startOrObserveGitDataUpload()
-        .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+      .startOrObserveGitDataUpload()
+      .get(UPLOAD_WAIT_SECONDS, TimeUnit.SECONDS);
 
     verify(unshallow).unshallow(selected);
     verify(client, never()).fetchCommit(any());
@@ -324,10 +344,15 @@ class GitDataUploaderSelectedCommitTest {
   }
 
   private GitDataUploaderImpl uploader(
-      GitClient client, GitRepoUnshallow unshallow, String selected, String checkout) {
+      GitClient client,
+      GitRepoUnshallow unshallow,
+      String selected,
+      String checkout
+  ) {
     GitInfoProvider info = mock(GitInfoProvider.class);
-    when(info.getGitInfo(checkout))
-        .thenReturn(new GitInfo(URL, null, null, new CommitInfo(selected)));
+    when(info.getGitInfo(checkout)).thenReturn(
+        new GitInfo(URL, null, null, new CommitInfo(selected))
+    );
     return new GitDataUploaderImpl(
         config,
         mock(CiVisibilityMetricCollector.class),
@@ -336,6 +361,7 @@ class GitDataUploaderSelectedCommitTest {
         unshallow,
         info,
         checkout,
-        "origin");
+        "origin"
+    );
   }
 }

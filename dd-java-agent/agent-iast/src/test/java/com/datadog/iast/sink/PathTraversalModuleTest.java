@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Range;
@@ -25,11 +24,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
-/** In expected values, {@code $SP} stands for {@link File#separatorChar}. */
+/**
+ * In expected values, {@code $SP} stands for {@link File#separatorChar}.
+ */
 class PathTraversalModuleTest extends IastModuleImplJavaTestBase {
-
   private static final String SP = String.valueOf(File.separatorChar);
-
   private PathTraversalModule module;
 
   @BeforeEach
@@ -48,10 +47,8 @@ class PathTraversalModuleTest extends IastModuleImplJavaTestBase {
       throws ReflectiveOperationException {
     // setup
     String param = mapTainted(path, vulnerabilityMark(mark));
-
     // when
     module.onPathTraversal(param);
-
     // then
     assertReported(expected);
   }
@@ -64,86 +61,114 @@ class PathTraversalModuleTest extends IastModuleImplJavaTestBase {
     "marked for SQL injection  | /==>var<== | SQL_INJECTION_MARK  | /==>var<=="
   })
   void iastModuleDetectsPathTraversalWithUri(String path, String mark, String expected)
-      throws ReflectiveOperationException, URISyntaxException {
+      throws ReflectiveOperationException,
+      URISyntaxException {
     // setup
     URI param = mapTaintedUri(path, vulnerabilityMark(mark));
-
     // when
     module.onPathTraversal(param);
-
     // then
     assertReported(expected);
   }
 
   @TableTest({
-    "scenario                  | first      | rest      | mark                | expected              ",
-    "untainted                 | /var       | log       | NOT_MARKED          |                       ",
-    "null parent               |            | log       | NOT_MARKED          |                       ",
-    "tainted child             | /var       | ==>log<== | NOT_MARKED          | /var$SP==>log<==      ",
-    "tainted parent and child  | /==>var<== | ==>log<== | NOT_MARKED          | /==>var<==$SP==>log<==",
-    "tainted parent            | /==>var<== | log       | NOT_MARKED          | /==>var<==$SPlog      ",
-    "marked for path traversal | /==>var<== | ==>log<== | PATH_TRAVERSAL_MARK |                       ",
-    "marked for SQL injection  | /==>var<== | ==>log<== | SQL_INJECTION_MARK  | /==>var<==$SP==>log<=="
+      "scenario                  | first      | rest      | mark                | "
+      + "expected              ",
+      "untainted                 | /var       | log       | NOT_MARKED          |        "
+      + "               ",
+      "null parent               |            | log       | NOT_MARKED          |        "
+      + "               ",
+      "tainted child             | /var       | ==>log<== | NOT_MARKED          | "
+      + "/var$SP==>log<==      ",
+      "tainted parent and child  | /==>var<== | ==>log<== | NOT_MARKED          | "
+      + "/==>var<==$SP==>log<==",
+      "tainted parent            | /==>var<== | log       | NOT_MARKED          | "
+      + "/==>var<==$SPlog      ",
+      "marked for path traversal | /==>var<== | ==>log<== | PATH_TRAVERSAL_MARK |        "
+      + "               ",
+      "marked for SQL injection  | /==>var<== | ==>log<== | SQL_INJECTION_MARK  | "
+      + "/==>var<==$SP==>log<=="
   })
   void iastModuleDetectsPathTraversalWithParentAndChild(
-      String first, String rest, String mark, String expected) throws ReflectiveOperationException {
+      String first,
+      String rest,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     int markValue = vulnerabilityMark(mark);
     String parent = mapTainted(first, markValue);
     String children = mapTainted(rest, markValue);
-
     // when
     module.onPathTraversal(parent, children);
-
     // then
     assertReported(expected);
   }
 
   // in rest, 'null' stands for a null element
   @TableTest({
-    "scenario                   | first      | rest                        | mark                | expected                               ",
-    "no children                | /var       | []                          | NOT_MARKED          |                                        ",
-    "untainted                  | /var       | [log, log.log]              | NOT_MARKED          |                                        ",
-    "tainted child, null child  | /var       | [==>log<==, null, test.log] | NOT_MARKED          | /var$SP==>log<==$SPtest.log            ",
-    "tainted child              | /var       | [==>log<==, test.log]       | NOT_MARKED          | /var$SP==>log<==$SPtest.log            ",
-    "tainted first and child    | /==>var<== | [==>log<==, test.log]       | NOT_MARKED          | /==>var<==$SP==>log<==$SPtest.log      ",
-    "tainted first and children | /==>var<== | [==>log<==, ==>test<==.log] | NOT_MARKED          | /==>var<==$SP==>log<==$SP==>test<==.log",
-    "marked for path traversal  | /==>var<== | [==>log<==, ==>test<==.log] | PATH_TRAVERSAL_MARK |                                        ",
-    "marked for SQL injection   | /==>var<== | [==>log<==, ==>test<==.log] | SQL_INJECTION_MARK  | /==>var<==$SP==>log<==$SP==>test<==.log"
+      "scenario                   | first      | rest                        | mark      "
+      + "          | expected                               ",
+      "no children                | /var       | []                          | NOT_"
+      + "MARKED          |                                        ",
+      "untainted                  | /var       | [log, log.log]              | NOT_"
+      + "MARKED          |                                        ",
+      "tainted child, null child  | /var       | [==>log<==, null, test.log] | NOT_"
+      + "MARKED          | /var$SP==>log<==$SPtest.log            ",
+      "tainted child              | /var       | [==>log<==, test.log]       | NOT_"
+      + "MARKED          | /var$SP==>log<==$SPtest.log            ",
+      "tainted first and child    | /==>var<== | [==>log<==, test.log]       | NOT_"
+      + "MARKED          | /==>var<==$SP==>log<==$SPtest.log      ",
+      "tainted first and children | /==>var<== | [==>log<==, ==>test<==.log] | NOT_"
+      + "MARKED          | /==>var<==$SP==>log<==$SP==>test<==.log",
+      "marked for path traversal  | /==>var<== | [==>log<==, ==>test<==.log] | PATH_"
+      + "TRAVERSAL_MARK |                                        ",
+      "marked for SQL injection   | /==>var<== | [==>log<==, ==>test<==.log] | SQL_"
+      + "INJECTION_MARK  | /==>var<==$SP==>log<==$SP==>test<==.log"
   })
   void iastModuleDetectsPathTraversalWithFirstAndMore(
-      String first, List<String> rest, String mark, String expected)
-      throws ReflectiveOperationException {
+      String first,
+      List<String> rest,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     int markValue = vulnerabilityMark(mark);
     String parent = mapTainted(first, markValue);
     String[] children = mapTaintedArray(rest, markValue);
-
     // when
     module.onPathTraversal(parent, children);
-
     // then
     assertReported(expected);
   }
 
   @TableTest({
-    "scenario                  | first | rest          | mark                | expected              ",
-    "null parent               |       | log           | NOT_MARKED          |                       ",
-    "untainted                 | /var  | log           | NOT_MARKED          |                       ",
-    "null parent, tainted      |       | ==>log<==.txt | NOT_MARKED          | ==>log<==.txt         ",
-    "tainted child             | /var  | ==>log<==.txt | NOT_MARKED          | $SPvar$SP==>log<==.txt",
-    "marked for path traversal | /var  | ==>log<==.txt | PATH_TRAVERSAL_MARK |                       ",
-    "marked for SQL injection  | /var  | ==>log<==.txt | SQL_INJECTION_MARK  | $SPvar$SP==>log<==.txt"
+      "scenario                  | first | rest          | mark                | "
+      + "expected              ",
+      "null parent               |       | log           | NOT_MARKED          |         "
+      + "              ",
+      "untainted                 | /var  | log           | NOT_MARKED          |         "
+      + "              ",
+      "null parent, tainted      |       | ==>log<==.txt | NOT_MARKED          | "
+      + "==>log<==.txt         ",
+      "tainted child             | /var  | ==>log<==.txt | NOT_MARKED          | "
+      + "$SPvar$SP==>log<==.txt",
+      "marked for path traversal | /var  | ==>log<==.txt | PATH_TRAVERSAL_MARK |         "
+      + "              ",
+      "marked for SQL injection  | /var  | ==>log<==.txt | SQL_INJECTION_MARK  | "
+      + "$SPvar$SP==>log<==.txt"
   })
   void iastModuleDetectsPathTraversalWithFile(
-      String first, String rest, String mark, String expected) throws ReflectiveOperationException {
+      String first,
+      String rest,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     File parent = first == null ? null : new File(first);
     String children = mapTainted(rest, vulnerabilityMark(mark));
-
     // when
     module.onPathTraversal(parent, children);
-
     // then
     assertReported(expected);
   }

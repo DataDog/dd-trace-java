@@ -11,7 +11,6 @@ import static datadog.trace.api.KnownTags.PEER_HOSTNAME_NAME;
 import static datadog.trace.api.KnownTags.SPAN_KIND;
 import static datadog.trace.api.KnownTags.SPAN_KIND_NAME;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.trace.api.KnownTags;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -45,23 +44,19 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(value = 3)
 public class GetTagBenchmark {
   static final CoreTracer TRACER = CoreTracer.builder().build();
-
   private DDSpan span;
-
   /**
    * The known tags the span holds, read in turn by the {@code *_cycle} arms so a read's cost is
    * averaged over the span's tags rather than decided by whether one particular tag collides in its
    * bucket. A power-of-two length lets the index wrap with a mask.
    */
-  private static final String[] KNOWN_HELD = {
-    SPAN_KIND_NAME, HTTP_ROUTE_NAME, PEER_HOSTNAME_NAME, HTTP_STATUS_CODE_NAME
-  };
-
-  /** {@link #KNOWN_HELD} by id, in the same order. */
-  private static final long[] KNOWN_HELD_IDS = {
-    SPAN_KIND, HTTP_ROUTE, PEER_HOSTNAME, HTTP_STATUS_CODE
-  };
-
+  private static final String[] KNOWN_HELD =
+      {SPAN_KIND_NAME, HTTP_ROUTE_NAME, PEER_HOSTNAME_NAME, HTTP_STATUS_CODE_NAME};
+  /**
+   * {@link #KNOWN_HELD} by id, in the same order.
+   */
+  private static final long[] KNOWN_HELD_IDS =
+      {SPAN_KIND, HTTP_ROUTE, PEER_HOSTNAME, HTTP_STATUS_CODE};
   private int next;
   private long nonConstantTagId;
 
@@ -102,7 +97,9 @@ public class GetTagBenchmark {
     return span.getTag("not.there");
   }
 
-  /** A known tag the span doesn't hold: a clear slot bit can answer without a probe. */
+  /**
+   * A known tag the span doesn't hold: a clear slot bit can answer without a probe.
+   */
   @Benchmark
   public Object missingKnownTag_getTag() {
     return span.getTag(HTTP_METHOD_NAME);
@@ -118,7 +115,9 @@ public class GetTagBenchmark {
     return span.unsafeGetTag(HTTP_ROUTE_NAME);
   }
 
-  /** Every known tag the span holds, in turn; see {@link #KNOWN_HELD}. */
+  /**
+   * Every known tag the span holds, in turn; see {@link #KNOWN_HELD}.
+   */
   @Benchmark
   public Object knownTags_cycle_unsafeGetTag() {
     return span.unsafeGetTag(KNOWN_HELD[next++ & (KNOWN_HELD.length - 1)]);
@@ -178,7 +177,9 @@ public class GetTagBenchmark {
     return span.getTag(HTTP_STATUS_CODE);
   }
 
-  /** {@link #knownTags_cycle_getTag} by id; the ids come from an array, so none is constant. */
+  /**
+   * {@link #knownTags_cycle_getTag} by id; the ids come from an array, so none is constant.
+   */
   @Benchmark
   public Object knownTags_cycle_getTagById() {
     return span.getTag(KNOWN_HELD_IDS[next++ & (KNOWN_HELD_IDS.length - 1)]);

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.taint.Ranges;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class UntrustedDeserializationModuleTest extends IastModuleImplJavaTestBase {
-
   private UntrustedDeserializationModule module;
 
   @BeforeEach
@@ -34,11 +32,9 @@ class UntrustedDeserializationModuleTest extends IastModuleImplJavaTestBase {
   @Test
   void testUntrustedDeserializationDetection() {
     Object object = new Object();
-
     // without tainted object
     module.onObject(object);
     verify(reporter, never()).report(any(), any());
-
     // with tainted object
     taint(object);
     module.onObject(object);
@@ -46,9 +42,11 @@ class UntrustedDeserializationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   private void taint(Object value) {
-    ctx.getTaintedObjects()
-        .taint(
-            value,
-            Ranges.forObject(new Source(SourceTypes.REQUEST_BODY, "name", value.toString())));
+    ctx
+      .getTaintedObjects()
+      .taint(
+          value,
+          Ranges.forObject(new Source(SourceTypes.REQUEST_BODY, "name", value.toString()))
+      );
   }
 }

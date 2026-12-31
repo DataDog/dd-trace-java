@@ -3,7 +3,6 @@ package datadog.trace.civisibility.ci;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.CI_WORKSPACE_PATH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.git.GitInfoProvider;
 import datadog.trace.api.git.UserSuppliedGitInfoBuilder;
@@ -19,9 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class UnknownCIInfoTest extends CITagsProviderTest {
-
   private static final String TARGET_FOLDER_DOES_NOT_EXIST = "this-target-folder-does-not-exist";
-
   private Path workspaceForTests;
 
   @BeforeAll
@@ -49,9 +46,11 @@ class UnknownCIInfoTest extends CITagsProviderTest {
     expectedTags.put(Tags.GIT_COMMIT_COMMITTER_EMAIL, "jane@doe.com");
     expectedTags.put(Tags.GIT_COMMIT_COMMITTER_DATE, "2021-02-12T13:48:44.000Z");
 
-    CIProviderInfoFactory ciProviderInfoFactory =
-        new CIProviderInfoFactory(
-            Config.get(), GIT_FOLDER_FOR_TESTS, new CiEnvironmentImpl(env.getAll()));
+    CIProviderInfoFactory ciProviderInfoFactory = new CIProviderInfoFactory(
+        Config.get(),
+        GIT_FOLDER_FOR_TESTS,
+        new CiEnvironmentImpl(env.getAll())
+    );
     CIProviderInfo ciProviderInfo = ciProviderInfoFactory.createCIProviderInfo(workspaceForTests);
     CIInfo ciInfo = ciProviderInfo.buildCIInfo();
     Map<String, String> ciTags = ciTagsProvider().getCiTags(ciInfo, PullRequestInfo.EMPTY);
@@ -64,12 +63,16 @@ class UnknownCIInfoTest extends CITagsProviderTest {
     GitInfoProvider gitInfoProvider = new GitInfoProvider();
     gitInfoProvider.registerGitInfoBuilder(new UserSuppliedGitInfoBuilder());
     gitInfoProvider.registerGitInfoBuilder(
-        new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll())));
+        new CIProviderGitInfoBuilder(Config.get(), new CiEnvironmentImpl(env.getAll()))
+    );
     gitInfoProvider.registerGitInfoBuilder(
-        new CILocalGitInfoBuilder(stubGitClientFactory(), TARGET_FOLDER_DOES_NOT_EXIST));
-    CIProviderInfoFactory ciProviderInfoFactory =
-        new CIProviderInfoFactory(
-            Config.get(), TARGET_FOLDER_DOES_NOT_EXIST, new CiEnvironmentImpl(env.getAll()));
+        new CILocalGitInfoBuilder(stubGitClientFactory(), TARGET_FOLDER_DOES_NOT_EXIST)
+    );
+    CIProviderInfoFactory ciProviderInfoFactory = new CIProviderInfoFactory(
+        Config.get(),
+        TARGET_FOLDER_DOES_NOT_EXIST,
+        new CiEnvironmentImpl(env.getAll())
+    );
 
     CIProviderInfo ciProviderInfo = ciProviderInfoFactory.createCIProviderInfo(workspaceForTests);
     CIInfo ciInfo = ciProviderInfo.buildCIInfo();

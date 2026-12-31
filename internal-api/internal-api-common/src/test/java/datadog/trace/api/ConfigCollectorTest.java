@@ -34,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.api.iast.telemetry.Verbosity;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.config.inversion.ConfigHelper;
@@ -59,31 +58,51 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class ConfigCollectorTest {
-
   private static final String TEST_KEY = "test.key";
   private static final String TEST_VALUE = "test-value";
 
   @TableTest({
-    "scenario                                        | configKey                                                  | configValue                                   ",
-    "ConfigProvider.getEnum                          | IastConfig.IAST_TELEMETRY_VERBOSITY                        | DEBUG                                         ",
-    "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_ATTRIBUTE_SCHEMA                   | v1                                            ",
-    "ConfigProvider.getStringNotEmpty                | AppSecConfig.APPSEC_AUTOMATED_USER_EVENTS_TRACKING         | extended                                      ",
-    "ConfigProvider.getStringExcludingSource         | DDTags.SERVICE                                             | my-service                                    ",
-    "ConfigProvider.getBoolean                       | TraceInstrumentationConfig.RESOLVER_USE_URL_CACHES         | true                                          ",
-    "ConfigProvider.getInteger                       | JmxFetchConfig.JMX_FETCH_CHECK_PERIOD                      | 60                                            ",
-    "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
-    "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_HEARTBEAT_INTERVAL                 | 1.5                                           ",
-    "ConfigProvider.getDouble                        | TracerConfig.TRACE_SAMPLE_RATE                             | 2.2                                           ",
-    "ConfigProvider.getList                          | TraceInstrumentationConfig.JMS_PROPAGATION_DISABLED_TOPICS | 'someTopic,otherTopic'                        ",
-    "ConfigProvider.getSet                           | IastConfig.IAST_WEAK_HASH_ALGORITHMS                       | 'SHA1,SHA-1'                                  ",
-    "ConfigProvider.getSpacedList                    | TracerConfig.PROXY_NO_PROXY                                | 'a b c'                                       ",
-    "ConfigProvider.getMergedMap                     | TracerConfig.TRACE_PEER_SERVICE_MAPPING                    | 'service1:best_service,userService:my_service'",
-    "ConfigProvider.getOrderedMap                    | TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING  | '/asdf/*:/test'                               ",
-    "ConfigProvider.getMergedMapWithOptionalMappings | TracerConfig.HEADER_TAGS                                   | 'e:five'                                      ",
-    "ConfigProvider.getIntegerRange                  | TracerConfig.TRACE_HTTP_CLIENT_ERROR_STATUSES              | '400-402'                                     "
+      "scenario                                        | configKey                       "
+      + "                           | configValue                                   ",
+      "ConfigProvider.getEnum                          | IastConfig.IAST_TELEMETRY_"
+      + "VERBOSITY                        | DEBUG                                         ",
+      "ConfigProvider.getString                        | TracerConfig.TRACE_SPAN_"
+      + "ATTRIBUTE_SCHEMA                   | v1                                           "
+      + " ",
+      "ConfigProvider.getStringNotEmpty                | AppSecConfig.APPSEC_AUTOMATED_"
+      + "USER_EVENTS_TRACKING         | extended                                      ",
+      "ConfigProvider.getStringExcludingSource         | DDTags.SERVICE                  "
+      + "                           | my-service                                    ",
+      "ConfigProvider.getBoolean                       | TraceInstrumentationConfig."
+      + "RESOLVER_USE_URL_CACHES         | true                                          ",
+      "ConfigProvider.getInteger                       | JmxFetchConfig.JMX_FETCH_CHECK_"
+      + "PERIOD                      | 60                                            ",
+      "ConfigProvider.getLong                          | CiVisibilityConfig.CIVISIBILITY_"
+      + "GIT_COMMAND_TIMEOUT_MILLIS | 450273                                        ",
+      "ConfigProvider.getFloat                         | GeneralConfig.TELEMETRY_"
+      + "HEARTBEAT_INTERVAL                 | 1.5                                          "
+      + " ",
+      "ConfigProvider.getDouble                        | TracerConfig.TRACE_SAMPLE_RATE  "
+      + "                           | 2.2                                           ",
+      "ConfigProvider.getList                          | TraceInstrumentationConfig.JMS_"
+      + "PROPAGATION_DISABLED_TOPICS | 'someTopic,otherTopic'                        ",
+      "ConfigProvider.getSet                           | IastConfig.IAST_WEAK_HASH_"
+      + "ALGORITHMS                       | 'SHA1,SHA-1'                                  ",
+      "ConfigProvider.getSpacedList                    | TracerConfig.PROXY_NO_PROXY     "
+      + "                           | 'a b c'                                       ",
+      "ConfigProvider.getMergedMap                     | TracerConfig.TRACE_PEER_SERVICE_"
+      + "MAPPING                    | 'service1:best_service,userService:my_service'",
+      "ConfigProvider.getOrderedMap                    | TracerConfig.TRACE_HTTP_SERVER_"
+      + "PATH_RESOURCE_NAME_MAPPING  | '/asdf/*:/test'                               ",
+      "ConfigProvider.getMergedMapWithOptionalMappings | TracerConfig.HEADER_TAGS        "
+      + "                           | 'e:five'                                      ",
+      "ConfigProvider.getIntegerRange                  | TracerConfig.TRACE_HTTP_CLIENT_"
+      + "ERROR_STATUSES              | '400-402'                                     "
   })
   void nonDefaultConfigSettingsGetCollected(
-      @ConvertWith(ConfigKeyConverter.class) String configKey, String configValue) {
+      @ConvertWith(ConfigKeyConverter.class) String configKey,
+      String configValue
+  ) {
     injectEnvConfig(toEnvVar(configKey), configValue);
 
     Map<String, ConfigSetting> envConfigByKey = ConfigCollector.get().collect().get(ENV);
@@ -93,16 +112,27 @@ class ConfigCollectorTest {
   }
 
   @TableTest({
-    "scenario                                           | configKey                                                 | envConfigValue                                 | jvmConfigValue           ",
-    "ConfigProvider.getMergedMap                        | TracerConfig.TRACE_PEER_SERVICE_MAPPING                   | 'service1:best_service,userService:my_service' | 'service2:backup_service'",
-    "ConfigProvider.getOrderedMap                       | TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING | '/asdf/*:/test,/b:some'                        | '/a:prop'                ",
-    "ConfigProvider.getMergedMapWithOptionalMappings    | TracerConfig.HEADER_TAGS                                  | 'j:ten'                                        | 'e:five,b:six'           ",
-    "'ConfigProvider.getMergedMap, but only one source' | TracerConfig.TRACE_PEER_SERVICE_MAPPING                   | 'service1:best_service,userService:my_service' |                          "
+      "scenario                                           | configKey                    "
+      + "                             | envConfigValue                                 | "
+      + "jvmConfigValue           ",
+      "ConfigProvider.getMergedMap                        | TracerConfig.TRACE_PEER_"
+      + "SERVICE_MAPPING                   | 'service1:best_service,userService:my_"
+      + "service' | 'service2:backup_service'",
+      "ConfigProvider.getOrderedMap                       | TracerConfig.TRACE_HTTP_"
+      + "SERVER_PATH_RESOURCE_NAME_MAPPING | '/asdf/*:/test,/b:some'                       "
+      + " | '/a:prop'                ",
+      "ConfigProvider.getMergedMapWithOptionalMappings    | TracerConfig.HEADER_TAGS     "
+      + "                             | 'j:ten'                                        | "
+      + "'e:five,b:six'           ",
+      "'ConfigProvider.getMergedMap, but only one source' | TracerConfig.TRACE_PEER_"
+      + "SERVICE_MAPPING                   | 'service1:best_service,userService:my_"
+      + "service' |                          "
   })
   void shouldCollectMergedDataFromMultipleSources(
       @ConvertWith(ConfigKeyConverter.class) String configKey,
       String envConfigValue,
-      String jvmConfigValue) {
+      String jvmConfigValue
+  ) {
     injectEnvConfig(toEnvVar(configKey), envConfigValue);
     if (jvmConfigValue != null) {
       injectSysConfig(configKey, jvmConfigValue);
@@ -117,10 +147,10 @@ class ConfigCollectorTest {
       ConfigSetting jvmConfig = collected.get(JVM_PROP).get(configKey);
       assertEquals(
           new HashSet<>(asList(jvmConfigValue.split(","))),
-          new HashSet<>(asList(jvmConfig.stringValue().split(","))));
+          new HashSet<>(asList(jvmConfig.stringValue().split(",")))
+      );
       assertEquals(JVM_PROP, jvmConfig.origin);
     }
-
     // TODO: Add a check for which setting the collector recognizes as highest precedence
   }
 
@@ -139,23 +169,24 @@ class ConfigCollectorTest {
         arguments(TRACE_SPAN_ATTRIBUTE_SCHEMA, "v" + SCHEMA_MIN_VERSION),
         arguments(
             TELEMETRY_HEARTBEAT_INTERVAL,
-            Float.valueOf(DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL).toString()),
+            Float.valueOf(DEFAULT_TELEMETRY_HEARTBEAT_INTERVAL).toString()
+        ),
         arguments(CIVISIBILITY_GRADLE_SOURCE_SETS, "main,test"),
         arguments(IAST_WEAK_HASH_ALGORITHMS, String.join(",", DEFAULT_IAST_WEAK_HASH_ALGORITHMS)),
-        arguments(TRACE_HTTP_CLIENT_ERROR_STATUSES, "400-500"));
+        arguments(TRACE_HTTP_CLIENT_ERROR_STATUSES, "400-500")
+    );
   }
 
   @ParameterizedTest(name = "{0}")
-  @ValueSource(
-      strings = {
-        APPLICATION_KEY,
-        RESOLVER_USE_URL_CACHES,
-        JMX_FETCH_CHECK_PERIOD,
-        CIVISIBILITY_DEBUG_PORT,
-        TRACE_SAMPLE_RATE,
-        JMS_PROPAGATION_DISABLED_TOPICS,
-        PROXY_NO_PROXY
-      })
+  @ValueSource(strings = {
+      APPLICATION_KEY,
+      RESOLVER_USE_URL_CACHES,
+      JMX_FETCH_CHECK_PERIOD,
+      CIVISIBILITY_DEBUG_PORT,
+      TRACE_SAMPLE_RATE,
+      JMS_PROPAGATION_DISABLED_TOPICS,
+      PROXY_NO_PROXY
+  })
   void defaultNullConfigSettingsAreAlsoCollected(String configKey) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
     ConfigSetting setting = defaultConfigByKey.get(configKey);
@@ -165,12 +196,11 @@ class ConfigCollectorTest {
   }
 
   @ParameterizedTest(name = "{0}")
-  @ValueSource(
-      strings = {
-        TRACE_PEER_SERVICE_MAPPING,
-        TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING,
-        HEADER_TAGS
-      })
+  @ValueSource(strings = {
+      TRACE_PEER_SERVICE_MAPPING,
+      TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING,
+      HEADER_TAGS
+  })
   void defaultEmptyMapsAndListConfigSettingsAreCollectedAsEmptyStrings(String configKey) {
     Map<String, ConfigSetting> defaultConfigByKey = ConfigCollector.get().collect().get(DEFAULT);
     ConfigSetting setting = defaultConfigByKey.get(configKey);
@@ -228,17 +258,26 @@ class ConfigCollectorTest {
   }
 
   @TableTest({
-    "scenario               | key                    | value                                                    ",
-    "trace enabled          | trace.enabled          | false                                                    ",
-    "profiling enabled      | profiling.enabled      | true                                                     ",
-    "appsec enabled         | appsec.enabled         | false                                                    ",
-    "data streams enabled   | data.streams.enabled   | true                                                     ",
-    // doesn't preserve ordering for some maps
-    "trace tags             | trace.tags             | 'component:web,team:apm'                                 ",
-    // lowercase keys for some maps merged from different sources
-    "trace header tags      | trace.header.tags      | 'x-header-tag-1:header_tag_1,x-header-tag-2:header_tag_2'",
-    "logs injection enabled | logs.injection.enabled | false                                                    ",
-    "trace sample rate      | trace.sample.rate      | 0.3                                                      "
+      "scenario               | key                    | value                           "
+      + "                         ",
+      "trace enabled          | trace.enabled          | false                           "
+      + "                         ",
+      "profiling enabled      | profiling.enabled      | true                            "
+      + "                         ",
+      "appsec enabled         | appsec.enabled         | false                           "
+      + "                         ",
+      "data streams enabled   | data.streams.enabled   | true                            "
+      + "                         ",
+      // doesn't preserve ordering for some maps
+      "trace tags             | trace.tags             | 'component:web,team:apm'        "
+      + "                         ",
+      // lowercase keys for some maps merged from different sources
+      "trace header tags      | trace.header.tags      | 'x-header-tag-1:header_tag_1,x-"
+      + "header-tag-2:header_tag_2'",
+      "logs injection enabled | logs.injection.enabled | false                           "
+      + "                         ",
+      "trace sample rate      | trace.sample.rate      | 0.3                             "
+      + "                         "
   })
   @WithConfig(key = "DD_TRACE_ENABLED", value = "false", env = true, addPrefix = false)
   @WithConfig(key = "DD_PROFILING_ENABLED", value = "true", env = true, addPrefix = false)
@@ -249,7 +288,8 @@ class ConfigCollectorTest {
       key = "DD_TRACE_HEADER_TAGS",
       value = "X-Header-Tag-1:header_tag_1,X-Header-Tag-2:header_tag_2",
       env = true,
-      addPrefix = false)
+      addPrefix = false
+  )
   @WithConfig(key = "DD_LOGS_INJECTION", value = "false", env = true, addPrefix = false)
   @WithConfig(key = "DD_TRACE_SAMPLE_RATE", value = "0.3", env = true, addPrefix = false)
   void collectsCommonSettingOverriddenValues(String key, String value) {
@@ -262,8 +302,8 @@ class ConfigCollectorTest {
 
   @Test
   void configCollectorCreatesConfigSettingsWithCorrectSeqId() {
-    ConfigCollector.get().collect(); // clear previous state
-
+    // clear previous state
+    ConfigCollector.get().collect();
     // Simulate sources with increasing precedence and a default
     ConfigCollector.get().put(TEST_KEY, "default", DEFAULT, DEFAULT_SEQ_ID);
     ConfigCollector.get().put(TEST_KEY, "env", ENV, 2);
@@ -292,7 +332,6 @@ class ConfigCollectorTest {
       // Trigger config collection by getting a value
       ConfigProvider.getInstance().getString(TEST_KEY);
       Map<ConfigOrigin, Map<String, ConfigSetting>> settings = ConfigCollector.get().collect();
-
       // Verify the config was collected but without a config ID
       ConfigSetting setting = settings.get(JVM_PROP).get(TEST_KEY);
       assertNotNull(setting);
@@ -307,7 +346,6 @@ class ConfigCollectorTest {
   @Test
   void defaultSourcesCannotBeOverridden() {
     String overrideValue = "override-value";
-
     // Need to make 2 calls in a row because collect() will empty the map
     ConfigCollector.get().putDefault(TEST_KEY, TEST_VALUE);
     ConfigCollector.get().putDefault(TEST_KEY, overrideValue);

@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -25,7 +24,9 @@ import org.apache.maven.surefire.api.util.TestsToRun;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JUnit4ClassOrderInstrumentation() {
     super("ci-visibility", "maven", "surefire", "junit4");
   }
@@ -50,16 +51,18 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
     String testsToRunType = "org.apache.maven.surefire.api.util.TestsToRun";
     transformer.applyAdvice(
         named("orderTestClasses")
-            .and(takesArguments(1))
-            .and(takesArgument(0, named(testsToRunType)))
-            .and(returns(named(testsToRunType))),
-        JUnit4ClassOrderInstrumentation.class.getName() + "$OrderTestClassesAdvice");
+          .and(takesArguments(1))
+          .and(takesArgument(0, named(testsToRunType)))
+          .and(returns(named(testsToRunType))),
+        JUnit4ClassOrderInstrumentation.class.getName() + "$OrderTestClassesAdvice"
+    );
   }
 
   public static class OrderTestClassesAdvice {
     @SuppressFBWarnings(
         value = "UC_USELESS_OBJECT",
-        justification = "testsToRun is the return value modified by the advice")
+        justification = "testsToRun is the return value modified by the advice"
+    )
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void onOrderTestClasses(@Advice.Return(readOnly = false) TestsToRun testsToRun) {
       if (testsToRun == null) {
@@ -87,11 +90,15 @@ public class JUnit4ClassOrderInstrumentation extends InstrumenterModule.CiVisibi
       }
 
       TestEventsHandlerHolder.start(
-          TestFrameworkInstrumentation.JUNIT4, JUnit4Utils.capabilities(true));
+          TestFrameworkInstrumentation.JUNIT4,
+          JUnit4Utils.capabilities(true)
+      );
 
       testClasses.sort(
-          new JUnit4FailFastClassOrderer(
-              TestEventsHandlerHolder.HANDLERS.get(TestFrameworkInstrumentation.JUNIT4)));
+          new JUnit4FailFastClassOrderer(TestEventsHandlerHolder.HANDLERS.get(
+              TestFrameworkInstrumentation.JUNIT4
+          ))
+      );
 
       testsToRun = new TestsToRun(new LinkedHashSet<>(testClasses));
     }

@@ -4,7 +4,6 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
-
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.Pair;
@@ -31,25 +30,20 @@ import org.slf4j.LoggerFactory;
 
 public class JakartaRsAnnotationsDecorator extends BaseDecorator {
   private static final Logger log = LoggerFactory.getLogger(JakartaRsAnnotationsDecorator.class);
-
   public static final CharSequence JAKARTA_RS_REQUEST_ABORT =
       UTF8BytesString.create("jakarta-rs.request.abort");
   public static final CharSequence JAKARTA_RS_CONTROLLER =
       UTF8BytesString.create("jakarta-rs-controller");
-
   public static final String ABORT_FILTER_CLASS =
       "datadog.trace.instrumentation.jakarta3.filter.abort.class";
   public static final String ABORT_HANDLED =
       "datadog.trace.instrumentation.jakarta3.filter.abort.handled";
   public static final String ABORT_PARENT =
       "datadog.trace.instrumentation.jakarta3.filter.abort.parent";
-  public static final String ABORT_SPAN =
-      "datadog.trace.instrumentation.jakarta3.filter.abort.span";
-
+  public static final String ABORT_SPAN = "datadog.trace.instrumentation.jakarta3.filter.abort.span";
   public static JakartaRsAnnotationsDecorator DECORATE = new JakartaRsAnnotationsDecorator();
-
-  private static final ClassValue<ConcurrentHashMap<Method, Pair<CharSequence, CharSequence>>>
-      RESOURCE_NAMES = GenericClassValue.constructing(ConcurrentHashMap.class);
+  private static final ClassValue<ConcurrentHashMap<Method, Pair<CharSequence, CharSequence>>> RESOURCE_NAMES =
+      GenericClassValue.constructing(ConcurrentHashMap.class);
 
   private enum RouteState {
     SUBRESOURCE
@@ -57,11 +51,12 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
 
   private static final ContextStore<Object, Object> ROUTE_STATES =
       getContextStore(getContextStoreId(AgentSpan.class.getName(), RouteState.class.getName()));
-
-  /** Filled by the Jersey AppSec capture advice, keyed by the local root span. */
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
+  /**
+   * Filled by the Jersey AppSec capture advice, keyed by the local root span.
+   */
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
 
   @Override
   protected String[] instrumentationNames() {
@@ -79,17 +74,22 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
   }
 
   public void onJakartaRsSpan(
-      final AgentSpan span, final AgentSpan parent, final Class<?> target, final Method method) {
-
+      final AgentSpan span,
+      final AgentSpan parent,
+      final Class<?> target,
+      final Method method
+  ) {
     final Pair<CharSequence, CharSequence> httpMethodAndRoute =
         getHttpMethodAndRoute(target, method);
     span.setSpanType(InternalSpanTypes.HTTP_SERVER);
-
     // When jakarta-rs is the root, we want to name using the path, otherwise use the class/method.
     final boolean isRootScope = parent == null;
     if (isRootScope) {
       HTTP_RESOURCE_DECORATOR.withRoute(
-          span, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
+          span,
+          httpMethodAndRoute.getLeft(),
+          httpMethodAndRoute.getRight()
+      );
       // No normalized route: without a server span, no capture advice stored a match for it.
     } else {
       span.setResourceName(DECORATE.spanNameForMethod(target, method));
@@ -99,7 +99,10 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
         parent.setTag(Tags.COMPONENT, "jakarta-rs");
         markSubResourceLocator(parent, httpMethodAndRoute);
         HTTP_RESOURCE_DECORATOR.withRoute(
-            parent, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
+            parent,
+            httpMethodAndRoute.getLeft(),
+            httpMethodAndRoute.getRight()
+        );
         tagNormalizedRoute(parent, httpMethodAndRoute.getRight(), method);
       } else if (localRoot != null
           && Tags.SPAN_KIND_SERVER.equals(parent.getTag(Tags.SPAN_KIND))
@@ -113,7 +116,10 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
         } else if (ROUTE_STATES.get(localRoot) == null) {
           // Refine a server handler's catch-all route, but not from a nested resource call.
           HTTP_RESOURCE_DECORATOR.withRoute(
-              localRoot, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
+              localRoot,
+              httpMethodAndRoute.getLeft(),
+              httpMethodAndRoute.getRight()
+          );
           tagNormalizedRoute(localRoot, httpMethodAndRoute.getRight(), method);
         }
       }
@@ -127,7 +133,9 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
    * before the capture advice, which keeps the mark. Never throws.
    */
   private static void markSubResourceLocator(
-      final AgentSpan localRoot, final Pair<CharSequence, CharSequence> httpMethodAndRoute) {
+      final AgentSpan localRoot,
+      final Pair<CharSequence, CharSequence> httpMethodAndRoute
+  ) {
     if (localRoot == null
         || httpMethodAndRoute.hasLeft()
         || !httpMethodAndRoute.hasRight()
@@ -151,7 +159,10 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
    * means no tag. Never throws.
    */
   private static void tagNormalizedRoute(
-      final AgentSpan span, final CharSequence route, final Method method) {
+      final AgentSpan span,
+      final CharSequence route,
+      final Method method
+  ) {
     if (!NormalizedRouteHelper.isEnabled()) {
       return;
     }
@@ -167,7 +178,8 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
       final AgentSpan span,
       final CharSequence route,
       final Method method,
-      final JaxRsRequestMatch match) {
+      final JaxRsRequestMatch match
+  ) {
     span.setTag(KnownTags.DD_APPSEC_NORMALIZED_ROUTE, (String) null);
     if (match == null || match == JaxRsRequestMatch.SUBRESOURCE || route == null) {
       return;
@@ -187,7 +199,9 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
    * @return The result can be an empty string but will never be {@code null}.
    */
   private Pair<CharSequence, CharSequence> getHttpMethodAndRoute(
-      final Class<?> target, final Method method) {
+      final Class<?> target,
+      final Method method
+  ) {
     Map<Method, Pair<CharSequence, CharSequence>> classMap = RESOURCE_NAMES.get(target);
     Pair<CharSequence, CharSequence> httpMethodAndRoute = classMap.get(method);
     if (httpMethodAndRoute == null) {
@@ -215,8 +229,10 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
           }
         }
       }
-      httpMethodAndRoute =
-          Pair.<CharSequence, CharSequence>of(httpMethod, buildRoutePath(classPath, methodPath));
+      httpMethodAndRoute = Pair.<CharSequence, CharSequence>of(
+          httpMethod,
+          buildRoutePath(classPath, methodPath)
+      );
       classMap.put(method, httpMethodAndRoute);
     }
 
@@ -252,8 +268,7 @@ public class JakartaRsAnnotationsDecorator extends BaseDecorator {
   }
 
   private Method findMatchingMethod(final Method baseMethod, final Method[] methods) {
-    nextMethod:
-    for (final Method method : methods) {
+    nextMethod: for (final Method method : methods) {
       if (!baseMethod.getReturnType().equals(method.getReturnType())) {
         continue;
       }

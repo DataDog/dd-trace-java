@@ -5,7 +5,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Accepts cross-origin requests from {@link #ALLOWED_ORIGIN}, so preflight requests succeed. */
+/**
+ * Accepts cross-origin requests from {@link #ALLOWED_ORIGIN}, so preflight requests succeed.
+ */
 @RestController
 public class CorsController {
   public static final String ALLOWED_ORIGIN = "http://example.com";

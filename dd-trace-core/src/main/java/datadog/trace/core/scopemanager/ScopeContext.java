@@ -7,7 +7,9 @@ import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-/** Wraps a {@link ScopeStack} as a {@link ContextHandle} so it can be swapped back later. */
+/**
+ * Wraps a {@link ScopeStack} as a {@link ContextHandle} so it can be swapped back later.
+ */
 final class ScopeContext implements ContextHandle {
   private final Thread originalThread = Thread.currentThread();
   private final ScopeStack scopeStack;

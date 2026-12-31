@@ -4,7 +4,6 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -25,13 +24,10 @@ import org.slf4j.LoggerFactory;
  * match the one the decorators use.
  */
 public final class JaxRsRequestMatchCapture {
-
   private static final Logger log = LoggerFactory.getLogger(JaxRsRequestMatchCapture.class);
-
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
-
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
   /**
    * The {@code encodedTemplateValues} field of a routing context class (its path parameters, a
    * javax or jakarta {@code MultivaluedHashMap}, read as a {@link Map}), made accessible, or null
@@ -40,15 +36,15 @@ public final class JaxRsRequestMatchCapture {
    * the whole transformation of the type when a Jersey version drops the field (muzzle does not
    * check field names).
    */
-  private static final ClassValue<Field> ENCODED_TEMPLATE_VALUES =
-      new ClassValue<Field>() {
-        @Override
-        protected Field computeValue(Class<?> type) {
-          return encodedTemplateValuesField(type);
-        }
-      };
+  private static final ClassValue<Field> ENCODED_TEMPLATE_VALUES = new ClassValue<Field>() {
+    @Override
+    protected Field computeValue(Class<?> type) {
+      return encodedTemplateValuesField(type);
+    }
+  };
 
-  private JaxRsRequestMatchCapture() {}
+  private JaxRsRequestMatchCapture() {
+  }
 
   /**
    * Stores what Jersey matched for the active span: the base URI and the bound path parameters,
@@ -118,13 +114,18 @@ public final class JaxRsRequestMatchCapture {
    */
   @VisibleForTesting
   static void capture(
-      AgentSpan span, URI baseUri, Map<String, ?> boundValues, Method resourceMethod) {
+      AgentSpan span,
+      URI baseUri,
+      Map<String, ?> boundValues,
+      Method resourceMethod
+  ) {
     try {
       String rawBasePath = baseUri == null ? null : baseUri.getRawPath();
-      AgentSpan localRoot =
-          rawBasePath == null || span == null || !NormalizedRouteHelper.isEnabled()
-              ? null
-              : span.getLocalRootSpan();
+      AgentSpan localRoot = rawBasePath == null
+          || span == null
+          || !NormalizedRouteHelper.isEnabled()
+          ? null
+          : span.getLocalRootSpan();
       if (localRoot == null || REQUEST_MATCHES.get(localRoot) == JaxRsRequestMatch.SUBRESOURCE) {
         return;
       }
@@ -154,13 +155,15 @@ public final class JaxRsRequestMatchCapture {
       log.debug(
           EXCLUDE_TELEMETRY,
           "No encodedTemplateValues map field in {}: no JAX-RS normalized route",
-          type.getName());
+          type.getName()
+      );
     } catch (Throwable t) {
       log.debug(
           EXCLUDE_TELEMETRY,
           "Cannot read encodedTemplateValues of {}: no JAX-RS normalized route",
           type.getName(),
-          t);
+          t
+      );
     }
     return null;
   }

@@ -4,14 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.tabletest.junit.TableTest;
 
 class IteratorsTest {
-
   @TableTest({
     "scenario      | head  | tail         | expected           ",
     "null tail     | hello |              | [hello]            ",
@@ -22,7 +20,6 @@ class IteratorsTest {
   void headedArrayIterator(String head, String[] tail, List<String> expected) {
     // when
     Iterator<String> iterator = Iterators.of(head, tail);
-
     // then
     assertIteratesExactly(expected, iterator);
   }
@@ -37,7 +34,6 @@ class IteratorsTest {
   void arrayIterator(String[] array, List<String> expected) {
     // when
     Iterator<String> iterator = Iterators.of(array);
-
     // then
     assertIteratesExactly(expected, iterator);
   }
@@ -54,10 +50,8 @@ class IteratorsTest {
     for (int index = 0; index < toJoin.length; index++) {
       toJoin[index] = iterators.get(index).iterator();
     }
-
     // when
     Iterator<?> iterator = Iterators.join(toJoin);
-
     // then
     assertIteratesExactly(expected, iterator);
   }

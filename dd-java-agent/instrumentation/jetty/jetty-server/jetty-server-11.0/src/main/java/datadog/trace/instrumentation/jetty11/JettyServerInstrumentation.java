@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFil
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.ExcludeFilterProvider;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -32,10 +31,10 @@ import net.bytebuddy.pool.TypePool;
 @AutoService(InstrumenterModule.class)
 public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     implements Instrumenter.ForSingleType,
-        Instrumenter.HasTypeAdvice,
-        Instrumenter.HasMethodAdvice,
-        ExcludeFilterProvider {
-
+    Instrumenter.HasTypeAdvice,
+    Instrumenter.HasMethodAdvice,
+    ExcludeFilterProvider
+{
   public JettyServerInstrumentation() {
     super("jetty");
   }
@@ -55,19 +54,23 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
     transformer.applyAdvices(
         takesNoArguments().and(named("handle")),
         packageName + ".JettyServerAdvice$ContextTrackingAdvice",
-        packageName + ".JettyServerAdvice$HandleAdvice");
+        packageName + ".JettyServerAdvice$HandleAdvice"
+    );
     transformer.applyAdvice(
-        named("recycle").and(takesNoArguments()), packageName + ".JettyServerAdvice$ResetAdvice");
+        named("recycle").and(takesNoArguments()),
+        packageName + ".JettyServerAdvice$ResetAdvice"
+    );
     transformer.applyAdvice(
         named("onCompleted").and(takesNoArguments()),
-        packageName + ".JettyServerAdvice$CompletionFailureAdvice");
+        packageName + ".JettyServerAdvice$CompletionFailureAdvice"
+    );
     transformer.applyAdvice(
         named("abort").and(takesArguments(1)).and(takesArgument(0, Throwable.class)),
-        packageName + ".JettyServerAdvice$AbortAdvice");
+        packageName + ".JettyServerAdvice$AbortAdvice"
+    );
   }
 
   public static class HttpChannelHandleVisitorWrapper implements AsmVisitorWrapper {
-
     @Override
     public int mergeWriter(int flags) {
       return flags | ClassWriter.COMPUTE_MAXS;
@@ -87,7 +90,8 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         FieldList<FieldDescription.InDefinedShape> fields,
         MethodList<?> methods,
         int writerFlags,
-        int readerFlags) {
+        int readerFlags
+    ) {
       if (Config.get().getAppSecActivation() == ProductActivation.FULLY_DISABLED) {
         return classVisitor;
       }
@@ -105,6 +109,8 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
             "org.eclipse.jetty.util.thread.strategy.ExecuteProduceConsume",
             "org.eclipse.jetty.io.ManagedSelector",
             "org.eclipse.jetty.util.thread.TimerScheduler",
-            "org.eclipse.jetty.util.thread.TimerScheduler$SimpleTask"));
+            "org.eclipse.jetty.util.thread.TimerScheduler$SimpleTask"
+        )
+    );
   }
 }

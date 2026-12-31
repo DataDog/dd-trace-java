@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.mockStatic;
-
 import datadog.trace.api.DDSpanId;
 import datadog.trace.config.inversion.ConfigHelper;
 import java.util.HashMap;
@@ -32,7 +31,10 @@ class EmrServerlessContextTest {
   }
 
   private static Optional<EmrServerlessContext> context(
-      Map<String, String> env, String master, String appId) {
+      Map<String, String> env,
+      String master,
+      String appId
+  ) {
     try (MockedStatic<ConfigHelper> config = mockStatic(ConfigHelper.class)) {
       env.forEach((key, value) -> config.when(() -> ConfigHelper.env(key)).thenReturn(value));
       SparkConf conf = new SparkConf(false);
@@ -74,11 +76,11 @@ class EmrServerlessContextTest {
   void separatesEveryIdentityComponent() {
     EmrServerlessContext original = context(environment());
     String[][] changes = {
-      {ACCOUNT, "149007321864"},
-      {REGION, "us-west-2"},
-      {APPLICATION, "00gaq94g4eo5rc08"},
-      {JOB, "00gaq97sidsnb00c"},
-      {ATTEMPT, "2"}
+        {ACCOUNT, "149007321864"},
+        {REGION, "us-west-2"},
+        {APPLICATION, "00gaq94g4eo5rc08"},
+        {JOB, "00gaq97sidsnb00c"},
+        {ATTEMPT, "2"}
     };
     for (String[] change : changes) {
       Map<String, String> env = environment();
@@ -101,24 +103,25 @@ class EmrServerlessContextTest {
   @Test
   void rejectsMalformedAndNoncanonicalIdentity() {
     String[][] changes = {
-      {ACCOUNT, "14900732186"},
-      {ACCOUNT, "149007321863:extra"},
-      {REGION, "us:east:1"},
-      {APPLICATION, "00GAQ94G4EO5RC09"},
-      {JOB, "00gaq97sidsnb00b:extra"},
-      {ATTEMPT, "0"},
-      {ATTEMPT, "01"},
-      {ATTEMPT, "-1"},
-      {ATTEMPT, "+1"},
-      {ATTEMPT, "1 "},
-      {ATTEMPT, ""}
+        {ACCOUNT, "14900732186"},
+        {ACCOUNT, "149007321863:extra"},
+        {REGION, "us:east:1"},
+        {APPLICATION, "00GAQ94G4EO5RC09"},
+        {JOB, "00gaq97sidsnb00b:extra"},
+        {ATTEMPT, "0"},
+        {ATTEMPT, "01"},
+        {ATTEMPT, "-1"},
+        {ATTEMPT, "+1"},
+        {ATTEMPT, "1 "},
+        {ATTEMPT, ""}
     };
     for (String[] change : changes) {
       Map<String, String> env = environment();
       env.put(change[0], change[1]);
       assertFalse(
           context(env, "custom:emr-serverless", env.get(JOB)).isPresent(),
-          change[0] + "=" + change[1]);
+          change[0] + "=" + change[1]
+      );
     }
   }
 

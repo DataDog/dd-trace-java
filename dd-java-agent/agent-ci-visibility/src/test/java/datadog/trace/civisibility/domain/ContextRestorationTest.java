@@ -18,7 +18,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.api.Config;
@@ -139,7 +138,9 @@ class ContextRestorationTest extends DDJavaSpecification {
     "parallel injected | true         | true         "
   })
   void listenerFailureRestoresTheEnclosingTestAndFinishesTheInnerTest(
-      boolean parallelized, boolean injectedTests) {
+      boolean parallelized,
+      boolean injectedTests
+  ) {
     TestSuiteImpl suite = suite(parallelized);
     Context suiteContext = Context.current();
     TestImpl outer = suite.testStart("outer", null, null);
@@ -162,7 +163,8 @@ class ContextRestorationTest extends DDJavaSpecification {
     try {
       assertSame(
           failure,
-          assertThrows(RuntimeException.class, () -> handler.onTestFinish(testKey, null, null)));
+          assertThrows(RuntimeException.class, () -> handler.onTestFinish(testKey, null, null))
+      );
 
       if (tests != null) {
         assertNull(tests.get(testKey));
@@ -213,7 +215,10 @@ class ContextRestorationTest extends DDJavaSpecification {
     "parallel injected with application | true         | true                  | true         "
   })
   void finishEventCompletesAnOutOfOrderTestWithoutDiscardingTheInnerTest(
-      boolean parallelized, boolean applicationSpanActive, boolean injectedTests) throws Exception {
+      boolean parallelized,
+      boolean applicationSpanActive,
+      boolean injectedTests
+  ) throws Exception {
     moduleSpan.swap();
     Context parent = Context.current();
     Context.setCaptureEnabled(false);
@@ -349,14 +354,11 @@ class ContextRestorationTest extends DDJavaSpecification {
     Context suiteContext = Context.current();
     TestImpl outer = suite.testStart("outer", null, null);
     Context outerContext = Context.current();
-    try (AutoCloseable ignored =
-        onTestEnd(
-            outer,
-            () -> {
-              TestImpl inner = suite.testStart("inner", null, null);
-              inner.end(null);
-              assertSame(outerContext, Context.current());
-            })) {
+    try (AutoCloseable ignored = onTestEnd(outer, () -> {
+      TestImpl inner = suite.testStart("inner", null, null);
+      inner.end(null);
+      assertSame(outerContext, Context.current());
+    })) {
       outer.end(null);
       assertSame(suiteContext, Context.current());
     } finally {
@@ -378,17 +380,14 @@ class ContextRestorationTest extends DDJavaSpecification {
     AtomicReference<Context> innerContext = new AtomicReference<>();
     CoverageProbes probes = mock(CoverageProbes.class);
     RuntimeException failure = new RuntimeException("test-end callback failed");
-    try (AutoCloseable ignored =
-        onTestEnd(
-            outer,
-            () -> {
-              inner.set(suite.testStart("inner", null, null));
-              innerContext.set(Context.current());
-              CoveragePerTestBridge.setThreadLocalCoverageProbes(probes);
-              if (callbackFails) {
-                throw failure;
-              }
-            })) {
+    try (AutoCloseable ignored = onTestEnd(outer, () -> {
+      inner.set(suite.testStart("inner", null, null));
+      innerContext.set(Context.current());
+      CoveragePerTestBridge.setThreadLocalCoverageProbes(probes);
+      if (callbackFails) {
+        throw failure;
+      }
+    })) {
       if (callbackFails) {
         assertSame(failure, assertThrows(RuntimeException.class, () -> outer.end(null)));
       } else {
@@ -437,14 +436,11 @@ class ContextRestorationTest extends DDJavaSpecification {
     Context suiteContext = Context.current();
     TestImpl test = suite.testStart("test", null, null);
     DDSpan testSpan = (DDSpan) AgentTracer.activeSpan();
-    try (AutoCloseable ignored =
-        onTestEnd(
-            test,
-            () -> {
-              test.end(null);
-              assertFalse(testSpan.isFinished());
-              assertSame(testSpan, AgentTracer.activeSpan());
-            })) {
+    try (AutoCloseable ignored = onTestEnd(test, () -> {
+      test.end(null);
+      assertFalse(testSpan.isFinished());
+      assertSame(testSpan, AgentTracer.activeSpan());
+    })) {
       test.end(null);
       assertTrue(testSpan.isFinished());
       assertSame(suiteContext, Context.current());
@@ -516,13 +512,26 @@ class ContextRestorationTest extends DDJavaSpecification {
   }
 
   private static TestEventsHandlerImpl<Object, Object> handler(
-      Object testKey, TestImpl test, ContextStore<Object, DDTest> tests) {
+      Object testKey,
+      TestImpl test,
+      ContextStore<Object, DDTest> tests
+  ) {
     TestSuiteImpl suite = mock(TestSuiteImpl.class);
     when(suite.testStart("test", null, null, null)).thenReturn(test);
     Object suiteKey = new Object();
     TestEventsHandlerImpl<Object, Object> handler = handler(suiteKey, suite, null, tests);
     handler.onTestStart(
-        suiteKey, testKey, "test", null, null, null, null, TestSourceData.UNKNOWN, null, null);
+        suiteKey,
+        testKey,
+        "test",
+        null,
+        null,
+        null,
+        null,
+        TestSourceData.UNKNOWN,
+        null,
+        null
+    );
     return handler;
   }
 
@@ -530,17 +539,32 @@ class ContextRestorationTest extends DDJavaSpecification {
       Object suiteKey,
       TestSuiteImpl suite,
       ContextStore<Object, DDTestSuite> suites,
-      ContextStore<Object, DDTest> tests) {
+      ContextStore<Object, DDTest> tests
+  ) {
     TestFrameworkSession session = mock(TestFrameworkSession.class);
     TestFrameworkModule module = mock(TestFrameworkModule.class);
     when(session.testModuleStart("module", null)).thenReturn(module);
     when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.OTHER))
-        .thenReturn(suite);
-    TestEventsHandlerImpl<Object, Object> handler =
-        new TestEventsHandlerImpl<>(
-            mock(CiVisibilityMetricCollector.class), () -> session, "module", false, suites, tests);
+      .thenReturn(suite);
+    TestEventsHandlerImpl<Object, Object> handler = new TestEventsHandlerImpl<>(
+        mock(CiVisibilityMetricCollector.class),
+        () -> session,
+        "module",
+        false,
+        suites,
+        tests
+    );
     handler.onTestSuiteStart(
-        suiteKey, "suite", null, null, null, null, false, TestFrameworkInstrumentation.OTHER, null);
+        suiteKey,
+        "suite",
+        null,
+        null,
+        null,
+        null,
+        false,
+        TestFrameworkInstrumentation.OTHER,
+        null
+    );
     return handler;
   }
 
@@ -555,7 +579,8 @@ class ContextRestorationTest extends DDJavaSpecification {
   private TestSuiteImpl suite(
       boolean parallelized,
       Consumer<AgentSpan> onSpanFinish,
-      CoverageStore.Factory coverageStoreFactory) {
+      CoverageStore.Factory coverageStoreFactory
+  ) {
     return new TestSuiteImpl(
         moduleSpan.spanContext(),
         "module",
@@ -577,6 +602,7 @@ class ContextRestorationTest extends DDJavaSpecification {
         new ExecutionResults(),
         ConfigurationErrors.NONE,
         emptyList(),
-        onSpanFinish);
+        onSpanFinish
+    );
   }
 }

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.VulnerabilityType;
 import com.datadog.iast.overhead.Operations;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class WeakRandomnessModuleTest extends IastModuleImplJavaTestBase {
-
   private WeakRandomnessModule module;
 
   @BeforeEach
@@ -39,7 +37,6 @@ class WeakRandomnessModuleTest extends IastModuleImplJavaTestBase {
     } else {
       verify(reporter).report(eq(span), any());
     }
-
     // report is called with a new span if no active span
     when(tracer.activeSpan()).thenReturn(null);
     module.onWeakRandom(evidence);
@@ -54,12 +51,13 @@ class WeakRandomnessModuleTest extends IastModuleImplJavaTestBase {
   @Test
   void testNothingIsReportedIfNoQuotaAvailable() {
     when(overheadController.consumeQuota(
-            eq(Operations.REPORT_VULNERABILITY), eq(span), any(VulnerabilityType.class)))
-        .thenReturn(false);
-
+        eq(Operations.REPORT_VULNERABILITY),
+        eq(span),
+        any(VulnerabilityType.class)
+    ))
+      .thenReturn(false);
     // when
     module.onWeakRandom(Random.class);
-
     // then
     verifyNoInteractions(reporter);
   }

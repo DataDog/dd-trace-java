@@ -2,7 +2,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.DataStreamsRemoteConfigTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -34,13 +33,13 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmnoinject";
   private static final String OFF_QUEUE = "dsmnoinjectoff";
-
   private static DataStreamsRemoteConfigTracer dataStreams;
-
   private static SQSRestServer server;
   private static URI endpoint;
 
-  /** Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none. */
+  /**
+   * Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none.
+   */
   @BeforeAll
   static void installDataStreamsTracer() {
     dataStreams = DataStreamsRemoteConfigTracer.install(tracer, writer);
@@ -73,12 +72,12 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
 
   @Test
   void nothingIsInjectedAndNoCheckpointsWhileDataStreamsAndInjectionAreOff() throws Exception {
-    try (SqsClient client =
-        SqsClient.builder()
-            .region(Region.EU_CENTRAL_1)
-            .endpointOverride(endpoint)
-            .credentialsProvider(AnonymousCredentialsProvider.create())
-            .build()) {
+    try (SqsClient client = SqsClient
+      .builder()
+      .region(Region.EU_CENTRAL_1)
+      .endpointOverride(endpoint)
+      .credentialsProvider(AnonymousCredentialsProvider.create())
+      .build()) {
       String queueUrl =
           client.createQueue(CreateQueueRequest.builder().queueName(OFF_QUEUE).build()).queueUrl();
 
@@ -89,28 +88,24 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
 
   @Test
   void checkpointsFollowTheLiveConfigWhileInjectionIsOff() throws Exception {
-    try (SqsClient client =
-        SqsClient.builder()
-            .region(Region.EU_CENTRAL_1)
-            .endpointOverride(endpoint)
-            .credentialsProvider(AnonymousCredentialsProvider.create())
-            .build()) {
+    try (SqsClient client = SqsClient
+      .builder()
+      .region(Region.EU_CENTRAL_1)
+      .endpointOverride(endpoint)
+      .credentialsProvider(AnonymousCredentialsProvider.create())
+      .build()) {
       String queueUrl =
           client.createQueue(CreateQueueRequest.builder().queueName(QUEUE).build()).queueUrl();
-
       // data streams is off
       assertFalse(sendAndReceive(client, queueUrl, "off"));
       assertEquals(0, dataStreams.settledGroupCount());
-
       // remote config enables data streams: checkpoints appear, still nothing injected
       dataStreams.toggleDataStreams(true);
       assertFalse(sendAndReceive(client, queueUrl, "on"));
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
-            assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
-          });
-
+      new PollingConditions(5).eventually(() -> {
+        assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
+        assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
+      });
       // remote config disables data streams again: checkpoints stop
       dataStreams.toggleDataStreams(false);
       int groupsBeforeOffAgain = dataStreams.settledGroupCount();
@@ -119,18 +114,20 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
     }
   }
 
-  /** Sends one message and returns whether it carried a {@code _datadog} attribute. */
+  /**
+   * Sends one message and returns whether it carried a {@code _datadog} attribute.
+   */
   private static boolean sendAndReceive(SqsClient client, String queueUrl, String body) {
     client.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
     // ask for all attributes so an injected _datadog attribute would be returned
-    List<Message> messages =
-        client
-            .receiveMessage(
-                ReceiveMessageRequest.builder()
-                    .queueUrl(queueUrl)
-                    .messageAttributeNames("All")
-                    .build())
-            .messages();
+    List<Message> messages = client
+      .receiveMessage(ReceiveMessageRequest
+        .builder()
+        .queueUrl(queueUrl)
+        .messageAttributeNames("All")
+        .build()
+      )
+      .messages();
     // iterating finishes the consume span and sets the inbound checkpoint
     Message received = null;
     for (Message message : messages) {
@@ -138,11 +135,12 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
     }
     assertNotNull(received);
     assertEquals(body, received.body());
-    client.deleteMessage(
-        DeleteMessageRequest.builder()
-            .queueUrl(queueUrl)
-            .receiptHandle(received.receiptHandle())
-            .build());
+    client.deleteMessage(DeleteMessageRequest
+      .builder()
+      .queueUrl(queueUrl)
+      .receiptHandle(received.receiptHandle())
+      .build()
+    );
     return received.messageAttributes().containsKey("_datadog");
   }
 }

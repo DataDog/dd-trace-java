@@ -6,7 +6,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_AGENT_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_PORT;
 import static datadog.trace.common.writer.ddagent.Prioritization.FAST_LANE;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.SPAN;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.DroppingPolicy;
 import datadog.metrics.api.Monitoring;
@@ -26,7 +25,6 @@ import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 
 public class DDAgentWriter extends RemoteWriter {
-
   public static DDAgentWriterBuilder builder() {
     return new DDAgentWriterBuilder();
   }
@@ -34,7 +32,6 @@ public class DDAgentWriter extends RemoteWriter {
   private static final int BUFFER_SIZE = 1024;
 
   public static class DDAgentWriterBuilder {
-
     String agentHost = DEFAULT_AGENT_HOST;
     int traceAgentPort = DEFAULT_TRACE_AGENT_PORT;
     String unixDomainSocket = null;
@@ -51,7 +48,6 @@ public class DDAgentWriter extends RemoteWriter {
     private int flushTimeout = 1;
     private TimeUnit flushTimeoutUnit = TimeUnit.SECONDS;
     boolean alwaysFlush = false;
-
     private DDAgentApi agentApi;
     private Prioritization prioritization;
     private DDAgentFeaturesDiscovery featureDiscovery;
@@ -88,7 +84,9 @@ public class DDAgentWriter extends RemoteWriter {
       return this;
     }
 
-    /** The span budget the writer's queues count traces against; by default, the configured one. */
+    /**
+     * The span budget the writer's queues count traces against; by default, the configured one.
+     */
     public DDAgentWriterBuilder spanBudget(SpanBudget spanBudget) {
       this.spanBudget = spanBudget;
       return this;
@@ -124,8 +122,7 @@ public class DDAgentWriter extends RemoteWriter {
       return this;
     }
 
-    public DDAgentWriterBuilder nativeMetricsReportingEnabled(
-        boolean nativeMetricsReportingEnabled) {
+    public DDAgentWriterBuilder nativeMetricsReportingEnabled(boolean nativeMetricsReportingEnabled) {
       this.nativeMetricsReportingEnabled = nativeMetricsReportingEnabled;
       return this;
     }
@@ -163,56 +160,64 @@ public class DDAgentWriter extends RemoteWriter {
 
     public DDAgentWriter build() {
       final HttpUrl agentUrl = HttpUrl.get("http://" + agentHost + ":" + traceAgentPort);
-      final OkHttpClient client =
-          null == featureDiscovery || null == agentApi
-              ? buildHttpClient(true, unixDomainSocket, namedPipe, timeoutMillis)
-              : null;
+      final OkHttpClient client = null == featureDiscovery || null == agentApi
+          ? buildHttpClient(true, unixDomainSocket, namedPipe, timeoutMillis)
+          : null;
       if (null == featureDiscovery) {
-        featureDiscovery =
-            new DDAgentFeaturesDiscovery(
-                client,
-                monitoring,
-                agentUrl,
-                protocolVersion,
-                nativeMetricsReportingEnabled,
-                metricsIgnoreAgentVersion);
+        featureDiscovery = new DDAgentFeaturesDiscovery(
+            client,
+            monitoring,
+            agentUrl,
+            protocolVersion,
+            nativeMetricsReportingEnabled,
+            metricsIgnoreAgentVersion
+        );
       }
       if (null == agentApi) {
-        agentApi =
-            new DDAgentApi(
-                client, agentUrl, featureDiscovery, monitoring, nativeMetricsReportingEnabled);
+        agentApi = new DDAgentApi(
+            client,
+            agentUrl,
+            featureDiscovery,
+            monitoring,
+            nativeMetricsReportingEnabled
+        );
       }
 
       final DDAgentMapperDiscovery mapperDiscovery = new DDAgentMapperDiscovery(featureDiscovery);
       // skip building the exporter identity when the sink won't record exports
-      final ExportRecorder exportRecorder =
-          healthMetrics.recordsExports()
-              ? ExportRecorder.create(
-                  healthMetrics,
-                  new OtelExporterId(
-                      SPAN,
-                      OtelComponentId.next("datadog_agent_span_exporter"),
-                      agentApi.destination(),
-                      false))
-              : ExportRecorder.NO_OP;
-      final PayloadDispatcher dispatcher =
-          new PayloadDispatcherImpl(
-              mapperDiscovery, agentApi, healthMetrics, monitoring, exportRecorder);
-      final TraceProcessingWorker traceProcessingWorker =
-          new TraceProcessingWorker(
-              traceBufferSize,
-              spanBudget != null
-                  ? spanBudget
-                  : (null == prioritization ? FAST_LANE : prioritization)
-                      .spanBudget(Config.get().getTraceWriterSpanBudget()),
+      final ExportRecorder exportRecorder = healthMetrics.recordsExports()
+          ? ExportRecorder.create(
               healthMetrics,
-              dispatcher,
-              // allow custom dropping policy for OTLP; otherwise fall back to feature discovery
-              droppingPolicy != null ? droppingPolicy : featureDiscovery,
-              null == prioritization ? FAST_LANE : prioritization,
-              flushIntervalMilliseconds,
-              TimeUnit.MILLISECONDS,
-              singleSpanSampler);
+              new OtelExporterId(
+                  SPAN,
+                  OtelComponentId.next("datadog_agent_span_exporter"),
+                  agentApi.destination(),
+                  false
+              )
+      )
+          : ExportRecorder.NO_OP;
+      final PayloadDispatcher dispatcher = new PayloadDispatcherImpl(
+          mapperDiscovery,
+          agentApi,
+          healthMetrics,
+          monitoring,
+          exportRecorder
+      );
+      final TraceProcessingWorker traceProcessingWorker = new TraceProcessingWorker(
+          traceBufferSize,
+          spanBudget != null
+          ? spanBudget
+          : (null == prioritization ? FAST_LANE : prioritization)
+            .spanBudget(Config.get().getTraceWriterSpanBudget()),
+          healthMetrics,
+          dispatcher,
+          // allow custom dropping policy for OTLP; otherwise fall back to feature discovery
+          droppingPolicy != null ? droppingPolicy : featureDiscovery,
+          null == prioritization ? FAST_LANE : prioritization,
+          flushIntervalMilliseconds,
+          TimeUnit.MILLISECONDS,
+          singleSpanSampler
+      );
 
       return new DDAgentWriter(
           traceProcessingWorker,
@@ -220,7 +225,8 @@ public class DDAgentWriter extends RemoteWriter {
           healthMetrics,
           flushTimeout,
           flushTimeoutUnit,
-          alwaysFlush);
+          alwaysFlush
+      );
     }
   }
 
@@ -230,7 +236,8 @@ public class DDAgentWriter extends RemoteWriter {
       HealthMetrics healthMetrics,
       int flushTimeout,
       TimeUnit flushTimeoutUnit,
-      boolean alwaysFlush) {
+      boolean alwaysFlush
+  ) {
     super(worker, dispatcher, healthMetrics, flushTimeout, flushTimeoutUnit, alwaysFlush);
   }
 }

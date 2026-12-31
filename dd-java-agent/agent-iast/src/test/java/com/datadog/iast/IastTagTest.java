@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -14,14 +13,14 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class IastTagTest extends DDJavaSpecification {
-
   private static final String ENABLED_TAG_KEY = "_dd.iast.enabled";
 
-  /** The predefined {@link IastTag.Enabled} tags under test. */
+  /**
+   * The predefined {@link IastTag.Enabled} tags under test.
+   */
   enum EnabledTag {
     ANALYZED(IastTag.Enabled.ANALYZED),
     SKIPPED(IastTag.Enabled.SKIPPED);
-
     final IastTag tag;
 
     EnabledTag(IastTag tag) {
@@ -37,10 +36,8 @@ class IastTagTest extends DDJavaSpecification {
   void tagsAreSentOnTheSegment(EnabledTag enabledTag, int expectedValue) {
     // given
     TraceSegment segment = mock(TraceSegment.class);
-
     // when
     enabledTag.tag.setTagTop(segment);
-
     // then
     verify(segment).setTagTop(ENABLED_TAG_KEY, expectedValue);
   }
@@ -63,10 +60,8 @@ class IastTagTest extends DDJavaSpecification {
   void tagsAreSentOnTheSpan(EnabledTag enabledTag, int expectedValue) {
     // given
     AgentSpan span = mock(AgentSpan.class);
-
     // when
     enabledTag.tag.setTag(span);
-
     // then
     verify(span).setTag(ENABLED_TAG_KEY, (Object) expectedValue);
   }
@@ -88,16 +83,12 @@ class IastTagTest extends DDJavaSpecification {
     AgentSpan span = mock(AgentSpan.class);
     TraceSegment segment = mock(TraceSegment.class);
     IastTag tag = IastTag.Enabled.withValue(1);
-
     // when
     tag.setTag(span);
-
     // then
     verifyNoInteractions(span, segment);
-
     // when
     tag.setTagTop(segment);
-
     // then
     verifyNoInteractions(span, segment);
   }

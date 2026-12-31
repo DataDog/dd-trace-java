@@ -20,7 +20,9 @@ import javax.annotation.Nullable;
  * deliberately out — grown when the work that needs each arrives, not pre-slotted.
  */
 public final class SpanPrototype {
-  /** The empty prototype — for spans created without a decorator-provided prototype. */
+  /**
+   * The empty prototype — for spans created without a decorator-provided prototype.
+   */
   public static final SpanPrototype NONE = builder().build();
 
   public static Builder builder() {
@@ -31,9 +33,9 @@ public final class SpanPrototype {
   private final CharSequence operationName;
   private final CharSequence spanType;
   private final CharSequence integrationName;
-  private final TagMap tags; // frozen
+  // frozen
+  private final TagMap tags;
   private final SpanKind kind;
-
   /**
    * The dense-store sizing hints for spans that use this prototype's own operation name, in the
    * entry-span and child-span lanes, resolved on first use so later spans skip the table lookup.
@@ -43,7 +45,6 @@ public final class SpanPrototype {
    * a mismatch only mis-sizes arrays, never tag data.
    */
   private SizingHint entryHint;
-
   private SizingHint childHint;
 
   private SpanPrototype(final Builder builder) {
@@ -78,7 +79,9 @@ public final class SpanPrototype {
     return integrationName;
   }
 
-  /** The frozen constant tags — the internal seed applied at span construction. */
+  /**
+   * The frozen constant tags — the internal seed applied at span construction.
+   */
   public TagMap tags() {
     return tags;
   }
@@ -120,7 +123,9 @@ public final class SpanPrototype {
     return hint;
   }
 
-  /** Whether {@code name} is {@code own}: the same instance, or the same characters. */
+  /**
+   * Whether {@code name} is {@code own}: the same instance, or the same characters.
+   */
   private static boolean sameName(CharSequence own, @Nullable CharSequence name) {
     // toString() is O(1) for the String and UTF8BytesString operation names we see
     return own == name || (name != null && own.toString().equals(name.toString()));
@@ -134,7 +139,8 @@ public final class SpanPrototype {
     // Internal accumulator — never exposed; authors compose via the typed methods below.
     private final TagMap tags = TagMap.create();
 
-    private Builder() {}
+    private Builder() {
+    }
 
     /**
      * Inherit a base prototype's identity and constant tags (e.g. a SpanType base). Subsequent
@@ -180,7 +186,9 @@ public final class SpanPrototype {
       return this;
     }
 
-    /** Sets {@code span.kind}. */
+    /**
+     * Sets {@code span.kind}.
+     */
     public Builder initKind(final SpanKind kind) {
       return kind == null ? this : initTag(Tags.SPAN_KIND, kind.tagValue());
     }

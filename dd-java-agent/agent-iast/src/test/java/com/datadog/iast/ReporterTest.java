@@ -22,7 +22,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Location;
 import com.datadog.iast.model.Vulnerability;
@@ -57,43 +56,47 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ReporterTest extends DDJavaSpecification {
-
   private static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
   private static final String IAST_TAG = "iast";
-
   private static final String STACK_META_STRUCT_KEY = "_dd.stack";
-
   private static final String ASM_KEEP_TAG = "asm.keep";
-
   private static final String TRACE_SOURCE_TAG = "_dd.p.ts";
-
   private static final String IAST_ENABLED_TAG = "_dd.iast.enabled";
 
-  /** Vulnerabilities reported without an active span. */
+  /**
+   * Vulnerabilities reported without an active span.
+   */
   enum SpanlessVulnerability {
     WEAK_HASH {
       @Override
       Vulnerability build() {
         return new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(null, 1), new Evidence("MD5"));
+            VulnerabilityType.WEAK_HASH,
+            stackLocation(null, 1),
+            new Evidence("MD5")
+        );
       }
     },
     INSECURE_COOKIE {
       @Override
       Vulnerability build() {
         return new Vulnerability(
-            VulnerabilityType.INSECURE_COOKIE, stackLocation(null, 1), new Evidence("cookie-name"));
+            VulnerabilityType.INSECURE_COOKIE,
+            stackLocation(null, 1),
+            new Evidence("cookie-name")
+        );
       }
     },
     XCONTENTTYPE_HEADER_MISSING {
       @Override
       Vulnerability build() {
         return new Vulnerability(
-            VulnerabilityType.XCONTENTTYPE_HEADER_MISSING, Location.forSpan(null), null);
+            VulnerabilityType.XCONTENTTYPE_HEADER_MISSING,
+            Location.forSpan(null),
+            null
+        );
       }
     };
-
     abstract Vulnerability build();
   }
 
@@ -121,13 +124,12 @@ class ReporterTest extends DDJavaSpecification {
         new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("MD5"));
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     when(reqCtx.getData(IAST)).thenReturn(ctx);
-    doReturn(stackTraceBatch)
-        .when(reqCtx)
-        .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
-
+    doReturn(stackTraceBatch).when(reqCtx).getOrCreateMetaStructTop(
+        eq(STACK_META_STRUCT_KEY),
+        any()
+    );
     // when
     reporter.report(span, vulnerability);
-
     // then
     verify(reqCtx).getTraceSegment();
     verify(reqCtx).getData(IAST);
@@ -160,15 +162,16 @@ class ReporterTest extends DDJavaSpecification {
 
     Vulnerability vulnerability =
         new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("MD5"));
-
     // when
     reporter.report(span, vulnerability);
-
     // then
     verify(traceSegment).getDataTop(IAST_TAG);
     verify(traceSegment).setDataTop(eq(IAST_TAG), any());
     assertJsonResource(
-        getClass(), "reporter-one-vulnerability-without-stack.json", batch.get().toString());
+        getClass(),
+        "reporter-one-vulnerability-without-stack.json",
+        batch.get().toString()
+    );
     verify(traceSegment).setTagTop(ASM_KEEP_TAG, true);
     verify(traceSegment).setTagTop(TRACE_SOURCE_TAG, ProductTraceSource.ASM);
     verifyNoMoreInteractions(traceSegment);
@@ -195,14 +198,13 @@ class ReporterTest extends DDJavaSpecification {
         new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span, 2), new Evidence("MD4"));
     when(reqCtx.getData(IAST)).thenReturn(ctx);
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
-    doReturn(stackTraceBatch)
-        .when(reqCtx)
-        .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
-
+    doReturn(stackTraceBatch).when(reqCtx).getOrCreateMetaStructTop(
+        eq(STACK_META_STRUCT_KEY),
+        any()
+    );
     // when
     reporter.report(span, vulnerability1);
     reporter.report(span, vulnerability2);
-
     // then
     verify(reqCtx).getData(IAST);
     verify(reqCtx, times(2)).getTraceSegment();
@@ -225,7 +227,9 @@ class ReporterTest extends DDJavaSpecification {
     "XCONTENTTYPE_HEADER_MISSING | XCONTENTTYPE_HEADER_MISSING | true           "
   })
   void nullSpanCreatesANewOneBeforeReporting(
-      SpanlessVulnerability spanlessVulnerability, boolean hashServiceName) {
+      SpanlessVulnerability spanlessVulnerability,
+      boolean hashServiceName
+  ) {
     // given
     TracerAPI tracerAPI = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerAPI);
@@ -244,16 +248,14 @@ class ReporterTest extends DDJavaSpecification {
     Vulnerability vulnerability = spanlessVulnerability.build();
     long hash = vulnerability.getHash();
     when(tracerAPI.startSpan(eq("iast"), eq("vulnerability"), any(AgentSpanContext.class)))
-        .thenReturn(span);
+      .thenReturn(span);
     when(tracerAPI.activateSpan(span)).thenReturn(scope);
     when(span.getRequestContext()).thenReturn(reqCtx);
     when(span.setSpanType(InternalSpanTypes.VULNERABILITY)).thenReturn(span);
     when(span.getServiceName()).thenReturn(serviceName);
     when(span.getSpanId()).thenReturn(spanId);
-
     // when
     reporter.report(null, vulnerability);
-
     // then
     verify(tracerAPI).startSpan(eq("iast"), eq("vulnerability"), any(AgentSpanContext.class));
     verify(tracerAPI).activateSpan(span);
@@ -265,12 +267,10 @@ class ReporterTest extends DDJavaSpecification {
     verify(span).finish();
     verify(scope).close();
     verifyNoMoreInteractions(tracerAPI, span, scope);
-
     // when
     long newSpanId = vulnerability.getLocation().getSpanId();
     String newServiceName = vulnerability.getLocation().getServiceName();
     long newHash = vulnerability.getHash();
-
     // then
     assertEquals(serviceName, newServiceName);
     assertEquals(spanId, newSpanId);
@@ -289,10 +289,8 @@ class ReporterTest extends DDJavaSpecification {
     Reporter reporter = new Reporter(vulnerability -> true);
     Vulnerability vulnerability =
         new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(null, 1), new Evidence("MD5"));
-
     // when
     reporter.report(null, vulnerability);
-
     // then
     verifyNoInteractions(tracerAPI);
   }
@@ -306,10 +304,8 @@ class ReporterTest extends DDJavaSpecification {
     when(span.getSpanId()).thenReturn(12345L);
     Vulnerability vulnerability =
         new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(null, 1), new Evidence("MD5"));
-
     // when
     reporter.report(span, vulnerability);
-
     // then
     verify(span).getRequestContext();
     verifyNoMoreInteractions(span);
@@ -332,12 +328,10 @@ class ReporterTest extends DDJavaSpecification {
     when(reqCtx.getData(IAST)).thenReturn(null);
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     doReturn(new ConcurrentHashMap<>())
-        .when(reqCtx)
-        .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
-
+      .when(reqCtx)
+      .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
     // when
     reporter.report(span, vulnerability);
-
     // then
     // first time to build the batch vulnerability, second time to build the stack trace
     verify(span, times(2)).getRequestContext();
@@ -359,13 +353,14 @@ class ReporterTest extends DDJavaSpecification {
     when(span1.getSpanId()).thenReturn(123456L);
     Vulnerability vulnerability1 =
         new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span1, 1), new Evidence("GOOD"));
+            VulnerabilityType.WEAK_HASH,
+            stackLocation(span1, 1),
+            new Evidence("GOOD")
+    );
     AgentSpan span2 = mock(AgentSpan.class);
     when(span2.getSpanId()).thenReturn(7890L);
     Vulnerability vulnerability2 =
-        new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span2, 1), new Evidence("BAD"));
-
+        new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span2, 1), new Evidence("BAD"));
     // expect
     assertEquals(vulnerability1, vulnerability2);
   }
@@ -377,13 +372,14 @@ class ReporterTest extends DDJavaSpecification {
     when(span1.getSpanId()).thenReturn(123456L);
     Vulnerability vulnerability1 =
         new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span1, 1), new Evidence("GOOD"));
+            VulnerabilityType.WEAK_HASH,
+            stackLocation(span1, 1),
+            new Evidence("GOOD")
+    );
     AgentSpan span2 = mock(AgentSpan.class);
     when(span2.getSpanId()).thenReturn(7890L);
     Vulnerability vulnerability2 =
-        new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span2, 2), new Evidence("BAD"));
-
+        new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span2, 2), new Evidence("BAD"));
     // expect
     assertNotEquals(vulnerability1, vulnerability2);
   }
@@ -396,18 +392,13 @@ class ReporterTest extends DDJavaSpecification {
     VulnerabilityBatch batch = new VulnerabilityBatch();
     AgentSpan span = spanWithBatch(batch);
     Vulnerability vulnerability =
-        new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("GOOD"));
-
+        new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("GOOD"));
     // when: first time a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(1, batch.getVulnerabilities().size());
-
     // when: second time the a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(1, batch.getVulnerabilities().size());
   }
@@ -420,18 +411,13 @@ class ReporterTest extends DDJavaSpecification {
     VulnerabilityBatch batch = new VulnerabilityBatch();
     AgentSpan span = spanWithBatch(batch);
     Vulnerability vulnerability =
-        new Vulnerability(
-            VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("GOOD"));
-
+        new Vulnerability(VulnerabilityType.WEAK_HASH, stackLocation(span, 1), new Evidence("GOOD"));
     // when: first time a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(1, batch.getVulnerabilities().size());
-
     // when: second time the a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(2, batch.getVulnerabilities().size());
   }
@@ -444,29 +430,23 @@ class ReporterTest extends DDJavaSpecification {
     Reporter reporter = new Reporter();
     VulnerabilityBatch batch = new VulnerabilityBatch();
     AgentSpan span = spanWithBatch(batch);
-
     // when: the deduplication cache is filled for the first time
     for (int index = 0; index < maxSize; index++) {
       reporter.report(span, indexedVulnerability(span, index));
     }
-
     // then: all vulnerabilities are reported
     assertEquals(maxSize, batch.getVulnerabilities().size());
-
     // when: duplicated vulnerabilities are checked
     for (int index = 0; index < maxSize; index++) {
       reporter.report(span, indexedVulnerability(span, index));
     }
-
     // then: no vulnerabilities are reported
     assertEquals(maxSize, batch.getVulnerabilities().size());
-
     // when: a new vulnerability pops up
     reporter.report(span, indexedVulnerability(span, maxSize));
     for (int index = 0; index < maxSize; index++) {
       reporter.report(span, indexedVulnerability(span, index));
     }
-
     // then: the new vulnerability is reported and the cache cleared
     assertEquals(2 * maxSize + 1, batch.getVulnerabilities().size());
   }
@@ -477,24 +457,20 @@ class ReporterTest extends DDJavaSpecification {
     ExecutorService executors = Executors.newCachedThreadPool();
     int size = 32;
     CountDownLatch latch = new CountDownLatch(size);
-    Reporter.HashBasedDeduplication predicate =
-        new Reporter.HashBasedDeduplication(size >> 3, null); // maximum of 4 hashes
-    Reporter reporter =
-        new Reporter(vulnerability -> {
-          latch.countDown();
-          return predicate.test(vulnerability);
-        });
+    // maximum of 4 hashes
+    Reporter.HashBasedDeduplication predicate = new Reporter.HashBasedDeduplication(size >> 3, null);
+    Reporter reporter = new Reporter(vulnerability -> {
+      latch.countDown();
+      return predicate.test(vulnerability);
+    });
     VulnerabilityBatch batch = new VulnerabilityBatch();
     AgentSpan span = spanWithBatch(batch);
-
     // when: a few duplicates are reported in a concurrent scenario
     for (int index = 0; index <= size; index++) {
       int vulnerabilityIndex = index % 16;
-      executors.execute(() ->
-          reporter.report(
-              span, indexedVulnerability(span, vulnerabilityIndex))); // 8 different vuls
+      // 8 different vuls
+      executors.execute(() -> reporter.report(span, indexedVulnerability(span, vulnerabilityIndex)));
     }
-
     // then: there are vulnerabilities reported
     executors.shutdown();
     assertTrue(executors.awaitTermination(5, SECONDS));
@@ -506,10 +482,8 @@ class ReporterTest extends DDJavaSpecification {
   void cacheResetIsScheduled() {
     // given
     AgentTaskScheduler scheduler = mock(AgentTaskScheduler.class);
-
     // when
     new Reporter(Config.get(), scheduler);
-
     // then: there are vulnerabilities reported
     verify(scheduler).scheduleAtFixedRate(any(Runnable.class), eq(1L), eq(1L), eq(HOURS));
     verifyNoMoreInteractions(scheduler);
@@ -521,28 +495,25 @@ class ReporterTest extends DDJavaSpecification {
     Reporter reporter = new Reporter();
     VulnerabilityBatch batch = new VulnerabilityBatch();
     AgentSpan span = spanWithBatch(batch);
-    Vulnerability vulnerability =
-        new Vulnerability(
-            VulnerabilityType.SESSION_REWRITING,
-            Location.forSpan(span),
-            new Evidence("SESSION_REWRITING"));
-
+    Vulnerability vulnerability = new Vulnerability(
+        VulnerabilityType.SESSION_REWRITING,
+        Location.forSpan(span),
+        new Evidence("SESSION_REWRITING")
+    );
     // when: first time a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(1, batch.getVulnerabilities().size());
-
     // when: second time the a vulnerability is reported
     reporter.report(span, vulnerability);
-
     // then
     assertEquals(2, batch.getVulnerabilities().size());
   }
 
   @Test
   void twoCookieVulnerabilitiesThatShareLocationShareStackIdAndOnlyGenerateOneStack()
-      throws IOException, JSONException {
+      throws IOException,
+      JSONException {
     // given
     Reporter reporter = new Reporter();
     TraceSegment traceSegment = mock(TraceSegment.class);
@@ -562,17 +533,19 @@ class ReporterTest extends DDJavaSpecification {
         new Vulnerability(VulnerabilityType.INSECURE_COOKIE, location, new Evidence("JSESSIONID"));
     Vulnerability vulnerability2 =
         new Vulnerability(
-            VulnerabilityType.NO_SAMESITE_COOKIE, location, new Evidence("JSESSIONID"));
+            VulnerabilityType.NO_SAMESITE_COOKIE,
+            location,
+            new Evidence("JSESSIONID")
+    );
     when(reqCtx.getData(IAST)).thenReturn(ctx);
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
-    doReturn(stackTraceBatch)
-        .when(reqCtx)
-        .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
-
+    doReturn(stackTraceBatch).when(reqCtx).getOrCreateMetaStructTop(
+        eq(STACK_META_STRUCT_KEY),
+        any()
+    );
     // when
     reporter.report(span, vulnerability1);
     reporter.report(span, vulnerability2);
-
     // then
     verify(reqCtx).getData(IAST);
     verify(reqCtx, times(2)).getTraceSegment();
@@ -582,7 +555,10 @@ class ReporterTest extends DDJavaSpecification {
     // second vulnerability: the batch created by the first one is returned
     verify(traceSegment, times(2)).getDataTop(IAST_TAG);
     assertJsonResource(
-        getClass(), "reporter-two-cookie-vulnerabilities.json", batch.get().toString());
+        getClass(),
+        "reporter-two-cookie-vulnerabilities.json",
+        batch.get().toString()
+    );
     verify(traceSegment).setTagTop(ASM_KEEP_TAG, true);
     verify(traceSegment).setTagTop(TRACE_SOURCE_TAG, ProductTraceSource.ASM);
     assertEquals(1, stackTraceBatch.get("vulnerability").size());
@@ -596,13 +572,10 @@ class ReporterTest extends DDJavaSpecification {
   private static AtomicReference<Object> recordIastData(TraceSegment traceSegment) {
     AtomicReference<Object> data = new AtomicReference<>();
     when(traceSegment.getDataTop(IAST_TAG)).thenAnswer(invocation -> data.get());
-    doAnswer(
-            invocation -> {
-              data.set(invocation.getArgument(1));
-              return null;
-            })
-        .when(traceSegment)
-        .setDataTop(eq(IAST_TAG), any());
+    doAnswer(invocation -> {
+      data.set(invocation.getArgument(1));
+      return null;
+    }).when(traceSegment).setDataTop(eq(IAST_TAG), any());
     return data;
   }
 
@@ -615,8 +588,8 @@ class ReporterTest extends DDJavaSpecification {
     when(reqCtx.getData(IAST)).thenReturn(ctx);
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     doReturn(new ConcurrentHashMap<>())
-        .when(reqCtx)
-        .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
+      .when(reqCtx)
+      .getOrCreateMetaStructTop(eq(STACK_META_STRUCT_KEY), any());
     long spanId = 123456;
     AgentSpan span = mock(AgentSpan.class);
     when(span.getRequestContext()).thenReturn(reqCtx);
@@ -633,11 +606,14 @@ class ReporterTest extends DDJavaSpecification {
     return new Vulnerability(
         VulnerabilityType.WEAK_HASH,
         Location.forSpanAndStack(span, new StackTraceElement(name, name, name, index)),
-        new Evidence("GOOD"));
+        new Evidence("GOOD")
+    );
   }
 
   private static void assertStackTrace(
-      Map<String, List<StackTraceEvent>> batch, Vulnerability... vulnerabilities) {
+      Map<String, List<StackTraceEvent>> batch,
+      Vulnerability... vulnerabilities
+  ) {
     List<StackTraceEvent> events = batch.get("vulnerability");
     assertEquals(vulnerabilities.length, events.size());
     StackTraceEvent currentStackTrace = null;

@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.maven3;
 
 import static java.util.Collections.addAll;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,12 +33,14 @@ public abstract class AbstractMavenTest {
   private static final Logger LOGGER = LoggerFactory.getLogger(AbstractMavenTest.class);
   private static final int MAVEN_BUILD_ATTEMPTS = 3;
   private static final long MAVEN_BUILD_RETRY_DELAY_MILLIS = 5_000;
-
-  @TempDir static Path WORKING_DIRECTORY;
+  @TempDir
+  static Path WORKING_DIRECTORY;
 
   protected AbstractMavenTest() {
     System.setProperty(
-        "maven.multiModuleProjectDirectory", WORKING_DIRECTORY.toAbsolutePath().toString());
+        "maven.multiModuleProjectDirectory",
+        WORKING_DIRECTORY.toAbsolutePath().toString()
+    );
   }
 
   protected static ComparableVersion getCurrentMavenVersion() {
@@ -56,13 +57,13 @@ public abstract class AbstractMavenTest {
 
   private static Properties loadLatestToolVersions() {
     Properties properties = new Properties();
-    try (InputStream stream =
-        AbstractMavenTest.class
-            .getClassLoader()
-            .getResourceAsStream("latest-tool-versions.properties")) {
+    try (InputStream stream = AbstractMavenTest.class
+      .getClassLoader()
+      .getResourceAsStream("latest-tool-versions.properties")) {
       if (stream == null) {
         throw new IllegalStateException(
-            "Could not find latest-tool-versions.properties on classpath");
+            "Could not find latest-tool-versions.properties on classpath"
+        );
       }
       properties.load(stream);
     } catch (IOException e) {
@@ -75,8 +76,8 @@ public abstract class AbstractMavenTest {
       Function<ExecutionEvent, Boolean> mojoStartedHandler,
       String pomPath,
       String goal,
-      String... additionalArgs)
-      throws Exception {
+      String... additionalArgs
+  ) throws Exception {
     executeMaven(mojoStartedHandler, pomPath, goal, null, null, additionalArgs);
   }
 
@@ -86,8 +87,8 @@ public abstract class AbstractMavenTest {
       String goal,
       PrintStream stdOut,
       PrintStream stderr,
-      String... additionalArgs)
-      throws Exception {
+      String... additionalArgs
+  ) throws Exception {
     File pomFile = new File(AbstractMavenTest.class.getResource(pomPath).toURI());
     executeMaven(mojoStartedHandler, null, pomFile, goal, stdOut, stderr, additionalArgs);
   }
@@ -99,8 +100,8 @@ public abstract class AbstractMavenTest {
       String goal,
       PrintStream stdOut,
       PrintStream stderr,
-      String... additionalArgs)
-      throws Exception {
+      String... additionalArgs
+  ) throws Exception {
     List<String> arguments = new ArrayList<>();
     addAll(arguments, "-f", pomFile.getAbsolutePath(), goal);
     // Cap Aether's HTTP read timeout so a stalled Maven Central fetch fails fast.
@@ -137,30 +138,32 @@ public abstract class AbstractMavenTest {
       @Nullable AbstractMavenLifecycleParticipant lifecycleParticipant,
       List<String> arguments,
       PrintStream stdOut,
-      PrintStream stderr) {
+      PrintStream stderr
+  ) {
     // Workaround for maven-surefire 3.5.5+ bug (https://github.com/apache/maven-surefire/pull/3241)
     // when Logback's MDC is uninitialized on the thread calling MavenCli.
     MDC.put("_init", "true");
     MDC.remove("_init");
     MojoStartedSpy spy = new MojoStartedSpy(mojoStartedHandler);
-    MavenCli mavenCli =
-        new MavenCli() {
-          @Override
-          protected void customizeContainer(PlexusContainer container) {
-            container.addComponent(spy, EventSpy.class, null);
-            if (lifecycleParticipant != null) {
-              container.addComponent(
-                  lifecycleParticipant,
-                  AbstractMavenLifecycleParticipant.class,
-                  "test-lifecycle-participant");
-            }
-          }
-        };
+    MavenCli mavenCli = new MavenCli() {
+      @Override
+      protected void customizeContainer(PlexusContainer container) {
+        container.addComponent(spy, EventSpy.class, null);
+        if (lifecycleParticipant != null) {
+          container.addComponent(
+              lifecycleParticipant,
+              AbstractMavenLifecycleParticipant.class,
+              "test-lifecycle-participant"
+          );
+        }
+      }
+    };
     mavenCli.doMain(
         arguments.toArray(new String[0]),
         WORKING_DIRECTORY.toAbsolutePath().toString(),
         stdOut,
-        stderr);
+        stderr
+    );
     return spy;
   }
 

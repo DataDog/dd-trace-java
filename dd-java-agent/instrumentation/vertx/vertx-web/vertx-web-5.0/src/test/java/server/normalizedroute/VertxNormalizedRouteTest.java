@@ -5,30 +5,41 @@ import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import io.vertx.ext.web.Router;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Normalized route of Vert.x 4.x and 5.x routes, top level and under the {@code /sub} mount. */
+/**
+ * Normalized route of Vert.x 4.x and 5.x routes, top level and under the {@code /sub} mount.
+ */
 class VertxNormalizedRouteTest extends AbstractVertxNormalizedRouteTest {
-
   @TableTest({
-    "Scenario                          | Request                | HttpRoute               | Normalized              ",
-    "root                              | '/'                    | '/'                     | '/'                     ",
-    "two params in a segment           | '/multi/1.json'        | '/multi/:id.:format'    | '/multi/{id}.{format}'  ",
-    "three params in a segment         | '/three/1-2-3'         | '/three/:a-:b-:c'       | '/three/{a}-{b}-{c}'    ",
-    "static text before a param        | '/static-text/user-1'  | '/static-text/user-:id' | '/static-text/user-{id}'",
-    // getPath() drops the trailing '*' (http.route '/catch-all/'), so '{param1}' proves the
-    // declared '/catch-all/*' was captured from setPath
-    "catch-all present                 | '/catch-all/a/b/c.txt' | '/catch-all/'           | '/catch-all/{param1}'   ",
-    "catch-all matched a slash         | '/catch-all/'          | '/catch-all/'           | '/catch-all/'           ",
-    "catch-all after a collapsed slash | '/catch-all//'         | '/catch-all/'           | '/catch-all/'           ",
-    "encoded literal                   | '/encoded/caf%C3%A9'   | '/encoded/café'         | '/encoded/caf%C3%A9'    ",
-    "sub-router param                  | '/sub/users/1'         | '/sub/users/:id'        | '/sub/users/{id}'       ",
-    "sub-router catch-all              | '/sub/files/a'         | '/sub/files/'           | '/sub/files/{param1}'   "
+      "Scenario                          | Request                | HttpRoute            "
+      + "   | Normalized              ",
+      "root                              | '/'                    | '/'                  "
+      + "   | '/'                     ",
+      "two params in a segment           | '/multi/1.json'        | '/multi/:id.:format' "
+      + "   | '/multi/{id}.{format}'  ",
+      "three params in a segment         | '/three/1-2-3'         | '/three/:a-:b-:c'    "
+      + "   | '/three/{a}-{b}-{c}'    ",
+      "static text before a param        | '/static-text/user-1'  | '/static-text/user-:"
+      + "id' | '/static-text/user-{id}'",
+      // getPath() drops the trailing '*' (http.route '/catch-all/'), so '{param1}' proves the
+      // declared '/catch-all/*' was captured from setPath
+      "catch-all present                 | '/catch-all/a/b/c.txt' | '/catch-all/'        "
+      + "   | '/catch-all/{param1}'   ",
+      "catch-all matched a slash         | '/catch-all/'          | '/catch-all/'        "
+      + "   | '/catch-all/'           ",
+      "catch-all after a collapsed slash | '/catch-all//'         | '/catch-all/'        "
+      + "   | '/catch-all/'           ",
+      "encoded literal                   | '/encoded/caf%C3%A9'   | '/encoded/café'      "
+      + "   | '/encoded/caf%C3%A9'    ",
+      "sub-router param                  | '/sub/users/1'         | '/sub/users/:id'     "
+      + "   | '/sub/users/{id}'       ",
+      "sub-router catch-all              | '/sub/files/a'         | '/sub/files/'        "
+      + "   | '/sub/files/{param1}'   "
   })
   void normalizedRoute(String request, String httpRoute, String normalized) throws Exception {
     assertEquals(200, get(request));
@@ -38,7 +49,9 @@ class VertxNormalizedRouteTest extends AbstractVertxNormalizedRouteTest {
     assertEquals(normalized, String.valueOf(tags.get(NORMALIZED_ROUTE_TAG)));
   }
 
-  /** {@code http.route} falls back to the regex of the route; a regex has no normalized route. */
+  /**
+   * {@code http.route} falls back to the regex of the route; a regex has no normalized route.
+   */
   @Test
   void noNormalizedRouteForRegexRoute() throws Exception {
     assertNoNormalizedRoute("/regex/123", "/regex/(\\d+)");
@@ -71,15 +84,19 @@ class VertxNormalizedRouteTest extends AbstractVertxNormalizedRouteTest {
   @Test
   void vertxRejectsAParameterMountReusingAChildParamName() {
     Router child = Router.router(vertx);
-    child.route("/items/:id").handler(ctx -> ctx.response().end());
-    assertThrows(
-        RuntimeException.class, () -> Router.router(vertx).route("/:id/api/*").subRouter(child));
+    child
+      .route("/items/:id")
+      .handler(ctx -> ctx.response().end());
+    assertThrows(RuntimeException.class, () -> Router
+      .router(vertx)
+      .route("/:id/api/*")
+      .subRouter(child));
 
     Router laterChild = Router.router(vertx);
     Router.router(vertx).route("/:id/api/*").subRouter(laterChild);
-    assertThrows(
-        RuntimeException.class,
-        () -> laterChild.route("/items/:id").handler(ctx -> ctx.response().end()));
+    assertThrows(RuntimeException.class, () -> laterChild
+      .route("/items/:id")
+      .handler(ctx -> ctx.response().end()));
   }
 
   @Test

@@ -8,7 +8,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -35,7 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class OkHttpUtilsRetryTest {
-
   @Test
   void retriesResponseMappingFailureThroughCallFactory() throws Exception {
     final MockWebServer server = new MockWebServer();
@@ -48,19 +46,18 @@ class OkHttpUtilsRetryTest {
     try {
       final Request request = new Request.Builder().url(server.url("/configuration")).build();
 
-      final String body =
-          sendWithRetries(
-              (Call.Factory) client,
-              new HttpRetryPolicy.Factory(1, 0, 1),
-              request,
-              response -> {
-                try (ResponseBody responseBody = response.body()) {
-                  if (mappingAttempts.getAndIncrement() == 0) {
-                    throw new ConnectException("response body could not be mapped");
-                  }
-                  return responseBody.string();
-                }
-              });
+      final String body = sendWithRetries((Call.Factory) client, new HttpRetryPolicy.Factory(
+          1,
+          0,
+          1
+      ), request, response -> {
+        try (ResponseBody responseBody = response.body()) {
+          if (mappingAttempts.getAndIncrement() == 0) {
+            throw new ConnectException("response body could not be mapped");
+          }
+          return responseBody.string();
+        }
+      });
 
       assertEquals("second", body);
       assertEquals(2, mappingAttempts.get());
@@ -82,11 +79,10 @@ class OkHttpUtilsRetryTest {
     final OkHttpClient client = OkHttpUtils.buildHttpClient(server.url("/"), 5_000);
     try {
       final byte[] expected = "header:payload-body".getBytes(UTF_8);
-      final Request request =
-          new Request.Builder()
-              .url(server.url("/v0.4/traces"))
-              .post(msgpackRequestBodyOf(createMultiBufferPayload()))
-              .build();
+      final Request request = new Request.Builder()
+        .url(server.url("/v0.4/traces"))
+        .post(msgpackRequestBodyOf(createMultiBufferPayload()))
+        .build();
 
       try (Response response =
           sendWithRetries(client, new HttpRetryPolicy.Factory(2, 0, 1), request)) {
@@ -114,12 +110,11 @@ class OkHttpUtilsRetryTest {
     final OkHttpClient client = OkHttpUtils.buildHttpClient(server.url("/"), 5_000);
     try {
       final byte[] expected = "header:payload-body".getBytes(UTF_8);
-      final Request request =
-          new Request.Builder()
-              .url(server.url("/api/v2/citestcycle"))
-              .addHeader("Content-Encoding", "gzip")
-              .post(gzippedMsgpackRequestBodyOf(createMultiBufferPayload()))
-              .build();
+      final Request request = new Request.Builder()
+        .url(server.url("/api/v2/citestcycle"))
+        .addHeader("Content-Encoding", "gzip")
+        .post(gzippedMsgpackRequestBodyOf(createMultiBufferPayload()))
+        .build();
 
       try (Response response =
           sendWithRetries(client, new HttpRetryPolicy.Factory(2, 0, 1), request)) {
@@ -148,19 +143,18 @@ class OkHttpUtilsRetryTest {
     final OkHttpClient client = OkHttpUtils.buildHttpClient(server.url("/"), 5_000);
     try {
       final RequestBody coverageBody = msgpackRequestBodyOf(createMultiBufferPayload());
-      final MultipartBody multipartBody =
-          new MultipartBody.Builder()
-              .setType(MultipartBody.FORM)
-              .addFormDataPart("coverage1", "coverage1.msgpack", coverageBody)
-              .addFormDataPart(
-                  "event",
-                  "event.json",
-                  RequestBody.create(MediaType.get("application/json"), "{\"dummy\":true}"))
-              .build();
-      final Request.Builder requestBuilder =
-          new Request.Builder()
-              .url(server.url("/api/v2/citestcov"))
-              .post(compressed ? gzippedRequestBodyOf(multipartBody) : multipartBody);
+      final MultipartBody multipartBody = new MultipartBody.Builder()
+        .setType(MultipartBody.FORM)
+        .addFormDataPart("coverage1", "coverage1.msgpack", coverageBody)
+        .addFormDataPart(
+            "event",
+            "event.json",
+            RequestBody.create(MediaType.get("application/json"), "{\"dummy\":true}")
+        )
+        .build();
+      final Request.Builder requestBuilder = new Request.Builder()
+        .url(server.url("/api/v2/citestcov"))
+        .post(compressed ? gzippedRequestBodyOf(multipartBody) : multipartBody);
       if (compressed) {
         requestBuilder.addHeader("Content-Encoding", "gzip");
       }
@@ -200,11 +194,10 @@ class OkHttpUtilsRetryTest {
       server.takeRequest();
 
       final byte[] expected = "header:payload-body".getBytes(UTF_8);
-      final Request request =
-          new Request.Builder()
-              .url(server.url("/v0.4/traces"))
-              .put(msgpackRequestBodyOf(createMultiBufferPayload()))
-              .build();
+      final Request request = new Request.Builder()
+        .url(server.url("/v0.4/traces"))
+        .put(msgpackRequestBodyOf(createMultiBufferPayload()))
+        .build();
 
       try (Response response = client.newCall(request).execute()) {
         assertEquals(200, response.code());
@@ -231,11 +224,10 @@ class OkHttpUtilsRetryTest {
     final OkHttpClient client = OkHttpUtils.buildHttpClient(server.url("/"), 5_000);
     try {
       final byte[] expected = "header:payload-body".getBytes(UTF_8);
-      final Request request =
-          new Request.Builder()
-              .url(server.url("/v0.4/traces"))
-              .put(msgpackRequestBodyOf(createMultiBufferPayload()))
-              .build();
+      final Request request = new Request.Builder()
+        .url(server.url("/v0.4/traces"))
+        .put(msgpackRequestBodyOf(createMultiBufferPayload()))
+        .build();
 
       try (Response response = client.newCall(request).execute()) {
         assertEquals(200, response.code());

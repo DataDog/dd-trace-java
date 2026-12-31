@@ -23,13 +23,12 @@ public class LogbackTestApplication implements LogbackApplication {
 
   public LogbackTestApplication() {
     logger.setLevel(Level.DEBUG);
-    AppenderBase<ILoggingEvent> sink =
-        new AppenderBase<ILoggingEvent>() {
-          @Override
-          protected void append(ILoggingEvent event) {
-            contexts.add(new HashMap<>(event.getMDCPropertyMap()));
-          }
-        };
+    AppenderBase<ILoggingEvent> sink = new AppenderBase<ILoggingEvent>() {
+      @Override
+      protected void append(ILoggingEvent event) {
+        contexts.add(new HashMap<>(event.getMDCPropertyMap()));
+      }
+    };
     sink.setContext(logger.getLoggerContext());
     sink.start();
     logger.addAppender(sink);
@@ -69,20 +68,19 @@ public class LogbackTestApplication implements LogbackApplication {
 
   @Override
   public void startAsync() {
-    AppenderBase<ILoggingEvent> sink =
-        new AppenderBase<ILoggingEvent>() {
-          @Override
-          protected void append(ILoggingEvent event) {
-            try {
-              if (release.await(5, TimeUnit.SECONDS)) {
-                deliveredContext = new HashMap<>(event.getMDCPropertyMap());
-                delivered.countDown();
-              }
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            }
+    AppenderBase<ILoggingEvent> sink = new AppenderBase<ILoggingEvent>() {
+      @Override
+      protected void append(ILoggingEvent event) {
+        try {
+          if (release.await(5, TimeUnit.SECONDS)) {
+            deliveredContext = new HashMap<>(event.getMDCPropertyMap());
+            delivered.countDown();
           }
-        };
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+    };
     sink.setContext(logger.getLoggerContext());
     sink.start();
     async = new AsyncAppender();

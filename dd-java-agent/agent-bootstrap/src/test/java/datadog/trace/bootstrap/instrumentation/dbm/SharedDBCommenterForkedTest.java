@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
@@ -29,7 +28,6 @@ import org.tabletest.junit.TableTest;
 @WithConfig(key = ENV, value = "test-env")
 @WithConfig(key = VERSION, value = "1.0.0")
 class SharedDBCommenterForkedTest {
-
   @BeforeEach
   void setup() {
     resetStaticPrefixForTesting();
@@ -83,7 +81,12 @@ class SharedDBCommenterForkedTest {
     "empty db name    | 'service' | 'mongodb' | 'host'   | ''     |            "
   })
   void buildCommentHandlesNullValuesGracefully(
-      String dbService, String dbType, String hostname, String dbName, String traceParent) {
+      String dbService,
+      String dbType,
+      String hostname,
+      String dbName,
+      String traceParent
+  ) {
     String comment = buildComment(dbService, dbType, hostname, dbName, traceParent);
 
     assertNotNull(comment);
@@ -99,15 +102,24 @@ class SharedDBCommenterForkedTest {
   }
 
   @TableTest({
-    "scenario                      | commentContent                                          | expected",
-    "service fields                | \"ddps='service',dddbs='db'\"                           | true    ",
-    "env and version fields        | \"dde='env',ddpv='1.0'\"                                | true    ",
-    "traceparent field             | \"traceparent='00-123-456-01'\"                         | true    ",
-    "user comment                  | 'user comment'                                          | false   ",
-    "empty comment                 | ''                                                      | false   ",
-    "ddps without the right format | 'some other comment with ddps but not the right format' | false   ",
-    "multiple fields               | \"ddps='test',dddbs='db',dde='env'\"                    | true    ",
-    "field surrounded by text      | \"prefix ddps='service' suffix\"                        | true    "
+      "scenario                      | commentContent                                    "
+      + "      | expected",
+      "service fields                | \"ddps='service',dddbs='db'\"                     "
+      + "      | true    ",
+      "env and version fields        | \"dde='env',ddpv='1.0'\"                          "
+      + "      | true    ",
+      "traceparent field             | \"traceparent='00-123-456-01'\"                   "
+      + "      | true    ",
+      "user comment                  | 'user comment'                                    "
+      + "      | false   ",
+      "empty comment                 | ''                                                "
+      + "      | false   ",
+      "ddps without the right format | 'some other comment with ddps but not the right "
+      + "format' | false   ",
+      "multiple fields               | \"ddps='test',dddbs='db',dde='env'\"              "
+      + "      | true    ",
+      "field surrounded by text      | \"prefix ddps='service' suffix\"                  "
+      + "      | true    "
   })
   void containsTraceCommentDetectsDDFieldsCorrectly(String commentContent, boolean expected) {
     boolean hasComment = containsTraceComment(commentContent);

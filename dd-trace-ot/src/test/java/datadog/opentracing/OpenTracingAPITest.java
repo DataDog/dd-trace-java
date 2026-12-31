@@ -13,7 +13,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.trace.api.DDTags;
 import datadog.trace.api.interceptor.MutableSpan;
@@ -42,7 +41,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(LegacyContextTestingExtension.class)
 class OpenTracingAPITest extends DDJavaSpecification {
-
   AgentTracer.TracerAPI previousTracer;
   ListWriter writer = new ListWriter();
   DDTracer tracer = DDTracer.builder().writer(writer).build();
@@ -85,7 +83,9 @@ class OpenTracingAPITest extends DDJavaSpecification {
       scope = tracer.buildSpan("someOperation").startActive(true);
       scope.span().setTag(DDTags.SERVICE_NAME, "someService");
     } finally {
-      if (scope != null) scope.close();
+      if (scope != null) {
+        scope.close();
+      }
     }
     writer.waitForTraces(1);
 
@@ -103,21 +103,22 @@ class OpenTracingAPITest extends DDJavaSpecification {
 
   @Test
   void spanWithBuilder() throws Exception {
-    Span testSpan =
-        tracer
-            .buildSpan("someOperation")
-            .withTag(Tags.COMPONENT, "opentracing")
-            .withTag("someBoolean", true)
-            .withTag("someNumber", 1)
-            .withTag(DDTags.SERVICE_NAME, "someService")
-            .start();
+    Span testSpan = tracer
+      .buildSpan("someOperation")
+      .withTag(Tags.COMPONENT, "opentracing")
+      .withTag("someBoolean", true)
+      .withTag("someNumber", 1)
+      .withTag(DDTags.SERVICE_NAME, "someService")
+      .start();
 
     Scope scope = null;
     try {
       scope = tracer.activateSpan(testSpan);
       testSpan.finish();
     } finally {
-      if (scope != null) scope.close();
+      if (scope != null) {
+        scope.close();
+      }
     }
     writer.waitForTraces(1);
 
@@ -207,10 +208,14 @@ class OpenTracingAPITest extends DDJavaSpecification {
       try {
         scope2 = tracer.buildSpan("someOperation2").startActive(true);
       } finally {
-        if (scope2 != null) scope2.close();
+        if (scope2 != null) {
+          scope2.close();
+        }
       }
     } finally {
-      if (scope != null) scope.close();
+      if (scope != null) {
+        scope.close();
+      }
     }
     writer.waitForTraces(1);
 
@@ -232,11 +237,10 @@ class OpenTracingAPITest extends DDJavaSpecification {
 
   @Test
   void scopeCaptureCanBeReenabled() throws Exception {
-    Scope scope =
-        tracer
-            .buildSpan("someOperation")
-            .withTag(DDTags.SERVICE_NAME, "someService")
-            .startActive(true);
+    Scope scope = tracer
+      .buildSpan("someOperation")
+      .withTag(DDTags.SERVICE_NAME, "someService")
+      .startActive(true);
     Context.setCaptureEnabled(false);
 
     assertTrue(scope instanceof TraceScope);
@@ -265,21 +269,19 @@ class OpenTracingAPITest extends DDJavaSpecification {
 
   @Test
   void nestedScopeKeepsCaptureEnabled() throws Exception {
-    Scope outer =
-        tracer
-            .buildSpan("someOperation")
-            .withTag(DDTags.SERVICE_NAME, "someService")
-            .startActive(true);
+    Scope outer = tracer
+      .buildSpan("someOperation")
+      .withTag(DDTags.SERVICE_NAME, "someService")
+      .startActive(true);
     Context.setCaptureEnabled(false);
 
     assertFalse(Context.isCaptureEnabled());
 
     Context.setCaptureEnabled(true);
-    Scope inner =
-        tracer
-            .buildSpan("otherOperation")
-            .withTag(DDTags.SERVICE_NAME, "otherService")
-            .startActive(true);
+    Scope inner = tracer
+      .buildSpan("otherOperation")
+      .withTag(DDTags.SERVICE_NAME, "otherService")
+      .startActive(true);
 
     assertTrue(Context.isCaptureEnabled());
 
@@ -312,7 +314,8 @@ class OpenTracingAPITest extends DDJavaSpecification {
     assertEquals(testSpan.context().toSpanId(), tracer.getSpanId());
     assertEquals(
         testSpan.context().toTraceId(),
-        tracer.getInternalTracer().activeSpan().spanContext().getTraceId().toString());
+        tracer.getInternalTracer().activeSpan().spanContext().getTraceId().toString()
+    );
 
     scope.close();
     testSpan.finish();
@@ -338,7 +341,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     Scope secondScope = tracer.activateSpan(secondSpan);
     firstSpan.finish();
     firstScope.close();
-
     // then: 2 * scopeListener.afterScopeActivated(), 0 * _
     verify(scopeListener, times(2)).afterScopeActivated();
     verifyNoMoreInteractions(scopeListener, traceInterceptor);
@@ -347,7 +349,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     secondSpan.finish();
     secondScope.close();
     writer.waitForTraces(1);
-
     // then: 2 * scopeListener.afterScopeClosed(), 1 * traceInterceptor.onTraceComplete(...)
     verify(scopeListener, times(2)).afterScopeClosed();
     verify(traceInterceptor).onTraceComplete(any());
@@ -357,7 +358,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     clearInvocations(scopeListener, traceInterceptor);
 
     firstScope.close();
-
     // then: 0 * _
     verifyNoMoreInteractions(scopeListener, traceInterceptor);
   }
@@ -375,7 +375,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     Scope firstScope = strictTracer.activateSpan(firstSpan);
     Span secondSpan = strictTracer.buildSpan("someOperation").start();
     Scope secondScope = strictTracer.activateSpan(secondSpan);
-
     // then: 2 * scopeListener.afterScopeActivated(), 0 * _
     verify(scopeListener, times(2)).afterScopeActivated();
     verifyNoMoreInteractions(scopeListener, traceInterceptor);
@@ -383,7 +382,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
 
     firstSpan.finish();
     assertThrows(RuntimeException.class, firstScope::close);
-
     // then: thrown(RuntimeException), 0 * _
     verifyNoMoreInteractions(scopeListener, traceInterceptor);
     clearInvocations(scopeListener, traceInterceptor);
@@ -391,7 +389,6 @@ class OpenTracingAPITest extends DDJavaSpecification {
     secondSpan.finish();
     secondScope.close();
     writer.waitForTraces(1);
-
     // then: 1 * scopeListener.afterScopeClosed(), 1 * traceInterceptor.onTraceComplete(...)
     // 1 * scopeListener.afterScopeActivated() (scope restoration after strict mode exception)
     verify(scopeListener).afterScopeClosed();
@@ -414,19 +411,20 @@ class OpenTracingAPITest extends DDJavaSpecification {
   void injectAndExtractContext() throws Exception {
     TextMapAdapter textMap = new TextMapAdapter(new HashMap<String, String>());
 
-    Span testSpan =
-        tracer.buildSpan("clientOperation").withServiceName("someClientService").start();
+    Span testSpan = tracer
+      .buildSpan("clientOperation")
+      .withServiceName("someClientService")
+      .start();
     Scope scope = tracer.activateSpan(testSpan);
 
     tracer.inject(testSpan.context(), Format.Builtin.HTTP_HEADERS, textMap);
 
     SpanContext extractedContext = tracer.extract(Format.Builtin.HTTP_HEADERS, textMap);
-    Span serverSpan =
-        tracer
-            .buildSpan("serverOperation")
-            .withServiceName("someService")
-            .asChildOf(extractedContext)
-            .start();
+    Span serverSpan = tracer
+      .buildSpan("serverOperation")
+      .withServiceName("someService")
+      .asChildOf(extractedContext)
+      .start();
     tracer.activateSpan(serverSpan).close();
     serverSpan.finish();
 
@@ -457,16 +455,19 @@ class OpenTracingAPITest extends DDJavaSpecification {
   void tolerateNullSpanActivation() throws Exception {
     try {
       Scope s = tracer.scopeManager().activate(null);
-      if (s != null) s.close();
+      if (s != null) {
+        s.close();
+      }
     } catch (Exception ignored) {
     }
 
     try {
       Scope s = tracer.activateSpan(null);
-      if (s != null) s.close();
+      if (s != null) {
+        s.close();
+      }
     } catch (Exception ignored) {
     }
-
     // make sure scope stack has been left in a valid state
     Span testSpan = tracer.buildSpan("someOperation").withServiceName("someService").start();
     Scope testScope = tracer.scopeManager().activate(testSpan);

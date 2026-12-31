@@ -20,7 +20,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.config.OtlpConfig.Protocol;
 import datadog.trace.common.writer.RemoteApi;
 import java.io.IOException;
@@ -40,7 +39,8 @@ class ExportRecorderTest {
 
     ExportRecorder.Export export = ExportRecorder.create(sink, id).start(3);
     export.finish(response);
-    export.finish(failed(500)); // a finished export ignores later outcomes
+    // a finished export ignores later outcomes
+    export.finish(failed(500));
     export.failure(new IOException());
 
     InOrder order = inOrder(sink);
@@ -84,7 +84,9 @@ class ExportRecorderTest {
     assertThrows(NullPointerException.class, () -> ExportRecorder.create(recordingSink(), null));
   }
 
-  /** A mocked sink that records exports. */
+  /**
+   * A mocked sink that records exports.
+   */
   private static HealthMetrics recordingSink() {
     HealthMetrics sink = mock(HealthMetrics.class);
     when(sink.recordsExports()).thenReturn(true);
@@ -100,7 +102,10 @@ class ExportRecorderTest {
     "HTTP_JSON     | LOG               | otlp_http_json_log_exporter   "
   })
   void namesOtlpExporterTypesByProtocolAndSignal(
-      Protocol protocol, OtelExporterId.Signal signal, String type) {
+      Protocol protocol,
+      OtelExporterId.Signal signal,
+      String type
+  ) {
     assertEquals(type, OtelExporterId.otlpExporterType(protocol, signal));
   }
 
@@ -131,6 +136,8 @@ class ExportRecorderTest {
     assertEquals("export_recorder_test_naming/1", second.name());
     assertEquals("export_recorder_test_naming/1", second.toString());
     assertEquals(
-        "export_recorder_test_other/0", OtelComponentId.next("export_recorder_test_other").name());
+        "export_recorder_test_other/0",
+        OtelComponentId.next("export_recorder_test_other").name()
+    );
   }
 }

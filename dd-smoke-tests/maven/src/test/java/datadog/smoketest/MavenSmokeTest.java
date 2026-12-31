@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.config.TestFQN;
@@ -88,24 +87,19 @@ import org.tabletest.junit.TypeConverterSources;
 
 @DisabledIf(
     value = "disabledOnIbm8",
-    disabledReason = "IBM8 has flaky AES-GCM TLS failures when downloading Maven artifacts")
+    disabledReason = "IBM8 has flaky AES-GCM TLS failures when downloading Maven artifacts"
+)
 @Execution(ExecutionMode.CONCURRENT)
 @TypeConverterSources(CiVisibilityTableTestConverters.class)
 class MavenSmokeTest extends CiVisibilitySmokeTest {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(MavenSmokeTest.class);
-
   private static final Properties LATEST_TOOL_VERSIONS = loadLatestToolVersions();
   private static final String LATEST_MAVEN_VERSION = getLatestMavenVersion();
   private static final String LATEST_MAVEN_SUREFIRE_VERSION = getLatestMavenSurefireVersion();
-
   private static final Set<String> PINNED_CLASS_ORDERING_SUREFIRE_VERSIONS =
       unmodifiableSet(new HashSet<>(asList("3.0.0", "3.6.1")));
-
   private static final ComparableVersion MAVEN_3_9_0 = new ComparableVersion("3.9.0");
-
   private static final String TEST_SERVICE_NAME = "test-maven-service";
-
   private static final int PROCESS_TIMEOUT_SECS = 120;
   private static final int PROCESS_TERMINATION_TIMEOUT_SECS = 10;
   private static final int WRAPPER_CONNECT_TIMEOUT_MILLIS = 30_000;
@@ -113,11 +107,9 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   private static final int WRAPPER_DOWNLOAD_TIMEOUT_SECS = 60;
   private static final int DEPENDENCIES_DOWNLOAD_RETRIES = 5;
   private static final long RETRY_BACKOFF_MILLIS = 1_000L;
-
   private static final ConcurrentHashMap<String, Object> WRAPPER_INSTALL_LOCKS =
       new ConcurrentHashMap<>();
   private static final Set<String> INSTALLED_WRAPPERS = ConcurrentHashMap.newKeySet();
-
   // Maven 3.9+ supports cross-process local repository locking via file-lock (shared read lock).
   // Older Maven versions (3.5.4-3.8.8) lack local repository locking and run exclusively under the
   // write lock so cold-cache runs cannot corrupt shared artifacts in ~/.m2/repository.
@@ -127,8 +119,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     return JavaVirtualMachine.isIbm8();
   }
 
-  @TempDir Path projectHome;
-
+  @TempDir
+  Path projectHome;
   private MockBackend mockBackend;
 
   @BeforeEach
@@ -150,22 +142,70 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   @TableTest({
-    "scenario                   | projectName                                       | mavenVersion                 | expectedEvents | expectedCoverages | expectSuccess | testsSkipping | flakyRetries | jacocoCoverage | commandLineParams                                                | minSupportedJavaVersion",
-    "succeed-base               | test_successful_maven_run                         | {3.5.4, 3.6.3, 3.8.8, 3.9.9} | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
-    "succeed-surefire-3.0.0-j8  | test_successful_maven_run_surefire_3_0_0          | 3.9.9                        | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
-    "succeed-surefire-3.0.0-j17 | test_successful_maven_run_surefire_3_0_0          | latest                       | 5              | 1                 | true          | true          | false        | true           | []                                                               | 17                     ",
-    "succeed-surefire-3.5.0-j8  | test_successful_maven_run_surefire_3_5_0          | 3.9.9                        | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
-    "succeed-surefire-3.5.0-j17 | test_successful_maven_run_surefire_3_5_0          | latest                       | 5              | 1                 | true          | true          | false        | true           | []                                                               | 17                     ",
-    "succeed-builtin-coverage   | test_successful_maven_run_builtin_coverage        | 3.9.9                        | 5              | 1                 | true          | true          | false        | false          | []                                                               | 8                      ",
-    "succeed-jacoco-argline     | test_successful_maven_run_with_jacoco_and_argline | 3.9.9                        | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
-    "succeed-cucumber           | test_successful_maven_run_with_cucumber           | 3.9.9                        | 4              | 1                 | true          | false         | false        | true           | []                                                               | 8                      ",
-    "failed-flaky-retries       | test_failed_maven_run_flaky_retries               | 3.9.9                        | 8              | 5                 | false         | false         | true         | true           | []                                                               | 8                      ",
-    "cucumber-suite-flaky       | test_maven_run_cucumber_suite_flaky_retries       | 3.9.9                        | 8              | 5                 | false         | false         | true         | false          | []                                                               | 17                     ",
-    "succeed-junit-platform     | test_successful_maven_run_junit_platform_runner   | 3.9.9                        | 4              | 0                 | true          | false         | false        | false          | []                                                               | 8                      ",
-    "succeed-arg-line-property  | test_successful_maven_run_with_arg_line_property  | 3.9.9                        | 4              | 0                 | true          | false         | false        | false          | [\"-DargLine='-Dmy-custom-property=provided-via-command-line'\"] | 8                      ",
-    "succeed-junit4-inheritance | test_successful_maven_run_junit4_inheritance      | 3.9.9                        | 5              | 2                 | true          | false         | false        | false          | []                                                               | 8                      ",
-    "succeed-multi-forks-j8     | test_successful_maven_run_multiple_forks          | 3.9.9                        | 5              | 1                 | true          | true          | false        | true           | []                                                               | 8                      ",
-    "succeed-multi-forks-j17    | test_successful_maven_run_multiple_forks          | latest                       | 5              | 1                 | true          | true          | false        | true           | []                                                               | 17                     "
+      "scenario                   | projectName                                       | "
+      + "mavenVersion                 | expectedEvents | expectedCoverages | expectSuccess "
+      + "| testsSkipping | flakyRetries | jacocoCoverage | commandLineParams               "
+      + "                                 | minSupportedJavaVersion",
+      "succeed-base               | test_successful_maven_run                         | "
+      + "{3.5.4, 3.6.3, 3.8.8, 3.9.9} | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "succeed-surefire-3.0.0-j8  | test_successful_maven_run_surefire_3_0_0          | "
+      + "3.9.9                        | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "succeed-surefire-3.0.0-j17 | test_successful_maven_run_surefire_3_0_0          | "
+      + "latest                       | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 17                     ",
+      "succeed-surefire-3.5.0-j8  | test_successful_maven_run_surefire_3_5_0          | "
+      + "3.9.9                        | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "succeed-surefire-3.5.0-j17 | test_successful_maven_run_surefire_3_5_0          | "
+      + "latest                       | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 17                     ",
+      "succeed-builtin-coverage   | test_successful_maven_run_builtin_coverage        | "
+      + "3.9.9                        | 5              | 1                 | true          "
+      + "| true          | false        | false          | []                              "
+      + "                                 | 8                      ",
+      "succeed-jacoco-argline     | test_successful_maven_run_with_jacoco_and_argline | "
+      + "3.9.9                        | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "succeed-cucumber           | test_successful_maven_run_with_cucumber           | "
+      + "3.9.9                        | 4              | 1                 | true          "
+      + "| false         | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "failed-flaky-retries       | test_failed_maven_run_flaky_retries               | "
+      + "3.9.9                        | 8              | 5                 | false         "
+      + "| false         | true         | true           | []                              "
+      + "                                 | 8                      ",
+      "cucumber-suite-flaky       | test_maven_run_cucumber_suite_flaky_retries       | "
+      + "3.9.9                        | 8              | 5                 | false         "
+      + "| false         | true         | false          | []                              "
+      + "                                 | 17                     ",
+      "succeed-junit-platform     | test_successful_maven_run_junit_platform_runner   | "
+      + "3.9.9                        | 4              | 0                 | true          "
+      + "| false         | false        | false          | []                              "
+      + "                                 | 8                      ",
+      "succeed-arg-line-property  | test_successful_maven_run_with_arg_line_property  | "
+      + "3.9.9                        | 4              | 0                 | true          "
+      + "| false         | false        | false          | [\"-DargLine='-Dmy-custom-"
+      + "property=provided-via-command-line'\"] | 8                      ",
+      "succeed-junit4-inheritance | test_successful_maven_run_junit4_inheritance      | "
+      + "3.9.9                        | 5              | 2                 | true          "
+      + "| false         | false        | false          | []                              "
+      + "                                 | 8                      ",
+      "succeed-multi-forks-j8     | test_successful_maven_run_multiple_forks          | "
+      + "3.9.9                        | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 8                      ",
+      "succeed-multi-forks-j17    | test_successful_maven_run_multiple_forks          | "
+      + "latest                       | 5              | 1                 | true          "
+      + "| true          | false        | true           | []                              "
+      + "                                 | 17                     "
   })
   void testMavenRun(
       String projectName,
@@ -177,13 +217,14 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       boolean flakyRetries,
       boolean jacocoCoverage,
       List<String> commandLineParams,
-      int minSupportedJavaVersion)
-      throws Exception {
+      int minSupportedJavaVersion
+  ) throws Exception {
     mavenVersion = resolveLatestMaven(mavenVersion);
     System.out.println("Starting: " + projectName + " " + mavenVersion);
     assumeTrue(
         JavaVirtualMachine.isJavaVersionAtLeast(minSupportedJavaVersion),
-        "Current JVM is not compatible with minimum required version " + minSupportedJavaVersion);
+        "Current JVM is not compatible with minimum required version " + minSupportedJavaVersion
+    );
 
     givenWrapperPropertiesFile(mavenVersion);
     givenMavenProjectFiles(projectName);
@@ -192,36 +233,36 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     mockBackend.givenFlakyTest(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestFailed",
-        "test_failed");
+        "test_failed"
+    );
+    // cucumber.junit-platform.naming-strategy=long
     mockBackend.givenFlakyTest(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "classpath:datadog/smoke/basic_arithmetic.feature:Basic Arithmetic",
-        "Basic Arithmetic - Addition"); // cucumber.junit-platform.naming-strategy=long
+        "Basic Arithmetic - Addition"
+    );
 
     mockBackend.givenTestsSkipping(testsSkipping);
     mockBackend.givenSkippableTest(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestSucceed",
         "test_to_skip_with_itr",
-        singletonMap("src/main/java/datadog/smoke/Calculator.java", bits(9)));
+        singletonMap("src/main/java/datadog/smoke/Calculator.java", bits(9))
+    );
 
     mockBackend.givenImpactedTestsDetection(true);
 
-    boolean coverageReportExpected =
-        jacocoCoverage
-            && CiVisibilitySmokeTest.class
-                    .getClassLoader()
-                    .getResource(projectName + "/coverage_report_event.ftl")
-                != null;
+    boolean coverageReportExpected = jacocoCoverage
+        && CiVisibilitySmokeTest.class
+      .getClassLoader()
+      .getResource(projectName + "/coverage_report_event.ftl") != null;
     if (coverageReportExpected) {
       mockBackend.givenCodeCoverageReportUpload(true);
     }
 
-    Map<String, String> agentArgs =
-        jacocoCoverage
-            ? singletonMap(
-                CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION)
-            : emptyMap();
+    Map<String, String> agentArgs = jacocoCoverage
+        ? singletonMap(CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION)
+        : emptyMap();
     int exitCode =
         whenRunningMavenBuild(mavenVersion, agentArgs, commandLineParams, emptyMap(), true);
 
@@ -236,18 +277,23 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "maven",
         mavenVersion,
         mockBackend.waitForEvents(expectedEvents),
-        mockBackend.waitForCoverages(expectedCoverages));
+        mockBackend.waitForCoverages(expectedCoverages)
+    );
     verifyTelemetryMetrics(
         mockBackend.getAllReceivedTelemetryMetrics(),
         mockBackend.getAllReceivedTelemetryDistributions(),
-        expectedEvents);
+        expectedEvents
+    );
 
     if (coverageReportExpected) {
       List<datadog.trace.civisibility.CiVisibilityTestUtils.CoverageReport> reports =
           mockBackend.waitForCoverageReports(1);
       String realProjectHome = projectHome.toRealPath().toString();
       verifyCoverageReports(
-          projectName, reports, singletonMap("ci_workspace_path", realProjectHome));
+          projectName,
+          reports,
+          singletonMap("ci_workspace_path", realProjectHome)
+      );
     }
   }
 
@@ -271,18 +317,17 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "Module B maven-surefire-plugin default-test",
         "datadog.smoke.TestB",
         "test_extra",
-        singletonMap("module-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10)));
+        singletonMap("module-b/src/main/java/datadog/smoke/Shared.java", bits(9, 10))
+    );
 
-    int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion,
-            singletonMap(
-                CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION),
-            emptyList(),
-            emptyMap(),
-            true);
+    int exitCode = whenRunningMavenBuild(
+        mavenVersion,
+        singletonMap(CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION),
+        emptyList(),
+        emptyMap(),
+        true
+    );
     assertEquals(0, exitCode);
-
     // one LCOV report with both copies of Shared.java under their own paths, with branch data
     List<datadog.trace.civisibility.CiVisibilityTestUtils.CoverageReport> reports =
         mockBackend.waitForCoverageReports(1);
@@ -290,7 +335,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     verifyCoverageReports(
         projectName + "/" + expectedReport,
         reports,
-        singletonMap("ci_workspace_path", realProjectHome));
+        singletonMap("ci_workspace_path", realProjectHome)
+    );
   }
 
   @TableTest({
@@ -307,17 +353,20 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     mockBackend.givenQuarantinedTests(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestFailed",
-        "test_failed");
+        "test_failed"
+    );
 
     mockBackend.givenDisabledTests(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestSucceeded",
-        "test_succeeded");
+        "test_succeeded"
+    );
 
     mockBackend.givenAttemptToFixTests(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "datadog.smoke.TestSucceeded",
-        "test_another_succeeded");
+        "test_another_succeeded"
+    );
 
     int exitCode = whenRunningMavenBuild(mavenVersion, emptyMap(), emptyList(), emptyMap(), true);
     assertEquals(0, exitCode);
@@ -327,17 +376,77 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         "maven",
         mavenVersion,
         mockBackend.waitForEvents(11),
-        mockBackend.waitForCoverages(3));
+        mockBackend.waitForCoverages(3)
+    );
   }
 
   @TableTest({
-    "scenario                         | projectName                                              | mavenVersion | surefireVersion       | flakyTests                                                                                                                                | knownTests                                                                                                                                | expectedOrder                                                                                                                                                                                                                                                                              | eventsNumber",
-    "junit4-provider                  | test_successful_maven_run_junit4_class_ordering          | 3.9.9        | 3.0.0                 | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
-    "junit47-provider                 | test_successful_maven_run_junit4_class_ordering_parallel | 3.9.9        | 3.0.0                 | ['datadog.smoke.TestSucceedC:test_succeed']                                                                                               | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                    | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                                                                                                                          | 12          ",
-    "junit4-surefire-3.6.1            | test_successful_maven_run_junit4_class_ordering          | 3.9.9        | 3.6.1                 | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
-    "junit4-parallel-surefire-3.6.1   | test_successful_maven_run_junit4_class_ordering_parallel | 3.9.9        | 3.6.1                 | ['datadog.smoke.TestSucceedC:test_succeed']                                                                                               | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                    | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                                                                                                                          | 12          ",
-    "junit4-provider-latest-surefire  | test_successful_maven_run_junit4_class_ordering          | 3.9.9        | latest-maven-surefire | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | 15          ",
-    "junit47-provider-latest-surefire | test_successful_maven_run_junit4_class_ordering_parallel | 3.9.9        | latest-maven-surefire | ['datadog.smoke.TestSucceedC:test_succeed']                                                                                               | ['datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                    | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']                                                                                                                                                          | 12          "
+      "scenario                         | projectName                                    "
+      + "          | mavenVersion | surefireVersion       | flakyTests                     "
+      + "                                                                                  "
+      + "                         | knownTests                                             "
+      + "                                                                                  "
+      + " | expectedOrder                                                                  "
+      + "                                                                                  "
+      + "                                                                                  "
+      + "                                        | eventsNumber",
+      "junit4-provider                  | test_successful_maven_run_junit4_class_"
+      + "ordering          | 3.9.9        | 3.0.0                 | ['datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', "
+      + "'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_"
+      + "succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke."
+      + "TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', "
+      + "'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:"
+      + "test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | "
+      + "15          ",
+      "junit47-provider                 | test_successful_maven_run_junit4_class_"
+      + "ordering_parallel | 3.9.9        | 3.0.0                 | ['datadog.smoke."
+      + "TestSucceedC:test_succeed']                                                       "
+      + "                                        | ['datadog.smoke.TestSucceedC:test_"
+      + "succeed', 'datadog.smoke.TestSucceedA:test_succeed']                              "
+      + "                      | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog."
+      + "smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']      "
+      + "                                                                                  "
+      + "                                                                  | 12          ",
+      "junit4-surefire-3.6.1            | test_successful_maven_run_junit4_class_"
+      + "ordering          | 3.9.9        | 3.6.1                 | ['datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', "
+      + "'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_"
+      + "succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke."
+      + "TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', "
+      + "'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:"
+      + "test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | "
+      + "15          ",
+      "junit4-parallel-surefire-3.6.1   | test_successful_maven_run_junit4_class_"
+      + "ordering_parallel | 3.9.9        | 3.6.1                 | ['datadog.smoke."
+      + "TestSucceedC:test_succeed']                                                       "
+      + "                                        | ['datadog.smoke.TestSucceedC:test_"
+      + "succeed', 'datadog.smoke.TestSucceedA:test_succeed']                              "
+      + "                      | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog."
+      + "smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']      "
+      + "                                                                                  "
+      + "                                                                  | 12          ",
+      "junit4-provider-latest-surefire  | test_successful_maven_run_junit4_class_"
+      + "ordering          | 3.9.9        | latest-maven-surefire | ['datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', "
+      + "'datadog.smoke.TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedB:test_"
+      + "succeed', 'datadog.smoke.TestSucceedB:test_succeed_another', 'datadog.smoke."
+      + "TestSucceedA:test_succeed'] | ['datadog.smoke.TestSucceedC:test_succeed', "
+      + "'datadog.smoke.TestSucceedC:test_succeed_another', 'datadog.smoke.TestSucceedA:"
+      + "test_succeed_another', 'datadog.smoke.TestSucceedA:test_succeed', 'datadog.smoke."
+      + "TestSucceedB:test_succeed', 'datadog.smoke.TestSucceedB:test_succeed_another'] | "
+      + "15          ",
+      "junit47-provider-latest-surefire | test_successful_maven_run_junit4_class_"
+      + "ordering_parallel | 3.9.9        | latest-maven-surefire | ['datadog.smoke."
+      + "TestSucceedC:test_succeed']                                                       "
+      + "                                        | ['datadog.smoke.TestSucceedC:test_"
+      + "succeed', 'datadog.smoke.TestSucceedA:test_succeed']                              "
+      + "                      | ['datadog.smoke.TestSucceedB:test_succeed', 'datadog."
+      + "smoke.TestSucceedC:test_succeed', 'datadog.smoke.TestSucceedA:test_succeed']      "
+      + "                                                                                  "
+      + "                                                                  | 12          "
   })
   void testJunit4ClassOrdering(
       String projectName,
@@ -346,15 +455,14 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       List<TestFQN> flakyTests,
       List<TestFQN> knownTests,
       List<TestFQN> expectedOrder,
-      int eventsNumber)
-      throws Exception {
+      int eventsNumber
+  ) throws Exception {
     if ("latest-maven-surefire".equals(surefireVersion)) {
       surefireVersion = LATEST_MAVEN_SUREFIRE_VERSION;
       assumeFalse(
           PINNED_CLASS_ORDERING_SUREFIRE_VERSIONS.contains(surefireVersion),
-          "Latest Maven Surefire version "
-              + surefireVersion
-              + " is already covered by a pinned test case");
+          "Latest Maven Surefire version " + surefireVersion + " is already covered by a pinned test case"
+      );
     }
     Map<String, String> additionalEnvVars = new HashMap<>();
     additionalEnvVars.put("SMOKE_TEST_SUREFIRE_VERSION", surefireVersion);
@@ -366,7 +474,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       mockBackend.givenFlakyTest(
           "Maven Smoke Tests Project maven-surefire-plugin default-test",
           flakyTest.getSuite(),
-          flakyTest.getName());
+          flakyTest.getName()
+      );
     }
 
     mockBackend.givenKnownTests(true);
@@ -374,25 +483,27 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       mockBackend.givenKnownTest(
           "Maven Smoke Tests Project maven-surefire-plugin default-test",
           knownTest.getSuite(),
-          knownTest.getName());
+          knownTest.getName()
+      );
     }
 
-    int exitCode =
-        whenRunningMavenBuild(
-            mavenVersion,
-            singletonMap(
-                CiVisibilityConfig.CIVISIBILITY_TEST_ORDER, CIConstants.FAIL_FAST_TEST_ORDER),
-            emptyList(),
-            additionalEnvVars,
-            true);
+    int exitCode = whenRunningMavenBuild(
+        mavenVersion,
+        singletonMap(CiVisibilityConfig.CIVISIBILITY_TEST_ORDER, CIConstants.FAIL_FAST_TEST_ORDER),
+        emptyList(),
+        additionalEnvVars,
+        true
+    );
     assertEquals(0, exitCode);
 
     verifyTestOrder(mockBackend.waitForEvents(eventsNumber), expectedOrder);
   }
 
   @TableTest({
-    "scenario                  | projectName                                         | mavenVersion",
-    "child-service-propagation | test_successful_maven_run_child_service_propagation | 3.9.9       "
+      "scenario                  | projectName                                         | "
+      + "mavenVersion",
+      "child-service-propagation | test_successful_maven_run_child_service_propagation | "
+      + "3.9.9       "
   })
   void testServiceNamePropagation(String projectName, String mavenVersion) throws Exception {
     givenWrapperPropertiesFile(mavenVersion);
@@ -408,7 +519,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         mavenVersion,
         mockBackend.waitForEvents(5),
         mockBackend.waitForCoverages(1),
-        additionalDynamicPaths);
+        additionalDynamicPaths
+    );
   }
 
   @TableTest({
@@ -425,7 +537,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     mockBackend.givenFlakyTest(
         "Maven Smoke Tests Project maven-surefire-plugin default-test",
         "com.example.TestFailed",
-        "test_failed");
+        "test_failed"
+    );
     mockBackend.givenFailedTestReplay(true);
 
     Map<String, String> agentArgs = new HashMap<>();
@@ -436,27 +549,27 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     int exitCode = whenRunningMavenBuild(mavenVersion, agentArgs, emptyList(), emptyMap(), true);
     assertEquals(1, exitCode);
 
-    List<String> additionalDynamicTags =
-        asList(
-            "content.meta.['_dd.debug.error.3.snapshot_id']",
-            "content.meta.['_dd.debug.error.exception_id']");
+    List<String> additionalDynamicTags = asList(
+        "content.meta.['_dd.debug.error.3.snapshot_id']",
+        "content.meta.['_dd.debug.error.exception_id']"
+    );
     verifyEventsAndCoverages(
         projectName,
         "maven",
         mavenVersion,
         mockBackend.waitForEvents(7),
         mockBackend.waitForCoverages(0),
-        additionalDynamicTags);
+        additionalDynamicTags
+    );
     verifySnapshots(mockBackend.waitForLogs(2), 2);
   }
 
   private void givenWrapperPropertiesFile(String mavenVersion) throws IOException {
-    String distributionUrl =
-        "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/"
-            + mavenVersion
-            + "/apache-maven-"
-            + mavenVersion
-            + "-bin.zip";
+    String distributionUrl = "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/"
+        + mavenVersion
+        + "/apache-maven-"
+        + mavenVersion
+        + "-bin.zip";
 
     Properties properties = new Properties();
     properties.setProperty("distributionUrl", distributionUrl);
@@ -479,24 +592,20 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   private void copyFolder(Path src, Path dest) throws IOException {
-    Files.walkFileTree(
-        src,
-        new SimpleFileVisitor<Path>() {
-          @Override
-          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
-              throws IOException {
-            Files.createDirectories(dest.resolve(src.relativize(dir)));
-            return FileVisitResult.CONTINUE;
-          }
+    Files.walkFileTree(src, new SimpleFileVisitor<Path>() {
+      @Override
+      public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+          throws IOException {
+        Files.createDirectories(dest.resolve(src.relativize(dir)));
+        return FileVisitResult.CONTINUE;
+      }
 
-          @Override
-          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
-              throws IOException {
-            Files.copy(file, dest.resolve(src.relativize(file)));
-            return FileVisitResult.CONTINUE;
-          }
-        });
-
+      @Override
+      public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+        Files.copy(file, dest.resolve(src.relativize(file)));
+        return FileVisitResult.CONTINUE;
+      }
+    });
     // creating empty .git directory so that the tracer could detect projectFolder as repo root
     Files.createDirectory(projectHome.resolve(".git"));
   }
@@ -519,14 +628,15 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       }
       WrapperConfiguration configuration =
           WrapperExecutor.forProjectDirectory(projectHome).getConfiguration();
-      Installer installer =
-          new Installer(
-              new TimedDownloader(
-                  WRAPPER_CONNECT_TIMEOUT_MILLIS,
-                  WRAPPER_READ_TIMEOUT_MILLIS,
-                  WRAPPER_DOWNLOAD_TIMEOUT_SECS),
-              new HashAlgorithmVerifier(),
-              new PathAssembler(mavenUserHome));
+      Installer installer = new Installer(
+          new TimedDownloader(
+              WRAPPER_CONNECT_TIMEOUT_MILLIS,
+              WRAPPER_READ_TIMEOUT_MILLIS,
+              WRAPPER_DOWNLOAD_TIMEOUT_SECS
+          ),
+          new HashAlgorithmVerifier(),
+          new PathAssembler(mavenUserHome)
+      );
       Exception lastError = null;
       for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
         try {
@@ -547,7 +657,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
               mavenVersion,
               attempt,
               DEPENDENCIES_DOWNLOAD_RETRIES,
-              e);
+              e
+          );
           if (attempt < DEPENDENCIES_DOWNLOAD_RETRIES) {
             Thread.sleep(RETRY_BACKOFF_MILLIS * attempt);
           }
@@ -555,17 +666,17 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       }
       throw new AssertionError(
           "Failed to install Maven wrapper "
-              + mavenVersion
-              + " after "
-              + DEPENDENCIES_DOWNLOAD_RETRIES
-              + " attempts",
-          lastError);
+          + mavenVersion
+          + " after "
+          + DEPENDENCIES_DOWNLOAD_RETRIES
+          + " attempts",
+          lastError
+      );
     }
   }
 
   private static final class TimedDownloader implements Downloader {
     private static final int BUFFER_SIZE = 8192;
-
     private final int connectTimeoutMillis;
     private final int readTimeoutMillis;
     private final int downloadTimeoutSecs;
@@ -594,7 +705,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       }
       long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(downloadTimeoutSecs);
       try (InputStream in = connection.getInputStream();
-          OutputStream out = Files.newOutputStream(destination)) {
+          OutputStream out = Files.newOutputStream(destination)
+      ) {
         checkDownloadDeadline(address, deadlineNanos);
         byte[] buffer = new byte[BUFFER_SIZE];
         int bytesRead;
@@ -616,7 +728,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
         throws SocketTimeoutException {
       if (System.nanoTime() - deadlineNanos > 0L) {
         throw new SocketTimeoutException(
-            "Timed out downloading " + address + " after " + downloadTimeoutSecs + " seconds");
+            "Timed out downloading " + address + " after " + downloadTimeoutSecs + " seconds"
+        );
       }
     }
 
@@ -649,8 +762,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       Map<String, String> additionalAgentArgs,
       List<String> additionalCommandLineParams,
       Map<String, String> additionalEnvVars,
-      boolean setServiceName)
-      throws Exception {
+      boolean setServiceName
+  ) throws Exception {
     ensureMavenWrapperInstalled(mavenVersion);
 
     List<String> mvnCommand = new ArrayList<>();
@@ -659,15 +772,19 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     mvnCommand.addAll(additionalCommandLineParams);
 
     boolean useFileLock = supportsFileLock(mavenVersion);
-    ProcessBuilder processBuilder =
-        createProcessBuilder(
-            mvnCommand, true, setServiceName, useFileLock, additionalAgentArgs, additionalEnvVars);
+    ProcessBuilder processBuilder = createProcessBuilder(
+        mvnCommand,
+        true,
+        setServiceName,
+        useFileLock,
+        additionalAgentArgs,
+        additionalEnvVars
+    );
 
     processBuilder.environment().put("DD_API_KEY", "01234567890abcdef123456789ABCDEF");
 
-    boolean fixedDebugPort =
-        System.getProperty("datadog.civisibility.smoketest.debug.parent") != null
-            || System.getProperty("datadog.civisibility.smoketest.debug.child") != null;
+    boolean fixedDebugPort = System.getProperty("datadog.civisibility.smoketest.debug.parent") != null
+        || System.getProperty("datadog.civisibility.smoketest.debug.child") != null;
     Lock repoLock =
         useFileLock && !fixedDebugPort ? MAVEN_REPO_LOCK.readLock() : MAVEN_REPO_LOCK.writeLock();
     for (int attempt = 1; attempt <= DEPENDENCIES_DOWNLOAD_RETRIES; attempt++) {
@@ -698,7 +815,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
           mavenVersion,
           attempt,
           DEPENDENCIES_DOWNLOAD_RETRIES,
-          timeoutException != null ? timeoutException.getMessage() : "dependency resolution error");
+          timeoutException != null ? timeoutException.getMessage() : "dependency resolution error"
+      );
       mockBackend.clearReceived();
       cleanBuildTargets(projectHome);
       Thread.sleep(RETRY_BACKOFF_MILLIS * attempt);
@@ -709,40 +827,34 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
 
   private static void cleanBuildTargets(Path root) throws IOException {
     List<Path> targetDirs = new ArrayList<>();
-    Files.walkFileTree(
-        root,
-        new SimpleFileVisitor<Path>() {
-          @Override
-          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-            Path fileName = dir.getFileName();
-            if (fileName != null && "target".equals(fileName.toString())) {
-              targetDirs.add(dir);
-              return FileVisitResult.SKIP_SUBTREE;
-            }
-            return FileVisitResult.CONTINUE;
-          }
-        });
+    Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+      @Override
+      public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+        Path fileName = dir.getFileName();
+        if (fileName != null && "target".equals(fileName.toString())) {
+          targetDirs.add(dir);
+          return FileVisitResult.SKIP_SUBTREE;
+        }
+        return FileVisitResult.CONTINUE;
+      }
+    });
     for (Path targetDir : targetDirs) {
-      Files.walkFileTree(
-          targetDir,
-          new SimpleFileVisitor<Path>() {
-            @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
-                throws IOException {
-              Files.deleteIfExists(file);
-              return FileVisitResult.CONTINUE;
-            }
+      Files.walkFileTree(targetDir, new SimpleFileVisitor<Path>() {
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+          Files.deleteIfExists(file);
+          return FileVisitResult.CONTINUE;
+        }
 
-            @Override
-            public FileVisitResult postVisitDirectory(Path dir, IOException exc)
-                throws IOException {
-              if (exc != null) {
-                throw exc;
-              }
-              Files.deleteIfExists(dir);
-              return FileVisitResult.CONTINUE;
-            }
-          });
+        @Override
+        public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+          if (exc != null) {
+            throw exc;
+          }
+          Files.deleteIfExists(dir);
+          return FileVisitResult.CONTINUE;
+        }
+      });
     }
   }
 
@@ -775,13 +887,15 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       if (!terminated) {
         throw new IllegalStateException(
             "Instrumented process or its descendant forks failed to terminate within "
-                + PROCESS_TERMINATION_TIMEOUT_SECS
-                + " seconds after timing out at "
-                + timeoutSecs
-                + " seconds");
+            + PROCESS_TERMINATION_TIMEOUT_SECS
+            + " seconds after timing out at "
+            + timeoutSecs
+            + " seconds"
+        );
       }
       throw new TimeoutException(
-          "Instrumented process failed to exit within " + timeoutSecs + " seconds");
+          "Instrumented process failed to exit within " + timeoutSecs + " seconds"
+      );
     }
 
     outputGobbler.join(5_000);
@@ -855,7 +969,10 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
   }
 
   private static void collectProcessHandleDescendants(
-      Object handle, Method descendantsMethod, Set<Object> sink) throws Exception {
+      Object handle,
+      Method descendantsMethod,
+      Set<Object> sink
+  ) throws Exception {
     try (Stream<?> stream = (Stream<?>) descendantsMethod.invoke(handle)) {
       stream.forEach(sink::add);
     }
@@ -938,7 +1055,9 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
           if (parts.length == 2) {
             long childPid = Long.parseLong(parts[0]);
             long parentPid = Long.parseLong(parts[1]);
-            childrenByParent.computeIfAbsent(parentPid, k -> new ArrayList<>()).add(childPid);
+            childrenByParent
+              .computeIfAbsent(parentPid, k -> new ArrayList<>())
+              .add(childPid);
           }
         }
       }
@@ -1008,8 +1127,7 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       check = new ProcessBuilder("ps", "-o", "stat=", "-p", Long.toString(pid)).start();
       String stat = null;
       try (BufferedReader reader =
-          new BufferedReader(
-              new InputStreamReader(check.getInputStream(), StandardCharsets.UTF_8))) {
+          new BufferedReader(new InputStreamReader(check.getInputStream(), StandardCharsets.UTF_8))) {
         String line;
         while ((line = reader.readLine()) != null) {
           String trimmed = line.trim();
@@ -1074,7 +1192,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       boolean setServiceName,
       boolean useFileLock,
       Map<String, String> additionalAgentArgs,
-      Map<String, String> additionalEnvVars) {
+      Map<String, String> additionalEnvVars
+  ) {
     String mavenRunnerShadowJar = System.getProperty("datadog.smoketest.maven.jar.path");
     assertTrue(new File(mavenRunnerShadowJar).isFile());
 
@@ -1110,7 +1229,8 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
       boolean runWithAgent,
       boolean setServiceName,
       boolean useFileLock,
-      Map<String, String> additionalAgentArgs) {
+      Map<String, String> additionalAgentArgs
+  ) {
     List<String> arguments = new ArrayList<>();
     arguments.add("-D" + MavenWrapperMain.MVNW_VERBOSE + "=true");
     arguments.add("-Duser.dir=" + projectHome.toAbsolutePath());
@@ -1127,7 +1247,9 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
           buildJvmArguments(
               mockBackend.getIntakeUrl(),
               setServiceName ? TEST_SERVICE_NAME : null,
-              additionalAgentArgs));
+              additionalAgentArgs
+          )
+      );
     }
     return arguments;
   }
@@ -1170,11 +1292,12 @@ class MavenSmokeTest extends CiVisibilitySmokeTest {
     Properties properties = new Properties();
     try (InputStream stream =
         MavenSmokeTest.class
-            .getClassLoader()
-            .getResourceAsStream("latest-tool-versions.properties")) {
+      .getClassLoader()
+      .getResourceAsStream("latest-tool-versions.properties")) {
       if (stream == null) {
         throw new IllegalStateException(
-            "Could not find latest-tool-versions.properties on classpath");
+            "Could not find latest-tool-versions.properties on classpath"
+        );
       }
       properties.load(stream);
     } catch (IOException e) {

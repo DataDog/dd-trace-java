@@ -9,7 +9,6 @@ import static datadog.trace.core.scopemanager.ContinuableScope.MANUAL;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
@@ -48,15 +47,13 @@ import org.slf4j.LoggerFactory;
  * ScopeInterceptors to provide additional functionality.
  */
 public final class ContinuableScopeManager {
-
   static final Logger log = LoggerFactory.getLogger(ContinuableScopeManager.class);
   static final RatelimitedLogger ratelimitedLog = new RatelimitedLogger(log, 1, MINUTES);
-
   private static final NoopContinuation ROOT_CONTINUATION = NoopContinuation.INSTANCE;
   private static final NoopScope INVALID_SCOPE = NoopScope.INSTANCE;
-
-  static final long iterationKeepAlive =
-      SECONDS.toMillis(Config.get().getScopeIterationKeepAlive());
+  static final long iterationKeepAlive = SECONDS.toMillis(Config
+    .get()
+    .getScopeIterationKeepAlive());
   volatile ConcurrentMap<ScopeStack, ContinuableScope> rootIterationScopes;
   final List<ScopeListener> scopeListeners;
   final List<ExtendedScopeListener> extendedScopeListeners;
@@ -88,7 +85,8 @@ public final class ContinuableScopeManager {
       final int depthLimit,
       final boolean strictMode,
       final ProfilingContextIntegration profilingContextIntegration,
-      final HealthMetrics healthMetrics) {
+      final HealthMetrics healthMetrics
+  ) {
     this.depthLimit = depthLimit == 0 ? Integer.MAX_VALUE : depthLimit;
     this.hasDepthLimit = this.depthLimit < Integer.MAX_VALUE;
     this.strictMode = strictMode;
@@ -97,8 +95,7 @@ public final class ContinuableScopeManager {
     this.healthMetrics = healthMetrics;
     this.tlsScopeStack = new ScopeStackThreadLocal(profilingContextIntegration);
     this.profilingContextIntegration = profilingContextIntegration;
-    this.profilingEnabled =
-        !(profilingContextIntegration instanceof ProfilingContextIntegration.NoOp);
+    this.profilingEnabled = !(profilingContextIntegration instanceof ProfilingContextIntegration.NoOp);
   }
 
   public ContextScope activateSpan(final AgentSpan span) {
@@ -122,7 +119,6 @@ public final class ContinuableScopeManager {
       top.incrementReferences();
       return top;
     }
-
     // DQH - This check could go before the check above, since depth limit checking is fast
     if (hasDepthLimit) {
       final int currentDepth = scopeStack.depth();
@@ -132,7 +128,6 @@ public final class ContinuableScopeManager {
         return INVALID_SCOPE;
       }
     }
-
     // Manual API calls inherit async propagation from the active scope.
     boolean asyncPropagation =
         source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
@@ -155,7 +150,6 @@ public final class ContinuableScopeManager {
       top.incrementReferences();
       return top;
     }
-
     // DQH - This check could go before the check above, since depth limit checking is fast
     if (hasDepthLimit) {
       final int currentDepth = scopeStack.depth();
@@ -167,7 +161,6 @@ public final class ContinuableScopeManager {
     }
 
     assert context != null;
-
     // Manual API calls inherit async propagation from the active scope.
     boolean asyncPropagation =
         source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
@@ -186,9 +179,11 @@ public final class ContinuableScopeManager {
    * @param continuation {@code null} if a continuation is re-used
    */
   ContinuableScope continueSpan(
-      final ScopeContinuation continuation, final Context context, final byte source) {
+      final ScopeContinuation continuation,
+      final Context context,
+      final byte source
+  ) {
     ScopeStack scopeStack = scopeStack();
-
     // optimization: if the top scope is already keeping the same span alive
     // then re-use that scope (avoids allocation) and cancel the continuation
     final ContinuableScope top = scopeStack.top;
@@ -226,11 +221,11 @@ public final class ContinuableScopeManager {
 
   public void closePrevious(final boolean finishSpan) {
     ScopeStack scopeStack = scopeStack();
-
     // close any immediately previous iteration scope
     final ContinuableScope top = scopeStack.top;
     if (top != null && top.source() == ITERATION) {
-      if (iterationKeepAlive > 0) { // skip depth check because cancelling is cheap
+      if (iterationKeepAlive > 0) {
+        // skip depth check because cancelling is cheap
         cancelRootIterationScopeCleanup(scopeStack, top);
       }
       top.close();
@@ -288,7 +283,8 @@ public final class ContinuableScopeManager {
       if (active.rollback()) {
         active.close();
       } else {
-        break; // stop at the most recent checkpointed scope
+        // stop at the most recent checkpointed scope
+        break;
       }
     }
   }
@@ -298,7 +294,9 @@ public final class ContinuableScopeManager {
     return active == null ? null : active.span();
   }
 
-  /** Attach a listener to scope activation events */
+  /**
+   * Attach a listener to scope activation events
+   */
   public void addScopeListener(final ScopeListener listener) {
     if (listener instanceof ExtendedScopeListener) {
       addExtendedScopeListener((ExtendedScopeListener) listener);
@@ -389,9 +387,13 @@ public final class ContinuableScopeManager {
     if (newStack == null) {
       newStack = new ScopeStack(profilingContextIntegration);
       if (context != Context.root()) {
-        newStack.top =
-            new ContinuableScope(
-                this, context, INSTRUMENTATION, captureEnabled, createScopeState(context));
+        newStack.top = new ContinuableScope(
+            this,
+            context,
+            INSTRUMENTATION,
+            captureEnabled,
+            createScopeState(context)
+        );
       }
     }
 
@@ -409,7 +411,6 @@ public final class ContinuableScopeManager {
     if (context == Context.root()) {
       return ROOT_CONTINUATION;
     }
-
     // respect async propagation flag for any capture requests
     ContinuableScope activeScope = scopeStack().active();
     if (activeScope != null && !activeScope.isAsyncPropagating()) {
@@ -425,7 +426,9 @@ public final class ContinuableScopeManager {
     return new ScopeContinuation(this, context, INSTRUMENTATION, traceCollector).register();
   }
 
-  /** Saves a context and the caller's scope boundary for a later swap. */
+  /**
+   * Saves a context and the caller's scope boundary for a later swap.
+   */
   private static final class ScopeCheckpoint implements ContextHandle {
     final Thread thread = Thread.currentThread();
     final ScopeStack stack;
@@ -444,7 +447,6 @@ public final class ContinuableScopeManager {
   }
 
   static final class ScopeStackThreadLocal extends ThreadLocal<ScopeStack> {
-
     private final ProfilingContextIntegration profilingContextIntegration;
 
     ScopeStackThreadLocal(ProfilingContextIntegration profilingContextIntegration) {
@@ -479,14 +481,21 @@ public final class ContinuableScopeManager {
    * Background task to clean-up scopes from overdue root iterations that have no surrounding scope.
    */
   private static final class RootIterationCleaner
-      implements AgentTaskScheduler.Task<Map<ScopeStack, ContinuableScope>> {
+      implements AgentTaskScheduler.Task<Map<ScopeStack, ContinuableScope>>
+  {
     private static final RootIterationCleaner CLEANER = new RootIterationCleaner();
 
     public static void scheduleFor(Map<ScopeStack, ContinuableScope> rootIterationScopes) {
       long period = Math.min(iterationKeepAlive, 10_000);
-      AgentTaskScheduler.get()
-          .scheduleAtFixedRate(
-              CLEANER, rootIterationScopes, iterationKeepAlive, period, TimeUnit.MILLISECONDS);
+      AgentTaskScheduler
+        .get()
+        .scheduleAtFixedRate(
+            CLEANER,
+            rootIterationScopes,
+            iterationKeepAlive,
+            period,
+            TimeUnit.MILLISECONDS
+        );
     }
 
     @Override
@@ -501,8 +510,8 @@ public final class ContinuableScopeManager {
 
         ScopeStack scopeStack = entry.getKey();
         ContinuableScope rootScope = entry.getValue();
-
-        if (!rootScope.alive()) { // no need to track this anymore
+        if (!rootScope.alive()) {
+          // no need to track this anymore
           itr.remove();
         } else {
           AgentSpan span = rootScope.span();

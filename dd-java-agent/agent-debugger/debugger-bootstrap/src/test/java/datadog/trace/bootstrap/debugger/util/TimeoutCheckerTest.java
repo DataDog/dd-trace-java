@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.Config;
 import java.time.Duration;
@@ -44,7 +43,8 @@ public class TimeoutCheckerTest {
   @Test
   public void cpuTimedOut() {
     CpuTimeoutChecker cpuTimeoutChecker = new CpuTimeoutChecker(Duration.ofMillis(1));
-    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10)); // not consume cpu
+    // not consume cpu
+    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
     assertFalse(cpuTimeoutChecker.isTimedOut());
     burnCpu(5_000_000);
     assertTrue(cpuTimeoutChecker.isTimedOut());
@@ -55,12 +55,11 @@ public class TimeoutCheckerTest {
     // a fake stop-the-world pause: while the lock is held, the detector thread blocks at its next
     // "safepoint" poll after each sleep
     ReentrantLock detectorSafepoint = new ReentrantLock();
-    PauseDetector pauseDetector =
-        new PauseDetector(millis -> {
-          Thread.sleep(millis);
-          detectorSafepoint.lock();
-          detectorSafepoint.unlock();
-        });
+    PauseDetector pauseDetector = new PauseDetector(millis -> {
+      Thread.sleep(millis);
+      detectorSafepoint.lock();
+      detectorSafepoint.unlock();
+    });
     Thread detectorThread = new Thread(pauseDetector::run, "test-pause-detector");
     detectorThread.setDaemon(true);
     detectorThread.start();
@@ -72,25 +71,22 @@ public class TimeoutCheckerTest {
     AtomicBoolean compensatedTimedOut = new AtomicBoolean(true);
     AtomicBoolean uncompensatedTimedOut = new AtomicBoolean(false);
     AtomicLong elapsedMs = new AtomicLong();
-    Thread appThread =
-        new Thread(
-            () -> {
-              WallTimeoutChecker compensated = new WallTimeoutChecker(wallTimeout, pauseDetector);
-              WallTimeoutChecker uncompensated = new WallTimeoutChecker(wallTimeout, null);
-              checkersCreated.countDown();
-              try {
-                // the app thread is stopped for the whole fake GC pause
-                appResumed.await();
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-              }
-              long now = System.currentTimeMillis();
-              elapsedMs.set(now - compensated.getStart());
-              compensatedTimedOut.set(compensated.isTimedOut(now));
-              uncompensatedTimedOut.set(uncompensated.isTimedOut(now));
-            },
-            "test-app");
+    Thread appThread = new Thread(() -> {
+      WallTimeoutChecker compensated = new WallTimeoutChecker(wallTimeout, pauseDetector);
+      WallTimeoutChecker uncompensated = new WallTimeoutChecker(wallTimeout, null);
+      checkersCreated.countDown();
+      try {
+        // the app thread is stopped for the whole fake GC pause
+        appResumed.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+      long now = System.currentTimeMillis();
+      elapsedMs.set(now - compensated.getStart());
+      compensatedTimedOut.set(compensated.isTimedOut(now));
+      uncompensatedTimedOut.set(uncompensated.isTimedOut(now));
+    }, "test-app");
     try {
       long startPauseMs = pauseDetector.getTotalPauseMs();
       detectorSafepoint.lock();
@@ -106,7 +102,8 @@ public class TimeoutCheckerTest {
       long detectedPauseMs = pauseDetector.getTotalPauseMs() - startPauseMs;
       assertTrue(
           detectedPauseMs >= fakeGcPauseMs - wallTimeout.toMillis(),
-          "detected pause " + detectedPauseMs + "ms should be close to " + fakeGcPauseMs + "ms");
+          "detected pause " + detectedPauseMs + "ms should be close to " + fakeGcPauseMs + "ms"
+      );
       appResumed.countDown();
       appThread.join(TimeUnit.SECONDS.toMillis(5));
     } finally {
@@ -171,7 +168,7 @@ public class TimeoutCheckerTest {
     assertInstanceOf(WallTimeoutChecker.class, wall);
     assertFalse(((WallTimeoutChecker) wall).isCompensatingPauses());
     when(config.getDynamicInstrumentationTimeoutCheckerMode())
-        .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
+      .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
     // detector not started yet: plain wall-clock checker
     TimeoutChecker notStarted = TimeoutChecker.create(config, Duration.ofMillis(50));
     assertFalse(((WallTimeoutChecker) notStarted).isCompensatingPauses());
@@ -181,7 +178,8 @@ public class TimeoutCheckerTest {
     // pause detector is not started on Windows because of the coarse timer resolution
     assertEquals(
         !OperatingSystem.isWindows(),
-        ((WallTimeoutChecker) wallPauseDetector).isCompensatingPauses());
+        ((WallTimeoutChecker) wallPauseDetector).isCompensatingPauses()
+    );
   }
 
   @Test

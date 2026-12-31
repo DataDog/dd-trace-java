@@ -18,7 +18,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastRequestContext;
 import com.datadog.iast.overhead.OverheadController.OverheadControllerImpl;
 import com.datadog.iast.taint.TaintedMap;
@@ -49,7 +48,6 @@ import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
 class OverheadControllerTest extends DDJavaSpecification {
-
   // globalMap is static: other test classes running in the same JVM may leave entries behind
   @BeforeEach
   void cleanup() {
@@ -75,12 +73,12 @@ class OverheadControllerTest extends DDJavaSpecification {
   void requestSampling(
       @ConvertWith(SamplingConverter.class) float samplingPct,
       int requests,
-      int expectedSampledRequests) {
+      int expectedSampledRequests
+  ) {
     // given: Set the request sampling percentage
     Config config = spy(Config.get());
     doReturn(samplingPct).when(config).getIastRequestSampling();
     OverheadController overheadController = OverheadController.build(config, taskScheduler());
-
     // when:
     int sampledRequests = 0;
     for (int i = 0; i < requests; i++) {
@@ -89,7 +87,6 @@ class OverheadControllerTest extends DDJavaSpecification {
         overheadController.releaseRequest();
       }
     }
-
     // then:
     assertEquals(expectedSampledRequests, sampledRequests);
   }
@@ -101,17 +98,13 @@ class OverheadControllerTest extends DDJavaSpecification {
     doReturn(100f).when(config).getIastRequestSampling();
     int maxRequests = config.getIastMaxConcurrentRequests();
     OverheadController overheadController = OverheadController.build(config, taskScheduler());
-
     // when: Acquire max concurrent requests
     assertTrue(maxRequests > 0);
     int acquired = acquireRequests(overheadController, maxRequests);
-
     // then: All of them are acquired
     assertEquals(maxRequests, acquired);
-
     // when: Requests arrive over concurrency limit
     int extraAcquired = acquireRequests(overheadController, maxRequests);
-
     // then: None of them is acquired
     assertEquals(0, extraAcquired);
   }
@@ -123,10 +116,8 @@ class OverheadControllerTest extends DDJavaSpecification {
     doReturn(100f).when(config).getIastRequestSampling();
     doReturn(UNLIMITED).when(config).getIastMaxConcurrentRequests();
     OverheadController overheadController = OverheadController.build(config, taskScheduler());
-
     // when: Acquire max concurrent requests
     int acquired = acquireRequests(overheadController, 1_000_000);
-
     // then: All of them are acquired
     assertEquals(1_000_000, acquired);
   }
@@ -135,10 +126,8 @@ class OverheadControllerTest extends DDJavaSpecification {
   void getContextDefaultsToGlobalContextIfSpanIsNull() {
     // given:
     OverheadControllerImpl overheadController = buildImpl();
-
     // when:
     OverheadContext context = overheadController.getContext(null);
-
     // then:
     assertSame(overheadController.globalContext, context);
   }
@@ -149,10 +138,8 @@ class OverheadControllerTest extends DDJavaSpecification {
     OverheadControllerImpl overheadController = buildImpl();
     AgentSpan span = mock(AgentSpan.class);
     when(span.getRequestContext()).thenReturn(null);
-
     // when:
     OverheadContext context = overheadController.getContext(span);
-
     // then:
     assertSame(overheadController.globalContext, context);
   }
@@ -162,10 +149,8 @@ class OverheadControllerTest extends DDJavaSpecification {
     // given:
     OverheadControllerImpl overheadController = buildImpl();
     AgentSpan span = spanWithNoIastRequest();
-
     // when:
     OverheadContext context = overheadController.getContext(span);
-
     // then:
     assertNull(context);
   }
@@ -178,10 +163,8 @@ class OverheadControllerTest extends DDJavaSpecification {
     IastRequestContext iastRequestContext = mock(IastRequestContext.class);
     when(iastRequestContext.getOverheadContext()).thenReturn(overheadContext);
     AgentSpan span = spanWithIastRequestContext(iastRequestContext);
-
     // when:
     OverheadContext context = overheadController.getContext(span);
-
     // then:
     assertSame(overheadContext, context);
   }
@@ -191,10 +174,8 @@ class OverheadControllerTest extends DDJavaSpecification {
     // given:
     OverheadController overheadController = OverheadController.build(Config.get(), taskScheduler());
     AgentSpan span = spanWithNoIastRequest();
-
     // when:
     boolean hasQuota = overheadController.hasQuota(REPORT_VULNERABILITY, span);
-
     // then:
     assertFalse(hasQuota);
   }
@@ -204,26 +185,20 @@ class OverheadControllerTest extends DDJavaSpecification {
     // given:
     OverheadController overheadController = OverheadController.build(Config.get(), taskScheduler());
     AgentSpan span = spanWithOverheadContext();
-
     // when:
     boolean hasQuota1 = overheadController.hasQuota(REPORT_VULNERABILITY, span);
-
     // then:
     assertTrue(hasQuota1);
-
     // when:
     boolean consumedQuota1 = overheadController.consumeQuota(REPORT_VULNERABILITY, span);
     boolean consumedQuota2 = overheadController.consumeQuota(REPORT_VULNERABILITY, span);
     boolean consumedQuota3 = overheadController.consumeQuota(REPORT_VULNERABILITY, span);
-
     // then:
     assertTrue(consumedQuota1);
     assertTrue(consumedQuota2);
     assertFalse(consumedQuota3);
-
     // when:
     boolean hasQuota2 = overheadController.hasQuota(REPORT_VULNERABILITY, span);
-
     // then:
     assertFalse(hasQuota2);
   }
@@ -238,27 +213,25 @@ class OverheadControllerTest extends DDJavaSpecification {
     try {
       CountDownLatch startLatch = new CountDownLatch(threadCount);
       Semaphore semaphore = new Semaphore(Config.get().getIastMaxConcurrentRequests());
-
       // when:
       List<Future<boolean[]>> futures = new ArrayList<>();
       for (int thread = 0; thread <= threadCount; thread++) {
-        futures.add(
-            executorService.submit(() -> {
-              startLatch.countDown();
-              startLatch.await();
-              boolean[] results = new boolean[iterations];
-              for (int iteration = 0; iteration < iterations; iteration++) {
-                if (overheadController.acquireRequest()) {
-                  results[iteration] = true;
-                  assertTrue(semaphore.tryAcquire(), "Could not acquire semaphore");
-                  semaphore.release();
-                  overheadController.releaseRequest();
-                } else {
-                  results[iteration] = false;
-                }
-              }
-              return results;
-            }));
+        futures.add(executorService.submit(() -> {
+          startLatch.countDown();
+          startLatch.await();
+          boolean[] results = new boolean[iterations];
+          for (int iteration = 0; iteration < iterations; iteration++) {
+            if (overheadController.acquireRequest()) {
+              results[iteration] = true;
+              assertTrue(semaphore.tryAcquire(), "Could not acquire semaphore");
+              semaphore.release();
+              overheadController.releaseRequest();
+            } else {
+              results[iteration] = false;
+            }
+          }
+          return results;
+        }));
       }
       boolean anyRan = false;
       boolean anyNotRan = false;
@@ -268,7 +241,6 @@ class OverheadControllerTest extends DDJavaSpecification {
           anyNotRan |= !result;
         }
       }
-
       // then:
       // At least one request ran.
       assertTrue(anyRan);
@@ -277,7 +249,8 @@ class OverheadControllerTest extends DDJavaSpecification {
       // In the final state, there is no consumed available request.
       assertEquals(
           Config.get().getIastMaxConcurrentRequests(),
-          overheadController.availableRequests.available());
+          overheadController.availableRequests.available()
+      );
     } finally {
       // cleanup:
       executorService.shutdown();
@@ -291,31 +264,25 @@ class OverheadControllerTest extends DDJavaSpecification {
     int maxConcurrentRequests = Config.get().getIastMaxConcurrentRequests();
     int releaseCount = maxConcurrentRequests - 1;
     OverheadController overheadController = OverheadController.build(Config.get(), taskScheduler());
-
     // when:
     int acquired = acquireRequests(overheadController, maxConcurrentRequests);
     boolean lastAcquired = overheadController.acquireRequest();
-
     // then:
     assertEquals(maxConcurrentRequests, acquired);
     assertFalse(lastAcquired);
-
     // when:
     overheadController.reset();
     acquired = acquireRequests(overheadController, maxConcurrentRequests);
     lastAcquired = overheadController.acquireRequest();
-
     // then:
     assertEquals(0, acquired);
     assertFalse(lastAcquired);
-
     // when:
     for (int i = 0; i < releaseCount; i++) {
       overheadController.releaseRequest();
     }
     acquired = acquireRequests(overheadController, releaseCount);
     lastAcquired = overheadController.acquireRequest();
-
     // then:
     assertEquals(releaseCount, acquired);
     assertFalse(lastAcquired);
@@ -328,28 +295,20 @@ class OverheadControllerTest extends DDJavaSpecification {
     OverheadContext ctx = mock(OverheadContext.class);
     when(ctx.getRequestMap()).thenReturn(null, new HashMap<>());
     when(ctx.getCopyMap()).thenReturn(null);
-
     // when: maybeSkipVulnerability returns false if ctx or type is null
     boolean skip1 = controller.maybeSkipVulnerability(null, WEAK_HASH, "GET", "/path");
-
     // then:
     assertFalse(skip1);
-
     // when: maybeSkipVulnerability returns false if type is null
     boolean skip2 = controller.maybeSkipVulnerability(ctx, null, "GET", "/path");
-
     // then:
     assertFalse(skip2);
-
     // when: maybeSkipVulnerability returns false if ctx.requestMap is null
     boolean skip3 = controller.maybeSkipVulnerability(ctx, null, "GET", "/path");
-
     // then:
     assertFalse(skip3);
-
     // when: maybeSkipVulnerability returns false if ctx.requestMap is empty
     boolean skip4 = controller.maybeSkipVulnerability(ctx, WEAK_HASH, "GET", "/path");
-
     // then:
     assertFalse(skip4);
   }
@@ -363,7 +322,6 @@ class OverheadControllerTest extends DDJavaSpecification {
     AtomicIntegerArray array = newCounters();
     array.set(SQL_INJECTION.type(), 3);
     globalMap.put("GET /bar", array);
-
     // when:
     // First occurrence in this request: counter=1, storedCounter=3 ⇒ skip
     boolean skipFirst = controller.maybeSkipVulnerability(ctx, SQL_INJECTION, "GET", "/bar");
@@ -373,23 +331,18 @@ class OverheadControllerTest extends DDJavaSpecification {
     boolean skipThird = controller.maybeSkipVulnerability(ctx, SQL_INJECTION, "GET", "/bar");
     // Fourth time: counter=3, storedCounter=3 ⇒ not skip
     boolean skipFourth = controller.maybeSkipVulnerability(ctx, SQL_INJECTION, "GET", "/bar");
-
     // then:
     assertTrue(skipFirst);
     assertTrue(skipSecond);
     assertTrue(skipThird);
     assertFalse(skipFourth);
-
     // when:
     boolean skipPost = controller.maybeSkipVulnerability(ctx, SQL_INJECTION, "POST", "/bar");
-
     // then:
     assertFalse(skipPost);
-
     // when:
     boolean skipAnotherEndpoint =
         controller.maybeSkipVulnerability(ctx, SQL_INJECTION, "GET", "/bar2");
-
     // then:
     assertFalse(skipAnotherEndpoint);
   }
@@ -402,7 +355,6 @@ class OverheadControllerTest extends DDJavaSpecification {
     // hasQuota won’t matter for global path
     when(dummyOp.hasQuota(any(OverheadContext.class))).thenReturn(false);
     when(dummyOp.consumeQuota(any(OverheadContext.class))).thenReturn(true);
-
     // expect:
     // Because controller was built with useGlobalAsFallback=true, passing null span yields
     // globalContext
@@ -420,7 +372,6 @@ class OverheadControllerTest extends DDJavaSpecification {
     // even though context exists, hasQuota = false
     when(op.hasQuota(localCtx)).thenReturn(false);
     when(op.consumeQuota(localCtx)).thenReturn(true);
-
     // expect:
     assertFalse(controller.consumeQuota(op, span, WEAK_CIPHER));
   }
@@ -438,7 +389,6 @@ class OverheadControllerTest extends DDJavaSpecification {
     Operation op = mock(Operation.class);
     when(op.hasQuota(localCtx)).thenReturn(true);
     when(op.consumeQuota(localCtx)).thenReturn(true);
-
     // expect:
     // First call: maybeSkip sees global=2, request counter=1 ⇒ skip → consumeQuota not called
     assertFalse(controller.consumeQuota(op, span, WEAK_CIPHER));
@@ -454,12 +404,13 @@ class OverheadControllerTest extends DDJavaSpecification {
     Operation op = mock(Operation.class);
     when(op.hasQuota(localCtx)).thenReturn(true);
     when(op.consumeQuota(localCtx)).thenReturn(true);
-
     // expect:
     assertTrue(controller.consumeQuota(op, span, WEAK_CIPHER));
   }
 
-  /** Converts a sampling percentage cell, where {@code DEFAULT} is the configured sampling. */
+  /**
+   * Converts a sampling percentage cell, where {@code DEFAULT} is the configured sampling.
+   */
   static class SamplingConverter implements ArgumentConverter {
     @Override
     public Object convert(Object source, ParameterContext context)
@@ -491,7 +442,9 @@ class OverheadControllerTest extends DDJavaSpecification {
 
   private static IastRequestContext newIastRequestContext(OverheadContext overheadContext) {
     return new IastRequestContext(
-        TaintedObjects.build(TaintedMap.build(TaintedMap.DEFAULT_CAPACITY)), overheadContext);
+        TaintedObjects.build(TaintedMap.build(TaintedMap.DEFAULT_CAPACITY)),
+        overheadContext
+    );
   }
 
   private static AgentSpan spanWithIastRequestContext(IastRequestContext iastRequestContext) {
@@ -503,7 +456,10 @@ class OverheadControllerTest extends DDJavaSpecification {
   }
 
   private static AgentSpan spanWithRoute(
-      IastRequestContext iastRequestContext, String method, String route) {
+      IastRequestContext iastRequestContext,
+      String method,
+      String route
+  ) {
     AgentSpan span = spanWithIastRequestContext(iastRequestContext);
     // return the stub itself for tag lookups
     when(span.getLocalRootSpan()).thenReturn(span);
@@ -515,7 +471,7 @@ class OverheadControllerTest extends DDJavaSpecification {
   private static AgentSpan spanWithOverheadContext() {
     IastRequestContext iastRequestContext = mock(IastRequestContext.class);
     when(iastRequestContext.getOverheadContext())
-        .thenReturn(new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest()));
+      .thenReturn(new OverheadContext(Config.get().getIastVulnerabilitiesPerRequest()));
     AgentSpan span = spanWithIastRequestContext(iastRequestContext);
     // Spock stubs answered with a dummy root span without tags
     AgentSpan rootSpan = mock(AgentSpan.class);

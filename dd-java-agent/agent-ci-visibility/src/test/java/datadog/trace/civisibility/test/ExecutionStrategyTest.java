@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.config.TestFQN;
 import datadog.trace.api.civisibility.config.TestIdentifier;
@@ -30,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ExecutionStrategyTest {
-
   private final TestFQN testFQN = new TestFQN("suite", "name");
   private final TestIdentifier testID = new TestIdentifier(testFQN, null);
 
@@ -46,10 +44,9 @@ class ExecutionStrategyTest {
     when(executionSettings.isDisabled(testFQN)).thenReturn(true);
     when(executionSettings.isTestSkippingEnabled()).thenReturn(true);
     when(executionSettings.getSkippableTests())
-        .thenReturn(singletonMap(testID, new TestMetadata(false)));
+      .thenReturn(singletonMap(testID, new TestMetadata(false)));
 
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
-
     // expect
     assertEquals(SkipReason.DISABLED, strategy.skipReason(testID));
   }
@@ -66,10 +63,9 @@ class ExecutionStrategyTest {
     when(executionSettings.isAttemptToFix(testFQN)).thenReturn(true);
     when(executionSettings.isTestSkippingEnabled()).thenReturn(true);
     when(executionSettings.getSkippableTests())
-        .thenReturn(singletonMap(testID, new TestMetadata(false)));
+      .thenReturn(singletonMap(testID, new TestMetadata(false)));
 
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
-
     // expect
     assertNull(strategy.skipReason(testID));
   }
@@ -88,25 +84,32 @@ class ExecutionStrategyTest {
     when(executionSettings.isFlaky(testFQN)).thenReturn(true);
 
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
-
     // expect
     assertEquals(
         AttemptToFix.class,
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass()
+    );
   }
 
   @TableTest({
-    "scenario                                 | retryOnlyKnownFlakes | flakyDataAvailable | knownFlaky | expectedPolicy                                    ",
-    "retry all flakes                         | false                | true               | false      | datadog.trace.civisibility.execution.AutoTestRetry",
-    "retry only known flakes, not known flaky | true                 | true               | false      | datadog.trace.civisibility.execution.Regular      ",
-    "retry only known flakes, known flaky     | true                 | true               | true       | datadog.trace.civisibility.execution.AutoTestRetry",
-    "retry only known flakes, no flaky data   | true                 | false              | false      | datadog.trace.civisibility.execution.AutoTestRetry"
+      "scenario                                 | retryOnlyKnownFlakes | "
+      + "flakyDataAvailable | knownFlaky | expectedPolicy                                  "
+      + "  ",
+      "retry all flakes                         | false                | true            "
+      + "   | false      | datadog.trace.civisibility.execution.AutoTestRetry",
+      "retry only known flakes, not known flaky | true                 | true            "
+      + "   | false      | datadog.trace.civisibility.execution.Regular      ",
+      "retry only known flakes, known flaky     | true                 | true            "
+      + "   | true       | datadog.trace.civisibility.execution.AutoTestRetry",
+      "retry only known flakes, no flaky data   | true                 | false           "
+      + "   | false      | datadog.trace.civisibility.execution.AutoTestRetry"
   })
   void testAtrApplicability(
       boolean retryOnlyKnownFlakes,
       boolean flakyDataAvailable,
       boolean knownFlaky,
-      Class<?> expectedPolicy) {
+      Class<?> expectedPolicy
+  ) {
     // setup
     Config config = mock(Config.class, RETURNS_MOCKS);
     when(config.isCiVisibilityFlakyRetryOnlyKnownFlakes()).thenReturn(retryOnlyKnownFlakes);
@@ -116,19 +119,19 @@ class ExecutionStrategyTest {
     ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
     when(executionSettings.getTestManagementSettings()).thenReturn(TestManagementSettings.DEFAULT);
     when(executionSettings.getEarlyFlakeDetectionSettings())
-        .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
+      .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
     when(executionSettings.getDynamicAutoTestRetrySettings())
-        .thenReturn(DynamicAutoTestRetrySettings.DEFAULT);
+      .thenReturn(DynamicAutoTestRetrySettings.DEFAULT);
     when(executionSettings.isFlakyTestRetriesEnabled()).thenReturn(true);
     when(executionSettings.isFlakyTestsDataAvailable()).thenReturn(flakyDataAvailable);
     when(executionSettings.isFlaky(testFQN)).thenReturn(knownFlaky);
 
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
-
     // expect
     assertEquals(
         expectedPolicy,
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass()
+    );
   }
 
   @Test
@@ -145,29 +148,23 @@ class ExecutionStrategyTest {
 
     ExecutionSettings executionSettings = mock(ExecutionSettings.class, RETURNS_MOCKS);
     when(executionSettings.getTestManagementSettings()).thenReturn(testManagementSettings);
-    when(executionSettings.getEarlyFlakeDetectionSettings())
-        .thenReturn(earlyFlakeDetectionSettings);
+    when(executionSettings.getEarlyFlakeDetectionSettings()).thenReturn(earlyFlakeDetectionSettings);
     when(executionSettings.isAttemptToFix(testFQN)).thenReturn(true);
     when(executionSettings.isKnownTestsDataAvailable()).thenReturn(true);
     when(executionSettings.isKnown(testFQN)).thenReturn(false);
-
     // when
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings);
     TestExecutionPolicy policy =
         strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList());
-
     // then
     assertEquals(AttemptToFix.class, policy.getClass());
-
     // when
     ExecutionOutcome outcome = policy.registerExecution(TestStatus.pass, 0);
-
     // then
-    assertNull(outcome.retryReason()); // first execution is not a retry
-
+    // first execution is not a retry
+    assertNull(outcome.retryReason());
     // when
     ExecutionOutcome secondOutcome = policy.registerExecution(TestStatus.pass, 0);
-
     // then
     assertEquals(RetryReason.attemptToFix, secondOutcome.retryReason());
   }
@@ -187,11 +184,11 @@ class ExecutionStrategyTest {
     Config config = mock(Config.class, RETURNS_MOCKS);
     when(config.getCiVisibilityTotalFlakyRetryCount()).thenReturn(1000);
     ExecutionStrategy strategy = givenAnExecutionStrategy(executionSettings, config);
-
     // expect
     assertEquals(
         DynamicAutoTestRetry.class,
-        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass());
+        strategy.executionPolicy(testID, TestSourceData.UNKNOWN, emptyList()).getClass()
+    );
   }
 
   private static ExecutionStrategy givenAnExecutionStrategy(ExecutionSettings executionSettings) {
@@ -199,7 +196,9 @@ class ExecutionStrategyTest {
   }
 
   private static ExecutionStrategy givenAnExecutionStrategy(
-      ExecutionSettings executionSettings, Config config) {
+      ExecutionSettings executionSettings,
+      Config config
+  ) {
     SourcePathResolver resolver = mock(SourcePathResolver.class, RETURNS_MOCKS);
     LinesResolver linesResolver = mock(LinesResolver.class, RETURNS_MOCKS);
 

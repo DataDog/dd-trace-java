@@ -21,14 +21,19 @@ import java.util.function.Consumer;
  * Entry#tombstone}), which only an id store holds.
  */
 final class HashSupport {
-  private HashSupport() {}
+  private HashSupport() {
+  }
 
-  /** A fresh bucket array; its length must be a power of 2 for bucket masking. */
+  /**
+   * A fresh bucket array; its length must be a power of 2 for bucket masking.
+   */
   static Object[] newBuckets() {
     return new Object[1 << 4];
   }
 
-  /** The entry for {@code (hash, tag)}, tombstone or not, or null. */
+  /**
+   * The entry for {@code (hash, tag)}, tombstone or not, or null.
+   */
   static Entry find(Object[] buckets, int hash, String tag) {
     return findInBucket(buckets[hash & (buckets.length - 1)], hash, tag);
   }
@@ -48,7 +53,9 @@ final class HashSupport {
     return null;
   }
 
-  /** Finds an entry by hash and tag in one bucket: an Entry, a BucketGroup chain, or null. */
+  /**
+   * Finds an entry by hash and tag in one bucket: an Entry, a BucketGroup chain, or null.
+   */
   private static Entry findInBucket(Object bucket, int hash, String tag) {
     if (bucket instanceof Entry) {
       Entry tagEntry = (Entry) bucket;
@@ -59,7 +66,9 @@ final class HashSupport {
     return null;
   }
 
-  /** Inserts or replaces {@code newEntry}, returning the entry it replaced, or null if it added. */
+  /**
+   * Inserts or replaces {@code newEntry}, returning the entry it replaced, or null if it added.
+   */
   static Entry put(Object[] buckets, Entry newEntry) {
     Object[] thisBuckets = buckets;
 
@@ -75,12 +84,15 @@ final class HashSupport {
       Entry existingEntry = (Entry) bucket;
       if (existingEntry.hash() == newHash && existingEntry.matches(newEntry.tag)) {
         thisBuckets[bucketIndex] = newEntry;
-
         // replaced existing entry - no size change
         return existingEntry;
       } else {
-        thisBuckets[bucketIndex] =
-            new BucketGroup(existingEntry.hash(), existingEntry, newHash, newEntry);
+        thisBuckets[bucketIndex] = new BucketGroup(
+            existingEntry.hash(),
+            existingEntry,
+            newHash,
+            newEntry
+        );
 
         return null;
       }
@@ -98,12 +110,13 @@ final class HashSupport {
       }
       return null;
     }
-
     // unreachable
     return null;
   }
 
-  /** Removes the entry for {@code (hash, tag)}, returning it, or null if there was none. */
+  /**
+   * Removes the entry for {@code (hash, tag)}, returning it, or null if there was none.
+   */
   static Entry remove(Object[] buckets, int hash, String tag) {
     Object[] thisBuckets = buckets;
     int bucketIndex = hash & (thisBuckets.length - 1);
@@ -142,12 +155,10 @@ final class HashSupport {
    * cloning only BucketGroup chains.
    */
   static void copyInto(Object[] thisBuckets, Object[] thatBuckets) {
-
     // Check against both thisBuckets.length && thatBuckets.length is to help the JIT do bound check
     // elimination
     for (int i = 0; i < thisBuckets.length && i < thatBuckets.length; ++i) {
       Object thatBucket = thatBuckets[i];
-
       // faster to explicitly null check first, then do instanceof
       if (thatBucket == null) {
         // do nothing
@@ -156,7 +167,8 @@ final class HashSupport {
         BucketGroup thatGroup = (BucketGroup) thatBucket;
 
         thisBuckets[i] = thatGroup.cloneChain();
-      } else { // if ( thatBucket instanceof Entry )
+      } else {
+        // if ( thatBucket instanceof Entry )
         thisBuckets[i] = thatBucket;
       }
     }
@@ -169,21 +181,20 @@ final class HashSupport {
    */
   static int merge(Object[] thisBuckets, Object[] thatBuckets) {
     int added = 0;
-
     // Stores don't expand, so buckets are perfectly aligned
     // Check against both thisBuckets.length && thatBuckets.length is to help the JIT do bound check
     // elimination
     for (int i = 0; i < thisBuckets.length && i < thatBuckets.length; ++i) {
       Object thatBucket = thatBuckets[i];
-
       // if nothing incoming, nothing to do
-      if (thatBucket == null) continue;
+      if (thatBucket == null) {
+        continue;
+      }
 
       Object thisBucket = thisBuckets[i];
       if (thisBucket == null) {
         // This bucket is null, easy case
         // Either copy over the sole entry or clone the BucketGroup chain
-
         if (thatBucket instanceof Entry) {
           thisBuckets[i] = thatBucket;
           added += 1;
@@ -199,7 +210,6 @@ final class HashSupport {
         // If other side is an Entry - just merge the entries into a bucket
         // If other side is a BucketGroup - then clone the group and insert the entry normally into
         // the cloned group
-
         Entry thisEntry = (Entry) thisBucket;
         int thisHash = thisEntry.hash();
 
@@ -211,15 +221,11 @@ final class HashSupport {
             thisBuckets[i] = thatEntry;
             // replacing entry, no size change
           } else {
-            thisBuckets[i] =
-                new BucketGroup(
-                    thisHash, thisEntry,
-                    thatHash, thatEntry);
+            thisBuckets[i] = new BucketGroup(thisHash, thisEntry, thatHash, thatEntry);
             added += 1;
           }
         } else if (thatBucket instanceof BucketGroup) {
           BucketGroup thatGroup = (BucketGroup) thatBucket;
-
           // Clone the other group, then place this entry into that group
           BucketGroup thisNewGroup = thatGroup.cloneChain();
           int thisNewGroupSize = thisNewGroup.sizeInChain();
@@ -229,19 +235,16 @@ final class HashSupport {
             // there's already an entry w/ the same tag from the incoming TagMap
             // incoming entry clobbers the existing entry, so we're done
             thisBuckets[i] = thisNewGroup;
-
             // overlapping group - subtract one for clobbered existing entry
             added += thisNewGroupSize - 1;
           } else if (thisNewGroup.insertInChain(thisHash, thisEntry)) {
             // able to add thisEntry into the existing groups
             thisBuckets[i] = thisNewGroup;
-
             // non overlapping group - existing entry already counted
             added += thisNewGroupSize;
           } else {
             // unable to add into the existing groups
             thisBuckets[i] = new BucketGroup(thisHash, thisEntry, thisNewGroup);
-
             // non overlapping group - existing entry already counted
             added += thisNewGroupSize;
           }
@@ -266,7 +269,6 @@ final class HashSupport {
         } else if (thatBucket instanceof BucketGroup) {
           // Most complicated case - need to walk that bucket group chain and update this chain
           BucketGroup thatGroup = (BucketGroup) thatBucket;
-
           // Taking the easy / expensive way out for updating size
           int thisPrevGroupSize = thisGroup.sizeInChain();
 
@@ -297,9 +299,10 @@ final class HashSupport {
     }
   }
 
-  /** {@link #forEach(Object[], Consumer)} with a context object for a non-capturing consumer. */
-  static <T> void forEach(
-      Object[] buckets, T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
+  /**
+   * {@link #forEach(Object[], Consumer)} with a context object for a non-capturing consumer.
+   */
+  static <T> void forEach(Object[] buckets, T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
     for (int i = 0; i < buckets.length; ++i) {
       Object bucket = buckets[i];
       if (bucket instanceof Entry) {
@@ -310,9 +313,15 @@ final class HashSupport {
     }
   }
 
-  /** {@link #forEach(Object[], Consumer)} with two context objects. */
+  /**
+   * {@link #forEach(Object[], Consumer)} with two context objects.
+   */
   static <T, U> void forEach(
-      Object[] buckets, T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
+      Object[] buckets,
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super EntryReader> consumer
+  ) {
     for (int i = 0; i < buckets.length; ++i) {
       Object bucket = buckets[i];
       if (bucket instanceof Entry) {
@@ -331,79 +340,109 @@ final class HashSupport {
       Object bucket = buckets[i];
       if (bucket instanceof Entry) {
         Entry entry = (Entry) bucket;
-        if (!entry.tombstone) consumer.accept(entry);
+        if (!entry.tombstone) {
+          consumer.accept(entry);
+        }
       } else if (bucket instanceof BucketGroup) {
         for (BucketGroup group = (BucketGroup) bucket; group != null; group = group.prev) {
           for (int j = 0; j < BucketGroup.LEN; ++j) {
             Entry entry = group._entryAt(j);
-            if (entry != null && !entry.tombstone) consumer.accept(entry);
+            if (entry != null && !entry.tombstone) {
+              consumer.accept(entry);
+            }
           }
         }
       }
     }
   }
 
-  /** {@link #forEachLive(Object[], Consumer)} with a context object. */
+  /**
+   * {@link #forEachLive(Object[], Consumer)} with a context object.
+   */
   static <T> void forEachLive(
-      Object[] buckets, T thisObj, BiConsumer<T, ? super EntryReader> consumer) {
+      Object[] buckets,
+      T thisObj,
+      BiConsumer<T, ? super EntryReader> consumer
+  ) {
     for (int i = 0; i < buckets.length; ++i) {
       Object bucket = buckets[i];
       if (bucket instanceof Entry) {
         Entry entry = (Entry) bucket;
-        if (!entry.tombstone) consumer.accept(thisObj, entry);
+        if (!entry.tombstone) {
+          consumer.accept(thisObj, entry);
+        }
       } else if (bucket instanceof BucketGroup) {
         for (BucketGroup group = (BucketGroup) bucket; group != null; group = group.prev) {
           for (int j = 0; j < BucketGroup.LEN; ++j) {
             Entry entry = group._entryAt(j);
-            if (entry != null && !entry.tombstone) consumer.accept(thisObj, entry);
+            if (entry != null && !entry.tombstone) {
+              consumer.accept(thisObj, entry);
+            }
           }
         }
       }
     }
   }
 
-  /** {@link #forEachLive(Object[], Consumer)} with two context objects. */
+  /**
+   * {@link #forEachLive(Object[], Consumer)} with two context objects.
+   */
   static <T, U> void forEachLive(
-      Object[] buckets, T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
+      Object[] buckets,
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super EntryReader> consumer
+  ) {
     for (int i = 0; i < buckets.length; ++i) {
       Object bucket = buckets[i];
       if (bucket instanceof Entry) {
         Entry entry = (Entry) bucket;
-        if (!entry.tombstone) consumer.accept(thisObj, otherObj, entry);
+        if (!entry.tombstone) {
+          consumer.accept(thisObj, otherObj, entry);
+        }
       } else if (bucket instanceof BucketGroup) {
         for (BucketGroup group = (BucketGroup) bucket; group != null; group = group.prev) {
           for (int j = 0; j < BucketGroup.LEN; ++j) {
             Entry entry = group._entryAt(j);
-            if (entry != null && !entry.tombstone) consumer.accept(thisObj, otherObj, entry);
+            if (entry != null && !entry.tombstone) {
+              consumer.accept(thisObj, otherObj, entry);
+            }
           }
         }
       }
     }
   }
 
-  /** Puts every live entry in {@code buckets} into {@code map}, by tag, as its object value. */
+  /**
+   * Puts every live entry in {@code buckets} into {@code map}, by tag, as its object value.
+   */
   static void fillMap(Object[] buckets, Map<? super String, Object> map) {
     forEachLive(buckets, map, (m, entry) -> m.put(entry.tag(), entry.objectValue()));
   }
 
-  /** Puts every live entry in {@code buckets} into {@code map}, by tag, as its string value. */
+  /**
+   * Puts every live entry in {@code buckets} into {@code map}, by tag, as its string value.
+   */
   static void fillStringMap(Object[] buckets, Map<? super String, ? super String> map) {
     forEachLive(buckets, map, (m, entry) -> m.put(entry.tag(), entry.stringValue()));
   }
 
-  /** The number of live entries, not counting tombstones. Tests only. */
+  /**
+   * The number of live entries, not counting tombstones. Tests only.
+   */
   static int count(Object[] buckets) {
     int[] count = new int[1];
     forEachLive(buckets, count, (c, entry) -> c[0]++);
     return count[0];
   }
 
-  /** Throws if an entry sits in the wrong bucket. Tests only. */
+  /**
+   * Throws if an entry sits in the wrong bucket. Tests only.
+   */
   static void checkBuckets(Object[] buckets) {
     // Decided to use if ( cond ) throw new IllegalStateException rather than assert
     // That was done to avoid the extra static initialization needed for an assertion
     // While that's probably an unnecessary optimization, this method is only called in tests
-
     Object[] thisBuckets = buckets;
 
     for (int i = 0; i < thisBuckets.length; ++i) {
@@ -423,7 +462,9 @@ final class HashSupport {
         for (BucketGroup curGroup = thisGroup; curGroup != null; curGroup = curGroup.prev) {
           for (int j = 0; j < BucketGroup.LEN; ++j) {
             Entry thisEntry = curGroup._entryAt(j);
-            if (thisEntry == null) continue;
+            if (thisEntry == null) {
+              continue;
+            }
 
             int thisHash = thisEntry.hash();
             assert curGroup._hashAt(j) == thisHash;
@@ -438,7 +479,9 @@ final class HashSupport {
     }
   }
 
-  /** The buckets' internal structure, for deep debugging. */
+  /**
+   * The buckets' internal structure, for deep debugging.
+   */
   static String toInternalString(Object[] buckets) {
     Object[] thisBuckets = buckets;
 
@@ -452,9 +495,7 @@ final class HashSupport {
       } else if (thisBucket instanceof Entry) {
         ledger.append('{').append(thisBucket).append('}');
       } else if (thisBucket instanceof BucketGroup) {
-        for (BucketGroup curGroup = (BucketGroup) thisBucket;
-            curGroup != null;
-            curGroup = curGroup.prev) {
+        for (BucketGroup curGroup = (BucketGroup) thisBucket; curGroup != null; curGroup = curGroup.prev) {
           ledger.append(curGroup).append(" -> ");
         }
       }
@@ -463,14 +504,18 @@ final class HashSupport {
     return ledger.toString();
   }
 
-  /** Walks a bucket array's raw entries, tombstones included, for an iterator. */
+  /**
+   * Walks a bucket array's raw entries, tombstones included, for an iterator.
+   */
   static class BucketWalker {
     private Object[] buckets;
     private int bucketIndex;
     private BucketGroup group;
     private int groupIndex;
 
-    /** Starts over on {@code buckets}. */
+    /**
+     * Starts over on {@code buckets}.
+     */
     void reset(Object[] buckets) {
       this.buckets = buckets;
       this.bucketIndex = -1;
@@ -478,20 +523,22 @@ final class HashSupport {
       this.groupIndex = 0;
     }
 
-    /** The next raw entry, or null when the array is done. */
+    /**
+     * The next raw entry, or null when the array is done.
+     */
     final Entry nextEntry() {
       while (this.bucketIndex < this.buckets.length) {
         if (this.group != null) {
           for (++this.groupIndex; this.groupIndex < BucketGroup.LEN; ++this.groupIndex) {
             Entry tagEntry = this.group._entryAt(this.groupIndex);
-            if (tagEntry != null) return tagEntry;
+            if (tagEntry != null) {
+              return tagEntry;
+            }
           }
-
           // done processing - that group, go to next group
           this.group = this.group.prev;
           this.groupIndex = -1;
         }
-
         // if the group is null, then we've finished the current bucket - so advance the bucket
         if (this.group == null) {
           for (++this.bucketIndex; this.bucketIndex < this.buckets.length; ++this.bucketIndex) {

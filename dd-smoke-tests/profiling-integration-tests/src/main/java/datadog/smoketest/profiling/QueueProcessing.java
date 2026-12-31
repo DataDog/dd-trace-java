@@ -13,14 +13,11 @@ final class QueueProcessing {
 
   QueueProcessing(int queueCapacity, int workers, long meanServiceTimeNs) {
     workQueue = new ArrayBlockingQueue<>(queueCapacity);
-    executor =
-        Executors.newFixedThreadPool(
-            workers,
-            r -> {
-              Thread t = new Thread(r, "Worker");
-              t.setDaemon(true);
-              return t;
-            });
+    executor = Executors.newFixedThreadPool(workers, r -> {
+      Thread t = new Thread(r, "Worker");
+      t.setDaemon(true);
+      return t;
+    });
     for (int i = 0; i < workers; i++) {
       executor.submit(() -> {
         ExponentialDistribution distribution = new ExponentialDistribution(meanServiceTimeNs);

@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.azure.cosmos.CosmosResourcePaths.databaseAndContainer;
 import static datadog.trace.instrumentation.azure.cosmos.CosmosResourcePaths.idFromBody;
 import static datadog.trace.instrumentation.azure.cosmos.CosmosResourcePaths.normalize;
-
 import com.azure.cosmos.CosmosException;
 import com.azure.cosmos.implementation.OperationType;
 import com.azure.cosmos.implementation.PathsHelper;
@@ -20,17 +19,16 @@ import datadog.trace.bootstrap.instrumentation.decorator.DBTypeProcessingDatabas
 import java.util.Map;
 
 public class AzureCosmosDecorator
-    extends DBTypeProcessingDatabaseClientDecorator<CosmosClientInfo> {
+    extends DBTypeProcessingDatabaseClientDecorator<CosmosClientInfo>
+{
   private static final String DB_TYPE = "cosmosdb";
   private static final String INSTRUMENTATION_NAME = "azure-cosmos";
   private static final String SERVICE_NAME =
       SpanNaming.instance().namingSchema().database().service(DB_TYPE);
-
   public static final UTF8BytesString COMPONENT = UTF8BytesString.create(INSTRUMENTATION_NAME);
   public static final UTF8BytesString SPAN_TYPE = UTF8BytesString.create(DB_TYPE);
   public static final UTF8BytesString OPERATION_NAME =
       UTF8BytesString.create(SpanNaming.instance().namingSchema().database().operation(DB_TYPE));
-
   static final String CONNECTION_MODE = "cosmosdb.connection.mode";
   static final String CONTAINER = "cosmosdb.container";
   static final String SUB_STATUS_CODE = "cosmosdb.response.sub_status_code";
@@ -42,7 +40,6 @@ public class AzureCosmosDecorator
   private static final int TOO_MANY_REQUESTS = 429;
   private static final int RETRY_WITH = 449;
   private static final int PARTITION_KEY_RANGE_GONE = 1002;
-
   public static final AzureCosmosDecorator DECORATE = new AzureCosmosDecorator();
 
   @Override
@@ -101,8 +98,8 @@ public class AzureCosmosDecorator
     OperationType operationType = request.getOperationType();
     String path = requestPath(request);
     span.setResourceName(
-        (operationType == null ? "" : operationType.name()) + " " + normalize(path));
-
+        (operationType == null ? "" : operationType.name()) + " " + normalize(path)
+    );
     // the SDK addresses some of its own metadata requests, such as partition key range reads, by
     // internal resource ids rather than by name, so only name based paths carry the names
     Pair<String, String> databaseAndContainer =

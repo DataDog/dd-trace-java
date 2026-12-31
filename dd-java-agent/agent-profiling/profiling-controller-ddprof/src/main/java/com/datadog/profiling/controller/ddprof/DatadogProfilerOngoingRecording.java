@@ -29,9 +29,7 @@ import org.slf4j.LoggerFactory;
 
 public class DatadogProfilerOngoingRecording implements OngoingRecording {
   private static final Logger log = LoggerFactory.getLogger(DatadogProfilerOngoingRecording.class);
-
   private final ProfilerSettingsSupport configMemento;
-
   private final OngoingRecording recording;
   private final Instant started = Instant.now();
 
@@ -45,18 +43,19 @@ public class DatadogProfilerOngoingRecording implements OngoingRecording {
    *     configured one
    */
   DatadogProfilerOngoingRecording(
-      DatadogProfiler datadogProfiler, String recordingName, Integer uploadPeriodSeconds)
-      throws UnsupportedEnvironmentException {
+      DatadogProfiler datadogProfiler,
+      String recordingName,
+      Integer uploadPeriodSeconds
+  ) throws UnsupportedEnvironmentException {
     log.debug("Creating new recording: {}", recordingName);
     recording = datadogProfiler.start();
     if (recording == null) {
       throw new UnsupportedEnvironmentException("Failed to start Datadog profiler");
     }
     log.debug("Recording {} started", recordingName);
-    this.configMemento =
-        JavaVirtualMachine.isJ9()
-            ? new DatadogProfilerSettings(datadogProfiler, uploadPeriodSeconds)
-            : null;
+    this.configMemento = JavaVirtualMachine.isJ9()
+        ? new DatadogProfilerSettings(datadogProfiler, uploadPeriodSeconds)
+        : null;
   }
 
   @Override

@@ -6,7 +6,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.test.util.GCUtils;
 import datadog.trace.test.util.PollingConditions;
 import java.lang.ref.WeakReference;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class AgentTaskSchedulerTest {
-
   private AgentTaskScheduler scheduler;
 
   @BeforeEach
@@ -33,13 +31,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testScheduling() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(2);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            target.countDown();
-          }
-        };
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -53,13 +50,12 @@ class AgentTaskSchedulerTest {
   void testWeakScheduling() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(Integer.MAX_VALUE);
     WeakReference<CountDownLatch> weakLatch = new WeakReference<>(latch);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            target.countDown();
-          }
-        };
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -87,7 +83,8 @@ class AgentTaskSchedulerTest {
         ran,
         0,
         1000,
-        MILLISECONDS);
+        MILLISECONDS
+    );
     assertTrue(ran.await(5, SECONDS), "the scheduler started, and so registered its hook");
     WeakReference<AgentTaskScheduler> weakScheduler = new WeakReference<>(shortLived);
 
@@ -101,13 +98,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testDelay() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(1);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            target.countDown();
-          }
-        };
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -126,30 +122,29 @@ class AgentTaskSchedulerTest {
     long[] starts = new long[3];
     long[] finishes = new long[3];
 
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          private int execution;
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      private int execution;
 
-          @Override
-          public void run(CountDownLatch target) {
-            if (execution == starts.length) {
-              return;
-            }
+      @Override
+      public void run(CountDownLatch target) {
+        if (execution == starts.length) {
+          return;
+        }
 
-            int index = execution++;
-            starts[index] = System.nanoTime();
+        int index = execution++;
+        starts[index] = System.nanoTime();
 
-            try {
-              Thread.sleep(100);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-              return;
-            }
+        try {
+          Thread.sleep(100);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          return;
+        }
 
-            finishes[index] = System.nanoTime();
-            target.countDown();
-          }
-        };
+        finishes[index] = System.nanoTime();
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -168,7 +163,6 @@ class AgentTaskSchedulerTest {
       assertTrue(workerStarted.await(10, SECONDS), "Scheduler worker did not start");
 
       scheduled = scheduler.scheduleWithFixedDelay(task, completed, 0, 200, MILLISECONDS);
-
       // Keep the worker blocked so it cannot take the zero-delay task before taskCount() runs.
       assertEquals(1, scheduler.taskCount());
 
@@ -180,7 +174,8 @@ class AgentTaskSchedulerTest {
         long delay = starts[i] - finishes[i - 1];
         assertTrue(
             delay >= MILLISECONDS.toNanos(200),
-            "Execution " + (i + 1) + " started too soon after completion: " + delay + " ns");
+            "Execution " + (i + 1) + " started too soon after completion: " + delay + " ns"
+        );
       }
     } finally {
       if (scheduled != null) {
@@ -194,13 +189,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testCancel() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(Integer.MAX_VALUE);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            target.countDown();
-          }
-        };
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -215,13 +209,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testExecute() throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(1);
-    Runnable target =
-        new Runnable() {
-          @Override
-          public void run() {
-            latch.countDown();
-          }
-        };
+    Runnable target = new Runnable() {
+      @Override
+      public void run() {
+        latch.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -234,13 +227,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testShutdown() {
     CountDownLatch latch = new CountDownLatch(Integer.MAX_VALUE);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            target.countDown();
-          }
-        };
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        target.countDown();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 
@@ -256,22 +248,21 @@ class AgentTaskSchedulerTest {
   void isTerminatedOnlyOnceTheWorkerEnds() throws InterruptedException {
     CountDownLatch running = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
-    AgentTaskScheduler.Task<CountDownLatch> task =
-        new AgentTaskScheduler.Task<CountDownLatch>() {
-          @Override
-          public void run(CountDownLatch target) {
-            running.countDown();
-            // ignores the interruption of shutdown, like a task blocked in uninterruptible I/O
-            while (true) {
-              try {
-                target.await();
-                return;
-              } catch (InterruptedException e) {
-                // keep waiting
-              }
-            }
+    AgentTaskScheduler.Task<CountDownLatch> task = new AgentTaskScheduler.Task<CountDownLatch>() {
+      @Override
+      public void run(CountDownLatch target) {
+        running.countDown();
+        // ignores the interruption of shutdown, like a task blocked in uninterruptible I/O
+        while (true) {
+          try {
+            target.await();
+            return;
+          } catch (InterruptedException e) {
+            // keep waiting
           }
-        };
+        }
+      }
+    };
     assertFalse(scheduler.isTerminated(), "not shut down");
     try {
       scheduler.scheduleAtFixedRate(task, release, 0, 1, SECONDS);
@@ -299,13 +290,12 @@ class AgentTaskSchedulerTest {
   @Test
   void testNullTarget() {
     AtomicInteger callCount = new AtomicInteger();
-    AgentTaskScheduler.Task<Object> task =
-        new AgentTaskScheduler.Task<Object>() {
-          @Override
-          public void run(Object target) {
-            callCount.incrementAndGet();
-          }
-        };
+    AgentTaskScheduler.Task<Object> task = new AgentTaskScheduler.Task<Object>() {
+      @Override
+      public void run(Object target) {
+        callCount.incrementAndGet();
+      }
+    };
 
     assertFalse(scheduler.isShutdown());
 

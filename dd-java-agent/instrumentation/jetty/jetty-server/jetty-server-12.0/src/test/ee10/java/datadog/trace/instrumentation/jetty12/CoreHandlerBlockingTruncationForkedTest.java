@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -71,9 +70,8 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
   private static final String UNHANDLED_BLOCK_PATH = "/mid-handler-block-unhandled";
   private static final int SMALL_BUFFER_SIZE = 4 * 1024;
   private static final int TIMEOUT_SECONDS = 10;
-
-  @TempDir Path tempDir;
-
+  @TempDir
+  Path tempDir;
   private final CountDownLatch handlerDone = new CountDownLatch(1);
   private volatile Throwable handlerFailure;
   private Server server;
@@ -133,11 +131,14 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
       socket.setSoTimeout(TIMEOUT_SECONDS * 1000);
 
       OutputStream out = socket.getOutputStream();
-      out.write(
-          ("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nAccept: text/html\r\n\r\n")
-              .getBytes(US_ASCII));
+      out.write(("GET "
+          + path
+          + " HTTP/1.1\r\nHost: localhost:"
+          + port
+          + "\r\nAccept: text/html\r\n\r\n")
+        .getBytes(US_ASCII)
+      );
       out.flush();
-
       // do not read until the handler returned: the block write is then still pending
       assertTrue(handlerDone.await(TIMEOUT_SECONDS, SECONDS), "handler did not complete");
       assertNull(handlerFailure, "handler setup failure");
@@ -163,7 +164,9 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
     assertEquals("true", String.valueOf(serverSpan.getTag("appsec.blocked")));
   }
 
-  /** Fails if the server sends anything after the blocking page (e.g. a 404 error response). */
+  /**
+   * Fails if the server sends anything after the blocking page (e.g. a 404 error response).
+   */
   private static void assertNothingFollows(Socket socket, InputStream in) throws IOException {
     socket.setSoTimeout(500);
     try {
@@ -181,14 +184,12 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
     originalAppSecActive = ActiveSubsystems.APPSEC_ACTIVE;
     ActiveSubsystems.APPSEC_ACTIVE = true;
     // a RequestContext must exist for JettyDecorator to register the BlockResponseFunction
-    ss.registerCallback(
-        EVENTS.requestStarted(),
-        new Supplier<Flow<Object>>() {
-          @Override
-          public Flow<Object> get() {
-            return new Flow.ResultFlow<>(new Object());
-          }
-        });
+    ss.registerCallback(EVENTS.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(new Object());
+      }
+    });
   }
 
   private void startServer() throws Exception {
@@ -237,9 +238,10 @@ class CoreHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTes
           handlerFailure = new AssertionError("no BlockResponseFunction, span: " + span);
           throw new IllegalStateException("no BlockResponseFunction");
         }
-        boolean committed =
-            brf.tryCommitBlockingResponse(
-                reqCtx, new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML));
+        boolean committed = brf.tryCommitBlockingResponse(
+            reqCtx,
+            new Flow.Action.RequestBlockingAction(403, BlockingContentType.HTML)
+        );
         if (!committed) {
           handlerFailure = new AssertionError("blocking response was not committed");
           throw new IllegalStateException("blocking response was not committed");

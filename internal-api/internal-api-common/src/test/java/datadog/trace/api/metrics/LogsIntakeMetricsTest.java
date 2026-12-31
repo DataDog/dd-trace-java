@@ -4,13 +4,11 @@ import static datadog.trace.api.metrics.LogsIntakeMetrics.LOGS_DROPPED;
 import static datadog.trace.api.metrics.LogsIntakeMetrics.OVERFULL_BUFFER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.telemetry.CoreMetricCollector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class LogsIntakeMetricsTest {
-
   private final LogsIntakeMetrics metrics = LogsIntakeMetrics.getInstance();
   private final TaggedCounter droppedLogs = metrics.getDroppedLogs();
 
@@ -38,7 +36,10 @@ class LogsIntakeMetricsTest {
 
     collector.prepareMetrics();
 
-    assertTrue(
-        collector.drain().stream().noneMatch(metric -> LOGS_DROPPED.equals(metric.metricName)));
+    assertTrue(collector
+      .drain()
+      .stream()
+      .noneMatch(metric -> LOGS_DROPPED.equals(metric.metricName))
+    );
   }
 }

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
-
 import com.mchange.v2.c3p0.ComboPooledDataSource;
 import com.mchange.v2.c3p0.ConnectionTester;
 import com.mchange.v2.c3p0.impl.DefaultConnectionTester;
@@ -44,13 +43,15 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 public class PoolValidationInstrumentationTest extends AbstractInstrumentationTest {
   private static final String URL = "jdbc:h2:mem:pool_validation;DB_CLOSE_DELAY=-1";
-
-  /** Validation query whose calls are counted, so a test can't pass without validating. */
+  /**
+   * Validation query whose calls are counted, so a test can't pass without validating.
+   */
   private static final String VALIDATION_QUERY = "SELECT PING()";
-
   private static final AtomicInteger PINGS = new AtomicInteger();
 
-  /** Called by H2 for {@code PING()}. */
+  /**
+   * Called by H2 for {@code PING()}.
+   */
   public static int ping() {
     PINGS.incrementAndGet();
     return 1;
@@ -60,11 +61,13 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
   static void setUpDatabase() throws Exception {
     Class.forName("org.h2.Driver");
     try (Connection connection = DriverManager.getConnection(URL);
-        Statement statement = connection.createStatement()) {
+        Statement statement = connection.createStatement()
+    ) {
       statement.execute(
           "CREATE ALIAS IF NOT EXISTS PING FOR \""
-              + PoolValidationInstrumentationTest.class.getName()
-              + ".ping\"");
+          + PoolValidationInstrumentationTest.class.getName()
+          + ".ping\""
+      );
     }
   }
 
@@ -80,23 +83,23 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
       Thread.sleep(10);
 
       int pingsBefore = PINGS.get();
-      runUnderTrace(
-          "parent",
-          () -> {
-            try (Connection connection = ds.getConnection();
-                Statement statement = connection.createStatement()) {
-              statement.execute("SELECT 2 AS app_query");
-            }
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        try (Connection connection = ds.getConnection();
+            Statement statement = connection.createStatement()
+        ) {
+          statement.execute("SELECT 2 AS app_query");
+        }
+        return null;
+      });
       assertTrue(PINGS.get() > pingsBefore, "the pool didn't validate on borrow");
     }
-
     // the pool is closed, so no validation from a background thread can arrive late
     assertChildOfParent("SELECT ? AS app_query");
     for (DDSpan span : allSpans()) {
       assertFalse(
-          span.getResourceName().toString().contains("PING"), "validation query traced: " + span);
+          span.getResourceName().toString().contains("PING"),
+          "validation query traced: " + span
+      );
     }
   }
 
@@ -105,12 +108,10 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     org.apache.tomcat.jdbc.pool.DataSource ds = tomcatDataSource();
     ds.setInitSQL("SELECT 3 AS init_sql");
     try {
-      runUnderTrace(
-          "parent",
-          () -> {
-            ds.getConnection().close();
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        ds.getConnection().close();
+        return null;
+      });
     } finally {
       ds.close();
     }
@@ -125,16 +126,15 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     ds.setTestOnConnect(true);
     int pingsBefore = PINGS.get();
     try {
-      runUnderTrace(
-          "parent",
-          () -> {
-            // the first borrow connects, so Tomcat validates with VALIDATE_INIT
-            try (Connection connection = ds.getConnection();
-                Statement statement = connection.createStatement()) {
-              statement.execute("SELECT 2 AS app_query");
-            }
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        // the first borrow connects, so Tomcat validates with VALIDATE_INIT
+        try (Connection connection = ds.getConnection();
+            Statement statement = connection.createStatement()
+        ) {
+          statement.execute("SELECT 2 AS app_query");
+        }
+        return null;
+      });
     } finally {
       ds.close();
     }
@@ -143,7 +143,9 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     assertChildOfParent("SELECT ? AS app_query");
     for (DDSpan span : allSpans()) {
       assertFalse(
-          span.getResourceName().toString().contains("PING"), "validation query traced: " + span);
+          span.getResourceName().toString().contains("PING"),
+          "validation query traced: " + span
+      );
     }
   }
 
@@ -157,19 +159,18 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     try (Pool p = createPoolWithCustomValidator(pool)) {
       DataSource ds = p.dataSource;
       ds.getConnection().close();
-      runUnderTrace(
-          "parent",
-          () -> {
-            ds.getConnection().close();
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        ds.getConnection().close();
+        return null;
+      });
     }
-
     // traced, not muted; c3p0 may run the check on one of its helper threads, outside the parent
     blockUntilTracesMatch(traces -> find("SELECT ? AS custom_check") != null);
   }
 
-  /** Runs {@code SELECT 4 AS custom_check} on the connection it checks. */
+  /**
+   * Runs {@code SELECT 4 AS custom_check} on the connection it checks.
+   */
   static boolean customCheck(Connection connection) {
     try (Statement statement = connection.createStatement()) {
       statement.execute("SELECT 4 AS custom_check");
@@ -179,7 +180,9 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     }
   }
 
-  /** A Tomcat JDBC validator supplied by the application. */
+  /**
+   * A Tomcat JDBC validator supplied by the application.
+   */
   public static final class CustomTomcatValidator implements Validator {
     @Override
     public boolean validate(Connection connection, int validateAction) {
@@ -187,7 +190,9 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     }
   }
 
-  /** A c3p0 connection tester supplied by the application. */
+  /**
+   * A c3p0 connection tester supplied by the application.
+   */
   public static final class CustomC3p0Tester implements ConnectionTester {
     @Override
     public int activeCheckConnection(Connection connection) {
@@ -219,19 +224,19 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
   private static synchronized String defaultSubclassTesterName() {
     assumeFalse(
         Modifier.isFinal(DefaultConnectionTester.class.getModifiers()),
-        "this c3p0's default tester is final, so an application can't subclass it");
+        "this c3p0's default tester is final, so an application can't subclass it"
+    );
     if (defaultSubclassTester == null) {
-      defaultSubclassTester =
-          new ByteBuddy()
-              .subclass(DefaultConnectionTester.class)
-              .name(PoolValidationInstrumentationTest.class.getName() + "$DefaultSubclassTester")
-              .method(
-                  named("activeCheckConnection")
-                      .and(takesArguments(Connection.class, String.class, Throwable[].class)))
-              .intercept(MethodDelegation.to(CustomCheckDelegate.class))
-              .make()
-              .load(PoolValidationInstrumentationTest.class.getClassLoader(), sameLoaderStrategy())
-              .getLoaded();
+      defaultSubclassTester = new ByteBuddy()
+        .subclass(DefaultConnectionTester.class)
+        .name(PoolValidationInstrumentationTest.class.getName() + "$DefaultSubclassTester")
+        .method(named("activeCheckConnection")
+          .and(takesArguments(Connection.class, String.class, Throwable[].class))
+        )
+        .intercept(MethodDelegation.to(CustomCheckDelegate.class))
+        .make()
+        .load(PoolValidationInstrumentationTest.class.getClassLoader(), sameLoaderStrategy())
+        .getLoaded();
     }
     return defaultSubclassTester.getName();
   }
@@ -249,7 +254,9 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
         : ClassLoadingStrategy.Default.INJECTION;
   }
 
-  /** What the generated default-tester subclass runs in place of c3p0's check. */
+  /**
+   * What the generated default-tester subclass runs in place of c3p0's check.
+   */
   public static final class CustomCheckDelegate {
     public static int activeCheckConnection(@Argument(0) Connection connection) {
       return customCheck(connection)
@@ -284,7 +291,9 @@ public class PoolValidationInstrumentationTest extends AbstractInstrumentationTe
     }
   }
 
-  /** Waits for the span with {@code resource} and checks it is a child of the test's parent. */
+  /**
+   * Waits for the span with {@code resource} and checks it is a child of the test's parent.
+   */
   private void assertChildOfParent(String resource) {
     blockUntilTracesMatch(traces -> find(resource) != null);
     DDSpan parent = find("parent");

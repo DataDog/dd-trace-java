@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Range;
 import datadog.trace.api.iast.telemetry.IastMetric;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.tabletest.junit.TableTest;
 
 class TaintedObjectsWithTelemetryTest extends IastModuleImplJavaTestBase {
-
   private IastMetricCollector mockCollector;
 
   @BeforeEach
@@ -45,10 +43,8 @@ class TaintedObjectsWithTelemetryTest extends IastModuleImplJavaTestBase {
       ctx.getTaintedObjects().taint(tainted, new Range[0]);
     }
     ctx.setTaintedObjects(TaintedObjectsWithTelemetry.build(verbosity, ctx));
-
     // when
     ctx.getTaintedObjects().clear();
-
     // then
     if (REQUEST_TAINTED.isEnabled(verbosity)) {
       verify(mockCollector).addMetric(eq(REQUEST_TAINTED), anyByte(), eq(tainteds.size()));
@@ -67,10 +63,8 @@ class TaintedObjectsWithTelemetryTest extends IastModuleImplJavaTestBase {
   void executedTainted(Verbosity verbosity) {
     // given
     ctx.setTaintedObjects(TaintedObjectsWithTelemetry.build(verbosity, ctx));
-
     // when
     ctx.getTaintedObjects().taint("test", new Range[0]);
-
     // then
     if (EXECUTED_TAINTED.isEnabled(verbosity)) {
       verify(mockCollector).addMetric(eq(EXECUTED_TAINTED), anyByte(), eq(1));

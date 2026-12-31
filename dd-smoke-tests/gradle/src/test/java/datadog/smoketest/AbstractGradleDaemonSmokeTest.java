@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import datadog.trace.api.civisibility.config.TestFQN;
@@ -49,15 +48,13 @@ import org.tabletest.junit.TypeConverterSources;
  */
 @TypeConverterSources(CiVisibilityTableTestConverters.class)
 abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
-
   private static final String TEST_SERVICE_NAME = "test-gradle-service";
-  private static final Path GRADLE_DAEMON_DIAGNOSTICS_DIR =
-      Paths.get(
-          System.getProperty("datadog.smoketest.builddir", "build"),
-          "reports",
-          "gradle-daemon-diagnostics");
+  private static final Path GRADLE_DAEMON_DIAGNOSTICS_DIR = Paths.get(
+      System.getProperty("datadog.smoketest.builddir", "build"),
+      "reports",
+      "gradle-daemon-diagnostics"
+  );
   private static final Pattern DAEMON_LOG_PATTERN = Pattern.compile("daemon-(.+)\\.out\\.log");
-
   // Created in @BeforeAll and cleaned up manually in stopGradleTestKitDaemons() instead of via
   // @TempDir: TestKit daemons may still hold file handles on this directory at class teardown,
   // which would make JUnit's recursive delete fail and turn the class into an executionError.
@@ -81,7 +78,9 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     deleteTempDirectoryQuietly(testKitFolder);
   }
 
-  /** Kills the Gradle daemons whose logs live under {@code testKitDir}, on a best-effort basis. */
+  /**
+   * Kills the Gradle daemons whose logs live under {@code testKitDir}, on a best-effort basis.
+   */
   private static void killGradleDaemonsIn(Path testKitDir) {
     if (testKitDir == null || !Files.exists(testKitDir)) {
       return;
@@ -89,29 +88,29 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     boolean windows = OperatingSystem.isWindows();
     try (Stream<Path> files = Files.walk(testKitDir)) {
       files
-          .filter(Files::isRegularFile)
-          .forEach(file -> {
-            String name = file.getFileName().toString();
-            if (!name.startsWith("daemon-") || !name.endsWith(".out.log")) {
-              return;
-            }
-            String pid = name.substring("daemon-".length(), name.length() - ".out.log".length());
-            if (!pid.matches("\\d+")) {
-              // skip the UUID fallback Gradle uses when the PID is unavailable
-              return;
-            }
-            ProcessBuilder kill =
-                windows
-                    ? new ProcessBuilder("taskkill", "/F", "/PID", pid)
-                    : new ProcessBuilder("kill", pid);
-            try {
-              kill.redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            } catch (Exception e) {
-              // best effort — the daemon may already be stopped
-            }
-          });
+        .filter(Files::isRegularFile)
+        .forEach(file -> {
+          String name = file.getFileName().toString();
+          if (!name.startsWith("daemon-") || !name.endsWith(".out.log")) {
+            return;
+          }
+          String pid = name.substring("daemon-".length(), name.length() - ".out.log".length());
+          if (!pid.matches("\\d+")) {
+            // skip the UUID fallback Gradle uses when the PID is unavailable
+            return;
+          }
+          ProcessBuilder kill =
+              windows
+              ? new ProcessBuilder("taskkill", "/F", "/PID", pid)
+              : new ProcessBuilder("kill", pid);
+          try {
+            kill.redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          } catch (Exception e) {
+            // best effort — the daemon may already be stopped
+          }
+        });
     } catch (Exception e) {
       // best effort — failing to enumerate daemon logs must not fail the test run
     }
@@ -124,8 +123,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       boolean failAfterTests,
       boolean configurationCache,
       String expectedStatus,
-      int expectedTests)
-      throws IOException {
+      int expectedTests
+  ) throws IOException {
     gradleVersion = resolveVersion(gradleVersion);
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
     givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
@@ -134,8 +133,7 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     givenGradleProjectProperties();
     ensureDependenciesDownloaded(gradleVersion);
 
-    List<String> arguments =
-        new ArrayList<>(Arrays.asList("test", "--stacktrace", "--rerun-tasks"));
+    List<String> arguments = new ArrayList<>(Arrays.asList("test", "--stacktrace", "--rerun-tasks"));
     if (emptySelection) {
       arguments.add("-PemptyTestSelection");
     }
@@ -155,9 +153,13 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       assertNotNull(result.task(":test"));
       assertEquals(
           failAfterTests ? TaskOutcome.FAILED : TaskOutcome.SUCCESS,
-          result.task(":test").getOutcome());
+          result.task(":test").getOutcome()
+      );
       List<? extends Map<?, ?>> events = mockBackend.waitForEvents(expectedTests == 0 ? 2 : 5);
-      long actualTests = events.stream().filter(event -> "test".equals(event.get("type"))).count();
+      long actualTests = events
+        .stream()
+        .filter(event -> "test".equals(event.get("type")))
+        .count();
       assertEquals(expectedTests, actualTests);
       int parents = 0;
       for (Map<?, ?> event : events) {
@@ -185,10 +187,14 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
   }
 
   protected void runModularWerrorTest(
-      String gradleVersion, boolean configurationCache, boolean expectCoverage) throws IOException {
+      String gradleVersion,
+      boolean configurationCache,
+      boolean expectCoverage
+  ) throws IOException {
     Assumptions.assumeTrue(
         JavaVirtualMachine.isJavaVersionAtLeast(11),
-        "JPMS modular compilation smoke test requires Java 11+");
+        "JPMS modular compilation smoke test requires Java 11+"
+    );
     gradleVersion = resolveVersion(gradleVersion);
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
     givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
@@ -197,8 +203,7 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     givenGradleProjectProperties();
     ensureDependenciesDownloaded(gradleVersion);
 
-    List<String> arguments =
-        new ArrayList<>(Arrays.asList("test", "--stacktrace", "--rerun-tasks"));
+    List<String> arguments = new ArrayList<>(Arrays.asList("test", "--stacktrace", "--rerun-tasks"));
     if (configurationCache) {
       arguments.add("--configuration-cache");
     }
@@ -216,21 +221,26 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileJava").getOutcome());
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileCommonJava").getOutcome());
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileWhiteboxTestJava").getOutcome());
+      assertEquals(TaskOutcome.SUCCESS, buildResult
+        .task(":compileAddModulesTestJava")
+        .getOutcome());
       assertEquals(
-          TaskOutcome.SUCCESS, buildResult.task(":compileAddModulesTestJava").getOutcome());
-      assertEquals(
-          TaskOutcome.SUCCESS, buildResult.task(":compileLimitModulesTestJava").getOutcome());
+          TaskOutcome.SUCCESS,
+          buildResult.task(":compileLimitModulesTestJava").getOutcome()
+      );
       assertEquals(TaskOutcome.SUCCESS, buildResult.task(":compileTestJava").getOutcome());
       assertTrue(
           buildResult.getOutput().contains("DatadogCompilerPlugin initialized"),
-          "Expected DatadogCompilerPlugin to initialize during modular compilation");
+          "Expected DatadogCompilerPlugin to initialize during modular compilation"
+      );
 
       List<? extends Map<?, ?>> events = mockBackend.waitForEvents(4);
       Map<?, ?> testEvent =
-          events.stream()
-              .filter(event -> "test".equals(event.get("type")))
-              .findFirst()
-              .orElse(null);
+          events
+        .stream()
+        .filter(event -> "test".equals(event.get("type")))
+        .findFirst()
+        .orElse(null);
       assertNotNull(testEvent, "Expected a reported test event");
       Map<?, ?> content = (Map<?, ?>) testEvent.get("content");
       Map<?, ?> meta = (Map<?, ?>) content.get("meta");
@@ -252,7 +262,9 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
   }
 
   protected void runInjectedDependencyVerification(
-      String gradleVersion, boolean verificationEnabled) throws IOException {
+      String gradleVersion,
+      boolean verificationEnabled
+  ) throws IOException {
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
     givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
     givenGradleProjectFiles("test-gradle-dependency-verification");
@@ -260,14 +272,15 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     Map<String, String> additionalArgs = new HashMap<>();
     if (verificationEnabled) {
       additionalArgs.put(
-          CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED, "true");
+          CiVisibilityConfig.CIVISIBILITY_GRADLE_DEPENDENCY_VERIFICATION_ENABLED,
+          "true"
+      );
     }
     givenGradleProjectProperties(additionalArgs);
     ensureDependenciesDownloaded(gradleVersion);
 
     BuildResult buildResult =
-        runGradle(
-            gradleVersion, Arrays.asList("compileJava", "--stacktrace"), !verificationEnabled);
+        runGradle(gradleVersion, Arrays.asList("compileJava", "--stacktrace"), !verificationEnabled);
 
     if (verificationEnabled) {
       assertTrue(buildResult.getOutput().contains("Dependency verification failed"));
@@ -275,7 +288,7 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       assertBuildSuccessful(buildResult);
       String warning =
           "Datadog Test Optimization disabled Gradle dependency verification for dependencies "
-              + "injected into this build.";
+          + "injected into this build.";
       int firstWarning = buildResult.getOutput().indexOf(warning);
       assertTrue(firstWarning >= 0);
       assertEquals(firstWarning, buildResult.getOutput().lastIndexOf(warning));
@@ -287,8 +300,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       String projectName,
       List<TestFQN> flakyTests,
       List<TestFQN> expectedOrder,
-      int eventsNumber)
-      throws IOException {
+      int eventsNumber
+  ) throws IOException {
     gradleVersion = resolveVersion(gradleVersion);
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
     givenGradleProjectFiles(projectName);
@@ -339,10 +352,11 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     // TestKit can still run. When Gradle raises TestKit's minimum supported version, older
     // rows are skipped as a best-effort compatibility boundary rather than a product signal.
     Assumptions.assumeTrue(
-        GradleVersion.version(gradleVersion)
-                .compareTo(DefaultGradleConnector.MINIMUM_SUPPORTED_GRADLE_VERSION)
-            >= 0,
-        "Current Gradle TestKit does not support Gradle version " + gradleVersion);
+        GradleVersion
+          .version(gradleVersion)
+          .compareTo(DefaultGradleConnector.MINIMUM_SUPPORTED_GRADLE_VERSION) >= 0,
+        "Current Gradle TestKit does not support Gradle version " + gradleVersion
+    );
   }
 
   protected void runGradleTest(
@@ -352,8 +366,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       boolean successExpected,
       boolean flakyRetries,
       int expectedTraces,
-      int expectedCoverages)
-      throws IOException {
+      int expectedCoverages
+  ) throws IOException {
     gradleVersion = resolveVersion(gradleVersion);
     givenGradleVersionIsCompatibleWithCurrentJvm(gradleVersion);
     givenGradleVersionIsSupportedByCurrentGradleTestKit(gradleVersion);
@@ -367,7 +381,11 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
 
     mockBackend.givenTestsSkipping(true);
     mockBackend.givenSkippableTest(
-        ":test", "datadog.smoke.TestSucceed", "test_to_skip_with_itr", Collections.emptyMap());
+        ":test",
+        "datadog.smoke.TestSucceed",
+        "test_to_skip_with_itr",
+        Collections.emptyMap()
+    );
 
     BuildResult buildResult = runGradleTests(gradleVersion, successExpected, configurationCache);
 
@@ -380,7 +398,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
         "gradle",
         gradleVersion,
         mockBackend.waitForEvents(expectedTraces),
-        mockBackend.waitForCoverages(expectedCoverages));
+        mockBackend.waitForCoverages(expectedCoverages)
+    );
 
     if (configurationCache) {
       // If configuration cache is enabled, run the build one more time to verify that building
@@ -394,7 +413,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
           "gradle",
           gradleVersion,
           mockBackend.waitForEvents(expectedTraces),
-          mockBackend.waitForCoverages(expectedCoverages));
+          mockBackend.waitForCoverages(expectedCoverages)
+      );
     }
   }
 
@@ -402,8 +422,7 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     givenGradleProjectProperties(Collections.emptyMap());
   }
 
-  protected void givenGradleProjectProperties(Map<String, String> additionalArgs)
-      throws IOException {
+  protected void givenGradleProjectProperties(Map<String, String> additionalArgs) throws IOException {
     assertTrue(new java.io.File(AGENT_JAR).isFile());
 
     Path ddApiKeyPath = testKitFolder.resolve(".dd.api.key");
@@ -411,9 +430,13 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
 
     Map<String, String> effectiveAdditionalArgs = new HashMap<>(additionalArgs);
     effectiveAdditionalArgs.put(
-        GeneralConfig.API_KEY_FILE, ddApiKeyPath.toAbsolutePath().toString());
+        GeneralConfig.API_KEY_FILE,
+        ddApiKeyPath.toAbsolutePath().toString()
+    );
     effectiveAdditionalArgs.put(
-        CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION, JACOCO_PLUGIN_VERSION);
+        CiVisibilityConfig.CIVISIBILITY_JACOCO_PLUGIN_VERSION,
+        JACOCO_PLUGIN_VERSION
+    );
     /*
      * Some of the smoke tests (in particular the one with the Gradle plugin), are using Gradle Test Kit for their tests.
      * Gradle Test Kit needs to do a "chmod" when starting a Gradle Daemon.
@@ -435,18 +458,24 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
   }
 
   protected BuildResult runGradleTests(
-      String gradleVersion, boolean successExpected, boolean configurationCache)
-      throws IOException {
+      String gradleVersion,
+      boolean successExpected,
+      boolean configurationCache
+  ) throws IOException {
     return runGradleTests(
-        gradleVersion, successExpected, configurationCache, Collections.emptyMap());
+        gradleVersion,
+        successExpected,
+        configurationCache,
+        Collections.emptyMap()
+    );
   }
 
   protected BuildResult runGradleTests(
       String gradleVersion,
       boolean successExpected,
       boolean configurationCache,
-      Map<String, String> additionalEnvVars)
-      throws IOException {
+      Map<String, String> additionalEnvVars
+  ) throws IOException {
     List<String> arguments = new ArrayList<>(Arrays.asList("test", "--stacktrace"));
     if (gradleVersion.compareTo("4.5") > 0) {
       // warning mode available starting from Gradle 4.5; use summary rather than all so
@@ -460,7 +489,10 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
   }
 
   protected BuildResult runGradle(
-      String gradleVersion, List<String> arguments, boolean successExpected) throws IOException {
+      String gradleVersion,
+      List<String> arguments,
+      boolean successExpected
+  ) throws IOException {
     return runGradle(gradleVersion, arguments, successExpected, Collections.emptyMap());
   }
 
@@ -468,8 +500,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       String gradleVersion,
       List<String> arguments,
       boolean successExpected,
-      Map<String, String> additionalEnvVars)
-      throws IOException {
+      Map<String, String> additionalEnvVars
+  ) throws IOException {
     Map<String, String> buildEnv = new HashMap<>();
     buildEnv.put("GRADLE_ARGS", "");
     buildEnv.put("GRADLE_OPTS", "");
@@ -477,8 +509,8 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     buildEnv.put("GRADLE_VERSION", gradleVersion);
     buildEnv.put(
         GradleDistribution.GRADLE_DISTRIBUTION_URL_ENV,
-        GradleDistribution.uriFor(gradleVersion).toString());
-
+        GradleDistribution.uriFor(gradleVersion).toString()
+    );
     // Only forward GRADLE_RO_DEP_CACHE if the outer environment explicitly provides a stable
     // read-only snapshot; never point Gradle's lock-free reader at the live outer caches directory.
     String explicitRoDepCache = System.getenv("GRADLE_RO_DEP_CACHE");
@@ -497,15 +529,17 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     GradleDistribution.propagateMassReadUrl(buildEnv);
     disableCdsOnLinuxArm64(buildEnv);
 
-    GradleRunner gradleRunner =
-        GradleDistribution.withDistribution(
-                GradleRunner.create()
-                    .withTestKitDir(testKitFolder.toFile())
-                    .withProjectDir(projectFolder.toFile()),
-                gradleVersion)
-            .withArguments(arguments)
-            .withEnvironment(buildEnv)
-            .forwardOutput();
+    GradleRunner gradleRunner = GradleDistribution
+      .withDistribution(
+          GradleRunner
+            .create()
+            .withTestKitDir(testKitFolder.toFile())
+            .withProjectDir(projectFolder.toFile()),
+          gradleVersion
+      )
+      .withArguments(arguments)
+      .withEnvironment(buildEnv)
+      .forwardOutput();
 
     try {
       return successExpected ? gradleRunner.build() : gradleRunner.buildAndFail();
@@ -526,20 +560,18 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
         arguments.add("-Xdump:directory=" + GRADLE_DAEMON_DIAGNOSTICS_DIR.toAbsolutePath());
       } else {
         arguments.add(
-            "-XX:ErrorFile="
-                + GRADLE_DAEMON_DIAGNOSTICS_DIR.toAbsolutePath()
-                + "/hs_err_pid%p.log");
+            "-XX:ErrorFile=" + GRADLE_DAEMON_DIAGNOSTICS_DIR.toAbsolutePath() + "/hs_err_pid%p.log"
+        );
       }
     } catch (IOException e) {
       System.err.println("Failed to configure Gradle daemon crash diagnostics: " + e);
     }
   }
 
-  private void collectDaemonDiagnostics(String gradleVersion, Exception failure)
-      throws IOException {
-    Path failureDir =
-        GRADLE_DAEMON_DIAGNOSTICS_DIR.resolve(
-            gradleVersion + "-" + projectFolder.getFileName().toString());
+  private void collectDaemonDiagnostics(String gradleVersion, Exception failure) throws IOException {
+    Path failureDir = GRADLE_DAEMON_DIAGNOSTICS_DIR.resolve(
+        gradleVersion + "-" + projectFolder.getFileName().toString()
+    );
     Files.createDirectories(failureDir);
 
     List<String> summary = new ArrayList<>();
@@ -589,8 +621,11 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
       try {
         System.out.println("==============================================================");
         System.out.println(
-            "Gradle Daemon log:\n"
-                + new String(Files.readAllBytes(daemonLog), StandardCharsets.UTF_8));
+            "Gradle Daemon log:\n" + new String(
+                Files.readAllBytes(daemonLog),
+                StandardCharsets.UTF_8
+            )
+        );
         System.out.println("==============================================================");
       } catch (IOException e) {
         summary.add("daemonLogReadFailed=" + e);
@@ -605,21 +640,33 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     copyIfExists(
         cgroupDirectory.resolve("memory.events"),
         failureDir.resolve("cgroup-memory.events"),
-        summary);
+        summary
+    );
     copyIfExists(
         cgroupDirectory.resolve("memory.current"),
         failureDir.resolve("cgroup-memory.current"),
-        summary);
+        summary
+    );
     copyIfExists(
-        cgroupDirectory.resolve("memory.peak"), failureDir.resolve("cgroup-memory.peak"), summary);
+        cgroupDirectory.resolve("memory.peak"),
+        failureDir.resolve("cgroup-memory.peak"),
+        summary
+    );
     copyIfExists(
-        cgroupDirectory.resolve("pids.events"), failureDir.resolve("cgroup-pids.events"), summary);
+        cgroupDirectory.resolve("pids.events"),
+        failureDir.resolve("cgroup-pids.events"),
+        summary
+    );
     copyIfExists(
         cgroupDirectory.resolve("pids.current"),
         failureDir.resolve("cgroup-pids.current"),
-        summary);
+        summary
+    );
     copyIfExists(
-        cgroupDirectory.resolve("pids.max"), failureDir.resolve("cgroup-pids.max"), summary);
+        cgroupDirectory.resolve("pids.max"),
+        failureDir.resolve("cgroup-pids.max"),
+        summary
+    );
 
     Files.write(failureDir.resolve("summary.txt"), summary, StandardCharsets.UTF_8);
     System.out.println("Gradle daemon diagnostics written to " + failureDir);
@@ -658,9 +705,9 @@ abstract class AbstractGradleDaemonSmokeTest extends AbstractGradleTest {
     }
     try (Stream<Path> daemonLogs = Files.list(daemonLogDir)) {
       return daemonLogs
-          .filter(path -> DAEMON_LOG_PATTERN.matcher(path.getFileName().toString()).matches())
-          .max(Comparator.comparingLong(path -> path.toFile().lastModified()))
-          .orElse(null);
+        .filter(path -> DAEMON_LOG_PATTERN.matcher(path.getFileName().toString()).matches())
+        .max(Comparator.comparingLong(path -> path.toFile().lastModified()))
+        .orElse(null);
     }
   }
 

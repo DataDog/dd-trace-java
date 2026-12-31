@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.trace.api.datastreams.PathwayContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -10,28 +9,28 @@ import java.nio.ByteBuffer;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
 
-/** Reads live Kafka header fields when the helper's module has private access to Kafka. */
+/**
+ * Reads live Kafka header fields when the helper's module has private access to Kafka.
+ */
 public final class RecordHeaderAccess {
   private static final RecordHeaderAccess ACCESS;
-
   /**
    * Header names the tracer reads on extraction, as written by tracers on inject. Only a fast path:
    * a key not listed here is still read, through {@link Header#key()}, so a name missing from this
    * list costs a decode, never correctness.
    */
   private static final String[] KNOWN_KEYS = {
-    "x-datadog-trace-id",
-    "x-datadog-parent-id",
-    "x-datadog-sampling-priority",
-    "x-datadog-origin",
-    "x-datadog-tags",
-    "traceparent",
-    "tracestate",
-    "baggage",
-    PathwayContext.PROPAGATION_KEY_BASE64,
-    KafkaDecorator.KAFKA_PRODUCED_KEY,
+      "x-datadog-trace-id",
+      "x-datadog-parent-id",
+      "x-datadog-sampling-priority",
+      "x-datadog-origin",
+      "x-datadog-tags",
+      "traceparent",
+      "tracestate",
+      "baggage",
+      PathwayContext.PROPAGATION_KEY_BASE64,
+      KafkaDecorator.KAFKA_PRODUCED_KEY
   };
-
   private static final MethodHandle KEY_GETTER;
   private static final MethodHandle KEY_BUFFER_GETTER;
   private static final MethodHandle VALUE_GETTER;
@@ -48,11 +47,9 @@ public final class RecordHeaderAccess {
       try {
         // Helpers share Kafka's class loader, but live in its unnamed module. Classpath Kafka
         // and automatic/open modules allow this; a closed named module uses public accessors.
-        lookup =
-            (MethodHandles.Lookup)
-                MethodHandles.class
-                    .getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class)
-                    .invoke(null, RecordHeader.class, lookup);
+        lookup = (MethodHandles.Lookup) MethodHandles.class
+          .getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class)
+          .invoke(null, RecordHeader.class, lookup);
       } catch (NoSuchMethodException java8) {
         // Java 8 has no modules; getter() uses accessible fields instead.
       }
@@ -76,7 +73,8 @@ public final class RecordHeaderAccess {
     ACCESS = access;
   }
 
-  private RecordHeaderAccess() {}
+  private RecordHeaderAccess() {
+  }
 
   private static MethodHandle getter(MethodHandles.Lookup lookup, String name, Class<?> type)
       throws ReflectiveOperationException {
@@ -134,7 +132,11 @@ public final class RecordHeaderAccess {
         ByteBuffer buffer = (ByteBuffer) VALUE_BUFFER_GETTER.invokeExact(header);
         if (buffer != null && buffer.hasArray()) {
           return new String(
-              buffer.array(), buffer.arrayOffset() + buffer.position(), buffer.remaining(), UTF_8);
+              buffer.array(),
+              buffer.arrayOffset() + buffer.position(),
+              buffer.remaining(),
+              UTF_8
+          );
         }
         // No accessible array, or value() moved the buffer: use value() so Kafka 4.4's
         // synchronization publishes the decoded value and protects direct/read-only decoding.
@@ -148,7 +150,9 @@ public final class RecordHeaderAccess {
     }
   }
 
-  /** The known name whose bytes {@code buffer}'s remaining bytes are, or null. */
+  /**
+   * The known name whose bytes {@code buffer}'s remaining bytes are, or null.
+   */
   private static String knownKey(ByteBuffer buffer) {
     int length = buffer.remaining();
     int start = buffer.position();

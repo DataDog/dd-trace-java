@@ -3,7 +3,6 @@ package datadog.trace.bootstrap.instrumentation.decorator;
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;

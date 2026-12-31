@@ -28,7 +28,6 @@ import org.slf4j.LoggerFactory;
 
 public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedContextProbe {
   private static final Logger LOGGER = LoggerFactory.getLogger(TriggerProbe.class);
-
   private ProbeCondition probeCondition;
   private Sampling sampling;
   private String sessionId;
@@ -45,7 +44,8 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
       String[] tagStrs,
       Where where,
       ProbeCondition probeCondition,
-      Sampling sampling) {
+      Sampling sampling
+  ) {
     super("java", probeId, tagStrs, where, MethodLocation.ENTRY);
     this.probeCondition = probeCondition;
     this.sampling = sampling;
@@ -62,10 +62,20 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
 
   @Override
   public InstrumentationResult.Status instrument(
-      MethodInfo methodInfo, List<DiagnosticMessage> diagnostics, List<Integer> probeIndices) {
+      MethodInfo methodInfo,
+      List<DiagnosticMessage> diagnostics,
+      List<Integer> probeIndices
+  ) {
     return new CapturedContextInstrumenter(
-            this, methodInfo, diagnostics, probeIndices, false, false, null)
-        .instrument();
+        this,
+        methodInfo,
+        diagnostics,
+        probeIndices,
+        false,
+        false,
+        null
+    )
+      .instrument();
   }
 
   public TriggerProbe setSessionId(String sessionId) {
@@ -113,14 +123,14 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
       CapturedContext context,
       CapturedContext.Status status,
       MethodLocation location,
-      boolean singleProbe) {
-
+      boolean singleProbe
+  ) {
     Sampling sampling = getSampling();
     if (sampling == null || !sampling.inCoolDown()) {
       boolean sample = true;
       if (!hasCondition()) {
-        sample =
-            MethodLocation.isSame(location, evaluateAt) && ProbeRateLimiter.tryProbe(sampler, true);
+        sample = MethodLocation.isSame(location, evaluateAt)
+            && ProbeRateLimiter.tryProbe(sampler, true);
       }
       boolean value = evaluateCondition(context);
 
@@ -143,7 +153,10 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
       return false;
     } finally {
       LOGGER.debug(
-          "ProbeCondition for probe[{}] evaluated in {}ns", id, (System.nanoTime() - start));
+          "ProbeCondition for probe[{}] evaluated in {}ns",
+          id,
+          (System.nanoTime() - start)
+      );
     }
   }
 
@@ -190,8 +203,9 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
   @Override
   public String toString() {
     return Strings.format(
+
         "TriggerProbe{id='%s', sessionId='%s', evaluateAt=%s, language='%s', location=%s, probeCondition=%s, probeId=%s,"
-            + " sampling=%s, tagMap=%s, tags=%s, version=%d, where=%s}",
+        + " sampling=%s, tagMap=%s, tags=%s, version=%d, where=%s}",
         id,
         sessionId,
         evaluateAt,
@@ -203,7 +217,8 @@ public class TriggerProbe extends ProbeDefinition implements Sampled, CapturedCo
         tagMap,
         Arrays.toString(tags),
         version,
-        where);
+        where
+    );
   }
 
   public static TriggerProbe.Builder builder() {

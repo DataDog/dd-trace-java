@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -40,13 +39,13 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
     Header failingHeader = failingHeader(failure, extractions::incrementAndGet);
     ConsumerRecord<?, ?> first = record(0, new RecordHeaders().add(failingHeader));
     ConsumerRecord<?, ?> second = record(1, new RecordHeaders().add(failingHeader));
-    ConsumerRecord<?, ?> healthy =
-        record(
-            2,
-            new RecordHeaders()
-                .add("x-datadog-trace-id", "123".getBytes(UTF_8))
-                .add("x-datadog-parent-id", "456".getBytes(UTF_8))
-                .add("x-datadog-sampling-priority", "2".getBytes(UTF_8)));
+    ConsumerRecord<?, ?> healthy = record(
+        2,
+        new RecordHeaders()
+          .add("x-datadog-trace-id", "123".getBytes(UTF_8))
+          .add("x-datadog-parent-id", "456".getBytes(UTF_8))
+          .add("x-datadog-sampling-priority", "2".getBytes(UTF_8))
+    );
     TracingIterator iterator = tracingIterator(asList(first, second, healthy).iterator());
 
     assertSame(first, iterator.next());
@@ -81,24 +80,24 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
   @Test
   void propagatesErrorsFromTheDelegateIterator() {
     LinkageError failure = new LinkageError("Delegate iteration failed");
-    TracingIterator iterator =
-        tracingIterator(
-            new Iterator<ConsumerRecord<?, ?>>() {
-              @Override
-              public boolean hasNext() {
-                return true;
-              }
+    TracingIterator iterator = tracingIterator(new Iterator<ConsumerRecord<?, ?>>() {
+      @Override
+      public boolean hasNext() {
+        return true;
+      }
 
-              @Override
-              public ConsumerRecord<?, ?> next() {
-                throw failure;
-              }
-            });
+      @Override
+      public ConsumerRecord<?, ?> next() {
+        throw failure;
+      }
+    });
 
     assertSame(failure, assertThrows(LinkageError.class, iterator::next));
   }
 
-  /** A header whose {@code key()} runs {@code onKey} and then throws {@code failure}. */
+  /**
+   * A header whose {@code key()} runs {@code onKey} and then throws {@code failure}.
+   */
   private static Header failingHeader(Error failure, Runnable onKey) {
     return new Header() {
       @Override
@@ -116,7 +115,13 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
 
   private static TracingIterator tracingIterator(Iterator<ConsumerRecord<?, ?>> delegate) {
     return new TracingIterator(
-        delegate, KAFKA_CONSUME, CONSUMER_DECORATE, "test-group", "test-cluster", "localhost:9092");
+        delegate,
+        KAFKA_CONSUME,
+        CONSUMER_DECORATE,
+        "test-group",
+        "test-cluster",
+        "localhost:9092"
+    );
   }
 
   private static ConsumerRecord<?, ?> record(long offset, Headers headers) {
@@ -131,6 +136,7 @@ class RecordHeaderTracingFailureForkedTest extends AbstractInstrumentationTest {
         null,
         "v",
         headers,
-        Optional.empty());
+        Optional.empty()
+    );
   }
 }

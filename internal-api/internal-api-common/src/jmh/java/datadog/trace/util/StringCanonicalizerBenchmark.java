@@ -56,13 +56,10 @@ import org.openjdk.jmh.infra.Blackhole;
 public class StringCanonicalizerBenchmark {
   @Param({"keys", "ids", "collisions"})
   public String shape;
-
   @Param({"1000", "10000"})
   public int distinct;
-
   @Param({"4"})
   public int repeats;
-
   private char[] buffer;
   private int[] offsets;
   private int[] lengths;
@@ -124,7 +121,9 @@ public class StringCanonicalizerBenchmark {
     return (char) (digit < 10 ? '0' + digit : 'a' + digit - 10);
   }
 
-  /** All 2^blocks strings of "Aa" and "BB" blocks, which share one hash code. */
+  /**
+   * All 2^blocks strings of "Aa" and "BB" blocks, which share one hash code.
+   */
   private static void collide(final String prefix, final int blocks, final List<String> out) {
     if (blocks == 0) {
       out.add(prefix);
@@ -167,7 +166,9 @@ public class StringCanonicalizerBenchmark {
     }
   }
 
-  /** dd-openfeature's first canonicalizer (PR #13553), for comparison only. */
+  /**
+   * dd-openfeature's first canonicalizer (PR #13553), for comparison only.
+   */
   static final class Original {
     private String[] strings = new String[256];
     private int[] hashes = new int[256];
@@ -215,7 +216,11 @@ public class StringCanonicalizerBenchmark {
     }
 
     private static boolean matches(
-        final String existing, final char[] chars, final int offset, final int length) {
+        final String existing,
+        final char[] chars,
+        final int offset,
+        final int length
+    ) {
       if (existing.length() != length) {
         return false;
       }

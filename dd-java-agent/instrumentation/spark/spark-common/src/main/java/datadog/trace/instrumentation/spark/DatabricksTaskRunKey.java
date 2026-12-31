@@ -2,7 +2,9 @@ package datadog.trace.instrumentation.spark;
 
 import java.util.Objects;
 
-/** Identifies one Databricks task run attempt. {@code jobRunId} may be null. */
+/**
+ * Identifies one Databricks task run attempt. {@code jobRunId} may be null.
+ */
 final class DatabricksTaskRunKey {
   final String jobId;
   final String jobRunId;
@@ -16,7 +18,9 @@ final class DatabricksTaskRunKey {
     this.taskRunId = taskRunId;
   }
 
-  /** Builds the Databricks parent context whose IDs the task run span links to. */
+  /**
+   * Builds the Databricks parent context whose IDs the task run span links to.
+   */
   DatabricksParentContext toParentContext() {
     return new DatabricksParentContext(jobId, jobRunId, taskRunId, attempt);
   }

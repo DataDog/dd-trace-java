@@ -14,14 +14,17 @@ import org.slf4j.LoggerFactory;
  * (JVM runtime metadata is attached automatically on the telemetry envelope).
  */
 public final class RetrySupportTelemetry {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(RetrySupportTelemetry.class);
   private static final String UNKNOWN = "unknown";
 
-  private RetrySupportTelemetry() {}
+  private RetrySupportTelemetry() {
+  }
 
   public static void reportUnsupportedRetries(
-      @Nullable String engineId, boolean descriptorSupported, boolean taskSupported) {
+      @Nullable String engineId,
+      boolean descriptorSupported,
+      boolean taskSupported
+  ) {
     String engine = nonEmptyOrUnknown(engineId);
     if (!TestEventsHandlerHolder.markUnsupportedRetriesReported(engine)) {
       return;
@@ -31,36 +34,32 @@ public final class RetrySupportTelemetry {
     String frameworkVersion = nonEmptyOrUnknown(TestEventsHandlerHolder.getEngineVersion(engineId));
     Package pkg = TestDescriptor.class.getPackage();
     String platformVersion = nonEmptyOrUnknown(pkg != null ? pkg.getImplementationVersion() : null);
-    String reason =
-        !descriptorSupported && !taskSupported
-            ? "descriptor_and_task_unsupported"
-            : !descriptorSupported ? "descriptor_copy_unsupported" : "task_creation_unsupported";
+    String reason = !descriptorSupported && !taskSupported
+        ? "descriptor_and_task_unsupported"
+        : !descriptorSupported ? "descriptor_copy_unsupported" : "task_creation_unsupported";
 
-    String message =
-        "Test retries are not supported for "
-            + framework
-            + " (version="
-            + frameworkVersion
-            + ", engine="
-            + engine
-            + ", junit_platform="
-            + platformVersion
-            + "): "
-            + reason
-            + ". Continuing without retries.";
+    String message = "Test retries are not supported for "
+        + framework
+        + " (version="
+        + frameworkVersion
+        + ", engine="
+        + engine
+        + ", junit_platform="
+        + platformVersion
+        + "): "
+        + reason
+        + ". Continuing without retries.";
 
-    String tags =
-        "ci_visibility:true,test_framework:"
-            + sanitizeTag(framework)
-            + ",test_framework_version:"
-            + sanitizeTag(frameworkVersion)
-            + ",test_engine:"
-            + sanitizeTag(engine)
-            + ",junit_platform_version:"
-            + sanitizeTag(platformVersion)
-            + ",retry_unsupported_reason:"
-            + reason;
-
+    String tags = "ci_visibility:true,test_framework:"
+        + sanitizeTag(framework)
+        + ",test_framework_version:"
+        + sanitizeTag(frameworkVersion)
+        + ",test_engine:"
+        + sanitizeTag(engine)
+        + ",junit_platform_version:"
+        + sanitizeTag(platformVersion)
+        + ",retry_unsupported_reason:"
+        + reason;
     // Exclude SLF4J forwarding so DDTelemetryLogger does not send a second unformatted entry.
     LOGGER.warn(LogCollector.EXCLUDE_TELEMETRY, "{}", message);
     LogCollector.get().addLogMessage("WARN", message, null, tags);

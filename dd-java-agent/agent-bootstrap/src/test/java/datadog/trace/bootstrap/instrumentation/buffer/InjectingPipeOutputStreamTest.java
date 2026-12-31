@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import java.io.ByteArrayOutputStream;
 import java.io.FilterOutputStream;
 import java.io.IOException;
@@ -58,45 +57,76 @@ class InjectingPipeOutputStreamTest {
   }
 
   @TableTest({
-    "scenario      | body                                      | marker            | contentToInject         | expected                                                      ",
-    "found         | '<html><head><foo/></head><body/></html>' | '</head>'         | '<script>true</script>' | '<html><head><foo/><script>true</script></head><body/></html>'",
-    "not found     | '<html><body/></html>'                    | '</head>'         | '<something/>'          | '<html><body/></html>'                                        ",
-    "longer marker | '<foo/>'                                  | '<longerThanFoo>' | '<nothing>'             | '<foo/>'                                                      "
+      "scenario      | body                                      | marker            | "
+      + "contentToInject         | expected                                                "
+      + "      ",
+      "found         | '<html><head><foo/></head><body/></html>' | '</head>'         | "
+      + "'<script>true</script>' | "
+      + "'<html><head><foo/><script>true</script></head><body/></html>'",
+      "not found     | '<html><body/></html>'                    | '</head>'         | "
+      + "'<something/>'          | '<html><body/></html>'                                  "
+      + "      ",
+      "longer marker | '<foo/>'                                  | '<longerThanFoo>' | "
+      + "'<nothing>'             | '<foo/>'                                                "
+      + "      "
   })
   void shouldFilterABufferAndInjectIfFound(
-      String body, String marker, String contentToInject, String expected) throws IOException {
+      String body,
+      String marker,
+      String contentToInject,
+      String expected
+  ) throws IOException {
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
-    try (Writer piped =
-        new OutputStreamWriter(
-            new InjectingPipeOutputStream(
-                downstream, marker.getBytes(UTF_8), contentToInject.getBytes(UTF_8)),
-            UTF_8)) {
+    try (Writer piped = new OutputStreamWriter(
+        new InjectingPipeOutputStream(
+            downstream,
+            marker.getBytes(UTF_8),
+            contentToInject.getBytes(UTF_8)
+        ),
+        UTF_8
+    )) {
       piped.write(body);
     }
     assertArrayEquals(expected.getBytes(UTF_8), downstream.toByteArray());
   }
 
   @TableTest({
-    "scenario                  | body                                                            | marker            | contentToInject         | glitchesAt | expected                                                      ",
-    // write fails after the content has been injected
-    "fails after injection     | ['<html>', '<head>', '<foo/>', '</head>', '<body/>', '</html>'] | '</head>'         | '<script>true</script>' | 60         | '<html><head><foo/><script>true</script></head><body/></html>'",
-    // write fails before the content has been injected
-    "fails before injection    | ['<html>', '<head>', '<foo/>', '</head>', '<body/>', '</html>'] | '</head>'         | '<script>true</script>' | 20         | '<html><head><foo/></head><body/></html>'                     ",
-    // write fails after having filled the buffer. The last line is written twice
-    "fails after buffer filled | ['<html>', '<body/>', '</html>']                                | '</head>'         | '<something/>'          | 10         | '<html><body/></h</html>'                                     ",
-    // expected broken since the real write happens at close (drain) being the content smaller
-    // than the buffer. And retry on close is not a common practice. Hence, we suppose loosing
-    // content
-    "fails at close            | ['<foo/>']                                                      | '<longerThanFoo>' | '<nothing>'             | 3          | '<f'                                                          "
+      "scenario                  | body                                                  "
+      + "          | marker            | contentToInject         | glitchesAt | expected   "
+      + "                                                   ",
+      // write fails after the content has been injected
+      "fails after injection     | ['<html>', '<head>', '<foo/>', '</head>', '<body/>', "
+      + "'</html>'] | '</head>'         | '<script>true</script>' | 60         | "
+      + "'<html><head><foo/><script>true</script></head><body/></html>'",
+      // write fails before the content has been injected
+      "fails before injection    | ['<html>', '<head>', '<foo/>', '</head>', '<body/>', "
+      + "'</html>'] | '</head>'         | '<script>true</script>' | 20         | "
+      + "'<html><head><foo/></head><body/></html>'                     ",
+      // write fails after having filled the buffer. The last line is written twice
+      "fails after buffer filled | ['<html>', '<body/>', '</html>']                      "
+      + "          | '</head>'         | '<something/>'          | 10         | "
+      + "'<html><body/></h</html>'                                     ",
+      // expected broken since the real write happens at close (drain) being the content smaller
+      // than the buffer. And retry on close is not a common practice. Hence, we suppose loosing
+      // content
+      "fails at close            | ['<foo/>']                                            "
+      + "          | '<longerThanFoo>' | '<nothing>'             | 3          | '<f'       "
+      + "                                                   "
   })
   void shouldBeResilientToExceptionsWhenWriting(
-      List<String> body, String marker, String contentToInject, int glitchesAt, String expected)
-      throws IOException {
+      List<String> body,
+      String marker,
+      String contentToInject,
+      int glitchesAt,
+      String expected
+  ) throws IOException {
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     GlitchedOutputStream downstream = new GlitchedOutputStream(baos, glitchesAt);
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, marker.getBytes(UTF_8), contentToInject.getBytes(UTF_8));
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        marker.getBytes(UTF_8),
+        contentToInject.getBytes(UTF_8)
+    );
     try {
       for (String line : body) {
         byte[] bytes = line.getBytes(UTF_8);
@@ -122,9 +152,14 @@ class InjectingPipeOutputStreamTest {
     byte[] testBytes = "test content".getBytes(UTF_8);
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
     AtomicLong counter = new AtomicLong();
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, MARKER_BYTES, CONTEXT_BYTES, null, counter::addAndGet, null);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        null,
+        counter::addAndGet,
+        null
+    );
 
     piped.write(testBytes);
     piped.close();
@@ -138,9 +173,14 @@ class InjectingPipeOutputStreamTest {
     byte[] testBytes = "test".getBytes(UTF_8);
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
     AtomicLong counter = new AtomicLong();
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, MARKER_BYTES, CONTEXT_BYTES, null, counter::addAndGet, null);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        null,
+        counter::addAndGet,
+        null
+    );
 
     for (byte testByte : testBytes) {
       piped.write(testByte);
@@ -156,9 +196,14 @@ class InjectingPipeOutputStreamTest {
     String testContent = "test content";
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
     AtomicLong counter = new AtomicLong();
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, MARKER_BYTES, CONTEXT_BYTES, null, counter::addAndGet, null);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        null,
+        counter::addAndGet,
+        null
+    );
 
     piped.write(testContent.substring(0, 5).getBytes(UTF_8));
     piped.write(testContent.substring(5, 6).getBytes(UTF_8));
@@ -170,27 +215,38 @@ class InjectingPipeOutputStreamTest {
   }
 
   @TableTest({
-    "scenario                 | payload                                              | expected                                                              | expectedInjections",
-    "without a marker         | '<html><body>safe</body></html>'                     | '<html><body>safe</body></html>'                                      | 0                 ",
-    "with a marker            | '<html><head>dynamic</head><body>safe</body></html>' | '<html><head>dynamic<script></script></head><body>safe</body></html>' | 1                 ",
-    "with a marker at the end | '<html><head>dynamic-content</head>'                 | '<html><head>dynamic-content<script></script></head>'                 | 1                 "
+      "scenario                 | payload                                              | "
+      + "expected                                                              | "
+      + "expectedInjections",
+      "without a marker         | '<html><body>safe</body></html>'                     | "
+      + "'<html><body>safe</body></html>'                                      | 0         "
+      + "        ",
+      "with a marker            | '<html><head>dynamic</head><body>safe</body></html>' | "
+      + "'<html><head>dynamic<script></script></head><body>safe</body></html>' | 1         "
+      + "        ",
+      "with a marker at the end | '<html><head>dynamic-content</head>'                 | "
+      + "'<html><head>dynamic-content<script></script></head>'                 | 1         "
+      + "        "
   })
   void shouldHonorNonZeroOffsetsInBulkWrites(
-      String payload, String expected, int expectedInjections) throws IOException {
+      String payload,
+      String expected,
+      int expectedInjections
+  ) throws IOException {
     String prefix = "ignored-prefix";
     byte[] payloadBytes = payload.getBytes(UTF_8);
     byte[] source = (prefix + payload + "ignored-suffix").getBytes(UTF_8);
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
     AtomicLong counter = new AtomicLong();
     AtomicInteger injections = new AtomicInteger();
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream,
-            MARKER_BYTES,
-            CONTEXT_BYTES,
-            injections::incrementAndGet,
-            counter::addAndGet,
-            null);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        injections::incrementAndGet,
+        counter::addAndGet,
+        null
+    );
 
     piped.write(source, prefix.getBytes(UTF_8).length, payloadBytes.length);
     piped.close();
@@ -214,7 +270,9 @@ class InjectingPipeOutputStreamTest {
     piped.close();
 
     assertArrayEquals(
-        "abc<script></script></head>0123456789</head>".getBytes(UTF_8), downstream.toByteArray());
+        "abc<script></script></head>0123456789</head>".getBytes(UTF_8),
+        downstream.toByteArray()
+    );
   }
 
   @Test
@@ -234,17 +292,22 @@ class InjectingPipeOutputStreamTest {
   @Test
   void shouldCallTimingCallbackWhenInjectionHappens() throws IOException {
     OutputStream downstream = mock(OutputStream.class);
-    doAnswer(
-            invocation -> {
-              Thread.sleep(1); // simulate slow write
-              return null;
-            })
-        .when(downstream)
-        .write(any(byte[].class));
+    doAnswer(invocation -> {
+      // simulate slow write
+      Thread.sleep(1);
+      return null;
+    })
+      .when(downstream)
+      .write(any(byte[].class));
     LongConsumer timingCallback = mock(LongConsumer.class);
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, MARKER_BYTES, CONTEXT_BYTES, null, null, timingCallback);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        null,
+        null,
+        timingCallback
+    );
 
     piped.write("<html><head></head><body></body></html>".getBytes(UTF_8));
     piped.close();
@@ -256,9 +319,14 @@ class InjectingPipeOutputStreamTest {
   void shouldNotCallTimingCallbackWhenNoInjectionHappens() throws IOException {
     ByteArrayOutputStream downstream = new ByteArrayOutputStream();
     LongConsumer timingCallback = mock(LongConsumer.class);
-    InjectingPipeOutputStream piped =
-        new InjectingPipeOutputStream(
-            downstream, MARKER_BYTES, CONTEXT_BYTES, null, null, timingCallback);
+    InjectingPipeOutputStream piped = new InjectingPipeOutputStream(
+        downstream,
+        MARKER_BYTES,
+        CONTEXT_BYTES,
+        null,
+        null,
+        timingCallback
+    );
 
     piped.write("no marker here".getBytes(UTF_8));
     piped.close();

@@ -3,7 +3,6 @@ package datadog.trace.core.otlp.logs;
 import static datadog.trace.core.monitor.OtelExporterId.Signal.LOG;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.OTLP_LOGS_EXPORTER;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -19,21 +18,20 @@ import datadog.trace.core.otlp.common.OtlpSender;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Periodic service to collect OpenTelemetry logs and export them over OTLP. */
+/**
+ * Periodic service to collect OpenTelemetry logs and export them over OTLP.
+ */
 public final class OtlpLogsService {
   private static final Logger LOGGER = LoggerFactory.getLogger(OtlpLogsService.class);
-
   public static final OtlpLogsService INSTANCE = new OtlpLogsService(Config.get());
-
   private final int intervalMillis;
   private final OtlpLogsCollector collector;
   private final OtlpSender sender;
-
-  /** The identity of this service's sender; null when there is no sender. */
+  /**
+   * The identity of this service's sender; null when there is no sender.
+   */
   private final OtelExporterId exporter;
-
   private volatile ExportRecorder exportRecorder = ExportRecorder.NO_OP;
-
   private volatile Thread exporterThread;
 
   OtlpLogsService(Config config) {
@@ -41,33 +39,33 @@ public final class OtlpLogsService {
     switch (config.getOtlpLogsProtocol()) {
       case GRPC:
         this.collector = OtlpLogsProtoCollector.INSTANCE;
-        this.sender =
-            new OtlpGrpcSender(
-                config.getOtlpLogsEndpoint(),
-                "/opentelemetry.proto.collector.logs.v1.LogsService/Export",
-                config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+        this.sender = new OtlpGrpcSender(
+            config.getOtlpLogsEndpoint(),
+            "/opentelemetry.proto.collector.logs.v1.LogsService/Export",
+            config.getOtlpLogsHeaders(),
+            config.getOtlpLogsTimeout(),
+            config.getOtlpLogsCompression()
+        );
         break;
       case HTTP_PROTOBUF:
         this.collector = OtlpLogsProtoCollector.INSTANCE;
-        this.sender =
-            new OtlpHttpSender(
-                config.getOtlpLogsEndpoint(),
-                "/v1/logs",
-                config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+        this.sender = new OtlpHttpSender(
+            config.getOtlpLogsEndpoint(),
+            "/v1/logs",
+            config.getOtlpLogsHeaders(),
+            config.getOtlpLogsTimeout(),
+            config.getOtlpLogsCompression()
+        );
         break;
       case HTTP_JSON:
         this.collector = OtlpLogsJsonCollector.INSTANCE;
-        this.sender =
-            new OtlpHttpSender(
-                config.getOtlpLogsEndpoint(),
-                "/v1/logs",
-                config.getOtlpLogsHeaders(),
-                config.getOtlpLogsTimeout(),
-                config.getOtlpLogsCompression());
+        this.sender = new OtlpHttpSender(
+            config.getOtlpLogsEndpoint(),
+            "/v1/logs",
+            config.getOtlpLogsHeaders(),
+            config.getOtlpLogsTimeout(),
+            config.getOtlpLogsCompression()
+        );
         break;
       default:
         LOGGER.debug("Unsupported OTLP logs protocol: {}", config.getOtlpLogsProtocol());
@@ -82,7 +80,8 @@ public final class OtlpLogsService {
       OtlpLogsCollector collector,
       OtlpSender sender,
       OtlpConfig.Protocol protocol,
-      int intervalMillis) {
+      int intervalMillis
+  ) {
     this.intervalMillis = intervalMillis;
     this.collector = collector;
     this.sender = sender;
@@ -108,7 +107,9 @@ public final class OtlpLogsService {
     return exporter;
   }
 
-  /** Starts the exporter thread, reporting each export to {@code healthMetrics}. */
+  /**
+   * Starts the exporter thread, reporting each export to {@code healthMetrics}.
+   */
   public void start(HealthMetrics healthMetrics) {
     if (sender == null) {
       return;
@@ -120,7 +121,9 @@ public final class OtlpLogsService {
     exporterThread.start();
   }
 
-  /** Reports each export from now on to {@code healthMetrics}. */
+  /**
+   * Reports each export from now on to {@code healthMetrics}.
+   */
   @VisibleForTesting
   void recordExportsTo(HealthMetrics healthMetrics) {
     this.exportRecorder = ExportRecorder.create(healthMetrics, exporter);
@@ -155,7 +158,9 @@ public final class OtlpLogsService {
     }
   }
 
-  /** Collects and sends one batch of logs, waiting up to the export interval for them. */
+  /**
+   * Collects and sends one batch of logs, waiting up to the export interval for them.
+   */
   @VisibleForTesting
   void exportBatch() {
     ExportRecorder.Export export = null;

@@ -6,7 +6,6 @@ import static java.util.Collections.singletonList;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
@@ -42,17 +41,19 @@ class OtelHealthMetricsCollectionTest {
     assertFalse(point.attrs.containsKey("error.type"));
     OtlpHistogramPoint histogram = (OtlpHistogramPoint) point.point;
     assertEquals(1.0, histogram.count);
-    assertEquals(1, histogram.bucketCounts.size()); // empty bucket advice: a single bucket
+    // empty bucket advice: a single bucket
+    assertEquals(1, histogram.bucketCounts.size());
     // no explicit bounds, so the encoder doesn't add an overflow bucket
     assertEquals(singletonList(Double.POSITIVE_INFINITY), histogram.bucketBoundaries);
     assertEquals(0.25, histogram.sum);
   }
 
   private static DataPointEntry onlyPoint(OtelMetricCollector collector, OtelComponentId reader) {
-    List<DataPointEntry> points =
-        collector.points(COLLECTION).stream()
-            .filter(point -> reader.name().equals(point.attrs.get("otel.component.name")))
-            .collect(toList());
+    List<DataPointEntry> points = collector
+      .points(COLLECTION)
+      .stream()
+      .filter(point -> reader.name().equals(point.attrs.get("otel.component.name")))
+      .collect(toList());
     assertEquals(1, points.size());
     return points.get(0);
   }

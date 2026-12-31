@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.ProductTraceSource;
 import datadog.trace.common.writer.ListWriter;
@@ -30,9 +29,7 @@ import org.junit.jupiter.api.Test;
  * yet serialize exactly what an eagerly created empty instance would.
  */
 class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
-
   private static final String TRACE_ID_128 = "640cfd8d00000000abcdef0123456789";
-
   private CoreTracer tracer;
 
   @BeforeEach
@@ -115,17 +112,22 @@ class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
 
     assertTrue(child.spanContext().hasOwnPropagationTags());
     assertEquals("probe", ownTags(child).get("_dd.p.debug"));
-    assertFalse(root.spanContext().getPropagationTags().createTagMap().containsKey("_dd.p.debug"));
+    assertFalse(root
+      .spanContext()
+      .getPropagationTags()
+      .createTagMap()
+      .containsKey("_dd.p.debug"));
   }
 
-  /** A tracer-level {@code _dd.parent_id} is hidden on local children, as on the root. */
+  /**
+   * A tracer-level {@code _dd.parent_id} is hidden on local children, as on the root.
+   */
   @Test
   void inheritedParentIdIsClearedOnLocalChildren() {
-    CoreTracer configured =
-        tracerBuilder()
-            .writer(new ListWriter())
-            .defaultSpanTags(Collections.singletonMap(PARENT_ID, "configured"))
-            .build();
+    CoreTracer configured = tracerBuilder()
+      .writer(new ListWriter())
+      .defaultSpanTags(Collections.singletonMap(PARENT_ID, "configured"))
+      .build();
     try {
       DDSpan root = (DDSpan) configured.buildSpan("test", "root").start();
       DDSpan child =
@@ -138,7 +140,9 @@ class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
     }
   }
 
-  /** A child of another tracer's span keeps its own tags, built by its own tracer. */
+  /**
+   * A child of another tracer's span keeps its own tags, built by its own tracer.
+   */
   @Test
   void childOfAnotherTracersSpanHoldsItsOwnPropagationTags() {
     CoreTracer other = tracerBuilder().writer(new ListWriter()).build();
@@ -156,8 +160,8 @@ class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
   private DDSpan extractedRoot(DDTraceId traceId, String header) {
     PropagationTags propagationTags =
         tracer
-            .getPropagationTagsFactory()
-            .fromHeaderValue(PropagationTags.HeaderType.DATADOG, header);
+      .getPropagationTagsFactory()
+      .fromHeaderValue(PropagationTags.HeaderType.DATADOG, header);
     ExtractedContext extracted =
         new ExtractedContext(traceId, 456, SAMPLER_KEEP, null, propagationTags, DATADOG);
     return (DDSpan) tracer.buildSpan("test", "root").asChildOf(extracted).start();
@@ -167,7 +171,9 @@ class ChildSpanPropagationTagsTest extends DDCoreJavaSpecification {
     return (DDSpan) tracer.buildSpan("test", "child").asChildOf(parent.spanContext()).start();
   }
 
-  /** What a child span's eagerly created empty propagation tags serialized to. */
+  /**
+   * What a child span's eagerly created empty propagation tags serialized to.
+   */
   private Map<String, String> expectedOwnTags(DDSpan span) {
     PropagationTags empty = tracer.getPropagationTagsFactory().empty();
     empty.updateTraceIdHighOrderBits(span.getTraceId().toHighOrderLong());

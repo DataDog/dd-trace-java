@@ -4,7 +4,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.Executors.newFixedThreadPool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -32,7 +31,6 @@ class RecordHeaderConcurrentReadForkedTest extends AbstractInstrumentationTest {
     HEAP,
     DIRECT,
     READ_ONLY;
-
     ByteBuffer wrap(byte[] bytes) {
       switch (this) {
         case DIRECT:
@@ -54,10 +52,10 @@ class RecordHeaderConcurrentReadForkedTest extends AbstractInstrumentationTest {
       RecordHeader[] headers = new RecordHeader[512];
       BufferType[] valueBufferTypes = BufferType.values();
       for (int i = 0; i < headers.length; i++) {
-        headers[i] =
-            new RecordHeader(
-                keyBufferType.wrap("traceparent".getBytes(UTF_8)),
-                valueBufferTypes[i % valueBufferTypes.length].wrap(new byte[] {'a'}));
+        headers[i] = new RecordHeader(
+            keyBufferType.wrap("traceparent".getBytes(UTF_8)),
+            valueBufferTypes[i % valueBufferTypes.length].wrap(new byte[] {'a'})
+        );
       }
 
       int readers = 16;
@@ -74,7 +72,9 @@ class RecordHeaderConcurrentReadForkedTest extends AbstractInstrumentationTest {
               // Race value materialization independently of key decoding.
               startRead.await(10, TimeUnit.SECONDS);
               assertEquals(
-                  "a", extract ? access.utf8Value(header) : new String(header.value(), UTF_8));
+                  "a",
+                  extract ? access.utf8Value(header) : new String(header.value(), UTF_8)
+              );
             }
             return null;
           });

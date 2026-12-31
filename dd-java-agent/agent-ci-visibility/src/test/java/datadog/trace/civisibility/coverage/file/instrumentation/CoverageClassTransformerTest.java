@@ -3,7 +3,6 @@ package datadog.trace.civisibility.coverage.file.instrumentation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.civisibility.coverage.CoveragePerTestBridge;
 import datadog.trace.api.civisibility.coverage.CoverageProbes;
@@ -21,7 +20,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class CoverageClassTransformerTest {
-
   private static final String PACKAGE_PREFIX =
       "datadog/trace/civisibility/coverage/file/instrumentation/";
 
@@ -31,32 +29,31 @@ class CoverageClassTransformerTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "<init>",
-        "<clinit>",
-        "$init$",
-        "play$api$Logging$_setter_$logger_$eq",
-        "datadog$trace$civisibility$coverage$file$instrumentation$ScalaLoggingTrait$_setter_$logName_$eq",
-        "$lessinit$greater$default$1",
-        "$lessinit$greater$default$12"
-      })
+  @ValueSource(strings = {
+      "<init>",
+      "<clinit>",
+      "$init$",
+      "play$api$Logging$_setter_$logger_$eq",
+      "datadog$trace$civisibility$coverage$file$instrumentation$ScalaLoggingTrait$_"
+      + "setter_$logName_$eq",
+      "$lessinit$greater$default$1",
+      "$lessinit$greater$default$12"
+  })
   void isConstructorOrInitializerMatchesConstructorsAndInitializers(String methodName) {
     assertTrue(CoverageUtils.isConstructorOrInitializer(methodName));
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "doWork",
-        "init",
-        "clinit",
-        "mutableTag_$eq",
-        "apply",
-        "lambda$test$0",
-        "$anonfun$new$1",
-        "setter"
-      })
+  @ValueSource(strings = {
+      "doWork",
+      "init",
+      "clinit",
+      "mutableTag_$eq",
+      "apply",
+      "lambda$test$0",
+      "$anonfun$new$1",
+      "setter"
+  })
   void isConstructorOrInitializerDoesNotMatchRegularMethods(String methodName) {
     assertFalse(CoverageUtils.isConstructorOrInitializer(methodName));
   }
@@ -87,28 +84,27 @@ class CoverageClassTransformerTest {
     TransformingClassLoader loader = newLoader(true);
     Class<?> serviceClass = loader.loadClass(JavaSampleService.class.getName());
     Class<?> callerClass = loader.loadClass(JavaSampleCaller.class.getName());
-
     // Instantiation runs both <clinit> and <init>, neither should record coverage.
     Object service = serviceClass.getDeclaredConstructor().newInstance();
     assertFalse(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
-        "Constructor and static initializer must not record coverage when excluded");
-
+        "Constructor and static initializer must not record coverage when excluded"
+    );
     // Calling a regular method on the service must record coverage.
     Method compute = serviceClass.getDeclaredMethod("compute");
     assertEquals(42, compute.invoke(service));
     assertTrue(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
-        "Regular method invocation must record coverage");
-
+        "Regular method invocation must record coverage"
+    );
     // Accessing a static field from another class's regular method must still record coverage.
     probes.recordedClassNames.clear();
     Method readStaticField = callerClass.getDeclaredMethod("readStaticToken");
     readStaticField.invoke(null);
     assertTrue(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
-        "External field access from a regular method must still record coverage");
-
+        "External field access from a regular method must still record coverage"
+    );
     // Reading another class's field from inside a constructor must still record the field owner
     // (without recording the constructor's own class).
     probes.recordedClassNames.clear();
@@ -116,10 +112,12 @@ class CoverageClassTransformerTest {
     fieldReaderCtorClass.getDeclaredConstructor().newInstance();
     assertFalse(
         probes.recordedClassNames.contains(JavaFieldReadingConstructor.class.getName()),
-        "Constructor's own class must not be recorded when excluded");
+        "Constructor's own class must not be recorded when excluded"
+    );
     assertTrue(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
-        "External field read from inside a constructor must still record the field owner");
+        "External field read from inside a constructor must still record the field owner"
+    );
   }
 
   @Test
@@ -140,8 +138,11 @@ class CoverageClassTransformerTest {
 
     assertTrue(probes.recordedClassNames.contains(serviceName));
     assertTrue(
-        probes.recordedClassNames.stream().anyMatch(name -> name.startsWith(traitName)),
-        "Trait initializer should be recorded in default mode");
+        probes.recordedClassNames
+          .stream()
+          .anyMatch(name -> name.startsWith(traitName)),
+        "Trait initializer should be recorded in default mode"
+    );
     assertTrue(probes.recordedClassNames.contains(depName));
   }
 
@@ -163,50 +164,48 @@ class CoverageClassTransformerTest {
     Class<?> serviceClass = loader.loadClass(serviceName);
     Class<?> depClass = loader.loadClass(depName);
     Class<?> companionClass = loader.loadClass(companionName);
-
     // 1. Primary constructor with trait $init$ + $_setter_$ + dependency construction: no coverage.
     Object dep = depClass.getDeclaredConstructor().newInstance();
     Object service = serviceClass.getDeclaredConstructor(depClass).newInstance(dep);
-
     // 2. Secondary constructor + default constructor parameter helper
     // ($lessinit$greater$default$1):
     serviceClass.getDeclaredConstructor(String.class).newInstance("secondary");
     Method defaultArgHelper = serviceClass.getDeclaredMethod("$lessinit$greater$default$1");
     Object defaultDep = defaultArgHelper.invoke(null);
     serviceClass.getDeclaredConstructor(depClass).newInstance(defaultDep);
-
     // 3. Companion object static initialization (<clinit> + <init>) via MODULE$ access:
     companionClass.getField("MODULE$").get(null);
 
     assertEquals(
         Collections.emptySet(),
         probes.recordedClassNames,
-        "Constructing Scala classes, traits, and companion objects must not record coverage");
-
+        "Constructing Scala classes, traits, and companion objects must not record coverage"
+    );
     // 4. Regular method on service records service and dependency.
     assertEquals("svc-42", serviceClass.getDeclaredMethod("work").invoke(service));
     assertTrue(probes.recordedClassNames.contains(serviceName));
     assertTrue(probes.recordedClassNames.contains(depName));
-    assertFalse(probes.recordedClassNames.stream().anyMatch(name -> name.startsWith(traitName)));
-
+    assertFalse(probes.recordedClassNames
+      .stream()
+      .anyMatch(name -> name.startsWith(traitName)));
     // 5. Regular method on trait records trait (Scala 2.11 uses $class, Scala 2.12+/3 uses trait).
     probes.recordedClassNames.clear();
     serviceClass.getDeclaredMethod("format", String.class).invoke(service, "hello");
     assertTrue(
-        probes.recordedClassNames.stream().anyMatch(name -> name.startsWith(traitName)),
-        "Regular method on trait must record trait coverage");
-
+        probes.recordedClassNames
+          .stream()
+          .anyMatch(name -> name.startsWith(traitName)),
+        "Regular method on trait must record trait coverage"
+    );
     // 6. Regular mutable var setter (mutableTag_$eq) is NOT excluded.
     probes.recordedClassNames.clear();
     serviceClass.getDeclaredMethod("mutableTag_$eq", String.class).invoke(service, "updated");
     assertTrue(probes.recordedClassNames.contains(serviceName));
-
     // 7. Regular method on companion object records companion object.
     probes.recordedClassNames.clear();
     Object companion = companionClass.getField("MODULE$").get(null);
     assertEquals("default", companionClass.getDeclaredMethod("helper").invoke(companion));
     assertTrue(probes.recordedClassNames.contains(companionName));
-
     // 8. ScalaTest fixture-context object pattern (in new Fixture { service.work() }):
     // Calling service.work() from inside an anonymous class constructor still records service.
     probes.recordedClassNames.clear();
@@ -216,8 +215,8 @@ class CoverageClassTransformerTest {
     assertEquals("svc-42", runMethod.invoke(runner, service));
     assertTrue(
         probes.recordedClassNames.contains(serviceName),
-        "Method exercised inside an anonymous fixture constructor must still be recorded");
-
+        "Method exercised inside an anonymous fixture constructor must still be recorded"
+    );
     // 9. ScalaTest fixture-context constructor reading a field owned by another class still
     // records the field owner (so TIA does not skip the test when the field owner changes).
     probes.recordedClassNames.clear();
@@ -226,18 +225,23 @@ class CoverageClassTransformerTest {
     readFieldInFixture.invoke(runner);
     assertTrue(
         probes.recordedClassNames.contains(JavaSampleService.class.getName()),
-        "External field read inside an anonymous fixture constructor must record the field owner");
+        "External field read inside an anonymous fixture constructor must record the field owner"
+    );
     assertFalse(
-        probes.recordedClassNames.stream().anyMatch(name -> name.contains("$anon$")),
-        "Anonymous fixture constructor class itself must not be recorded when excluded");
+        probes.recordedClassNames
+          .stream()
+          .anyMatch(name -> name.contains("$anon$")),
+        "Anonymous fixture constructor class itself must not be recorded when excluded"
+    );
   }
 
   private static TransformingClassLoader newLoader(boolean excludeConstructors) {
     Predicate<String> filter = className -> className.startsWith(PACKAGE_PREFIX);
-    CoverageClassTransformer transformer =
-        new CoverageClassTransformer(filter, excludeConstructors);
+    CoverageClassTransformer transformer = new CoverageClassTransformer(filter, excludeConstructors);
     return new TransformingClassLoader(
-        CoverageClassTransformerTest.class.getClassLoader(), transformer);
+        CoverageClassTransformerTest.class.getClassLoader(),
+        transformer
+    );
   }
 
   public static class JavaSampleService {
@@ -305,7 +309,8 @@ class CoverageClassTransformerTest {
           && !name.equals(CoverageClassTransformerTest.class.getName())
           && !name.startsWith(CoverageClassTransformerTest.class.getName() + "$RecordingProbes")
           && !name.startsWith(
-              CoverageClassTransformerTest.class.getName() + "$TransformingClassLoader")) {
+              CoverageClassTransformerTest.class.getName() + "$TransformingClassLoader"
+      )) {
         synchronized (getClassLoadingLock(name)) {
           Class<?> loaded = findLoadedClass(name);
           if (loaded == null) {

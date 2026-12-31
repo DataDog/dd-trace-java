@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.BuildkiteInfo.BUILDKITE;
 import static datadog.trace.civisibility.ci.BuildkiteInfo.BUILDKITE_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class BuildkiteInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return BuildkiteInfo.BUILDKITE_PROVIDER_NAME;

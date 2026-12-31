@@ -7,9 +7,13 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
  * Kafka Streams instrumentation can unwrap them whatever kafka-clients version is in use.
  */
 public interface TracingIterableDelegator {
-  /** Used by the streams instrumentation to unwrap (disable) the iteration advice. */
+  /**
+   * Used by the streams instrumentation to unwrap (disable) the iteration advice.
+   */
   Iterable<ConsumerRecord<?, ?>> getDelegate();
 
-  /** The id of the Kafka cluster the records were polled from, or null if not known yet. */
+  /**
+   * The id of the Kafka cluster the records were polled from, or null if not known yet.
+   */
   String getClusterId();
 }

@@ -1,7 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.jfr;
 
 import static datadog.trace.api.sampling.PerRecordingRateLimiter.samplingWindowsPerRecording;
-
 import datadog.trace.api.profiling.ProfilingUploadPeriod;
 import datadog.trace.api.sampling.AdaptiveSampler;
 import java.time.Duration;
@@ -9,17 +8,19 @@ import jdk.jfr.Event;
 import jdk.jfr.EventType;
 
 public class WindowSampler<E extends Event> {
-
   private final Duration windowDuration;
   private final EventType sampleType;
   private volatile AdaptiveSampler sampler;
-
   // guarded by this
   private boolean started;
   private long uploadPeriodSeconds;
 
   protected WindowSampler(
-      Duration windowDuration, int samplesPerWindow, int lookback, Class<E> eventType) {
+      Duration windowDuration,
+      int samplesPerWindow,
+      int lookback,
+      Class<E> eventType
+  ) {
     this.windowDuration = windowDuration;
     sampler = newSampler(samplesPerWindow, lookback);
     sampleType = EventType.getEventType(eventType);
@@ -36,8 +37,7 @@ public class WindowSampler<E extends Event> {
     synchronized (this) {
       this.uploadPeriodSeconds = uploadPeriodSeconds;
     }
-    ProfilingUploadPeriod.addListener(
-        seconds -> onUploadPeriodChanged(samplesPerRecording, seconds));
+    ProfilingUploadPeriod.addListener(seconds -> onUploadPeriodChanged(samplesPerRecording, seconds));
   }
 
   private synchronized void onUploadPeriodChanged(int samplesPerRecording, long seconds) {

@@ -14,7 +14,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.BatchRecord;
 import com.aerospike.client.Key;
@@ -42,8 +41,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class BatchTracingListenerTest {
   static Stream<Arguments> terminalCallbacksArguments() {
     BatchRecord[] records = {
-      new BatchRecord(new Key("test", "set", "present"), false),
-      new BatchRecord(new Key("test", "set", "missing"), false)
+        new BatchRecord(new Key("test", "set", "present"), false),
+        new BatchRecord(new Key("test", "set", "missing"), false)
     };
     records[0].resultCode = ResultCode.OK;
     records[1].setError(ResultCode.KEY_NOT_FOUND_ERROR, false);
@@ -54,7 +53,8 @@ class BatchTracingListenerTest {
         Arguments.of(TerminalCallback.LIST_SUCCESS, new Object[] {Arrays.asList(records), false}),
         Arguments.of(TerminalCallback.LIST_FAILURE, new Object[] {error}),
         Arguments.of(TerminalCallback.SEQUENCE_SUCCESS, new Object[0]),
-        Arguments.of(TerminalCallback.SEQUENCE_FAILURE, new Object[] {error}));
+        Arguments.of(TerminalCallback.SEQUENCE_FAILURE, new Object[] {error})
+    );
   }
 
   @ParameterizedTest
@@ -62,24 +62,21 @@ class BatchTracingListenerTest {
   void terminalCallbacksPreserveArgumentsAndContext(TerminalCallback callback, Object[] expected) {
     Fixture fixture = new Fixture();
     AtomicInteger calls = new AtomicInteger();
-    Object listener =
-        mock(
-            callback.type,
-            invocation -> {
-              fixture.assertCapturedContext();
-              verify(fixture.span).finish();
-              Object[] args = invocation.getArguments();
-              assertEquals(expected.length, args.length);
-              for (int i = 0; i < expected.length; i++) {
-                if (expected[i] instanceof Boolean) {
-                  assertEquals(expected[i], args[i]);
-                } else {
-                  assertSame(expected[i], args[i]);
-                }
-              }
-              calls.incrementAndGet();
-              return null;
-            });
+    Object listener = mock(callback.type, invocation -> {
+      fixture.assertCapturedContext();
+      verify(fixture.span).finish();
+      Object[] args = invocation.getArguments();
+      assertEquals(expected.length, args.length);
+      for (int i = 0; i < expected.length; i++) {
+        if (expected[i] instanceof Boolean) {
+          assertEquals(expected[i], args[i]);
+        } else {
+          assertSame(expected[i], args[i]);
+        }
+      }
+      calls.incrementAndGet();
+      return null;
+    });
     BatchTracingListener wrapped = fixture.wrap(listener);
     try (ContextScope ignored = fixture.foreign.attach()) {
       callback.invoke(wrapped, expected);
@@ -111,17 +108,16 @@ class BatchTracingListenerTest {
   void terminalCallbackExceptionsKeepTheirIdentity(TerminalCallback callback, Object[] args) {
     Fixture fixture = new Fixture();
     IllegalStateException thrown = new IllegalStateException("delegate failed");
-    Object listener =
-        mock(
-            callback.type,
-            invocation -> {
-              fixture.assertCapturedContext();
-              throw thrown;
-            });
+    Object listener = mock(callback.type, invocation -> {
+      fixture.assertCapturedContext();
+      throw thrown;
+    });
     BatchTracingListener wrapped = fixture.wrap(listener);
     try (ContextScope ignored = fixture.foreign.attach()) {
       assertSame(
-          thrown, assertThrows(IllegalStateException.class, () -> callback.invoke(wrapped, args)));
+          thrown,
+          assertThrows(IllegalStateException.class, () -> callback.invoke(wrapped, args))
+      );
       assertSame(fixture.foreign, Context.current());
     }
     fixture.assertCompleted(1, 0);
@@ -134,28 +130,27 @@ class BatchTracingListenerTest {
     BatchRecord record = new BatchRecord(new Key("test", "set", "key"), false);
     AtomicInteger calls = new AtomicInteger();
     IllegalStateException thrown = new IllegalStateException("record failed");
-    BatchRecordSequenceListener listener =
-        new BatchRecordSequenceListener() {
-          @Override
-          public void onRecord(BatchRecord actual, int index) {
-            fixture.assertCapturedContext();
-            assertSame(record, actual);
-            assertEquals(calls.getAndIncrement(), index);
-            if (throwsOnLastRecord && index == 2) {
-              throw thrown;
-            }
-          }
+    BatchRecordSequenceListener listener = new BatchRecordSequenceListener() {
+      @Override
+      public void onRecord(BatchRecord actual, int index) {
+        fixture.assertCapturedContext();
+        assertSame(record, actual);
+        assertEquals(calls.getAndIncrement(), index);
+        if (throwsOnLastRecord && index == 2) {
+          throw thrown;
+        }
+      }
 
-          @Override
-          public void onSuccess() {
-            fixture.assertCapturedContext();
-          }
+      @Override
+      public void onSuccess() {
+        fixture.assertCapturedContext();
+      }
 
-          @Override
-          public void onFailure(AerospikeException exception) {
-            throw new AssertionError(exception);
-          }
-        };
+      @Override
+      public void onFailure(AerospikeException exception) {
+        throw new AssertionError(exception);
+      }
+    };
     BatchRecordSequenceListener wrapped = fixture.wrap(listener);
     try (ContextScope ignored = fixture.foreign.attach()) {
       for (int index = 0; index < 3; index++) {
@@ -163,7 +158,8 @@ class BatchTracingListenerTest {
         if (throwsOnLastRecord && index == 2) {
           assertSame(
               thrown,
-              assertThrows(IllegalStateException.class, () -> wrapped.onRecord(record, current)));
+              assertThrows(IllegalStateException.class, () -> wrapped.onRecord(record, current))
+          );
         } else {
           wrapped.onRecord(record, index);
         }
@@ -181,8 +177,7 @@ class BatchTracingListenerTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void noopCapturePreservesAmbientContextForRecordsAndRepeatedTerminals(
-      boolean throwsOnLastRecord) {
+  void noopCapturePreservesAmbientContextForRecordsAndRepeatedTerminals(boolean throwsOnLastRecord) {
     AgentSpan span = mock(AgentSpan.class, CALLS_REAL_METHODS);
     AgentSpan foreignSpan = mock(AgentSpan.class, CALLS_REAL_METHODS);
     ContextKey<String> marker = ContextKey.named("batch-noop-marker");
@@ -191,19 +186,17 @@ class BatchTracingListenerTest {
     AtomicInteger calls = new AtomicInteger();
     IllegalStateException thrown = new IllegalStateException("record failed");
     BatchRecordSequenceListener listener =
-        mock(
-            BatchRecordSequenceListener.class,
-            invocation -> {
-              Object[] args = invocation.getArguments();
-              assertSame(ambient, Context.current());
-              assertSame(foreignSpan, AgentSpan.fromContext(Context.current()));
-              assertEquals("foreign", Context.current().get(marker));
-              calls.incrementAndGet();
-              if (throwsOnLastRecord && args.length == 2 && (int) args[1] == 2) {
-                throw thrown;
-              }
-              return null;
-            });
+        mock(BatchRecordSequenceListener.class, invocation -> {
+      Object[] args = invocation.getArguments();
+      assertSame(ambient, Context.current());
+      assertSame(foreignSpan, AgentSpan.fromContext(Context.current()));
+      assertEquals("foreign", Context.current().get(marker));
+      calls.incrementAndGet();
+      if (throwsOnLastRecord && args.length == 2 && (int) args[1] == 2) {
+        throw thrown;
+      }
+      return null;
+    });
     BatchRecordSequenceListener wrapped =
         new BatchTracingListener(span, NoopContinuation.INSTANCE, listener);
     try (ContextScope ignored = ambient.attach()) {
@@ -211,7 +204,9 @@ class BatchTracingListenerTest {
       wrapped.onRecord(record, 1);
       if (throwsOnLastRecord) {
         assertSame(
-            thrown, assertThrows(IllegalStateException.class, () -> wrapped.onRecord(record, 2)));
+            thrown,
+            assertThrows(IllegalStateException.class, () -> wrapped.onRecord(record, 2))
+        );
       } else {
         wrapped.onRecord(record, 2);
       }
@@ -236,11 +231,23 @@ class BatchTracingListenerTest {
     try (ContextScope ignored = fixture.foreign.attach()) {
       ContextScope submission = fixture.captured.attach();
       BatchTracingListener.closeSubmission(
-          submission, batch, fixture.continuation, fixture.span, error, true);
+          submission,
+          batch,
+          fixture.continuation,
+          fixture.span,
+          error,
+          true
+      );
       assertSame(fixture.foreign, Context.current());
       fixture.assertCompleted(0, 1);
       BatchTracingListener.closeSubmission(
-          null, batch, fixture.continuation, fixture.span, error, true);
+          null,
+          batch,
+          fixture.continuation,
+          fixture.span,
+          error,
+          true
+      );
       assertSame(fixture.foreign, Context.current());
     }
     fixture.assertCompleted(0, 1);
@@ -255,7 +262,13 @@ class BatchTracingListenerTest {
     try (ContextScope ignored = fixture.foreign.attach()) {
       ContextScope submission = fixture.captured.attach();
       BatchTracingListener.closeSubmission(
-          submission, null, fixture.continuation, fixture.span, error, true);
+          submission,
+          null,
+          fixture.continuation,
+          fixture.span,
+          error,
+          true
+      );
       assertSame(fixture.foreign, Context.current());
     }
     fixture.assertCompleted(0, 1);
@@ -265,13 +278,10 @@ class BatchTracingListenerTest {
   @Test
   void combinedDelegateExposesEveryTypedCallbackIncludingSharedFailure() {
     Fixture fixture = new Fixture();
-    CombinedListener listener =
-        mock(
-            CombinedListener.class,
-            invocation -> {
-              fixture.assertCapturedContext();
-              return null;
-            });
+    CombinedListener listener = mock(CombinedListener.class, invocation -> {
+      fixture.assertCapturedContext();
+      return null;
+    });
     BatchTracingListener wrapped = fixture.wrap(listener);
     BatchRecord record = new BatchRecord(new Key("test", "set", "key"), false);
     BatchRecord[] records = {record};
@@ -303,14 +313,12 @@ class BatchTracingListenerTest {
     Fixture fixture = new Fixture();
     AtomicInteger calls = new AtomicInteger();
     BatchRecordSequenceListener listener =
-        mock(
-            BatchRecordSequenceListener.class,
-            invocation -> {
-              fixture.assertCapturedContext();
-              verify(fixture.span).finish();
-              calls.incrementAndGet();
-              return null;
-            });
+        mock(BatchRecordSequenceListener.class, invocation -> {
+      fixture.assertCapturedContext();
+      verify(fixture.span).finish();
+      calls.incrementAndGet();
+      return null;
+    });
     BatchTracingListener wrapped = fixture.wrap(listener);
     AerospikeException error = new AerospikeException("batch failed");
     try (ContextScope ignored = fixture.foreign.attach()) {
@@ -323,7 +331,13 @@ class BatchTracingListenerTest {
       }
       ContextScope submission = fixture.captured.attach();
       BatchTracingListener.closeSubmission(
-          submission, wrapped, fixture.continuation, fixture.span, error, true);
+          submission,
+          wrapped,
+          fixture.continuation,
+          fixture.span,
+          error,
+          true
+      );
       assertSame(fixture.foreign, Context.current());
     }
     assertEquals(2, calls.get());
@@ -337,16 +351,14 @@ class BatchTracingListenerTest {
     Fixture fixture = new Fixture();
     AerospikeException error = new AerospikeException("batch failed");
     doThrow(new BlockingException("decoration failed"))
-        .when(fixture.span)
-        .addThrowable(same(error), anyByte());
+      .when(fixture.span)
+      .addThrowable(same(error), anyByte());
     BatchRecordSequenceListener listener =
-        mock(
-            BatchRecordSequenceListener.class,
-            invocation -> {
-              fixture.assertCapturedContext();
-              verify(fixture.span).finish();
-              return null;
-            });
+        mock(BatchRecordSequenceListener.class, invocation -> {
+      fixture.assertCapturedContext();
+      verify(fixture.span).finish();
+      return null;
+    });
     try (ContextScope ignored = fixture.foreign.attach()) {
       fixture.wrap(nullDelegate ? null : listener).onFailure(error);
       assertSame(fixture.foreign, Context.current());
@@ -360,7 +372,11 @@ class BatchTracingListenerTest {
   }
 
   interface CombinedListener
-      extends BatchRecordArrayListener, BatchOperateListListener, BatchRecordSequenceListener {}
+      extends BatchRecordArrayListener,
+      BatchOperateListListener,
+      BatchRecordSequenceListener
+  {
+  }
 
   private enum TerminalCallback {
     ARRAY_SUCCESS(BatchRecordArrayListener.class),
@@ -369,7 +385,6 @@ class BatchTracingListenerTest {
     LIST_FAILURE(BatchOperateListListener.class),
     SEQUENCE_SUCCESS(BatchRecordSequenceListener.class),
     SEQUENCE_FAILURE(BatchRecordSequenceListener.class);
-
     final Class<?> type;
 
     TerminalCallback(Class<?> type) {

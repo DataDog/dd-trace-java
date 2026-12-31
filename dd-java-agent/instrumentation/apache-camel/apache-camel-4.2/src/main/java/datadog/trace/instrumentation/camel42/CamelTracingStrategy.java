@@ -17,9 +17,13 @@ import org.apache.camel.spi.RoutePolicyFactory;
 import org.apache.camel.support.EventNotifierSupport;
 import org.apache.camel.support.RoutePolicySupport;
 
-/** Installs the same public lifecycle seams used by Camel's own tracing extension. */
+/**
+ * Installs the same public lifecycle seams used by Camel's own tracing extension.
+ */
 public final class CamelTracingStrategy extends EventNotifierSupport
-    implements RoutePolicyFactory, InterceptStrategy {
+    implements RoutePolicyFactory,
+    InterceptStrategy
+{
   private final CamelContext context;
   private volatile Boolean nativeTracingPresent;
 
@@ -96,7 +100,11 @@ public final class CamelTracingStrategy extends EventNotifierSupport
 
   @Override
   public Processor wrapProcessorInInterceptors(
-      CamelContext context, NamedNode definition, Processor target, Processor nextTarget) {
+      CamelContext context,
+      NamedNode definition,
+      Processor target,
+      Processor nextTarget
+  ) {
     try {
       return target instanceof CamelTracingProcessor ? target : new CamelTracingProcessor(target);
     } catch (Throwable ignored) {
@@ -123,7 +131,8 @@ public final class CamelTracingStrategy extends EventNotifierSupport
   }
 
   public static final class Policy extends RoutePolicySupport
-      implements CamelInternalProcessorAdvice<Object> {
+      implements CamelInternalProcessorAdvice<Object>
+  {
     private final CamelTracingStrategy strategy;
     private Route route;
     private boolean completionRegistered;

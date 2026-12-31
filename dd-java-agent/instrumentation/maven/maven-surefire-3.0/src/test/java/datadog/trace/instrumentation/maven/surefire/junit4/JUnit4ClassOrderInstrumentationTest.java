@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.InstrumentationBridge;
@@ -44,9 +43,9 @@ import org.junit.runners.model.InitializationError;
 @WithConfig(key = CiVisibilityConfig.CIVISIBILITY_ENABLED, value = "true")
 @WithConfig(
     key = CiVisibilityConfig.CIVISIBILITY_TEST_ORDER,
-    value = CIConstants.FAIL_FAST_TEST_ORDER)
+    value = CIConstants.FAIL_FAST_TEST_ORDER
+)
 class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
-
   private Map<String, Integer> priorities;
   private AtomicInteger factoryCalls;
   private AtomicReference<Collection<LibraryCapability>> reportedCapabilities;
@@ -57,33 +56,29 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
     factoryCalls = new AtomicInteger();
     reportedCapabilities = new AtomicReference<>();
 
-    TestEventsHandler<?, ?> handler =
-        (TestEventsHandler<?, ?>)
-            Proxy.newProxyInstance(
-                TestEventsHandler.class.getClassLoader(),
-                new Class<?>[] {TestEventsHandler.class},
-                (proxy, method, args) -> {
-                  if ("executionPriority".equals(method.getName())) {
-                    TestIdentifier id = (TestIdentifier) args[0];
-                    return priorities.getOrDefault(id.getSuite(), 0);
-                  }
-                  return null;
-                });
+    TestEventsHandler<?, ?> handler = (TestEventsHandler<?, ?>) Proxy.newProxyInstance(TestEventsHandler.class
+      .getClassLoader(), new Class<?>[] {TestEventsHandler.class}, (proxy, method, args) -> {
+      if ("executionPriority".equals(method.getName())) {
+        TestIdentifier id = (TestIdentifier) args[0];
+        return priorities.getOrDefault(id.getSuite(), 0);
+      }
+      return null;
+    });
 
-    InstrumentationBridge.registerTestEventsHandlerFactory(
-        new TestEventsHandler.Factory() {
-          @Override
-          @SuppressWarnings("unchecked")
-          public <SuiteKey, TestKey> TestEventsHandler<SuiteKey, TestKey> create(
-              String component,
-              ContextStore<SuiteKey, datadog.trace.api.civisibility.DDTestSuite> suiteStore,
-              ContextStore<TestKey, datadog.trace.api.civisibility.DDTest> testStore,
-              Collection<LibraryCapability> capabilities) {
-            factoryCalls.incrementAndGet();
-            reportedCapabilities.set(capabilities);
-            return (TestEventsHandler<SuiteKey, TestKey>) handler;
-          }
-        });
+    InstrumentationBridge.registerTestEventsHandlerFactory(new TestEventsHandler.Factory() {
+      @Override
+      @SuppressWarnings("unchecked")
+      public <SuiteKey, TestKey> TestEventsHandler<SuiteKey, TestKey> create(
+          String component,
+          ContextStore<SuiteKey, datadog.trace.api.civisibility.DDTestSuite> suiteStore,
+          ContextStore<TestKey, datadog.trace.api.civisibility.DDTest> testStore,
+          Collection<LibraryCapability> capabilities
+      ) {
+        factoryCalls.incrementAndGet();
+        reportedCapabilities.set(capabilities);
+        return (TestEventsHandler<SuiteKey, TestKey>) handler;
+      }
+    });
   }
 
   @AfterEach
@@ -142,9 +137,9 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
   void preservesOrderWhenJupiterClassHasMissingRunWithRunner() throws Exception {
     Class<?> jupiterWithMissingRunner =
         loadWithoutRunner(JUnit5WithMissingRunner.class, MissingCustomRunner.class);
-    assertThrows(
-        TypeNotPresentException.class,
-        () -> jupiterWithMissingRunner.getAnnotation(RunWith.class).value());
+    assertThrows(TypeNotPresentException.class, () -> jupiterWithMissingRunner
+      .getAnnotation(RunWith.class)
+      .value());
 
     List<Class<?>> ordered = order(asList(JUnit5OnlyTestB.class, jupiterWithMissingRunner));
 
@@ -157,9 +152,9 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
   void preservesJUnit4OrderingWhenAnotherClassHasMissingRunWithRunner() throws Exception {
     Class<?> junit4WithMissingRunner =
         loadWithoutRunner(JUnit4WithMissingRunner.class, MissingCustomRunner.class);
-    assertThrows(
-        TypeNotPresentException.class,
-        () -> junit4WithMissingRunner.getAnnotation(RunWith.class).value());
+    assertThrows(TypeNotPresentException.class, () -> junit4WithMissingRunner
+      .getAnnotation(RunWith.class)
+      .value());
 
     priorities.put(JUnit4TestA.class.getName(), -1);
     priorities.put(JUnit4TestB.class.getName(), 10);
@@ -184,26 +179,25 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
     String testClassName = testClass.getName();
     String hiddenRunnerName = hiddenRunner.getName();
     byte[] bytecode = readClassBytes(testClass);
-    ClassLoader loader =
-        new ClassLoader(testClass.getClassLoader()) {
-          @Override
-          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (hiddenRunnerName.equals(name)) {
-              throw new ClassNotFoundException(name);
-            }
-            if (testClassName.equals(name)) {
-              Class<?> loaded = findLoadedClass(name);
-              if (loaded == null) {
-                loaded = defineClass(name, bytecode, 0, bytecode.length);
-              }
-              if (resolve) {
-                resolveClass(loaded);
-              }
-              return loaded;
-            }
-            return super.loadClass(name, resolve);
+    ClassLoader loader = new ClassLoader(testClass.getClassLoader()) {
+      @Override
+      protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (hiddenRunnerName.equals(name)) {
+          throw new ClassNotFoundException(name);
+        }
+        if (testClassName.equals(name)) {
+          Class<?> loaded = findLoadedClass(name);
+          if (loaded == null) {
+            loaded = defineClass(name, bytecode, 0, bytecode.length);
           }
-        };
+          if (resolve) {
+            resolveClass(loaded);
+          }
+          return loaded;
+        }
+        return super.loadClass(name, resolve);
+      }
+    };
     return Class.forName(testClassName, false, loader);
   }
 
@@ -256,7 +250,8 @@ class JUnit4ClassOrderInstrumentationTest extends AbstractInstrumentationTest {
       return Collections.singletonList(new Object[] {"value"});
     }
 
-    public JUnit4ParameterizedTest(String value) {}
+    public JUnit4ParameterizedTest(String value) {
+    }
 
     @org.junit.Test
     public void testParameterized() {}

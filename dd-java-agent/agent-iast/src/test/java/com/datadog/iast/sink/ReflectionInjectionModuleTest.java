@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -19,7 +18,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class ReflectionInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private ReflectionInjectionModule module;
 
   @BeforeEach
@@ -40,58 +38,79 @@ class ReflectionInjectionModuleTest extends IastModuleImplJavaTestBase {
       throws ReflectiveOperationException {
     // setup
     String tainted = mapTainted(value, vulnerabilityMark(mark));
-
     // when
     module.onClassName(tainted);
-
     // then
     assertReported(expected);
   }
 
   @TableTest({
-    "scenario                  | value           | parameterTypes         | mark                      | expected                                                                   ",
-    "null value                |                 |                        | NOT_MARKED                |                                                                            ",
-    "not tainted               | /contains       | [CharSequence]         | NOT_MARKED                |                                                                            ",
-    "tainted                   | /==>contains<== | [CharSequence]         | NOT_MARKED                | 'java.lang.String#/==>contains<==(java.lang.CharSequence)'                 ",
-    "reflection injection mark | /==>contains<== | [CharSequence]         | REFLECTION_INJECTION_MARK |                                                                            ",
-    "sql injection mark        | /==>contains<== | [CharSequence]         | SQL_INJECTION_MARK        | 'java.lang.String#/==>contains<==(java.lang.CharSequence)'                 ",
-    "no parameter types        | /==>isEmpty<==  |                        | NOT_MARKED                | 'java.lang.String#/==>isEmpty<==()'                                        ",
-    "unknown parameter type    | /==>fake<==     | [String, null, String] | NOT_MARKED                | 'java.lang.String#/==>fake<==(java.lang.String, UNKNOWN, java.lang.String)'"
+      "scenario                  | value           | parameterTypes         | mark       "
+      + "               | expected                                                         "
+      + "          ",
+      "null value                |                 |                        | NOT_MARKED "
+      + "               |                                                                  "
+      + "          ",
+      "not tainted               | /contains       | [CharSequence]         | NOT_MARKED "
+      + "               |                                                                  "
+      + "          ",
+      "tainted                   | /==>contains<== | [CharSequence]         | NOT_MARKED "
+      + "               | 'java.lang.String#/==>contains<==(java.lang.CharSequence)'       "
+      + "          ",
+      "reflection injection mark | /==>contains<== | [CharSequence]         | REFLECTION_"
+      + "INJECTION_MARK |                                                                  "
+      + "          ",
+      "sql injection mark        | /==>contains<== | [CharSequence]         | SQL_"
+      + "INJECTION_MARK        | 'java.lang.String#/==>contains<==(java.lang.CharSequence)"
+      + "'                 ",
+      "no parameter types        | /==>isEmpty<==  |                        | NOT_MARKED "
+      + "               | 'java.lang.String#/==>isEmpty<==()'                              "
+      + "          ",
+      "unknown parameter type    | /==>fake<==     | [String, null, String] | NOT_MARKED "
+      + "               | 'java.lang.String#/==>fake<==(java.lang.String, UNKNOWN, java."
+      + "lang.String)'"
   })
   void iastModuleDetectsReflectionInjectionOnMethodName(
-      String value, String[] parameterTypes, String mark, String expected)
-      throws ReflectiveOperationException {
+      String value,
+      String[] parameterTypes,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     String tainted = mapTainted(value, vulnerabilityMark(mark));
-
     // when
     module.onMethodName(String.class, tainted, toClasses(parameterTypes));
-
     // then
     assertReported(expected);
   }
 
   @TableTest({
-    "scenario                  | value      | mark                      | expected                     ",
-    "null value                |            | NOT_MARKED                |                              ",
-    "not tainted               | /var       | NOT_MARKED                |                              ",
-    "tainted                   | /==>var<== | NOT_MARKED                | 'java.lang.String#/==>var<=='",
-    "reflection injection mark | /==>var<== | REFLECTION_INJECTION_MARK |                              ",
-    "sql injection mark        | /==>var<== | SQL_INJECTION_MARK        | 'java.lang.String#/==>var<=='"
+      "scenario                  | value      | mark                      | expected     "
+      + "                ",
+      "null value                |            | NOT_MARKED                |              "
+      + "                ",
+      "not tainted               | /var       | NOT_MARKED                |              "
+      + "                ",
+      "tainted                   | /==>var<== | NOT_MARKED                | 'java.lang."
+      + "String#/==>var<=='",
+      "reflection injection mark | /==>var<== | REFLECTION_INJECTION_MARK |              "
+      + "                ",
+      "sql injection mark        | /==>var<== | SQL_INJECTION_MARK        | 'java.lang."
+      + "String#/==>var<=='"
   })
   void iastModuleDetectsReflectionInjectionOnFieldName(String value, String mark, String expected)
       throws ReflectiveOperationException {
     // setup
     String tainted = mapTainted(value, vulnerabilityMark(mark));
-
     // when
     module.onFieldName(String.class, tainted);
-
     // then
     assertReported(expected);
   }
 
-  /** Maps short class names to classes; {@code null} stands for an unknown parameter type. */
+  /**
+   * Maps short class names to classes; {@code null} stands for an unknown parameter type.
+   */
   private static Class<?>[] toClasses(String[] names) {
     if (names == null) {
       return null;

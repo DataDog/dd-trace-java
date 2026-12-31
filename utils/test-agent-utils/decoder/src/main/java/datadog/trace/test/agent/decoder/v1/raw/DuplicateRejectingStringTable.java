@@ -16,7 +16,8 @@ final class DuplicateRejectingStringTable {
   private final Set<String> seen = new HashSet<>();
 
   DuplicateRejectingStringTable() {
-    add(""); // Index 0 is reserved for the empty string.
+    // Index 0 is reserved for the empty string.
+    add("");
   }
 
   void add(String value) {

@@ -2,14 +2,12 @@ package datadog.trace.bootstrap.instrumentation.decorator;
 
 import static datadog.trace.bootstrap.instrumentation.decorator.ExpectedSpanState.expectedSpan;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.Flow.Action.RequestBlockingAction;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class ClientDecoratorTest extends BaseDecoratorTest {
-
   @TableTest({
     "scenario      | serviceName  ",
     "test service  | test-service ",
@@ -19,18 +17,15 @@ class ClientDecoratorTest extends BaseDecoratorTest {
   void testClientAfterStart(String serviceName) {
     ClientDecorator decorator = newDecorator(serviceName);
     RecordingSpan recordingSpan = new RecordingSpan();
-
     // when
     decorator.afterStart(recordingSpan);
-
     // then
-    ExpectedSpanState expected =
-        expectedSpan()
-            .spanType(decorator.spanType())
-            .component("test-component")
-            .spanKind("client")
-            .measured(true)
-            .analyticsSampleRate(1.0d);
+    ExpectedSpanState expected = expectedSpan()
+      .spanType(decorator.spanType())
+      .component("test-component")
+      .spanKind("client")
+      .measured(true)
+      .analyticsSampleRate(1.0d);
     if (serviceName != null) {
       expected.serviceName(serviceName, "test-component");
     }
@@ -43,12 +38,13 @@ class ClientDecoratorTest extends BaseDecoratorTest {
   void testClientBeforeFinish() {
     // when
     newDecorator("test-service").beforeFinish(span);
-
     // then
     verifyNoMoreInteractions(span);
   }
 
-  /** A {@link Flow} whose action is the given blocking action. */
+  /**
+   * A {@link Flow} whose action is the given blocking action.
+   */
   static Flow<Void> blockingFlow(RequestBlockingAction action) {
     return new Flow<Void>() {
       @Override

@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextKey;
@@ -39,7 +38,8 @@ class AsyncPropagationSuppressionTest {
     try (ContextScope scope = CALLER.attach()) {
       assertSame(
           Context.root(),
-          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER));
+          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER)
+      );
       assertSame(CALLER, Context.current());
       assertSame(CALLER, fixture.getMethod("capture").invoke(null));
     }
@@ -50,13 +50,9 @@ class AsyncPropagationSuppressionTest {
     Class<?> fixture = instrument();
     try (ContextScope scope = CALLER.attach()) {
       RuntimeException failure = new RuntimeException("application failure");
-      InvocationTargetException thrown =
-          assertThrows(
-              InvocationTargetException.class,
-              () ->
-                  fixture
-                      .getMethod("assertCaptureSuppressedAndThrow", RuntimeException.class)
-                      .invoke(null, failure));
+      InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () -> fixture
+        .getMethod("assertCaptureSuppressedAndThrow", RuntimeException.class)
+        .invoke(null, failure));
       assertSame(failure, thrown.getCause());
       assertSame(CALLER, Context.current());
       assertSame(CALLER, fixture.getMethod("capture").invoke(null));
@@ -70,7 +66,8 @@ class AsyncPropagationSuppressionTest {
       Context.setCaptureEnabled(false);
       assertSame(
           Context.root(),
-          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER));
+          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(null, CALLER)
+      );
       assertFalse(Context.isCaptureEnabled());
       assertSame(CALLER, Context.current());
     }
@@ -84,9 +81,11 @@ class AsyncPropagationSuppressionTest {
     try {
       assertSame(
           Context.root(),
-          fixture
-              .getMethod("assertNestedCaptureSuppressed", Context.class)
-              .invoke(null, Context.root()));
+          fixture.getMethod("assertNestedCaptureSuppressed", Context.class).invoke(
+              null,
+              Context.root()
+          )
+      );
       assertTrue(Context.isCaptureEnabled());
     } finally {
       Context.setCaptureEnabled(true);
@@ -136,16 +135,16 @@ class AsyncPropagationSuppressionTest {
       }
     });
     return new ByteBuddy()
-        .redefine(target)
-        .visit(adviceHolder.visitor)
-        .make()
-        .load(classLoader, ClassLoadingStrategy.Default.CHILD_FIRST)
-        .getLoaded();
+      .redefine(target)
+      .visit(adviceHolder.visitor)
+      .make()
+      .load(classLoader, ClassLoadingStrategy.Default.CHILD_FIRST)
+      .getLoaded();
   }
 
   private static final class TestSuppression extends AsyncPropagationSuppressingInstrumentation
-      implements Instrumenter.ForSingleType {
-
+      implements Instrumenter.ForSingleType
+  {
     @Override
     public String instrumentedType() {
       return Fixture.class.getName();
@@ -154,9 +153,7 @@ class AsyncPropagationSuppressionTest {
     @Override
     protected ElementMatcher<? super MethodDescription> suppressedMethods() {
       return isTypeInitializer()
-          .or(
-              namedOneOf(
-                  "assertNestedCaptureSuppressed", "inner", "assertCaptureSuppressedAndThrow"));
+        .or(namedOneOf("assertNestedCaptureSuppressed", "inner", "assertCaptureSuppressedAndThrow"));
     }
   }
 

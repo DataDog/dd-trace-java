@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -19,7 +18,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class XPathInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private XPathInjectionModule module;
 
   @BeforeEach
@@ -39,10 +37,8 @@ class XPathInjectionModuleTest extends IastModuleImplJavaTestBase {
       throws ReflectiveOperationException {
     // setup
     String param = mapTainted(expression, vulnerabilityMark(mark));
-
     // when
     module.onExpression(param);
-
     // then
     if (expected != null) {
       ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);

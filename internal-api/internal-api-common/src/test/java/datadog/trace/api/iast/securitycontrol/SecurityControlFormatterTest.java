@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class SecurityControlFormatterTest {
-
   private static final String INPUT_VALIDATOR_CLASS = "bar/foo/CustomInputValidator";
   private static final String SANITIZER_CLASS = "bar/foo/CustomSanitizer";
 
@@ -59,7 +57,8 @@ class SecurityControlFormatterTest {
   @Test
   void testMultipleSecurityControls() {
     String config =
-        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate;SANITIZER:COMMAND_INJECTION:bar.foo.CustomSanitizer:sanitize";
+        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate;SANITIZER:"
+        + "COMMAND_INJECTION:bar.foo.CustomSanitizer:sanitize";
     Map<String, List<SecurityControl>> result = SecurityControlFormatter.format(config);
 
     assertEquals(2, result.size());
@@ -91,7 +90,8 @@ class SecurityControlFormatterTest {
     assertEquals(INPUT_VALIDATOR, securityControl.getType());
     assertEquals(
         COMMAND_INJECTION_MARK | SQL_INJECTION_MARK | CUSTOM_SECURITY_CONTROL_MARK,
-        securityControl.getMarks());
+        securityControl.getMarks()
+    );
     assertEquals(INPUT_VALIDATOR_CLASS, securityControl.getClassName());
     assertEquals("validate", securityControl.getMethod());
     assertNull(securityControl.getParameterTypes());
@@ -101,7 +101,8 @@ class SecurityControlFormatterTest {
   @Test
   void testOverchargedMethods() {
     String config =
-        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate:java.lang.Object,java.lang.String,java.lang.String";
+        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate:java.lang."
+        + "Object,java.lang.String,java.lang.String";
     Map<String, List<SecurityControl>> result = SecurityControlFormatter.format(config);
 
     assertEquals(1, result.size());
@@ -112,7 +113,8 @@ class SecurityControlFormatterTest {
     assertEquals("validate", securityControl.getMethod());
     assertEquals(
         asList("java.lang.Object", "java.lang.String", "java.lang.String"),
-        securityControl.getParameterTypes());
+        securityControl.getParameterTypes()
+    );
     assertNull(securityControl.getParametersToMark());
   }
 
@@ -137,7 +139,8 @@ class SecurityControlFormatterTest {
   @Test
   void testOverchargedMethodsWithParametersToMark() {
     String config =
-        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate:java.lang.Object,java.lang.String,java.lang.String:1,2";
+        "INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate:java.lang."
+        + "Object,java.lang.String,java.lang.String:1,2";
     Map<String, List<SecurityControl>> result = SecurityControlFormatter.format(config);
 
     assertEquals(1, result.size());
@@ -148,7 +151,8 @@ class SecurityControlFormatterTest {
     assertEquals("validate", securityControl.getMethod());
     assertEquals(
         asList("java.lang.Object", "java.lang.String", "java.lang.String"),
-        securityControl.getParameterTypes());
+        securityControl.getParameterTypes()
+    );
     BitSet parametersToMark = securityControl.getParametersToMark();
     assertEquals(2, parametersToMark.cardinality());
     assertTrue(parametersToMark.get(1));
@@ -156,13 +160,22 @@ class SecurityControlFormatterTest {
   }
 
   @TableTest({
-    "scenario                        | config                                                                                                                          ",
-    "empty                           | ''                                                                                                                              ",
-    "not a configuration             | 'This is not a valid configuration'                                                                                             ",
-    "type only                       | 'INPUT_VALIDATOR'                                                                                                               ",
-    "missing class                   | 'INPUT_VALIDATOR:COMMAND_INJECTION'                                                                                             ",
-    "missing method                  | 'INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator'                                                                ",
-    "parameters to mark before types | 'INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo.CustomInputValidator:validate:1,2:java.lang.Object,java.lang.String,java.lang.String'"
+      "scenario                        | config                                          "
+      + "                                                                                ",
+      "empty                           | ''                                              "
+      + "                                                                                ",
+      "not a configuration             | 'This is not a valid configuration'             "
+      + "                                                                                ",
+      "type only                       | 'INPUT_VALIDATOR'                               "
+      + "                                                                                ",
+      "missing class                   | 'INPUT_VALIDATOR:COMMAND_INJECTION'             "
+      + "                                                                                ",
+      "missing method                  | 'INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo."
+      + "CustomInputValidator'                                                             "
+      + "   ",
+      "parameters to mark before types | 'INPUT_VALIDATOR:COMMAND_INJECTION:bar.foo."
+      + "CustomInputValidator:validate:1,2:java.lang.Object,java.lang.String,java.lang."
+      + "String'"
   })
   void testErrorControl(String config) {
     Map<String, List<SecurityControl>> result =

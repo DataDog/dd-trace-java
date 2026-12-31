@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.context.Context;
 import datadog.context.propagation.Propagator;
@@ -59,7 +58,6 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
   private static final long DEFAULT_BUCKET_DURATION_NANOS =
       Config.get().getDataStreamsBucketDurationNanoseconds();
   private static final long BASE_HASH = 12L;
-
   private CapturingPointConsumer pointConsumer;
 
   @BeforeEach
@@ -74,7 +72,9 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     assertEquals(0L, point.getPayloadSizeBytes());
   }
 
-  /** Child spans share a started pathway, so hashing under its lock would make them wait. */
+  /**
+   * Child spans share a started pathway, so hashing under its lock would make them wait.
+   */
   @Test
   void theNodeHashIsComputedBeforeThePathwayLock() {
     DefaultPathwayContext pathway = new DefaultPathwayContext(new ControllableTimeSource(), null);
@@ -98,13 +98,11 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     long expectedNodeHash = FNV64Hash.continueHash(BaseHash.getBaseHash(), connector, v1);
     expectedNodeHash = FNV64Hash.continueHash(expectedNodeHash, "direction:out", v1);
     expectedNodeHash = FNV64Hash.continueHash(expectedNodeHash, "type:http", v1);
-
     // the checkpoint is recorded on a thread without a service name override
-    FutureTask<StatsPoint> checkpoint =
-        new FutureTask<>(() -> {
-          pathway.setCheckpoint(DataStreamsContext.forHttpClient(), points::add);
-          return points.get(1);
-        });
+    FutureTask<StatsPoint> checkpoint = new FutureTask<>(() -> {
+      pathway.setCheckpoint(DataStreamsContext.forHttpClient(), points::add);
+      return points.get(1);
+    });
     new Thread(checkpoint, "dsm-http-checkpoint").start();
 
     StatsPoint http = checkpoint.get(5, SECONDS);
@@ -134,7 +132,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(50);
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     timeSource.advance(25);
     DataStreamsTags tags =
         DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND, "topic", "group", null);
@@ -163,7 +162,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(25);
     context.setCheckpoint(
         create(DataStreamsTags.create("kafka", null, "topic", "group", null), 0, 72),
-        pointConsumer);
+        pointConsumer
+    );
 
     assertTrue(context.isStarted());
     assertEquals(1, pointConsumer.points.size());
@@ -184,7 +184,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(50);
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     timeSource.advance(25);
     DataStreamsTags tags =
         DataStreamsTags.create("kafka", DataStreamsTags.Direction.INBOUND, "topic", "group", null);
@@ -235,22 +236,30 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
 
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.createWithDataset(
-                "s3", DataStreamsTags.Direction.INBOUND, null, "my_object.csv", "my_bucket")),
-        pointConsumer);
+        fromTags(DataStreamsTags.createWithDataset(
+            "s3",
+            DataStreamsTags.Direction.INBOUND,
+            null,
+            "my_object.csv",
+            "my_bucket"
+        )),
+        pointConsumer
+    );
     String encoded = context.encode();
     timeSource.advance(MILLISECONDS.toNanos(2));
     DefaultPathwayContext decodedContext = DefaultPathwayContext.decode(timeSource, null, encoded);
     timeSource.advance(MILLISECONDS.toNanos(25));
-    DataStreamsTags tags =
-        DataStreamsTags.createWithDataset(
-            "s3", DataStreamsTags.Direction.OUTBOUND, null, "my_object.csv", "my_bucket");
+    DataStreamsTags tags = DataStreamsTags.createWithDataset(
+        "s3",
+        DataStreamsTags.Direction.OUTBOUND,
+        null,
+        "my_object.csv",
+        "my_bucket"
+    );
     context.setCheckpoint(fromTags(tags), pointConsumer);
 
     assertTrue(decodedContext.isStarted());
     assertEquals(2, pointConsumer.points.size());
-
     // all points should have datasetHash, which is not equal to hash or 0
     for (StatsPoint point : pointConsumer.points) {
       assertNotEquals(point.getHash(), point.getAggregationHash());
@@ -267,13 +276,16 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     String encoded = context.encode();
     timeSource.advance(MILLISECONDS.toNanos(2));
     DefaultPathwayContext decodedContext = DefaultPathwayContext.decode(timeSource, null, encoded);
     timeSource.advance(MILLISECONDS.toNanos(25));
     context.setCheckpoint(
-        fromTags(DataStreamsTags.create("kafka", null, "topic", "group", null)), pointConsumer);
+        fromTags(DataStreamsTags.create("kafka", null, "topic", "group", null)),
+        pointConsumer
+    );
 
     assertTrue(decodedContext.isStarted());
     assertEquals(2, pointConsumer.points.size());
@@ -329,14 +341,14 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     Map<String, String> carrier = new LinkedHashMap<>();
     carrier.put(PROPAGATION_KEY_BASE64, context.encode());
     carrier.put(PROPAGATION_KEY_BASE64.toUpperCase(), "not base64!");
 
     DefaultPathwayContext extracted =
-        DefaultPathwayContext.extract(
-            carrier, (c, visitor) -> c.forEach(visitor), timeSource, null);
+        DefaultPathwayContext.extract(carrier, (c, visitor) -> c.forEach(visitor), timeSource, null);
 
     assertNotNull(extracted);
     assertEquals(context.getHash(), extracted.getHash());
@@ -349,7 +361,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     DefaultPathwayContext producerContext = new DefaultPathwayContext(producerTimeSource, null);
     producerContext.setCheckpoint(
         fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     String encoded = producerContext.encode();
 
     ControllableTimeSource consumerTimeSource = new ControllableTimeSource();
@@ -359,7 +372,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     consumerTimeSource.advance(MILLISECONDS.toNanos(5));
     consumerContext.setCheckpoint(
         fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
 
     assertEquals(2, pointConsumer.points.size());
     StatsPoint consumed = pointConsumer.points.get(1);
@@ -370,7 +384,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     consumerTimeSource.advance(MILLISECONDS.toNanos(10));
     consumerContext.setCheckpoint(
         fromTags(DataStreamsTags.create("kafka", DataStreamsTags.Direction.OUTBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
 
     StatsPoint forwarded = pointConsumer.points.get(2);
     assertEquals(0L, forwarded.getPathwayLatencyNano());
@@ -385,7 +400,9 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     long timeFromQueue = timeSource.getCurrentTimeMillis() + 2_000;
 
     context.setCheckpoint(
-        create(DataStreamsTags.create("internal", null), timeFromQueue, 0), pointConsumer);
+        create(DataStreamsTags.create("internal", null), timeFromQueue, 0),
+        pointConsumer
+    );
 
     assertEquals(1, pointConsumer.points.size());
     StatsPoint first = pointConsumer.points.get(0);
@@ -406,7 +423,9 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     long timeFromQueue = timeSource.getCurrentTimeMillis() - 200;
 
     context.setCheckpoint(
-        create(DataStreamsTags.create("internal", null), timeFromQueue, 0), pointConsumer);
+        create(DataStreamsTags.create("internal", null), timeFromQueue, 0),
+        pointConsumer
+    );
 
     assertTrue(context.isStarted());
     assertEquals(1, pointConsumer.points.size());
@@ -428,17 +447,23 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
 
     String encoded = context.encode();
     timeSource.advance(MILLISECONDS.toNanos(1));
     DefaultPathwayContext decodedContext = DefaultPathwayContext.decode(timeSource, null, encoded);
     timeSource.advance(MILLISECONDS.toNanos(25));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create(
-                "kafka", DataStreamsTags.Direction.OUTBOUND, "topic", "group", null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "kafka",
+            DataStreamsTags.Direction.OUTBOUND,
+            "topic",
+            "group",
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(decodedContext.isStarted());
     assertEquals(2, pointConsumer.points.size());
@@ -459,10 +484,15 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
         DefaultPathwayContext.decode(timeSource, null, secondEncode);
     timeSource.advance(MILLISECONDS.toNanos(30));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create(
-                "kafka", DataStreamsTags.Direction.INBOUND, "topicB", "group", null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "kafka",
+            DataStreamsTags.Direction.INBOUND,
+            "topicB",
+            "group",
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(secondDecode.isStarted());
     assertEquals(3, pointConsumer.points.size());
@@ -488,7 +518,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
 
     String encoded = context.encode();
     Map<String, String> carrier = new HashMap<>();
@@ -499,10 +530,15 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
         DefaultPathwayContext.extract(carrier, contextVisitor, timeSource, null);
     timeSource.advance(MILLISECONDS.toNanos(25));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create(
-                "kafka", DataStreamsTags.Direction.OUTBOUND, "topic", "group", null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "kafka",
+            DataStreamsTags.Direction.OUTBOUND,
+            "topic",
+            "group",
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(decodedContext.isStarted());
     assertEquals(2, pointConsumer.points.size());
@@ -525,10 +561,15 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
         DefaultPathwayContext.extract(carrier, contextVisitor, timeSource, null);
     timeSource.advance(MILLISECONDS.toNanos(30));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create(
-                "kafka", DataStreamsTags.Direction.INBOUND, "topicB", "group", null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "kafka",
+            DataStreamsTags.Direction.INBOUND,
+            "topicB",
+            "group",
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(secondDecode.isStarted());
     assertEquals(3, pointConsumer.points.size());
@@ -554,7 +595,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(MILLISECONDS.toNanos(50));
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
 
     String encoded = context.encode();
     Map<String, String> carrier = new HashMap<>();
@@ -565,9 +607,15 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
         DefaultPathwayContext.extract(carrier, contextVisitor, timeSource, null);
     timeSource.advance(MILLISECONDS.toNanos(25));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create("sqs", DataStreamsTags.Direction.OUTBOUND, "topic", null, null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "sqs",
+            DataStreamsTags.Direction.OUTBOUND,
+            "topic",
+            null,
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(decodedContext.isStarted());
     assertEquals(2, pointConsumer.points.size());
@@ -589,9 +637,15 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
         DefaultPathwayContext.extract(carrier, contextVisitor, timeSource, null);
     timeSource.advance(MILLISECONDS.toNanos(30));
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create("sqs", DataStreamsTags.Direction.INBOUND, "topicB", null, null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "sqs",
+            DataStreamsTags.Direction.INBOUND,
+            "topicB",
+            null,
+            null
+        )),
+        pointConsumer
+    );
 
     assertTrue(secondDecode.isStarted());
     assertEquals(3, pointConsumer.points.size());
@@ -613,13 +667,19 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     timeSource.advance(50);
     context.setCheckpoint(
         fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-        pointConsumer);
+        pointConsumer
+    );
     timeSource.advance(25);
     context.setCheckpoint(
-        fromTags(
-            DataStreamsTags.create(
-                "type", DataStreamsTags.Direction.OUTBOUND, "topic", "group", null)),
-        pointConsumer);
+        fromTags(DataStreamsTags.create(
+            "type",
+            DataStreamsTags.Direction.OUTBOUND,
+            "topic",
+            "group",
+            null
+        )),
+        pointConsumer
+    );
     timeSource.advance(25);
     context.setCheckpoint(fromTags(DataStreamsTags.create(null, null)), pointConsumer);
 
@@ -665,21 +725,22 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     AgentTracer.forceRegister(tracerApi);
 
     try {
-      DefaultDataStreamsMonitoring dataStreams =
-          new DefaultDataStreamsMonitoring(
-              sink,
-              features,
-              timeSource,
-              () -> globalTraceConfig,
-              payloadWriter,
-              DEFAULT_BUCKET_DURATION_NANOS);
+      DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+          sink,
+          features,
+          timeSource,
+          () -> globalTraceConfig,
+          payloadWriter,
+          DEFAULT_BUCKET_DURATION_NANOS
+      );
 
       BaseHash.updateBaseHash(BASE_HASH);
       DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
       timeSource.advance(MILLISECONDS.toNanos(50));
       context.setCheckpoint(
           fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-          pointConsumer);
+          pointConsumer
+      );
       String encoded = context.encode();
       Map<String, String> carrier = new HashMap<>();
       carrier.put(PROPAGATION_KEY_BASE64, encoded);
@@ -725,21 +786,22 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     AgentTracer.forceRegister(tracerApi);
 
     try {
-      DefaultDataStreamsMonitoring dataStreams =
-          new DefaultDataStreamsMonitoring(
-              sink,
-              features,
-              timeSource,
-              () -> globalTraceConfig,
-              payloadWriter,
-              DEFAULT_BUCKET_DURATION_NANOS);
+      DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+          sink,
+          features,
+          timeSource,
+          () -> globalTraceConfig,
+          payloadWriter,
+          DEFAULT_BUCKET_DURATION_NANOS
+      );
 
       BaseHash.updateBaseHash(BASE_HASH);
       DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
       timeSource.advance(MILLISECONDS.toNanos(50));
       context.setCheckpoint(
           fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-          pointConsumer);
+          pointConsumer
+      );
       String encoded = context.encode();
 
       Map<String, String> carrier = new HashMap<>();
@@ -785,39 +847,40 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     AgentTracer.forceRegister(tracerApi);
 
     try {
-      DefaultDataStreamsMonitoring dataStreams =
-          new DefaultDataStreamsMonitoring(
-              sink,
-              features,
-              timeSource,
-              () -> globalTraceConfig,
-              payloadWriter,
-              DEFAULT_BUCKET_DURATION_NANOS);
+      DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+          sink,
+          features,
+          timeSource,
+          () -> globalTraceConfig,
+          payloadWriter,
+          DEFAULT_BUCKET_DURATION_NANOS
+      );
 
       BaseHash.updateBaseHash(BASE_HASH);
       DefaultPathwayContext context = new DefaultPathwayContext(timeSource, null);
       timeSource.advance(MILLISECONDS.toNanos(50));
       context.setCheckpoint(
           fromTags(DataStreamsTags.create("internal", DataStreamsTags.Direction.INBOUND)),
-          pointConsumer);
+          pointConsumer
+      );
       String encoded = context.encode();
       Map<String, String> carrier = new HashMap<>();
       carrier.put(PROPAGATION_KEY_BASE64, encoded);
       carrier.put("someotherkey", "someothervalue");
       Base64MapContextVisitor contextVisitor = new Base64MapContextVisitor();
-      ExtractedContext spanContext =
-          new ExtractedContext(
-              DDTraceId.ONE,
-              1,
-              0,
-              null,
-              0,
-              null,
-              (TagMap) null,
-              null,
-              null,
-              globalTraceConfig,
-              DATADOG);
+      ExtractedContext spanContext = new ExtractedContext(
+          DDTraceId.ONE,
+          1,
+          0,
+          null,
+          0,
+          null,
+          (TagMap) null,
+          null,
+          null,
+          globalTraceConfig,
+          DATADOG
+      );
       Context baseContext = AgentSpan.fromSpanContext(spanContext).storeInto(root());
       Propagator propagator = dataStreams.propagator();
 
@@ -853,14 +916,14 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenReturn(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
 
     Map<String, String> carrier = new HashMap<>();
     carrier.put("someotherkey", "someothervalue");
@@ -883,7 +946,8 @@ public class DefaultPathwayContextTest extends DDCoreJavaSpecification {
   }
 
   static class Base64MapContextVisitor
-      implements AgentPropagation.ContextVisitor<Map<String, String>> {
+      implements AgentPropagation.ContextVisitor<Map<String, String>>
+  {
     @Override
     public void forEachKey(Map<String, String> carrier, AgentPropagation.KeyClassifier classifier) {
       for (Map.Entry<String, String> entry : carrier.entrySet()) {

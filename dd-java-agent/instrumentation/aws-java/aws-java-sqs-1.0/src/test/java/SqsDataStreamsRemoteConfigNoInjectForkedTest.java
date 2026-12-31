@@ -2,7 +2,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.amazonaws.auth.AWSStaticCredentialsProvider;
 import com.amazonaws.auth.AnonymousAWSCredentials;
 import com.amazonaws.client.builder.AwsClientBuilder;
@@ -32,13 +31,13 @@ import org.junit.jupiter.api.Test;
 class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE = "dsmnoinject";
   private static final String OFF_QUEUE = "dsmnoinjectoff";
-
   private static DataStreamsRemoteConfigTracer dataStreams;
-
   private static SQSRestServer server;
   private static AwsClientBuilder.EndpointConfiguration endpoint;
 
-  /** Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none. */
+  /**
+   * Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none.
+   */
   @BeforeAll
   static void installDataStreamsTracer() {
     dataStreams = DataStreamsRemoteConfigTracer.install(tracer, writer);
@@ -71,11 +70,11 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
 
   @Test
   void nothingIsInjectedAndNoCheckpointsWhileDataStreamsAndInjectionAreOff() throws Exception {
-    AmazonSQS client =
-        AmazonSQSClientBuilder.standard()
-            .withEndpointConfiguration(endpoint)
-            .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
-            .build();
+    AmazonSQS client = AmazonSQSClientBuilder
+      .standard()
+      .withEndpointConfiguration(endpoint)
+      .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
+      .build();
     try {
       String queueUrl = client.createQueue(OFF_QUEUE).getQueueUrl();
 
@@ -88,27 +87,23 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
 
   @Test
   void checkpointsFollowTheLiveConfigWhileInjectionIsOff() throws Exception {
-    AmazonSQS client =
-        AmazonSQSClientBuilder.standard()
-            .withEndpointConfiguration(endpoint)
-            .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
-            .build();
+    AmazonSQS client = AmazonSQSClientBuilder
+      .standard()
+      .withEndpointConfiguration(endpoint)
+      .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
+      .build();
     try {
       String queueUrl = client.createQueue(QUEUE).getQueueUrl();
-
       // data streams is off
       assertFalse(sendAndReceive(client, queueUrl, "off"));
       assertEquals(0, dataStreams.settledGroupCount());
-
       // remote config enables data streams: checkpoints appear, still nothing injected
       dataStreams.toggleDataStreams(true);
       assertFalse(sendAndReceive(client, queueUrl, "on"));
-      new PollingConditions(5)
-          .eventually(() -> {
-            assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
-            assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
-          });
-
+      new PollingConditions(5).eventually(() -> {
+        assertTrue(dataStreams.hasGroup("direction:out", "topic:" + QUEUE, "type:sqs"));
+        assertTrue(dataStreams.hasGroup("direction:in", "topic:" + QUEUE, "type:sqs"));
+      });
       // remote config disables data streams again: checkpoints stop
       dataStreams.toggleDataStreams(false);
       int groupsBeforeOffAgain = dataStreams.settledGroupCount();
@@ -119,14 +114,15 @@ class SqsDataStreamsRemoteConfigNoInjectForkedTest extends AbstractInstrumentati
     }
   }
 
-  /** Sends one message and returns whether it carried a {@code _datadog} attribute. */
+  /**
+   * Sends one message and returns whether it carried a {@code _datadog} attribute.
+   */
   private static boolean sendAndReceive(AmazonSQS client, String queueUrl, String body) {
     client.sendMessage(queueUrl, body);
     // ask for all attributes so an injected _datadog attribute would be returned
-    List<Message> messages =
-        client
-            .receiveMessage(new ReceiveMessageRequest(queueUrl).withMessageAttributeNames("All"))
-            .getMessages();
+    List<Message> messages = client
+      .receiveMessage(new ReceiveMessageRequest(queueUrl).withMessageAttributeNames("All"))
+      .getMessages();
     // iterating finishes the consume span and sets the inbound checkpoint
     Message received = null;
     for (Message message : messages) {

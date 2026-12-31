@@ -2,15 +2,15 @@ package com.datadog.iast.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.List;
 import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
-/** Ranges are written as inclusive {@code from..to} cells, as in Groovy ranges. */
+/**
+ * Ranges are written as inclusive {@code from..to} cells, as in Groovy ranges.
+ */
 public class RangedTest {
-
   private static final String CHARACTERS = "abcdefghijklmnopqrstuvwxyz";
 
   @TableTest({
@@ -27,18 +27,18 @@ public class RangedTest {
   void testIntersectOperation(Ranged rangeA, Ranged rangeB, boolean expected) {
     // when
     boolean intersects = rangeA.intersects(rangeB);
-
     // then
     assertEquals(
         expected,
         intersects,
         "'"
-            + letters(rangeA)
-            + "' "
-            + (expected ? "should" : "should not")
-            + " intersect '"
-            + letters(rangeB)
-            + "'");
+        + letters(rangeA)
+        + "' "
+        + (expected ? "should" : "should not")
+        + " intersect '"
+        + letters(rangeB)
+        + "'"
+    );
   }
 
   @TableTest({
@@ -55,18 +55,18 @@ public class RangedTest {
   void testContainsOperation(Ranged rangeA, Ranged rangeB, boolean expected) {
     // when
     boolean contains = rangeA.contains(rangeB);
-
     // then
     assertEquals(
         expected,
         contains,
         "'"
-            + letters(rangeA)
-            + "' "
-            + (expected ? "should" : "should not")
-            + " contain '"
-            + letters(rangeB)
-            + "'");
+        + letters(rangeA)
+        + "' "
+        + (expected ? "should" : "should not")
+        + " contain '"
+        + letters(rangeB)
+        + "'"
+    );
   }
 
   @TableTest({
@@ -83,21 +83,23 @@ public class RangedTest {
   void testRemoveOperation(Ranged rangeA, Ranged rangeB, List<Ranged> expected) {
     // when
     List<Ranged> result = rangeA.remove(rangeB);
-
     // then
     List<String> expectedNotation = notations(expected);
     assertEquals(
         expectedNotation,
         notations(result),
         "'"
-            + letters(rangeA)
-            + "' minus '"
-            + letters(rangeB)
-            + "' should equal to "
-            + lettersList(expected));
+        + letters(rangeA)
+        + "' minus '"
+        + letters(rangeB)
+        + "' should equal to "
+        + lettersList(expected)
+    );
   }
 
-  /** Converts an inclusive {@code from..to} cell to a {@link Ranged}. */
+  /**
+   * Converts an inclusive {@code from..to} cell to a {@link Ranged}.
+   */
   @TypeConverter
   public static Ranged toRanged(String cell) {
     int separator = cell.indexOf("..");

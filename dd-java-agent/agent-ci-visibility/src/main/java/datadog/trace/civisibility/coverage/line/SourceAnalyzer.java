@@ -8,7 +8,6 @@ import org.jacoco.core.analysis.ICoverageVisitor;
 import org.jacoco.core.analysis.IMethodCoverage;
 
 public class SourceAnalyzer implements ICoverageVisitor {
-
   private final BitSet coveredLines;
   private final boolean excludeConstructors;
   private boolean hasCoveredMethods;

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.DDSpanLink;
@@ -31,7 +30,8 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(
     key = TRACE_PROPAGATION_STYLE_EXTRACT,
-    value = "datadog,tracecontext,b3multi,b3single,baggage")
+    value = "datadog,tracecontext,b3multi,b3single,baggage"
+)
 @WithConfig(key = HEADER_TAGS, value = "X-Customer:customer.id")
 @WithConfig(key = "kafka.time-in-queue.enabled", value = "true")
 class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
@@ -79,13 +79,15 @@ class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
       assertEquals(DDSpanLink.toTag(before.getLinks()), DDSpanLink.toTag(after.getLinks()));
       assertEquals(new HashMap<>(before.getTags()), new HashMap<>(after.getTags()));
     }
-    DDSpan consumer =
-        actual.stream()
-            .filter(span -> span.getOperationName().toString().equals(KAFKA_CONSUME.toString()))
-            .findFirst()
-            .orElseThrow(AssertionError::new);
+    DDSpan consumer = actual
+      .stream()
+      .filter(span -> span.getOperationName().toString().equals(KAFKA_CONSUME.toString()))
+      .findFirst()
+      .orElseThrow(AssertionError::new);
     // When present, the broker span receives the extracted header tags.
-    assertTrue(actual.stream().anyMatch(span -> "customer-123".equals(span.getTag("customer.id"))));
+    assertTrue(actual
+      .stream()
+      .anyMatch(span -> "customer-123".equals(span.getTag("customer.id"))));
     assertEquals("Consume Topic orders", consumer.getResourceName().toString());
     assertEquals(123L, consumer.getTraceId().toLong());
     if (!queue) {
@@ -106,27 +108,27 @@ class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
   }
 
   private static void consume(RecordHeaders headers, boolean tombstone) {
-    ConsumerRecord<?, ?> record =
-        new ConsumerRecord<>(
-            "orders",
-            2,
-            42,
-            0,
-            TimestampType.NO_TIMESTAMP_TYPE,
-            0,
-            1,
-            null,
-            tombstone ? null : "v",
-            headers,
-            Optional.empty());
-    Iterator<ConsumerRecord<?, ?>> records =
-        new TracingIterator(
-            Collections.<ConsumerRecord<?, ?>>singletonList(record).iterator(),
-            KAFKA_CONSUME,
-            CONSUMER_DECORATE,
-            "test-group",
-            "test-cluster",
-            "localhost:9092");
+    ConsumerRecord<?, ?> record = new ConsumerRecord<>(
+        "orders",
+        2,
+        42,
+        0,
+        TimestampType.NO_TIMESTAMP_TYPE,
+        0,
+        1,
+        null,
+        tombstone ? null : "v",
+        headers,
+        Optional.empty()
+    );
+    Iterator<ConsumerRecord<?, ?>> records = new TracingIterator(
+        Collections.<ConsumerRecord<?, ?>>singletonList(record).iterator(),
+        KAFKA_CONSUME,
+        CONSUMER_DECORATE,
+        "test-group",
+        "test-cluster",
+        "localhost:9092"
+    );
     records.next();
     assertFalse(records.hasNext());
   }
@@ -144,8 +146,9 @@ class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
       propagation.put(
           "traceparent",
           style.equals("conflict")
-              ? "00-00000000000000000000000000000315-0000000000000321-01"
-              : "00-0000000000000000000000000000007b-00000000000001c8-01");
+          ? "00-00000000000000000000000000000315-0000000000000321-01"
+          : "00-0000000000000000000000000000007b-00000000000001c8-01"
+      );
       propagation.put("tracestate", "dd=s:2;o:synthetics;t.dm:-4,other=value");
     }
     if (style.equals("b3multi")) {
@@ -167,16 +170,17 @@ class RecordHeaderPropagationForkedTest extends AbstractInstrumentationTest {
           headers,
           KafkaDecorator.KAFKA_PRODUCED_KEY,
           ByteBuffer.allocate(8).putLong(1_700_000_000_000L).array(),
-          publicAccessors);
+          publicAccessors
+      );
     }
     return headers;
   }
 
-  private static void add(
-      RecordHeaders headers, String key, byte[] value, boolean publicAccessors) {
-    RecordHeader header =
-        new RecordHeader(
-            ByteBuffer.wrap(key.getBytes(UTF_8)), value == null ? null : ByteBuffer.wrap(value));
+  private static void add(RecordHeaders headers, String key, byte[] value, boolean publicAccessors) {
+    RecordHeader header = new RecordHeader(
+        ByteBuffer.wrap(key.getBytes(UTF_8)),
+        value == null ? null : ByteBuffer.wrap(value)
+    );
     headers.add(publicAccessors ? new PublicHeader(header) : header);
   }
 

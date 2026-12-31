@@ -8,11 +8,12 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.KnownTags;
 import org.junit.jupiter.api.Test;
 
-/** {@link AgentSpan#getTag(long)}: the default resolves the id to its name and delegates. */
+/**
+ * {@link AgentSpan#getTag(long)}: the default resolves the id to its name and delegates.
+ */
 class AgentSpanGetTagByIdTest {
   private final AgentSpan span = mock(AgentSpan.class, CALLS_REAL_METHODS);
 
@@ -24,7 +25,9 @@ class AgentSpanGetTagByIdTest {
     verify(span).getTag(KnownTags.PEER_HOSTNAME_NAME);
   }
 
-  /** An unregistered tag's id (0) has no name: no tag, and no name-keyed call with a null name. */
+  /**
+   * An unregistered tag's id (0) has no name: no tag, and no name-keyed call with a null name.
+   */
   @Test
   void anIdWithNoNameHasNoTag() {
     assertNull(span.getTag(0L));

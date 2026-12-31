@@ -5,9 +5,10 @@ import io.dropwizard.core.Application;
 import io.dropwizard.core.setup.Bootstrap;
 import io.dropwizard.core.setup.Environment;
 
-/** Dropwizard 5 application reproducing a Jetty 12 ee10 + Jersey 3 stack. */
+/**
+ * Dropwizard 5 application reproducing a Jetty 12 ee10 + Jersey 3 stack.
+ */
 public class DropwizardApplication extends Application<AppConfiguration> {
-
   public static void main(final String[] args) throws Exception {
     new DropwizardApplication().run("server", "smoke-config.yml");
   }

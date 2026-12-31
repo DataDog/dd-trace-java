@@ -30,14 +30,16 @@ import org.slf4j.LoggerFactory;
 public final class RemoteConfigurationStack {
   private static final Logger log = LoggerFactory.getLogger(RemoteConfigurationStack.class);
 
-  /** A configuration of the stack, with the id of the remote config it comes from. */
+  /**
+   * A configuration of the stack, with the id of the remote config it comes from.
+   */
   public static final class Entry {
     private final String configId;
     private final int priority;
-
-    /** The order the entries were pushed in, the greater the later. */
+    /**
+     * The order the entries were pushed in, the greater the later.
+     */
     private final long sequence;
-
     private final RemoteConfiguration configuration;
 
     private Entry(String configId, int priority, long sequence, RemoteConfiguration configuration) {
@@ -65,10 +67,13 @@ public final class RemoteConfigurationStack {
     }
   }
 
-  /** By priority, then the oldest first so that the latest overwrites it when merged. */
+  /**
+   * By priority, then the oldest first so that the latest overwrites it when merged.
+   */
   private static final Comparator<Entry> LOWEST_PRIORITY_FIRST =
-      Comparator.comparingInt(Entry::priority).thenComparingLong(entry -> entry.sequence);
-
+      Comparator
+    .comparingInt(Entry::priority)
+    .thenComparingLong(entry -> entry.sequence);
   private final Map<ConfigKey, Entry> entries;
   private long nextSequence;
 
@@ -92,12 +97,16 @@ public final class RemoteConfigurationStack {
     entries.put(key, new Entry(key.getConfigId(), priority, nextSequence++, configuration));
   }
 
-  /** Removes the configuration of the remote config target file, if any. */
+  /**
+   * Removes the configuration of the remote config target file, if any.
+   */
   public void remove(ConfigKey key) {
     entries.remove(key);
   }
 
-  /** Whether there is a configuration of the remote config target file. */
+  /**
+   * Whether there is a configuration of the remote config target file.
+   */
   public boolean contains(ConfigKey key) {
     return entries.containsKey(key);
   }

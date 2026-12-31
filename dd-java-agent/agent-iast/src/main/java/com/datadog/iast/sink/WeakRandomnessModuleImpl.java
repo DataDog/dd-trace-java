@@ -7,18 +7,16 @@ import java.util.Locale;
 import javax.annotation.Nonnull;
 
 public class WeakRandomnessModuleImpl extends SinkModuleBase implements WeakRandomnessModule {
-
   /**
    * Whether a random implementation counts as secure. It only depends on the class, and this hook
    * runs on every call to a random method, so the check is done once per class.
    */
-  private static final ClassValue<Boolean> SECURED =
-      new ClassValue<Boolean>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-          return type.getSimpleName().toLowerCase(Locale.ROOT).contains("secure");
-        }
-      };
+  private static final ClassValue<Boolean> SECURED = new ClassValue<Boolean>() {
+    @Override
+    protected Boolean computeValue(final Class<?> type) {
+      return type.getSimpleName().toLowerCase(Locale.ROOT).contains("secure");
+    }
+  };
 
   public WeakRandomnessModuleImpl(final Dependencies dependencies) {
     super(dependencies);

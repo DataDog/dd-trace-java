@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.not;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -32,8 +31,9 @@ import net.bytebuddy.matcher.ElementMatcher;
  */
 @AutoService(InstrumenterModule.class)
 public final class PoolValidationInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   public PoolValidationInstrumentation() {
     super("jedis", "redis");
   }
@@ -43,8 +43,9 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
    * when {@code jedis} is enabled explicitly; unset, it follows {@code jedis}.
    */
   static boolean poolValidationEnabled() {
-    return InstrumenterConfig.get()
-        .isIntegrationEnabled(singletonList("redis-pool-validation"), true);
+    return InstrumenterConfig
+      .get()
+      .isIntegrationEnabled(singletonList("redis-pool-validation"), true);
   }
 
   @Override
@@ -56,20 +57,23 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
   public ElementMatcher.Junction<ClassLoader> classLoaderMatcher() {
     // Jedis 3.x only: ProtocolCommand arrived in 3.0, CommandObject in 4.0
     return hasClassNamed("redis.clients.jedis.commands.ProtocolCommand")
-        .and(not(hasClassNamed("redis.clients.jedis.CommandObject")));
+      .and(not(hasClassNamed("redis.clients.jedis.CommandObject")));
   }
 
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "redis.clients.jedis.JedisFactory", "redis.clients.jedis.ShardedJedisPool$ShardedJedisFactory"
+        "redis.clients.jedis.JedisFactory",
+        "redis.clients.jedis.ShardedJedisPool$ShardedJedisFactory"
     };
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        named("validateObject"), PoolValidationInstrumentation.class.getName() + "$MuteAdvice");
+        named("validateObject"),
+        PoolValidationInstrumentation.class.getName() + "$MuteAdvice"
+    );
   }
 
   public static class MuteAdvice {

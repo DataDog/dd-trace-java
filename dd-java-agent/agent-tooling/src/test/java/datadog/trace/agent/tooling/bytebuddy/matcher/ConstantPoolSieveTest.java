@@ -4,7 +4,6 @@ import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,8 +17,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 
 class ConstantPoolSieveTest {
-
-  /** Fixture with long/double constants, which take two constant-pool slots. */
+  /**
+   * Fixture with long/double constants, which take two constant-pool slots.
+   */
   @SuppressWarnings("unused")
   static class Fixture {
     long alpha() {
@@ -53,7 +53,8 @@ class ConstantPoolSieveTest {
             String.class,
             HashMap.class,
             ConcurrentHashMap.class,
-            Arrays.class)) {
+            Arrays.class
+    )) {
       List<String> names = new ArrayList<>();
       for (Method method : type.getDeclaredMethods()) {
         names.add(method.getName());
@@ -94,7 +95,8 @@ class ConstantPoolSieveTest {
     assertFalse(present.get(sieve.id("alx*")));
     assertTrue(present.get(sieve.id("al*")));
     assertTrue(present.get(sieve.id("alpha*")));
-    assertFalse(present.get(sieve.id("alphabet*"))); // longer than the "alpha" entry
+    // longer than the "alpha" entry
+    assertFalse(present.get(sieve.id("alphabet*")));
     assertTrue(present.get(sieve.id("b*")));
   }
 
@@ -143,10 +145,9 @@ class ConstantPoolSieveTest {
   static byte[] bytecodeOf(Class<?> type) throws IOException {
     String resource = type.getName().replace('.', '/') + ".class";
     ClassLoader loader = type.getClassLoader();
-    try (InputStream in =
-        loader != null
-            ? loader.getResourceAsStream(resource)
-            : ClassLoader.getSystemResourceAsStream(resource)) {
+    try (InputStream in = loader != null
+        ? loader.getResourceAsStream(resource)
+        : ClassLoader.getSystemResourceAsStream(resource)) {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       byte[] buffer = new byte[8192];
       int n;

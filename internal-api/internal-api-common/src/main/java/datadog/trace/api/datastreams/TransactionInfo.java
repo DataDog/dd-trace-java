@@ -12,12 +12,10 @@ public final class TransactionInfo implements InboxItem {
   static final int MAX_CHECKPOINT_NAME_SIZE = 255;
   static final int MAX_CHECKPOINTS = 254;
   static final int INVALID_CHECKPOINT_ID = 0;
-
   private static final byte[] EMPTY_BYTES = new byte[0];
   private static final Map<String, Integer> CACHE = new ConcurrentHashMap<>();
   private static volatile byte[] CACHE_BYTES = EMPTY_BYTES;
   private static int nextCheckpointId = 1;
-
   private final String id;
   private final long timestamp;
   private final int checkpointId;
@@ -81,7 +79,9 @@ public final class TransactionInfo implements InboxItem {
     byte[] idBytes = id.getBytes(StandardCharsets.UTF_8);
 
     int idLen = truncateUtf8Length(idBytes, MAX_ID_SIZE);
-    ByteBuffer buffer = ByteBuffer.allocate(1 + Long.BYTES + 1 + idLen).order(ByteOrder.BIG_ENDIAN);
+    ByteBuffer buffer = ByteBuffer
+      .allocate(1 + Long.BYTES + 1 + idLen)
+      .order(ByteOrder.BIG_ENDIAN);
 
     buffer.put((byte) checkpointId);
     buffer.putLong(timestamp);

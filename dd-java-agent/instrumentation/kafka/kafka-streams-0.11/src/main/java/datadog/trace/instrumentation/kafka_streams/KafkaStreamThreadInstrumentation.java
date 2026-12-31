@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.kafka_streams;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -16,8 +15,9 @@ import net.bytebuddy.asm.Advice;
  */
 @AutoService(InstrumenterModule.class)
 public class KafkaStreamThreadInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public KafkaStreamThreadInstrumentation() {
     super("kafka", "kafka-streams");
   }
@@ -38,7 +38,8 @@ public class KafkaStreamThreadInstrumentation extends InstrumenterModule.Tracing
     // each partition, before it hands the records to the tasks
     transformer.applyAdvice(
         isMethod().and(named("pollPhase")).and(takesArguments(0)),
-        KafkaStreamThreadInstrumentation.class.getName() + "$PollPhaseAdvice");
+        KafkaStreamThreadInstrumentation.class.getName() + "$PollPhaseAdvice"
+    );
   }
 
   public static class PollPhaseAdvice {

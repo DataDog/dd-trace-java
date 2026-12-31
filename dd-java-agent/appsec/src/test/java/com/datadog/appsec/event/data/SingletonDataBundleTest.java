@@ -8,14 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
 
 class SingletonDataBundleTest {
-
   private final DataBundle dataBundle = new SingletonDataBundle<>(REQUEST_BODY_OBJECT, "foo");
 
   @Test
@@ -41,10 +39,8 @@ class SingletonDataBundleTest {
     // when
     Iterator<Map.Entry<Address<?>, Object>> iterator = dataBundle.iterator();
     Map.Entry<Address<?>, Object> entry = iterator.next();
-
     // then
     assertThrows(UnsupportedOperationException.class, () -> entry.setValue("should throw"));
-
     // when / then
     assertThrows(NoSuchElementException.class, iterator::next);
   }

@@ -4,7 +4,6 @@ import static opentelemetry147.metrics.JvmOtlpRuntimeMetricsTest.PROCESS_TAGS;
 import static opentelemetry147.metrics.JvmOtlpRuntimeMetricsTest.assertJavaLangJmxFetchTags;
 import static opentelemetry147.metrics.JvmOtlpRuntimeMetricsTest.forEachJvmPoint;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.agent.jmxfetch.JvmOtlpRuntimeMetrics;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.Test;
 
 // Forked because Config, ProcessTags, and JvmOtlpRuntimeMetrics cache process-wide state.
 class JvmOtlpRuntimeMetricsNoProcessTagsForkedTest {
-
   @BeforeAll
   static void setUp() {
     System.setProperty("dd.metrics.otel.enabled", "true");

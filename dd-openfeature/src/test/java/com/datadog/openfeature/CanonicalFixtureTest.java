@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-
 import com.datadog.openfeature.internal.JsonReading;
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.config.TestSettings;
@@ -66,10 +65,11 @@ class CanonicalFixtureTest {
     } else {
       result.put(location, Map.of("unhandledExpectation", true));
     }
-    final AssertionError error =
-        assertThrows(
-            AssertionError.class,
-            () -> new FixtureCase("unsupported.json", 0, Map.of("result", result)));
+    final AssertionError error = assertThrows(AssertionError.class, () -> new FixtureCase(
+        "unsupported.json",
+        0,
+        Map.of("result", result)
+    ));
     assertTrue(error.getMessage().contains("unhandledExpectation"));
   }
 
@@ -117,16 +117,18 @@ class CanonicalFixtureTest {
   }
 
   private void evaluateCanonicalFixture(
-      final FixtureCase testCase, final ExperimentationOptOutMode mode) throws IOException {
-    final DDEvaluator evaluator =
-        new DDEvaluator(
-            mock(Runnable.class),
-            AgentBridge.NONE,
-            TestSettings.of("experimental.flagging.provider.span.enrichment.enabled", "true"),
-            mode);
-    evaluator.accept(
-        UniversalFlagConfigParser.parse(
-            Files.readAllBytes(fixtureRoot().resolve("ufc-config.json"))));
+      final FixtureCase testCase,
+      final ExperimentationOptOutMode mode
+  ) throws IOException {
+    final DDEvaluator evaluator = new DDEvaluator(
+        mock(Runnable.class),
+        AgentBridge.NONE,
+        TestSettings.of("experimental.flagging.provider.span.enrichment.enabled", "true"),
+        mode
+    );
+    evaluator.accept(UniversalFlagConfigParser.parse(Files.readAllBytes(fixtureRoot()
+      .resolve("ufc-config.json")
+    )));
 
     final Class<?> targetType = targetType(testCase.variationType);
     final Object defaultValue = fixtureValue(targetType, testCase.defaultValue);
@@ -167,23 +169,31 @@ class CanonicalFixtureTest {
     if (testCase.checksAllocationKey) {
       assertThat(
           details.getFlagMetadata().getString("allocationKey"),
-          equalTo(testCase.resultAllocationKey));
+          equalTo(testCase.resultAllocationKey)
+      );
     }
     if (testCase.resultFeatures != null) {
       assertEquals(
           testCase.resultFeatures.get("HOOK"),
           SplitFeatureMetadata.featuresWithPrefix(details.getFlagMetadata(), FEATURE_PREFIX),
-          "HOOK features for " + testCase);
+          "HOOK features for " + testCase
+      );
       assertEquals(
           testCase.resultFeatures.get("EXPOSURE"),
           SplitFeatureMetadata.featuresWithPrefix(
-              details.getFlagMetadata(), EXPOSURE_FEATURE_PREFIX),
-          "EXPOSURE features for " + testCase);
+              details.getFlagMetadata(),
+              EXPOSURE_FEATURE_PREFIX
+          ),
+          "EXPOSURE features for " + testCase
+      );
       assertEquals(
           testCase.resultFeatures.get("EVALUATION"),
           SplitFeatureMetadata.featuresWithPrefix(
-              details.getFlagMetadata(), EVALUATION_FEATURE_PREFIX),
-          "EVALUATION features for " + testCase);
+              details.getFlagMetadata(),
+              EVALUATION_FEATURE_PREFIX
+          ),
+          "EVALUATION features for " + testCase
+      );
     }
   }
 
@@ -208,7 +218,8 @@ class CanonicalFixtureTest {
       final Class<?> targetType,
       final String flag,
       final Object defaultValue,
-      final EvaluationContext context) {
+      final EvaluationContext context
+  ) {
     if (targetType == Boolean.class) {
       return provider.getBooleanEvaluation(flag, (Boolean) defaultValue, context);
     }
@@ -229,11 +240,10 @@ class CanonicalFixtureTest {
     final Path evaluationCases = fixtureRoot().resolve("evaluation-cases");
     final List<FixtureCase> result = new ArrayList<>();
     try (Stream<Path> paths = Files.list(evaluationCases)) {
-      final List<Path> files =
-          paths
-              .filter(path -> path.getFileName().toString().endsWith(".json"))
-              .sorted()
-              .collect(Collectors.toList());
+      final List<Path> files = paths
+        .filter(path -> path.getFileName().toString().endsWith(".json"))
+        .sorted()
+        .collect(Collectors.toList());
       for (final Path file : files) {
         final List<Object> testCases = (List<Object>) JsonReading.read(Files.readAllBytes(file));
         for (int index = 0; index < testCases.size(); index++) {
@@ -241,7 +251,9 @@ class CanonicalFixtureTest {
               new FixtureCase(
                   file.getFileName().toString(),
                   index,
-                  (Map<String, Object>) testCases.get(index)));
+                  (Map<String, Object>) testCases.get(index)
+              )
+          );
         }
       }
     }
@@ -363,10 +375,9 @@ class CanonicalFixtureTest {
       this.targetingKey = (String) json.get("targetingKey");
       this.variationType = (String) json.get("variationType");
       // The default value of a JSON case uses the same number model as its result.
-      this.defaultValue =
-          "JSON".equals(this.variationType)
-              ? exactIntegers(json.get("defaultValue"))
-              : normalize(json.get("defaultValue"));
+      this.defaultValue = "JSON".equals(this.variationType)
+          ? exactIntegers(json.get("defaultValue"))
+          : normalize(json.get("defaultValue"));
       final Map<String, Object> result = (Map<String, Object>) json.get("result");
       requireSupportedKeys(
           result,
@@ -378,17 +389,17 @@ class CanonicalFixtureTest {
           "flagMetadata",
           "serialId",
           "doLog",
-          "features");
+          "features"
+      );
       this.checksSerialId = result.containsKey("serialId");
       this.resultSerialId = (Number) result.get("serialId");
       this.resultDoLog = (Boolean) result.get("doLog");
       if (result.containsKey("doLog")) {
         assertNotNull(this.resultDoLog, "A doLog expectation must be a boolean");
       }
-      this.resultValue =
-          "JSON".equals(this.variationType)
-              ? exactIntegers(result.get("value"))
-              : normalize(result.get("value"));
+      this.resultValue = "JSON".equals(this.variationType)
+          ? exactIntegers(result.get("value"))
+          : normalize(result.get("value"));
       this.resultReason = (String) result.get("reason");
       this.resultErrorCode = (String) result.get("errorCode");
       if (result.containsKey("errorCode")) {
@@ -410,7 +421,8 @@ class CanonicalFixtureTest {
         assertEquals(
             Set.of("HOOK", "EXPOSURE", "EVALUATION"),
             this.resultFeatures.keySet(),
-            "Feature expectations must specify all three destinations");
+            "Feature expectations must specify all three destinations"
+        );
         for (final Map<String, Object> features : this.resultFeatures.values()) {
           assertNotNull(features, "Each feature destination expectation must be an object");
         }
@@ -418,11 +430,16 @@ class CanonicalFixtureTest {
     }
 
     private static void requireSupportedKeys(
-        final Map<String, ?> values, final String location, final String... supportedKeys) {
+        final Map<String, ?> values,
+        final String location,
+        final String... supportedKeys
+    ) {
       final Set<String> unhandled = new TreeSet<>(values.keySet());
       unhandled.removeAll(Arrays.asList(supportedKeys));
-      assertTrue(
-          unhandled.isEmpty(), () -> "Unhandled expectations in " + location + ": " + unhandled);
+      assertTrue(unhandled.isEmpty(), () -> "Unhandled expectations in "
+          + location
+          + ": "
+          + unhandled);
     }
 
     @Override

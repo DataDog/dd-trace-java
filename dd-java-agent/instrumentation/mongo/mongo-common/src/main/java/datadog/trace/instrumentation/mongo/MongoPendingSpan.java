@@ -9,13 +9,16 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 public final class MongoPendingSpan {
   private static final ThreadLocal<AgentSpan> CURRENT = new ThreadLocal<>();
 
-  private MongoPendingSpan() {}
+  private MongoPendingSpan() {
+  }
 
   public static void enter(AgentSpan span) {
     CURRENT.set(span);
   }
 
-  /** Transfers ownership of the pending span to the command listener. */
+  /**
+   * Transfers ownership of the pending span to the command listener.
+   */
   public static AgentSpan take() {
     AgentSpan span = CURRENT.get();
     if (span != null) {

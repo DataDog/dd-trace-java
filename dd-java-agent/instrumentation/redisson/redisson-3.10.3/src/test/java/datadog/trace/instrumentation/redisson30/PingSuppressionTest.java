@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.redisson30;
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.redis.testcontainers.RedisContainer;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
@@ -22,14 +21,12 @@ import org.testcontainers.utility.DockerImageName;
 
 class PingSuppressionTest extends AbstractInstrumentationTest {
   private static final Pattern PING_CALLS = Pattern.compile("cmdstat_ping:calls=(\\d+)");
-
   private static RedisContainer redis;
 
   @BeforeAll
   static void startRedis() {
-    redis =
-        new RedisContainer(DockerImageName.parse(System.getProperty("test.redis.image")))
-            .waitingFor(Wait.forListeningPort());
+    redis = new RedisContainer(DockerImageName.parse(System.getProperty("test.redis.image")))
+      .waitingFor(Wait.forListeningPort());
     redis.start();
   }
 
@@ -38,20 +35,22 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
     redis.stop();
   }
 
-  /** Long enough that connection setup, and its traced PING, finish before the first keepalive. */
+  /**
+   * Long enough that connection setup, and its traced PING, finish before the first keepalive.
+   */
   private static final int KEEPALIVE_INTERVAL_MS = 1000;
 
   @Test
   void keepalivePingCreatesNoSpans() throws Exception {
     Config config = new Config();
     config
-        .useSingleServer()
-        .setAddress(redis.getRedisURI())
-        .setConnectionMinimumIdleSize(1)
-        .setConnectionPoolSize(1)
-        .setSubscriptionConnectionMinimumIdleSize(1)
-        .setSubscriptionConnectionPoolSize(1)
-        .setPingConnectionInterval(KEEPALIVE_INTERVAL_MS);
+      .useSingleServer()
+      .setAddress(redis.getRedisURI())
+      .setConnectionMinimumIdleSize(1)
+      .setConnectionPoolSize(1)
+      .setSubscriptionConnectionMinimumIdleSize(1)
+      .setSubscriptionConnectionPoolSize(1)
+      .setPingConnectionInterval(KEEPALIVE_INTERVAL_MS);
     config.setUseScriptCache(false);
 
     RedissonClient client = Redisson.create(config);
@@ -62,13 +61,10 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
       assertTrue(setupPingSpans > 0, "setup PING not traced");
       long pingsBefore = serverPingCount();
 
-      runUnderTrace(
-          "parent",
-          () -> {
-            client.getBucket("foo").set("bar");
-            return null;
-          });
-
+      runUnderTrace("parent", () -> {
+        client.getBucket("foo").set("bar");
+        return null;
+      });
       // Redisson sends a connection's next keepalive only after checking the previous one
       // completed. Two connections pinging, so four more server PINGs mean at least one
       // connection's first keepalive finished on the client, with its span (if any) done.
@@ -82,7 +78,9 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
     assertEquals(find("parent").getSpanId(), find("SET").getParentId());
   }
 
-  /** The setup PING spans, once their count holds for 100 ms. */
+  /**
+   * The setup PING spans, once their count holds for 100 ms.
+   */
   private int awaitSetupPingSpans() throws InterruptedException {
     long deadline = System.currentTimeMillis() + KEEPALIVE_INTERVAL_MS - 200;
     int count = pingSpanCount();
@@ -118,7 +116,9 @@ class PingSuppressionTest extends AbstractInstrumentationTest {
     return count;
   }
 
-  /** Reads the server's {@code PING} count without a traced client. */
+  /**
+   * Reads the server's {@code PING} count without a traced client.
+   */
   private static long serverPingCount() throws Exception {
     String info = redis.execInContainer("redis-cli", "info", "commandstats").getStdout();
     Matcher matcher = PING_CALLS.matcher(info);

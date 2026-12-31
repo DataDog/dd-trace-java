@@ -8,7 +8,6 @@ import static net.bytebuddy.agent.ByteBuddyAgent.install;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation.ContextVisitor;
 import java.io.IOException;
 import java.lang.module.Configuration;
@@ -47,64 +46,64 @@ class RecordHeaderLookupFallbackForkedTest {
   })
   void usesKafkaAccessorsWhenModuleDoesNotOpenHeaders(String kind, boolean available)
       throws Exception {
-    ModuleReference kafkaJar =
-        ModuleFinder.of(
-                Paths.get(
-                    RecordHeader.class.getProtectionDomain().getCodeSource().getLocation().toURI()))
-            .findAll()
-            .iterator()
-            .next();
+    ModuleReference kafkaJar = ModuleFinder
+      .of(Paths.get(RecordHeader.class
+        .getProtectionDomain()
+        .getCodeSource()
+        .getLocation()
+        .toURI()))
+      .findAll()
+      .iterator()
+      .next();
     String name = "kafka.clients";
     ModuleDescriptor.Builder descriptor;
     if (kind.equals("automatic")) {
       descriptor = ModuleDescriptor.newAutomaticModule(name);
     } else {
-      descriptor =
-          kind.equals("open")
-              ? ModuleDescriptor.newOpenModule(name)
-              : ModuleDescriptor.newModule(name);
+      descriptor = kind.equals("open")
+          ? ModuleDescriptor.newOpenModule(name)
+          : ModuleDescriptor.newModule(name);
       descriptor.exports("org.apache.kafka.common.header");
       descriptor.exports("org.apache.kafka.common.header.internals");
       if (kind.equals("opened")) {
         descriptor.opens("org.apache.kafka.common.header.internals");
       }
     }
-    ModuleReference reference =
-        new ModuleReference(
-            descriptor.packages(kafkaJar.descriptor().packages()).build(),
-            kafkaJar.location().orElseThrow()) {
-          @Override
-          public ModuleReader open() throws IOException {
-            return kafkaJar.open();
-          }
-        };
-    ModuleFinder finder =
-        new ModuleFinder() {
-          @Override
-          public Optional<ModuleReference> find(String moduleName) {
-            return name.equals(moduleName) ? Optional.of(reference) : Optional.empty();
-          }
+    ModuleReference reference = new ModuleReference(
+        descriptor.packages(kafkaJar.descriptor().packages()).build(),
+        kafkaJar.location().orElseThrow()
+    ) {
+      @Override
+      public ModuleReader open() throws IOException {
+        return kafkaJar.open();
+      }
+    };
+    ModuleFinder finder = new ModuleFinder() {
+      @Override
+      public Optional<ModuleReference> find(String moduleName) {
+        return name.equals(moduleName) ? Optional.of(reference) : Optional.empty();
+      }
 
-          @Override
-          public Set<ModuleReference> findAll() {
-            return Set.of(reference);
-          }
-        };
+      @Override
+      public Set<ModuleReference> findAll() {
+        return Set.of(reference);
+      }
+    };
     Configuration configuration =
         ModuleLayer.boot().configuration().resolve(finder, ModuleFinder.of(), Set.of(name));
-    ModuleLayer.Controller controller =
-        ModuleLayer.defineModulesWithOneLoader(
-            configuration, List.of(ModuleLayer.boot()), getClass().getClassLoader());
+    ModuleLayer.Controller controller = ModuleLayer.defineModulesWithOneLoader(
+        configuration,
+        List.of(ModuleLayer.boot()),
+        getClass().getClassLoader()
+    );
     ClassLoader loader = controller.layer().findLoader(name);
     Module kafka = controller.layer().findModule(name).orElseThrow();
     // HelperInjector adds reads to the helper module, without opening Kafka's packages.
     controller.addReads(kafka, loader.getUnnamedModule());
     controller.addReads(kafka, LoggerFactory.class.getModule());
     Map<String, byte[]> helpers = new LinkedHashMap<>();
-    try (ClassFileLocator locator =
-        ClassFileLocator.ForClassLoader.of(getClass().getClassLoader())) {
-      for (Class<?> helper :
-          new Class<?>[] {RecordHeaderAccess.class, TextMapExtractAdapter.class}) {
+    try (ClassFileLocator locator = ClassFileLocator.ForClassLoader.of(getClass().getClassLoader())) {
+      for (Class<?> helper : new Class<?>[] {RecordHeaderAccess.class, TextMapExtractAdapter.class}) {
         helpers.put(helper.getName(), locator.locate(helper.getName()).resolve());
       }
     }
@@ -116,42 +115,40 @@ class RecordHeaderLookupFallbackForkedTest {
     assertSame(kafka, headerClass.getModule());
     assertFalse(access.getModule().isNamed());
     assertEquals(
-        available, kafka.isOpen("org.apache.kafka.common.header.internals", access.getModule()));
+        available,
+        kafka.isOpen("org.apache.kafka.common.header.internals", access.getModule())
+    );
     Method get = access.getDeclaredMethod("get");
     get.setAccessible(true);
     assertEquals(available, get.invoke(null) != null);
     @SuppressWarnings("unchecked")
-    ContextVisitor<Object> extractor =
-        (ContextVisitor<Object>)
-            loader
-                .loadClass(TextMapExtractAdapter.class.getName())
-                .getConstructor(boolean.class)
-                .newInstance(false);
+    ContextVisitor<Object> extractor = (ContextVisitor<Object>) loader
+      .loadClass(TextMapExtractAdapter.class.getName())
+      .getConstructor(boolean.class)
+      .newInstance(false);
     Class<?> headersClass =
         loader.loadClass("org.apache.kafka.common.header.internals.RecordHeaders");
     Method add =
         headersClass.getMethod("add", loader.loadClass("org.apache.kafka.common.header.Header"));
     for (int i = 0; i < 3; i++) {
       byte[] value = {'a'};
-      Object header =
-          headerClass
-              .getConstructor(ByteBuffer.class, ByteBuffer.class)
-              .newInstance(ByteBuffer.wrap("baggage".getBytes(UTF_8)), ByteBuffer.wrap(value));
+      Object header = headerClass
+        .getConstructor(ByteBuffer.class, ByteBuffer.class)
+        .newInstance(ByteBuffer.wrap("baggage".getBytes(UTF_8)), ByteBuffer.wrap(value));
       Object headers = headersClass.getConstructor().newInstance();
       add.invoke(headers, header);
       Map<String, String> seen = new LinkedHashMap<>();
-      extractor.forEachKey(
-          headers,
-          (key, decoded) -> {
-            seen.put(key, decoded);
-            return true;
-          });
+      extractor.forEachKey(headers, (key, decoded) -> {
+        seen.put(key, decoded);
+        return true;
+      });
       assertEquals(singletonMap("baggage", "a"), seen);
       value[0] = 'b';
       // Closed modules copy through Kafka's accessors; supported modules retain the live buffer.
       assertEquals(
           available ? "b" : "a",
-          new String((byte[]) headerClass.getMethod("value").invoke(header), UTF_8));
+          new String((byte[]) headerClass.getMethod("value").invoke(header), UTF_8)
+      );
     }
   }
 }

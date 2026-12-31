@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.TagMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.Collections;
@@ -28,9 +27,10 @@ class DDSpanContextTagViewTest extends DDCoreJavaSpecification {
     AgentSpan span = tracer.buildSpan("test", "op").start();
     try {
       DDSpanContext context = (DDSpanContext) span.spanContext();
-      assertEquals(null, context.getTags().get("custom.first")); // creates the view
-
-      span.setTag("custom.first", "a"); // the span's first custom store: the view is dropped
+      // creates the view
+      assertEquals(null, context.getTags().get("custom.first"));
+      // the span's first custom store: the view is dropped
+      span.setTag("custom.first", "a");
       span.setTag("custom.second", "b");
 
       TagMap tags = context.getTags();

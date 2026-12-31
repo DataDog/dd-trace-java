@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.net.InetAddress;
@@ -20,7 +19,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class NamedPipeSocketFactoryTest {
-  /** The Agent port HTTP clients ask for. The factory opens the pipe whatever the address. */
+  /**
+   * The Agent port HTTP clients ask for. The factory opens the pipe whatever the address.
+   */
   private static final int AGENT_PORT = 8126;
 
   @ParameterizedTest
@@ -38,9 +39,10 @@ class NamedPipeSocketFactoryTest {
 
     try (Socket byHostName = factory.createSocket("localhost", AGENT_PORT);
         Socket byHostNameAndLocalAddress =
-            factory.createSocket("localhost", AGENT_PORT, loopback, 0);
+        factory.createSocket("localhost", AGENT_PORT, loopback, 0);
         Socket byAddress = factory.createSocket(loopback, AGENT_PORT);
-        Socket byAddressAndLocalAddress = factory.createSocket(loopback, AGENT_PORT, loopback, 0)) {
+        Socket byAddressAndLocalAddress = factory.createSocket(loopback, AGENT_PORT, loopback, 0)
+    ) {
       assertInstanceOf(NamedPipeSocket.class, byHostName);
       assertInstanceOf(NamedPipeSocket.class, byHostNameAndLocalAddress);
       assertInstanceOf(NamedPipeSocket.class, byAddress);
@@ -55,7 +57,8 @@ class NamedPipeSocketFactoryTest {
     NamedPipeSocketFactory factory = new NamedPipeSocketFactory(pipe);
 
     try (Socket first = factory.createSocket();
-        Socket second = factory.createSocket()) {
+        Socket second = factory.createSocket()
+    ) {
       assertNotSame(first, second);
 
       first.close();
@@ -68,15 +71,14 @@ class NamedPipeSocketFactoryTest {
     // the file can't be opened until its directory exists, like a busy or missing pipe
     File directory = tempDir.resolve("server").toFile();
     NamedPipeSocketFactory factory = new NamedPipeSocketFactory(new File(directory, "pipe"));
-    Thread server =
-        new Thread(() -> {
-          try {
-            Thread.sleep(50);
-          } catch (InterruptedException ignored) {
-            // create the directory now
-          }
-          directory.mkdir();
-        });
+    Thread server = new Thread(() -> {
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException ignored) {
+        // create the directory now
+      }
+      directory.mkdir();
+    });
     server.start();
 
     try (Socket socket = factory.createSocket()) {

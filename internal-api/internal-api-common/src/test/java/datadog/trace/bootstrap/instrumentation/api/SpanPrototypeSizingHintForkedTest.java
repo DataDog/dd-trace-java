@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.SizingHint;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -35,14 +34,15 @@ class SpanPrototypeSizingHintForkedTest {
     assertNotNull(entry);
     assertNotNull(child);
     assertNotSame(entry, child, "entry and child spans have separate lanes");
-
     // the table's hint, then cached: the same name as a UTF8BytesString gets the cached one
     assertSame(SizingHint.forOperation("proto.op", true), entry);
     assertSame(entry, proto.sizingHint(true, UTF8BytesString.create("proto.op")));
     assertSame(child, proto.sizingHint(false, "proto.op"));
   }
 
-  /** Counts how often the name is converted to a String, which a table lookup does. */
+  /**
+   * Counts how often the name is converted to a String, which a table lookup does.
+   */
   private static final class CountingName implements CharSequence {
     private final String name;
     int conversions;
@@ -94,9 +94,10 @@ class SpanPrototypeSizingHintForkedTest {
     assertNotNull(other);
     assertSame(SizingHint.forOperation("other.op", true), other);
     assertNotSame(proto.sizingHint(true, "own.op"), other, "unlike operations get their own hint");
-
     // a prototype with no operation name of its own always asks the table
     assertSame(
-        SizingHint.forOperation("third.op", true), SpanPrototype.NONE.sizingHint(true, "third.op"));
+        SizingHint.forOperation("third.op", true),
+        SpanPrototype.NONE.sizingHint(true, "third.op")
+    );
   }
 }

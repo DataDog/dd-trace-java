@@ -9,7 +9,6 @@ import static net.bytebuddy.implementation.bytecode.assign.Assigner.Typing.DYNAM
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -17,7 +16,9 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import net.bytebuddy.asm.Advice;
 
 public final class AerospikeClientInstrumentation
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String instrumentedType() {
     return "com.aerospike.client.AerospikeClient";
@@ -26,29 +27,34 @@ public final class AerospikeClientInstrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        isMethod()
-            .and(isPublic())
-            .and(takesArgument(0, nameStartsWith("com.aerospike.client.policy"))),
-        getClass().getName() + "$TraceSyncRequestAdvice");
+        isMethod().and(isPublic()).and(
+            takesArgument(0, nameStartsWith("com.aerospike.client.policy"))
+        ),
+        getClass().getName() + "$TraceSyncRequestAdvice"
+    );
     transformer.applyAdvice(
         isMethod()
-            .and(isPublic())
-            .and(
-                takesArgument(
-                    1,
-                    namedOneOf(
-                        "com.aerospike.client.listener.ExistsListener",
-                        "com.aerospike.client.listener.ExistsSequenceListener",
-                        "com.aerospike.client.listener.ExistsArrayListener",
-                        "com.aerospike.client.listener.RecordListener",
-                        "com.aerospike.client.listener.RecordSequenceListener",
-                        "com.aerospike.client.listener.RecordArrayListener",
-                        "com.aerospike.client.listener.BatchSequenceListener",
-                        "com.aerospike.client.listener.BatchListListener",
-                        "com.aerospike.client.listener.WriteListener",
-                        "com.aerospike.client.listener.ExecuteListener",
-                        "com.aerospike.client.listener.DeleteListener"))),
-        getClass().getName() + "$TraceAsyncRequestAdvice");
+          .and(isPublic())
+          .and(
+              takesArgument(
+                  1,
+                  namedOneOf(
+                      "com.aerospike.client.listener.ExistsListener",
+                      "com.aerospike.client.listener.ExistsSequenceListener",
+                      "com.aerospike.client.listener.ExistsArrayListener",
+                      "com.aerospike.client.listener.RecordListener",
+                      "com.aerospike.client.listener.RecordSequenceListener",
+                      "com.aerospike.client.listener.RecordArrayListener",
+                      "com.aerospike.client.listener.BatchSequenceListener",
+                      "com.aerospike.client.listener.BatchListListener",
+                      "com.aerospike.client.listener.WriteListener",
+                      "com.aerospike.client.listener.ExecuteListener",
+                      "com.aerospike.client.listener.DeleteListener"
+                  )
+              )
+          ),
+        getClass().getName() + "$TraceAsyncRequestAdvice"
+    );
   }
 
   public static final class TraceSyncRequestAdvice {
@@ -60,7 +66,9 @@ public final class AerospikeClientInstrumentation
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void exitRequest(
-        @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable error) {
+        @Advice.Enter final ContextScope scope,
+        @Advice.Thrown final Throwable error
+    ) {
       DECORATE.finishAerospikeSpan(spanFromScope(scope), error);
       scope.close();
     }
@@ -71,7 +79,8 @@ public final class AerospikeClientInstrumentation
     public static ContextScope beginRequest(
         @Advice.Origin("#m") final String methodName,
         @Advice.Argument(value = 1, readOnly = false, typing = DYNAMIC) Object listener,
-        @Advice.Local("continuation") ContextContinuation continuation) {
+        @Advice.Local("continuation") ContextContinuation continuation
+    ) {
       AgentSpan clientSpan = DECORATE.startAerospikeSpan(methodName);
       ContextScope scope = activateSpan(clientSpan);
       continuation = clientSpan.captureWithContext();
@@ -84,7 +93,8 @@ public final class AerospikeClientInstrumentation
     public static void exitRequest(
         @Advice.Enter final ContextScope scope,
         @Advice.Thrown final Throwable error,
-        @Advice.Local("continuation") final ContextContinuation continuation) {
+        @Advice.Local("continuation") final ContextContinuation continuation
+    ) {
       if (error == null) {
         scope.close();
         return;

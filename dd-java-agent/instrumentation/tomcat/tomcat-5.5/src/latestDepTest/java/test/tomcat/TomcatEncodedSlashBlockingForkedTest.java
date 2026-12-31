@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.function.TriFunction;
@@ -56,19 +55,16 @@ import org.junit.jupiter.api.Test;
  * <p>Forked: {@code APPSEC_ACTIVE} and the AppSec subscriptions are JVM-wide.
  */
 class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
-  /** Raw paths starting with this prefix are blocked by the URI callback. */
+  /**
+   * Raw paths starting with this prefix are blocked by the URI callback.
+   */
   private static final String BLOCKED_PREFIX = "/blocked/";
-
   private static final int TIMEOUT_MILLIS = 5000;
-
   private static final AtomicInteger servletCalls = new AtomicInteger();
-
   private final Queue<String> blockedRawPaths = new ConcurrentLinkedQueue<>();
   private final Queue<String> allowedRawPaths = new ConcurrentLinkedQueue<>();
-
   private static Tomcat tomcat;
   private static int port;
-
   // typed as Object: bootstrap classes are not allowed in test class field signatures
   private Object subscriptions;
   private boolean originalAppSecActive;
@@ -107,14 +103,12 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
     originalAppSecActive = ActiveSubsystems.APPSEC_ACTIVE;
     ActiveSubsystems.APPSEC_ACTIVE = true;
     // a RequestContext must exist for the URI callback to run and for the block to be committed
-    ss.registerCallback(
-        EVENTS.requestStarted(),
-        new Supplier<Flow<Object>>() {
-          @Override
-          public Flow<Object> get() {
-            return new Flow.ResultFlow<>(new Object());
-          }
-        });
+    ss.registerCallback(EVENTS.requestStarted(), new Supplier<Flow<Object>>() {
+      @Override
+      public Flow<Object> get() {
+        return new Flow.ResultFlow<>(new Object());
+      }
+    });
     ss.registerCallback(
         EVENTS.requestMethodUriRaw(),
         new TriFunction<RequestContext, String, URIDataAdapter, Flow<Void>>() {
@@ -138,7 +132,8 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
             allowedRawPaths.add(String.valueOf(rawPath));
             return Flow.ResultFlow.empty();
           }
-        });
+        }
+    );
   }
 
   @AfterEach
@@ -182,7 +177,8 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
     assertArrayEquals(
         BlockingActionHelper.getTemplate(TemplateType.JSON, null),
         response.body,
-        "block page content");
+        "block page content"
+    );
     assertEquals(0, servletCalls.get(), "servlet must not run on a blocked request");
     assertEquals(path, blockedRawPaths.peek(), "URI callback saw the raw path");
 
@@ -200,12 +196,12 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
       socket.connect(new InetSocketAddress("localhost", port), TIMEOUT_MILLIS);
       socket.setSoTimeout(TIMEOUT_MILLIS);
       OutputStream out = socket.getOutputStream();
-      out.write(
-          ("GET "
-                  + path
-                  + " HTTP/1.1\r\nHost: localhost\r\nAccept: application/json\r\n"
-                  + "Connection: close\r\n\r\n")
-              .getBytes(US_ASCII));
+      out.write(("GET "
+          + path
+          + " HTTP/1.1\r\nHost: localhost\r\nAccept: application/json\r\n"
+          + "Connection: close\r\n\r\n")
+        .getBytes(US_ASCII)
+      );
       out.flush();
 
       InputStream in = socket.getInputStream();
@@ -248,7 +244,9 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
     return Integer.parseInt(statusLine[1]);
   }
 
-  /** Returns the Content-Length header value, or -1 when absent. */
+  /**
+   * Returns the Content-Length header value, or -1 when absent.
+   */
   private static int contentLength(String headers) {
     for (String line : headers.split("\r\n")) {
       int colon = line.indexOf(':');
@@ -259,7 +257,9 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
     return -1;
   }
 
-  /** Reads exactly {@code length} bytes, failing with the received count on EOF or timeout. */
+  /**
+   * Reads exactly {@code length} bytes, failing with the received count on EOF or timeout.
+   */
   private static byte[] readBody(InputStream in, int length) {
     byte[] body = new byte[length];
     int received = 0;
@@ -325,7 +325,9 @@ class TomcatEncodedSlashBlockingForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Counts its invocations: blocked or rejected requests must never reach it. */
+  /**
+   * Counts its invocations: blocked or rejected requests must never reach it.
+   */
   static final class RecordingServlet extends HttpServlet {
     @Override
     protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {

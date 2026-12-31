@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
@@ -18,7 +17,6 @@ import java.util.UUID;
 import org.tabletest.junit.TableTest;
 
 class TaintedObjectsTest {
-
   private static final String NULL_RANGE = "null";
 
   /**
@@ -43,7 +41,6 @@ class TaintedObjectsTest {
     try {
       // when
       assertDoesNotThrow(() -> taintedObjects.taint(toTaint, toRanges(ranges)));
-
       // then
       if (taint) {
         assertNotNull(taintedObjects.get(toTaint));
@@ -65,10 +62,9 @@ class TaintedObjectsTest {
     Range[] ranges = new Range[origins.size()];
     for (int index = 0; index < ranges.length; index++) {
       String origin = origins.get(index);
-      ranges[index] =
-          NULL_RANGE.equals(origin)
-              ? null
-              : new Range(0, 10, new Source(Byte.parseByte(origin), "a", "b"), 1);
+      ranges[index] = NULL_RANGE.equals(origin)
+          ? null
+          : new Range(0, 10, new Source(Byte.parseByte(origin), "a", "b"), 1);
     }
     return ranges;
   }

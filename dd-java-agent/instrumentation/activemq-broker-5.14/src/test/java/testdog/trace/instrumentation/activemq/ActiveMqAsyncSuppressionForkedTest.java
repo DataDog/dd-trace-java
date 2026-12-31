@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
@@ -52,13 +51,13 @@ class ActiveMqAsyncSuppressionForkedTest extends AbstractInstrumentationTest {
     assertEquals(
         1,
         new TypeDescription.ForLoadedType(TransactionBroker.class)
-            .getDeclaredMethods()
-            .filter(named("beginTransaction"))
-            .size());
-    MethodDescription method =
-        new MethodDescription.ForLoadedMethod(
-            TransactionBroker.class.getDeclaredMethod(
-                "beginTransaction", ConnectionContext.class, TransactionId.class));
+          .getDeclaredMethods()
+          .filter(named("beginTransaction"))
+          .size()
+    );
+    MethodDescription method = new MethodDescription.ForLoadedMethod(TransactionBroker.class
+      .getDeclaredMethod("beginTransaction", ConnectionContext.class, TransactionId.class)
+    );
     AtomicInteger registrations = new AtomicInteger();
     instrumentation.methodAdvice((matcher, adviceClass, additionalAdviceClasses) -> {
       if (matcher.matches(method)) {
@@ -96,15 +95,14 @@ class ActiveMqAsyncSuppressionForkedTest extends AbstractInstrumentationTest {
       ConcurrentMap<TransactionId, Transaction> transactions = new ConcurrentHashMap<>();
       RuntimeException failure = new IllegalStateException("transaction getter failed");
       AtomicInteger observations = new AtomicInteger();
-      when(connection.getTransactions())
-          .thenAnswer(invocation -> {
-            observations.incrementAndGet();
-            state.assertCapture(false);
-            if (fail) {
-              throw failure;
-            }
-            return transactions;
-          });
+      when(connection.getTransactions()).thenAnswer(invocation -> {
+        observations.incrementAndGet();
+        state.assertCapture(false);
+        if (fail) {
+          throw failure;
+        }
+        return transactions;
+      });
 
       state.caller.swap();
       setCaptureEnabled(captureEnabled);
@@ -112,8 +110,11 @@ class ActiveMqAsyncSuppressionForkedTest extends AbstractInstrumentationTest {
       if (fail) {
         assertSame(
             failure,
-            assertThrows(
-                RuntimeException.class, () -> broker.beginTransaction(connection, transactionId)));
+            assertThrows(RuntimeException.class, () -> broker.beginTransaction(
+                connection,
+                transactionId
+            ))
+        );
       } else {
         broker.beginTransaction(connection, transactionId);
       }

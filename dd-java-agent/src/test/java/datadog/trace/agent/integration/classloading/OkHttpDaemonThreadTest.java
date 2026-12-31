@@ -5,7 +5,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.Closeable;
 import java.util.Arrays;
 import java.util.List;
@@ -27,7 +26,6 @@ class OkHttpDaemonThreadTest {
       server.setProtocols(singletonList(Protocol.H2_PRIOR_KNOWLEDGE));
       server.enqueue(new MockResponse().setBody("ok"));
       server.start();
-
       // Exercise the packaged client: communication's test classpath bypasses shadowing.
       ClassLoader loader = getAgentClassLoader();
       Class<?> clientClass = loader.loadClass("datadog.okhttp3.OkHttpClient");
@@ -42,37 +40,43 @@ class OkHttpDaemonThreadTest {
         Class<?> requestBuilderClass = loader.loadClass("datadog.okhttp3.Request$Builder");
         Object requestBuilder = requestBuilderClass.getConstructor().newInstance();
         requestBuilderClass
-            .getMethod("url", String.class)
-            .invoke(requestBuilder, server.url("/").toString());
+          .getMethod("url", String.class)
+          .invoke(requestBuilder, server.url("/").toString());
         Object request = requestBuilderClass.getMethod("build").invoke(requestBuilder);
-        Object call =
-            clientClass
-                .getMethod("newCall", loader.loadClass("datadog.okhttp3.Request"))
-                .invoke(client, request);
+        Object call = clientClass
+          .getMethod("newCall", loader.loadClass("datadog.okhttp3.Request"))
+          .invoke(client, request);
         try (Closeable response =
-            (Closeable)
-                loader.loadClass("datadog.okhttp3.Call").getMethod("execute").invoke(call)) {
+            (Closeable) loader
+          .loadClass("datadog.okhttp3.Call")
+          .getMethod("execute")
+          .invoke(call)) {
           assertEquals(200, response.getClass().getMethod("code").invoke(response));
           Object body = response.getClass().getMethod("body").invoke(response);
           assertEquals(
               "ok",
-              loader.loadClass("datadog.okhttp3.ResponseBody").getMethod("string").invoke(body));
+              loader.loadClass("datadog.okhttp3.ResponseBody").getMethod("string").invoke(body)
+          );
         }
         assertEquals(
             1,
             pool.getClass().getMethod("idleConnectionCount").invoke(pool),
-            "Expected one idle HTTP/2 connection");
-        List<Thread> readers =
-            Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> !existingThreads.contains(thread))
-                .filter(thread -> thread.getName().equals("OkHttp " + server.getHostName()))
-                .filter(thread ->
-                    Arrays.stream(thread.getStackTrace())
-                        .anyMatch(frame ->
-                            frame.getClassName().startsWith("datadog.okhttp3.internal.http2.")))
-                .collect(Collectors.toList());
+            "Expected one idle HTTP/2 connection"
+        );
+        List<Thread> readers = Thread
+          .getAllStackTraces()
+          .keySet()
+          .stream()
+          .filter(thread -> !existingThreads.contains(thread))
+          .filter(thread -> thread.getName().equals("OkHttp " + server.getHostName()))
+          .filter(thread -> Arrays
+            .stream(thread.getStackTrace())
+            .anyMatch(frame -> frame.getClassName().startsWith("datadog.okhttp3.internal.http2.")))
+          .collect(Collectors.toList());
         assertFalse(
-            readers.isEmpty(), "Expected a live HTTP/2 reader on the idle pooled connection");
+            readers.isEmpty(),
+            "Expected a live HTTP/2 reader on the idle pooled connection"
+        );
         for (Thread reader : readers) {
           assertTrue(reader.isDaemon(), reader.getName() + " must not prevent JVM exit");
         }

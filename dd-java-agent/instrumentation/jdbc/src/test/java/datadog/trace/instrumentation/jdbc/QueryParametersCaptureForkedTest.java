@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.io.ByteArrayInputStream;
@@ -38,7 +37,6 @@ import org.postgresql.util.PGobject;
 
 @WithConfig(key = TRACE_CAPTURE_QUERY_PARAMETERS, value = "true")
 class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
-
   private Connection derby;
 
   @AfterEach
@@ -69,7 +67,9 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     return derby;
   }
 
-  /** Statements can stay reachable long after they are closed, for example in a statement cache. */
+  /**
+   * Statements can stay reachable long after they are closed, for example in a statement cache.
+   */
   @ParameterizedTest
   @ValueSource(strings = {"h2", "derby"})
   void closedStatementsDropTheirValues(String driver) throws Exception {
@@ -95,21 +95,28 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags(
-            "db.query.parameter.0", "48213",
-            "_dd.dbm.query.parameter_type.0", "BIGINT",
-            "db.query.parameter.1", "SHIPPED",
-            "_dd.dbm.query.parameter_type.1", "VARCHAR"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            "db.query.parameter.0",
+            "48213",
+            "_dd.dbm.query.parameter_type.0",
+            "BIGINT",
+            "db.query.parameter.1",
+            "SHIPPED",
+            "_dd.dbm.query.parameter_type.1",
+            "VARCHAR"
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
-  /** A statement run while another one runs, here by a database function, has no span. */
+  /**
+   * A statement run while another one runs, here by a database function, has no span.
+   */
   @Test
   void nestedExecutionsLeaveTheValuesOfTheOuterOne() throws SQLException {
     try (Statement statement = h2.createStatement()) {
       statement.execute(
-          "CREATE ALIAS IF NOT EXISTS NESTED_QUERY FOR \""
-              + NestedQueryFunction.class.getName()
-              + ".run\"");
+          "CREATE ALIAS IF NOT EXISTS NESTED_QUERY FOR \"" + NestedQueryFunction.class.getName() + ".run\""
+      );
     }
     writer.clear();
     try (PreparedStatement statement = h2.prepareStatement("SELECT ?, NESTED_QUERY()")) {
@@ -119,22 +126,21 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
         assertEquals(2L, resultSet.getLong(2));
       }
     }
-
     // the values of the nested statement are not put on the span of the outer one
     assertEquals(
         tags("db.query.parameter.0", "1", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
   void untracedExecutionsLeaveTheActiveSpanAlone() throws Exception {
     // a statement the instrumentation knows, but not prepared by a connection: it gets no span.
     // A Groovy test class, which the Java test sources are compiled without
-    PreparedStatement statement =
-        (PreparedStatement)
-            Class.forName("test.TestPreparedStatement")
-                .getConstructor(Connection.class, String.class)
-                .newInstance(h2, "SELECT ?");
+    PreparedStatement statement = (PreparedStatement) Class
+      .forName("test.TestPreparedStatement")
+      .getConstructor(Connection.class, String.class)
+      .newInstance(h2, "SELECT ?");
     statement.setLong(1, 1L);
 
     runUnderTrace("parent", statement::executeQuery);
@@ -145,7 +151,9 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     assertEquals(new TreeMap<>(), parameterTags(trace.get(0)));
   }
 
-  /** A rejected value isn't recorded, and doesn't stop the capture of the next ones. */
+  /**
+   * A rejected value isn't recorded, and doesn't stop the capture of the next ones.
+   */
   @Test
   void valuesRejectedByTheDriverAreNotRecorded() throws SQLException {
     try (PreparedStatement statement = h2.prepareStatement("SELECT * FROM orders WHERE id = ?")) {
@@ -157,7 +165,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags("db.query.parameter.0", "48213", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -205,9 +214,13 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags(
-            "db.query.parameter.0", "999999999999999999999999999999",
-            "_dd.dbm.query.parameter_type.0", "NUMERIC"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            "db.query.parameter.0",
+            "999999999999999999999999999999",
+            "_dd.dbm.query.parameter_type.0",
+            "NUMERIC"
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -215,7 +228,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     // not every driver implements setObject with a SQLType
     assumeTrue(
         h2.getMetaData().getDriverMajorVersion() >= 2,
-        "H2 implements setObject with a SQLType from 2.0, run by latestDepForkedTest");
+        "H2 implements setObject with a SQLType from 2.0, run by latestDepForkedTest"
+    );
     try (PreparedStatement statement = h2.prepareStatement("SELECT ?")) {
       statement.setObject(1, "x", JDBCType.NVARCHAR);
       statement.executeQuery().close();
@@ -223,7 +237,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags("db.query.parameter.0", "x", "_dd.dbm.query.parameter_type.0", "NVARCHAR"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -232,8 +247,7 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     for (int i = 0; i < 2000; i++) {
       status.append((char) ('a' + i % 26));
     }
-    try (PreparedStatement statement =
-        h2.prepareStatement("SELECT * FROM orders WHERE status = ?")) {
+    try (PreparedStatement statement = h2.prepareStatement("SELECT * FROM orders WHERE status = ?")) {
       statement.setString(1, status.toString());
       statement.executeQuery().close();
     }
@@ -252,7 +266,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags("_dd.dbm.query.parameter_type.0", "NUMERIC", TRUNCATED_TAG, true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -296,8 +311,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.2",
             "CLOB",
             TRUNCATED_TAG,
-            true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            true
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -314,7 +331,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
 
     assertEquals(
         tags("db.query.parameter.0", "2", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -371,8 +389,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.1",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            true
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -422,7 +442,6 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
       statement.setLong(1, 4L);
       statement.executeUpdate();
     }
-
     // Derby's executeBatch, declared on its Statement class, has no prepared statement span
     List<DDSpan> spans = preparedStatementSpans("h2".equals(driver) ? 4 : 3);
     List<DDSpan> updates = spans.subList(spans.size() - 3, spans.size());
@@ -434,11 +453,14 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.0",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(updates.get(1)));
+            true
+        ),
+        parameterTags(updates.get(1))
+    );
     assertEquals(
         tags("db.query.parameter.0", "4", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(updates.get(2)));
+        parameterTags(updates.get(2))
+    );
   }
 
   @Test
@@ -459,8 +481,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.0",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(spans.get(1)));
+            true
+        ),
+        parameterTags(spans.get(1))
+    );
   }
 
   @Test
@@ -472,16 +496,21 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
         call.execute();
       }
     }
-
     // only the names are recorded, even if the driver implements the named setters with the
     // positional ones
     assertEquals(
         tags(
-            "db.query.parameter.ORDER_ID", "48213",
-            "_dd.dbm.query.parameter_type.ORDER_ID", "BIGINT",
-            "db.query.parameter.NEW_STATUS", "SHIPPED",
-            "_dd.dbm.query.parameter_type.NEW_STATUS", "VARCHAR"),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            "db.query.parameter.ORDER_ID",
+            "48213",
+            "_dd.dbm.query.parameter_type.ORDER_ID",
+            "BIGINT",
+            "db.query.parameter.NEW_STATUS",
+            "SHIPPED",
+            "_dd.dbm.query.parameter_type.NEW_STATUS",
+            "VARCHAR"
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -495,7 +524,6 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
         call.execute();
       }
     }
-
     // NEW_STATUS is still bound, but a name and a position can't be matched
     assertEquals(
         tags(
@@ -504,8 +532,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.0",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            true
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -527,8 +557,10 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.ORDER_ID",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            true
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
@@ -542,7 +574,8 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
         call.execute();
       }
       try (Statement query = hsqldb.createStatement();
-          ResultSet shipped = query.executeQuery("SELECT id FROM shipments")) {
+          ResultSet shipped = query.executeQuery("SELECT id FROM shipments")
+      ) {
         shipped.next();
         assertEquals(2L, shipped.getLong(1));
       }
@@ -559,18 +592,20 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
             "_dd.dbm.query.parameter_type.order_id",
             "BIGINT",
             TRUNCATED_TAG,
-            true),
-        parameterTags(preparedStatementSpans(1).get(0)));
+            true
+        ),
+        parameterTags(preparedStatementSpans(1).get(0))
+    );
   }
 
   @Test
   void inoutParametersAreLeftOutAfterTheExecution() throws SQLException {
-    try (Connection hsqldb =
-        DriverManager.getConnection("jdbc:hsqldb:mem:qparams_inout", "sa", "")) {
+    try (Connection hsqldb = DriverManager.getConnection("jdbc:hsqldb:mem:qparams_inout", "sa", "")) {
       try (Statement statement = hsqldb.createStatement()) {
         statement.execute(
             "CREATE PROCEDURE increment(INOUT counter BIGINT) "
-                + "BEGIN ATOMIC SET counter = counter + 1; END");
+            + "BEGIN ATOMIC SET counter = counter + 1; END"
+        );
       }
       writer.clear();
       try (CallableStatement call = hsqldb.prepareCall("{call increment(?)}")) {
@@ -587,11 +622,14 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
     List<DDSpan> spans = preparedStatementSpans(2);
     assertEquals(
         tags("db.query.parameter.0", "1", "_dd.dbm.query.parameter_type.0", "BIGINT"),
-        parameterTags(spans.get(0)));
+        parameterTags(spans.get(0))
+    );
     assertEquals(tags(TRUNCATED_TAG, true), parameterTags(spans.get(1)));
   }
 
-  /** Opens an HSQLDB database with a {@code ship} procedure, skipping drivers without names. */
+  /**
+   * Opens an HSQLDB database with a {@code ship} procedure, skipping drivers without names.
+   */
   private Connection shipProcedureDatabase(String name) throws SQLException {
     Connection hsqldb = DriverManager.getConnection("jdbc:hsqldb:mem:" + name, "sa", "");
     DatabaseMetaData metaData = hsqldb.getMetaData();
@@ -601,12 +639,15 @@ class QueryParametersCaptureForkedTest extends QueryParametersTestSupport {
       hsqldb.close();
     }
     assumeTrue(
-        supportsNames, "HSQLDB supports named parameters from 2.5, run by latestDepForkedTest");
+        supportsNames,
+        "HSQLDB supports named parameters from 2.5, run by latestDepForkedTest"
+    );
     try (Statement statement = hsqldb.createStatement()) {
       statement.execute("CREATE TABLE shipments (id BIGINT, status VARCHAR(20))");
       statement.execute(
           "CREATE PROCEDURE ship(IN order_id BIGINT, IN new_status VARCHAR(20)) "
-              + "MODIFIES SQL DATA INSERT INTO shipments VALUES (order_id, new_status)");
+          + "MODIFIES SQL DATA INSERT INTO shipments VALUES (order_id, new_status)"
+      );
     }
     writer.clear();
     return hsqldb;

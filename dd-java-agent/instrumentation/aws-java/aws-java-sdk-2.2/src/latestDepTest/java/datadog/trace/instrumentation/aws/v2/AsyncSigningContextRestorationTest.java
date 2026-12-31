@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -51,57 +50,56 @@ class AsyncSigningContextRestorationTest extends AbstractInstrumentationTest {
   void signingAndHttpFailureRestoreTheSubmittingThread(boolean delayedSigning) throws Exception {
     DelayedSigner signer = new DelayedSigner(delayedSigning);
     AtomicReference<Context> submissionContext = new AtomicReference<>();
-    SdkAsyncHttpClient httpClient =
-        new SdkAsyncHttpClient() {
-          @Override
-          public CompletableFuture<Void> execute(AsyncExecuteRequest request) {
-            submissionContext.set(Context.current());
-            RuntimeException failure = new IllegalStateException("HTTP transport failed");
-            request.responseHandler().onError(failure);
-            CompletableFuture<Void> result = new CompletableFuture<>();
-            result.completeExceptionally(failure);
-            return result;
-          }
+    SdkAsyncHttpClient httpClient = new SdkAsyncHttpClient() {
+      @Override
+      public CompletableFuture<Void> execute(AsyncExecuteRequest request) {
+        submissionContext.set(Context.current());
+        RuntimeException failure = new IllegalStateException("HTTP transport failed");
+        request.responseHandler().onError(failure);
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        result.completeExceptionally(failure);
+        return result;
+      }
 
-          @Override
-          public void close() {}
-        };
+      @Override
+      public void close() {}
+    };
     ExecutorService executor = Executors.newSingleThreadExecutor();
     AgentSpan parent = tracer.startSpan("test", "parent");
     ContextHandle original = parent.swap();
-    try (S3AsyncClient client =
-        S3AsyncClient.builder()
-            .httpClient(httpClient)
-            .region(Region.US_EAST_1)
-            .endpointOverride(URI.create("http://localhost"))
-            .credentialsProvider(
-                StaticCredentialsProvider.create(AwsBasicCredentials.create("key", "secret")))
-            .overrideConfiguration(c ->
-                c.retryPolicy(RetryPolicy.none())
-                    .putAdvancedOption(SdkAdvancedClientOption.SIGNER, signer))
-            .build()) {
+    try (S3AsyncClient client = S3AsyncClient
+      .builder()
+      .httpClient(httpClient)
+      .region(Region.US_EAST_1)
+      .endpointOverride(URI.create("http://localhost"))
+      .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
+          "key",
+          "secret"
+      )))
+      .overrideConfiguration(c -> c
+        .retryPolicy(RetryPolicy.none())
+        .putAdvancedOption(SdkAdvancedClientOption.SIGNER, signer))
+      .build()) {
       CompletableFuture<?> operation =
           client.headObject(HeadObjectRequest.builder().bucket("bucket").key("key").build());
       if (delayedSigning) {
         assertFalse(operation.isDone(), "request must wait for the asynchronous signer");
         AtomicReference<Context> before = new AtomicReference<>();
         AtomicReference<Context> after = new AtomicReference<>();
-        executor
-            .submit(() -> {
-              before.set(Context.current());
-              signer.signed.complete(signer.request);
-              after.set(Context.current());
-            })
-            .get(10, TimeUnit.SECONDS);
-        assertSame(
-            before.get(), after.get(), "the signing thread must regain its original context");
+        executor.submit(() -> {
+          before.set(Context.current());
+          signer.signed.complete(signer.request);
+          after.set(Context.current());
+        }).get(10, TimeUnit.SECONDS);
+        assertSame(before.get(), after.get(), "the signing thread must regain its original context");
       }
       assertThrows(ExecutionException.class, () -> operation.get(10, TimeUnit.SECONDS));
       assertNotNull(submissionContext.get(), "request must reach the HTTP transport");
       assertSame(
           AgentTracer.noopSpan(),
           submissionContext.get(),
-          "HTTP submission must suppress Netty scope capture");
+          "HTTP submission must suppress Netty scope capture"
+      );
       assertSame(parent, Context.current());
     } finally {
       original.swap();
@@ -115,10 +113,12 @@ class AsyncSigningContextRestorationTest extends AbstractInstrumentationTest {
             SORT_BY_START_TIME,
             span().root().operationName("parent").error(false),
             span()
-                .childOf(parent.getSpanId())
-                .resourceName("S3.HeadObject")
-                .type(DDSpanTypes.HTTP_CLIENT)
-                .error()));
+              .childOf(parent.getSpanId())
+              .resourceName("S3.HeadObject")
+              .type(DDSpanTypes.HTTP_CLIENT)
+              .error()
+        )
+    );
     assertTrue(writer.get(0).stream().allMatch(DDSpan::isFinished));
   }
 
@@ -138,7 +138,10 @@ class AsyncSigningContextRestorationTest extends AbstractInstrumentationTest {
 
     @Override
     public CompletableFuture<SdkHttpFullRequest> sign(
-        SdkHttpFullRequest request, AsyncRequestBody body, ExecutionAttributes attributes) {
+        SdkHttpFullRequest request,
+        AsyncRequestBody body,
+        ExecutionAttributes attributes
+    ) {
       this.request = request;
       return delayed ? signed : CompletableFuture.completedFuture(request);
     }

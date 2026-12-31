@@ -5,14 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class StringCanonicalizerTest {
-
   @Test
   void sharesEqualTextsFromABufferAndFromStrings() {
     final StringCanonicalizer strings = new StringCanonicalizer();
@@ -63,8 +61,7 @@ class StringCanonicalizerTest {
     assertThrows(IndexOutOfBoundsException.class, () -> strings.canonical(abc, -1, 1));
     assertThrows(IndexOutOfBoundsException.class, () -> strings.canonical(abc, 0, -1));
     // a range far past the end mustn't overflow into looking valid
-    assertThrows(
-        IndexOutOfBoundsException.class, () -> strings.canonical(abc, Integer.MAX_VALUE, 2));
+    assertThrows(IndexOutOfBoundsException.class, () -> strings.canonical(abc, Integer.MAX_VALUE, 2));
   }
 
   @Test
@@ -141,7 +138,8 @@ class StringCanonicalizerTest {
     final String shared = colliding.get(0);
     assertSame(
         strings.canonical(shared.toCharArray(), 0, shared.length()),
-        strings.canonical(shared.toCharArray(), 0, shared.length()));
+        strings.canonical(shared.toCharArray(), 0, shared.length())
+    );
     final String late = colliding.get(colliding.size() - 1);
     assertTrue(late.equals(strings.canonical(late)));
     // canonical(String) has its own probe loop, so check it held the same limit

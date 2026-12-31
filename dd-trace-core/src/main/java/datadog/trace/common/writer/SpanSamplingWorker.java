@@ -5,7 +5,6 @@ import static datadog.trace.util.AgentThreadFactory.AgentThread.SPAN_SAMPLING_PR
 import static datadog.trace.util.AgentThreadFactory.THREAD_JOIN_TIMOUT_MS;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import datadog.common.queue.MessagePassingBlockingQueue;
 import datadog.common.queue.Queues;
 import datadog.communication.ddagent.DroppingPolicy;
@@ -32,7 +31,8 @@ public interface SpanSamplingWorker extends AutoCloseable {
       SingleSpanSampler singleSpanSampler,
       HealthMetrics healthMetrics,
       SpanBudget spanBudget,
-      DroppingPolicy droppingPolicy) {
+      DroppingPolicy droppingPolicy
+  ) {
     if (singleSpanSampler == null) {
       return new NoopSpanSamplingWorker();
     }
@@ -43,7 +43,8 @@ public interface SpanSamplingWorker extends AutoCloseable {
         singleSpanSampler,
         healthMetrics,
         spanBudget,
-        droppingPolicy);
+        droppingPolicy
+    );
   }
 
   void start();
@@ -54,9 +55,7 @@ public interface SpanSamplingWorker extends AutoCloseable {
   void close();
 
   class DefaultSpanSamplingWorker implements SpanSamplingWorker {
-
     private static final Logger log = LoggerFactory.getLogger(SpanSamplingWorker.class);
-
     private final Thread spanSamplingThread;
     private final SamplingHandler samplingHandler;
     private final MessagePassingBlockingQueue<Object> spanSamplingQueue;
@@ -64,7 +63,6 @@ public interface SpanSamplingWorker extends AutoCloseable {
     private final Queue<Object> secondaryQueue;
     private final SingleSpanSampler singleSpanSampler;
     private final HealthMetrics healthMetrics;
-
     private final DroppingPolicy droppingPolicy;
     private final SpanBudget spanBudget;
 
@@ -75,7 +73,8 @@ public interface SpanSamplingWorker extends AutoCloseable {
         SingleSpanSampler singleSpanSampler,
         HealthMetrics healthMetrics,
         SpanBudget spanBudget,
-        DroppingPolicy droppingPolicy) {
+        DroppingPolicy droppingPolicy
+    ) {
       this.spanBudget = spanBudget;
       this.samplingHandler = new SamplingHandler();
       this.spanSamplingThread = newAgentThread(SPAN_SAMPLING_PROCESSOR, samplingHandler);
@@ -111,7 +110,6 @@ public interface SpanSamplingWorker extends AutoCloseable {
     }
 
     private final class SamplingHandler implements Runnable {
-
       @Override
       public void run() {
         try {
@@ -146,10 +144,8 @@ public interface SpanSamplingWorker extends AutoCloseable {
             log.warn("SingleSamplingWorker has received an empty trace.");
             return;
           }
-
           // The whole trace was counted against the budget. Parts forwarded below stay counted
           // until serialized; parts dropped here are released here.
-
           ArrayList<DDSpan> sampledSpans = new ArrayList<>(trace.size());
           ArrayList<DDSpan> unsampledSpans = new ArrayList<>(trace.size());
           for (DDSpan span : trace) {
@@ -170,8 +166,10 @@ public interface SpanSamplingWorker extends AutoCloseable {
             // the span processor only lost the sampled spans: the rest were sampling drops
             healthMetrics.onProcessorSpans(sampledSpans.size(), QUEUE_FULL);
             log.debug(
-                "Sampled spans written to overfilled buffer after single span sampling. Counted but dropping trace: {}",
-                trace);
+                "Sampled spans written to overfilled buffer after single span sampling. Counted "
+                + "but dropping trace: {}",
+                trace
+            );
           } else if (unsampledSpans.size() > 0
               && (droppingPolicy.active() || !secondaryQueue.offer(unsampledSpans))) {
             spanBudget.release(unsampledSpans.size());
@@ -179,14 +177,19 @@ public interface SpanSamplingWorker extends AutoCloseable {
               // dropped all spans because none of the spans sampled
               healthMetrics.onFailedPublish(samplingPriority, unsampledSpans.size());
               log.debug(
-                  "Trace is empty. None of the spans have been sampled by single span sampling. Counted but dropping trace: {}",
-                  trace);
+                  "Trace is empty. None of the spans have been sampled by single span sampling. "
+                  + "Counted but dropping trace: {}",
+                  trace
+              );
             } else {
               healthMetrics.onPartialPublish(unsampledSpans.size());
               log.debug(
-                  "Unsampled spans dropped after single span sampling because Dropping Policy is active (droppingPolicy.active()={}) or the queue is full. Counted partial trace: {}",
+                  "Unsampled spans dropped after single span sampling because Dropping Policy is "
+                  + "active (droppingPolicy.active()={}) or the queue is full. Counted partial trace: "
+                  + "{}",
                   droppingPolicy.active(),
-                  sampledSpans);
+                  sampledSpans
+              );
             }
           } else {
             log.debug("Entire trace has been published: {}", trace);

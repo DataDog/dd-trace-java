@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import com.squareup.moshi.Types;
@@ -40,31 +39,28 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 class SpringBootWebfluxSmokeTest {
   private static final String BUILD_DIR =
       new File(System.getProperty("datadog.smoketest.builddir")).getAbsolutePath();
-
-  /** Default ruleset with the test rules appended, written before the app is launched. */
-  private static final String RULES_PATH =
-      writeMergedRules(
-          System.getProperty("datadog.smoketest.agent.shadowJar.path"),
-          "appsec_custom_rules.json",
-          new File(BUILD_DIR, "appsec_custom_rules.json"));
-
+  /**
+   * Default ruleset with the test rules appended, written before the app is launched.
+   */
+  private static final String RULES_PATH = writeMergedRules(
+      System.getProperty("datadog.smoketest.agent.shadowJar.path"),
+      "appsec_custom_rules.json",
+      new File(BUILD_DIR, "appsec_custom_rules.json")
+  );
   @RegisterExtension
-  static final SmokeServerApp app =
-      SmokeServerApp.named("springboot-webflux")
-          .jar(System.getProperty("datadog.smoketest.webflux.uberJar.path"))
-          .jvmArgs(DEFAULT_APPSEC_PROPERTIES)
-          .jvmArgs("-Ddd.appsec.rules=" + RULES_PATH)
-          // No static resource mapping, so an unmapped path gets the DispatcherHandler 404
-          .args("--server.port=${app.httpPort}", "--spring.web.resources.add-mappings=false")
-          .workingDirectory(new File(BUILD_DIR))
-          .backend(testAgent())
-          .build();
-
-  private static final JsonAdapter<Map<String, Object>> APPSEC_JSON =
-      new Moshi.Builder()
-          .build()
-          .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
-
+  static final SmokeServerApp app = SmokeServerApp
+    .named("springboot-webflux")
+    .jar(System.getProperty("datadog.smoketest.webflux.uberJar.path"))
+    .jvmArgs(DEFAULT_APPSEC_PROPERTIES)
+    .jvmArgs("-Ddd.appsec.rules=" + RULES_PATH)
+    // No static resource mapping, so an unmapped path gets the DispatcherHandler 404
+    .args("--server.port=${app.httpPort}", "--spring.web.resources.add-mappings=false")
+    .workingDirectory(new File(BUILD_DIR))
+    .backend(testAgent())
+    .build();
+  private static final JsonAdapter<Map<String, Object>> APPSEC_JSON = new Moshi.Builder()
+    .build()
+    .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
   private static final OkHttpClient CLIENT = new OkHttpClient();
 
   @Test
@@ -105,7 +101,9 @@ class SpringBootWebfluxSmokeTest {
     String appsecJson = meta.get("_dd.appsec.json");
     assertNotNull(appsecJson, "_dd.appsec.json is not set");
     assertTrue(
-        triggeredRuleIds(appsecJson).contains("ua0-600-12x"), "trigger ua0-600-12x not found");
+        triggeredRuleIds(appsecJson).contains("ua0-600-12x"),
+        "trigger ua0-600-12x not found"
+    );
   }
 
   @Test
@@ -120,17 +118,17 @@ class SpringBootWebfluxSmokeTest {
 
   @Test
   void blockRequestBasedOnQueryWithHtmlResponse() {
-    HttpResult response =
-        execute(
-            request("/hello?q=dd-test-query-block&accept=html")
-                .addHeader("Accept", "text/html")
-                .build());
+    HttpResult response = execute(request("/hello?q=dd-test-query-block&accept=html")
+      .addHeader("Accept", "text/html")
+      .build()
+    );
 
     assertEquals(403, response.code);
     assertNotNull(response.contentType, "Content-Type is not set");
     assertTrue(
         response.contentType.startsWith("text/html"),
-        "unexpected Content-Type " + response.contentType);
+        "unexpected Content-Type " + response.contentType
+    );
     assertTrue(response.body.contains("<title>You've been blocked</title>"), response.body);
     DecodedSpan rootSpan =
         assertBlockedSpan("/hello?q=dd-test-query-block&accept=html", "__test_query_block");
@@ -170,7 +168,10 @@ class SpringBootWebfluxSmokeTest {
     try (Response response = CLIENT.newCall(request).execute()) {
       ResponseBody body = response.body();
       return new HttpResult(
-          response.code(), response.header("Content-Type"), body == null ? "" : body.string());
+          response.code(),
+          response.header("Content-Type"),
+          body == null ? "" : body.string()
+      );
     } catch (IOException e) {
       throw new UncheckedIOException(request.method() + " " + request.url() + " failed", e);
     }
@@ -183,19 +184,19 @@ class SpringBootWebfluxSmokeTest {
   private static DecodedSpan rootSpanFor(String pathAndQuery) {
     List<DecodedSpan> found = new ArrayList<>();
     new PollingConditions(30)
-        .eventually(() -> {
-          List<DecodedSpan> matching = new ArrayList<>();
-          for (DecodedTrace trace : app.traces().getTraces()) {
-            // The AppSec report is on the root span
-            DecodedSpan root = Decoder.sortByStart(trace.getSpans()).get(0);
-            if (pathAndQuery.equals(pathAndQuery(root.getMeta().get("http.url")))) {
-              matching.add(root);
-            }
+      .eventually(() -> {
+        List<DecodedSpan> matching = new ArrayList<>();
+        for (DecodedTrace trace : app.traces().getTraces()) {
+          // The AppSec report is on the root span
+          DecodedSpan root = Decoder.sortByStart(trace.getSpans()).get(0);
+          if (pathAndQuery.equals(pathAndQuery(root.getMeta().get("http.url")))) {
+            matching.add(root);
           }
-          assertEquals(1, matching.size(), "expected one root span for " + pathAndQuery);
-          found.clear();
-          found.add(matching.get(0));
-        });
+        }
+        assertEquals(1, matching.size(), "expected one root span for " + pathAndQuery);
+        found.clear();
+        found.add(matching.get(0));
+      });
     return found.get(0);
   }
 
@@ -209,18 +210,23 @@ class SpringBootWebfluxSmokeTest {
         : uri.getRawPath();
   }
 
-  /** Asserts the client got the default JSON blocking page. */
+  /**
+   * Asserts the client got the default JSON blocking page.
+   */
   private static void assertJsonBlockingPage(HttpResult response) {
     assertEquals(403, response.code);
     assertNotNull(response.contentType, "Content-Type is not set");
     assertTrue(
         response.contentType.startsWith("application/json"),
-        "unexpected Content-Type " + response.contentType);
+        "unexpected Content-Type " + response.contentType
+    );
     assertTrue(response.body.contains("\"title\":\"You've been blocked\""), response.body);
     assertTrue(response.body.contains("\"security_response_id\":"), response.body);
   }
 
-  /** Asserts the root span of the request records the block by {@code ruleId}. */
+  /**
+   * Asserts the root span of the request records the block by {@code ruleId}.
+   */
   private static DecodedSpan assertBlockedSpan(String pathAndQuery, String ruleId) {
     DecodedSpan rootSpan = rootSpanFor(pathAndQuery);
     Map<String, String> meta = rootSpan.getMeta();
@@ -254,7 +260,9 @@ class SpringBootWebfluxSmokeTest {
     return ruleIds;
   }
 
-  /** Status, content type and body of a fully read response. */
+  /**
+   * Status, content type and body of a fully read response.
+   */
   private static final class HttpResult {
     final int code;
     final String contentType;

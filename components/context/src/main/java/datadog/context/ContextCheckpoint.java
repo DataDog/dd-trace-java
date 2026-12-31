@@ -2,7 +2,9 @@ package datadog.context;
 
 import javax.annotation.Nullable;
 
-/** Stores a context and flags for a later swap. */
+/**
+ * Stores a context and flags for a later swap.
+ */
 final class ContextCheckpoint implements ContextHandle {
   final Context context;
   final byte flags;

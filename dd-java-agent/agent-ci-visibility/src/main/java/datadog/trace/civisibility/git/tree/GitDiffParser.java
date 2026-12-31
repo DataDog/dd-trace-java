@@ -3,7 +3,6 @@ package datadog.trace.civisibility.git.tree;
 import static datadog.trace.api.git.GitUtils.getFilesystemCharset;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.trace.civisibility.diff.LineDiff;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -20,7 +19,6 @@ import java.util.regex.Pattern;
 import javax.annotation.Nonnull;
 
 public class GitDiffParser {
-
   // ISO-8859-1 maps byte 0x85 to U+0085, which regex dot excludes without DOTALL.
   // Rejecting that header would leave its hunks attached to the preceding file.
   private static final Pattern CHANGED_FILE_PATTERN =
@@ -30,7 +28,6 @@ public class GitDiffParser {
 
   public static @Nonnull LineDiff parse(InputStream input) throws IOException {
     Map<String, BitSet> linesByRelativePath = new HashMap<>();
-
     // Preserve pathname bytes while skipping file contents, whose charset may differ.
     BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(input, ISO_8859_1));
     String changedFile = null;
@@ -45,7 +42,6 @@ public class GitDiffParser {
         }
         changedFile = decodeFilename(changedFileMatcher.group("newfilename"));
         changedLines = new BitSet();
-
       } else {
         Matcher changedLinesMatcher = CHANGED_LINES_PATTERN.matcher(line);
         while (changedLinesMatcher.find()) {
@@ -54,9 +50,8 @@ public class GitDiffParser {
           int count = stringCount != null ? Integer.parseInt(stringCount) : 1;
           if (changedLines == null) {
             throw new IllegalStateException(
-                "Line "
-                    + line
-                    + " contains changed lines information, but no changed file info is available");
+                "Line " + line + " contains changed lines information, but no changed file info is available"
+            );
           }
           changedLines.set(startLine, startLine + count);
         }

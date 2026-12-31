@@ -8,15 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import java.util.Collection;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class BestEffortSourcePathResolverTest {
-
   private static final String RESOURCE_PATH = "test.feature";
-
   private final SourcePathResolver delegate = mock(SourcePathResolver.class);
   private final SourcePathResolver secondDelegate = mock(SourcePathResolver.class);
   private final BestEffortSourcePathResolver resolver =
@@ -28,10 +25,8 @@ class BestEffortSourcePathResolverTest {
 
     when(delegate.getSourcePaths(TestClass.class)).thenReturn(expectedPaths);
     when(secondDelegate.getSourcePaths(TestClass.class)).thenReturn(emptyList());
-
     // when
     Collection<String> paths = resolver.getSourcePaths(TestClass.class);
-
     // then
     assertEquals(expectedPaths, paths);
   }
@@ -42,10 +37,8 @@ class BestEffortSourcePathResolverTest {
 
     when(delegate.getSourcePaths(TestClass.class)).thenReturn(emptyList());
     when(secondDelegate.getSourcePaths(TestClass.class)).thenReturn(expectedPaths);
-
     // when
     Collection<String> paths = resolver.getSourcePaths(TestClass.class);
-
     // then
     assertEquals(expectedPaths, paths);
   }
@@ -54,10 +47,8 @@ class BestEffortSourcePathResolverTest {
   void testFailedToGetSourcePathsFromBothDelegates() {
     when(delegate.getSourcePaths(TestClass.class)).thenReturn(emptyList());
     when(secondDelegate.getSourcePaths(TestClass.class)).thenReturn(emptyList());
-
     // when
     Collection<String> paths = resolver.getSourcePaths(TestClass.class);
-
     // then
     assertTrue(paths.isEmpty());
   }
@@ -68,10 +59,8 @@ class BestEffortSourcePathResolverTest {
 
     when(delegate.getResourcePaths(RESOURCE_PATH)).thenReturn(emptyList());
     when(secondDelegate.getResourcePaths(RESOURCE_PATH)).thenReturn(expectedPaths);
-
     // when
     Collection<String> paths = resolver.getResourcePaths(RESOURCE_PATH);
-
     // then
     assertEquals(expectedPaths, paths);
   }
@@ -80,14 +69,13 @@ class BestEffortSourcePathResolverTest {
   void testFailedToGetResourcePathsFromBothDelegates() {
     when(delegate.getResourcePaths(RESOURCE_PATH)).thenReturn(emptyList());
     when(secondDelegate.getResourcePaths(RESOURCE_PATH)).thenReturn(emptyList());
-
     // when
     Collection<String> paths = resolver.getResourcePaths(RESOURCE_PATH);
-
     // then
     assertNotNull(paths);
     assertTrue(paths.isEmpty());
   }
 
-  private static final class TestClass {}
+  private static final class TestClass {
+  }
 }

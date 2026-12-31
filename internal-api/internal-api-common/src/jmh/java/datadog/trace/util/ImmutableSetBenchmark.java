@@ -91,14 +91,26 @@ import org.openjdk.jmh.infra.Blackhole;
 @State(Scope.Benchmark)
 public class ImmutableSetBenchmark {
   static final String[] STRINGS = {
-    "foo", "bar", "baz", "quux", "hello", "world",
-    "service", "queryString", "lorem", "ipsum", "dolem", "sit"
+      "foo",
+      "bar",
+      "baz",
+      "quux",
+      "hello",
+      "world",
+      "service",
+      "queryString",
+      "lorem",
+      "ipsum",
+      "dolem",
+      "sit"
   };
-
-  /** Distinct String instances that are never present, for the miss path. */
+  /**
+   * Distinct String instances that are never present, for the miss path.
+   */
   static final String[] MISSES = newMisses();
-
-  /** Equal, non-interned copies of {@link #STRINGS} used to exercise equality. */
+  /**
+   * Equal, non-interned copies of {@link #STRINGS} used to exercise equality.
+   */
   static final String[] FRESH_STRINGS = newFreshStrings();
 
   static String[] newFreshStrings() {
@@ -149,7 +161,9 @@ public class ImmutableSetBenchmark {
     stringIndex = StringIndex.of(STRINGS);
   }
 
-  /** Per-thread lookup cursor so each reader thread cycles keys independently. */
+  /**
+   * Per-thread lookup cursor so each reader thread cycles keys independently.
+   */
   @State(Scope.Thread)
   public static class Cursor {
     int hitIndex = 0;
@@ -173,7 +187,9 @@ public class ImmutableSetBenchmark {
       return STRINGS[i];
     }
 
-    /** See {@code hitFresh} in the class javadoc. */
+    /**
+     * See {@code hitFresh} in the class javadoc.
+     */
     String nextHitFresh() {
       int i = hitFreshIndex + 1;
       if (i >= FRESH_STRINGS.length) {

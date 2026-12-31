@@ -9,7 +9,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Stores status instrumentation results */
+/**
+ * Stores status instrumentation results
+ */
 public class InstrumentationResult {
   public enum Status {
     INSTALLED,
@@ -31,10 +33,15 @@ public class InstrumentationResult {
     }
 
     public static InstrumentationResult blocked(
-        String className, List<ProbeDefinition> definitions, DiagnosticMessage... messages) {
+        String className,
+        List<ProbeDefinition> definitions,
+        DiagnosticMessage... messages
+    ) {
       Map<ProbeId, List<DiagnosticMessage>> diagnostics = new HashMap<>();
-      definitions.forEach(probeDefinition ->
-          diagnostics.put(probeDefinition.getProbeId(), Arrays.asList(messages)));
+      definitions.forEach(probeDefinition -> diagnostics.put(
+          probeDefinition.getProbeId(),
+          Arrays.asList(messages)
+      ));
       return new InstrumentationResult(Status.BLOCKED, diagnostics, null, className, null);
     }
   }
@@ -46,7 +53,8 @@ public class InstrumentationResult {
   public InstrumentationResult(
       Map<ProbeId, Status> probeStatuses,
       Map<ProbeId, List<DiagnosticMessage>> diagnostics,
-      MethodInfo methodInfo) {
+      MethodInfo methodInfo
+  ) {
     this.probeStatuses = probeStatuses;
     this.diagnostics = diagnostics;
     this.sourceFileName = methodInfo.getSourceFileName();
@@ -65,10 +73,13 @@ public class InstrumentationResult {
       Map<ProbeId, List<DiagnosticMessage>> diagnostics,
       String sourceFileName,
       String className,
-      String methodName) {
+      String methodName
+  ) {
     Map<ProbeId, Status> statuses = new HashMap<>();
     if (diagnostics != null) {
-      diagnostics.keySet().forEach(probeId -> statuses.put(probeId, status));
+      diagnostics
+        .keySet()
+        .forEach(probeId -> statuses.put(probeId, status));
     }
     this.probeStatuses = statuses;
     this.diagnostics = diagnostics;
@@ -83,7 +94,9 @@ public class InstrumentationResult {
     return probeStatuses.containsValue(Status.INSTALLED);
   }
 
-  /** Returns the status of the given probe, or null if not tracked */
+  /**
+   * Returns the status of the given probe, or null if not tracked
+   */
   private Status getStatus(ProbeId probeId) {
     return probeStatuses.get(probeId);
   }
@@ -129,7 +142,14 @@ public class InstrumentationResult {
   public String toString() {
     return Strings.format(
         "InstrumentationResult{typeName='%s', methodName='%s', methodStart=%d, signature='%s',"
-            + " sourceFileName='%s', probeStatuses=%s, diagnostics=%s}",
-        typeName, methodName, methodStart, signature, sourceFileName, probeStatuses, diagnostics);
+        + " sourceFileName='%s', probeStatuses=%s, diagnostics=%s}",
+        typeName,
+        methodName,
+        methodStart,
+        signature,
+        sourceFileName,
+        probeStatuses,
+        diagnostics
+    );
   }
 }

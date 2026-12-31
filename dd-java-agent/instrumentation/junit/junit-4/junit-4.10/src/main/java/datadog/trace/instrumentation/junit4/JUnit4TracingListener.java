@@ -15,10 +15,8 @@ import org.junit.runner.Description;
 import org.junit.runner.notification.Failure;
 
 public class JUnit4TracingListener extends TracingListener {
-
   private static final String FRAMEWORK_NAME = "junit4";
   private static final String FRAMEWORK_VERSION = JUnit4Utils.getVersion();
-
   private final ContextStore<Description, TestExecutionTracker> executionTrackers;
   private final Map<TestSuiteDescriptor, Boolean> startedSuites = new ConcurrentHashMap<>();
   private int activeRunners;
@@ -40,35 +38,40 @@ public class JUnit4TracingListener extends TracingListener {
   }
 
   private void startTestSuite(
-      TestSuiteDescriptor suiteDescriptor, Description description, boolean parallelized) {
+      TestSuiteDescriptor suiteDescriptor,
+      Description description,
+      boolean parallelized
+  ) {
     if (startedSuites.containsKey(suiteDescriptor)) {
       return;
     }
-    startedSuites.computeIfAbsent(
-        suiteDescriptor,
-        key -> {
-          onTestSuiteStart(key, description, parallelized);
-          return parallelized;
-        });
+    startedSuites.computeIfAbsent(suiteDescriptor, key -> {
+      onTestSuiteStart(key, description, parallelized);
+      return parallelized;
+    });
   }
 
   private void onTestSuiteStart(
-      TestSuiteDescriptor suiteDescriptor, Description description, boolean parallelized) {
+      TestSuiteDescriptor suiteDescriptor,
+      Description description,
+      boolean parallelized
+  ) {
     Class<?> testClass = description.getTestClass();
     String testSuiteName = JUnit4Utils.getSuiteName(testClass, description);
     List<String> categories = JUnit4Utils.getCategories(testClass, null);
     TestEventsHandlerHolder.HANDLERS
-        .get(TestFrameworkInstrumentation.JUNIT4)
-        .onTestSuiteStart(
-            suiteDescriptor,
-            testSuiteName,
-            FRAMEWORK_NAME,
-            FRAMEWORK_VERSION,
-            testClass,
-            categories,
-            parallelized,
-            TestFrameworkInstrumentation.JUNIT4,
-            null);
+      .get(TestFrameworkInstrumentation.JUNIT4)
+      .onTestSuiteStart(
+          suiteDescriptor,
+          testSuiteName,
+          FRAMEWORK_NAME,
+          FRAMEWORK_VERSION,
+          testClass,
+          categories,
+          parallelized,
+          TestFrameworkInstrumentation.JUNIT4,
+          null
+      );
   }
 
   public void testSuiteFinished(final Description description) {
@@ -88,8 +91,8 @@ public class JUnit4TracingListener extends TracingListener {
       return;
     }
     TestEventsHandlerHolder.HANDLERS
-        .get(TestFrameworkInstrumentation.JUNIT4)
-        .onTestSuiteFinish(suiteDescriptor, null);
+      .get(TestFrameworkInstrumentation.JUNIT4)
+      .onTestSuiteFinish(suiteDescriptor, null);
   }
 
   public synchronized void runnerStarted() {
@@ -129,18 +132,19 @@ public class JUnit4TracingListener extends TracingListener {
         JUnit4Utils.getCategories(testSourceData.getTestClass(), testSourceData.getTestMethod());
 
     TestEventsHandlerHolder.HANDLERS
-        .get(TestFrameworkInstrumentation.JUNIT4)
-        .onTestStart(
-            suiteDescriptor,
-            testDescriptor,
-            testName,
-            FRAMEWORK_NAME,
-            FRAMEWORK_VERSION,
-            testParameters,
-            categories,
-            testSourceData,
-            null,
-            executionTrackers.get(description));
+      .get(TestFrameworkInstrumentation.JUNIT4)
+      .onTestStart(
+          suiteDescriptor,
+          testDescriptor,
+          testName,
+          FRAMEWORK_NAME,
+          FRAMEWORK_VERSION,
+          testParameters,
+          categories,
+          testSourceData,
+          null,
+          executionTrackers.get(description)
+      );
   }
 
   @Override
@@ -152,8 +156,8 @@ public class JUnit4TracingListener extends TracingListener {
     TestDescriptor testDescriptor = JUnit4Utils.toTestDescriptor(description);
     TestExecutionTracker executionTracker = executionTrackers.get(description);
     TestEventsHandlerHolder.HANDLERS
-        .get(TestFrameworkInstrumentation.JUNIT4)
-        .onTestFinish(testDescriptor, null, executionTracker);
+      .get(TestFrameworkInstrumentation.JUNIT4)
+      .onTestFinish(testDescriptor, null, executionTracker);
   }
 
   // same callback is executed both for test cases and test suites (for setup/teardown errors)
@@ -169,14 +173,14 @@ public class JUnit4TracingListener extends TracingListener {
       startTestSuite(suiteDescriptor, description, true);
       Throwable throwable = failure.getException();
       TestEventsHandlerHolder.HANDLERS
-          .get(TestFrameworkInstrumentation.JUNIT4)
-          .onTestSuiteFailure(suiteDescriptor, throwable);
+        .get(TestFrameworkInstrumentation.JUNIT4)
+        .onTestSuiteFailure(suiteDescriptor, throwable);
     } else {
       TestDescriptor testDescriptor = JUnit4Utils.toTestDescriptor(description);
       Throwable throwable = failure.getException();
       TestEventsHandlerHolder.HANDLERS
-          .get(TestFrameworkInstrumentation.JUNIT4)
-          .onTestFailure(testDescriptor, throwable);
+        .get(TestFrameworkInstrumentation.JUNIT4)
+        .onTestFailure(testDescriptor, throwable);
     }
   }
 
@@ -199,8 +203,8 @@ public class JUnit4TracingListener extends TracingListener {
       TestSuiteDescriptor suiteDescriptor = JUnit4Utils.toSuiteDescriptor(description);
       startTestSuite(suiteDescriptor, description, true);
       TestEventsHandlerHolder.HANDLERS
-          .get(TestFrameworkInstrumentation.JUNIT4)
-          .onTestSuiteSkip(suiteDescriptor, reason);
+        .get(TestFrameworkInstrumentation.JUNIT4)
+        .onTestSuiteSkip(suiteDescriptor, reason);
 
       List<Method> testMethods = JUnit4Utils.getTestMethods(description.getTestClass());
       for (Method testMethod : testMethods) {
@@ -209,8 +213,8 @@ public class JUnit4TracingListener extends TracingListener {
     } else {
       TestDescriptor testDescriptor = JUnit4Utils.toTestDescriptor(description);
       TestEventsHandlerHolder.HANDLERS
-          .get(TestFrameworkInstrumentation.JUNIT4)
-          .onTestSkip(testDescriptor, reason);
+        .get(TestFrameworkInstrumentation.JUNIT4)
+        .onTestSkip(testDescriptor, reason);
     }
   }
 
@@ -226,15 +230,13 @@ public class JUnit4TracingListener extends TracingListener {
     if (JUnit4Utils.isTestCaseDescription(description)) {
       Method testMethod = JUnit4Utils.getTestMethod(description);
       testIgnored(description, testMethod, reason);
-
     } else if (JUnit4Utils.isTestSuiteDescription(description)) {
-
       TestSuiteDescriptor suiteDescriptor = JUnit4Utils.toSuiteDescriptor(description);
       Class<?> testClass = description.getTestClass();
       startTestSuite(suiteDescriptor, description, false);
       TestEventsHandlerHolder.HANDLERS
-          .get(TestFrameworkInstrumentation.JUNIT4)
-          .onTestSuiteSkip(suiteDescriptor, reason);
+        .get(TestFrameworkInstrumentation.JUNIT4)
+        .onTestSuiteSkip(suiteDescriptor, reason);
 
       List<Method> testMethods = JUnit4Utils.getTestMethods(testClass);
       for (Method testMethod : testMethods) {
@@ -262,17 +264,18 @@ public class JUnit4TracingListener extends TracingListener {
     String testParameters = JUnit4Utils.getParameters(description);
     List<String> categories = JUnit4Utils.getCategories(testClass, testMethod);
     TestEventsHandlerHolder.HANDLERS
-        .get(TestFrameworkInstrumentation.JUNIT4)
-        .onTestIgnore(
-            suiteDescriptor,
-            testDescriptor,
-            testName,
-            FRAMEWORK_NAME,
-            FRAMEWORK_VERSION,
-            testParameters,
-            categories,
-            testSourceData,
-            reason,
-            executionTrackers.get(description));
+      .get(TestFrameworkInstrumentation.JUNIT4)
+      .onTestIgnore(
+          suiteDescriptor,
+          testDescriptor,
+          testName,
+          FRAMEWORK_NAME,
+          FRAMEWORK_VERSION,
+          testParameters,
+          categories,
+          testSourceData,
+          reason,
+          executionTrackers.get(description)
+      );
   }
 }

@@ -3,7 +3,6 @@ package datadog.trace.logging.simplelogger;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.logging.LogReporter;
 import datadog.trace.logging.PrintStreamWrapper;
 import java.io.ByteArrayOutputStream;
@@ -17,8 +16,8 @@ import org.tabletest.junit.TableTest;
 
 class LogEncodingTest {
   private static final String MESSAGE = "café 東京";
-
-  @TempDir Path directory;
+  @TempDir
+  Path directory;
 
   @Test
   void capturesLogsAsUtf8() throws Exception {

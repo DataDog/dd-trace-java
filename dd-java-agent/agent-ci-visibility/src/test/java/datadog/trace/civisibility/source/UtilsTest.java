@@ -2,14 +2,12 @@ package datadog.trace.civisibility.source;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import org.tabletest.junit.TableTest;
 
 class UtilsTest {
-
   private static final byte[] CAFEBABE = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE};
 
   @TableTest({
@@ -30,5 +28,6 @@ class UtilsTest {
     return bytes;
   }
 
-  private static final class UtilsTestClass {}
+  private static final class UtilsTestClass {
+  }
 }

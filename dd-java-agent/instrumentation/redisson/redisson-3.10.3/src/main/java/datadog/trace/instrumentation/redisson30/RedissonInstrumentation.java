@@ -9,7 +9,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -27,8 +26,9 @@ import org.redisson.client.protocol.CommandsData;
 
 @AutoService(InstrumenterModule.class)
 public final class RedissonInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   private static final String REDIS_CONNECTION = "org.redisson.client.RedisConnection";
   private static final String PING_CONNECTION_HANDLER =
       "org.redisson.client.handler.PingConnectionHandler";
@@ -46,26 +46,28 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
-            .and(isPublic())
-            .and(named("send"))
-            .and(takesArgument(0, named("org.redisson.client.protocol.CommandData")))
-            .and(isDeclaredBy(named(REDIS_CONNECTION))),
-        RedissonInstrumentation.class.getName() + "$RedissonCommandAdvice");
+          .and(isPublic())
+          .and(named("send"))
+          .and(takesArgument(0, named("org.redisson.client.protocol.CommandData")))
+          .and(isDeclaredBy(named(REDIS_CONNECTION))),
+        RedissonInstrumentation.class.getName() + "$RedissonCommandAdvice"
+    );
 
     transformer.applyAdvice(
         isMethod()
-            .and(isPublic())
-            .and(named("send"))
-            .and(takesArgument(0, named("org.redisson.client.protocol.CommandsData")))
-            .and(isDeclaredBy(named(REDIS_CONNECTION))),
-        RedissonInstrumentation.class.getName() + "$RedissonCommandsAdvice");
-
+          .and(isPublic())
+          .and(named("send"))
+          .and(takesArgument(0, named("org.redisson.client.protocol.CommandsData")))
+          .and(isDeclaredBy(named(REDIS_CONNECTION))),
+        RedissonInstrumentation.class.getName() + "$RedissonCommandsAdvice"
+    );
     // Lives in this module, rather than its own, so muzzle limits it to the same versions.
     // Gated on its own switch, read once here rather than in the advice.
     if (poolValidationEnabled()) {
       transformer.applyAdvice(
           named("sendPing").and(isDeclaredBy(named(PING_CONNECTION_HANDLER))),
-          RedissonInstrumentation.class.getName() + "$MutePingAdvice");
+          RedissonInstrumentation.class.getName() + "$MutePingAdvice"
+      );
     }
   }
 
@@ -74,8 +76,9 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
    * redisson} is enabled explicitly; unset, it follows {@code redisson}, which this module needs.
    */
   static boolean poolValidationEnabled() {
-    return InstrumenterConfig.get()
-        .isIntegrationEnabled(singletonList("redis-pool-validation"), true);
+    return InstrumenterConfig
+      .get()
+      .isIntegrationEnabled(singletonList("redis-pool-validation"), true);
   }
 
   /**
@@ -104,10 +107,11 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
   }
 
   public static class RedissonCommandAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
-        @Advice.Argument(0) final CommandData<?, ?> command, @Advice.This RedisConnection thiz) {
+        @Advice.Argument(0) final CommandData<?, ?> command,
+        @Advice.This RedisConnection thiz
+    ) {
       final CompletionStage<?> promise =
           PromiseHelper.getPromise(PromiseHelper.COMMAND_GET_PROMISE_HANDLE, command);
       if (promise == null) {
@@ -135,10 +139,11 @@ public final class RedissonInstrumentation extends InstrumenterModule.Tracing
   }
 
   public static class RedissonCommandsAdvice {
-
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
-        @Advice.Argument(0) final CommandsData command, @Advice.This final RedisConnection thiz) {
+        @Advice.Argument(0) final CommandsData command,
+        @Advice.This final RedisConnection thiz
+    ) {
       final CompletionStage<?> promise =
           PromiseHelper.getPromise(PromiseHelper.COMMANDS_GET_PROMISE_HANDLE, command);
       if (promise == null) {

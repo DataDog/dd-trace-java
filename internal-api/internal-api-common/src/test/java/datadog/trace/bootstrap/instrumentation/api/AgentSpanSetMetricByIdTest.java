@@ -10,11 +10,12 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.KnownTags;
 import org.junit.jupiter.api.Test;
 
-/** {@link AgentSpan}'s id-keyed {@code setMetric} defaults resolve the id and delegate. */
+/**
+ * {@link AgentSpan}'s id-keyed {@code setMetric} defaults resolve the id and delegate.
+ */
 class AgentSpanSetMetricByIdTest {
   private final AgentSpan span = mock(AgentSpan.class, CALLS_REAL_METHODS);
 

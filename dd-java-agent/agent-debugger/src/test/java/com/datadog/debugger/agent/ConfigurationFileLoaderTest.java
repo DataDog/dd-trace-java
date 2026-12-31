@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.debugger.probe.LogProbe;
 import com.datadog.debugger.probe.MetricProbe;
 import com.datadog.debugger.probe.ProbeDefinition;
@@ -20,7 +19,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ConfigurationFileLoaderTest {
-
   @Test
   public void load() throws Exception {
     Path probeFilePath =
@@ -42,11 +40,10 @@ class ConfigurationFileLoaderTest {
 
   @Test
   public void invalidBudgetRejectsOnlyThatProbe() throws Exception {
-    Path probeFilePath =
-        Paths.get(
-            ConfigurationFileLoaderTest.class
-                .getResource("/test_probe_file_invalid_budget.json")
-                .toURI());
+    Path probeFilePath = Paths.get(ConfigurationFileLoaderTest.class
+      .getResource("/test_probe_file_invalid_budget.json")
+      .toURI()
+    );
     Map<ProbeId, Exception> errors = new HashMap<>();
     Configuration configuration =
         ConfigurationFileLoader.from(probeFilePath, 1024 * 1024, errors::put);

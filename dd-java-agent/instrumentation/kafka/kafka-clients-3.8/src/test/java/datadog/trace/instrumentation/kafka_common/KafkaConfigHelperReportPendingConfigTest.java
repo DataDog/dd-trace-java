@@ -13,7 +13,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.TraceConfig;
 import datadog.trace.api.datastreams.AgentDataStreamsMonitoring;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
@@ -39,16 +38,16 @@ class KafkaConfigHelperReportPendingConfigTest {
   void installTracer() {
     TraceConfig traceConfig = mock(TraceConfig.class);
     when(traceConfig.isDataStreamsEnabled())
-        .thenAnswer(invocation -> {
-          // Value read before the hook runs, as a racing thread would see it
-          boolean enabled = dataStreamsEnabled[0];
-          Runnable hook = onNextDataStreamsEnabledCheck;
-          onNextDataStreamsEnabledCheck = null;
-          if (hook != null) {
-            hook.run();
-          }
-          return enabled;
-        });
+      .thenAnswer(invocation -> {
+        // Value read before the hook runs, as a racing thread would see it
+        boolean enabled = dataStreamsEnabled[0];
+        Runnable hook = onNextDataStreamsEnabledCheck;
+        onNextDataStreamsEnabledCheck = null;
+        if (hook != null) {
+          hook.run();
+        }
+        return enabled;
+      });
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.captureTraceConfig()).thenReturn(traceConfig);
     when(tracer.getDataStreamsMonitoring()).thenReturn(dataStreams);
@@ -64,12 +63,12 @@ class KafkaConfigHelperReportPendingConfigTest {
   @Test
   void clientConfigIsKeptPendingWhileOffAndReportedOnceWhenOn() {
     MetadataState state = new MetadataState();
-    AbstractConfig clientConfig =
-        new AbstractConfig(
-            new ConfigDef()
-                .define("client.id", ConfigDef.Type.STRING, ConfigDef.Importance.LOW, "doc")
-                .define("ssl.key.password", ConfigDef.Type.STRING, ConfigDef.Importance.LOW, "doc"),
-            props("client.id", "producer-1", "ssl.key.password", "secret"));
+    AbstractConfig clientConfig = new AbstractConfig(
+        new ConfigDef()
+          .define("client.id", ConfigDef.Type.STRING, ConfigDef.Importance.LOW, "doc")
+          .define("ssl.key.password", ConfigDef.Type.STRING, ConfigDef.Importance.LOW, "doc"),
+        props("client.id", "producer-1", "ssl.key.password", "secret")
+    );
     state.setPendingConfig(new PendingConfig("kafka_producer", "", clientConfig));
 
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
@@ -105,23 +104,27 @@ class KafkaConfigHelperReportPendingConfigTest {
     Map<String, String> expected = new LinkedHashMap<>();
     expected.put("group.id", "group-1");
     expected.put("ssl.key.password", KafkaConfigHelper.MASKED_VALUE);
-    verify(dataStreams, times(1))
-        .reportKafkaConfig("kafka_consumer", "cluster-1", "group-1", expected);
+    verify(dataStreams, times(1)).reportKafkaConfig(
+        "kafka_consumer",
+        "cluster-1",
+        "group-1",
+        expected
+    );
   }
 
   @Test
   void rawMapConfigDoesNotReplaceAPendingConsumerConfig() {
     MetadataState state = new MetadataState();
-    Map<String, Object> rawConfig =
-        props(
-            "bootstrap.servers",
-            "localhost:9092",
-            "group.id",
-            "group-1",
-            "key.deserializer",
-            StringDeserializer.class.getName(),
-            "value.deserializer",
-            StringDeserializer.class.getName());
+    Map<String, Object> rawConfig = props(
+        "bootstrap.servers",
+        "localhost:9092",
+        "group.id",
+        "group-1",
+        "key.deserializer",
+        StringDeserializer.class.getName(),
+        "value.deserializer",
+        StringDeserializer.class.getName()
+    );
     ConsumerConfig consumerConfig = new ConsumerConfig(rawConfig);
     KafkaConfigHelper.storePendingConsumerConfig(state, "group-1", consumerConfig);
     KafkaConfigHelper.storePendingConsumerConfigIfAbsent(state, "group-1", rawConfig);
@@ -130,11 +133,12 @@ class KafkaConfigHelperReportPendingConfigTest {
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
 
     verify(dataStreams, times(1))
-        .reportKafkaConfig(
-            "kafka_consumer",
-            "cluster-1",
-            "group-1",
-            KafkaConfigHelper.extractClientConfig(consumerConfig));
+      .reportKafkaConfig(
+          "kafka_consumer",
+          "cluster-1",
+          "group-1",
+          KafkaConfigHelper.extractClientConfig(consumerConfig)
+      );
   }
 
   @Test
@@ -142,20 +146,25 @@ class KafkaConfigHelperReportPendingConfigTest {
     MetadataState state = new MetadataState();
     state.clusterId = "cluster-1";
 
-    assertTrue(
-        KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range"));
+    assertTrue(KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range")
+    );
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
     verify(dataStreams, never())
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
 
     dataStreamsEnabled[0] = true;
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
 
     verify(dataStreams, times(1))
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
-    verify(dataStreams)
-        .reportKafkaConsumerGroupMember("cluster-1", "group-1", "member-1", 1, "range");
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+    verify(dataStreams).reportKafkaConsumerGroupMember(
+        "cluster-1",
+        "group-1",
+        "member-1",
+        1,
+        "range"
+    );
   }
 
   @Test
@@ -163,16 +172,16 @@ class KafkaConfigHelperReportPendingConfigTest {
     MetadataState state = new MetadataState();
     dataStreamsEnabled[0] = true;
 
-    assertTrue(
-        KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range"));
+    assertTrue(KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range")
+    );
     verify(dataStreams, never())
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
 
     state.clusterId = "cluster-1";
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
 
     verify(dataStreams, times(1))
-        .reportKafkaConsumerGroupMember("cluster-1", "group-1", "member-1", 1, "range");
+      .reportKafkaConsumerGroupMember("cluster-1", "group-1", "member-1", 1, "range");
   }
 
   @Test
@@ -180,20 +189,23 @@ class KafkaConfigHelperReportPendingConfigTest {
     MetadataState state = new MetadataState();
     state.clusterId = "cluster-1";
     // Join sees DSM off, then a metadata update sees it on before the member is pending
-    onNextDataStreamsEnabledCheck =
-        () -> {
-          dataStreamsEnabled[0] = true;
-          KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
-        };
+    onNextDataStreamsEnabledCheck = () -> {
+      dataStreamsEnabled[0] = true;
+      KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
+    };
 
-    assertTrue(
-        KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range"));
-
+    assertTrue(KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range")
+    );
     // Reported without waiting for the next metadata update
     verify(dataStreams, times(1))
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
-    verify(dataStreams)
-        .reportKafkaConsumerGroupMember("cluster-1", "group-1", "member-1", 1, "range");
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+    verify(dataStreams).reportKafkaConsumerGroupMember(
+        "cluster-1",
+        "group-1",
+        "member-1",
+        1,
+        "range"
+    );
     assertNull(state.takePendingConsumerGroupMember());
   }
 
@@ -204,24 +216,29 @@ class KafkaConfigHelperReportPendingConfigTest {
     KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-1", 1, "range");
 
     dataStreamsEnabled[0] = true;
-    assertTrue(
-        KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-2", 2, "range"));
+    assertTrue(KafkaConfigHelper.reportConsumerGroupMember(state, "group-1", "member-2", 2, "range")
+    );
     KafkaConfigHelper.reportPendingConfig(state, "cluster-1");
 
     verify(dataStreams, times(1))
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
-    verify(dataStreams)
-        .reportKafkaConsumerGroupMember("cluster-1", "group-1", "member-2", 2, "range");
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+    verify(dataStreams).reportKafkaConsumerGroupMember(
+        "cluster-1",
+        "group-1",
+        "member-2",
+        2,
+        "range"
+    );
   }
 
   @Test
   void consumerGroupMemberWithoutMetadataStateIsNotKept() {
     dataStreamsEnabled[0] = true;
 
-    assertFalse(
-        KafkaConfigHelper.reportConsumerGroupMember(null, "group-1", "member-1", 1, "range"));
+    assertFalse(KafkaConfigHelper.reportConsumerGroupMember(null, "group-1", "member-1", 1, "range")
+    );
     verify(dataStreams, never())
-        .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
+      .reportKafkaConsumerGroupMember(anyString(), anyString(), anyString(), anyInt(), any());
   }
 
   /**
@@ -239,14 +256,17 @@ class KafkaConfigHelperReportPendingConfigTest {
     MetadataState rawState = new MetadataState();
     rawState.clusterId = "cluster-1";
     KafkaConfigHelper.storePendingConsumerConfigIfAbsent(
-        rawState, "group-2", props("group.id", "group-2"));
+        rawState,
+        "group-2",
+        props("group.id", "group-2")
+    );
 
     verify(dataStreams, times(1))
-        .reportKafkaConfig(eq("kafka_producer"), eq("cluster-1"), eq(""), any());
+      .reportKafkaConfig(eq("kafka_producer"), eq("cluster-1"), eq(""), any());
     verify(dataStreams, times(1))
-        .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-1"), any());
+      .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-1"), any());
     verify(dataStreams, times(1))
-        .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-2"), any());
+      .reportKafkaConfig(eq("kafka_consumer"), eq("cluster-1"), eq("group-2"), any());
     assertNull(state.takePendingConfig());
     assertNull(rawState.takePendingConfig());
   }
@@ -283,7 +303,9 @@ class KafkaConfigHelperReportPendingConfigTest {
             "key.deserializer",
             StringDeserializer.class.getName(),
             "value.deserializer",
-            StringDeserializer.class.getName()));
+            StringDeserializer.class.getName()
+        )
+    );
   }
 
   private static ProducerConfig producerConfig() {
@@ -294,7 +316,9 @@ class KafkaConfigHelperReportPendingConfigTest {
             "key.serializer",
             StringSerializer.class.getName(),
             "value.serializer",
-            StringSerializer.class.getName()));
+            StringSerializer.class.getName()
+        )
+    );
   }
 
   private static Map<String, Object> props(String... keyValues) {

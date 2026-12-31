@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.trace.api.civisibility.InstrumentationBridge;
 import datadog.trace.api.civisibility.events.TestDescriptor;
@@ -48,50 +47,53 @@ class StepVetoForkedTest extends StepContextRestorationTest {
   @Test
   void vetoedMiddleAndFinalStepsAreFinishedBeforeTheTestEnds() {
     Context.setCaptureEnabled(false);
-    Feature feature =
-        Feature.read(Resource.path("classpath:org/example/test_vetoed_steps.feature"));
+    Feature feature = Feature.read(Resource.path("classpath:org/example/test_vetoed_steps.feature"));
     Scenario scenario = feature.getSections().get(0).getScenario();
     ContextStore<ScenarioRuntime, KarateTracingListener.StepContext> steps =
         testContextStore(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
-    KarateTracingListener listener =
-        new KarateTracingListener(
-            testContextStore(Scenario.class, ExecutionContext.class),
-            testContextStore(FeatureRuntime.class, FeatureSuite.class),
-            steps);
+    KarateTracingListener listener = new KarateTracingListener(
+        testContextStore(Scenario.class, ExecutionContext.class),
+        testContextStore(FeatureRuntime.class, FeatureSuite.class),
+        steps
+    );
     List<DDSpan> stepSpans = new ArrayList<>();
     AtomicInteger testEnds = new AtomicInteger();
-    TestEventsHandlerHolder.TEST_EVENTS_HANDLER =
-        new NoOpTestEventsHandler<FeatureRuntime, TestDescriptor>() {
-          @Override
-          public void onTestFinish(
-              TestDescriptor descriptor, Long endTime, TestExecutionTracker executionTracker) {
-            assertSame(parent, Context.current());
-            assertFalse(Context.isCaptureEnabled());
-            assertEquals(4, stepSpans.size());
-            assertTrue(stepSpans.stream().allMatch(DDSpan::isFinished));
-            testEnds.incrementAndGet();
-          }
-        };
+    TestEventsHandlerHolder.TEST_EVENTS_HANDLER = new NoOpTestEventsHandler<
+        FeatureRuntime,
+        TestDescriptor>() {
+      @Override
+      public void onTestFinish(
+          TestDescriptor descriptor,
+          Long endTime,
+          TestExecutionTracker executionTracker
+      ) {
+        assertSame(parent, Context.current());
+        assertFalse(Context.isCaptureEnabled());
+        assertEquals(4, stepSpans.size());
+        assertTrue(stepSpans.stream().allMatch(DDSpan::isFinished));
+        testEnds.incrementAndGet();
+      }
+    };
     RunListener veto =
         event -> {
-          if (event.getType() != RunEventType.STEP_ENTER) {
-            return true;
-          }
-          DDSpan span = (DDSpan) AgentTracer.activeSpan();
-          assertEquals(KarateTracingListener.KARATE_STEP_SPAN_NAME, span.getSpanName().toString());
-          assertEquals(parent.getSpanId(), span.getParentId());
-          if (stepSpans.size() == 2) {
-            assertTrue(stepSpans.get(1).isFinished());
-          }
-          stepSpans.add(span);
-          return !((StepRunEvent) event).step().getText().startsWith("def veto");
-        };
-    Suite suite =
-        Runner.features(feature)
-            .listener(listener)
-            .listener(veto)
-            .outputDir(OUTPUT_DIRECTORY + "/step-veto")
-            .buildSuite();
+      if (event.getType() != RunEventType.STEP_ENTER) {
+        return true;
+      }
+      DDSpan span = (DDSpan) AgentTracer.activeSpan();
+      assertEquals(KarateTracingListener.KARATE_STEP_SPAN_NAME, span.getSpanName().toString());
+      assertEquals(parent.getSpanId(), span.getParentId());
+      if (stepSpans.size() == 2) {
+        assertTrue(stepSpans.get(1).isFinished());
+      }
+      stepSpans.add(span);
+      return !((StepRunEvent) event).step().getText().startsWith("def veto");
+    };
+    Suite suite = Runner
+      .features(feature)
+      .listener(listener)
+      .listener(veto)
+      .outputDir(OUTPUT_DIRECTORY + "/step-veto")
+      .buildSuite();
     ScenarioRuntime runtime = new ScenarioRuntime(FeatureRuntime.of(suite, feature), scenario);
 
     assertFalse(runtime.call().isFailed());

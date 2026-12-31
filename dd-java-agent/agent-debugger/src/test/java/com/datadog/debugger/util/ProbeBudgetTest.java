@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import com.datadog.debugger.util.ProbeBudget.Unit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,10 +24,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ProbeBudgetTest {
-
   private static final long HOUR = 3_600_000L;
 
-  /** Brute-force oracle: one timestamp per admitted event, window (t - W, t]. */
+  /**
+   * Brute-force oracle: one timestamp per admitted event, window (t - W, t].
+   */
   private static final class Oracle {
     final ArrayDeque<Long> ts = new ArrayDeque<>();
     final long windowMs;
@@ -58,13 +58,16 @@ class ProbeBudgetTest {
     long mean = Math.max(1, windowMs / (3 * limit));
     // idle gap about once per ~2 windows of traffic, quiet spell about 3 times per window
     if (r.nextInt((int) Math.min(Integer.MAX_VALUE, limit * 6)) == 0) {
-      return windowMs / 2 + r.nextInt((int) windowMs); // can exceed the window: idle reset
+      // can exceed the window: idle reset
+      return windowMs / 2 + r.nextInt((int) windowMs);
     }
     if (r.nextInt((int) Math.min(Integer.MAX_VALUE, limit)) == 0) {
-      return r.nextInt((int) Math.max(2, windowMs / 50)); // quiet spell
+      // quiet spell
+      return r.nextInt((int) Math.max(2, windowMs / 50));
     }
     if (r.nextInt(100) < 30) {
-      return 0; // burst at the same millisecond
+      // burst at the same millisecond
+      return 0;
     }
     return r.nextInt((int) (2 * mean) + 1);
   }
@@ -75,8 +78,15 @@ class ProbeBudgetTest {
         arguments("quantized HOUR limit=10000", 10_000L, Unit.HOUR, 1024, 0L, 2L),
         arguments("quantized HOUR tiny ring", 10_000L, Unit.HOUR, 64, 0xFFFF_FF00L, 3L),
         arguments(
-            "quantized DAY limit=100000", 100_000L, Unit.DAY, 1024, Integer.MAX_VALUE - 100L, 4L),
-        arguments("quantized DAY limit=250000 S=256", 250_000L, Unit.DAY, 256, 7_000_000_000L, 5L));
+            "quantized DAY limit=100000",
+            100_000L,
+            Unit.DAY,
+            1024,
+            Integer.MAX_VALUE - 100L,
+            4L
+        ),
+        arguments("quantized DAY limit=250000 S=256", 250_000L, Unit.DAY, 256, 7_000_000_000L, 5L)
+    );
   }
 
   /**
@@ -87,7 +97,13 @@ class ProbeBudgetTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("oracleCases")
   void matchesOracleWithinTolerance(
-      String name, long limit, Unit unit, int maxSlots, long clockBase, long seed) {
+      String name,
+      long limit,
+      Unit unit,
+      int maxSlots,
+      long clockBase,
+      long seed
+  ) {
     AtomicLong now = new AtomicLong(clockBase);
     ProbeBudget b = ProbeBudget.create(limit, unit, null, now::get, maxSlots, 60_000L);
     Oracle o = new Oracle(unit.windowMillis());
@@ -103,7 +119,8 @@ class ProbeBudgetTest {
         assertTrue(oracleAllows, "admitted beyond the limit at call " + i + " n=" + n);
         o.admit(t);
       } else if (oracleAllows) {
-        long lag = limit - n; // free slots the oracle still had
+        // free slots the oracle still had
+        long lag = limit - n;
         assertTrue(lag <= tol, "under-use " + lag + " > tolerance " + tol + " at call " + i);
       }
       int count = o.countAt(t);
@@ -114,7 +131,9 @@ class ProbeBudgetTest {
     }
   }
 
-  /** Tolerance 0 => decisions must be identical to the brute-force oracle. */
+  /**
+   * Tolerance 0 => decisions must be identical to the brute-force oracle.
+   */
   @ParameterizedTest
   @ValueSource(longs = {0L, 0xFFFF_F000L, Integer.MAX_VALUE - 5_000L, 5_000_000_000L})
   void exactDecisionsIdenticalToOracle(long clockBase) {
@@ -162,10 +181,11 @@ class ProbeBudgetTest {
     for (int i = 0; i < 100; i++) {
       assertTrue(b.tryAcquire(), "burst " + i);
     }
-    now.set(61 * 60_000L); // a fixed-hour window would have reset at minute 60
-    assertFalse(
-        b.tryAcquire(), "no burst at the top of the hour: still within 60 min of the burst");
-    now.set(59 * 60_000L + HOUR); // exactly 60 min after the burst
+    // a fixed-hour window would have reset at minute 60
+    now.set(61 * 60_000L);
+    assertFalse(b.tryAcquire(), "no burst at the top of the hour: still within 60 min of the burst");
+    // exactly 60 min after the burst
+    now.set(59 * 60_000L + HOUR);
     assertTrue(b.tryAcquire(), "capacity returns exactly one window later");
   }
 
@@ -173,37 +193,35 @@ class ProbeBudgetTest {
   void totalUnderContention() throws Exception {
     ProbeBudget b = ProbeBudget.create(1_000, Unit.TOTAL, null);
     AtomicInteger ok = new AtomicInteger();
-    runConcurrently(
-        8,
-        () -> {
-          for (int i = 0; i < 10_000; i++) {
-            if (b.tryAcquire()) {
-              ok.incrementAndGet();
-            }
-          }
-        });
+    runConcurrently(8, () -> {
+      for (int i = 0; i < 10_000; i++) {
+        if (b.tryAcquire()) {
+          ok.incrementAndGet();
+        }
+      }
+    });
     assertEquals(1_000, ok.get());
     assertFalse(b.hasCapacity(), "TOTAL must report no capacity");
   }
 
-  /** Frozen clock: with 8 threads at most {@code limit} events may ever be admitted. */
+  /**
+   * Frozen clock: with 8 threads at most {@code limit} events may ever be admitted.
+   */
   @ParameterizedTest
   @ValueSource(longs = {777, 10_000, 250_000})
   void concurrency(long limit) throws Exception {
     AtomicLong now = new AtomicLong(123_456);
     ProbeBudget b = ProbeBudget.create(limit, Unit.HOUR, null, now::get, 1024, 60_000L);
     AtomicLong ok = new AtomicLong();
-    runConcurrently(
-        8,
-        () -> {
-          long local = 0;
-          for (long i = 0; i < limit; i++) {
-            if (b.tryAcquire()) {
-              local++;
-            }
-          }
-          ok.addAndGet(local);
-        });
+    runConcurrently(8, () -> {
+      long local = 0;
+      for (long i = 0; i < limit; i++) {
+        if (b.tryAcquire()) {
+          local++;
+        }
+      }
+      ok.addAndGet(local);
+    });
     long tol = b.toleranceEvents();
     assertTrue(ok.get() <= limit, "concurrent over-admission: " + ok.get() + " > " + limit);
     assertTrue(ok.get() >= limit - tol, "concurrent under-use beyond tolerance: " + ok.get());
@@ -213,29 +231,30 @@ class ProbeBudgetTest {
   void statusDiagnosticsOncePerExhaustionAndFlapDamped() {
     AtomicLong now = new AtomicLong(0);
     List<String> events = new ArrayList<>();
-    ProbeBudget.Listener l =
-        new ProbeBudget.Listener() {
-          @Override
-          public void onBudgetExceeded(ProbeBudget budget) {
-            events.add("EXCEEDED@" + now.get());
-          }
+    ProbeBudget.Listener l = new ProbeBudget.Listener() {
+      @Override
+      public void onBudgetExceeded(ProbeBudget budget) {
+        events.add("EXCEEDED@" + now.get());
+      }
 
-          @Override
-          public void onEmitting(ProbeBudget budget) {
-            events.add("EMITTING@" + now.get());
-          }
-        };
+      @Override
+      public void onEmitting(ProbeBudget budget) {
+        events.add("EMITTING@" + now.get());
+      }
+    };
     // 3 events/hour, flap damping 10 minutes
     ProbeBudget b = ProbeBudget.create(3, Unit.HOUR, l, now::get, 1024, 600_000L);
     for (int i = 0; i < 3; i++) {
       b.tryAcquire();
     }
     for (int i = 0; i < 1000; i++) {
-      b.tryAcquire(); // thousands of drops -> a single diagnostic
+      // thousands of drops -> a single diagnostic
+      b.tryAcquire();
     }
     assertEquals(1, events.size(), "once: " + events);
     assertTrue(events.get(0).startsWith("EXCEEDED"), "once: " + events);
-    now.set(HOUR); // capacity returns
+    // capacity returns
+    now.set(HOUR);
     assertTrue(b.tryAcquire(), "should emit again");
     assertEquals(2, events.size(), "emitting: " + events);
     assertTrue(events.get(1).startsWith("EMITTING"), "emitting: " + events);
@@ -244,7 +263,8 @@ class ProbeBudgetTest {
     b.tryAcquire();
     assertFalse(b.tryAcquire(), "exhausted again");
     assertEquals(2, events.size(), "throttled flip must not be reported yet: " + events);
-    now.set(HOUR + 700_000L); // damping elapsed; still within window so still exhausted
+    // damping elapsed; still within window so still exhausted
+    now.set(HOUR + 700_000L);
     assertFalse(b.tryAcquire(), "still exhausted");
     assertEquals(3, events.size(), "deferred: " + events);
     assertTrue(events.get(2).startsWith("EXCEEDED"), "deferred: " + events);
@@ -254,18 +274,17 @@ class ProbeBudgetTest {
   void refreshStatusReportsThrottledRecoveryWithoutTraffic() {
     AtomicLong now = new AtomicLong(0);
     List<String> events = new ArrayList<>();
-    ProbeBudget.Listener l =
-        new ProbeBudget.Listener() {
-          @Override
-          public void onBudgetExceeded(ProbeBudget budget) {
-            events.add("EXCEEDED@" + now.get());
-          }
+    ProbeBudget.Listener l = new ProbeBudget.Listener() {
+      @Override
+      public void onBudgetExceeded(ProbeBudget budget) {
+        events.add("EXCEEDED@" + now.get());
+      }
 
-          @Override
-          public void onEmitting(ProbeBudget budget) {
-            events.add("EMITTING@" + now.get());
-          }
-        };
+      @Override
+      public void onEmitting(ProbeBudget budget) {
+        events.add("EMITTING@" + now.get());
+      }
+    };
     // 3 events/hour, status flips reported at most once per minute
     ProbeBudget b = ProbeBudget.create(3, Unit.HOUR, l, now::get, 1024, 60_000L);
     assertTrue(b.tryAcquire());
@@ -295,18 +314,17 @@ class ProbeBudgetTest {
   void refreshStatusKeepsExceededWhileExhausted() {
     AtomicLong now = new AtomicLong(0);
     List<String> events = new ArrayList<>();
-    ProbeBudget.Listener l =
-        new ProbeBudget.Listener() {
-          @Override
-          public void onBudgetExceeded(ProbeBudget budget) {
-            events.add("EXCEEDED");
-          }
+    ProbeBudget.Listener l = new ProbeBudget.Listener() {
+      @Override
+      public void onBudgetExceeded(ProbeBudget budget) {
+        events.add("EXCEEDED");
+      }
 
-          @Override
-          public void onEmitting(ProbeBudget budget) {
-            events.add("EMITTING");
-          }
-        };
+      @Override
+      public void onEmitting(ProbeBudget budget) {
+        events.add("EMITTING");
+      }
+    };
     ProbeBudget b = ProbeBudget.create(2, Unit.HOUR, l, now::get, 1024, 0L);
     b.tryAcquire();
     b.tryAcquire();
@@ -327,12 +345,12 @@ class ProbeBudgetTest {
     AtomicLong last = new AtomicLong();
     LongSupplier clock =
         () -> {
-          Long next = reads.pollFirst();
-          if (next != null) {
-            last.set(next);
-          }
-          return last.get();
-        };
+      Long next = reads.pollFirst();
+      if (next != null) {
+        last.set(next);
+      }
+      return last.get();
+    };
     ProbeBudget b = ProbeBudget.create(2, Unit.HOUR, null, clock, 1024, 60_000L);
     // stale pre-check read (0), admitted at the time read under the lock (1000)
     assertTrue(b.tryAcquire());
@@ -357,8 +375,7 @@ class ProbeBudgetTest {
   void refreshStatusDeliversThrottledExhaustionAfterRecovery() {
     AtomicLong now = new AtomicLong(0);
     List<String> events = new ArrayList<>();
-    ProbeBudget b =
-        ProbeBudget.create(1, Unit.HOUR, recorder(events, now), now::get, 1024, 60_000L);
+    ProbeBudget b = ProbeBudget.create(1, Unit.HOUR, recorder(events, now), now::get, 1024, 60_000L);
     assertTrue(b.tryAcquire());
     assertFalse(b.tryAcquire());
     now.set(HOUR);
@@ -375,7 +392,9 @@ class ProbeBudgetTest {
     now.set(HOUR + 61_000L);
     b.refreshStatus();
     assertEquals(
-        Arrays.asList("EXCEEDED@0", "EMITTING@" + HOUR, "EXCEEDED@" + (HOUR + 61_000L)), events);
+        Arrays.asList("EXCEEDED@0", "EMITTING@" + HOUR, "EXCEEDED@" + (HOUR + 61_000L)),
+        events
+    );
   }
 
   private static ProbeBudget.Listener recorder(List<String> events, AtomicLong now) {
@@ -395,20 +414,16 @@ class ProbeBudgetTest {
   @ParameterizedTest
   @ValueSource(longs = {0, -1})
   void rejectsNonPositiveLimit(long bad) {
-    assertThrows(
-        IllegalArgumentException.class, () -> ProbeBudget.fromDefinition(bad, "HOUR", null));
+    assertThrows(IllegalArgumentException.class, () -> ProbeBudget.fromDefinition(bad, "HOUR", null));
   }
 
   @Test
   void rejectsUnknownUnit() {
-    assertThrows(
-        IllegalArgumentException.class, () -> ProbeBudget.fromDefinition(10L, "WEEK", null));
+    assertThrows(IllegalArgumentException.class, () -> ProbeBudget.fromDefinition(10L, "WEEK", null));
   }
 
   @ParameterizedTest
-  @EnumSource(
-      value = Unit.class,
-      names = {"HOUR", "DAY"})
+  @EnumSource(value = Unit.class, names = {"HOUR", "DAY"})
   void maxLimitDoesNotOverflowRingSizing(Unit unit) {
     ProbeBudget b = ProbeBudget.create(Long.MAX_VALUE, unit, null);
     assertTrue(b.tryAcquire());
@@ -436,15 +451,14 @@ class ProbeBudgetTest {
     CountDownLatch start = new CountDownLatch(1);
     List<Thread> ts = new ArrayList<>();
     for (int i = 0; i < threads; i++) {
-      Thread t =
-          new Thread(() -> {
-            try {
-              start.await();
-            } catch (InterruptedException e) {
-              return;
-            }
-            r.run();
-          });
+      Thread t = new Thread(() -> {
+        try {
+          start.await();
+        } catch (InterruptedException e) {
+          return;
+        }
+        r.run();
+      });
       t.start();
       ts.add(t);
     }

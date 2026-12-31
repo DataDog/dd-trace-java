@@ -2,7 +2,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
@@ -38,7 +37,6 @@ class KafkaAsyncConsumerWithoutGroupForkedTest extends AbstractInstrumentationTe
   private static final String TOPIC = "async-consumer-without-group";
   private static final TopicPartition PARTITION = new TopicPartition(TOPIC, 0);
   private static final Duration TIMEOUT = Duration.ofSeconds(15);
-
   private static EmbeddedKafkaKraftBroker broker;
 
   @BeforeAll
@@ -69,11 +67,12 @@ class KafkaAsyncConsumerWithoutGroupForkedTest extends AbstractInstrumentationTe
 
     List<String> received = new ArrayList<>();
     try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties);
-        KafkaProducer<String, String> producer =
-            new KafkaProducer<>(
-                KafkaTestUtils.producerProps(broker.getBrokersAsString()),
-                new StringSerializer(),
-                new StringSerializer())) {
+        KafkaProducer<String, String> producer = new KafkaProducer<>(
+            KafkaTestUtils.producerProps(broker.getBrokersAsString()),
+            new StringSerializer(),
+            new StringSerializer()
+    )
+    ) {
       assertEquals("AsyncKafkaConsumer", delegateClassName(consumer));
       consumer.assign(Collections.singletonList(PARTITION));
 
@@ -91,7 +90,8 @@ class KafkaAsyncConsumerWithoutGroupForkedTest extends AbstractInstrumentationTe
     DDSpan produceSpan = awaitSpan(Tags.SPAN_KIND_PRODUCER);
     assertEquals(
         broker.getBrokersAsString(),
-        consumeSpan.getTag(InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS));
+        consumeSpan.getTag(InstrumentationTags.KAFKA_BOOTSTRAP_SERVERS)
+    );
     Object clusterId = consumeSpan.getTag(InstrumentationTags.KAFKA_CLUSTER_ID);
     assertInstanceOf(String.class, clusterId);
     assertFalse(((String) clusterId).isEmpty());

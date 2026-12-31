@@ -4,15 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.ArrayList;
 import java.util.List;
 import org.tabletest.junit.TableTest;
 
 class TaintedsTest extends DDJavaSpecification {
-
-  /** List cells cannot hold {@code null} elements, this token stands for one. */
+  /**
+   * List cells cannot hold {@code null} elements, this token stands for one.
+   */
   private static final String NULL_ELEMENT = "null";
 
   @TableTest({
@@ -27,10 +27,8 @@ class TaintedsTest extends DDJavaSpecification {
   void canBeTaintedWithCharSequence(String value, boolean stringBuilder, boolean expected) {
     // given
     CharSequence charSequence = charSequence(value, stringBuilder);
-
     // when
     boolean result = Tainteds.canBeTainted(charSequence);
-
     // then
     assertEquals(expected, result);
   }
@@ -47,7 +45,6 @@ class TaintedsTest extends DDJavaSpecification {
     // when
     String[] array = withNulls(value).toArray(new String[0]);
     boolean result = Tainteds.canBeTainted(array);
-
     // then
     assertEquals(expected, result);
   }
@@ -63,7 +60,6 @@ class TaintedsTest extends DDJavaSpecification {
   void canBeTaintedWithList(List<String> value, boolean expected) {
     // when
     boolean result = Tainteds.canBeTainted(withNulls(value));
-
     // then
     assertEquals(expected, result);
   }
@@ -81,10 +77,8 @@ class TaintedsTest extends DDJavaSpecification {
     // given
     TaintedObjects taintedObjects = mock(TaintedObjects.class);
     List<String> list = value == null ? null : withNulls(value);
-
     // when
     TaintedObject result = Tainteds.getTainted(taintedObjects, list);
-
     // then
     if (list != null) {
       verify(taintedObjects).get(list);

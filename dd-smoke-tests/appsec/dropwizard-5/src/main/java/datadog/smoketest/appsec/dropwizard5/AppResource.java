@@ -14,10 +14,11 @@ import jakarta.ws.rs.core.Response;
 import java.net.URL;
 import java.util.Map;
 
-/** Jersey resource served under {@code /api/*}. */
+/**
+ * Jersey resource served under {@code /api/*}.
+ */
 @Path("/")
 public class AppResource {
-
   @GET
   @Path("hello")
   @Produces(MediaType.TEXT_PLAIN)
@@ -25,14 +26,18 @@ public class AppResource {
     return "OK";
   }
 
-  /** Returns a 404 built by the application. */
+  /**
+   * Returns a 404 built by the application.
+   */
   @GET
   @Path("nfd-probe-status")
   public Response nfdProbeStatus() {
     return Response.status(404).build();
   }
 
-  /** Returns a 404 mapped by Jersey from an exception. */
+  /**
+   * Returns a 404 mapped by Jersey from an exception.
+   */
   @GET
   @Path("nfd-probe-throw")
   public Response nfdProbeThrow() {

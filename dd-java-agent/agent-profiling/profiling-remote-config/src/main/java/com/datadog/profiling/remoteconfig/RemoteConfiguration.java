@@ -1,7 +1,6 @@
 package com.datadog.profiling.remoteconfig;
 
 import static java.util.Collections.unmodifiableMap;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -20,12 +19,15 @@ import java.util.Objects;
  * The settings of other tracers, e.g. {@code maxStackDepth}, are ignored.
  */
 public final class RemoteConfiguration {
-
-  /** The features that can be set remotely, with their names in the payload. */
+  /**
+   * The features that can be set remotely, with their names in the payload.
+   */
   public enum Feature {
     CPU_TIME("cpuTime"),
     WALL_TIME("wallTime"),
-    /** Samples the live heap objects. */
+    /**
+     * Samples the live heap objects.
+     */
     HEAP_OBJECTS("heapObjects"),
     /**
      * Tracks the size of the live heap. It is part of live heap profiling, so it samples the live
@@ -33,7 +35,6 @@ public final class RemoteConfiguration {
      */
     HEAP_SIZE("heapSize"),
     ALLOCATIONS("allocations");
-
     private final String jsonName;
 
     Feature(String jsonName) {
@@ -42,29 +43,30 @@ public final class RemoteConfiguration {
   }
 
   private static final String UPLOAD_INTERVAL = "uploadInterval";
-
   /**
    * The longest upload interval, in seconds, longer ones are lowered to it: the JFR recording keeps
    * its chunks for 5 minutes, so with a longer one, the oldest events of a profile could be dropped
    * before it is uploaded.
    */
   static final int MAX_UPLOAD_INTERVAL_SECONDS = 300;
-
   /**
    * The shortest upload interval, in seconds, shorter ones are raised to it: the samplers that
    * limit the events of each profile only keep that limit on average, which takes enough of their
    * 500 ms windows per profile.
    */
   static final int MIN_UPLOAD_INTERVAL_SECONDS = 10;
-
-  /** A configuration that sets no feature nor setting. */
+  /**
+   * A configuration that sets no feature nor setting.
+   */
   public static final RemoteConfiguration EMPTY =
       new RemoteConfiguration(new EnumMap<>(Feature.class), null);
-
-  /** Only the features that are set. */
+  /**
+   * Only the features that are set.
+   */
   private final Map<Feature, Boolean> values;
-
-  /** How often to upload the profiles, in seconds, or null if this doesn't set it. */
+  /**
+   * How often to upload the profiles, in seconds, or null if this doesn't set it.
+   */
   private final Integer uploadIntervalSeconds;
 
   private RemoteConfiguration(Map<Feature, Boolean> values, Integer uploadIntervalSeconds) {
@@ -72,7 +74,9 @@ public final class RemoteConfiguration {
     this.uploadIntervalSeconds = uploadIntervalSeconds;
   }
 
-  /** A configuration that sets the given features. */
+  /**
+   * A configuration that sets the given features.
+   */
   public static RemoteConfiguration of(Map<Feature, Boolean> values) {
     return of(values, null);
   }
@@ -83,8 +87,7 @@ public final class RemoteConfiguration {
    * @param uploadIntervalSeconds how often to upload the profiles, in seconds, or null to not set
    *     it
    */
-  public static RemoteConfiguration of(
-      Map<Feature, Boolean> values, Integer uploadIntervalSeconds) {
+  public static RemoteConfiguration of(Map<Feature, Boolean> values, Integer uploadIntervalSeconds) {
     if (values.isEmpty() && uploadIntervalSeconds == null) {
       return EMPTY;
     }
@@ -130,11 +133,10 @@ public final class RemoteConfiguration {
     Map<Feature, Boolean> values = new EnumMap<>(Feature.class);
     boolean usableProfilers =
         payload.containsKey("profilers")
-            && parseProfilers(payload.get("profilers"), values, problems);
-    Integer uploadInterval =
-        payload.containsKey("settings")
-            ? parseUploadInterval(payload.get("settings"), problems)
-            : null;
+        && parseProfilers(payload.get("profilers"), values, problems);
+    Integer uploadInterval = payload.containsKey("settings")
+        ? parseUploadInterval(payload.get("settings"), problems)
+        : null;
     if (!usableProfilers && uploadInterval == null) {
       return null;
     }
@@ -163,7 +165,9 @@ public final class RemoteConfiguration {
       return null;
     }
     return Math.min(
-        Math.max((Integer) value, MIN_UPLOAD_INTERVAL_SECONDS), MAX_UPLOAD_INTERVAL_SECONDS);
+        Math.max((Integer) value, MIN_UPLOAD_INTERVAL_SECONDS),
+        MAX_UPLOAD_INTERVAL_SECONDS
+    );
   }
 
   /**
@@ -172,7 +176,10 @@ public final class RemoteConfiguration {
    * @return false if it is not an object, or sets features but none that this tracer knows validly
    */
   private static boolean parseProfilers(
-      Object profilers, Map<Feature, Boolean> values, List<String> problems) {
+      Object profilers,
+      Map<Feature, Boolean> values,
+      List<String> problems
+  ) {
     if (!(profilers instanceof Map)) {
       problems.add("profilers is not an object");
       return false;
@@ -246,9 +253,8 @@ public final class RemoteConfiguration {
     merged.putAll(higher.values);
     return new RemoteConfiguration(
         merged,
-        higher.uploadIntervalSeconds != null
-            ? higher.uploadIntervalSeconds
-            : uploadIntervalSeconds);
+        higher.uploadIntervalSeconds != null ? higher.uploadIntervalSeconds : uploadIntervalSeconds
+    );
   }
 
   @Override

@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -42,21 +41,20 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 class JaxRsRequestMatchCaptureTest {
-
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
-
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
   private static final URI BASE_URI = URI.create("http://localhost:8080/c%20x/api/");
   private static final Map<String, ?> BOUND_VALUES = singletonMap("path", singletonList("a/b"));
-
   private final List<AgentSpan> storeKeys = new ArrayList<>();
   private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
   private final Logger logger = (Logger) LoggerFactory.getLogger(JaxRsRequestMatchCapture.class);
   private Level loggerLevel;
   private boolean appSecActive;
 
-  /** The global context store needs a WeakMap supplier, which only the agent registers. */
+  /**
+   * The global context store needs a WeakMap supplier, which only the agent registers.
+   */
   @BeforeAll
   static void registerWeakMapSupplier() {
     WeakMaps.registerAsSupplier();
@@ -129,7 +127,8 @@ class JaxRsRequestMatchCaptureTest {
         spanUnder(localRoot),
         URI.create("http://localhost:8080/ctx;jsessionid=abc/api;x=y/"),
         BOUND_VALUES,
-        null);
+        null
+    );
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/ctx/api/", match.prefix());
@@ -141,7 +140,11 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
 
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), URI.create("http://localhost:8080"), singletonMap("path", ""), null);
+        spanUnder(localRoot),
+        URI.create("http://localhost:8080"),
+        singletonMap("path", ""),
+        null
+    );
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("", match.prefix());
@@ -160,10 +163,13 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void aNullRawPathStoresNothing() {
     AgentSpan localRoot = localRoot();
-
     // an opaque URI has no path
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), URI.create("mailto:a@example.com"), BOUND_VALUES, null);
+        spanUnder(localRoot),
+        URI.create("mailto:a@example.com"),
+        BOUND_VALUES,
+        null
+    );
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
@@ -171,7 +177,6 @@ class JaxRsRequestMatchCaptureTest {
   @Test
   void noActiveSpanStoresNothing() {
     JaxRsRequestMatchCapture.capture(null, BASE_URI, BOUND_VALUES, null);
-
     // the guard returns early: nothing failed and was swallowed
     assertTrue(logged.list.isEmpty(), () -> "unexpected log: " + logged.list);
   }
@@ -198,8 +203,11 @@ class JaxRsRequestMatchCaptureTest {
     TracerAPI previous = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {
-      assertDoesNotThrow(
-          () -> JaxRsRequestMatchCapture.capture(new RoutingContext(BOUND_VALUES), BASE_URI, null));
+      assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(
+          new RoutingContext(BOUND_VALUES),
+          BASE_URI,
+          null
+      ));
     } finally {
       AgentTracer.forceRegister(previous);
     }
@@ -230,7 +238,11 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
 
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), new RoutingContext(BOUND_VALUES), BASE_URI, null);
+        spanUnder(localRoot),
+        new RoutingContext(BOUND_VALUES),
+        BASE_URI,
+        null
+    );
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/c x/api/", match.prefix());
@@ -242,7 +254,11 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
 
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), new RoutingContextSubclass(BOUND_VALUES), BASE_URI, null);
+        spanUnder(localRoot),
+        new RoutingContextSubclass(BOUND_VALUES),
+        BASE_URI,
+        null
+    );
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/c%20x/api/files/{path}", render("/files/{path: .*}", match));
@@ -252,8 +268,7 @@ class JaxRsRequestMatchCaptureTest {
   void aNullFieldValueStoresAMatchWithoutBoundValues() {
     AgentSpan localRoot = localRoot();
 
-    JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), new RoutingContext(null), BASE_URI, null);
+    JaxRsRequestMatchCapture.capture(spanUnder(localRoot), new RoutingContext(null), BASE_URI, null);
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertEquals("/c%20x/api/files", render("/files/{path: .*}", match));
@@ -264,10 +279,18 @@ class JaxRsRequestMatchCaptureTest {
     AgentSpan localRoot = localRoot();
     AgentSpan span = spanUnder(localRoot);
 
-    assertDoesNotThrow(
-        () -> JaxRsRequestMatchCapture.capture(span, new NoTemplateValues(), BASE_URI, null));
-    assertDoesNotThrow(
-        () -> JaxRsRequestMatchCapture.capture(span, new NoTemplateValues(), BASE_URI, null));
+    assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(
+        span,
+        new NoTemplateValues(),
+        BASE_URI,
+        null
+    ));
+    assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(
+        span,
+        new NoTemplateValues(),
+        BASE_URI,
+        null
+    ));
 
     assertNull(REQUEST_MATCHES.get(localRoot));
     assertEquals(1, logged.list.size(), () -> "expected one log: " + logged.list);
@@ -277,9 +300,12 @@ class JaxRsRequestMatchCaptureTest {
   void aFieldThatIsNotAMapStoresNothing() {
     AgentSpan localRoot = localRoot();
 
-    assertDoesNotThrow(() ->
-        JaxRsRequestMatchCapture.capture(
-            spanUnder(localRoot), new NotAMapTemplateValues(), BASE_URI, null));
+    assertDoesNotThrow(() -> JaxRsRequestMatchCapture.capture(
+        spanUnder(localRoot),
+        new NotAMapTemplateValues(),
+        BASE_URI,
+        null
+    ));
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
@@ -301,7 +327,11 @@ class JaxRsRequestMatchCaptureTest {
     JaxRsRequestMatchCapture.capture(span, BASE_URI, BOUND_VALUES, null);
 
     JaxRsRequestMatchCapture.capture(
-        span, URI.create("http://localhost:8080/ctx/../api/"), BOUND_VALUES, null);
+        span,
+        URI.create("http://localhost:8080/ctx/../api/"),
+        BOUND_VALUES,
+        null
+    );
 
     assertNull(REQUEST_MATCHES.get(localRoot));
   }
@@ -312,7 +342,11 @@ class JaxRsRequestMatchCaptureTest {
     Method get = Endpoint.class.getMethod("get");
 
     JaxRsRequestMatchCapture.capture(
-        spanUnder(localRoot), new RoutingContext(BOUND_VALUES), BASE_URI, get);
+        spanUnder(localRoot),
+        new RoutingContext(BOUND_VALUES),
+        BASE_URI,
+        get
+    );
 
     JaxRsRequestMatch match = (JaxRsRequestMatch) REQUEST_MATCHES.get(localRoot);
     assertSame(get, match.resourceMethod());
@@ -323,7 +357,9 @@ class JaxRsRequestMatchCaptureTest {
     ResourceMethod resourceMethod = Resource.from(Endpoint.class).getResourceMethods().get(0);
 
     assertEquals(
-        Endpoint.class.getMethod("get"), JaxRsRequestMatchCapture.handlingMethod(resourceMethod));
+        Endpoint.class.getMethod("get"),
+        JaxRsRequestMatchCapture.handlingMethod(resourceMethod)
+    );
   }
 
   @Test
@@ -356,7 +392,9 @@ class JaxRsRequestMatchCaptureTest {
     }
   }
 
-  /** Stands for Jersey's {@code UriRoutingContext}. */
+  /**
+   * Stands for Jersey's {@code UriRoutingContext}.
+   */
   static class RoutingContext {
     @SuppressWarnings("unused")
     private final Map<String, ?> encodedTemplateValues;
@@ -372,8 +410,11 @@ class JaxRsRequestMatchCaptureTest {
     }
   }
 
-  /** A Jersey version without the field. */
-  static final class NoTemplateValues {}
+  /**
+   * A Jersey version without the field.
+   */
+  static final class NoTemplateValues {
+  }
 
   static final class NotAMapTemplateValues {
     @SuppressWarnings("unused")

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.appsec.route.PresenceResolver;
 import datadog.trace.api.appsec.route.RouteTemplate;
 import datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class VertxRouteParserTest {
-
   @TableTest({
     "Scenario                          | Path                      | Expected                 ",
     "two params with dot               | '/a/:id.:format'          | '/a/{id}.{format}'       ",
@@ -43,7 +41,8 @@ class VertxRouteParserTest {
   void parsesDefaultGrammarPaths(String path, String expected) {
     assertEquals(
         expected,
-        VertxRouteParser.parse(path, Grammar.DEFAULT).render(null, PresenceResolver.UNKNOWN));
+        VertxRouteParser.parse(path, Grammar.DEFAULT).render(null, PresenceResolver.UNKNOWN)
+    );
   }
 
   @TableTest({
@@ -67,7 +66,8 @@ class VertxRouteParserTest {
   void parsesTrailingCatchAll(String path, Set<String> present, String expected) {
     assertEquals(
         expected,
-        VertxRouteParser.parse(path, Grammar.DEFAULT).render(null, RfcPresence.presence(present)));
+        VertxRouteParser.parse(path, Grammar.DEFAULT).render(null, RfcPresence.presence(present))
+    );
   }
 
   @TableTest({
@@ -89,7 +89,9 @@ class VertxRouteParserTest {
   })
   void nameGrammarDependsOnTheVersion(Grammar grammar, String path, String expected) {
     assertEquals(
-        expected, VertxRouteParser.parse(path, grammar).render(null, PresenceResolver.UNKNOWN));
+        expected,
+        VertxRouteParser.parse(path, grammar).render(null, PresenceResolver.UNKNOWN)
+    );
   }
 
   @Test
@@ -122,7 +124,10 @@ class VertxRouteParserTest {
   void rejectsPathsThatCannotBeExpressed(String path) {
     for (Grammar grammar : Grammar.values()) {
       assertSame(
-          RouteTemplate.NOT_EXPRESSIBLE, VertxRouteParser.parse(path, grammar), grammar.name());
+          RouteTemplate.NOT_EXPRESSIBLE,
+          VertxRouteParser.parse(path, grammar),
+          grammar.name()
+      );
     }
   }
 
@@ -135,22 +140,27 @@ class VertxRouteParserTest {
   @Test
   void encodedSlashInLiteralStaysInItsSegment() {
     assertEquals(
-        "/a%2Fb/{id}", VertxRouteParser.parse("/a%2Fb/:id", Grammar.DEFAULT).render(null, null));
+        "/a%2Fb/{id}",
+        VertxRouteParser.parse("/a%2Fb/:id", Grammar.DEFAULT).render(null, null)
+    );
   }
 
   @Test
   void routesWithoutCatchAllArePreRendered() {
     assertEquals(
         "/a/{id}.{format}",
-        VertxRouteParser.parse("/a/:id.:format", Grammar.DEFAULT).staticRoute());
+        VertxRouteParser.parse("/a/:id.:format", Grammar.DEFAULT).staticRoute()
+    );
     assertNull(VertxRouteParser.parse("/a/*", Grammar.DEFAULT).staticRoute());
   }
 
   @Test
   void trailingWholeSegmentCatchAllNeedsTheRemainder() {
     assertTrue(VertxRouteParser.parse("/a/*", Grammar.DEFAULT).needsUnnamedCatchAllRemainder());
-    assertTrue(
-        VertxRouteParser.parse("/users/:id/*", Grammar.DEFAULT).needsUnnamedCatchAllRemainder());
+    assertTrue(VertxRouteParser
+      .parse("/users/:id/*", Grammar.DEFAULT)
+      .needsUnnamedCatchAllRemainder()
+    );
     assertFalse(VertxRouteParser.parse("/img*", Grammar.DEFAULT).needsUnnamedCatchAllRemainder());
   }
 
@@ -189,6 +199,7 @@ class VertxRouteParserTest {
   void rendersWithMountPrefix() {
     assertEquals(
         "/sub/users/{id}",
-        VertxRouteParser.parse("/users/:id", Grammar.DEFAULT).render("/sub/", null));
+        VertxRouteParser.parse("/users/:id", Grammar.DEFAULT).render("/sub/", null)
+    );
   }
 }

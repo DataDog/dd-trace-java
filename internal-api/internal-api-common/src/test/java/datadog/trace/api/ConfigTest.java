@@ -202,7 +202,6 @@ import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
-
 import datadog.environment.EnvironmentVariables;
 import datadog.trace.api.config.OtlpConfig;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorImpl;
@@ -301,7 +300,6 @@ class ConfigTest {
       "DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING";
   private static final String DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING_ENV =
       "DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING";
-
   private static final String DD_SFN_INJECT_DATADOG_ATTRIBUTE_ENABLED_ENV =
       "DD_SFN_INJECT_DATADOG_ATTRIBUTE_ENABLED";
   private static final String DD_SNS_INJECT_DATADOG_ATTRIBUTE_ENABLED_ENV =
@@ -310,7 +308,6 @@ class ConfigTest {
       "DD_SQS_INJECT_DATADOG_ATTRIBUTE_ENABLED";
   private static final String DD_EVENTBRIDGE_INJECT_DATADOG_ATTRIBUTE_ENABLED_ENV =
       "DD_EVENTBRIDGE_INJECT_DATADOG_ATTRIBUTE_ENABLED";
-
   private static final String EVENTBRIDGE_INJECT_DATADOG_ATTRIBUTE_ENABLED =
       "eventbridge.inject.datadog.attribute.enabled";
   private static final String SFN_INJECT_DATADOG_ATTRIBUTE_ENABLED =
@@ -319,26 +316,20 @@ class ConfigTest {
       "sns.inject.datadog.attribute.enabled";
   private static final String SQS_INJECT_DATADOG_ATTRIBUTE_ENABLED =
       "sqs.inject.datadog.attribute.enabled";
-
   private static final String DD_TRACE_OTEL_ENABLED_ENV = "DD_TRACE_OTEL_ENABLED";
   private static final String DD_TRACE_OTEL_ENABLED_PROP = "dd.trace.otel.enabled";
-
   private static final String DD_METRICS_OTEL_ENABLED_ENV = "DD_METRICS_OTEL_ENABLED";
   private static final String DD_METRICS_OTEL_ENABLED_PROP = "dd.metrics.otel.enabled";
-
   private static final String OTEL_RESOURCE_ATTRIBUTES_ENV = "OTEL_RESOURCE_ATTRIBUTES";
   private static final String OTEL_RESOURCE_ATTRIBUTES_PROP = "otel.resource.attributes";
-
   private static final String OTEL_METRIC_EXPORT_TIMEOUT_ENV = "OTEL_METRIC_EXPORT_TIMEOUT";
   private static final String OTEL_METRIC_EXPORT_TIMEOUT_PROP = "otel.metric.export.timeout";
   private static final String OTEL_METRIC_EXPORT_INTERVAL_ENV = "OTEL_METRIC_EXPORT_INTERVAL";
   private static final String OTEL_METRIC_EXPORT_INTERVAL_PROP = "otel.metric.export.interval";
-
   private static final String OTEL_EXPORTER_OTLP_ENDPOINT_PROP = "otel.exporter.otlp.endpoint";
   private static final String OTEL_EXPORTER_OTLP_HEADERS_PROP = "otel.exporter.otlp.headers";
   private static final String OTEL_EXPORTER_OTLP_PROTOCOL_PROP = "otel.exporter.otlp.protocol";
   private static final String OTEL_EXPORTER_OTLP_TIMEOUT_PROP = "otel.exporter.otlp.timeout";
-
   private static final String OTEL_EXPORTER_OTLP_METRICS_ENDPOINT_ENV =
       "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT";
   private static final String OTEL_EXPORTER_OTLP_METRICS_ENDPOINT_PROP =
@@ -355,17 +346,13 @@ class ConfigTest {
       "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT";
   private static final String OTEL_EXPORTER_OTLP_METRICS_TIMEOUT_PROP =
       "otel.exporter.otlp.metrics.timeout";
-
   private static final String OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE_ENV =
       "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE";
   private static final String OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE_PROP =
       "otel.exporter.otlp.metrics.temporality.preference";
-
   private static final String OTEL_SDK_DISABLED_ENV = "OTEL_SDK_DISABLED";
-
   private static final String OTEL_TRACES_EXPORTER_ENV = "OTEL_TRACES_EXPORTER";
   private static final String OTEL_TRACES_EXPORTER_PROP = "otel.traces.exporter";
-
   private static final String OTEL_EXPORTER_OTLP_TRACES_ENDPOINT_ENV =
       "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT";
   private static final String OTEL_EXPORTER_OTLP_TRACES_ENDPOINT_PROP =
@@ -440,7 +427,9 @@ class ConfigTest {
     prop.setProperty(TRACE_LONG_RUNNING_FLUSH_INTERVAL, "250");
 
     prop.setProperty(
-        TRACE_EXPERIMENTAL_FEATURES_ENABLED, "DD_TAGS, DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING");
+        TRACE_EXPERIMENTAL_FEATURES_ENABLED,
+        "DD_TAGS, DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING"
+    );
 
     prop.setProperty(PROFILING_ENABLED, "true");
     prop.setProperty(PROFILING_URL, "new url");
@@ -495,7 +484,9 @@ class ConfigTest {
     prop.setProperty(METRICS_OTEL_TIMEOUT, "9000");
     prop.setProperty(OTLP_METRICS_ENDPOINT, "http://localhost:4333/v1/metrics");
     prop.setProperty(
-        OTLP_METRICS_HEADERS, "api-key=key,other-config-value=value,metrics-config-value=M");
+        OTLP_METRICS_HEADERS,
+        "api-key=key,other-config-value=value,metrics-config-value=M"
+    );
     prop.setProperty(OTLP_METRICS_PROTOCOL, "http/protobuf");
     prop.setProperty(OTLP_METRICS_TIMEOUT, "5001");
     prop.setProperty(OTLP_METRICS_TEMPORALITY_PREFERENCE, "cumulative");
@@ -503,7 +494,9 @@ class ConfigTest {
     prop.setProperty(TRACE_OTEL_ENABLED, "True");
     prop.setProperty(OTLP_TRACES_ENDPOINT, "http://localhost:4333/v1/traces");
     prop.setProperty(
-        OTLP_TRACES_HEADERS, "api-key=key,other-config-value=value,traces-config-value=T");
+        OTLP_TRACES_HEADERS,
+        "api-key=key,other-config-value=value,traces-config-value=T"
+    );
     prop.setProperty(OTLP_TRACES_PROTOCOL, "http/protobuf");
     prop.setProperty(OTLP_TRACES_TIMEOUT, "5002");
 
@@ -534,8 +527,10 @@ class ConfigTest {
             RUNTIME_ID_TAG,
             config.getRuntimeId(),
             SERVICE_TAG,
-            config.getServiceName()),
-        config.getMergedJmxTags());
+            config.getServiceName()
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(singletonMap("e", "five"), config.getRequestHeaderTags());
     assertEquals(mapOf("f", "six", "g", "g"), config.getBaggageMapping());
     assertEquals(toBitSet(122, 457), config.getHttpServerErrorStatuses());
@@ -549,16 +544,20 @@ class ConfigTest {
     assertTrue(config.isReportHostName());
     assertEquals(
         asList(PropagationStyle.DATADOG, PropagationStyle.B3),
-        new ArrayList<>(config.getPropagationStylesToExtract()));
+        new ArrayList<>(config.getPropagationStylesToExtract())
+    );
     assertEquals(
         asList(PropagationStyle.B3, PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToInject()));
+        new ArrayList<>(config.getPropagationStylesToInject())
+    );
     assertEquals(
         asList(DATADOG, B3SINGLE, B3MULTI),
-        new ArrayList<>(config.getTracePropagationStylesToExtract()));
+        new ArrayList<>(config.getTracePropagationStylesToExtract())
+    );
     assertEquals(
         asList(B3SINGLE, B3MULTI, DATADOG),
-        new ArrayList<>(config.getTracePropagationStylesToInject()));
+        new ArrayList<>(config.getTracePropagationStylesToInject())
+    );
     assertFalse(config.isTracePropagationExtractFirst());
     assertEquals(RESTART, config.getTracePropagationBehaviorExtract());
     assertFalse(config.isJmxFetchEnabled());
@@ -580,7 +579,8 @@ class ConfigTest {
 
     assertEquals(
         new HashSet<>(asList("DD_TAGS", "DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING")),
-        config.getExperimentalFeaturesEnabled());
+        config.getExperimentalFeaturesEnabled()
+    );
 
     assertTrue(config.isProfilingEnabled());
     // the configured profiling url is used as-is
@@ -600,8 +600,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             LANGUAGE_TAG_KEY,
-            LANGUAGE_TAG_VALUE),
-        config.getMergedProfilingTags());
+            LANGUAGE_TAG_VALUE
+        ),
+        config.getMergedProfilingTags()
+    );
     assertEquals(1111, config.getProfilingStartDelay());
     assertTrue(config.isProfilingStartForceFirst());
     assertEquals(1112, config.getProfilingUploadPeriod());
@@ -779,7 +781,8 @@ class ConfigTest {
     System.setProperty(DD_METRICS_OTEL_ENABLED_PROP, "true");
     System.setProperty(
         OTEL_RESOURCE_ATTRIBUTES_PROP,
-        "service.name=my=app,service.version=1.0.0,deployment.environment.name=production, message=blahblah");
+        "service.name=my=app,service.version=1.0.0,deployment.environment.name=production, message=blahblah"
+    );
     System.setProperty("otel.log.level", "warning");
 
     Config config = newConfig();
@@ -792,7 +795,8 @@ class ConfigTest {
     System.setProperty(DD_TRACE_OTEL_ENABLED_PROP, "true");
     System.setProperty(
         OTEL_RESOURCE_ATTRIBUTES_PROP,
-        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah");
+        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah"
+    );
     System.setProperty("otel.log.level", "warning");
 
     Config config = newConfig();
@@ -805,7 +809,8 @@ class ConfigTest {
     setEnv(DD_METRICS_OTEL_ENABLED_ENV, "true");
     setEnv(
         OTEL_RESOURCE_ATTRIBUTES_ENV,
-        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah");
+        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah"
+    );
     setEnv("OTEL_LOG_LEVEL", "error");
 
     Config config = newConfig();
@@ -818,7 +823,8 @@ class ConfigTest {
     setEnv(DD_TRACE_OTEL_ENABLED_ENV, "true");
     setEnv(
         OTEL_RESOURCE_ATTRIBUTES_ENV,
-        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah");
+        "service.name=my=app,service.version=1.0.0,deployment.environment=production, message=blahblah"
+    );
     setEnv("OTEL_LOG_LEVEL", "error");
 
     Config config = newConfig();
@@ -840,7 +846,8 @@ class ConfigTest {
 
   @Nested
   class OtlpHeaders {
-    @TempDir File directory;
+    @TempDir
+    File directory;
 
     @AfterEach
     void clearOtelMetrics() {
@@ -941,7 +948,8 @@ class ConfigTest {
       if (environment) {
         setEnv(
             "DD_OTLP_" + signal.toUpperCase(Locale.ROOT) + "_HEADERS",
-            "api-key=dd%20value+literal");
+            "api-key=dd%20value+literal"
+        );
       } else {
         System.setProperty("dd." + key, "api-key=dd%20value+literal");
       }
@@ -958,15 +966,14 @@ class ConfigTest {
       "metrics property | metrics | false      ",
       "traces property  | traces  | false      "
     })
-    void decodeDatadogHeadersWithoutOtelSource(String signal, boolean environment)
-        throws Exception {
+    void decodeDatadogHeadersWithoutOtelSource(String signal, boolean environment) throws Exception {
       System.setProperty("dd.logs.otel.enabled", "false");
       System.setProperty(DD_METRICS_OTEL_ENABLED_PROP, "false");
       System.setProperty(DD_TRACE_OTEL_ENABLED_PROP, "false");
       System.clearProperty(OTEL_TRACES_EXPORTER_PROP);
       String value =
           "api-key=hello%20world%2Cvalue%3D1,once=%2520,plus=a+b%20c,"
-              + "malformed=value%20%GG,plain=value,encoded%2Dname=a%2Bb";
+          + "malformed=value%20%GG,plain=value,encoded%2Dname=a%2Bb";
       if (environment) {
         setEnv("DD_OTLP_" + signal.toUpperCase(Locale.ROOT) + "_HEADERS", value);
       } else {
@@ -1027,7 +1034,8 @@ class ConfigTest {
         assertEquals(
             "all".equals(signal) || signal.equals(candidate) ? expected : emptyMap(),
             headersFor(config, candidate),
-            candidate);
+            candidate
+        );
       }
     }
 
@@ -1106,23 +1114,32 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                                    | exporter | metricsEnabled | metricsExporter | override | expected",
-    "metrics defaults to otlp                    | otlp     | true           |                 |          | false   ",
-    "otlp traces and metrics                     | otlp     | true           | otlp            |          | false   ",
-    "metrics exporter explicitly disabled        | otlp     | true           | none            |          | false   ",
-    "metrics feature flag off overrides exporter | otlp     | false          | otlp            |          | false   ",
-    "no trace export, default metrics exporter   | none     | true           |                 |          | false   ",
-    "no trace export, otlp metrics exporter      | none     | true           | otlp            |          | false   ",
-    "explicit override wins (enabled)            | none     | false          | none            | true     | true    ",
-    "explicit override wins (disabled)           | otlp     | true           | otlp            | false    | false   "
+      "scenario                                    | exporter | metricsEnabled | "
+      + "metricsExporter | override | expected",
+      "metrics defaults to otlp                    | otlp     | true           |         "
+      + "        |          | false   ",
+      "otlp traces and metrics                     | otlp     | true           | otlp    "
+      + "        |          | false   ",
+      "metrics exporter explicitly disabled        | otlp     | true           | none    "
+      + "        |          | false   ",
+      "metrics feature flag off overrides exporter | otlp     | false          | otlp    "
+      + "        |          | false   ",
+      "no trace export, default metrics exporter   | none     | true           |         "
+      + "        |          | false   ",
+      "no trace export, otlp metrics exporter      | none     | true           | otlp    "
+      + "        |          | false   ",
+      "explicit override wins (enabled)            | none     | false          | none    "
+      + "        | true     | true    ",
+      "explicit override wins (disabled)           | otlp     | true           | otlp    "
+      + "        | false    | false   "
   })
   void tracesSpanMetricsRequireExplicitOptIn(
       String exporter,
       String metricsEnabled,
       String metricsExporter,
       String override,
-      boolean expected)
-      throws Exception {
+      boolean expected
+  ) throws Exception {
     System.setProperty(PREFIX + TRACE_OTEL_EXPORTER, exporter);
     System.setProperty(PREFIX + METRICS_OTEL_ENABLED, metricsEnabled);
     if (metricsExporter != null) {
@@ -1158,22 +1175,30 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                          | metricsEnabled | metricsExporter | experimental | flag  | expected",
-    "all conditions hold               | true           | otlp            | true         | true  | true    ",
-    "exporter and experimental default | true           |                 |              | true  | true    ",
-    "flag unset defaults to false      | true           | otlp            | true         |       | false   ",
-    "flag disabled                     | true           | otlp            | true         | false | false   ",
-    "otel metrics disabled             | false          | otlp            | true         | true  | false   ",
-    "metrics exporter not otlp         | true           | none            | true         | true  | false   ",
-    "experimental metrics disabled     | true           | otlp            | false        | true  | false   "
+      "scenario                          | metricsEnabled | metricsExporter | "
+      + "experimental | flag  | expected",
+      "all conditions hold               | true           | otlp            | true       "
+      + "  | true  | true    ",
+      "exporter and experimental default | true           |                 |            "
+      + "  | true  | true    ",
+      "flag unset defaults to false      | true           | otlp            | true       "
+      + "  |       | false   ",
+      "flag disabled                     | true           | otlp            | true       "
+      + "  | false | false   ",
+      "otel metrics disabled             | false          | otlp            | true       "
+      + "  | true  | false   ",
+      "metrics exporter not otlp         | true           | none            | true       "
+      + "  | true  | false   ",
+      "experimental metrics disabled     | true           | otlp            | false      "
+      + "  | true  | false   "
   })
   void otelSdkSelfMonitoringMetricsActiveOnlyWhenAllConditionsHold(
       String metricsEnabled,
       String metricsExporter,
       String experimental,
       String flag,
-      boolean expected)
-      throws Exception {
+      boolean expected
+  ) throws Exception {
     System.setProperty(PREFIX + METRICS_OTEL_ENABLED, metricsEnabled);
     if (metricsExporter != null) {
       System.setProperty(PREFIX + METRICS_OTEL_EXPORTER, metricsExporter);
@@ -1312,7 +1337,8 @@ class ConfigTest {
 
     System.setProperty(
         PREFIX + TRACE_EXPERIMENTAL_FEATURES_ENABLED,
-        "DD_TAGS, DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING");
+        "DD_TAGS, DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING"
+    );
 
     System.setProperty(PREFIX + PROFILING_ENABLED, "true");
     System.setProperty(PREFIX + PROFILING_URL, "new url");
@@ -1364,11 +1390,11 @@ class ConfigTest {
     System.setProperty(DD_METRICS_OTEL_ENABLED_PROP, "True");
     System.setProperty(OTEL_METRIC_EXPORT_INTERVAL_PROP, "11000");
     System.setProperty(OTEL_METRIC_EXPORT_TIMEOUT_PROP, "9000");
-    System.setProperty(
-        OTEL_EXPORTER_OTLP_METRICS_ENDPOINT_PROP, "http://localhost:4333/v1/metrics");
+    System.setProperty(OTEL_EXPORTER_OTLP_METRICS_ENDPOINT_PROP, "http://localhost:4333/v1/metrics");
     System.setProperty(
         OTEL_EXPORTER_OTLP_METRICS_HEADERS_PROP,
-        "api-key=key,other-config-value=value,metrics-config-value=M");
+        "api-key=key,other-config-value=value,metrics-config-value=M"
+    );
     System.setProperty(OTEL_EXPORTER_OTLP_METRICS_PROTOCOL_PROP, "http/protobuf");
     System.setProperty(OTEL_EXPORTER_OTLP_METRICS_TIMEOUT_PROP, "5001");
     System.setProperty(OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE_PROP, "cumulative");
@@ -1378,16 +1404,17 @@ class ConfigTest {
     System.setProperty(OTEL_EXPORTER_OTLP_TRACES_ENDPOINT_PROP, "http://localhost:4333/v1/traces");
     System.setProperty(
         OTEL_EXPORTER_OTLP_TRACES_HEADERS_PROP,
-        "api-key=key,other-config-value=value,traces-config-value=T");
+        "api-key=key,other-config-value=value,traces-config-value=T"
+    );
     System.setProperty(OTEL_EXPORTER_OTLP_TRACES_PROTOCOL_PROP, "http/protobuf");
     System.setProperty(OTEL_EXPORTER_OTLP_TRACES_TIMEOUT_PROP, "5002");
     System.setProperty(
         OTEL_RESOURCE_ATTRIBUTES_PROP,
-        "service.name=my=app,service.version=1.0.0,deployment.environment=production");
+        "service.name=my=app,service.version=1.0.0,deployment.environment=production"
+    );
     System.setProperty(PREFIX + TRACE_OTEL_SEMANTICS_ENABLED, "true");
 
     Config config = newConfig();
-
     // system properties cannot be used to provide a key
     assertNull(config.getApiKey());
     assertEquals("new site", config.getSite());
@@ -1403,7 +1430,8 @@ class ConfigTest {
     assertEquals(singletonMap("a", "1"), config.getServiceMapping());
     assertEquals(
         mapOf("b", "2", "c", "3", "env", "production", "version", "1.0.0"),
-        config.getMergedSpanTags());
+        config.getMergedSpanTags()
+    );
     assertEquals(
         mapOf(
             "b",
@@ -1417,8 +1445,10 @@ class ConfigTest {
             "env",
             "production",
             "version",
-            "1.0.0"),
-        config.getMergedJmxTags());
+            "1.0.0"
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(singletonMap("e", "five"), config.getRequestHeaderTags());
     assertEquals(mapOf("f", "six", "g", "g"), config.getBaggageMapping());
     assertEquals(toBitSet(122, 457), config.getHttpServerErrorStatuses());
@@ -1428,21 +1458,27 @@ class ConfigTest {
     assertTrue(config.isDbClientSplitByInstanceTypeSuffix());
     assertTrue(config.isDbClientSplitByHost());
     assertEquals(
-        new HashSet<>(asList("some.tag3", "some.tag2", "some.tag1")), config.getSplitByTags());
+        new HashSet<>(asList("some.tag3", "some.tag2", "some.tag1")),
+        config.getSplitByTags()
+    );
     assertEquals(25, config.getPartialFlushMinSpans());
     assertTrue(config.isReportHostName());
     assertEquals(
         asList(PropagationStyle.DATADOG, PropagationStyle.B3),
-        new ArrayList<>(config.getPropagationStylesToExtract()));
+        new ArrayList<>(config.getPropagationStylesToExtract())
+    );
     assertEquals(
         asList(PropagationStyle.B3, PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToInject()));
+        new ArrayList<>(config.getPropagationStylesToInject())
+    );
     assertEquals(
         asList(DATADOG, B3SINGLE, B3MULTI),
-        new ArrayList<>(config.getTracePropagationStylesToExtract()));
+        new ArrayList<>(config.getTracePropagationStylesToExtract())
+    );
     assertEquals(
         asList(B3SINGLE, B3MULTI, DATADOG),
-        new ArrayList<>(config.getTracePropagationStylesToInject()));
+        new ArrayList<>(config.getTracePropagationStylesToInject())
+    );
     assertFalse(config.isTracePropagationExtractFirst());
     assertEquals(RESTART, config.getTracePropagationBehaviorExtract());
     assertFalse(config.isJmxFetchEnabled());
@@ -1465,7 +1501,8 @@ class ConfigTest {
 
     assertEquals(
         new HashSet<>(asList("DD_TAGS", "DD_TRACE_HTTP_CLIENT_TAG_QUERY_STRING")),
-        config.getExperimentalFeaturesEnabled());
+        config.getExperimentalFeaturesEnabled()
+    );
 
     assertTrue(config.isProfilingEnabled());
     // the configured profiling url is used as-is
@@ -1489,8 +1526,10 @@ class ConfigTest {
             "env",
             "production",
             "version",
-            "1.0.0"),
-        config.getMergedProfilingTags());
+            "1.0.0"
+        ),
+        config.getMergedProfilingTags()
+    );
     assertEquals(1111, config.getProfilingStartDelay());
     assertTrue(config.isProfilingStartForceFirst());
     assertEquals(1112, config.getProfilingUploadPeriod());
@@ -1585,13 +1624,15 @@ class ConfigTest {
     setEnv(DD_METRICS_OTEL_ENABLED_ENV, "True");
     setEnv(
         OTEL_RESOURCE_ATTRIBUTES_ENV,
-        "service.name=my=app,service.version=1.0.0,deployment.environment=production");
+        "service.name=my=app,service.version=1.0.0,deployment.environment=production"
+    );
     setEnv(OTEL_METRIC_EXPORT_INTERVAL_ENV, "11000");
     setEnv(OTEL_METRIC_EXPORT_TIMEOUT_ENV, "9000");
     setEnv(OTEL_EXPORTER_OTLP_METRICS_ENDPOINT_ENV, "http://localhost:4333/v1/metrics");
     setEnv(
         OTEL_EXPORTER_OTLP_METRICS_HEADERS_ENV,
-        "api-key=key,other-config-value=value,metrics-config-value=M");
+        "api-key=key,other-config-value=value,metrics-config-value=M"
+    );
     setEnv(OTEL_EXPORTER_OTLP_METRICS_PROTOCOL_ENV, "http/protobuf");
     setEnv(OTEL_EXPORTER_OTLP_METRICS_TIMEOUT_ENV, "5001");
     setEnv(OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE_ENV, "cumulative");
@@ -1601,7 +1642,8 @@ class ConfigTest {
     setEnv(OTEL_EXPORTER_OTLP_TRACES_ENDPOINT_ENV, "http://localhost:4333/v1/traces");
     setEnv(
         OTEL_EXPORTER_OTLP_TRACES_HEADERS_ENV,
-        "api-key=key,other-config-value=value,traces-config-value=T");
+        "api-key=key,other-config-value=value,traces-config-value=T"
+    );
     setEnv(OTEL_EXPORTER_OTLP_TRACES_PROTOCOL_ENV, "http/protobuf");
     setEnv(OTEL_EXPORTER_OTLP_TRACES_TIMEOUT_ENV, "5002");
 
@@ -1613,16 +1655,20 @@ class ConfigTest {
     assertEquals("LoggingWriter", config.getWriterType());
     assertEquals(
         asList(PropagationStyle.B3, PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToExtract()));
+        new ArrayList<>(config.getPropagationStylesToExtract())
+    );
     assertEquals(
         asList(PropagationStyle.DATADOG, PropagationStyle.B3),
-        new ArrayList<>(config.getPropagationStylesToInject()));
+        new ArrayList<>(config.getPropagationStylesToInject())
+    );
     assertEquals(
         asList(B3SINGLE, B3MULTI, DATADOG),
-        new ArrayList<>(config.getTracePropagationStylesToExtract()));
+        new ArrayList<>(config.getTracePropagationStylesToExtract())
+    );
     assertEquals(
         asList(DATADOG, B3SINGLE, B3MULTI),
-        new ArrayList<>(config.getTracePropagationStylesToInject()));
+        new ArrayList<>(config.getTracePropagationStylesToInject())
+    );
     assertFalse(config.isTracePropagationExtractFirst());
     assertEquals(singletonList("some/file"), config.getJmxFetchMetricsConfigs());
     assertTrue(config.isReportHostName());
@@ -1744,16 +1790,20 @@ class ConfigTest {
     assertEquals(emptySet(), config.getSplitByTags());
     assertEquals(
         singletonList(PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToExtract()));
+        new ArrayList<>(config.getPropagationStylesToExtract())
+    );
     assertEquals(
         singletonList(PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToInject()));
+        new ArrayList<>(config.getPropagationStylesToInject())
+    );
     assertEquals(
         asList(DATADOG, TRACECONTEXT, BAGGAGE),
-        new ArrayList<>(config.getTracePropagationStylesToExtract()));
+        new ArrayList<>(config.getTracePropagationStylesToExtract())
+    );
     assertEquals(
         asList(DATADOG, TRACECONTEXT, BAGGAGE),
-        new ArrayList<>(config.getTracePropagationStylesToInject()));
+        new ArrayList<>(config.getTracePropagationStylesToInject())
+    );
     assertFalse(config.isLongRunningTraceEnabled());
     assertEquals(emptySet(), config.getExperimentalFeaturesEnabled());
   }
@@ -1789,8 +1839,8 @@ class ConfigTest {
       boolean overrideLegacyPort,
       boolean overridePortEnvVar,
       boolean overrideLegacyPortEnvVar,
-      int expectedPort)
-      throws Exception {
+      int expectedPort
+  ) throws Exception {
     if (overridePortEnvVar) {
       setEnv(DD_TRACE_AGENT_PORT_ENV, "777");
     }
@@ -1810,7 +1860,9 @@ class ConfigTest {
     assertEquals(expectedPort, config.getAgentPort());
   }
 
-  /** The Datadog Lambda wrapper sets the legacy {@code DD_REMOTE_CONFIG_ENABLED} to false. */
+  /**
+   * The Datadog Lambda wrapper sets the legacy {@code DD_REMOTE_CONFIG_ENABLED} to false.
+   */
   @TableTest({
     "scenario                         | functionName  | enabled | legacyEnabled | expected",
     "outside Lambda                   |               |         |               | true    ",
@@ -1823,8 +1875,11 @@ class ConfigTest {
     "Lambda, key wins over legacy key | 'my-function' | 'true'  | 'false'       | true    "
   })
   void remoteConfigIsOffByDefaultInAwsLambda(
-      String functionName, String enabled, String legacyEnabled, boolean expected)
-      throws Exception {
+      String functionName,
+      String enabled,
+      String legacyEnabled,
+      boolean expected
+  ) throws Exception {
     if (functionName != null) {
       setEnv("AWS_LAMBDA_FUNCTION_NAME", functionName);
     }
@@ -1894,8 +1949,10 @@ class ConfigTest {
             RUNTIME_ID_TAG,
             config.getRuntimeId(),
             SERVICE_TAG,
-            config.getServiceName()),
-        config.getMergedJmxTags());
+            config.getServiceName()
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(singletonMap("e", "five"), config.getRequestHeaderTags());
     assertEquals(mapOf("f", "six", "g", "g"), config.getBaggageMapping());
     assertEquals(toBitSet(122, 457), config.getHttpServerErrorStatuses());
@@ -1908,16 +1965,20 @@ class ConfigTest {
     assertEquals(15, config.getPartialFlushMinSpans());
     assertEquals(
         asList(PropagationStyle.B3, PropagationStyle.DATADOG),
-        new ArrayList<>(config.getPropagationStylesToExtract()));
+        new ArrayList<>(config.getPropagationStylesToExtract())
+    );
     assertEquals(
         asList(PropagationStyle.DATADOG, PropagationStyle.B3),
-        new ArrayList<>(config.getPropagationStylesToInject()));
+        new ArrayList<>(config.getPropagationStylesToInject())
+    );
     assertEquals(
         asList(B3SINGLE, B3MULTI, DATADOG),
-        new ArrayList<>(config.getTracePropagationStylesToExtract()));
+        new ArrayList<>(config.getTracePropagationStylesToExtract())
+    );
     assertEquals(
         asList(DATADOG, B3SINGLE, B3MULTI),
-        new ArrayList<>(config.getTracePropagationStylesToInject()));
+        new ArrayList<>(config.getTracePropagationStylesToInject())
+    );
     assertEquals(asList("/foo.yaml", "/bar.yaml"), config.getJmxFetchMetricsConfigs());
     assertEquals(Integer.valueOf(100), config.getJmxFetchCheckPeriod());
     assertEquals(Integer.valueOf(200), config.getJmxFetchRefreshBeansPeriod());
@@ -2075,9 +2136,10 @@ class ConfigTest {
     System.setProperty(PREFIX + REQUEST_HEADER_TAGS, "rqh1");
     System.setProperty(PREFIX + RESPONSE_HEADER_TAGS, "rsh1");
     Map<String, String> responseHeaderTags = new HashMap<>();
-    map.forEach((key, value) ->
-        responseHeaderTags.put(
-            key, value.replace("http.request.headers", "http.response.headers")));
+    map.forEach((key, value) -> responseHeaderTags.put(
+        key,
+        value.replace("http.request.headers", "http.response.headers")
+    ));
     responseHeaderTags.put("rsh1", "http.response.headers.rsh1");
     Properties props = new Properties();
     props.setProperty(HEADER_TAGS, mapString);
@@ -2178,7 +2240,8 @@ class ConfigTest {
   static Stream<Arguments> verifyIntegerRangeConfigsOnTracerArguments() {
     // reversed range bounds
     return Stream.of(
-        arguments("999-888", IntStream.rangeClosed(888, 999).boxed().collect(toList())));
+        arguments("999-888", IntStream.rangeClosed(888, 999).boxed().collect(toList()))
+    );
   }
 
   @TableTest({
@@ -2297,7 +2360,8 @@ class ConfigTest {
   static Stream<Arguments> verifyApiKeyLoadedFromFileArguments() {
     return Stream.of(
         arguments(resourceFile("apikey"), "test-api-key"),
-        arguments("/path/that/doesnt/exist", "default-api-key"));
+        arguments("/path/that/doesnt/exist", "default-api-key")
+    );
   }
 
   @Test
@@ -2311,8 +2375,7 @@ class ConfigTest {
 
   @ParameterizedTest(name = "verify api key loaded from file for old option name: {0}")
   @MethodSource("verifyApiKeyLoadedFromFileForOldOptionNameArguments")
-  void verifyApiKeyLoadedFromFileForOldOptionName(String path, String expectedKey)
-      throws Exception {
+  void verifyApiKeyLoadedFromFileForOldOptionName(String path, String expectedKey) throws Exception {
     setEnv(DD_PROFILING_API_KEY_OLD_ENV, "default-api-key");
     System.setProperty(PREFIX + PROFILING_API_KEY_FILE_OLD, path);
 
@@ -2324,7 +2387,8 @@ class ConfigTest {
   static Stream<Arguments> verifyApiKeyLoadedFromFileForOldOptionNameArguments() {
     return Stream.of(
         arguments(resourceFile("apikey.old"), "test-api-key-old"),
-        arguments("/path/that/doesnt/exist", "default-api-key"));
+        arguments("/path/that/doesnt/exist", "default-api-key")
+    );
   }
 
   @Test
@@ -2351,7 +2415,8 @@ class ConfigTest {
   static Stream<Arguments> verifyApiKeyLoadedFromFileForVeryOldOptionNameArguments() {
     return Stream.of(
         arguments(resourceFile("apikey.very-old"), "test-api-key-very-old"),
-        arguments("/path/that/doesnt/exist", "default-api-key"));
+        arguments("/path/that/doesnt/exist", "default-api-key")
+    );
   }
 
   @Test
@@ -2378,7 +2443,9 @@ class ConfigTest {
     return ConfigTest.class.getClassLoader().getResource(name).getFile();
   }
 
-  /** Builds a map from alternating keys and values. */
+  /**
+   * Builds a map from alternating keys and values.
+   */
   private static Map<String, String> mapOf(String... keysAndValues) {
     Map<String, String> map = new HashMap<>();
     for (int index = 0; index < keysAndValues.length; index += 2) {
@@ -2387,7 +2454,9 @@ class ConfigTest {
     return map;
   }
 
-  /** Reads the private span tags field, which has no getter (only merged span tags do). */
+  /**
+   * Reads the private span tags field, which has no getter (only merged span tags do).
+   */
   @SuppressWarnings("unchecked")
   private static Map<String, String> spanTags(Config config) throws ReflectiveOperationException {
     return (Map<String, String>) fieldValue(config, "spanTags");
@@ -2409,7 +2478,8 @@ class ConfigTest {
 
     assertEquals(
         mapOf("a", "1", "b", "2", "c", "3", ENV, "eu-east", VERSION, "43"),
-        config.getMergedSpanTags());
+        config.getMergedSpanTags()
+    );
     assertEquals(
         mapOf(
             "a",
@@ -2425,8 +2495,10 @@ class ConfigTest {
             RUNTIME_ID_TAG,
             config.getRuntimeId(),
             SERVICE_TAG,
-            config.getServiceName()),
-        config.getMergedJmxTags());
+            config.getServiceName()
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(mapOf("e", "five"), config.getRequestHeaderTags());
 
     assertEquals(
@@ -2450,8 +2522,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             LANGUAGE_TAG_KEY,
-            LANGUAGE_TAG_VALUE),
-        config.getMergedProfilingTags());
+            LANGUAGE_TAG_VALUE
+        ),
+        config.getMergedProfilingTags()
+    );
   }
 
   @Test
@@ -2477,8 +2551,10 @@ class ConfigTest {
             RUNTIME_ID_TAG,
             config.getRuntimeId(),
             SERVICE_TAG,
-            config.getServiceName()),
-        config.getMergedJmxTags());
+            config.getServiceName()
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(mapOf("e", "five"), config.getRequestHeaderTags());
 
     assertEquals(
@@ -2498,8 +2574,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             LANGUAGE_TAG_KEY,
-            LANGUAGE_TAG_VALUE),
-        config.getMergedProfilingTags());
+            LANGUAGE_TAG_VALUE
+        ),
+        config.getMergedProfilingTags()
+    );
   }
 
   @Test
@@ -2525,8 +2603,10 @@ class ConfigTest {
             RUNTIME_ID_TAG,
             config.getRuntimeId(),
             SERVICE_TAG,
-            config.getServiceName()),
-        config.getMergedJmxTags());
+            config.getServiceName()
+        ),
+        config.getMergedJmxTags()
+    );
     assertEquals(mapOf("e", "five"), config.getRequestHeaderTags());
 
     assertEquals(
@@ -2546,8 +2626,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             LANGUAGE_TAG_KEY,
-            LANGUAGE_TAG_VALUE),
-        config.getMergedProfilingTags());
+            LANGUAGE_TAG_VALUE
+        ),
+        config.getMergedProfilingTags()
+    );
   }
 
   @Test
@@ -2584,7 +2666,9 @@ class ConfigTest {
     Config config = Config.get(prop);
 
     assertEquals(
-        "https://intake.profile.some.new.site/api/v2/profile", config.getFinalProfilingUrl());
+        "https://intake.profile.some.new.site/api/v2/profile",
+        config.getFinalProfilingUrl()
+    );
   }
 
   @Test
@@ -2596,7 +2680,8 @@ class ConfigTest {
 
     assertEquals(
         "http://" + config.getAgentHost() + ":" + config.getAgentPort() + "/profiling/v1/input",
-        config.getFinalProfilingUrl());
+        config.getFinalProfilingUrl()
+    );
   }
 
   @Test
@@ -2608,7 +2693,8 @@ class ConfigTest {
 
     assertEquals(
         "http://" + config.getAgentHost() + ":" + config.getAgentPort() + "/profiling/v1/input",
-        config.getFinalProfilingUrl());
+        config.getFinalProfilingUrl()
+    );
   }
 
   @Test
@@ -2643,7 +2729,8 @@ class ConfigTest {
 
     assertEquals(
         "http://" + config.getAgentHost() + ":" + config.getAgentPort() + "/profiling/v1/input",
-        config.getFinalProfilingUrl());
+        config.getFinalProfilingUrl()
+    );
   }
 
   @Test
@@ -2678,7 +2765,8 @@ class ConfigTest {
 
     assertEquals(
         mapOf("version", "1.2.3", "env", "production-us", "other_tag", "test"),
-        config.getMergedSpanTags());
+        config.getMergedSpanTags()
+    );
     assertEquals("production-us", config.getWellKnownTags().getEnv().toString());
     assertEquals("1.2.3", config.getWellKnownTags().getVersion().toString());
   }
@@ -2692,7 +2780,8 @@ class ConfigTest {
 
     assertEquals(
         mapOf("version", "1.2.3", "env", "us-barista-test", "other_tag", "test"),
-        config.getMergedSpanTags());
+        config.getMergedSpanTags()
+    );
   }
 
   @Test
@@ -2704,7 +2793,8 @@ class ConfigTest {
 
     assertEquals(
         mapOf("version", "3.2.1", "env", "us-barista-test", "other_tag", "test"),
-        config.getMergedSpanTags());
+        config.getMergedSpanTags()
+    );
   }
 
   @Test
@@ -2712,7 +2802,9 @@ class ConfigTest {
     setEnv("DD_SERVICE", "dd-service-env-var");
     setEnv(DD_ENV_ENV, "us-barista-test");
     System.setProperty(
-        PREFIX + GLOBAL_TAGS, "other_tag:test,version:3.2.1,service.version:my-svc-vers");
+        PREFIX + GLOBAL_TAGS,
+        "other_tag:test,version:3.2.1,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
@@ -2726,8 +2818,10 @@ class ConfigTest {
             "env",
             "us-barista-test",
             "other_tag",
-            "test"),
-        config.getMergedSpanTags());
+            "test"
+        ),
+        config.getMergedSpanTags()
+    );
     assertEquals(
         mapOf(
             RUNTIME_ID_TAG,
@@ -2741,8 +2835,10 @@ class ConfigTest {
             "env",
             "us-barista-test",
             "other_tag",
-            "test"),
-        config.getMergedJmxTags());
+            "test"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2750,7 +2846,9 @@ class ConfigTest {
     setEnv("DD_SERVICE", "dd-service-env-var");
     setEnv(DD_VERSION_ENV, "3.2.1");
     System.setProperty(
-        PREFIX + GLOBAL_TAGS, "other_tag:test,env:us-barista-test,service.version:my-svc-vers");
+        PREFIX + GLOBAL_TAGS,
+        "other_tag:test,env:us-barista-test,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
@@ -2764,8 +2862,10 @@ class ConfigTest {
             "env",
             "us-barista-test",
             "other_tag",
-            "test"),
-        config.getMergedSpanTags());
+            "test"
+        ),
+        config.getMergedSpanTags()
+    );
     assertEquals(
         mapOf(
             RUNTIME_ID_TAG,
@@ -2779,8 +2879,10 @@ class ConfigTest {
             "env",
             "us-barista-test",
             "other_tag",
-            "test"),
-        config.getMergedJmxTags());
+            "test"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2788,7 +2890,6 @@ class ConfigTest {
     System.setProperty(PREFIX + GLOBAL_TAGS, "env:production");
 
     Config config = newConfig();
-
     // check that env wasn't set:
     assertNull(EnvironmentVariables.get(DD_ENV_ENV));
     assertNull(EnvironmentVariables.get(DD_VERSION_ENV));
@@ -2801,7 +2902,6 @@ class ConfigTest {
     System.setProperty(PREFIX + GLOBAL_TAGS, "version:42");
 
     Config config = newConfig();
-
     // check that env wasn't set:
     assertNull(EnvironmentVariables.get(DD_ENV_ENV));
     assertNull(EnvironmentVariables.get(DD_VERSION_ENV));
@@ -2830,16 +2930,21 @@ class ConfigTest {
   void defaultServiceNameIsNotAffectedByTagsNorEnvVariables() throws Exception {
     System.setProperty(
         PREFIX + GLOBAL_TAGS,
-        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers");
+        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
     assertEquals(DEFAULT_SERVICE_NAME, config.getServiceName());
     assertEquals(
         mapOf(
-            "service", "service-tag-in-dd-trace-global-tags-java-property",
-            "service.version", "my-svc-vers"),
-        config.getMergedSpanTags());
+            "service",
+            "service-tag-in-dd-trace-global-tags-java-property",
+            "service.version",
+            "my-svc-vers"
+        ),
+        config.getMergedSpanTags()
+    );
     assertEquals(
         mapOf(
             RUNTIME_ID_TAG,
@@ -2847,8 +2952,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             "service.version",
-            "my-svc-vers"),
-        config.getMergedJmxTags());
+            "my-svc-vers"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2871,7 +2978,8 @@ class ConfigTest {
     System.setProperty(PREFIX + SERVICE, "dd-service-java-prop");
     System.setProperty(
         PREFIX + GLOBAL_TAGS,
-        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers");
+        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
@@ -2884,8 +2992,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             "service.version",
-            "my-svc-vers"),
-        config.getMergedJmxTags());
+            "my-svc-vers"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2894,7 +3004,8 @@ class ConfigTest {
     setEnv("DD_SERVICE", "dd-service-env-var");
     System.setProperty(
         PREFIX + GLOBAL_TAGS,
-        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers");
+        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
@@ -2907,8 +3018,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             "service.version",
-            "my-svc-vers"),
-        config.getMergedJmxTags());
+            "my-svc-vers"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2917,7 +3030,8 @@ class ConfigTest {
     System.setProperty(PREFIX + SERVICE, "dd-service-java-prop");
     System.setProperty(
         PREFIX + GLOBAL_TAGS,
-        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers");
+        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers"
+    );
 
     Config config = newConfig();
 
@@ -2930,8 +3044,10 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             "service.version",
-            "my-svc-vers"),
-        config.getMergedJmxTags());
+            "my-svc-vers"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @Test
@@ -2939,7 +3055,8 @@ class ConfigTest {
     setEnv("DD_SERVICE", "dd-service-env-var");
     System.setProperty(
         PREFIX + GLOBAL_TAGS,
-        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers");
+        "service:service-tag-in-dd-trace-global-tags-java-property,service.version:my-svc-vers"
+    );
     setEnv(DD_GLOBAL_TAGS_ENV, "service:service-tag-in-env-var,service.version:my-svc-vers");
 
     Config config = newConfig();
@@ -2953,14 +3070,18 @@ class ConfigTest {
             SERVICE_TAG,
             config.getServiceName(),
             "service.version",
-            "my-svc-vers"),
-        config.getMergedJmxTags());
+            "my-svc-vers"
+        ),
+        config.getMergedJmxTags()
+    );
   }
 
   @ParameterizedTest(name = "{0}={1}")
   @MethodSource("explicitServiceNameIsNotOverriddenByCapturedEnvironmentArguments")
   void explicitServiceNameIsNotOverriddenByCapturedEnvironment(
-      String serviceProperty, String serviceName) throws Exception {
+      String serviceProperty,
+      String serviceName
+  ) throws Exception {
     System.setProperty(PREFIX + serviceProperty, serviceName);
 
     Config config = newConfig();
@@ -2974,7 +3095,8 @@ class ConfigTest {
         arguments(SERVICE, DEFAULT_SERVICE_NAME),
         arguments(SERVICE_NAME, DEFAULT_SERVICE_NAME),
         arguments(SERVICE, "my-service"),
-        arguments(SERVICE_NAME, "my-service"));
+        arguments(SERVICE_NAME, "my-service")
+    );
   }
 
   @Test
@@ -2986,8 +3108,8 @@ class ConfigTest {
 
     assertEquals(
         new HashSet<>(asList("DD_LOGS_INJECTION", "DD_TAGS")),
-        config.getExperimentalFeaturesEnabled());
-
+        config.getExperimentalFeaturesEnabled()
+    );
     // verify expected behavior enabled under feature flag
     assertFalse(config.isLogsInjectionEnabled());
     assertEquals(mapOf("env", "test", "aKey", "aVal bKey:bVal cKey:"), config.getGlobalTags());
@@ -3001,7 +3123,6 @@ class ConfigTest {
     Config config = newConfig();
 
     assertEquals(emptySet(), config.getExperimentalFeaturesEnabled());
-
     // verify expected behavior when not enabled under feature flag
     assertTrue(config.isLogsInjectionEnabled());
     assertEquals(mapOf("env", "test", "aKey", "aVal", "bKey", "bVal"), config.getGlobalTags());
@@ -3019,22 +3140,47 @@ class ConfigTest {
                 "DD_TAGS",
                 "DD_LOGS_INJECTION",
                 "DD_EXPERIMENTAL_PROPAGATE_PROCESS_TAGS_ENABLED",
-                "DD_TRACE_STATS_ADDITIONAL_TAGS")),
-        config.getExperimentalFeaturesEnabled());
+                "DD_TRACE_STATS_ADDITIONAL_TAGS"
+            )
+        ),
+        config.getExperimentalFeaturesEnabled()
+    );
   }
 
   @TableTest({
-    "scenario                                             | host      | socket    | port | legacyPort | propertyHost | propertySocket | propertyPort | configuredUsingDefault | childConfiguredUsingDefault",
-    "'nothing configured'                                 |           |           |      |            |              |                |              | true                   | true                       ",
-    "'host=example'                                       | 'example' |           |      |            |              |                |              | false                  | false                      ",
-    "'socket=example'                                     |           | 'example' |      |            |              |                |              | false                  | false                      ",
-    "'port=1'                                             |           |           | '1'  |            |              |                |              | false                  | false                      ",
-    "'legacyPort=1'                                       |           |           |      | '1'        |              |                |              | false                  | false                      ",
-    "'host=example, socket=example'                       | 'example' | 'example' |      |            |              |                |              | false                  | false                      ",
-    "'propertyHost=example'                               |           |           |      |            | 'example'    |                |              | true                   | false                      ",
-    "'propertySocket=example'                             |           |           |      |            |              | 'example'      |              | true                   | false                      ",
-    "'propertyPort=1'                                     |           |           |      |            |              |                | '1'          | true                   | false                      ",
-    "'host=example, socket=example, propertyHost=example' | 'example' | 'example' |      |            | 'example'    |                |              | false                  | false                      "
+      "scenario                                             | host      | socket    | "
+      + "port | legacyPort | propertyHost | propertySocket | propertyPort | "
+      + "configuredUsingDefault | childConfiguredUsingDefault",
+      "'nothing configured'                                 |           |           |    "
+      + "  |            |              |                |              | true              "
+      + "     | true                       ",
+      "'host=example'                                       | 'example' |           |    "
+      + "  |            |              |                |              | false             "
+      + "     | false                      ",
+      "'socket=example'                                     |           | 'example' |    "
+      + "  |            |              |                |              | false             "
+      + "     | false                      ",
+      "'port=1'                                             |           |           | "
+      + "'1'  |            |              |                |              | false          "
+      + "        | false                      ",
+      "'legacyPort=1'                                       |           |           |    "
+      + "  | '1'        |              |                |              | false             "
+      + "     | false                      ",
+      "'host=example, socket=example'                       | 'example' | 'example' |    "
+      + "  |            |              |                |              | false             "
+      + "     | false                      ",
+      "'propertyHost=example'                               |           |           |    "
+      + "  |            | 'example'    |                |              | true              "
+      + "     | false                      ",
+      "'propertySocket=example'                             |           |           |    "
+      + "  |            |              | 'example'      |              | true              "
+      + "     | false                      ",
+      "'propertyPort=1'                                     |           |           |    "
+      + "  |            |              |                | '1'          | true              "
+      + "     | false                      ",
+      "'host=example, socket=example, propertyHost=example' | 'example' | 'example' |    "
+      + "  |            | 'example'    |                |              | false             "
+      + "     | false                      "
   })
   @MethodSource("detectIfAgentIsConfiguredUsingDefaultValuesArguments")
   void detectIfAgentIsConfiguredUsingDefaultValues(
@@ -3046,8 +3192,8 @@ class ConfigTest {
       String propertySocket,
       String propertyPort,
       boolean configuredUsingDefault,
-      boolean childConfiguredUsingDefault)
-      throws Exception {
+      boolean childConfiguredUsingDefault
+  ) throws Exception {
     if (host != null) {
       System.setProperty(PREFIX + AGENT_HOST, host);
     }
@@ -3093,7 +3239,9 @@ class ConfigTest {
             null,
             null,
             false,
-            false));
+            false
+        )
+    );
   }
 
   @ParameterizedTest(name = "{0} as {1}")
@@ -3114,7 +3262,8 @@ class ConfigTest {
         arguments("42.42", type(Double.class), 42.42),
         arguments("44", type(Integer.class), 44),
         arguments("45", type(Long.class), 45L),
-        arguments("46", type(Short.class), (short) 46));
+        arguments("46", type(Short.class), (short) 46)
+    );
   }
 
   @TableTest({
@@ -3131,25 +3280,25 @@ class ConfigTest {
   }
 
   @ParameterizedTest(name = "''{0}''")
-  @ValueSource(
-      strings = {
-        "42.42",
-        "tru",
-        "truee",
-        "true ",
-        " true",
-        " true ",
-        "   true  ",
-        "notABool",
-        "invalid",
-        "yes",
-        "no",
-        "42"
-      })
+  @ValueSource(strings = {
+      "42.42",
+      "tru",
+      "truee",
+      "true ",
+      " true",
+      " true ",
+      "   true  ",
+      "notABool",
+      "invalid",
+      "yes",
+      "no",
+      "42"
+  })
   void valueOfNegativeTestForInvalidBooleanValues(String value) {
-    IllegalArgumentException exception =
-        assertThrows(
-            IllegalArgumentException.class, () -> configConverterValueOf(value, Boolean.class));
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> configConverterValueOf(
+        value,
+        Boolean.class
+    ));
     assertTrue(exception.getMessage().contains("Invalid boolean value"));
   }
 
@@ -3160,27 +3309,29 @@ class ConfigTest {
   }
 
   static Stream<Arguments> valueOfNegativeTestArguments() {
-    return Stream.of(
-        arguments("42.42", type(Number.class)),
-        arguments("42.42", type(Byte.class)),
-        arguments("42.42", type(Character.class)),
-        arguments("42.42", type(Short.class)),
-        arguments("42.42", type(Integer.class)),
-        arguments("42.42", type(Long.class)),
-        arguments("42.42", type(Object.class)),
-        arguments("42.42", type(Object[].class)),
-        arguments("42.42", type(boolean[].class)),
-        arguments("42.42", type(boolean.class)),
-        arguments("42.42", type(byte.class)),
-        arguments("42.42", type(byte.class)),
-        arguments("42.42", type(char.class)),
-        arguments("42.42", type(short.class)),
-        arguments("42.42", type(int.class)),
-        arguments("42.42", type(long.class)),
-        arguments("42.42", type(double.class)),
-        arguments("42.42", type(float.class)),
-        // will wrapped in NumberFormatException anyway
-        arguments("42.42", type(ClassThrowsExceptionForValueOfMethod.class)));
+    return Stream
+      .of(
+          arguments("42.42", type(Number.class)),
+          arguments("42.42", type(Byte.class)),
+          arguments("42.42", type(Character.class)),
+          arguments("42.42", type(Short.class)),
+          arguments("42.42", type(Integer.class)),
+          arguments("42.42", type(Long.class)),
+          arguments("42.42", type(Object.class)),
+          arguments("42.42", type(Object[].class)),
+          arguments("42.42", type(boolean[].class)),
+          arguments("42.42", type(boolean.class)),
+          arguments("42.42", type(byte.class)),
+          arguments("42.42", type(byte.class)),
+          arguments("42.42", type(char.class)),
+          arguments("42.42", type(short.class)),
+          arguments("42.42", type(int.class)),
+          arguments("42.42", type(long.class)),
+          arguments("42.42", type(double.class)),
+          arguments("42.42", type(float.class)),
+          // will wrapped in NumberFormatException anyway
+          arguments("42.42", type(ClassThrowsExceptionForValueOfMethod.class))
+      );
   }
 
   @Test
@@ -3209,27 +3360,53 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                              | configuredUrl                     | expectedUrl                       | expectedHost | expectedPort | expectedUnixDomainSocket",
-    "'url not set'                         |                                   | 'http://localhost:8126'           | 'localhost'  | 8126         |                         ",
-    "'url=empty'                           | ''                                | 'http://localhost:8126'           | 'localhost'  | 8126         |                         ",
-    "'url=http://localhost:1234'           | 'http://localhost:1234'           | 'http://localhost:1234'           | 'localhost'  | 1234         |                         ",
-    "'url=http://somehost'                 | 'http://somehost'                 | 'http://somehost:8126'            | 'somehost'   | 8126         |                         ",
-    "'url=http://somehost:80'              | 'http://somehost:80'              | 'http://somehost:80'              | 'somehost'   | 80           |                         ",
-    "'url=https://somehost:8143'           | 'https://somehost:8143'           | 'https://somehost:8143'           | 'somehost'   | 8143         |                         ",
-    "'url=unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'localhost'  | 8126         | '/another/socket/path'  ",
-    "'url=unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'localhost'  | 8126         | '/another/socket/path'  ",
-    "'url=http:'                           | 'http:'                           | 'http://localhost:8126'           | 'localhost'  | 8126         |                         ",
-    "'url=unix:'                           | 'unix:'                           | 'http://localhost:8126'           | 'localhost'  | 8126         |                         ",
-    "'url=1234'                            | '1234'                            | 'http://localhost:8126'           | 'localhost'  | 8126         |                         ",
-    "'url=:1234'                           | ':1234'                           | 'http://localhost:8126'           | 'localhost'  | 8126         |                         "
+      "scenario                              | configuredUrl                     | "
+      + "expectedUrl                       | expectedHost | expectedPort | "
+      + "expectedUnixDomainSocket",
+      "'url not set'                         |                                   | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  ",
+      "'url=empty'                           | ''                                | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  ",
+      "'url=http://localhost:1234'           | 'http://localhost:1234'           | 'http:"
+      + "//localhost:1234'           | 'localhost'  | 1234         |                       "
+      + "  ",
+      "'url=http://somehost'                 | 'http://somehost'                 | 'http:"
+      + "//somehost:8126'            | 'somehost'   | 8126         |                       "
+      + "  ",
+      "'url=http://somehost:80'              | 'http://somehost:80'              | 'http:"
+      + "//somehost:80'              | 'somehost'   | 80           |                       "
+      + "  ",
+      "'url=https://somehost:8143'           | 'https://somehost:8143'           | "
+      + "'https://somehost:8143'           | 'somehost'   | 8143         |                 "
+      + "        ",
+      "'url=unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'unix:"
+      + "///another/socket/path'     | 'localhost'  | 8126         | "
+      + "'/another/socket/path'  ",
+      "'url=unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'unix:"
+      + "///another%2Fsocket%2Fpath' | 'localhost'  | 8126         | "
+      + "'/another/socket/path'  ",
+      "'url=http:'                           | 'http:'                           | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  ",
+      "'url=unix:'                           | 'unix:'                           | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  ",
+      "'url=1234'                            | '1234'                            | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  ",
+      "'url=:1234'                           | ':1234'                           | 'http:"
+      + "//localhost:8126'           | 'localhost'  | 8126         |                       "
+      + "  "
   })
   void traceAgentUrlOverridesDefaultHostAndPortOrUnixDomain(
       String configuredUrl,
       String expectedUrl,
       String expectedHost,
       int expectedPort,
-      String expectedUnixDomainSocket)
-      throws Exception {
+      String expectedUnixDomainSocket
+  ) throws Exception {
     if (configuredUrl != null) {
       System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
     } else {
@@ -3245,27 +3422,53 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                              | configuredUrl                     | expectedUrl                       | expectedHost | expectedPort | expectedUnixDomainSocket",
-    "'url not set'                         |                                   | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       ",
-    "'url=empty'                           | ''                                | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       ",
-    "'url=http://localhost:1234'           | 'http://localhost:1234'           | 'http://localhost:1234'           | 'localhost'  | 1234         | '/path/to/socket'       ",
-    "'url=http://somehost'                 | 'http://somehost'                 | 'http://somehost:8888'            | 'somehost'   | 8888         | '/path/to/socket'       ",
-    "'url=http://somehost:80'              | 'http://somehost:80'              | 'http://somehost:80'              | 'somehost'   | 80           | '/path/to/socket'       ",
-    "'url=https://somehost:8143'           | 'https://somehost:8143'           | 'https://somehost:8143'           | 'somehost'   | 8143         | '/path/to/socket'       ",
-    "'url=unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'localhost'  | 8126         | '/another/socket/path'  ",
-    "'url=unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'localhost'  | 8126         | '/another/socket/path'  ",
-    "'url=http:'                           | 'http:'                           | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       ",
-    "'url=unix:'                           | 'unix:'                           | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       ",
-    "'url=1234'                            | '1234'                            | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       ",
-    "'url=:1234'                           | ':1234'                           | 'http://test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'       "
+      "scenario                              | configuredUrl                     | "
+      + "expectedUrl                       | expectedHost | expectedPort | "
+      + "expectedUnixDomainSocket",
+      "'url not set'                         |                                   | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=empty'                           | ''                                | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=http://localhost:1234'           | 'http://localhost:1234'           | 'http:"
+      + "//localhost:1234'           | 'localhost'  | 1234         | '/path/to/socket'     "
+      + "  ",
+      "'url=http://somehost'                 | 'http://somehost'                 | 'http:"
+      + "//somehost:8888'            | 'somehost'   | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=http://somehost:80'              | 'http://somehost:80'              | 'http:"
+      + "//somehost:80'              | 'somehost'   | 80           | '/path/to/socket'     "
+      + "  ",
+      "'url=https://somehost:8143'           | 'https://somehost:8143'           | "
+      + "'https://somehost:8143'           | 'somehost'   | 8143         | "
+      + "'/path/to/socket'       ",
+      "'url=unix:///another/socket/path'     | 'unix:///another/socket/path'     | 'unix:"
+      + "///another/socket/path'     | 'localhost'  | 8126         | "
+      + "'/another/socket/path'  ",
+      "'url=unix:///another%2Fsocket%2Fpath' | 'unix:///another%2Fsocket%2Fpath' | 'unix:"
+      + "///another%2Fsocket%2Fpath' | 'localhost'  | 8126         | "
+      + "'/another/socket/path'  ",
+      "'url=http:'                           | 'http:'                           | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=unix:'                           | 'unix:'                           | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=1234'                            | '1234'                            | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  ",
+      "'url=:1234'                           | ':1234'                           | 'http:"
+      + "//test-host:8888'           | 'test-host'  | 8888         | '/path/to/socket'     "
+      + "  "
   })
   void traceAgentUrlOverridesConfiguredHostAndPortOrUnixDomain(
       String configuredUrl,
       String expectedUrl,
       String expectedHost,
       int expectedPort,
-      String expectedUnixDomainSocket)
-      throws Exception {
+      String expectedUnixDomainSocket
+  ) throws Exception {
     System.setProperty(PREFIX + AGENT_HOST, "test-host");
     System.setProperty(PREFIX + TRACE_AGENT_PORT, "8888");
     System.setProperty(PREFIX + AGENT_UNIX_DOMAIN_SOCKET, "/path/to/socket");
@@ -3290,7 +3493,9 @@ class ConfigTest {
     "'unix socket url' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126'"
   })
   void agentHttpUrlReplacesUnixDomainSocketWithPlaceholder(
-      String configuredUrl, String expectedAgentHttpUrl) throws Exception {
+      String configuredUrl,
+      String expectedAgentHttpUrl
+  ) throws Exception {
     System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
 
     Config config = newConfig();
@@ -3299,20 +3504,34 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                  | configuredUrl                        | url                                       | expected",
-    "'same agent'              | 'http://dd-agent:8126'               | 'http://dd-agent:8126/v0.4/traces'        | true    ",
-    "'host case-insensitive'   | 'http://dd-agent:8126'               | 'http://DD-AGENT:8126/debugger/v1/input'  | true    ",
-    "'default port'            | 'http://dd-agent'                    | 'http://dd-agent:8126/v0.7/config'        | true    ",
-    "'implicit http port'      | 'http://dd-agent:80'                 | 'http://dd-agent/v0.7/config'             | true    ",
-    "'ipv6 host'               | 'http://[::1]:8126'                  | 'http://[::1]:8126/v0.4/traces'           | true    ",
-    "'ipv6 non-canonical host' | 'http://[0:0:0:0:0:0:0:1]:8126'      | 'http://[::1]:8126/v0.4/traces'           | true    ",
-    "'unix socket placeholder' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126/v0.4/traces'       | true    ",
-    "'other port'              | 'http://dd-agent:8126'               | 'http://dd-agent:8127/v0.4/traces'        | false   ",
-    "'other scheme'            | 'http://dd-agent:8126'               | 'https://dd-agent:8126/v0.4/traces'       | false   ",
-    "'other ipv6 host'         | 'http://[::1]:8126'                  | 'http://[::2]:8126/v0.4/traces'           | false   ",
-    "'other host'              | 'http://dd-agent:8126'               | 'https://http-intake.logs.datadoghq.com/' | false   ",
-    "'unix socket other host'  | 'unix:///var/run/datadog/apm.socket' | 'https://http-intake.logs.datadoghq.com/' | false   ",
-    "'malformed url'           | 'http://dd-agent:8126'               | 'not a url'                               | false   "
+      "scenario                  | configuredUrl                        | url            "
+      + "                           | expected",
+      "'same agent'              | 'http://dd-agent:8126'               | 'http://dd-"
+      + "agent:8126/v0.4/traces'        | true    ",
+      "'host case-insensitive'   | 'http://dd-agent:8126'               | 'http://DD-"
+      + "AGENT:8126/debugger/v1/input'  | true    ",
+      "'default port'            | 'http://dd-agent'                    | 'http://dd-"
+      + "agent:8126/v0.7/config'        | true    ",
+      "'implicit http port'      | 'http://dd-agent:80'                 | 'http://dd-"
+      + "agent/v0.7/config'             | true    ",
+      "'ipv6 host'               | 'http://[::1]:8126'                  | 'http://[::1]:"
+      + "8126/v0.4/traces'           | true    ",
+      "'ipv6 non-canonical host' | 'http://[0:0:0:0:0:0:0:1]:8126'      | 'http://[::1]:"
+      + "8126/v0.4/traces'           | true    ",
+      "'unix socket placeholder' | 'unix:///var/run/datadog/apm.socket' | 'http:"
+      + "//localhost:8126/v0.4/traces'       | true    ",
+      "'other port'              | 'http://dd-agent:8126'               | 'http://dd-"
+      + "agent:8127/v0.4/traces'        | false   ",
+      "'other scheme'            | 'http://dd-agent:8126'               | 'https://dd-"
+      + "agent:8126/v0.4/traces'       | false   ",
+      "'other ipv6 host'         | 'http://[::1]:8126'                  | 'http://[::2]:"
+      + "8126/v0.4/traces'           | false   ",
+      "'other host'              | 'http://dd-agent:8126'               | 'https://http-"
+      + "intake.logs.datadoghq.com/' | false   ",
+      "'unix socket other host'  | 'unix:///var/run/datadog/apm.socket' | 'https://http-"
+      + "intake.logs.datadoghq.com/' | false   ",
+      "'malformed url'           | 'http://dd-agent:8126'               | 'not a url'    "
+      + "                           | false   "
   })
   void isAgentUrlMatchesConfiguredAgent(String configuredUrl, String url, boolean expected)
       throws Exception {
@@ -3324,15 +3543,27 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario          | configuredUrl                        | expectedTelemetryUrl                                        | expectedErrorTrackingUrl                                ",
-    "'http url'        | 'http://dd-agent:8126'               | 'http://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake' ",
-    "'https url'       | 'https://dd-agent:8126'              | 'https://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry' | 'https://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake'",
-    "'trailing slash'  | 'http://dd-agent:8126/'              | 'http://dd-agent:8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_proxy/v4/api/v2/errorsintake' ",
-    "'unix socket url' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:8126/telemetry/proxy/api/v2/apmtelemetry' | 'http://localhost:8126/evp_proxy/v4/api/v2/errorsintake'"
+      "scenario          | configuredUrl                        | expectedTelemetryUrl   "
+      + "                                     | expectedErrorTrackingUrl                   "
+      + "             ",
+      "'http url'        | 'http://dd-agent:8126'               | 'http://dd-agent:"
+      + "8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_"
+      + "proxy/v4/api/v2/errorsintake' ",
+      "'https url'       | 'https://dd-agent:8126'              | 'https://dd-agent:"
+      + "8126/telemetry/proxy/api/v2/apmtelemetry' | 'https://dd-agent:8126/evp_"
+      + "proxy/v4/api/v2/errorsintake'",
+      "'trailing slash'  | 'http://dd-agent:8126/'              | 'http://dd-agent:"
+      + "8126/telemetry/proxy/api/v2/apmtelemetry'  | 'http://dd-agent:8126/evp_"
+      + "proxy/v4/api/v2/errorsintake' ",
+      "'unix socket url' | 'unix:///var/run/datadog/apm.socket' | 'http://localhost:"
+      + "8126/telemetry/proxy/api/v2/apmtelemetry' | 'http://localhost:8126/evp_"
+      + "proxy/v4/api/v2/errorsintake'"
   })
   void crashTrackingUrlsTargetAgentUrl(
-      String configuredUrl, String expectedTelemetryUrl, String expectedErrorTrackingUrl)
-      throws Exception {
+      String configuredUrl,
+      String expectedTelemetryUrl,
+      String expectedErrorTrackingUrl
+  ) throws Exception {
     System.setProperty(PREFIX + TRACE_AGENT_URL, configuredUrl);
 
     Config config = newConfig();
@@ -3357,13 +3588,16 @@ class ConfigTest {
   @Test
   void testGetIgnoredResourceNames() throws Exception {
     System.setProperty(
-        PREFIX + TRACER_METRICS_IGNORED_RESOURCES, "GET /healthcheck,SELECT foo from bar");
+        PREFIX + TRACER_METRICS_IGNORED_RESOURCES,
+        "GET /healthcheck,SELECT foo from bar"
+    );
 
     Config config = newConfig();
 
     assertEquals(
         new HashSet<>(asList("GET /healthcheck", "SELECT foo from bar")),
-        config.getMetricsIgnoredResources());
+        config.getMetricsIgnoredResources()
+    );
   }
 
   @TableTest({
@@ -3411,8 +3645,7 @@ class ConfigTest {
     "'sys=true env=1'            | 'true'     | '1'        | FULLY_ENABLED   ",
     "'sys=1 env=null'            | '1'        |            | FULLY_ENABLED   "
   })
-  void appsecStateWithSysAndEnv(String sys, String env, ProductActivation expected)
-      throws Exception {
+  void appsecStateWithSysAndEnv(String sys, String env, ProductActivation expected) throws Exception {
     if (sys != null) {
       System.setProperty(PREFIX + APPSEC_ENABLED, sys);
     }
@@ -3481,7 +3714,10 @@ class ConfigTest {
     "invalid regex default rejects AES    | '('         | 'AES'                  | false  "
   })
   void iastWeakCipherAlgorithmsUserRegexIsCaseInsensitive(
-      String userRegex, String algorithm, boolean matches) {
+      String userRegex,
+      String algorithm,
+      boolean matches
+  ) {
     Properties properties = new Properties();
     properties.setProperty(IAST_WEAK_CIPHER_ALGORITHMS, userRegex);
 
@@ -3526,8 +3762,7 @@ class ConfigTest {
   }
 
   @Test
-  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaSysPropAndMlAppIsEmpty()
-      throws Exception {
+  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaSysPropAndMlAppIsEmpty() throws Exception {
     Properties properties = new Properties();
     properties.setProperty(LLMOBS_ENABLED, "true");
     properties.setProperty(SERVICE, "test-service");
@@ -3540,8 +3775,7 @@ class ConfigTest {
   }
 
   @Test
-  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaEnvVarAndMlAppIsNotSet()
-      throws Exception {
+  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaEnvVarAndMlAppIsNotSet() throws Exception {
     setEnv(DD_LLMOBS_ENABLED_ENV, "true");
     setEnv(DD_SERVICE_NAME_ENV, "test-service");
 
@@ -3552,8 +3786,7 @@ class ConfigTest {
   }
 
   @Test
-  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaEnvVarAndMlAppIsEmpty()
-      throws Exception {
+  void configInstantiationShouldNotFailIfLlmObsIsEnabledViaEnvVarAndMlAppIsEmpty() throws Exception {
     setEnv(DD_LLMOBS_ENABLED_ENV, "true");
     setEnv(DD_SERVICE_NAME_ENV, "test-service");
     setEnv(DD_LLMOBS_ML_APP_ENV, "");
@@ -3616,8 +3849,9 @@ class ConfigTest {
     properties.setProperty(LLMOBS_AGENTLESS_ENABLED, "true");
     properties.setProperty(LLMOBS_ML_APP, "test-ml-app");
 
-    assertThrows(
-        FatalAgentMisconfigurationError.class, () -> newConfig(withPropertiesOverride(properties)));
+    assertThrows(FatalAgentMisconfigurationError.class, () -> newConfig(
+        withPropertiesOverride(properties)
+    ));
   }
 
   @Test
@@ -3630,9 +3864,8 @@ class ConfigTest {
   }
 
   @Test
-  void
-      configInstantiationShouldNotFailIfLlmObsIsEnabledAgentlessEnabledAndApiKeyAndMlAppAreSetViaSysProp()
-          throws Exception {
+  void configInstantiationShouldNotFailIfLlmObsIsEnabledAgentlessEnabledAndApiKeyAndMlAppAreSetViaSysProp()
+      throws Exception {
     Properties properties = new Properties();
     properties.setProperty(LLMOBS_ENABLED, "true");
     properties.setProperty(LLMOBS_AGENTLESS_ENABLED, "true");
@@ -3647,9 +3880,8 @@ class ConfigTest {
   }
 
   @Test
-  void
-      configInstantiationShouldNotFailIfLlmObsIsEnabledAgentlessEnabledAndApiKeyAndMlAppAreSetViaEnvVar()
-          throws Exception {
+  void configInstantiationShouldNotFailIfLlmObsIsEnabledAgentlessEnabledAndApiKeyAndMlAppAreSetViaEnvVar()
+      throws Exception {
     setEnv(DD_LLMOBS_ENABLED_ENV, "true");
     setEnv(DD_LLMOBS_ML_APP_ENV, "a");
     setEnv(DD_LLMOBS_AGENTLESS_ENABLED_ENV, "true");
@@ -3668,8 +3900,9 @@ class ConfigTest {
     properties.setProperty(CIVISIBILITY_ENABLED, "true");
     properties.setProperty(CIVISIBILITY_AGENTLESS_ENABLED, "true");
 
-    assertThrows(
-        FatalAgentMisconfigurationError.class, () -> newConfig(withPropertiesOverride(properties)));
+    assertThrows(FatalAgentMisconfigurationError.class, () -> newConfig(
+        withPropertiesOverride(properties)
+    ));
   }
 
   @Test
@@ -3699,8 +3932,8 @@ class ConfigTest {
       boolean ciVisibility,
       boolean agentless,
       String serviceDiscovery,
-      boolean expected)
-      throws Exception {
+      boolean expected
+  ) throws Exception {
     Properties properties = new Properties();
     properties.setProperty(CIVISIBILITY_ENABLED, String.valueOf(ciVisibility));
     properties.setProperty(CIVISIBILITY_AGENTLESS_ENABLED, String.valueOf(agentless));
@@ -3749,9 +3982,9 @@ class ConfigTest {
 
     Properties properties = new Properties();
     properties.setProperty(CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS, "true");
-    assertTrue(
-        newConfig(withPropertiesOverride(properties))
-            .isCiVisibilityCodeCoverageExcludeConstructors());
+    assertTrue(newConfig(withPropertiesOverride(properties))
+      .isCiVisibilityCodeCoverageExcludeConstructors()
+    );
 
     setEnv("DD_CIVISIBILITY_CODE_COVERAGE_EXCLUDE_CONSTRUCTORS", "true");
     assertTrue(newConfig().isCiVisibilityCodeCoverageExcludeConstructors());
@@ -3763,17 +3996,21 @@ class ConfigTest {
     }
   }
 
-  /** Names a class argument by its simple name for readable test display names. */
+  /**
+   * Names a class argument by its simple name for readable test display names.
+   */
   private static Named<Class<?>> type(Class<?> tClass) {
     return named(tClass.getSimpleName(), tClass);
   }
 
-  /** Calls the package-private {@code ConfigConverter.valueOf(String, Class)}. */
+  /**
+   * Calls the package-private {@code ConfigConverter.valueOf(String, Class)}.
+   */
   private static Object configConverterValueOf(String value, Class<?> tClass)
       throws ReflectiveOperationException {
-    Method valueOf =
-        Class.forName("datadog.trace.bootstrap.config.provider.ConfigConverter")
-            .getDeclaredMethod("valueOf", String.class, Class.class);
+    Method valueOf = Class
+      .forName("datadog.trace.bootstrap.config.provider.ConfigConverter")
+      .getDeclaredMethod("valueOf", String.class, Class.class);
     valueOf.setAccessible(true);
     try {
       return valueOf.invoke(null, value, tClass);
@@ -3810,8 +4047,8 @@ class ConfigTest {
       List<PropagationStyle> expectedPse,
       List<PropagationStyle> expectedPsi,
       List<TracePropagationStyle> expectedTpse,
-      List<TracePropagationStyle> expectedTpsi)
-      throws Exception {
+      List<TracePropagationStyle> expectedTpsi
+  ) throws Exception {
     if (pse != null) {
       setEnv("DD_PROPAGATION_STYLE_EXTRACT", pse);
     }
@@ -3839,7 +4076,8 @@ class ConfigTest {
   @Test
   void agentArgsAreUsedByConfig() throws Exception {
     AgentArgsInjector.injectAgentArgsConfig(
-        singletonMap(PREFIX + SERVICE_NAME, "args service name"));
+        singletonMap(PREFIX + SERVICE_NAME, "args service name")
+    );
 
     Config config = newConfig();
 
@@ -3849,7 +4087,8 @@ class ConfigTest {
   @Test
   void agentArgsOverrideCapturedEnvProps() throws Exception {
     AgentArgsInjector.injectAgentArgsConfig(
-        singletonMap(PREFIX + SERVICE_NAME, "args service name"));
+        singletonMap(PREFIX + SERVICE_NAME, "args service name")
+    );
 
     useFixedEnv(singletonMap(SERVICE_NAME, "captured props service name"));
 
@@ -3863,7 +4102,8 @@ class ConfigTest {
     System.setProperty(PREFIX + SERVICE_NAME, "system prop service name");
 
     AgentArgsInjector.injectAgentArgsConfig(
-        singletonMap(PREFIX + SERVICE_NAME, "args service name"));
+        singletonMap(PREFIX + SERVICE_NAME, "args service name")
+    );
 
     Config config = newConfig();
 
@@ -3875,7 +4115,8 @@ class ConfigTest {
     setEnv(DD_SERVICE_NAME_ENV, "env service name");
 
     AgentArgsInjector.injectAgentArgsConfig(
-        singletonMap(PREFIX + SERVICE_NAME, "args service name"));
+        singletonMap(PREFIX + SERVICE_NAME, "args service name")
+    );
 
     Config config = newConfig();
 
@@ -3885,7 +4126,8 @@ class ConfigTest {
   @Test
   void agentArgsAreUsedForLookingUpPropertiesFile() throws Exception {
     AgentArgsInjector.injectAgentArgsConfig(
-        singletonMap(PREFIX + CONFIGURATION_FILE, "src/test/resources/dd-java-tracer.properties"));
+        singletonMap(PREFIX + CONFIGURATION_FILE, "src/test/resources/dd-java-tracer.properties")
+    );
 
     Config config = newConfig();
 
@@ -3909,7 +4151,9 @@ class ConfigTest {
   @ParameterizedTest(name = "configured {0}")
   @MethodSource("longRunningTraceInvalidInitialFlushIntervalSetToDefaultArguments")
   void longRunningTraceInvalidInitialFlushIntervalSetToDefault(
-      String configuredFlushInterval, long flushInterval) {
+      String configuredFlushInterval,
+      long flushInterval
+  ) {
     Properties prop = new Properties();
     prop.setProperty(TRACE_LONG_RUNNING_ENABLED, "true");
     prop.setProperty(TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL, configuredFlushInterval);
@@ -3926,7 +4170,8 @@ class ConfigTest {
         arguments("9", DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL),
         arguments("451", DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL),
         arguments("10", 10L),
-        arguments("450", 450L));
+        arguments("450", 450L)
+    );
   }
 
   @Test
@@ -3959,7 +4204,9 @@ class ConfigTest {
   @ParameterizedTest(name = "configured {0}")
   @MethodSource("longRunningTraceInvalidFlushIntervalSetToDefaultArguments")
   void longRunningTraceInvalidFlushIntervalSetToDefault(
-      String configuredFlushInterval, long flushInterval) {
+      String configuredFlushInterval,
+      long flushInterval
+  ) {
     Properties prop = new Properties();
     prop.setProperty(TRACE_LONG_RUNNING_ENABLED, "true");
     prop.setProperty(TRACE_LONG_RUNNING_FLUSH_INTERVAL, configuredFlushInterval);
@@ -3976,19 +4223,28 @@ class ConfigTest {
         arguments("19", DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL),
         arguments("451", DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL),
         arguments("20", 20L),
-        arguments("450", 450L));
+        arguments("450", 450L)
+    );
   }
 
   @TableTest({
-    "scenario                   | configuredPartialEnabled | configuredPartialMinSpans | partialMinSpans",
-    "disabled without min spans | false                    |                           | 0              ",
-    "min spans only             |                          | 47                        | 47             ",
-    "enabled with min spans     | true                     | 11                        | 11             ",
-    "disabled with min spans    | false                    | 17                        | 0              "
+      "scenario                   | configuredPartialEnabled | configuredPartialMinSpans "
+      + "| partialMinSpans",
+      "disabled without min spans | false                    |                           "
+      + "| 0              ",
+      "min spans only             |                          | 47                        "
+      + "| 47             ",
+      "enabled with min spans     | true                     | 11                        "
+      + "| 11             ",
+      "disabled with min spans    | false                    | 17                        "
+      + "| 0              "
   })
   @MethodSource("partialFlushAndMinSpansInteractionArguments")
   void partialFlushAndMinSpansInteraction(
-      Boolean configuredPartialEnabled, Integer configuredPartialMinSpans, int partialMinSpans) {
+      Boolean configuredPartialEnabled,
+      Integer configuredPartialMinSpans,
+      int partialMinSpans
+  ) {
     Properties prop = new Properties();
     if (configuredPartialEnabled != null) {
       prop.setProperty(PARTIAL_FLUSH_ENABLED, configuredPartialEnabled.toString());
@@ -4004,7 +4260,8 @@ class ConfigTest {
   static Stream<Arguments> partialFlushAndMinSpansInteractionArguments() {
     return Stream.of(
         arguments(named("nothing set", null), null, DEFAULT_PARTIAL_FLUSH_MIN_SPANS),
-        arguments(named("enabled without min spans", true), null, DEFAULT_PARTIAL_FLUSH_MIN_SPANS));
+        arguments(named("enabled without min spans", true), null, DEFAULT_PARTIAL_FLUSH_MIN_SPANS)
+    );
   }
 
   // spotless:off
@@ -4019,7 +4276,8 @@ class ConfigTest {
       String enablementMode,
       boolean expectedEnabled,
       int expectedStartDelay,
-      boolean expectedStartForceFirst) {
+      boolean expectedStartForceFirst
+  ) {
     Properties prop = new Properties();
     prop.setProperty(PROFILING_ENABLED, enablementMode);
     prop.setProperty(PROFILING_START_DELAY, "1");
@@ -4038,7 +4296,9 @@ class ConfigTest {
             named("auto", "auto"),
             true,
             PROFILING_START_DELAY_DEFAULT,
-            PROFILING_START_FORCE_FIRST_DEFAULT));
+            PROFILING_START_FORCE_FIRST_DEFAULT
+        )
+    );
   }
 
   @Test
@@ -4061,17 +4321,26 @@ class ConfigTest {
     Config config = Config.get(prop);
 
     assertEquals(
-        TracePropagationBehaviorExtract.CONTINUE, config.getTracePropagationBehaviorExtract());
+        TracePropagationBehaviorExtract.CONTINUE,
+        config.getTracePropagationBehaviorExtract()
+    );
   }
 
   @TableTest({
-    "scenario          | site              | expectedUrl                                                                   ",
-    "datadoghq.com     | datadoghq.com     | https://instrumentation-telemetry-intake.datadoghq.com/api/v2/apmtelemetry    ",
-    "us3.datadoghq.com | us3.datadoghq.com | https://instrumentation-telemetry-intake.us3.datadoghq.com/api/v2/apmtelemetry",
-    "us5.datadoghq.com | us5.datadoghq.com | https://instrumentation-telemetry-intake.us5.datadoghq.com/api/v2/apmtelemetry",
-    "ap1.datadoghq.com | ap1.datadoghq.com | https://instrumentation-telemetry-intake.ap1.datadoghq.com/api/v2/apmtelemetry",
-    "datadoghq.eu      | datadoghq.eu      | https://instrumentation-telemetry-intake.datadoghq.eu/api/v2/apmtelemetry     ",
-    "datad0g.com       | datad0g.com       | https://all-http-intake.logs.datad0g.com/api/v2/apmtelemetry                  "
+      "scenario          | site              | expectedUrl                               "
+      + "                                    ",
+      "datadoghq.com     | datadoghq.com     | https://instrumentation-telemetry-intake."
+      + "datadoghq.com/api/v2/apmtelemetry    ",
+      "us3.datadoghq.com | us3.datadoghq.com | https://instrumentation-telemetry-intake."
+      + "us3.datadoghq.com/api/v2/apmtelemetry",
+      "us5.datadoghq.com | us5.datadoghq.com | https://instrumentation-telemetry-intake."
+      + "us5.datadoghq.com/api/v2/apmtelemetry",
+      "ap1.datadoghq.com | ap1.datadoghq.com | https://instrumentation-telemetry-intake."
+      + "ap1.datadoghq.com/api/v2/apmtelemetry",
+      "datadoghq.eu      | datadoghq.eu      | https://instrumentation-telemetry-intake."
+      + "datadoghq.eu/api/v2/apmtelemetry     ",
+      "datad0g.com       | datad0g.com       | https://all-http-intake.logs.datad0g."
+      + "com/api/v2/apmtelemetry                  "
   })
   void intakeClientUsesCorrectUrlForSite(String site, String expectedUrl) {
     Config config = spy(Config.get());
@@ -4082,17 +4351,27 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario               | reqEnv        | respEnv       | expectedReqConfig | expectedRespConfig",
-    "all                    | all           | all           | '[]'              | '[]'              ",
-    "all with invalid       | 'all,invalid' | 'all,invalid' |                   |                   ",
-    "empty                  | ''            | ''            |                   |                   ",
-    "invalid                | invalid       | invalid       |                   |                   ",
-    "json path              | '$.a'         | '$.b'         | \"[$['a']]\"      | \"[$['b']]\"      ",
-    "json path with invalid | '$.a,invalid' | '$.b,invalid' | \"[$['a']]\"      | \"[$['b']]\"      "
+      "scenario               | reqEnv        | respEnv       | expectedReqConfig | "
+      + "expectedRespConfig",
+      "all                    | all           | all           | '[]'              | '[]' "
+      + "             ",
+      "all with invalid       | 'all,invalid' | 'all,invalid' |                   |      "
+      + "             ",
+      "empty                  | ''            | ''            |                   |      "
+      + "             ",
+      "invalid                | invalid       | invalid       |                   |      "
+      + "             ",
+      "json path              | '$.a'         | '$.b'         | \"[$['a']]\"      | "
+      + "\"[$['b']]\"      ",
+      "json path with invalid | '$.a,invalid' | '$.b,invalid' | \"[$['a']]\"      | "
+      + "\"[$['b']]\"      "
   })
   void setCloudPayloadTaggingConfig(
-      String reqEnv, String respEnv, String expectedReqConfig, String expectedRespConfig)
-      throws Exception {
+      String reqEnv,
+      String respEnv,
+      String expectedReqConfig,
+      String expectedRespConfig
+  ) throws Exception {
     setEnv(DD_TRACE_CLOUD_REQUEST_PAYLOAD_TAGGING_ENV, reqEnv);
     setEnv(DD_TRACE_CLOUD_RESPONSE_PAYLOAD_TAGGING_ENV, respEnv);
 
@@ -4115,7 +4394,11 @@ class ConfigTest {
   @ParameterizedTest(name = "[{index}] maxItems={0}, maxBytes={1}")
   @MethodSource("baggageLimitsNormalizeNegativeValuesToZeroArguments")
   void baggageLimitsNormalizeNegativeValuesToZero(
-      String maxItems, String maxBytes, int expectedMaxItems, int expectedMaxBytes) {
+      String maxItems,
+      String maxBytes,
+      int expectedMaxItems,
+      int expectedMaxBytes
+  ) {
     Properties prop = new Properties();
     if (maxItems != null) {
       prop.setProperty(TRACE_BAGGAGE_MAX_ITEMS, maxItems);
@@ -4137,7 +4420,8 @@ class ConfigTest {
         arguments("8", "512", 8, 512),
         arguments("-1", null, 0, DEFAULT_TRACE_BAGGAGE_MAX_BYTES),
         arguments(null, "-8192", DEFAULT_TRACE_BAGGAGE_MAX_ITEMS, 0),
-        arguments("-1", "-1", 0, 0));
+        arguments("-1", "-1", 0, 0)
+    );
   }
 
   @TableTest({
@@ -4254,7 +4538,10 @@ class ConfigTest {
     "0 + false = disabled        | 0        | false    | false   "
   })
   void traceResourceRenamingActivationWithAppsecAndExplicit(
-      String appsec, String explicit, boolean expected) throws Exception {
+      String appsec,
+      String explicit,
+      boolean expected
+  ) throws Exception {
     if (appsec != null) {
       setEnv("DD_APPSEC_ENABLED", appsec);
     }
@@ -4309,25 +4596,36 @@ class ConfigTest {
   }
 
   @TableTest({
-    "scenario                           | providerEnabled | source        | legacyProviderEnabled | expectedEnabled | expectedSource",
-    "nothing set                        |                 |               |                       | true            | AGENTLESS     ",
-    "provider enabled                   | true            |               |                       | true            | AGENTLESS     ",
-    "legacy enabled                     |                 |               | true                  | true            | REMOTE_CONFIG ",
-    "legacy disabled                    |                 |               | false                 | false           | UNSET         ",
-    "source wins over legacy enabled    |                 | agentless     | true                  | true            | AGENTLESS     ",
-    "source wins over legacy disabled   |                 | remote_config | false                 | true            | REMOTE_CONFIG ",
-    "provider disabled wins over legacy | false           | agentless     | true                  | false           | AGENTLESS     ",
-    "legacy disabled wins over provider | true            |               | false                 | false           | UNSET         ",
-    "unknown source                     |                 | not-a-source  |                       | false           | INVALID       ",
-    "offline source                     |                 | offline       | true                  | false           | INVALID       "
+      "scenario                           | providerEnabled | source        | "
+      + "legacyProviderEnabled | expectedEnabled | expectedSource",
+      "nothing set                        |                 |               |            "
+      + "           | true            | AGENTLESS     ",
+      "provider enabled                   | true            |               |            "
+      + "           | true            | AGENTLESS     ",
+      "legacy enabled                     |                 |               | true       "
+      + "           | true            | REMOTE_CONFIG ",
+      "legacy disabled                    |                 |               | false      "
+      + "           | false           | UNSET         ",
+      "source wins over legacy enabled    |                 | agentless     | true       "
+      + "           | true            | AGENTLESS     ",
+      "source wins over legacy disabled   |                 | remote_config | false      "
+      + "           | true            | REMOTE_CONFIG ",
+      "provider disabled wins over legacy | false           | agentless     | true       "
+      + "           | false           | AGENTLESS     ",
+      "legacy disabled wins over provider | true            |               | false      "
+      + "           | false           | UNSET         ",
+      "unknown source                     |                 | not-a-source  |            "
+      + "           | false           | INVALID       ",
+      "offline source                     |                 | offline       | true       "
+      + "           | false           | INVALID       "
   })
   void featureFlagConfigurationAppliesMigrationPrecedence(
       Boolean providerEnabled,
       String source,
       Boolean legacyProviderEnabled,
       boolean expectedEnabled,
-      FeatureFlaggingSource expectedSource)
-      throws Exception {
+      FeatureFlaggingSource expectedSource
+  ) throws Exception {
     Properties properties = new Properties();
     if (providerEnabled != null) {
       properties.setProperty(FEATURE_FLAGS_ENABLED, providerEnabled.toString());
@@ -4337,7 +4635,9 @@ class ConfigTest {
     }
     if (legacyProviderEnabled != null) {
       properties.setProperty(
-          EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED, legacyProviderEnabled.toString());
+          EXPERIMENTAL_FLAGGING_PROVIDER_ENABLED,
+          legacyProviderEnabled.toString()
+      );
     }
 
     Config config = newConfig(withPropertiesOverride(properties));
@@ -4386,7 +4686,9 @@ class ConfigTest {
     assertEquals(expected, newConfig().getDataJobsSparkDatabricksTaskIdleTimeoutSeconds());
   }
 
-  /** Reads a private {@link Config} field that has no getter. */
+  /**
+   * Reads a private {@link Config} field that has no getter.
+   */
   private static Object fieldValue(Config config, String fieldName)
       throws ReflectiveOperationException {
     Field field = Config.class.getDeclaredField(fieldName);
@@ -4402,9 +4704,10 @@ class ConfigTest {
     return instantiate(Config.class.getDeclaredConstructor());
   }
 
-  /** Creates a new {@link Config} backed by the given provider. */
-  private static Config newConfig(ConfigProvider configProvider)
-      throws ReflectiveOperationException {
+  /**
+   * Creates a new {@link Config} backed by the given provider.
+   */
+  private static Config newConfig(ConfigProvider configProvider) throws ReflectiveOperationException {
     return instantiate(Config.class.getDeclaredConstructor(ConfigProvider.class), configProvider);
   }
 
@@ -4418,7 +4721,9 @@ class ConfigTest {
     }
   }
 
-  /** Rethrows the exception raised by a reflectively invoked member, unwrapped when unchecked. */
+  /**
+   * Rethrows the exception raised by a reflectively invoked member, unwrapped when unchecked.
+   */
   private static ReflectiveOperationException rethrowCause(InvocationTargetException e) {
     Throwable cause = e.getCause();
     if (cause instanceof RuntimeException) {
@@ -4438,7 +4743,9 @@ class ConfigTest {
     ((TestEnvironmentVariables) EnvironmentVariables.provider).set(name, value);
   }
 
-  /** Bit set with every value from {@code from} to {@code toInclusive} set. */
+  /**
+   * Bit set with every value from {@code from} to {@code toInclusive} set.
+   */
   private static BitSet toBitSet(int from, int toInclusive) {
     BitSet bitSet = new BitSet();
     bitSet.set(from, toInclusive + 1);
@@ -4453,7 +4760,9 @@ class ConfigTest {
     return bitSet;
   }
 
-  /** Runs every {@link ConfigTest} test again with the lenient strictness required by fakes. */
+  /**
+   * Runs every {@link ConfigTest} test again with the lenient strictness required by fakes.
+   */
   @Nested
   static class ConfigTestWithFakes extends ConfigTest {
     private StrictnessPolicy strictness;
@@ -4519,7 +4828,10 @@ class ConfigTest {
     })
     // spotless:on
     void verifyIntegrationJmxfetchConfig(
-        List<String> names, boolean defaultEnabled, boolean expected) {
+        List<String> names,
+        boolean defaultEnabled,
+        boolean expected
+    ) {
       setEnv("DD_JMXFETCH_ORDER_ENABLED", "false");
       setEnv("DD_JMXFETCH_TEST_ENV_ENABLED", "true");
       setEnv("DD_JMXFETCH_DISABLED_ENV_ENABLED", "false");
@@ -4530,7 +4842,9 @@ class ConfigTest {
 
       TreeSet<String> integrationNames = new TreeSet<>(names);
       assertEquals(
-          expected, Config.get().isJmxFetchIntegrationEnabled(integrationNames, defaultEnabled));
+          expected,
+          Config.get().isJmxFetchIntegrationEnabled(integrationNames, defaultEnabled)
+      );
     }
 
     // spotless:off
@@ -4558,7 +4872,10 @@ class ConfigTest {
     })
     // spotless:on
     void verifyIntegrationTraceAnalyticsConfig(
-        List<String> names, boolean defaultEnabled, boolean expected) {
+        List<String> names,
+        boolean defaultEnabled,
+        boolean expected
+    ) {
       setEnv("DD_ORDER_ANALYTICS_ENABLED", "false");
       setEnv("DD_TEST_ENV_ANALYTICS_ENABLED", "true");
       setEnv("DD_DISABLED_ENV_ANALYTICS_ENABLED", "false");
@@ -4576,7 +4893,8 @@ class ConfigTest {
       TreeSet<String> integrationNames = new TreeSet<>(names);
       assertEquals(
           expected,
-          Config.get().isTraceAnalyticsIntegrationEnabled(integrationNames, defaultEnabled));
+          Config.get().isTraceAnalyticsIntegrationEnabled(integrationNames, defaultEnabled)
+      );
     }
 
     // spotless:off

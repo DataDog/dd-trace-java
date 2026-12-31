@@ -7,7 +7,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.model.Range;
 import com.datadog.iast.overhead.OverheadContext;
 import com.datadog.iast.taint.TaintedMap;
@@ -28,15 +27,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class IastRequestContextTest extends DDJavaSpecification {
-
   private static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
   private RequestContext reqCtx;
-
   private AgentSpan span;
-
   private AgentTracer.TracerAPI tracer;
-
   private IastRequestContext.Provider provider;
 
   @BeforeEach
@@ -63,30 +57,24 @@ class IastRequestContextTest extends DDJavaSpecification {
     IastContext initialCtx = provider.buildRequestContext();
     when(reqCtx.getData(RequestContextSlot.IAST)).thenReturn(initialCtx);
     when(tracer.activeSpan()).thenReturn(null);
-
     // when
     IastContext resolved = provider.resolve();
-
     // then
     verify(tracer).activeSpan();
     assertNull(resolved);
-
     // when
     clearInvocations(tracer, span);
     when(tracer.activeSpan()).thenReturn(span);
     when(span.getRequestContext()).thenReturn(null);
     resolved = provider.resolve();
-
     // then
     verify(tracer).activeSpan();
     verify(span).getRequestContext();
     assertNull(resolved);
-
     // when
     clearInvocations(tracer, span);
     when(span.getRequestContext()).thenReturn(reqCtx);
     resolved = provider.resolve();
-
     // then
     verify(tracer).activeSpan();
     verify(span).getRequestContext();
@@ -99,31 +87,24 @@ class IastRequestContextTest extends DDJavaSpecification {
     IastContext ctx = provider.buildRequestContext();
     TaintedObjects taintedObjects = ctx.getTaintedObjects();
     taintedObjects.taint(UUID.randomUUID(), new Range[0]);
-
     // then
     assertEquals(1, taintedObjects.count());
     assertEquals(0, provider.pool.size());
-
     // when
     provider.releaseRequestContext(ctx);
-
     // then
     assertEquals(0, taintedObjects.count());
     assertEquals(1, provider.pool.size());
-
     // when
     int maxPoolSize = Config.get().getIastMaxConcurrentRequests();
     List<IastContext> contexts = new ArrayList<>();
     for (int index = 0; index < 2 * maxPoolSize; index++) {
       contexts.add(provider.buildRequestContext());
     }
-
     // then
     assertEquals(0, provider.pool.size());
-
     // when
     contexts.forEach(provider::releaseRequestContext);
-
     // then
     assertEquals(maxPoolSize, provider.pool.size());
   }
@@ -132,21 +113,17 @@ class IastRequestContextTest extends DDJavaSpecification {
   void ensureThatTheContextReleasesAllTaintedObjectsOnClose() throws IOException {
     // setup
     IastRequestContext ctx = (IastRequestContext) provider.buildRequestContext();
-
     // when
     try (IastRequestContext closeable = ctx) {
       closeable.getTaintedObjects().taint(UUID.randomUUID(), new Range[0]);
     }
-
     // then
     assertEquals(0, ctx.getTaintedObjects().count());
-
     // when
     try (IastRequestContext closeable = ctx) {
       closeable.getTaintedObjects().taint(UUID.randomUUID(), new Range[0]);
       assertEquals(0, closeable.getTaintedObjects().count());
     }
-
     // then
     assertEquals(0, ctx.getTaintedObjects().count());
   }
@@ -155,13 +132,12 @@ class IastRequestContextTest extends DDJavaSpecification {
   void onReleaseContextOverheadContextResetIsCalled() {
     // setup
     OverheadContext overheadCtx = mock(OverheadContext.class);
-    IastRequestContext ctx =
-        new IastRequestContext(
-            TaintedObjects.build(TaintedMap.build(TaintedMap.DEFAULT_CAPACITY)), overheadCtx);
-
+    IastRequestContext ctx = new IastRequestContext(
+        TaintedObjects.build(TaintedMap.build(TaintedMap.DEFAULT_CAPACITY)),
+        overheadCtx
+    );
     // when
     provider.releaseRequestContext(ctx);
-
     // then
     verify(overheadCtx).resetMaps();
   }

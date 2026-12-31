@@ -5,7 +5,6 @@ import static org.example.TestTemplateRetryCases.ATTEMPTS_TO_PASS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -27,43 +26,43 @@ import org.junit.platform.engine.reporting.ReportEntry;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 
 public final class LegacyJupiterRunner {
-  private LegacyJupiterRunner() {}
+  private LegacyJupiterRunner() {
+  }
 
   public static void execute(String platform) throws Exception {
     URL engine = new File(System.getProperty("legacy.junit.platform." + platform)).toURI().toURL();
     URL[] urls = {engine, location(LegacyJupiterRunner.class)};
     ClassLoader original = Thread.currentThread().getContextClassLoader();
     // The agent instruments these classes as the legacy engine loads, just as in an application.
-    try (URLClassLoader loader =
-        new URLClassLoader(urls, null) {
-          /** Keeps Gradle's newer JUnit out of Muzzle's resource lookup. */
-          @Override
-          public URL getResource(String name) {
-            URL local = super.getResource(name);
-            return local != null || name.startsWith("org/junit/")
-                ? local
-                : original.getResource(name);
-          }
+    try (URLClassLoader loader = new URLClassLoader(urls, null) {
+      /**
+       * Keeps Gradle's newer JUnit out of Muzzle's resource lookup.
+       */
+      @Override
+      public URL getResource(String name) {
+        URL local = super.getResource(name);
+        return local != null || name.startsWith("org/junit/") ? local : original.getResource(name);
+      }
 
-          @Override
-          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (name.startsWith("org.junit.")
-                || name.startsWith(TestTemplateRetryCases.class.getName())
-                || name.startsWith(LegacyJupiterRunner.class.getName())) {
-              return super.loadClass(name, resolve);
-            }
-            Class<?> injected = findLoadedClass(name);
-            return injected != null ? injected : original.loadClass(name);
-          }
-        }) {
+      @Override
+      protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (name.startsWith("org.junit.")
+            || name.startsWith(TestTemplateRetryCases.class.getName())
+            || name.startsWith(LegacyJupiterRunner.class.getName())) {
+          return super.loadClass(name, resolve);
+        }
+        Class<?> injected = findLoadedClass(name);
+        return injected != null ? injected : original.loadClass(name);
+      }
+    }) {
       Thread.currentThread().setContextClassLoader(loader);
       assertEquals(engine, location(loader.loadClass(JupiterTestEngine.class.getName())));
       loader
-          .loadClass(Replay.class.getName())
-          .asSubclass(Runnable.class)
-          .getConstructor()
-          .newInstance()
-          .run();
+        .loadClass(Replay.class.getName())
+        .asSubclass(Runnable.class)
+        .getConstructor()
+        .newInstance()
+        .run();
     } finally {
       Thread.currentThread().setContextClassLoader(original);
     }
@@ -75,7 +74,6 @@ public final class LegacyJupiterRunner {
 
   public static final class Replay implements Runnable, EngineExecutionListener {
     private static final int LEAF_COUNT = 3;
-
     private final Map<UniqueId, TestDescriptor> expectedRetries = new HashMap<>();
     private final Set<UniqueId> registeredRetries = new HashSet<>();
     private int passed;
@@ -85,10 +83,10 @@ public final class LegacyJupiterRunner {
     @Override
     public void run() {
       JupiterTestEngine engine = new JupiterTestEngine();
-      EngineDiscoveryRequest request =
-          LauncherDiscoveryRequestBuilder.request()
-              .selectors(DiscoverySelectors.selectClass(TestTemplateRetryCases.class))
-              .build();
+      EngineDiscoveryRequest request = LauncherDiscoveryRequestBuilder
+        .request()
+        .selectors(DiscoverySelectors.selectClass(TestTemplateRetryCases.class))
+        .build();
       TestDescriptor root = engine.discover(request, UniqueId.forEngine(engine.getId()));
       try {
         engine.execute(new ExecutionRequest(root, this, request.getConfigurationParameters()));
@@ -116,7 +114,8 @@ public final class LegacyJupiterRunner {
           for (int retry = 1; retry < ATTEMPTS_TO_PASS; retry++) {
             expectedRetries.put(
                 descriptor.getUniqueId().append(RETRY_DESCRIPTOR_ID_SUFFIX, String.valueOf(retry)),
-                descriptor);
+                descriptor
+            );
           }
         } else {
           assertSame(original.getParent().get(), descriptor.getParent().get());
@@ -135,7 +134,9 @@ public final class LegacyJupiterRunner {
       }
     }
 
-    /** Records retry IDs separately from the dynamic tests registered by Jupiter. */
+    /**
+     * Records retry IDs separately from the dynamic tests registered by Jupiter.
+     */
     @Override
     public void dynamicTestRegistered(TestDescriptor descriptor) {
       UniqueId id = descriptor.getUniqueId();

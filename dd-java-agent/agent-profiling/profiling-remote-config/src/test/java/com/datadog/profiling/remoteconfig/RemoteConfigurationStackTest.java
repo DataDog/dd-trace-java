@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.profiling.remoteconfig.RemoteConfigurationStack.Entry;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +16,6 @@ class RemoteConfigurationStackTest {
       RemoteConfiguration.parse("{\"profilers\":{\"cpuTime\":true}}");
   private static final RemoteConfiguration WALL =
       RemoteConfiguration.parse("{\"profilers\":{\"wallTime\":true}}");
-
   private final RemoteConfigurationStack stack = new RemoteConfigurationStack();
 
   @Test

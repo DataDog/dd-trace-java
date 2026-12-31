@@ -4,7 +4,6 @@ import static datadog.trace.api.KnownTags.DB_COMMAND_CANCELLED;
 import static datadog.trace.api.KnownTags.DB_COMMAND_RESULTS_COUNT;
 import static datadog.trace.instrumentation.lettuce5.LettuceClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.lettuce5.LettuceInstrumentationUtil.expectsResponse;
-
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -12,21 +11,22 @@ import io.lettuce.core.protocol.RedisCommand;
 import net.bytebuddy.asm.Advice;
 import org.reactivestreams.Subscription;
 
-/** Instrumentation for SubscriptionCommand in version 5.3.6 and later */
+/**
+ * Instrumentation for SubscriptionCommand in version 5.3.6 and later
+ */
 public class RedisSubscriptionCommandOnCompleteAdvice {
-
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
   public static void afterComplete(
       @Advice.This RedisCommand command,
-      @Advice.FieldValue("subscription") Subscription subscription) {
-
+      @Advice.FieldValue("subscription") Subscription subscription
+  ) {
     AgentSpan span = InstrumentationContext.get(RedisCommand.class, AgentSpan.class).get(command);
 
     if (span != null) {
-      ContextStore<Subscription, RedisSubscriptionState> store =
-          InstrumentationContext.get(
-              "io.lettuce.core.RedisPublisher$RedisSubscription",
-              "datadog.trace.instrumentation.lettuce5.rx.RedisSubscriptionState");
+      ContextStore<Subscription, RedisSubscriptionState> store = InstrumentationContext.get(
+          "io.lettuce.core.RedisPublisher$RedisSubscription",
+          "datadog.trace.instrumentation.lettuce5.rx.RedisSubscriptionState"
+      );
       RedisSubscriptionState state = store.get(subscription);
       if (state != null) {
         if (state.count > 1) {

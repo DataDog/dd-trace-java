@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import jakarta.servlet.http.MappingMatch;
@@ -21,15 +20,15 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.util.ServletRequestPathUtils;
 
-/** Request values the decorator reads for {@code _dd.appsec.normalized_route}. */
+/**
+ * Request values the decorator reads for {@code _dd.appsec.normalized_route}.
+ */
 class NormalizedRouteRequestValuesTest {
-
   private static final String INCLUDE_REQUEST_URI = "jakarta.servlet.include.request_uri";
   private static final String INCLUDE_CONTEXT_PATH = "jakarta.servlet.include.context_path";
   private static final String INCLUDE_SERVLET_PATH = "jakarta.servlet.include.servlet_path";
   private static final String INCLUDE_PATH_INFO = "jakarta.servlet.include.path_info";
   private static final String INCLUDE_MAPPING = "jakarta.servlet.include.mapping";
-
   private boolean appSecActive;
 
   @BeforeEach
@@ -48,7 +47,8 @@ class NormalizedRouteRequestValuesTest {
     // the container removed the dot segments from the mapped path, Spring matched the raw path
     MockHttpServletRequest request = request("/ctx/static/x/..", "/ctx", "/static", null);
     request.setHttpServletMapping(
-        new MockHttpServletMapping("", "", "dispatcher", MappingMatch.DEFAULT));
+        new MockHttpServletMapping("", "", "dispatcher", MappingMatch.DEFAULT)
+    );
     ServletRequestPathUtils.parseAndCache(request);
 
     assertTag(request, "/static/**", "/ctx/static/{param1}");
@@ -66,7 +66,8 @@ class NormalizedRouteRequestValuesTest {
     MockHttpServletRequest request = included("/ctx/api", "/api", null);
     request.setAttribute(
         INCLUDE_MAPPING,
-        new MockHttpServletMapping("api", "/api/*", "dispatcher", MappingMatch.PATH));
+        new MockHttpServletMapping("api", "/api/*", "dispatcher", MappingMatch.PATH)
+    );
     ServletRequestPathUtils.parseAndCache(request);
 
     assertTag(request, "/a", "/ctx/api/a");
@@ -76,10 +77,13 @@ class NormalizedRouteRequestValuesTest {
   void exactMountUrlOfAPathMappingKeepsTheServletPath() {
     MockHttpServletRequest request = request("/ctx/api", "/ctx", "/api", null);
     request.setHttpServletMapping(
-        new MockHttpServletMapping("", "/api/*", "dispatcher", MappingMatch.PATH));
+        new MockHttpServletMapping("", "/api/*", "dispatcher", MappingMatch.PATH)
+    );
     ServletRequestPathUtils.parseAndCache(request);
     request.setAttribute(
-        HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Collections.singletonMap("rest", ""));
+        HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE,
+        Collections.singletonMap("rest", "")
+    );
 
     assertTag(request, "/{*rest}", "/ctx/api");
   }
@@ -89,7 +93,9 @@ class NormalizedRouteRequestValuesTest {
     // no servlet mount applied by Spring: the matched pattern includes the servlet path
     MockHttpServletRequest request = request("/ctx/api/users/42", "/ctx", "/api", "/users/42");
     request.setAttribute(
-        ServletRequestPathUtils.PATH_ATTRIBUTE, RequestPath.parse("/ctx/api/users/42", "/ctx"));
+        ServletRequestPathUtils.PATH_ATTRIBUTE,
+        RequestPath.parse("/ctx/api/users/42", "/ctx")
+    );
 
     assertTag(request, "/api/users/{id}", "/ctx/api/users/{id}");
   }
@@ -99,7 +105,8 @@ class NormalizedRouteRequestValuesTest {
     // UrlPathHelper returns the path within the application when nothing follows the servlet path
     MockHttpServletRequest request = request("/ctx/api", "/ctx", "/api", null);
     request.setHttpServletMapping(
-        new MockHttpServletMapping("", "/api/*", "dispatcher", MappingMatch.PATH));
+        new MockHttpServletMapping("", "/api/*", "dispatcher", MappingMatch.PATH)
+    );
 
     assertTag(request, "/api", "/ctx/api");
   }
@@ -120,14 +127,19 @@ class NormalizedRouteRequestValuesTest {
     assertTag(
         cachedLookupPath("/ctx/static/%3Bfoo", "/static/;foo"),
         "/static/**",
-        "/ctx/static/{param1}");
+        "/ctx/static/{param1}"
+    );
     // removeSemicolonContent=false: AntPathMatcher matched the ';' parameters as content
     assertTag(
-        cachedLookupPath("/ctx/static/;v=1", "/static/;v=1"), "/static/**", "/ctx/static/{param1}");
+        cachedLookupPath("/ctx/static/;v=1", "/static/;v=1"),
+        "/static/**",
+        "/ctx/static/{param1}"
+    );
     assertTag(
         cachedLookupPath("/ctx/static/a;v=1/b", "/static/a;v=1/b"),
         "/static/**",
-        "/ctx/static/{param1}");
+        "/ctx/static/{param1}"
+    );
   }
 
   @Test
@@ -140,7 +152,8 @@ class NormalizedRouteRequestValuesTest {
   void exactUrlOfADefaultMappingIsNotAMount() {
     MockHttpServletRequest request = request("/ctx/api", "/ctx", "/api", null);
     request.setHttpServletMapping(
-        new MockHttpServletMapping("api", "/", "dispatcher", MappingMatch.DEFAULT));
+        new MockHttpServletMapping("api", "/", "dispatcher", MappingMatch.DEFAULT)
+    );
 
     assertTag(request, "/api", "/ctx/api");
   }
@@ -155,13 +168,12 @@ class NormalizedRouteRequestValuesTest {
 
   @Test
   void neverThrowsOnABrokenRequest() {
-    MockHttpServletRequest request =
-        new MockHttpServletRequest() {
-          @Override
-          public String getRequestURI() {
-            throw new IllegalStateException("broken");
-          }
-        };
+    MockHttpServletRequest request = new MockHttpServletRequest() {
+      @Override
+      public String getRequestURI() {
+        throw new IllegalStateException("broken");
+      }
+    };
     AgentSpan span = span();
 
     SpringWebHttpServerDecorator.tagNormalizedRoute(span, request, "/a/{id}");
@@ -169,9 +181,14 @@ class NormalizedRouteRequestValuesTest {
     verify(span, never()).setTag(anyString(), anyString());
   }
 
-  /** Request including {@code requestUri} from {@code /ctx/main}, as the container describes it. */
+  /**
+   * Request including {@code requestUri} from {@code /ctx/main}, as the container describes it.
+   */
   private static MockHttpServletRequest included(
-      String requestUri, String servletPath, String pathInfo) {
+      String requestUri,
+      String servletPath,
+      String pathInfo
+  ) {
     MockHttpServletRequest request = request("/ctx/main", "/ctx", "/main", null);
     request.setAttribute(INCLUDE_REQUEST_URI, requestUri);
     request.setAttribute(INCLUDE_CONTEXT_PATH, "/ctx");
@@ -183,7 +200,11 @@ class NormalizedRouteRequestValuesTest {
   }
 
   private static MockHttpServletRequest request(
-      String requestUri, String contextPath, String servletPath, String pathInfo) {
+      String requestUri,
+      String contextPath,
+      String servletPath,
+      String pathInfo
+  ) {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", requestUri);
     request.setContextPath(contextPath);
     request.setServletPath(servletPath);
@@ -194,7 +215,8 @@ class NormalizedRouteRequestValuesTest {
   private static MockHttpServletRequest parsedRequestPath(String requestUri) {
     MockHttpServletRequest request = request(requestUri, "/ctx", "", null);
     request.setHttpServletMapping(
-        new MockHttpServletMapping("", "/", "dispatcher", MappingMatch.DEFAULT));
+        new MockHttpServletMapping("", "/", "dispatcher", MappingMatch.DEFAULT)
+    );
     ServletRequestPathUtils.parseAndCache(request);
     return request;
   }

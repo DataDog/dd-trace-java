@@ -19,7 +19,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.profiling.remoteconfig.RemoteConfigurationStack.Entry;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.remoteconfig.ConfigurationPoller;
@@ -45,15 +44,20 @@ import org.tabletest.junit.TableTest;
 class ProfilingConfigPollerTest {
   private static final String ENV = "staging";
   private static final String SERVICE = "my-app";
-
-  @Mock private Config config;
-  @Mock private SharedCommunicationObjects sco;
-  @Mock private ConfigurationPoller poller;
-  @Mock private ProfilingConfigHandler handler;
-  @Mock private PollingRateHinter hinter;
-  @Captor private ArgumentCaptor<ProductListener> listenerCaptor;
-  @Captor private ArgumentCaptor<RemoteConfigurationStack> stackCaptor;
-
+  @Mock
+  private Config config;
+  @Mock
+  private SharedCommunicationObjects sco;
+  @Mock
+  private ConfigurationPoller poller;
+  @Mock
+  private ProfilingConfigHandler handler;
+  @Mock
+  private PollingRateHinter hinter;
+  @Captor
+  private ArgumentCaptor<ProductListener> listenerCaptor;
+  @Captor
+  private ArgumentCaptor<RemoteConfigurationStack> stackCaptor;
   private ProfilingConfigPoller profilingConfigPoller;
 
   @BeforeEach
@@ -101,7 +105,8 @@ class ProfilingConfigPollerTest {
     listener.accept(
         configKey("b"),
         json("{\"profilers\":{\"wallTime\":true},\"targets\":[{\"service\":\"my-app\"}]}"),
-        hinter);
+        hinter
+    );
     listener.commit(hinter);
 
     RemoteConfigurationStack stack = committedStack();
@@ -118,7 +123,10 @@ class ProfilingConfigPollerTest {
     listener.accept(configKey("a"), targeted("\"cpuTime\":true,\"wallTime\":false"), hinter);
     listener.commit(hinter);
 
-    RemoteConfiguration stored = committedStack().lowestToHighestPriority().get(0).configuration();
+    RemoteConfiguration stored = committedStack()
+      .lowestToHighestPriority()
+      .get(0)
+      .configuration();
     assertEquals(true, stored.get(CPU_TIME));
     assertEquals(false, stored.get(WALL_TIME));
   }
@@ -126,18 +134,22 @@ class ProfilingConfigPollerTest {
   @Test
   void acceptedConfigIsStoredWithThePriorityOfItsTargets() throws Exception {
     ProductListener listener = startAndCaptureListener();
-
     // the priority doesn't depend on the config id
     listener.accept(
         configKey("a"),
         json("{\"profilers\":{\"cpuTime\":true},\"targets\":[{\"service\":\"my-app\"}]}"),
-        hinter);
+        hinter
+    );
     listener.accept(
         configKey("z"),
         json("{\"profilers\":{\"cpuTime\":false},\"targets\":[{\"env\":\"staging\"}]}"),
-        hinter);
+        hinter
+    );
     listener.accept(
-        configKey("y"), json("{\"profilers\":{\"cpuTime\":false},\"targets\":[{}]}"), hinter);
+        configKey("y"),
+        json("{\"profilers\":{\"cpuTime\":false},\"targets\":[{}]}"),
+        hinter
+    );
     listener.commit(hinter);
 
     RemoteConfigurationStack stack = committedStack();
@@ -156,7 +168,10 @@ class ProfilingConfigPollerTest {
     listener.accept(configKey("b"), json("{\"targets\":[{\"service\":\"my-app\"}]}"), hinter);
     // settings alone don't make a profiling config either
     listener.accept(
-        configKey("c"), json("{\"settings\":{},\"targets\":[{\"service\":\"my-app\"}]}"), hinter);
+        configKey("c"),
+        json("{\"settings\":{},\"targets\":[{\"service\":\"my-app\"}]}"),
+        hinter
+    );
     listener.commit(hinter);
 
     assertTrue(committedStack().isEmpty());
@@ -167,10 +182,11 @@ class ProfilingConfigPollerTest {
     ProductListener listener = startAndCaptureListener();
     listener.accept(configKey("a"), targeted("\"cpuTime\":true"), hinter);
 
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () -> listener.accept(configKey("a"), json("{\"profilers\":{"), hinter));
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("a"),
+        json("{\"profilers\":{"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertEquals("APM_PROFILING config a ignored: payload is not an object", error.getMessage());
@@ -188,15 +204,11 @@ class ProfilingConfigPollerTest {
     ProductListener listener = startAndCaptureListener();
     listener.accept(configKey("a"), targeted("\"cpuTime\":true"), hinter);
 
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () ->
-                listener.accept(
-                    configKey("a"),
-                    json(
-                        "{\"profilers\":" + profilers + ",\"targets\":[{\"service\":\"my-app\"}]}"),
-                    hinter));
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("a"),
+        json("{\"profilers\":" + profilers + ",\"targets\":[{\"service\":\"my-app\"}]}"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertEquals("APM_PROFILING config a ignored: profilers is not an object", error.getMessage());
@@ -258,26 +270,21 @@ class ProfilingConfigPollerTest {
   @Test
   void configWithOnlyMalformedTargetsIsDroppedAndReported() throws Exception {
     ProductListener listener = startAndCaptureListener();
-
     // a target that isn't valid must not be taken for one that matches every service
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () ->
-                listener.accept(
-                    configKey("service-not-a-string"),
-                    json("{\"profilers\":{\"cpuTime\":true},\"targets\":[{\"service\":123}]}"),
-                    hinter));
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("service-not-a-string"),
+        json("{\"profilers\":{\"cpuTime\":true},\"targets\":[{\"service\":123}]}"),
+        hinter
+    ));
     assertEquals(
         "APM_PROFILING config service-not-a-string ignored: targets[0] is invalid; no valid targets",
-        error.getMessage());
-    assertThrows(
-        IOException.class,
-        () ->
-            listener.accept(
-                configKey("targets-not-an-array"),
-                json("{\"profilers\":{\"cpuTime\":true},\"targets\":{}}"),
-                hinter));
+        error.getMessage()
+    );
+    assertThrows(IOException.class, () -> listener.accept(
+        configKey("targets-not-an-array"),
+        json("{\"profilers\":{\"cpuTime\":true},\"targets\":{}}"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertTrue(committedStack().isEmpty());
@@ -287,23 +294,25 @@ class ProfilingConfigPollerTest {
   void invalidFieldsAreReportedWhileTheValidOnesApply() throws Exception {
     ProductListener listener = startAndCaptureListener();
 
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () ->
-                listener.accept(
-                    configKey("a"),
-                    json(
-                        "{\"profilers\":{\"cpuTime\":true,\"wallTime\":\"yes\"},"
-                            + "\"targets\":[{\"service\":\"my-app\"},{\"service\":1}]}"),
-                    hinter));
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("a"),
+        json(
+            "{\"profilers\":{\"cpuTime\":true,\"wallTime\":\"yes\"},"
+            + "\"targets\":[{\"service\":\"my-app\"},{\"service\":1}]}"
+        ),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertEquals(
         "APM_PROFILING config a applied without its invalid parts: "
-            + "profilers.wallTime is not a boolean; targets[1] is invalid",
-        error.getMessage());
-    RemoteConfiguration stored = committedStack().lowestToHighestPriority().get(0).configuration();
+        + "profilers.wallTime is not a boolean; targets[1] is invalid",
+        error.getMessage()
+    );
+    RemoteConfiguration stored = committedStack()
+      .lowestToHighestPriority()
+      .get(0)
+      .configuration();
     assertEquals(true, stored.get(CPU_TIME));
     assertEquals(null, stored.get(WALL_TIME));
   }
@@ -321,20 +330,22 @@ class ProfilingConfigPollerTest {
         configKey("all-off"),
         targeted(
             "\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
-                + "\"heapSize\":false,\"allocations\":false"),
-        hinter);
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () ->
-                listener.accept(
-                    configKey("invalid"), targeted("\"cpuTime\":\"yes\",\"wallTime\":1"), hinter));
+            + "\"heapSize\":false,\"allocations\":false"
+        ),
+        hinter
+    );
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("invalid"),
+        targeted("\"cpuTime\":\"yes\",\"wallTime\":1"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertEquals(
         "APM_PROFILING config invalid ignored: "
-            + "profilers.cpuTime is not a boolean; profilers.wallTime is not a boolean",
-        error.getMessage());
+        + "profilers.cpuTime is not a boolean; profilers.wallTime is not a boolean",
+        error.getMessage()
+    );
     RemoteConfigurationStack stack = committedStack();
     assertEquals(asList("all-off"), new ArrayList<>(stack.configIds()));
     assertTrue(stack.merged().disablesEverything());
@@ -353,16 +364,21 @@ class ProfilingConfigPollerTest {
         configKey("all-off"),
         targeted(
             "\"cpuTime\":false,\"wallTime\":false,\"heapObjects\":false,"
-                + "\"heapSize\":false,\"allocations\":false"),
-        hinter);
-    IOException error =
-        assertThrows(
-            IOException.class,
-            () -> listener.accept(configKey("typo"), targeted("\"cputime\":false"), hinter));
+            + "\"heapSize\":false,\"allocations\":false"
+        ),
+        hinter
+    );
+    IOException error = assertThrows(IOException.class, () -> listener.accept(
+        configKey("typo"),
+        targeted("\"cputime\":false"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertEquals(
-        "APM_PROFILING config typo ignored: profilers sets no known feature", error.getMessage());
+        "APM_PROFILING config typo ignored: profilers sets no known feature",
+        error.getMessage()
+    );
     RemoteConfigurationStack stack = committedStack();
     assertEquals(asList("all-off"), new ArrayList<>(stack.configIds()));
     assertTrue(stack.merged().disablesEverything());
@@ -380,12 +396,14 @@ class ProfilingConfigPollerTest {
         configKey("a"),
         json(
             "{\"profilers\":{\"cpuTime\":true},"
-                + "\"targets\":[{\"service\":\"not-"
-                + SERVICE
-                + "\",\"env\":\"not-"
-                + ENV
-                + "\"}]}"),
-        hinter);
+            + "\"targets\":[{\"service\":\"not-"
+            + SERVICE
+            + "\",\"env\":\"not-"
+            + ENV
+            + "\"}]}"
+        ),
+        hinter
+    );
     listener.commit(hinter);
 
     assertTrue(committedStack().contains(configKey("a")));
@@ -396,13 +414,11 @@ class ProfilingConfigPollerTest {
     ProductListener listener = startAndCaptureListener();
 
     listener.accept(configKey("a"), targeted("\"cpuTime\":true"), hinter);
-    assertThrows(
-        IOException.class,
-        () ->
-            listener.accept(
-                configKey("a"),
-                json("{\"profilers\":{\"cpuTime\":true},\"targets\":[{\"service\":1}]}"),
-                hinter));
+    assertThrows(IOException.class, () -> listener.accept(
+        configKey("a"),
+        json("{\"profilers\":{\"cpuTime\":true},\"targets\":[{\"service\":1}]}"),
+        hinter
+    ));
     listener.commit(hinter);
 
     assertTrue(committedStack().isEmpty());
@@ -468,16 +484,19 @@ class ProfilingConfigPollerTest {
     return stackCaptor.getValue();
   }
 
-  /** A payload targeting this application that sets the given profilers. */
+  /**
+   * A payload targeting this application that sets the given profilers.
+   */
   private static byte[] targeted(String profilers) {
     return json(
         "{\"profilers\":{"
-            + profilers
-            + "},\"targets\":[{\"env\":\""
-            + ENV
-            + "\",\"service\":\""
-            + SERVICE
-            + "\"}]}");
+        + profilers
+        + "},\"targets\":[{\"env\":\""
+        + ENV
+        + "\",\"service\":\""
+        + SERVICE
+        + "\"}]}"
+    );
   }
 
   private static byte[] json(String json) {

@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
@@ -52,11 +51,12 @@ import org.tabletest.junit.TableTest;
  * callbacks are replaced by a {@link JettyDecorator} subclass.
  */
 class JettyCommitResponseHelperTest {
-
-  private static final Flow.Action.RequestBlockingAction RBA =
-      new Flow.Action.RequestBlockingAction(
-          413, BlockingContentType.JSON, singletonMap("X-Extra", "value"), "rid-1");
-
+  private static final Flow.Action.RequestBlockingAction RBA = new Flow.Action.RequestBlockingAction(
+      413,
+      BlockingContentType.JSON,
+      singletonMap("X-Extra", "value"),
+      "rid-1"
+  );
   private final Map<String, Object> attributes = new HashMap<>();
   private final HttpFields.Mutable headers = HttpFields.build();
   private final List<ByteBuffer> writes = new ArrayList<>();
@@ -74,34 +74,28 @@ class JettyCommitResponseHelperTest {
   private int blockFailures;
   private int originalSucceeded;
   private Throwable originalFailure;
+  private final TraceSegment segment = proxy(TraceSegment.class, (name, args) -> {
+    if ("effectivelyBlocked".equals(name)) {
+      effectivelyBlocked++;
+    }
+    return null;
+  });
+  private final Callback original = new Callback() {
+    @Override
+    public void succeeded() {
+      originalSucceeded++;
+    }
 
-  private final TraceSegment segment =
-      proxy(
-          TraceSegment.class,
-          (name, args) -> {
-            if ("effectivelyBlocked".equals(name)) {
-              effectivelyBlocked++;
-            }
-            return null;
-          });
+    @Override
+    public void failed(Throwable x) {
+      originalFailure = x;
+    }
 
-  private final Callback original =
-      new Callback() {
-        @Override
-        public void succeeded() {
-          originalSucceeded++;
-        }
-
-        @Override
-        public void failed(Throwable x) {
-          originalFailure = x;
-        }
-
-        @Override
-        public InvocationType getInvocationType() {
-          return NON_BLOCKING;
-        }
-      };
+    @Override
+    public InvocationType getInvocationType() {
+      return NON_BLOCKING;
+    }
+  };
 
   @TableTest({
     "Scenario           | Context | Span  | Request Context | Committed | Ignore Commit | Status",
@@ -118,7 +112,8 @@ class JettyCommitResponseHelperTest {
       boolean hasReqCtx,
       boolean committed,
       boolean ignoreCommit,
-      int status) {
+      int status
+  ) {
     if (hasContext) {
       attributes.put(DD_CONTEXT_ATTRIBUTE, hasSpan ? context(hasReqCtx) : fake(Context.class));
     }
@@ -167,7 +162,8 @@ class JettyCommitResponseHelperTest {
     byte[] expectedBody = BlockingActionHelper.getTemplate(TemplateType.JSON, "rid-1");
     assertEquals(
         BlockingActionHelper.getContentType(TemplateType.JSON),
-        headers.get(HttpHeader.CONTENT_TYPE));
+        headers.get(HttpHeader.CONTENT_TYPE)
+    );
     assertEquals(1, writes.size());
     assertArrayEquals(expectedBody, toBytes(writes.get(0)));
     Callback wrapped = writeCallbacks.get(0);
@@ -229,19 +225,18 @@ class JettyCommitResponseHelperTest {
     completeWritesInline = true;
     RequestContext reqCtx = requestContext();
     boolean[] laterBlock = new boolean[1];
-    Callback callingBrf =
-        new Callback() {
-          @Override
-          public void succeeded() {
-            // e.g. an async WriteListener whose next step triggers a RASP block
-            laterBlock[0] = jettyBrf.tryCommitBlockingResponse(reqCtx, RBA);
-          }
+    Callback callingBrf = new Callback() {
+      @Override
+      public void succeeded() {
+        // e.g. an async WriteListener whose next step triggers a RASP block
+        laterBlock[0] = jettyBrf.tryCommitBlockingResponse(reqCtx, RBA);
+      }
 
-          @Override
-          public InvocationType getInvocationType() {
-            return NON_BLOCKING;
-          }
-        };
+      @Override
+      public InvocationType getInvocationType() {
+        return NON_BLOCKING;
+      }
+    };
 
     assertTrue(JettyCommitResponseHelper.tryBlockOnCommit(decorator, response, callingBrf));
 
@@ -292,7 +287,8 @@ class JettyCommitResponseHelperTest {
     assertEquals(
         singletonList("succeeded effectivelyBlocked=1 originalSucceeded=1 originalFailed=false"),
         handlerEvents,
-        "replayed after the segment is marked and after the original write callback");
+        "replayed after the segment is marked and after the original write callback"
+    );
     assertEquals(1, originalSucceeded);
   }
 
@@ -311,7 +307,8 @@ class JettyCommitResponseHelperTest {
     assertEquals(
         singletonList("succeeded effectivelyBlocked=0 originalSucceeded=0 originalFailed=true"),
         handlerEvents,
-        "replayed with its own outcome, after the original write callback failed");
+        "replayed with its own outcome, after the original write callback failed"
+    );
     assertEquals(1, blockFailures);
     assertSame(failure, originalFailure);
     assertTrue(jettyBrf.isBlockingResponseInitiated(), "an accepted write keeps the claim");
@@ -328,32 +325,28 @@ class JettyCommitResponseHelperTest {
     List<String> handlerEvents = new ArrayList<>();
     Callback handlerCallback = jettyBrf.deferCompletion(handlerCallback(handlerEvents));
     RuntimeException appFailure = new IllegalStateException("app write callback");
-    Callback throwing =
-        new Callback() {
-          @Override
-          public void succeeded() {
-            throw appFailure;
-          }
+    Callback throwing = new Callback() {
+      @Override
+      public void succeeded() {
+        throw appFailure;
+      }
 
-          @Override
-          public void failed(Throwable x) {
-            throw appFailure;
-          }
-        };
+      @Override
+      public void failed(Throwable x) {
+        throw appFailure;
+      }
+    };
 
     assertTrue(JettyCommitResponseHelper.tryBlockOnCommit(decorator, response, throwing));
     handlerCallback.succeeded();
     Callback writeCallback = writeCallbacks.get(0);
-    RuntimeException thrown =
-        assertThrows(
-            IllegalStateException.class,
-            () -> {
-              if (writeSucceeds) {
-                writeCallback.succeeded();
-              } else {
-                writeCallback.failed(new IOException("client gone"));
-              }
-            });
+    RuntimeException thrown = assertThrows(IllegalStateException.class, () -> {
+      if (writeSucceeds) {
+        writeCallback.succeeded();
+      } else {
+        writeCallback.failed(new IOException("client gone"));
+      }
+    });
 
     assertSame(appFailure, thrown, "the original callback failure still reaches Jetty");
     assertEquals(1, handlerEvents.size(), "the parked completion is replayed anyway");
@@ -364,14 +357,12 @@ class JettyCommitResponseHelperTest {
     Response response = response();
     JettyBlockResponseFunction jettyBrf = blockingJettyBrf(response);
     List<String> handlerEvents = new ArrayList<>();
-    Callback handlerCallback =
-        jettyBrf.deferCompletion(
-            new Callback() {
-              @Override
-              public void succeeded() {
-                handlerEvents.add("succeeded claimed=" + jettyBrf.isBlockingResponseInitiated());
-              }
-            });
+    Callback handlerCallback = jettyBrf.deferCompletion(new Callback() {
+      @Override
+      public void succeeded() {
+        handlerEvents.add("succeeded claimed=" + jettyBrf.isBlockingResponseInitiated());
+      }
+    });
     // a completion racing with the write: parked, since the write is marked in flight before it
     onWrite = handlerCallback::succeeded;
     writeFailure = new IllegalStateException("write pending");
@@ -392,7 +383,8 @@ class JettyCommitResponseHelperTest {
     assertEquals(
         NON_BLOCKING,
         writeCallbacks.get(0).getInvocationType(),
-        "without the wrapper the original callback type is kept");
+        "without the wrapper the original callback type is kept"
+    );
     writeCallbacks.get(0).succeeded();
 
     assertEquals(1, effectivelyBlocked);
@@ -412,7 +404,8 @@ class JettyCommitResponseHelperTest {
     assertEquals(
         BLOCKING,
         writeCallbacks.get(0).getInvocationType(),
-        "the write callback may replay the BLOCKING Handler completion");
+        "the write callback may replay the BLOCKING Handler completion"
+    );
   }
 
   /**
@@ -428,24 +421,30 @@ class JettyCommitResponseHelperTest {
     return jettyBrf;
   }
 
-  /** The request context of the span registered by {@link #blockingJettyBrf}. */
+  /**
+   * The request context of the span registered by {@link #blockingJettyBrf}.
+   */
   private RequestContext requestContext() {
-    return AgentSpan.fromContext((Context) attributes.get(DD_CONTEXT_ATTRIBUTE))
-        .getRequestContext();
+    return AgentSpan
+      .fromContext((Context) attributes.get(DD_CONTEXT_ATTRIBUTE))
+      .getRequestContext();
   }
 
-  /** Records completions with the write callback state seen at that moment. */
+  /**
+   * Records completions with the write callback state seen at that moment.
+   */
   private Callback handlerCallback(List<String> events) {
     return new Callback() {
       @Override
       public void succeeded() {
         events.add(
             "succeeded effectivelyBlocked="
-                + effectivelyBlocked
-                + " originalSucceeded="
-                + originalSucceeded
-                + " originalFailed="
-                + (originalFailure != null));
+            + effectivelyBlocked
+            + " originalSucceeded="
+            + originalSucceeded
+            + " originalFailed="
+            + (originalFailure != null)
+        );
       }
 
       @Override
@@ -494,95 +493,84 @@ class JettyCommitResponseHelperTest {
   }
 
   private Response response() {
-    Request request =
-        proxy(
-            Request.class,
-            (name, args) -> {
-              switch (name) {
-                case "getAttribute":
-                  return attributes.get((String) args[0]);
-                case "setAttribute":
-                  return attributes.put((String) args[0], args[1]);
-                case "getMethod":
-                  return "GET";
-                case "getHeaders":
-                  return HttpFields.EMPTY;
-                default:
-                  throw new UnsupportedOperationException(name);
-              }
-            });
-    return proxy(
-        Response.class,
-        (name, args) -> {
-          switch (name) {
-            case "isCommitted":
-              return committed;
-            case "getRequest":
-              return request;
-            case "getStatus":
-              return status;
-            case "setStatus":
-              status = (Integer) args[0];
-              return null;
-            case "getHeaders":
-              return headers;
-            case "reset":
-              if (resetFailure != null) {
-                throw resetFailure;
-              }
-              resets++;
-              status = 0;
-              headers.clear();
-              return null;
-            case "write":
-              if (onWrite != null) {
-                onWrite.run();
-              }
-              if (writeFailure != null) {
-                throw writeFailure;
-              }
-              writes.add((ByteBuffer) args[1]);
-              writeCallbacks.add((Callback) args[2]);
-              committed = true;
-              if (completeWritesInline) {
-                ((Callback) args[2]).succeeded();
-              }
-              return null;
-            default:
-              throw new UnsupportedOperationException(name);
+    Request request = proxy(Request.class, (name, args) -> {
+      switch (name) {
+        case "getAttribute":
+          return attributes.get((String) args[0]);
+        case "setAttribute":
+          return attributes.put((String) args[0], args[1]);
+        case "getMethod":
+          return "GET";
+        case "getHeaders":
+          return HttpFields.EMPTY;
+        default:
+          throw new UnsupportedOperationException(name);
+      }
+    });
+    return proxy(Response.class, (name, args) -> {
+      switch (name) {
+        case "isCommitted":
+          return committed;
+        case "getRequest":
+          return request;
+        case "getStatus":
+          return status;
+        case "setStatus":
+          status = (Integer) args[0];
+          return null;
+        case "getHeaders":
+          return headers;
+        case "reset":
+          if (resetFailure != null) {
+            throw resetFailure;
           }
-        });
+          resets++;
+          status = 0;
+          headers.clear();
+          return null;
+        case "write":
+          if (onWrite != null) {
+            onWrite.run();
+          }
+          if (writeFailure != null) {
+            throw writeFailure;
+          }
+          writes.add((ByteBuffer) args[1]);
+          writeCallbacks.add((Callback) args[2]);
+          committed = true;
+          if (completeWritesInline) {
+            ((Callback) args[2]).succeeded();
+          }
+          return null;
+        default:
+          throw new UnsupportedOperationException(name);
+      }
+    });
   }
 
   private Context context(boolean hasReqCtx) {
-    AppSecContext appSecCtx =
-        proxy(
-            AppSecContext.class,
-            (name, args) -> {
-              if ("reportBlockFailure".equals(name)) {
-                blockFailures++;
-              }
-              return null;
-            });
-    RequestContext reqCtx =
-        proxy(
-            RequestContext.class,
-            (name, args) -> {
-              switch (name) {
-                case "getTraceSegment":
-                  return segment;
-                case "getBlockResponseFunction":
-                  return brf;
-                case "getData":
-                  return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
-                default:
-                  return null;
-              }
-            });
-    AgentSpan span =
-        proxy(
-            AgentSpan.class,
-            (name, args) -> "getRequestContext".equals(name) && hasReqCtx ? reqCtx : null);
+    AppSecContext appSecCtx = proxy(AppSecContext.class, (name, args) -> {
+      if ("reportBlockFailure".equals(name)) {
+        blockFailures++;
+      }
+      return null;
+    });
+    RequestContext reqCtx = proxy(RequestContext.class, (name, args) -> {
+      switch (name) {
+        case "getTraceSegment":
+          return segment;
+        case "getBlockResponseFunction":
+          return brf;
+        case "getData":
+          return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
+        default:
+          return null;
+      }
+    });
+    AgentSpan span = proxy(AgentSpan.class, (name, args) -> "getRequestContext".equals(name)
+        && hasReqCtx
+        ? reqCtx
+        : null);
     return proxy(Context.class, (name, args) -> "get".equals(name) ? span : null);
   }
 
@@ -598,7 +586,8 @@ class JettyCommitResponseHelperTest {
         AgentSpan span,
         RESP carrier,
         int status,
-        AgentPropagation.ContextVisitor<RESP> contextVisitor) {
+        AgentPropagation.ContextVisitor<RESP> contextVisitor
+    ) {
       calls++;
       this.status = status;
       this.visitor = contextVisitor;

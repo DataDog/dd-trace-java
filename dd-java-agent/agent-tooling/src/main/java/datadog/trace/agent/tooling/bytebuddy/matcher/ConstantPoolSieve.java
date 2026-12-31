@@ -17,7 +17,6 @@ import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_NA
 import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_PACKAGE_TAG;
 import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_STRING_TAG;
 import static datadog.trace.agent.tooling.bytebuddy.csi.ConstantPool.CONSTANT_UTF8_TAG;
-
 import datadog.trace.util.StringIndex;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -42,22 +41,25 @@ import java.util.Set;
  * ASCII, for which modified UTF-8 is plain ASCII.
  */
 public final class ConstantPoolSieve {
-  /** Marks a needle as a prefix. */
+  /**
+   * Marks a needle as a prefix.
+   */
   public static final char PREFIX_MARKER = '*';
-
-  /** The needles looked for, with each one's id in {@link #idBySlot}. */
+  /**
+   * The needles looked for, with each one's id in {@link #idBySlot}.
+   */
   private final StringIndex index;
-
   private final int[] idBySlot;
-
   private final byte[][] needles;
   private final int maxLength;
   private final byte[][] prefixes;
-
-  /** byLengthAndFirst[length][firstByte] -> ids of the candidate exact needles, or null. */
+  /**
+   * byLengthAndFirst[length][firstByte] -> ids of the candidate exact needles, or null.
+   */
   private final int[][][] byLengthAndFirst;
-
-  /** prefixesByFirst[firstByte] -> indexes into {@link #prefixes}, or null. */
+  /**
+   * prefixesByFirst[firstByte] -> indexes into {@link #prefixes}, or null.
+   */
   private final int[][] prefixesByFirst = new int[256][];
 
   public ConstantPoolSieve(Collection<String> names) {
@@ -65,17 +67,18 @@ public final class ConstantPoolSieve {
     Set<String> prefixed = new HashSet<>();
     for (String name : names) {
       if (name.isEmpty() || !isAscii(name)) {
-        continue; // can't look for it, so callers treat it as present
+        // can't look for it, so callers treat it as present
+        continue;
       }
       if (name.charAt(name.length() - 1) == PREFIX_MARKER) {
         if (name.length() > 1) {
-          prefixed.add(name); // an empty prefix matches anything, so leave it out
+          // an empty prefix matches anything, so leave it out
+          prefixed.add(name);
         }
       } else {
         exact.add(name);
       }
     }
-
     // exact needles have ids [0, needles.length); prefixes follow
     String[] byId = new String[exact.size() + prefixed.size()];
     needles = new byte[exact.size()][];
@@ -125,7 +128,9 @@ public final class ConstantPoolSieve {
     return grown;
   }
 
-  /** Number of distinct needles the sieve looks for. */
+  /**
+   * Number of distinct needles the sieve looks for.
+   */
   public int size() {
     return needles.length + prefixes.length;
   }
@@ -138,7 +143,9 @@ public final class ConstantPoolSieve {
     return index.lookupOrDefault(idBySlot, needle, -1);
   }
 
-  /** A result set sized for every id, so {@link #scan} never grows it; reuse it after clearing. */
+  /**
+   * A result set sized for every id, so {@link #scan} never grows it; reuse it after clearing.
+   */
   public BitSet newResult() {
     return new BitSet(size());
   }
@@ -159,7 +166,8 @@ public final class ConstantPoolSieve {
           || (bytecode[1] & 0xFF) != 0xFE
           || (bytecode[2] & 0xFF) != 0xBA
           || (bytecode[3] & 0xFF) != 0xBE) {
-        return false; // not a class file
+        // not a class file
+        return false;
       }
       int count = ((bytecode[8] & 0xFF) << 8) | (bytecode[9] & 0xFF);
       int offset = 10;
@@ -168,7 +176,8 @@ public final class ConstantPoolSieve {
         switch (tag) {
           case CONSTANT_UTF8_TAG:
             int length = ((bytecode[offset + 1] & 0xFF) << 8) | (bytecode[offset + 2] & 0xFF);
-            int start = offset + 3; // tag + u2 length, then the bytes
+            // tag + u2 length, then the bytes
+            int start = offset + 3;
             if (length > 0) {
               if (length <= maxLength) {
                 int[][] byFirst = byLengthAndFirst[length];
@@ -203,30 +212,38 @@ public final class ConstantPoolSieve {
           case CONSTANT_NAME_AND_TYPE_TAG:
           case CONSTANT_DYNAMIC_TAG:
           case CONSTANT_INVOKE_DYNAMIC_TAG:
-            offset += 5; // tag + u4 (a 4-byte value, or two u2 indexes)
+            // tag + u4 (a 4-byte value, or two u2 indexes)
+            offset += 5;
             break;
           case CONSTANT_LONG_TAG:
           case CONSTANT_DOUBLE_TAG:
-            offset += 9; // tag + u8
-            cpIndex++; // a long or double takes two constant pool slots
+            // tag + u8
+            offset += 9;
+            // a long or double takes two constant pool slots
+            cpIndex++;
             break;
           case CONSTANT_CLASS_TAG:
           case CONSTANT_STRING_TAG:
           case CONSTANT_METHOD_TYPE_TAG:
           case CONSTANT_MODULE_TAG:
           case CONSTANT_PACKAGE_TAG:
-            offset += 3; // tag + u2 index
+            // tag + u2 index
+            offset += 3;
             break;
           case CONSTANT_METHOD_HANDLE_TAG:
-            offset += 4; // tag + u1 reference kind + u2 index
+            // tag + u1 reference kind + u2 index
+            offset += 4;
             break;
           default:
-            return false; // unknown tag: can't walk any further
+            // unknown tag: can't walk any further
+            return false;
         }
       }
-      return offset <= bytecode.length; // the last entry must end within the class file
+      // the last entry must end within the class file
+      return offset <= bytecode.length;
     } catch (ArrayIndexOutOfBoundsException e) {
-      return false; // truncated class file
+      // truncated class file
+      return false;
     }
   }
 
@@ -243,7 +260,8 @@ public final class ConstantPoolSieve {
     for (int i = 0; i < name.length(); i++) {
       char c = name.charAt(i);
       if (c == 0 || c > 0x7F) {
-        return false; // modified UTF-8 encodes these differently
+        // modified UTF-8 encodes these differently
+        return false;
       }
     }
     return true;

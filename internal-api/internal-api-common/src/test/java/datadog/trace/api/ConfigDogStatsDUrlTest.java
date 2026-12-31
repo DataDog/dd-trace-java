@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -28,7 +27,6 @@ import org.tabletest.junit.TableTest;
  */
 @ExtendWith(WithConfigExtension.class)
 class ConfigDogStatsDUrlTest {
-
   private static final String CSI_DOGSTATSD_URL = "unix:///var/run/datadog/dsd/dsd.socket";
 
   private static void env(String name, String value) {
@@ -41,16 +39,26 @@ class ConfigDogStatsDUrlTest {
   }
 
   @TableTest({
-    "scenario                 | url                                    | expectedHost                           | expectedPort",
-    "CSI injected socket      | unix:///var/run/datadog/dsd/dsd.socket | unix:///var/run/datadog/dsd/dsd.socket |             ",
-    "highest valid UDP port   | udp://127.0.0.1:65535                  | 127.0.0.1                              | 65535       ",
-    "decoded Unix socket path | unix:///tmp/dsd%20socket               | unix:///tmp/dsd socket                 |             ",
-    "UDP trailing slash       | udp://127.0.0.1:8125/                  | 127.0.0.1                              | 8125        ",
-    "explicit UDP port        | udp://10.0.0.5:8126                    | 10.0.0.5                               | 8126        ",
-    "IPv6 default UDP port    | udp://[::1]                            | ::1                                    | 8125        ",
-    "documented HTTP default  | http://localhost:8125                  | localhost                              | 8125        ",
-    "scoped IPv6 UDP host     | udp://[fe80::1%25eth0]:8125            | fe80::1%eth0                           | 8125        ",
-    "scoped IPv6 HTTP host    | http://[fe80::1%25eth0]:8125           | fe80::1%eth0                           | 8125        "
+      "scenario                 | url                                    | expectedHost  "
+      + "                         | expectedPort",
+      "CSI injected socket      | unix:///var/run/datadog/dsd/dsd.socket | unix:"
+      + "///var/run/datadog/dsd/dsd.socket |             ",
+      "highest valid UDP port   | udp://127.0.0.1:65535                  | 127.0.0.1     "
+      + "                         | 65535       ",
+      "decoded Unix socket path | unix:///tmp/dsd%20socket               | unix:"
+      + "///tmp/dsd socket                 |             ",
+      "UDP trailing slash       | udp://127.0.0.1:8125/                  | 127.0.0.1     "
+      + "                         | 8125        ",
+      "explicit UDP port        | udp://10.0.0.5:8126                    | 10.0.0.5      "
+      + "                         | 8126        ",
+      "IPv6 default UDP port    | udp://[::1]                            | ::1           "
+      + "                         | 8125        ",
+      "documented HTTP default  | http://localhost:8125                  | localhost     "
+      + "                         | 8125        ",
+      "scoped IPv6 UDP host     | udp://[fe80::1%25eth0]:8125            | fe80::1%eth0  "
+      + "                         | 8125        ",
+      "scoped IPv6 HTTP host    | http://[fe80::1%25eth0]:8125           | fe80::1%eth0  "
+      + "                         | 8125        "
   })
   void urlResolvesStatsdEndpoint(String url, String expectedHost, Integer expectedPort) {
     env("DD_DOGSTATSD_URL", url);
@@ -150,7 +158,9 @@ class ConfigDogStatsDUrlTest {
     assertEquals("9125", jvmPort.stringValue());
     assertEquals("9126", envPort.stringValue());
     assertTrue(
-        jvmPort.seqId > envPort.seqId, "The effective port must have higher telemetry priority");
+        jvmPort.seqId > envPort.seqId,
+        "The effective port must have higher telemetry priority"
+    );
   }
 
   @Test
@@ -181,7 +191,11 @@ class ConfigDogStatsDUrlTest {
     ConfigCollector.get().collect();
     env("DD_DOGSTATSD_URL", CSI_DOGSTATSD_URL);
 
-    ConfigSetting url = ConfigCollector.get().collect().get(ConfigOrigin.ENV).get("dogstatsd.url");
+    ConfigSetting url = ConfigCollector
+      .get()
+      .collect()
+      .get(ConfigOrigin.ENV)
+      .get("dogstatsd.url");
     assertEquals("<hidden>", url.stringValue());
   }
 
@@ -205,12 +219,14 @@ class ConfigDogStatsDUrlTest {
       assertEquals(expectedHost, config.getJmxFetchStatsdHost());
       assertTrue(config.toString().contains("jmxFetchStatsdHost='<hidden>'"));
       assertFalse(config.toString().contains("private-dogstatsd"));
-      assertTrue(
-          appender.list.stream()
-              .anyMatch(event -> event.getFormattedMessage().startsWith("New instance:")));
-      assertTrue(
-          appender.list.stream()
-              .noneMatch(event -> event.getFormattedMessage().contains("private-dogstatsd")));
+      assertTrue(appender.list
+        .stream()
+        .anyMatch(event -> event.getFormattedMessage().startsWith("New instance:"))
+      );
+      assertTrue(appender.list
+        .stream()
+        .noneMatch(event -> event.getFormattedMessage().contains("private-dogstatsd"))
+      );
     } finally {
       logger.setLevel(previousLevel);
       logger.detachAppender(appender);
@@ -257,26 +273,25 @@ class ConfigDogStatsDUrlTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "unix://",
-        "unix:///",
-        "unix://relative/path",
-        "unix://localhost",
-        "unix:///tmp/dsd.socket?x=1",
-        "unix:///tmp/dsd.socket#x",
-        "udp://",
-        "http://",
-        "https://localhost:8125",
-        "not a url",
-        "udp://127.0.0.1:65536",
-        "http://127.0.0.1:65536",
-        "udp://127.0.0.1:0",
-        "udp://127.0.0.1:8125/not-a-statsd-endpoint",
-        "http://127.0.0.1:8125?transport=tcp#x",
-        "udp://127.0.0.1:8125#x",
-        "udp://user@127.0.0.1:8125"
-      })
+  @ValueSource(strings = {
+      "unix://",
+      "unix:///",
+      "unix://relative/path",
+      "unix://localhost",
+      "unix:///tmp/dsd.socket?x=1",
+      "unix:///tmp/dsd.socket#x",
+      "udp://",
+      "http://",
+      "https://localhost:8125",
+      "not a url",
+      "udp://127.0.0.1:65536",
+      "http://127.0.0.1:65536",
+      "udp://127.0.0.1:0",
+      "udp://127.0.0.1:8125/not-a-statsd-endpoint",
+      "http://127.0.0.1:8125?transport=tcp#x",
+      "udp://127.0.0.1:8125#x",
+      "udp://user@127.0.0.1:8125"
+  })
   void unsupportedUrlFallsBackToDogStatsDHostAndPort(String url) {
     env("DD_DOGSTATSD_URL", url);
     env("DD_DOGSTATSD_PORT", "9125");

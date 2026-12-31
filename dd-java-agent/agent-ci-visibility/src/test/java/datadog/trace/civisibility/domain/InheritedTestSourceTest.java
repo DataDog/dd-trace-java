@@ -10,7 +10,6 @@ import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.config.TestSourceData;
@@ -45,7 +44,8 @@ class InheritedTestSourceTest {
     public void feature() {}
   }
 
-  static class LeafSpec extends ParentSpec {}
+  static class LeafSpec extends ParentSpec {
+  }
 
   @Test
   void reportsParentSourceAndLinesWhilePreservingConcreteSuiteIdentity() throws Exception {
@@ -67,31 +67,7 @@ class InheritedTestSourceTest {
     AgentTracer.TracerAPI original = AgentTracer.get();
     AgentTracer.forceRegister(tracer);
     try {
-      new TestImpl(
-          context,
-          1L,
-          "module",
-          LeafSpec.class.getName(),
-          "feature",
-          null,
-          null,
-          false,
-          null,
-          LeafSpec.class,
-          method,
-          InstrumentationType.BUILD,
-          TestFrameworkInstrumentation.SPOCK,
-          config,
-          NoOpMetricCollector.INSTANCE,
-          decorator,
-          sourcePaths,
-          lines,
-          NoCodeowners.INSTANCE,
-          new NoOpCoverageStore.Factory(),
-          new ExecutionResults(),
-          ConfigurationErrors.NONE,
-          emptyList(),
-          ignored -> {});
+      new TestImpl(context, 1L, "module", LeafSpec.class.getName(), "feature", null, null, false, null, LeafSpec.class, method, InstrumentationType.BUILD, TestFrameworkInstrumentation.SPOCK, config, NoOpMetricCollector.INSTANCE, decorator, sourcePaths, lines, NoCodeowners.INSTANCE, new NoOpCoverageStore.Factory(), new ExecutionResults(), ConfigurationErrors.NONE, emptyList(), ignored -> {});
 
       verify(span).setTag(Tags.TEST_SUITE, LeafSpec.class.getName());
       verify(span).setTag(Tags.TEST_SOURCE_FILE, PARENT_SOURCE);
@@ -111,15 +87,18 @@ class InheritedTestSourceTest {
     changedLines.set(12);
     ExecutionSettings settings = mock(ExecutionSettings.class);
     when(settings.getPullRequestDiff())
-        .thenReturn(
-            new LineDiff(singletonMap(parentModified ? PARENT_SOURCE : LEAF_SOURCE, changedLines)));
+      .thenReturn(
+          new LineDiff(singletonMap(parentModified ? PARENT_SOURCE : LEAF_SOURCE, changedLines))
+      );
     LinesResolver lines = mock(LinesResolver.class);
     when(lines.getMethodLines(method)).thenReturn(new LinesResolver.Lines(10, 15));
     ExecutionStrategy strategy =
         new ExecutionStrategy(mock(Config.class), settings, sourcePaths(), lines);
 
     assertEquals(
-        parentModified, strategy.isModified(new TestSourceData(LeafSpec.class, method, "feature")));
+        parentModified,
+        strategy.isModified(new TestSourceData(LeafSpec.class, method, "feature"))
+    );
   }
 
   private static SourcePathResolver sourcePaths() {

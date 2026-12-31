@@ -5,7 +5,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameSta
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -16,8 +15,8 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public final class PekkoHttpAsyncSuppressionInstrumentation
-    extends AsyncPropagationSuppressingInstrumentation implements Instrumenter.ForTypeHierarchy {
-
+    extends AsyncPropagationSuppressingInstrumentation implements Instrumenter.ForTypeHierarchy
+{
   @Override
   public String hierarchyMarkerType() {
     // A loader can gain Pekko resources after its class-presence results have been cached.
@@ -27,7 +26,7 @@ public final class PekkoHttpAsyncSuppressionInstrumentation
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return nameStartsWith("org.apache.pekko.http.impl.util.StreamUtils$")
-        .and(extendsClass(named("org.apache.pekko.stream.stage.GraphStageLogic")));
+      .and(extendsClass(named("org.apache.pekko.stream.stage.GraphStageLogic")));
   }
 
   @Override

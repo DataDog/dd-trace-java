@@ -8,7 +8,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.not;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ConcurrentState;
 import net.bytebuddy.description.type.TypeDescription;
@@ -44,8 +43,9 @@ import net.bytebuddy.matcher.ElementMatcher;
  */
 public class CompletableFutureUniCompletionInstrumentation
     implements Instrumenter.ForBootstrap,
-        Instrumenter.ForTypeHierarchy,
-        Instrumenter.HasMethodAdvice {
+    Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   static final String JAVA_UTIL_CONCURRENT = "java.util.concurrent";
   static final String COMPLETABLE_FUTURE = JAVA_UTIL_CONCURRENT + ".CompletableFuture";
   static final String UNI_COMPLETION = COMPLETABLE_FUTURE + "$UniCompletion";
@@ -53,23 +53,26 @@ public class CompletableFutureUniCompletionInstrumentation
 
   @Override
   public String hierarchyMarkerType() {
-    return null; // bootstrap type
+    // bootstrap type
+    return null;
   }
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
     return nameStartsWith(COMPLETABLE_FUTURE)
-        .and(extendsClass(named(UNI_COMPLETION)))
-        .and(concreteClass());
+      .and(extendsClass(named(UNI_COMPLETION)))
+      .and(concreteClass());
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor().and(isDeclaredBy(declaresField(named("fn")))),
-        ADVICE_BASE + "UniCallbackConstructor");
+        ADVICE_BASE + "UniCallbackConstructor"
+    );
     transformer.applyAdvice(
         isConstructor().and(isDeclaredBy(not(declaresField(named("fn"))))),
-        ADVICE_BASE + "UniConstructor");
+        ADVICE_BASE + "UniConstructor"
+    );
   }
 }

@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_RO
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -15,20 +14,31 @@ import org.tabletest.junit.TableTest;
  * {@code /}.
  */
 class NormalizedRouteTest extends AbstractNormalizedRouteTest {
-
   @TableTest({
-    "Scenario                                | Path           | Route                     | Normalized            ",
-    "regex constraint                        | '/regex/123'   | '/regex/{id:\\d+}'        | '/regex/{id}'         ",
-    "regex with braces                       | '/nested/123'  | '/nested/{code:[0-9]{3}}' | '/nested/{code}'      ",
-    "single star                             | '/files/a.txt' | '/files/*.txt'            | '/files/{param1}.txt' ",
-    "trailing double star                    | '/static/a/b'  | '/static/**'              | '/static/{param1}'    ",
-    "double star matched nothing: removed    | '/static'      | '/static/**'              | '/static'             ",
-    "double star matched a slash: slash kept | '/static/'     | '/static/**'              | '/static/'            ",
-    "named and double star                   | '/mixed/1/x/y' | '/mixed/{id}/**'          | '/mixed/{id}/{param1}'",
-    "named and empty double star             | '/mixed/1'     | '/mixed/{id}/**'          | '/mixed/{id}'         ",
-    "named and double star matched a slash   | '/mixed/1/'    | '/mixed/{id}/**'          | '/mixed/{id}/'        ",
-    "wildcard before double star: fallback   | '/star/a/b'    | '/star/*/**'              | '/star/{param1}'      ",
-    "mid-path double star: fallback          | '/mid/x/y/end' | '/mid/**/end'             | '/mid/end'            "
+      "Scenario                                | Path           | Route                  "
+      + "   | Normalized            ",
+      "regex constraint                        | '/regex/123'   | '/regex/{id:\\d+}'     "
+      + "   | '/regex/{id}'         ",
+      "regex with braces                       | '/nested/123'  | '/nested/{code:[0-9]{3}"
+      + "}' | '/nested/{code}'      ",
+      "single star                             | '/files/a.txt' | '/files/*.txt'         "
+      + "   | '/files/{param1}.txt' ",
+      "trailing double star                    | '/static/a/b'  | '/static/**'           "
+      + "   | '/static/{param1}'    ",
+      "double star matched nothing: removed    | '/static'      | '/static/**'           "
+      + "   | '/static'             ",
+      "double star matched a slash: slash kept | '/static/'     | '/static/**'           "
+      + "   | '/static/'            ",
+      "named and double star                   | '/mixed/1/x/y' | '/mixed/{id}/**'       "
+      + "   | '/mixed/{id}/{param1}'",
+      "named and empty double star             | '/mixed/1'     | '/mixed/{id}/**'       "
+      + "   | '/mixed/{id}'         ",
+      "named and double star matched a slash   | '/mixed/1/'    | '/mixed/{id}/**'       "
+      + "   | '/mixed/{id}/'        ",
+      "wildcard before double star: fallback   | '/star/a/b'    | '/star/*/**'           "
+      + "   | '/star/{param1}'      ",
+      "mid-path double star: fallback          | '/mid/x/y/end' | '/mid/**/end'          "
+      + "   | '/mid/end'            "
   })
   void normalizedRoute(String path, String route, String normalized) throws Exception {
     Map<String, Object> tags = serverSpanTags(path);

@@ -4,7 +4,6 @@ import static datadog.trace.util.Strings.coalesce;
 import static datadog.trace.util.Strings.isBlank;
 import static datadog.trace.util.Strings.isNotBlank;
 import static java.util.Collections.emptyList;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.telemetry.tag.GitProviderDiscrepant;
 import datadog.trace.api.civisibility.telemetry.tag.GitProviderExpected;
@@ -23,12 +22,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class GitClientGitInfoBuilder implements GitInfoBuilder {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(GitClientGitInfoBuilder.class);
-
   private final Config config;
   private final GitClient.Factory gitClientFactory;
-
   private final CIProviderInfoFactory ciProviderInfoFactory;
 
   public GitClientGitInfoBuilder(Config config, GitClient.Factory gitClientFactory) {
@@ -38,7 +34,8 @@ public class GitClientGitInfoBuilder implements GitInfoBuilder {
   public GitClientGitInfoBuilder(
       Config config,
       GitClient.Factory gitClientFactory,
-      CIProviderInfoFactory ciProviderInfoFactory) {
+      CIProviderInfoFactory ciProviderInfoFactory
+  ) {
     this.config = config;
     this.gitClientFactory = gitClientFactory;
     this.ciProviderInfoFactory = ciProviderInfoFactory;
@@ -70,13 +67,13 @@ public class GitClientGitInfoBuilder implements GitInfoBuilder {
           CIProviderInfo provider =
               ciProviderInfoFactory.createCIProviderInfo(Paths.get(repositoryPath));
           GitInfo ci = provider.buildCIGitInfo();
-          GitCheckoutInfo checkout =
-              new GitCheckoutInfo(
-                  gitClient.getRepoRoot(),
-                  provider.buildCIInfo().getCiWorkspace(),
-                  ci.getCommit().getSha(),
-                  provider.buildPullRequestInfo().getHeadCommit().getSha(),
-                  provider.getMergeCommitSha());
+          GitCheckoutInfo checkout = new GitCheckoutInfo(
+              gitClient.getRepoRoot(),
+              provider.buildCIInfo().getCiWorkspace(),
+              ci.getCommit().getSha(),
+              provider.buildPullRequestInfo().getHeadCommit().getSha(),
+              provider.getMergeCommitSha()
+          );
           // A detached CI checkout takes its branch, tag and canonical URL from the CI provider
           if (checkout.isCiWorkspace() && checkout.matchesCiRevision(commitInfo.getSha())) {
             remoteUrl = coalesce(ci.getRepositoryURL(), remoteUrl);
@@ -92,7 +89,6 @@ public class GitClientGitInfoBuilder implements GitInfoBuilder {
         }
       }
       return new GitInfo(remoteUrl, branch, tag, commitInfo);
-
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return GitInfo.NOOP;

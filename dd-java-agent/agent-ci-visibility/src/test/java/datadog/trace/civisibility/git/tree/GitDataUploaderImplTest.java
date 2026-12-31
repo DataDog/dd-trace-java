@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.Config;
 import datadog.trace.api.git.CommitInfo;
@@ -32,10 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GitDataUploaderImplTest {
-
   private static final long TIMEOUT_MILLIS = 15_000;
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
   void testGitDataUploading() throws Exception {
@@ -52,48 +50,45 @@ class GitDataUploaderImplTest {
     GitDataApi api = mock(GitDataApi.class);
     GitInfoProvider gitInfoProvider = mock(GitInfoProvider.class);
     when(gitInfoProvider.getGitInfo(repoRoot))
-        .thenReturn(new GitInfo(repoUrl, null, null, new CommitInfo(HEAD_SHA)));
+      .thenReturn(new GitInfo(repoUrl, null, null, new CommitInfo(HEAD_SHA)));
 
     List<String> latestCommits =
         asList(HEAD_SHA, OLD_COMMIT_SHA, "31ca182c0474f6265e660498c4fbcf775e23bba0");
     when(api.searchCommits(repoUrl, latestCommits))
-        .thenReturn(asList(OLD_COMMIT_SHA, "31ca182c0474f6265e660498c4fbcf775e23bba0"));
+      .thenReturn(asList(OLD_COMMIT_SHA, "31ca182c0474f6265e660498c4fbcf775e23bba0"));
     // the pack file is deleted once uploaded, so its contents are captured during the call
     List<byte[]> uploadedPackFiles = new ArrayList<>();
-    doAnswer(
-            invocation -> {
-              Path packFile = invocation.getArgument(2);
-              uploadedPackFiles.add(Files.readAllBytes(packFile));
-              return null;
-            })
-        .when(api)
-        .uploadPackFile(eq(repoUrl), eq(HEAD_SHA), any(Path.class));
+    doAnswer(invocation -> {
+      Path packFile = invocation.getArgument(2);
+      uploadedPackFiles.add(Files.readAllBytes(packFile));
+      return null;
+    }).when(api).uploadPackFile(eq(repoUrl), eq(HEAD_SHA), any(Path.class));
 
     ShellGitClient gitClient =
         new ShellGitClient(metricCollector, repoRoot, "25 years ago", 3, TIMEOUT_MILLIS);
     GitRepoUnshallow unshallow = new GitRepoUnshallow(config, gitClient);
-    GitDataUploaderImpl uploader =
-        new GitDataUploaderImpl(
-            config,
-            metricCollector,
-            api,
-            gitClient,
-            unshallow,
-            gitInfoProvider,
-            repoRoot,
-            "origin");
-
+    GitDataUploaderImpl uploader = new GitDataUploaderImpl(
+        config,
+        metricCollector,
+        api,
+        gitClient,
+        unshallow,
+        gitInfoProvider,
+        repoRoot,
+        "origin"
+    );
     // when
     Future<Void> future = uploader.startOrObserveGitDataUpload();
     future.get(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-
     // then
     verify(api).searchCommits(repoUrl, latestCommits);
     verify(api).uploadPackFile(eq(repoUrl), eq(HEAD_SHA), any(Path.class));
     verifyNoMoreInteractions(api);
     assertEquals(1, uploadedPackFiles.size());
     assertArrayEquals(
-        Files.readAllBytes(resourcePath("ci/git/uploadedPackFile.pack")), uploadedPackFiles.get(0));
+        Files.readAllBytes(resourcePath("ci/git/uploadedPackFile.pack")),
+        uploadedPackFiles.get(0)
+    );
   }
 
   private void givenGitRepo() throws URISyntaxException, IOException {

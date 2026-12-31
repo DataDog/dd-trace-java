@@ -2,7 +2,6 @@ package datadog.trace.agent.tooling.bytebuddy.matcher;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -62,27 +61,25 @@ import org.openjdk.jmh.infra.Blackhole;
 @Fork(3)
 public class ConstantPoolSieveBenchmark {
   private static final String CORPUS_PREFIX = "org/springframework/";
-
-  private static final List<String> SMALL =
-      Arrays.asList(
-          // owner types
-          "java/util/stream/DoubleStream",
-          "java/util/stream/IntStream",
-          "java/util/stream/LongStream",
-          "java/util/stream/Stream",
-          // method names
-          "allMatch",
-          "anyMatch",
-          "collect",
-          "count",
-          "findAny",
-          "findFirst",
-          "forEach",
-          "noneMatch",
-          "sum");
-
+  private static final List<String> SMALL = Arrays
+    .asList(
+        // owner types
+        "java/util/stream/DoubleStream",
+        "java/util/stream/IntStream",
+        "java/util/stream/LongStream",
+        "java/util/stream/Stream",
+        // method names
+        "allMatch",
+        "anyMatch",
+        "collect",
+        "count",
+        "findAny",
+        "findFirst",
+        "forEach",
+        "noneMatch",
+        "sum"
+    );
   private static final byte[] STREAM_PACKAGE = "java/util/stream/".getBytes(US_ASCII);
-
   byte[][] classes;
   ConstantPoolSieve small;
   ConstantPoolSieve large;
@@ -91,12 +88,12 @@ public class ConstantPoolSieveBenchmark {
   @Setup
   public void setup() throws Exception {
     List<byte[]> parsed = new ArrayList<>();
-    URI jar =
-        Class.forName("org.springframework.web.servlet.DispatcherServlet")
-            .getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .toURI();
+    URI jar = Class
+      .forName("org.springframework.web.servlet.DispatcherServlet")
+      .getProtectionDomain()
+      .getCodeSource()
+      .getLocation()
+      .toURI();
     // a File from the URI, not URL.getPath(), which would leave a space in the path as %20
     try (JarFile jarFile = new JarFile(new File(jar))) {
       for (Enumeration<JarEntry> e = jarFile.entries(); e.hasMoreElements(); ) {
@@ -117,20 +114,20 @@ public class ConstantPoolSieveBenchmark {
         new String[] {"add", "create", "get", "handle", "is", "process", "remove", "set"}) {
       for (String noun :
           new String[] {
-            "Attribute",
-            "Bean",
-            "Context",
-            "Handler",
-            "Header",
-            "Listener",
-            "Message",
-            "Name",
-            "Request",
-            "Response",
-            "Session",
-            "Type",
-            "Value"
-          }) {
+          "Attribute",
+          "Bean",
+          "Context",
+          "Handler",
+          "Header",
+          "Listener",
+          "Message",
+          "Name",
+          "Request",
+          "Response",
+          "Session",
+          "Type",
+          "Value"
+      }) {
         names.add(verb + noun);
       }
     }
@@ -141,52 +138,52 @@ public class ConstantPoolSieveBenchmark {
 
     for (String pkg :
         new String[] {
-          "com/amazonaws/",
-          "com/datastax/",
-          "com/mongodb/",
-          "com/zaxxer/hikari/",
-          "io/grpc/",
-          "io/lettuce/",
-          "io/netty/",
-          "jakarta/servlet/",
-          "javax/servlet/",
-          "javax/ws/rs/",
-          "okhttp3/",
-          "org/apache/catalina/",
-          "org/apache/http/",
-          "org/apache/kafka/",
-          "org/eclipse/jetty/",
-          "org/hibernate/",
-          "org/springframework/jdbc/",
-          "org/springframework/web/",
-          "redis/clients/",
-          "software/amazon/awssdk/"
-        }) {
+        "com/amazonaws/",
+        "com/datastax/",
+        "com/mongodb/",
+        "com/zaxxer/hikari/",
+        "io/grpc/",
+        "io/lettuce/",
+        "io/netty/",
+        "jakarta/servlet/",
+        "javax/servlet/",
+        "javax/ws/rs/",
+        "okhttp3/",
+        "org/apache/catalina/",
+        "org/apache/http/",
+        "org/apache/kafka/",
+        "org/eclipse/jetty/",
+        "org/hibernate/",
+        "org/springframework/jdbc/",
+        "org/springframework/web/",
+        "redis/clients/",
+        "software/amazon/awssdk/"
+    }) {
       names.add(pkg + ConstantPoolSieve.PREFIX_MARKER);
     }
     for (String method :
         new String[] {
-          "call",
-          "dispatch",
-          "doFilter",
-          "doGet",
-          "doPost",
-          "execute",
-          "handle",
-          "invoke",
-          "onMessage",
-          "poll",
-          "process",
-          "query",
-          "read",
-          "receive",
-          "run",
-          "send",
-          "service",
-          "submit",
-          "update",
-          "write"
-        }) {
+        "call",
+        "dispatch",
+        "doFilter",
+        "doGet",
+        "doPost",
+        "execute",
+        "handle",
+        "invoke",
+        "onMessage",
+        "poll",
+        "process",
+        "query",
+        "read",
+        "receive",
+        "run",
+        "send",
+        "service",
+        "submit",
+        "update",
+        "write"
+    }) {
       names.add(method + ConstantPoolSieve.PREFIX_MARKER);
     }
     prefixed = new ConstantPoolSieve(names);
@@ -224,8 +221,7 @@ public class ConstantPoolSieveBenchmark {
   }
 
   private static boolean contains(byte[] haystack, byte[] needle) {
-    outer:
-    for (int i = 0, n = haystack.length - needle.length; i <= n; i++) {
+    outer: for (int i = 0, n = haystack.length - needle.length; i <= n; i++) {
       for (int j = 0; j < needle.length; j++) {
         if (haystack[i + j] != needle[j]) {
           continue outer;

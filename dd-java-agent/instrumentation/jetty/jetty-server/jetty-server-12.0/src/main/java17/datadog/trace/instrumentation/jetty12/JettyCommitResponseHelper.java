@@ -8,7 +8,6 @@ import static datadog.trace.instrumentation.jetty12.JettyBlockResponseHelper.rep
 import static datadog.trace.instrumentation.jetty12.JettyBlockResponseHelper.spanFrom;
 import static datadog.trace.instrumentation.jetty12.JettyDecorator.DECORATE;
 import static datadog.trace.instrumentation.jetty12.JettyDecorator.effectiveStatus;
-
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
@@ -33,7 +32,8 @@ import org.slf4j.LoggerFactory;
 public final class JettyCommitResponseHelper {
   private static final Logger log = LoggerFactory.getLogger(JettyCommitResponseHelper.class);
 
-  private JettyCommitResponseHelper() {}
+  private JettyCommitResponseHelper() {
+  }
 
   /**
    * Called on entry of {@code ChannelResponse.write(boolean, ByteBuffer, Callback)}.
@@ -66,12 +66,14 @@ public final class JettyCommitResponseHelper {
       // interim responses do not commit the final response
       return false;
     }
-
     // set before the IG callbacks: one evaluation per request, and skips the re-entrant write
     request.setAttribute(DD_IGNORE_COMMIT_ATTRIBUTE, Boolean.TRUE);
-    Flow<Void> flow =
-        decorator.callIGCallbackResponseAndHeaders(
-            span, response, status, ExtractAdapter.Response.GETTER);
+    Flow<Void> flow = decorator.callIGCallbackResponseAndHeaders(
+        span,
+        response,
+        status,
+        ExtractAdapter.Response.GETTER
+    );
     Flow.Action action = flow.getAction();
     if (!(action instanceof Flow.Action.RequestBlockingAction)) {
       return false;
@@ -80,14 +82,14 @@ public final class JettyCommitResponseHelper {
 
     JettyBlockResponseFunction claimed = null;
     try {
-      ByteBuffer body =
-          prepareBlockResponse(
-              request,
-              response,
-              rba.getStatusCode(),
-              rba.getBlockingContentType(),
-              rba.getExtraHeaders(),
-              rba.getSecurityResponseId());
+      ByteBuffer body = prepareBlockResponse(
+          request,
+          response,
+          rba.getStatusCode(),
+          rba.getBlockingContentType(),
+          rba.getExtraHeaders(),
+          rba.getSecurityResponseId()
+      );
       if (body == null) {
         log.debug("Response committed concurrently, cannot commit blocking response");
         reportBlockFailure(reqCtx);
@@ -149,8 +151,9 @@ public final class JettyCommitResponseHelper {
     private final RequestContext reqCtx;
     private final TraceSegment segment;
     private final Callback delegate;
-
-    /** BRF claimed by this write, tracking it as in flight; null when the claim was not taken. */
+    /**
+     * BRF claimed by this write, tracking it as in flight; null when the claim was not taken.
+     */
     private final JettyBlockResponseFunction claimed;
 
     BlockingCallback(RequestContext reqCtx, Callback delegate, JettyBlockResponseFunction claimed) {
@@ -183,7 +186,9 @@ public final class JettyCommitResponseHelper {
       }
     }
 
-    /** Runs on Jetty write callback threads; never throws. */
+    /**
+     * Runs on Jetty write callback threads; never throws.
+     */
     private void blockWriteFinished() {
       if (claimed != null) {
         claimed.blockWriteFinished();

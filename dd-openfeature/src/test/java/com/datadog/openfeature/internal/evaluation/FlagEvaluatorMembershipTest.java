@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import com.datadog.openfeature.internal.ufc.Allocation;
 import com.datadog.openfeature.internal.ufc.ConditionConfiguration;
 import com.datadog.openfeature.internal.ufc.ConditionOperator;
@@ -38,73 +37,74 @@ import org.tabletest.junit.TableTest;
  */
 class FlagEvaluatorMembershipTest {
   private static final String FLAG = "f";
-
-  /** Elements that exercise each comparison rule of the scan. */
+  /**
+   * Elements that exercise each comparison rule of the scan.
+   */
   private static final Object[] ELEMENTS = {
-    "42",
-    "042",
-    "42.0",
-    " 42 ",
-    "4.2e1",
-    "-0",
-    "0",
-    "1e3",
-    "NaN",
-    "Infinity",
-    "abc",
-    "true",
-    "null",
-    "",
-    "acct-1",
-    42.0,
-    0.0,
-    -0.0,
-    7.5,
-    Boolean.TRUE,
-    Boolean.FALSE,
-    null,
-    asList("42"),
-    singletonMap("k", 1.0),
-    // Equal to the map attribute below, but printed with the keys in the other order.
-    orderedMap("b", 2.0, "a", 1.0)
+      "42",
+      "042",
+      "42.0",
+      " 42 ",
+      "4.2e1",
+      "-0",
+      "0",
+      "1e3",
+      "NaN",
+      "Infinity",
+      "abc",
+      "true",
+      "null",
+      "",
+      "acct-1",
+      42.0,
+      0.0,
+      -0.0,
+      7.5,
+      Boolean.TRUE,
+      Boolean.FALSE,
+      null,
+      asList("42"),
+      singletonMap("k", 1.0),
+      // Equal to the map attribute below, but printed with the keys in the other order.
+      orderedMap("b", 2.0, "a", 1.0)
   };
-
-  /** Attributes of each type that the context can hold. */
+  /**
+   * Attributes of each type that the context can hold.
+   */
   private static final Object[] ATTRIBUTES = {
-    "42",
-    "042",
-    "42.0",
-    "abc",
-    "true",
-    "false",
-    "null",
-    "",
-    "-0",
-    "1e3",
-    "NaN",
-    "Infinity",
-    "acct-1",
-    "[42]",
-    "{k=1.0}",
-    42,
-    0,
-    1000,
-    7,
-    42L,
-    9_007_199_254_740_993L,
-    42.0,
-    -0.0,
-    0.0,
-    7.5,
-    Double.NaN,
-    Boolean.TRUE,
-    Boolean.FALSE,
-    Instant.parse("2024-01-01T00:00:00Z"),
-    asList("42"),
-    singletonMap("k", 1.0),
-    orderedMap("a", 1.0, "b", 2.0)
+      "42",
+      "042",
+      "42.0",
+      "abc",
+      "true",
+      "false",
+      "null",
+      "",
+      "-0",
+      "1e3",
+      "NaN",
+      "Infinity",
+      "acct-1",
+      "[42]",
+      "{k=1.0}",
+      42,
+      0,
+      1000,
+      7,
+      42L,
+      9_007_199_254_740_993L,
+      42.0,
+      -0.0,
+      0.0,
+      7.5,
+      Double.NaN,
+      Boolean.TRUE,
+      Boolean.FALSE,
+      Instant.parse("2024-01-01T00:00:00Z"),
+      asList("42"),
+      singletonMap("k", 1.0),
+      orderedMap("a", 1.0, "b", 2.0)
   };
-
   private final FlagEvaluator evaluator = new FlagEvaluator(false, (f, s, a, v, id) -> false);
 
   @Test
@@ -117,8 +117,9 @@ class FlagEvaluatorMembershipTest {
         // Mostly numeric strings, as UFC lists are, with each special element now and then.
         list.add(
             random.nextInt(3) == 0
-                ? ELEMENTS[random.nextInt(ELEMENTS.length)]
-                : Integer.toString(random.nextInt(60)));
+            ? ELEMENTS[random.nextInt(ELEMENTS.length)]
+            : Integer.toString(random.nextInt(60))
+        );
       }
       for (final ConditionOperator operator :
           asList(ConditionOperator.ONE_OF, ConditionOperator.NOT_ONE_OF)) {
@@ -140,7 +141,11 @@ class FlagEvaluatorMembershipTest {
     "string list with integer         | a,b,c,d,e,f,g,h    | 42        | ERROR   | ERROR"
   })
   void matchesTheScanForIntegerAttributes(
-      final String list, final int attribute, final String indexed, final String scan) {
+      final String list,
+      final int attribute,
+      final String indexed,
+      final String scan
+  ) {
     final List<Object> values = new ArrayList<>(asList((Object[]) list.split(",")));
     assertEquals(scan, outcome(evaluate(ConditionOperator.ONE_OF, values, attribute, false)));
     assertEquals(indexed, outcome(evaluate(ConditionOperator.ONE_OF, values, attribute, true)));
@@ -163,27 +168,26 @@ class FlagEvaluatorMembershipTest {
       accounts.add(String.format("acct-%05d", i));
     }
 
-    assertEquals(
-        "MATCH", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "acct-00000", true)));
-    assertEquals(
-        "MATCH", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "acct-09999", true)));
+    assertEquals("MATCH", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "acct-00000", true)));
+    assertEquals("MATCH", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "acct-09999", true)));
     assertEquals("NO", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "acct-10000", true)));
     assertEquals("NO", outcome(evaluate(ConditionOperator.ONE_OF, accounts, "ACCT-00001", true)));
     assertEquals(
-        "MATCH", outcome(evaluate(ConditionOperator.NOT_ONE_OF, accounts, "acct-10000", true)));
+        "MATCH",
+        outcome(evaluate(ConditionOperator.NOT_ONE_OF, accounts, "acct-10000", true))
+    );
   }
 
   @Test
   void indexesOtherAttributeTypes() {
-    final Object[] attributes = {
-      Instant.parse("2024-01-01T00:00:00Z"), asList("42"), singletonMap("k", "v")
-    };
-    final List<List<Object>> lists =
-        asList(
-            asList("2024-01-01T00:00:00Z", "x"),
-            asList("[42]", "x"),
-            asList("{k=v}", "x"),
-            asList(42.0, "x"));
+    final Object[] attributes =
+        {Instant.parse("2024-01-01T00:00:00Z"), asList("42"), singletonMap("k", "v")};
+    final List<List<Object>> lists = asList(
+        asList("2024-01-01T00:00:00Z", "x"),
+        asList("[42]", "x"),
+        asList("{k=v}", "x"),
+        asList(42.0, "x")
+    );
     for (final ConditionOperator operator :
         asList(ConditionOperator.ONE_OF, ConditionOperator.NOT_ONE_OF)) {
       for (final List<Object> list : lists) {
@@ -193,7 +197,9 @@ class FlagEvaluatorMembershipTest {
       }
     }
     assertEquals(
-        "ERROR", outcome(evaluate(ConditionOperator.ONE_OF, lists.get(3), attributes[0], true)));
+        "ERROR",
+        outcome(evaluate(ConditionOperator.ONE_OF, lists.get(3), attributes[0], true))
+    );
     for (final List<Object> list : lists) {
       for (final Object attribute : attributes) {
         assertNotEquals(MembershipIndex.SCAN, MembershipIndex.build(list).lookup(attribute));
@@ -221,17 +227,14 @@ class FlagEvaluatorMembershipTest {
     final Object value = attribute.equals("xyz") ? attribute : (Object) Integer.parseInt(attribute);
     final MembershipIndex index = MembershipIndex.build(values);
     assertEquals(throwsAt, MembershipIndex.throwsAt(index.lookup(value)));
-
     // A list that fails when iterated: the evaluator must not scan it.
-    final List<Object> unscannable =
-        new ArrayList<Object>(values) {
-          @Override
-          public Iterator<Object> iterator() {
-            throw new AssertionError("scanned");
-          }
-        };
-    final ProviderEvaluation<String> scan =
-        evaluate(ConditionOperator.ONE_OF, values, value, false);
+    final List<Object> unscannable = new ArrayList<Object>(values) {
+      @Override
+      public Iterator<Object> iterator() {
+        throw new AssertionError("scanned");
+      }
+    };
+    final ProviderEvaluation<String> scan = evaluate(ConditionOperator.ONE_OF, values, value, false);
     final ProviderEvaluation<String> indexed =
         evaluate(ConditionOperator.ONE_OF, unscannable, value, true);
     assertEquals("ERROR", outcome(scan));
@@ -240,7 +243,10 @@ class FlagEvaluatorMembershipTest {
   }
 
   private void assertSameResult(
-      final ConditionOperator operator, final List<Object> list, final Object attribute) {
+      final ConditionOperator operator,
+      final List<Object> list,
+      final Object attribute
+  ) {
     final ProviderEvaluation<String> scan = evaluate(operator, list, attribute, false);
     final ProviderEvaluation<String> indexed = evaluate(operator, list, attribute, true);
     final String where = operator + " " + list + " attribute " + describe(attribute);
@@ -251,7 +257,11 @@ class FlagEvaluatorMembershipTest {
   }
 
   private static Map<String, Object> orderedMap(
-      final String firstKey, final Object first, final String secondKey, final Object second) {
+      final String firstKey,
+      final Object first,
+      final String secondKey,
+      final Object second
+  ) {
     final Map<String, Object> map = new LinkedHashMap<>();
     map.put(firstKey, first);
     map.put(secondKey, second);
@@ -262,27 +272,28 @@ class FlagEvaluatorMembershipTest {
       final ConditionOperator operator,
       final List<Object> list,
       final Object attribute,
-      final boolean indexed) {
+      final boolean indexed
+  ) {
     final ConditionConfiguration condition = new ConditionConfiguration(operator, "attr", list);
     if (indexed) {
       condition.membership = MembershipIndex.build(list);
       assertNotNull(condition.membership);
     }
-    final Allocation allocation =
-        new Allocation(
-            "a",
-            singletonList(new Rule(singletonList(condition))),
-            null,
-            null,
-            singletonList(new Split(emptyList(), "in", null, null)),
-            false);
-    final Flag flag =
-        new Flag(
-            FLAG,
-            true,
-            ValueType.STRING,
-            singletonMap("in", new Variant("in", "in")),
-            singletonList(allocation));
+    final Allocation allocation = new Allocation(
+        "a",
+        singletonList(new Rule(singletonList(condition))),
+        null,
+        null,
+        singletonList(new Split(emptyList(), "in", null, null)),
+        false
+    );
+    final Flag flag = new Flag(
+        FLAG,
+        true,
+        ValueType.STRING,
+        singletonMap("in", new Variant("in", "in")),
+        singletonList(allocation)
+    );
     final ServerConfiguration config =
         new ServerConfiguration("", "", null, null, singletonMap(FLAG, flag));
     final MutableContext context =
@@ -310,7 +321,9 @@ class FlagEvaluatorMembershipTest {
         : attribute + " (" + attribute.getClass().getSimpleName() + ")";
   }
 
-  /** The minimum indexed size, read from the index so that the test follows it. */
+  /**
+   * The minimum indexed size, read from the index so that the test follows it.
+   */
   private static final class MembershipIndexSizes {
     static final int MIN = minIndexedSize();
 

@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.spark;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.regex.Pattern.compile;
-
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.datastreams.PathwayContext;
 import datadog.trace.api.sampling.PrioritySampling;
@@ -23,7 +22,6 @@ import org.slf4j.LoggerFactory;
 
 public class EmrServerlessContext implements AgentSpanContext {
   private static final Logger log = LoggerFactory.getLogger(EmrServerlessContext.class);
-
   private final String accountId;
   private final String region;
   private final String applicationId;
@@ -68,11 +66,13 @@ public class EmrServerlessContext implements AgentSpanContext {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-1");
       long traceId =
-          ByteBuffer.wrap(digest.digest(("emr-serverless:v1:trace:" + key).getBytes(UTF_8)))
-              .getLong();
+          ByteBuffer
+        .wrap(digest.digest(("emr-serverless:v1:trace:" + key).getBytes(UTF_8)))
+        .getLong();
       long spanId =
-          ByteBuffer.wrap(digest.digest(("emr-serverless:v1:job:" + key).getBytes(UTF_8)))
-              .getLong();
+          ByteBuffer
+        .wrap(digest.digest(("emr-serverless:v1:job:" + key).getBytes(UTF_8)))
+        .getLong();
       if (traceId != 0 && spanId != 0) {
         return Optional.of(
             new EmrServerlessContext(
@@ -82,7 +82,9 @@ public class EmrServerlessContext implements AgentSpanContext {
                 jobRunId,
                 attempt,
                 DDTraceId.from(traceId),
-                spanId));
+                spanId
+            )
+        );
       }
     } catch (NoSuchAlgorithmException e) {
       log.debug("Unable to create EMR Serverless context", e);
@@ -97,7 +99,8 @@ public class EmrServerlessContext implements AgentSpanContext {
       String jobRunId,
       String attempt,
       DDTraceId traceId,
-      long spanId) {
+      long spanId
+  ) {
     this.accountId = accountId;
     this.region = region;
     this.applicationId = applicationId;

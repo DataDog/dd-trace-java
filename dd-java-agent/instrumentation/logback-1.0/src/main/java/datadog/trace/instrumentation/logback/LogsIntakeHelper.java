@@ -12,11 +12,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 public class LogsIntakeHelper {
-
   private static final boolean APP_LOGS_COLLECTION = Config.get().isAppLogsCollectionEnabled();
-  private static final boolean ENABLED =
-      APP_LOGS_COLLECTION
-          || (Config.get().isTraceEnabled() && Config.get().isAgentlessLogSubmissionEnabled());
+  private static final boolean ENABLED = APP_LOGS_COLLECTION
+      || (Config.get().isTraceEnabled() && Config.get().isAgentlessLogSubmissionEnabled());
   private static final Level SUBMISSION_LEVEL =
       submissionLevel(Config.get().getAgentlessLogSubmissionLevel());
 
@@ -41,10 +39,10 @@ public class LogsIntakeHelper {
       Map<String, Object> thrownLog = new HashMap<>();
       thrownLog.put("message", event.getThrowableProxy().getMessage());
       thrownLog.put("name", event.getThrowableProxy().getClassName());
-      String stackTraceString =
-          Arrays.stream(event.getThrowableProxy().getStackTraceElementProxyArray())
-              .map(StackTraceElementProxy::getSTEAsString)
-              .collect(Collectors.joining(" "));
+      String stackTraceString = Arrays
+        .stream(event.getThrowableProxy().getStackTraceElementProxyArray())
+        .map(StackTraceElementProxy::getSTEAsString)
+        .collect(Collectors.joining(" "));
       thrownLog.put("extendedStackTrace", stackTraceString);
       log.put("thrown", thrownLog);
     }
@@ -58,7 +56,9 @@ public class LogsIntakeHelper {
     return log;
   }
 
-  /** Logback has no FATAL level, and ERROR is below a FATAL threshold. */
+  /**
+   * Logback has no FATAL level, and ERROR is below a FATAL threshold.
+   */
   private static Level submissionLevel(String level) {
     return "FATAL".equalsIgnoreCase(level) ? Level.OFF : Level.toLevel(level, Level.INFO);
   }

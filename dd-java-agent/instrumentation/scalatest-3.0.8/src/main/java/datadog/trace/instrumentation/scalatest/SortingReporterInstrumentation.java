@@ -7,7 +7,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isSynthetic;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import net.bytebuddy.asm.Advice;
@@ -30,12 +29,14 @@ import org.scalatest.Reporter;
  * DatadogReporter.handle} outside the reporter monitor on both Scala 2 and Scala 3.
  */
 public final class SortingReporterInstrumentation
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "org.scalatest.tools.TestSortingReporter", "org.scalatest.tools.SuiteSortingReporter",
+        "org.scalatest.tools.TestSortingReporter",
+        "org.scalatest.tools.SuiteSortingReporter"
     };
   }
 
@@ -46,16 +47,16 @@ public final class SortingReporterInstrumentation
     ElementMatcher.Junction<MethodDescription> nonSyntheticApply =
         named("apply").and(eventArgument).and(not(isSynthetic())).and(not(isBridge()));
     transformer.applyAdvice(
-        nonSyntheticApply.or(
-            named("doApply")
-                .and(eventArgument)
-                .and(
-                    isDeclaredBy(
-                        type -> type.getDeclaredMethods().filter(nonSyntheticApply).isEmpty()))),
-        "datadog.trace.instrumentation.scalatest.DispatchEventAdvice");
+        nonSyntheticApply.or(named("doApply")
+          .and(eventArgument)
+          .and(isDeclaredBy(type -> type.getDeclaredMethods().filter(nonSyntheticApply).isEmpty()))
+        ),
+        "datadog.trace.instrumentation.scalatest.DispatchEventAdvice"
+    );
     transformer.applyAdvice(
         named("fireReadyEvents"),
-        SortingReporterInstrumentation.class.getName() + "$SuppressAsyncEventsAdvice");
+        SortingReporterInstrumentation.class.getName() + "$SuppressAsyncEventsAdvice"
+    );
   }
 
   /**

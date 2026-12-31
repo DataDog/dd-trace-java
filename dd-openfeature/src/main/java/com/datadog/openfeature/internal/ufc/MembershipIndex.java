@@ -26,45 +26,47 @@ import javax.annotation.Nullable;
  * returns the element it throws at, and the caller compares the attribute with that element only.
  */
 public final class MembershipIndex {
-  /** Lists shorter than this keep the scan. */
+  /**
+   * Lists shorter than this keep the scan.
+   */
   static final int MIN_INDEXED_SIZE = 2;
-
   public static final int NO_MATCH = 0;
   public static final int MATCH = 1;
-
-  /** The index cannot decide: run the scan over the list. */
+  /**
+   * The index cannot decide: run the scan over the list.
+   */
   public static final int SCAN = -1;
-
-  /** Results below this one encode the element where the scan throws: see {@link #throwsAt}. */
+  /**
+   * Results below this one encode the element where the scan throws: see {@link #throwsAt}.
+   */
   private static final int THROWS = -2;
-
   private static final int NONE = Integer.MAX_VALUE;
-
   /**
    * {@code String.valueOf} of each element that is not a number, with its first index when the list
    * has a number element (only then does the index decide a match).
    */
   private final StringTable strings;
-
   /**
    * Each number element, and each numeric string before the first unconvertible element, to its
    * first index.
    */
   private final LongIntIndex numeric;
-
   /**
    * Each element that is a number, to its first index; the same table as {@link #numeric} when the
    * list has no numeric strings.
    */
   private final LongIntIndex numbers;
-
-  /** The first element that does not convert to a number, or {@link #NONE}. */
+  /**
+   * The first element that does not convert to a number, or {@link #NONE}.
+   */
   private final int firstUnconvertible;
-
-  /** The first element that is a number, or {@link #NONE}. */
+  /**
+   * The first element that is a number, or {@link #NONE}.
+   */
   private final int firstNumber;
-
-  /** Whether the list has a nested list or object, which another list or map can equal. */
+  /**
+   * Whether the list has a nested list or object, which another list or map can equal.
+   */
   private final boolean hasNested;
 
   private MembershipIndex(final List<?> values) {
@@ -114,10 +116,9 @@ public final class MembershipIndex {
     this.strings = StringTable.of(stringKeys, stringIndexes, stringCount, numberCount > 0);
     this.numeric = LongIntIndex.of(numericKeys, numericIndexes, numericCount);
     // Without numeric strings, both tables hold the same keys and first indexes.
-    this.numbers =
-        numberCount == numericCount
-            ? this.numeric
-            : LongIntIndex.of(numberKeys, numberIndexes, numberCount);
+    this.numbers = numberCount == numericCount
+        ? this.numeric
+        : LongIntIndex.of(numberKeys, numberIndexes, numberCount);
     this.firstUnconvertible = unconvertible;
     this.firstNumber = numberCount == 0 ? NONE : numberIndexes[0];
     this.hasNested = nested;
@@ -157,7 +158,9 @@ public final class MembershipIndex {
     return lookupString(String.valueOf(attribute));
   }
 
-  /** The element where the scan throws, for a {@link #lookup} result below {@link #SCAN}. */
+  /**
+   * The element where the scan throws, for a {@link #lookup} result below {@link #SCAN}.
+   */
   public static int throwsAt(final int result) {
     return THROWS - result;
   }
@@ -196,7 +199,9 @@ public final class MembershipIndex {
     return !Double.isNaN(number) && this.numbers.get(key(number)) != NONE ? MATCH : NO_MATCH;
   }
 
-  /** The key of a number. {@code -0.0 == 0.0} in the scan, so both have the same key. */
+  /**
+   * The key of a number. {@code -0.0 == 0.0} in the scan, so both have the same key.
+   */
   private static long key(final double number) {
     return Double.doubleToLongBits(number == 0 ? 0d : number);
   }
@@ -208,14 +213,17 @@ public final class MembershipIndex {
    * The table is at most half full.
    */
   static final class StringTable {
-    /** The table of a list without strings, shared as nothing is ever put in it. */
+    /**
+     * The table of a list without strings, shared as nothing is ever put in it.
+     */
     private static final StringTable EMPTY = new StringTable(0, false);
-
     private final String[] keys;
     private final int[] hashes;
-
-    /** The first index of each key, or {@code null} if the table keeps no indexes. */
-    @Nullable private final int[] values;
+    /**
+     * The first index of each key, or {@code null} if the table keeps no indexes.
+     */
+    @Nullable
+    private final int[] values;
 
     private StringTable(final int expected, final boolean withValues) {
       final int capacity = Integer.highestOneBit(Math.max(1, expected) * 2 - 1) << 1;
@@ -229,7 +237,11 @@ public final class MembershipIndex {
      * when {@code withValues} is set.
      */
     static StringTable of(
-        final String[] keys, final int[] values, final int count, final boolean withValues) {
+        final String[] keys,
+        final int[] values,
+        final int count,
+        final boolean withValues
+    ) {
       if (count == 0) {
         return EMPTY;
       }
@@ -279,7 +291,9 @@ public final class MembershipIndex {
       return this.keys.length;
     }
 
-    /** The spread hash of the key; never 0, which marks an empty slot. */
+    /**
+     * The spread hash of the key; never 0, which marks an empty slot.
+     */
     static int hash(final String key) {
       final int hash = key.hashCode();
       return hash == 0 ? 0xDD06 : hash ^ (hash >>> 16);
@@ -291,9 +305,10 @@ public final class MembershipIndex {
    * The table is at most half full.
    */
   static final class LongIntIndex {
-    /** The table of a list without numbers, shared as nothing is ever put in it. */
+    /**
+     * The table of a list without numbers, shared as nothing is ever put in it.
+     */
     private static final LongIntIndex EMPTY = new LongIntIndex(0);
-
     private final long[] keys;
     private final int[] values;
     private final boolean[] used;
@@ -309,7 +324,9 @@ public final class MembershipIndex {
       this.shift = Long.SIZE - Integer.numberOfTrailingZeros(capacity);
     }
 
-    /** Indexes the first {@code count} keys. The first index of a repeated key is kept. */
+    /**
+     * Indexes the first {@code count} keys. The first index of a repeated key is kept.
+     */
     static LongIntIndex of(final long[] keys, final int[] values, final int count) {
       if (count == 0) {
         return EMPTY;
@@ -334,7 +351,9 @@ public final class MembershipIndex {
       this.values[slot] = value;
     }
 
-    /** Returns the value of the key, or {@link Integer#MAX_VALUE} if the key is absent. */
+    /**
+     * Returns the value of the key, or {@link Integer#MAX_VALUE} if the key is absent.
+     */
     int get(final long key) {
       int slot = slot(key);
       while (this.used[slot]) {

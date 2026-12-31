@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.mongodb.event.CommandStartedEvent;
 import com.mongodb.event.CommandSucceededEvent;
 import datadog.context.Context;
@@ -160,35 +159,33 @@ abstract class MongoPendingSpanTest extends DDJavaSpecification {
     parent.finish();
     writer.waitForTraces(1);
     assertEquals(2, writer.get(0).size());
-    assertTrue(
-        writer.get(0).stream()
-            .anyMatch(span ->
-                span.getOperationName().equals(MongoDecorator.OPERATION_NAME)
-                    && span.getParentId() == parent.getSpanId()));
+    assertTrue(writer
+      .get(0)
+      .stream()
+      .anyMatch(span -> span.getOperationName().equals(MongoDecorator.OPERATION_NAME)
+          && span.getParentId() == parent.getSpanId())
+    );
   }
 
   private static MongoCommandListener listener() {
-    BsonScrubber scrubber =
-        new BsonScrubber() {
-          @Override
-          public void pipe(BsonReader reader) {}
+    BsonScrubber scrubber = new BsonScrubber() {
+      @Override
+      public void pipe(BsonReader reader) {}
 
-          @Override
-          public void close() {}
+      @Override
+      public void close() {}
 
-          @Override
-          public String getResourceName() {
-            return "{}";
-          }
-        };
-    return new MongoCommandListener(
-        1,
-        new MongoDecorator() {
-          @Override
-          protected BsonScrubber newScrubber() {
-            return scrubber;
-          }
-        });
+      @Override
+      public String getResourceName() {
+        return "{}";
+      }
+    };
+    return new MongoCommandListener(1, new MongoDecorator() {
+      @Override
+      protected BsonScrubber newScrubber() {
+        return scrubber;
+      }
+    });
   }
 
   private static CommandStartedEvent startedEvent() {

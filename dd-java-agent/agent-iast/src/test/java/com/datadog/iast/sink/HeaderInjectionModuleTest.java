@@ -15,7 +15,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Range;
@@ -33,7 +32,6 @@ import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
 public class HeaderInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private HeaderInjectionModule module;
 
   @BeforeEach
@@ -42,21 +40,27 @@ public class HeaderInjectionModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                   | headerValue | mark                  | headerName | expected              ",
-    "tainted value              | /==>var<==  | NOT_MARKED            | headerName | headerName: /==>var<==",
-    "tainted, marked for XPath  | /==>var<==  | XPATH_INJECTION_MARK  | headerName | headerName: /==>var<==",
-    "untainted value            | var         | NOT_MARKED            | headerName |                       ",
-    "tainted, marked for header | /==>var<==  | HEADER_INJECTION_MARK | headerName |                       "
+      "scenario                   | headerValue | mark                  | headerName | "
+      + "expected              ",
+      "tainted value              | /==>var<==  | NOT_MARKED            | headerName | "
+      + "headerName: /==>var<==",
+      "tainted, marked for XPath  | /==>var<==  | XPATH_INJECTION_MARK  | headerName | "
+      + "headerName: /==>var<==",
+      "untainted value            | var         | NOT_MARKED            | headerName |   "
+      + "                    ",
+      "tainted, marked for header | /==>var<==  | HEADER_INJECTION_MARK | headerName |   "
+      + "                    "
   })
   void checkHeaderValueInjection(
-      String headerValue, String mark, String headerName, String expected)
-      throws ReflectiveOperationException {
+      String headerValue,
+      String mark,
+      String headerName,
+      String expected
+  ) throws ReflectiveOperationException {
     // given
     String taintedHeaderValue = mapTainted(headerValue, mark);
-
     // when
     module.onHeader(headerName, taintedHeaderValue);
-
     // then
     if (expected != null) {
       assertEvidence(captureReportedVulnerability(), expected);
@@ -69,63 +73,86 @@ public class HeaderInjectionModuleTest extends IastModuleImplJavaTestBase {
   @EnumSource(
       value = HttpHeader.class,
       names = {
-        "SEC_WEBSOCKET_LOCATION",
-        "SEC_WEBSOCKET_ACCEPT",
-        "UPGRADE",
-        "CONNECTION",
-        "LOCATION"
-      })
+      "SEC_WEBSOCKET_LOCATION",
+      "SEC_WEBSOCKET_ACCEPT",
+      "UPGRADE",
+      "CONNECTION",
+      "LOCATION"
+      }
+  )
   void checkExcludedHeaders(HttpHeader header) {
     // when
     module.onHeader(header.name, "headerValue");
-
     // then
     verify(reporter, never()).report(any(), any(Vulnerability.class));
   }
 
   @TableTest({
-    "scenario                                                  | header                       | sources                                               | excluded",
-    // exclude if sources coming only from headers
-    "Access-Control-Allow-Origin from request parameter        | Access-Control-Allow-Origin  | [requestParam]                                        | false   ",
-    "Access-Control-Allow-Origin from parameter and header     | Access-Control-Allow-Origin  | [requestParam, contentType]                           | false   ",
-    "Access-Control-Allow-Origin from header only              | Access-Control-Allow-Origin  | [contentType]                                         | true    ",
-    // exclude if sources coming only from headers
-    "Access-Control-Allow-Methods from request parameter       | Access-Control-Allow-Methods | [requestParam]                                        | false   ",
-    "Access-Control-Allow-Methods from parameter and header    | Access-Control-Allow-Methods | [requestParam, contentType]                           | false   ",
-    "Access-Control-Allow-Methods from header only             | Access-Control-Allow-Methods | [contentType]                                         | true    ",
-    // exclude if sources coming only from 'Cookie' headers
-    "Set-Cookie from request parameter                         | Set-Cookie                   | [requestParam]                                        | false   ",
-    "Set-Cookie from parameter and header                      | Set-Cookie                   | [requestParam, contentType]                           | false   ",
-    "Set-Cookie from cookie only                               | Set-Cookie                   | [cookie]                                              | true    ",
-    // exclude if reflected from header with the same name
-    "Reflected from another header                             | Reflected                    | [contentType]                                         | false   ",
-    "Reflected from another and same header                    | Reflected                    | [contentType, requestHeader(Reflected)]               | false   ",
-    "Reflected from same header only                           | Reflected                    | [requestHeader(Reflected)]                            | true    ",
-    // exclude if reflected from 'Cache-Control' header
-    "Pragma from another header                                | Pragma                       | [contentType]                                         | false   ",
-    "Pragma from another header and Cache-Control              | Pragma                       | [contentType, cacheControl]                           | false   ",
-    "Pragma from Cache-Control only                            | Pragma                       | [cacheControl]                                        | true    ",
-    // exclude if reflected from 'Accept-Encoding' header
-    "Transfer-Encoding from another header                     | Transfer-Encoding            | [contentType]                                         | false   ",
-    "Transfer-Encoding from another header and Accept-Encoding | Transfer-Encoding            | [contentType, acceptEncoding]                         | false   ",
-    "Transfer-Encoding from Accept-Encoding only               | Transfer-Encoding            | [acceptEncoding]                                      | true    ",
-    // exclude if reflected from 'Accept-Encoding' header
-    "Content-Encoding from another header                      | Content-Encoding             | [contentType]                                         | false   ",
-    "Content-Encoding from another header and Accept-Encoding  | Content-Encoding             | [contentType, acceptEncoding]                         | false   ",
-    "Content-Encoding from Accept-Encoding only                | Content-Encoding             | [acceptEncoding]                                      | true    ",
-    // exclude if sources coming only from request header names
-    "Vary from header value                                    | Vary                         | [contentType]                                         | false   ",
-    "Vary from header value and header name                    | Vary                         | [contentType, headerName(Accept)]                     | false   ",
-    "Vary from header names only                               | Vary                         | [headerName(Content-Type), headerName(Authorization)] | true    "
+      "scenario                                                  | header                "
+      + "       | sources                                               | excluded",
+      // exclude if sources coming only from headers
+      "Access-Control-Allow-Origin from request parameter        | Access-Control-Allow-"
+      + "Origin  | [requestParam]                                        | false   ",
+      "Access-Control-Allow-Origin from parameter and header     | Access-Control-Allow-"
+      + "Origin  | [requestParam, contentType]                           | false   ",
+      "Access-Control-Allow-Origin from header only              | Access-Control-Allow-"
+      + "Origin  | [contentType]                                         | true    ",
+      // exclude if sources coming only from headers
+      "Access-Control-Allow-Methods from request parameter       | Access-Control-Allow-"
+      + "Methods | [requestParam]                                        | false   ",
+      "Access-Control-Allow-Methods from parameter and header    | Access-Control-Allow-"
+      + "Methods | [requestParam, contentType]                           | false   ",
+      "Access-Control-Allow-Methods from header only             | Access-Control-Allow-"
+      + "Methods | [contentType]                                         | true    ",
+      // exclude if sources coming only from 'Cookie' headers
+      "Set-Cookie from request parameter                         | Set-Cookie            "
+      + "       | [requestParam]                                        | false   ",
+      "Set-Cookie from parameter and header                      | Set-Cookie            "
+      + "       | [requestParam, contentType]                           | false   ",
+      "Set-Cookie from cookie only                               | Set-Cookie            "
+      + "       | [cookie]                                              | true    ",
+      // exclude if reflected from header with the same name
+      "Reflected from another header                             | Reflected             "
+      + "       | [contentType]                                         | false   ",
+      "Reflected from another and same header                    | Reflected             "
+      + "       | [contentType, requestHeader(Reflected)]               | false   ",
+      "Reflected from same header only                           | Reflected             "
+      + "       | [requestHeader(Reflected)]                            | true    ",
+      // exclude if reflected from 'Cache-Control' header
+      "Pragma from another header                                | Pragma                "
+      + "       | [contentType]                                         | false   ",
+      "Pragma from another header and Cache-Control              | Pragma                "
+      + "       | [contentType, cacheControl]                           | false   ",
+      "Pragma from Cache-Control only                            | Pragma                "
+      + "       | [cacheControl]                                        | true    ",
+      // exclude if reflected from 'Accept-Encoding' header
+      "Transfer-Encoding from another header                     | Transfer-Encoding     "
+      + "       | [contentType]                                         | false   ",
+      "Transfer-Encoding from another header and Accept-Encoding | Transfer-Encoding     "
+      + "       | [contentType, acceptEncoding]                         | false   ",
+      "Transfer-Encoding from Accept-Encoding only               | Transfer-Encoding     "
+      + "       | [acceptEncoding]                                      | true    ",
+      // exclude if reflected from 'Accept-Encoding' header
+      "Content-Encoding from another header                      | Content-Encoding      "
+      + "       | [contentType]                                         | false   ",
+      "Content-Encoding from another header and Accept-Encoding  | Content-Encoding      "
+      + "       | [contentType, acceptEncoding]                         | false   ",
+      "Content-Encoding from Accept-Encoding only                | Content-Encoding      "
+      + "       | [acceptEncoding]                                      | true    ",
+      // exclude if sources coming only from request header names
+      "Vary from header value                                    | Vary                  "
+      + "       | [contentType]                                         | false   ",
+      "Vary from header value and header name                    | Vary                  "
+      + "       | [contentType, headerName(Accept)]                     | false   ",
+      "Vary from header names only                               | Vary                  "
+      + "       | [headerName(Content-Type), headerName(Authorization)] | true    "
   })
   void checkExclusion(String header, List<Range> sources, boolean excluded) {
     // given
     String headerValue = "headerValue";
     ctx.getTaintedObjects().taint(headerValue, sources.toArray(new Range[0]));
-
     // when
     module.onHeader(header, headerValue);
-
     // then
     if (excluded) {
       verifyNoInteractions(reporter);

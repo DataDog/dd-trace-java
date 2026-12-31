@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import com.datadog.appsec.event.data.Address;
 import com.datadog.appsec.event.data.DataBundle;
 import com.datadog.appsec.event.data.MapDataBundle;
@@ -28,7 +27,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class DataBundleMapWrapperTest extends DDJavaSpecification {
-
   private Map<String, Object> mapWrapper;
 
   @BeforeEach
@@ -38,10 +36,10 @@ class DataBundleMapWrapperTest extends DDJavaSpecification {
     data.put(REQUEST_URI_RAW, "/b");
     data.put(REQUEST_CLIENT_IP, "::1");
     DataBundle dataBundle = MapDataBundle.ofDelegate(data);
-    mapWrapper =
-        new WAFModule.DataBundleMapWrapper(
-            // REQUEST_CLIENT_IP will be filtered into an empty map
-            singletonList(REQUEST_URI_RAW), dataBundle);
+    mapWrapper = new WAFModule.DataBundleMapWrapper(
+        // REQUEST_CLIENT_IP will be filtered into an empty map
+        singletonList(REQUEST_URI_RAW),
+        dataBundle);
   }
 
   @Test
@@ -53,32 +51,24 @@ class DataBundleMapWrapperTest extends DDJavaSpecification {
   @Test
   void entrySet() {
     Iterator<Map.Entry<String, Object>> iter = mapWrapper.entrySet().iterator();
-
     // expect
     assertTrue(iter.hasNext());
-
     // when
     Map.Entry<String, Object> elem = iter.next();
-
     // then
     assertEquals(REQUEST_URI_RAW.getKey(), elem.getKey());
     assertEquals("/b", elem.getValue());
-
     // when / then
     Map.Entry<String, Object> firstElem = elem;
     assertThrows(UnsupportedOperationException.class, () -> firstElem.setValue("foo"));
-
     // when
     elem = iter.next();
-
     // then
     assertEquals(REQUEST_CLIENT_IP.getKey(), elem.getKey());
     assertEquals(emptyMap(), elem.getValue());
     assertFalse(iter.hasNext());
-
     // when / then
     assertThrows(UnsupportedOperationException.class, iter::remove);
-
     // when / then
     assertThrows(NoSuchElementException.class, iter::next);
   }
@@ -86,7 +76,6 @@ class DataBundleMapWrapperTest extends DDJavaSpecification {
   @Test
   void entrySetResultSupportsOnlyIterator() {
     Set<Map.Entry<String, Object>> entrySet = mapWrapper.entrySet();
-
     // when / then
     assertThrows(UnsupportedOperationException.class, entrySet::size);
   }
@@ -94,7 +83,9 @@ class DataBundleMapWrapperTest extends DDJavaSpecification {
   @ParameterizedTest(name = "methods other than entrySet and size are not supported: {0}")
   @MethodSource("methodsOtherThanEntrySetAndSizeAreNotSupportedArguments")
   void methodsOtherThanEntrySetAndSizeAreNotSupported(
-      String methodName, Consumer<Map<String, Object>> method) {
+      String methodName,
+      Consumer<Map<String, Object>> method
+  ) {
     // when / then
     assertThrows(UnsupportedOperationException.class, () -> method.accept(mapWrapper));
   }
@@ -110,7 +101,8 @@ class DataBundleMapWrapperTest extends DDJavaSpecification {
         mapMethod("put", map -> map.put("b", "a")),
         mapMethod("get", map -> map.get("a")),
         mapMethod("containsValue", map -> map.containsValue("b")),
-        mapMethod("containsKey", map -> map.containsKey("a")));
+        mapMethod("containsKey", map -> map.containsKey("a"))
+    );
   }
 
   private static Arguments mapMethod(String methodName, Consumer<Map<String, Object>> method) {

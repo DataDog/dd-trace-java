@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,30 +25,29 @@ import org.junit.jupiter.params.provider.MethodSource;
  * invariants hold for every one of them.
  */
 public final class StripInjectedContextFuzzTest {
-
   private static final long SEED = envLong("FUZZ_SEED", System.nanoTime());
   private static final int ITERATIONS = (int) envLong("FUZZ_ITERATIONS", 5_000);
-
   private static final ObjectMapper MAPPER = new ObjectMapper();
-
   private static final String[] SEEDS = {
-    "{\"detail\":{\"_datadog\":{\"x-datadog-trace-id\":\"1\"},\"foo\":\"bar\"}}",
-    "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v\\\"}}\"}",
-    "{\"foo\":\"a,}b\",\"_datadog\":{\"x\":1}}",
-    "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v}z\\\"}}\"}",
-    "{\"_datadog\":{},\"_datadog\":{}}",
-    "not even json",
-    "{}",
-    ""
+      "{\"detail\":{\"_datadog\":{\"x-datadog-trace-id\":\"1\"},\"foo\":\"bar\"}}",
+      "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v\\\"}}\"}",
+      "{\"foo\":\"a,}b\",\"_datadog\":{\"x\":1}}",
+      "{\"detail\":\"{\\\"foo\\\":\\\"bar\\\",\\\"_datadog\\\":{\\\"k\\\":\\\"v}z\\\"}}\"}",
+      "{\"_datadog\":{},\"_datadog\":{}}",
+      "not even json",
+      "{}",
+      ""
   };
-
-  /** Inputs that once failed. Paste the input from a failure message here so it always runs. */
+  /**
+   * Inputs that once failed. Paste the input from a failure message here so it always runs.
+   */
   private static final String[] REGRESSIONS = {};
 
   @BeforeAll
   static void printSeed() {
     System.out.println(
-        "StripInjectedContextFuzzTest FUZZ_SEED=" + SEED + " FUZZ_ITERATIONS=" + ITERATIONS);
+        "StripInjectedContextFuzzTest FUZZ_SEED=" + SEED + " FUZZ_ITERATIONS=" + ITERATIONS
+    );
   }
 
   static Stream<String> corpus() {
@@ -63,31 +61,27 @@ public final class StripInjectedContextFuzzTest {
   }
 
   private static final String[] FRAGMENTS = {
-    "{",
-    "}",
-    "[",
-    "]",
-    "\"",
-    ",",
-    ":",
-    "\\",
-    " ",
-    "\\\"",
-    "_datadog",
-    "\"_datadog\":",
-    "\"_datadog\":{}",
-    "\\u00e9",
-    "1"
+      "{",
+      "}",
+      "[",
+      "]",
+      "\"",
+      ",",
+      ":",
+      "\\",
+      " ",
+      "\\\"",
+      "_datadog",
+      "\"_datadog\":",
+      "\"_datadog\":{}",
+      "\\u00e9",
+      "1"
   };
-
-  private static final String[] STRING_PARTS = {
-    "a", "}", "{", ",", "\\\"", "\\\\", ":", " ", "_datadog", "\\u00e9"
-  };
-
+  private static final String[] STRING_PARTS =
+      {"a", "}", "{", ",", "\\\"", "\\\\", ":", " ", "_datadog", "\\u00e9"};
   // A "_datadog" key inside the "other" value would itself be stripped, so keys there avoid it.
-  private static final String[] OTHER_KEY_PARTS = {
-    "a", "}", "{", ",", "\\\"", "\\\\", ":", " ", "x_datadog", "\\u00e9"
-  };
+  private static final String[] OTHER_KEY_PARTS =
+      {"a", "}", "{", ",", "\\\"", "\\\\", ":", " ", "x_datadog", "\\u00e9"};
 
   private static void checkInvariants(String input, String where) {
     byte[] in = input.getBytes(StandardCharsets.UTF_8);
@@ -102,9 +96,14 @@ public final class StripInjectedContextFuzzTest {
     // the surrounding bytes into a new carrier, so it is not necessarily idempotent.
     if (isValidJson(in)) {
       assertTrue(
-          isValidJson(out), where + "valid JSON became invalid: in=" + input + " out=" + utf8(out));
+          isValidJson(out),
+          where + "valid JSON became invalid: in=" + input + " out=" + utf8(out)
+      );
       assertArrayEquals(
-          out, StripInjectedContext.stripInternal(out), where + "not idempotent: in=" + input);
+          out,
+          StripInjectedContext.stripInternal(out),
+          where + "not idempotent: in=" + input
+      );
     }
   }
 
@@ -136,11 +135,13 @@ public final class StripInjectedContextFuzzTest {
       String resultJson = utf8(result);
       assertFalse(
           resultJson.contains("_datadog"),
-          where(i) + "output contains _datadog: in=" + input + " out=" + resultJson);
+          where(i) + "output contains _datadog: in=" + input + " out=" + resultJson
+      );
       assertArrayEquals(
           result,
           StripInjectedContext.stripInternal(result),
-          where(i) + "not idempotent: in=" + input);
+          where(i) + "not idempotent: in=" + input
+      );
     }
   }
 
@@ -173,9 +174,13 @@ public final class StripInjectedContextFuzzTest {
       }
       assertFalse(
           result.has("_datadog"),
-          where(i) + "carrier was not removed: in=" + payload + " out=" + utf8(out));
+          where(i) + "carrier was not removed: in=" + payload + " out=" + utf8(out)
+      );
       assertEquals(
-          MAPPER.readTree(other), result.get("other"), where(i) + "other changed: in=" + payload);
+          MAPPER.readTree(other),
+          result.get("other"),
+          where(i) + "other changed: in=" + payload
+      );
     }
   }
 
@@ -226,15 +231,17 @@ public final class StripInjectedContextFuzzTest {
     for (int slot = 0; slot <= fieldCount; slot++) {
       if (slot == datadogPos) {
         // Insert _datadog at the chosen position.
-        if (needsComma) sb.append(',');
-        sb.append("\"_datadog\":{\"x-datadog-trace-id\":\"")
-            .append(random.nextLong())
-            .append("\"}");
+        if (needsComma) {
+          sb.append(',');
+        }
+        sb.append("\"_datadog\":{\"x-datadog-trace-id\":\"").append(random.nextLong()).append("\"}");
         needsComma = true;
       }
       if (regularIdx < fieldCount) {
         // Insert one regular field at this slot.
-        if (needsComma) sb.append(',');
+        if (needsComma) {
+          sb.append(',');
+        }
         sb.append("\"field").append(regularIdx).append("\":");
         appendRandomValue(sb, random);
         needsComma = true;
@@ -292,7 +299,9 @@ public final class StripInjectedContextFuzzTest {
     }
   }
 
-  /** Applies up to three random insert, delete, or replace edits using JSON-significant text. */
+  /**
+   * Applies up to three random insert, delete, or replace edits using JSON-significant text.
+   */
   private static String mutate(String seed, Random random) {
     StringBuilder sb = new StringBuilder(seed);
     int edits = random.nextInt(4);
@@ -342,10 +351,11 @@ public final class StripInjectedContextFuzzTest {
   private static String randomObject(Random random, int depth, String[] keyParts) {
     StringBuilder sb = new StringBuilder("{");
     for (int k = 0, n = random.nextInt(4); k < n; k++) {
-      sb.append(k > 0 ? "," : "")
-          .append(randomString(random, keyParts))
-          .append(':')
-          .append(randomValue(random, depth + 1, keyParts));
+      sb
+        .append(k > 0 ? "," : "")
+        .append(randomString(random, keyParts))
+        .append(':')
+        .append(randomValue(random, depth + 1, keyParts));
     }
     return sb.append('}').toString();
   }
@@ -358,7 +368,9 @@ public final class StripInjectedContextFuzzTest {
     return sb.append('"').toString();
   }
 
-  /** Strict check: exactly one JSON value with nothing but whitespace after it. */
+  /**
+   * Strict check: exactly one JSON value with nothing but whitespace after it.
+   */
   private static boolean isValidJson(byte[] json) {
     if (json.length == 0) {
       return false;

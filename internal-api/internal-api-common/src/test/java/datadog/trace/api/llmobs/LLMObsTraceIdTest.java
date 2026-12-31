@@ -2,21 +2,25 @@ package datadog.trace.api.llmobs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.DD128bTraceId;
 import datadog.trace.api.DDTraceId;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class LLMObsTraceIdTest {
-
   @TableTest({
-    "scenario      | hex                                | expectedWire                             ",
-    "zero          | '00000000000000000000000000000000' | '0'                                      ",
-    "one           | '00000000000000000000000000000001' | '1'                                      ",
-    "64-bit value  | '0000000000000000ffffffffffffffff' | '18446744073709551615'                   ",
-    "full 128 bits | 'ffffffffffffffffffffffffffffffff' | '340282366920938463463374607431768211455'",
-    "mixed         | '6d0b1e9c00000000a1b2c3d4e5f60718' | '144943587637881175037429778545693296408'"
+      "scenario      | hex                                | expectedWire                 "
+      + "            ",
+      "zero          | '00000000000000000000000000000000' | '0'                          "
+      + "            ",
+      "one           | '00000000000000000000000000000001' | '1'                          "
+      + "            ",
+      "64-bit value  | '0000000000000000ffffffffffffffff' | '18446744073709551615'       "
+      + "            ",
+      "full 128 bits | 'ffffffffffffffffffffffffffffffff' | "
+      + "'340282366920938463463374607431768211455'",
+      "mixed         | '6d0b1e9c00000000a1b2c3d4e5f60718' | "
+      + "'144943587637881175037429778545693296408'"
   })
   void convertsStoredHexToTheDecimalTheWireCarries(String hex, String expectedWire) {
     assertEquals(expectedWire, LLMObsTraceId.toWire(hex));
@@ -28,21 +32,32 @@ class LLMObsTraceIdTest {
    * is what the backend groups a trace by, so all three have to resolve one id to one string.
    */
   @TableTest({
-    "scenario       | wire                                      | expectedStored                    ",
-    "zero           | '0'                                       | '0'                               ",
-    "one            | '1'                                       | '1'                               ",
-    "2^64 minus 1   | '18446744073709551615'                    | '18446744073709551615'            ",
-    "2^64           | '18446744073709551616'                    | '00000000000000010000000000000000'",
-    "full 128 bits  | '340282366920938463463374607431768211455' | 'ffffffffffffffffffffffffffffffff'",
-    "mixed          | '144943587637881175037429778545693296408' | '6d0b1e9c00000000a1b2c3d4e5f60718'",
-    "already hex    | '6d0b1e9c00000000a1b2c3d4e5f60718'        | '6d0b1e9c00000000a1b2c3d4e5f60718'",
-    "hex, leading 0 | '0000000000000000000000000000000a'        | '0000000000000000000000000000000a'"
+      "scenario       | wire                                      | expectedStored       "
+      + "             ",
+      "zero           | '0'                                       | '0'                  "
+      + "             ",
+      "one            | '1'                                       | '1'                  "
+      + "             ",
+      "2^64 minus 1   | '18446744073709551615'                    | "
+      + "'18446744073709551615'            ",
+      "2^64           | '18446744073709551616'                    | "
+      + "'00000000000000010000000000000000'",
+      "full 128 bits  | '340282366920938463463374607431768211455' | "
+      + "'ffffffffffffffffffffffffffffffff'",
+      "mixed          | '144943587637881175037429778545693296408' | "
+      + "'6d0b1e9c00000000a1b2c3d4e5f60718'",
+      "already hex    | '6d0b1e9c00000000a1b2c3d4e5f60718'        | "
+      + "'6d0b1e9c00000000a1b2c3d4e5f60718'",
+      "hex, leading 0 | '0000000000000000000000000000000a'        | "
+      + "'0000000000000000000000000000000a'"
   })
   void storesAWireValueInTheShapeTheOtherTracersUse(String wire, String expectedStored) {
     assertEquals(expectedStored, LLMObsTraceId.fromWire(wire));
   }
 
-  /** A decimal id keeps one stored spelling however the sender wrote it. */
+  /**
+   * A decimal id keeps one stored spelling however the sender wrote it.
+   */
   @TableTest({
     "scenario           | wire      | expectedStored",
     "leading zero       | '007'     | '7'           ",
@@ -118,14 +133,16 @@ class LLMObsTraceIdTest {
   void readsAnAmbiguousAllDigitValueAsDecimal() {
     assertEquals(
         "0000009bd30a3c645943dd1690a03a14",
-        LLMObsTraceId.fromWire("12345678901234567890123456789012"));
+        LLMObsTraceId.fromWire("12345678901234567890123456789012")
+    );
   }
 
   @Test
   void readsAnAmbiguousAllDigitValueWithALeadingZeroAsHex() {
     assertEquals(
         "01234567890123456789012345678901",
-        LLMObsTraceId.fromWire("01234567890123456789012345678901"));
+        LLMObsTraceId.fromWire("01234567890123456789012345678901")
+    );
   }
 
   /**
@@ -153,9 +170,12 @@ class LLMObsTraceIdTest {
    * also what dd-trace-py's {@code format_trace_id} does.
    */
   @TableTest({
-    "scenario     | wire                                      | expectedHex                        ",
-    "2^128        | '340282366920938463463374607431768211456' | '100000000000000000000000000000000'",
-    "2^128 plus 9 | '340282366920938463463374607431768211465' | '100000000000000000000000000000009'"
+      "scenario     | wire                                      | expectedHex            "
+      + "            ",
+      "2^128        | '340282366920938463463374607431768211456' | "
+      + "'100000000000000000000000000000000'",
+      "2^128 plus 9 | '340282366920938463463374607431768211465' | "
+      + "'100000000000000000000000000000009'"
   })
   void keepsADecimalWiderThan128BitsRatherThanTruncatingIt(String wire, String expectedHex) {
     assertEquals(expectedHex, LLMObsTraceId.fromWire(wire));

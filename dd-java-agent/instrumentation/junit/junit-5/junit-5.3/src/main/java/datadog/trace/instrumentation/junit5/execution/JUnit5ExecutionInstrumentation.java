@@ -5,7 +5,6 @@ import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -34,8 +33,9 @@ import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
 
 @AutoService(InstrumenterModule.class)
 public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JUnit5ExecutionInstrumentation() {
     super("ci-visibility", "junit-5", "test-retry");
   }
@@ -59,11 +59,13 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   public Reference[] additionalMuzzleReferences() {
     List<Reference> additionalReferences = new ArrayList<>();
     additionalReferences.addAll(TestTaskHandle.MuzzleHelper.compileReferences());
-    additionalReferences.add(
-        new Reference.Builder("org.junit.platform.engine.support.hierarchical.NodeTestTask")
-            .withMethod(new String[0], 0, "prepare", "V")
-            .withMethod(new String[0], 0, "execute", "V")
-            .build());
+    additionalReferences.add(new Reference.Builder(
+        "org.junit.platform.engine.support.hierarchical.NodeTestTask"
+    )
+      .withMethod(new String[0], 0, "prepare", "V")
+      .withMethod(new String[0], 0, "execute", "V")
+      .build()
+    );
     return additionalReferences.toArray(new Reference[0]);
   }
 
@@ -71,22 +73,25 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor()
-            .and(
-                takesArgument(
-                    3,
-                    named(
-                        "org.junit.platform.engine.support.hierarchical.ThrowableCollector$Factory"))),
-        JUnit5ExecutionInstrumentation.class.getName() + "$BeforeTaskConstructor");
+          .and(
+              takesArgument(
+                  3,
+                  named("org.junit.platform.engine.support.hierarchical.ThrowableCollector$Factory")
+              )
+          ),
+        JUnit5ExecutionInstrumentation.class.getName() + "$BeforeTaskConstructor"
+    );
     transformer.applyAdvice(
         named("execute").and(takesNoArguments()),
-        JUnit5ExecutionInstrumentation.class.getName() + "$ExecutionAdvice");
+        JUnit5ExecutionInstrumentation.class.getName() + "$ExecutionAdvice"
+    );
   }
 
   public static class BeforeTaskConstructor {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void replaceThrowableCollectorFactory(
-        @Advice.Argument(value = 3, readOnly = false)
-            ThrowableCollector.Factory throwableCollectorFactory) {
+        @Advice.Argument(value = 3, readOnly = false) ThrowableCollector.Factory throwableCollectorFactory
+    ) {
       if (!(throwableCollectorFactory instanceof ThrowableCollectorFactoryWrapper)) {
         throwableCollectorFactory = new ThrowableCollectorFactoryWrapper(throwableCollectorFactory);
       }
@@ -98,9 +103,7 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
     @SuppressFBWarnings("NP_BOOLEAN_RETURN_NULL")
     @Advice.OnMethodEnter(skipOn = Boolean.class)
     public static Boolean execute(@Advice.This HierarchicalTestExecutorService.TestTask testTask) {
-
-      if (CallDepthThreadLocalMap.getCallDepth(HierarchicalTestExecutorService.TestTask.class)
-          != 0) {
+      if (CallDepthThreadLocalMap.getCallDepth(HierarchicalTestExecutorService.TestTask.class) != 0) {
         // nested call
         return null;
       }
@@ -138,14 +141,17 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       ThrowableCollectorFactoryWrapper factory =
           (ThrowableCollectorFactoryWrapper) collectorFactory;
 
-      boolean descriptorRetriesSupported =
-          !TestEventsHandlerHolder.isDescriptorSnapshotFailed(testDescriptor.getClass())
-              && TestDescriptorHandle.canCopy(testDescriptor);
+      boolean descriptorRetriesSupported = !TestEventsHandlerHolder.isDescriptorSnapshotFailed(testDescriptor.getClass()
+      )
+          && TestDescriptorHandle.canCopy(testDescriptor);
       boolean taskRetriesSupported = taskHandle.canCreateRetryTask();
       boolean retriesSupported = descriptorRetriesSupported && taskRetriesSupported;
       if (!retriesSupported) {
         RetrySupportTelemetry.reportUnsupportedRetries(
-            engineId, descriptorRetriesSupported, taskRetriesSupported);
+            engineId,
+            descriptorRetriesSupported,
+            taskRetriesSupported
+        );
       }
 
       TestIdentifier testIdentifier = TestDataFactory.createTestIdentifier(testDescriptor);
@@ -155,7 +161,11 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
       TestDescriptorHandle descriptorHandle = null;
       if (retriesSupported
           && TestDescriptorHandle.mayConsumeEarlyFlakeDetectionAllowance(
-              handler, testIdentifier, testSource, testTags)) {
+              handler,
+              testIdentifier,
+              testSource,
+              testTags
+          )) {
         // Validate the snapshot before executionPolicy() for new/modified tests so a failing
         // snapshot degrades with NoAutoRetry without consuming an EFD allowance, while ordinary
         // known unmodified tests skip snapshot allocation entirely when Regular applies.
@@ -184,9 +194,11 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
           descriptorHandle = null;
           TestEventsHandlerHolder.markDescriptorSnapshotFailed(testDescriptor.getClass());
           RetrySupportTelemetry.reportUnsupportedRetries(engineId, false, true);
-          executionPolicy =
-              handler.executionPolicy(
-                  testIdentifier, testSource, TestDescriptorHandle.withNoAutoRetryTag(testTags));
+          executionPolicy = handler.executionPolicy(
+              testIdentifier,
+              testSource,
+              TestDescriptorHandle.withNoAutoRetryTag(testTags)
+          );
           if (!executionPolicy.applicable()) {
             return null;
           }
@@ -215,39 +227,43 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
            * - both suppressing and non-suppressing policies (such as EFD and Attempt to Fix)
            *   finalize the tracker before onTestFinish() records the last executed attempt.
            */
-          Map<String, Object> suffix =
-              singletonMap(
-                  JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX,
-                  String.valueOf(retryAttemptIdx + 1));
+          Map<String, Object> suffix = singletonMap(
+              JUnitPlatformUtils.RETRY_DESCRIPTOR_ID_SUFFIX,
+              String.valueOf(retryAttemptIdx + 1)
+          );
           nextRetryDescriptor = descriptorHandle.withIdSuffix(suffix);
           if (nextRetryDescriptor != null) {
             nextRetryTask = taskHandle.createRetryTask(nextRetryDescriptor, parentContext);
           }
           if (nextRetryTask == null) {
             RetrySupportTelemetry.reportUnsupportedRetries(
-                engineId, nextRetryDescriptor != null, nextRetryDescriptor == null);
+                engineId,
+                nextRetryDescriptor != null,
+                nextRetryDescriptor == null
+            );
             nextRetryDescriptor = null;
             preflightFailed = true;
             if (retryAttemptIdx == 0) {
-              executionPolicy =
-                  handler.executionPolicy(
-                      testIdentifier,
-                      testSource,
-                      TestDescriptorHandle.withNoAutoRetryTag(testTags));
+              executionPolicy = handler.executionPolicy(
+                  testIdentifier,
+                  testSource,
+                  TestDescriptorHandle.withNoAutoRetryTag(testTags)
+              );
               suppressFailures = executionPolicy.suppressFailures();
               TestEventsHandlerHolder.setExecutionTracker(currentDescriptor, executionPolicy);
             } else {
               if (suppressFailures) {
-                TestExecutionPolicy noRetryPolicy =
-                    handler.executionPolicy(
-                        testIdentifier,
-                        testSource,
-                        TestDescriptorHandle.withNoAutoRetryTag(testTags));
+                TestExecutionPolicy noRetryPolicy = handler.executionPolicy(
+                    testIdentifier,
+                    testSource,
+                    TestDescriptorHandle.withNoAutoRetryTag(testTags)
+                );
                 suppressFailures = noRetryPolicy.suppressFailures();
               }
               TestEventsHandlerHolder.setExecutionTracker(
                   currentDescriptor,
-                  FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures));
+                  FinalizingExecutionTracker.wrap(executionPolicy, suppressFailures)
+              );
             }
           }
         }
@@ -259,9 +275,9 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         try {
           currentTask.execute();
         } finally {
-          CallDepthThreadLocalMap.decrementCallDepth(
-              HierarchicalTestExecutorService.TestTask.class);
-          factory.setSuppressFailures(false); // restore default behavior
+          CallDepthThreadLocalMap.decrementCallDepth(HierarchicalTestExecutorService.TestTask.class);
+          // restore default behavior
+          factory.setSuppressFailures(false);
           factory.clearCollector();
         }
 
@@ -278,7 +294,8 @@ public class JUnit5ExecutionInstrumentation extends InstrumenterModule.CiVisibil
         currentDescriptor = nextRetryDescriptor;
         currentTask = nextRetryTask;
       }
-      return Boolean.TRUE; // skip original method execution
+      // skip original method execution
+      return Boolean.TRUE;
     }
   }
 }

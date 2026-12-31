@@ -1,7 +1,6 @@
 package datadog.trace.civisibility.ci;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 class CIInfoTest {
-
   // POSIX-specific paths; the trailing separator case below uses a real platform path
   @TableTest({
     "scenario       | workspacePath | sanitizedPath",

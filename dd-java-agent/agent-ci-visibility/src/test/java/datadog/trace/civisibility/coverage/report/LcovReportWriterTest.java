@@ -7,7 +7,6 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.IOException;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -16,7 +15,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class LcovReportWriterTest {
-
   @Test
   void emptyMapProducesEmptyOutput() {
     assertEquals("", LcovReportWriter.toString(emptyMap()));
@@ -27,11 +25,11 @@ class LcovReportWriterTest {
     // given
     LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 3));
     Map<String, LinesCoverage> coverage = singletonMap("src/Foo.java", linesCoverage);
-
     // expect
     assertEquals(
         "SF:src/Foo.java\nDA:1,1\nDA:2,0\nDA:3,1\nLH:2\nLF:3\nend_of_record\n",
-        LcovReportWriter.toString(coverage));
+        LcovReportWriter.toString(coverage)
+    );
   }
 
   @Test
@@ -39,10 +37,8 @@ class LcovReportWriterTest {
     // given
     LinesCoverage linesCoverage = linesCoverage(bitset(0, 2, 10000), bitset(0, 2, 10000));
     Map<String, LinesCoverage> coverage = singletonMap("a.java", linesCoverage);
-
     // when
     String out = LcovReportWriter.toString(coverage);
-
     // then
     assertTrue(out.contains("SF:a.java\n"));
     assertTrue(out.contains("DA:2,1\n"));
@@ -57,21 +53,17 @@ class LcovReportWriterTest {
     // given
     LinesCoverage coverageA = linesCoverage(bitset(2, 5), bitset(5));
     LinesCoverage coverageZ = linesCoverage(bitset(1), bitset(1));
-
     // insertion order is the reverse of the expected output order
     Map<String, LinesCoverage> coverage = new LinkedHashMap<>();
     coverage.put("z/FileZ.java", coverageZ);
     coverage.put("a/FileA.java", coverageA);
-
     // when
     String out = LcovReportWriter.toString(coverage);
-
     // then: files sorted: a/... then z/...
     int indexA = out.indexOf("SF:a/FileA.java\n");
     int indexZ = out.indexOf("SF:z/FileZ.java\n");
     assertTrue(indexA >= 0);
     assertTrue(indexZ > indexA);
-
     // and: lines sorted within a/FileA.java (2 then 5) with correct hit counts
     String blockA = out.substring(indexA, indexZ);
     int indexLine2 = blockA.indexOf("DA:2,0\n");
@@ -83,7 +75,6 @@ class LcovReportWriterTest {
   void nullLinesCoverageIsTreatedAsEmpty() {
     // given
     Map<String, LinesCoverage> coverage = singletonMap("empty.java", null);
-
     // expect
     assertEquals("SF:empty.java\nLH:0\nLF:0\nend_of_record\n", LcovReportWriter.toString(coverage));
   }
@@ -95,7 +86,6 @@ class LcovReportWriterTest {
     Map<String, LinesCoverage> coverage = new HashMap<>();
     coverage.put("", linesCoverage);
     coverage.put(null, linesCoverage);
-
     // expect
     assertEquals("", LcovReportWriter.toString(coverage));
   }
@@ -106,11 +96,11 @@ class LcovReportWriterTest {
     // covered line 3 is not executable -> ignored
     LinesCoverage linesCoverage = linesCoverage(bitset(1, 2), bitset(3));
     Map<String, LinesCoverage> coverage = singletonMap("X.java", linesCoverage);
-
     // expect
     assertEquals(
         "SF:X.java\nDA:1,0\nDA:2,0\nLH:0\nLF:2\nend_of_record\n",
-        LcovReportWriter.toString(coverage));
+        LcovReportWriter.toString(coverage)
+    );
   }
 
   @Test
@@ -118,7 +108,6 @@ class LcovReportWriterTest {
     // given
     LinesCoverage linesCoverage = linesCoverage(new BitSet(), bitset(1, 2));
     Map<String, LinesCoverage> coverage = singletonMap("Y.java", linesCoverage);
-
     // expect
     assertEquals("SF:Y.java\nLH:0\nLF:0\nend_of_record\n", LcovReportWriter.toString(coverage));
   }
@@ -131,7 +120,6 @@ class LcovReportWriterTest {
     linesCoverage.branches.put(2, new LinesCoverage.Branches(4, 2));
     linesCoverage.branches.put(3, new LinesCoverage.Branches(2, 0));
     Map<String, LinesCoverage> coverage = singletonMap("B.java", linesCoverage);
-
     // expect
     assertEquals(expectedReport("branches.lcov"), LcovReportWriter.toString(coverage));
   }
@@ -143,7 +131,8 @@ class LcovReportWriterTest {
 
     assertEquals(
         expectedReport("fully-taken-branches.lcov"),
-        LcovReportWriter.toString(singletonMap("C.java", linesCoverage)));
+        LcovReportWriter.toString(singletonMap("C.java", linesCoverage))
+    );
   }
 
   @Test
@@ -157,7 +146,8 @@ class LcovReportWriterTest {
 
     assertEquals(
         expectedReport("partly-covered-exception-block.lcov"),
-        LcovReportWriter.toString(singletonMap("D.java", linesCoverage)));
+        LcovReportWriter.toString(singletonMap("D.java", linesCoverage))
+    );
   }
 
   @Test
@@ -167,7 +157,8 @@ class LcovReportWriterTest {
 
     assertEquals(
         expectedReport("partly-covered-exception-block-only.lcov"),
-        LcovReportWriter.toString(singletonMap("E.java", linesCoverage)));
+        LcovReportWriter.toString(singletonMap("E.java", linesCoverage))
+    );
   }
 
   @Test
@@ -191,7 +182,6 @@ class LcovReportWriterTest {
   void fullyCoveredLinesExcludesPartialAndNonExecutableLines() {
     LinesCoverage linesCoverage = linesCoverage(bitset(1, 2, 3), bitset(1, 2, 4));
     linesCoverage.partiallyCoveredLines.set(2);
-
     // line 1: executable and fully covered; line 2: partly covered; line 3: uncovered; line 4:
     // covered but not executable
     assertEquals(bitset(1), linesCoverage.fullyCoveredLines());
@@ -217,15 +207,21 @@ class LcovReportWriterTest {
   void sharedSourceBranchCoverageIsIndependentOfMergeOrder() {
     // Three copies of one line: two fully covered (2/2 branches) and one partly covered (2/4).
     // Every merge order must produce identical fully-covered lines and identical LCOV output.
-    LinesCoverage fullFirst =
-        mergeCopies(
-            fullLineWithBranches(2, 2), fullLineWithBranches(2, 2), partialLineWithBranches(4, 2));
-    LinesCoverage partialFirst =
-        mergeCopies(
-            partialLineWithBranches(4, 2), fullLineWithBranches(2, 2), fullLineWithBranches(2, 2));
-    LinesCoverage partialMiddle =
-        mergeCopies(
-            fullLineWithBranches(2, 2), partialLineWithBranches(4, 2), fullLineWithBranches(2, 2));
+    LinesCoverage fullFirst = mergeCopies(
+        fullLineWithBranches(2, 2),
+        fullLineWithBranches(2, 2),
+        partialLineWithBranches(4, 2)
+    );
+    LinesCoverage partialFirst = mergeCopies(
+        partialLineWithBranches(4, 2),
+        fullLineWithBranches(2, 2),
+        fullLineWithBranches(2, 2)
+    );
+    LinesCoverage partialMiddle = mergeCopies(
+        fullLineWithBranches(2, 2),
+        partialLineWithBranches(4, 2),
+        fullLineWithBranches(2, 2)
+    );
 
     assertEquals(bitset(2), fullFirst.fullyCoveredLines());
     assertEquals(fullFirst.fullyCoveredLines(), partialFirst.fullyCoveredLines());

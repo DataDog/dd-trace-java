@@ -14,7 +14,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static utils.TestClassFileHelper.getClassFileBytes;
-
 import com.datadog.debugger.sink.SymbolSink;
 import com.datadog.debugger.util.ClassNameFiltering;
 import java.io.ByteArrayOutputStream;
@@ -35,7 +34,6 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import org.mockito.ArgumentCaptor;
 
 class SymbolAggregatorTest {
-
   @Test
   void testScanQueuedJars() {
     SymbolSink symbolSink = mock(SymbolSink.class);
@@ -48,14 +46,17 @@ class SymbolAggregatorTest {
     symbolAggregator.scanQueuedJars(null);
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
     verify(symbolAggregator, atLeastOnce())
-        .parseClass(any(), captor.capture(), any(), eq(jarFileUrl.getFile()));
+      .parseClass(any(), captor.capture(), any(), eq(jarFileUrl.getFile()));
     // captor.getAllValues().get(0) is the first argument of the first invocation of parseClass with
     // null
     assertEquals(
-        "com/datadog/debugger/symbol/SymbolExtraction01.class", captor.getAllValues().get(1));
+        "com/datadog/debugger/symbol/SymbolExtraction01.class",
+        captor.getAllValues().get(1)
+    );
     assertEquals(
         "BOOT-INF/classes/org/springframework/samples/petclinic/vet/VetController.class",
-        captor.getAllValues().get(2));
+        captor.getAllValues().get(2)
+    );
   }
 
   @Test
@@ -78,14 +79,17 @@ class SymbolAggregatorTest {
     // clean jar should have been processed
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
     verify(symbolAggregator, atLeastOnce())
-        .parseClass(any(), captor.capture(), any(), eq(jarFileUrl.getFile()));
+      .parseClass(any(), captor.capture(), any(), eq(jarFileUrl.getFile()));
     // captor.getAllValues().get(0) is the first argument of the first invocation of parseClass with
     // null
     assertEquals(
-        "com/datadog/debugger/symbol/SymbolExtraction01.class", captor.getAllValues().get(1));
+        "com/datadog/debugger/symbol/SymbolExtraction01.class",
+        captor.getAllValues().get(1)
+    );
     assertEquals(
         "BOOT-INF/classes/org/springframework/samples/petclinic/vet/VetController.class",
-        captor.getAllValues().get(2));
+        captor.getAllValues().get(2)
+    );
   }
 
   @Test
@@ -94,14 +98,18 @@ class SymbolAggregatorTest {
     CountingJarFile[] holder = new CountingJarFile[1];
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(ClassNameFiltering.allowAll(), emptyList(), symbolSink, 1) {
-          @Override
-          JarFile openJarFile(File file) throws IOException {
-            return holder[0] = new CountingJarFile(file);
-          }
-        };
+      @Override
+      JarFile openJarFile(File file) throws IOException {
+        return holder[0] = new CountingJarFile(file);
+      }
+    };
     Path jarPath = Paths.get(getClass().getResource("/debugger-symbol.jar").toURI());
     symbolAggregator.scanJar(
-        SymDBReport.NO_OP, jarPath, new ByteArrayOutputStream(8192), new byte[4096]);
+        SymDBReport.NO_OP,
+        jarPath,
+        new ByteArrayOutputStream(8192),
+        new byte[4096]
+    );
     assertTrue(holder[0].opened.get() > 0);
     assertEquals(holder[0].opened.get(), holder[0].closed.get());
   }
@@ -130,7 +138,8 @@ class SymbolAggregatorTest {
   @Test
   @DisabledIf(
       value = "datadog.environment.JavaVirtualMachine#isJ9",
-      disabledReason = "Flaky on J9 JVMs")
+      disabledReason = "Flaky on J9 JVMs"
+  )
   void testScopeFilter() {
     ScopeFilter mockFilter = mock(ScopeFilter.class);
     when(mockFilter.filterOut(any())).thenReturn(true);
@@ -138,7 +147,11 @@ class SymbolAggregatorTest {
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(ClassNameFiltering.allowAll(), asList(mockFilter), symbolSink, 1);
     symbolAggregator.parseClass(
-        SymDBReport.NO_OP, String.class.getTypeName(), getClassFileBytes(String.class), null);
+        SymDBReport.NO_OP,
+        String.class.getTypeName(),
+        getClassFileBytes(String.class),
+        null
+    );
     verify(mockFilter).filterOut(any());
     // filtered out class is not sent to the sink
     verify(symbolSink, never()).addScope(any());
@@ -152,20 +165,33 @@ class SymbolAggregatorTest {
     SymbolAggregator symbolAggregator =
         new SymbolAggregator(ClassNameFiltering.allowAll(), asList(stringFilter), symbolSink, 2);
     symbolAggregator.parseClass(
-        SymDBReport.NO_OP, String.class.getTypeName(), getClassFileBytes(String.class), "jar1");
+        SymDBReport.NO_OP,
+        String.class.getTypeName(),
+        getClassFileBytes(String.class),
+        "jar1"
+    );
     symbolAggregator.parseClass(
-        SymDBReport.NO_OP, Integer.class.getTypeName(), getClassFileBytes(Integer.class), "jar1");
+        SymDBReport.NO_OP,
+        Integer.class.getTypeName(),
+        getClassFileBytes(Integer.class),
+        "jar1"
+    );
     // only 1 class counted, threshold of 2 not reached
     verify(symbolSink, never()).addScope(any());
     verify(symbolSink).addFilteredClass();
     symbolAggregator.parseClass(
-        SymDBReport.NO_OP, Long.class.getTypeName(), getClassFileBytes(Long.class), "jar1");
+        SymDBReport.NO_OP,
+        Long.class.getTypeName(),
+        getClassFileBytes(Long.class),
+        "jar1"
+    );
     ArgumentCaptor<Scope> captor = ArgumentCaptor.forClass(Scope.class);
     verify(symbolSink).addScope(captor.capture());
     Scope jarScope = captor.getValue();
     assertEquals("jar1", jarScope.getName());
     assertEquals(
         asList(Integer.class.getTypeName(), Long.class.getTypeName()),
-        jarScope.getScopes().stream().map(Scope::getName).collect(toList()));
+        jarScope.getScopes().stream().map(Scope::getName).collect(toList())
+    );
   }
 }

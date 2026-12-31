@@ -12,7 +12,6 @@ import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.ro
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.kafka_common.StreamingContext.STREAMING_CONTEXT;
-
 import datadog.context.Context;
 import datadog.context.propagation.Propagator;
 import datadog.context.propagation.Propagators;
@@ -29,11 +28,11 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 
 @AppliesOn(CONTEXT_TRACKING)
 public class ProducerContextPropagationAdvice {
-
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static void onEnter(
       @Advice.FieldValue("metadata") Metadata metadata,
-      @Advice.Argument(value = 0, readOnly = false) ProducerRecord record) {
+      @Advice.Argument(value = 0, readOnly = false) ProducerRecord record
+  ) {
     Context context = currentContext();
     if (context == rootContext()) {
       return;
@@ -46,7 +45,8 @@ public class ProducerContextPropagationAdvice {
       setter = TextMapInjectAdapter.SETTER;
     }
     if (span == null && setter == NoopTextMapInjectAdapter.NOOP_SETTER) {
-      return; // No headers can be written, and DSM needs a span.
+      // No headers can be written, and DSM needs a span.
+      return;
     }
     // With DSM off the DSM propagator injects nothing, so skip building its tags and context.
     DataStreamsTags tags = null;
@@ -68,14 +68,14 @@ public class ProducerContextPropagationAdvice {
       }
     } catch (final IllegalStateException e) {
       // headers must be read-only from reused record. try again with new one.
-      record =
-          new ProducerRecord<>(
-              record.topic(),
-              record.partition(),
-              record.timestamp(),
-              record.key(),
-              record.value(),
-              record.headers());
+      record = new ProducerRecord<>(
+          record.topic(),
+          record.partition(),
+          record.timestamp(),
+          record.key(),
+          record.value(),
+          record.headers()
+      );
 
       defaultPropagator().inject(context, record.headers(), setter);
       if (tags != null && !STREAMING_CONTEXT.isInternalTopic(record.topic())) {

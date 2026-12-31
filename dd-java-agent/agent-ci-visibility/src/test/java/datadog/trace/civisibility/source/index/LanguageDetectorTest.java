@@ -1,13 +1,11 @@
 package datadog.trace.civisibility.source.index;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.civisibility.domain.Language;
 import org.tabletest.junit.Scenario;
 import org.tabletest.junit.TableTest;
 
 class LanguageDetectorTest {
-
   @TableTest({
     "scenario              | language",
     "JavaClass             | JAVA    ",

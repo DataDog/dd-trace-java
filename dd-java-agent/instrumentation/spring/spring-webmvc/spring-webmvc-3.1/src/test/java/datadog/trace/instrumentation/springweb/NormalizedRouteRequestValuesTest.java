@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.Collections;
@@ -23,12 +22,10 @@ import org.springframework.web.servlet.HandlerMapping;
  * RequestPath} is covered by {@code NormalizedRouteParsedRequestPathTest} (latestDepTest).
  */
 class NormalizedRouteRequestValuesTest {
-
   private static final String INCLUDE_REQUEST_URI = "javax.servlet.include.request_uri";
   private static final String INCLUDE_CONTEXT_PATH = "javax.servlet.include.context_path";
   private static final String INCLUDE_SERVLET_PATH = "javax.servlet.include.servlet_path";
   private static final String INCLUDE_PATH_INFO = "javax.servlet.include.path_info";
-
   private boolean appSecActive;
 
   @BeforeEach
@@ -70,7 +67,9 @@ class NormalizedRouteRequestValuesTest {
     // Servlet 3: no HttpServletMapping, pathInfo null keeps the previous rule
     MockHttpServletRequest request = request("/ctx/api", "/ctx", "/api", null);
     request.setAttribute(
-        HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Collections.singletonMap("rest", ""));
+        HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE,
+        Collections.singletonMap("rest", "")
+    );
 
     assertTag(request, "/api/{*rest}", "/ctx/api");
   }
@@ -81,14 +80,19 @@ class NormalizedRouteRequestValuesTest {
     assertTag(
         cachedLookupPath("/ctx/static/%3Bfoo", "/static/;foo"),
         "/static/**",
-        "/ctx/static/{param1}");
+        "/ctx/static/{param1}"
+    );
     // removeSemicolonContent=false: AntPathMatcher matched the ';' parameters as content
     assertTag(
-        cachedLookupPath("/ctx/static/;v=1", "/static/;v=1"), "/static/**", "/ctx/static/{param1}");
+        cachedLookupPath("/ctx/static/;v=1", "/static/;v=1"),
+        "/static/**",
+        "/ctx/static/{param1}"
+    );
     assertTag(
         cachedLookupPath("/ctx/static/a;v=1/b", "/static/a;v=1/b"),
         "/static/**",
-        "/ctx/static/{param1}");
+        "/ctx/static/{param1}"
+    );
   }
 
   @Test
@@ -104,7 +108,8 @@ class NormalizedRouteRequestValuesTest {
     assertTag(
         request("/ctx/static/%3Bfoo", "/ctx", "/static/;foo", null),
         "/static/**",
-        "/ctx/static/{param1}");
+        "/ctx/static/{param1}"
+    );
   }
 
   @Test
@@ -117,13 +122,12 @@ class NormalizedRouteRequestValuesTest {
 
   @Test
   void neverThrowsOnABrokenRequest() {
-    MockHttpServletRequest request =
-        new MockHttpServletRequest() {
-          @Override
-          public String getRequestURI() {
-            throw new IllegalStateException("broken");
-          }
-        };
+    MockHttpServletRequest request = new MockHttpServletRequest() {
+      @Override
+      public String getRequestURI() {
+        throw new IllegalStateException("broken");
+      }
+    };
     AgentSpan span = span();
 
     SpringWebHttpServerDecorator.tagNormalizedRoute(span, request, "/a/{id}");
@@ -131,9 +135,14 @@ class NormalizedRouteRequestValuesTest {
     verify(span, never()).setTag(anyString(), anyString());
   }
 
-  /** Request including {@code requestUri} from {@code /ctx/main}, as the container describes it. */
+  /**
+   * Request including {@code requestUri} from {@code /ctx/main}, as the container describes it.
+   */
   private static MockHttpServletRequest included(
-      String requestUri, String servletPath, String pathInfo) {
+      String requestUri,
+      String servletPath,
+      String pathInfo
+  ) {
     MockHttpServletRequest request = request("/ctx/main", "/ctx", "/main", null);
     request.setAttribute(INCLUDE_REQUEST_URI, requestUri);
     request.setAttribute(INCLUDE_CONTEXT_PATH, "/ctx");
@@ -145,7 +154,11 @@ class NormalizedRouteRequestValuesTest {
   }
 
   private static MockHttpServletRequest request(
-      String requestUri, String contextPath, String servletPath, String pathInfo) {
+      String requestUri,
+      String contextPath,
+      String servletPath,
+      String pathInfo
+  ) {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", requestUri);
     request.setContextPath(contextPath);
     request.setServletPath(servletPath);

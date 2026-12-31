@@ -22,27 +22,30 @@ import org.slf4j.LoggerFactory;
  * kept. Fail-open: on any error the original payload is used.
  */
 public final class StripInjectedContext {
-
   private static final Logger log = LoggerFactory.getLogger(StripInjectedContext.class);
-
-  /** SNS-to-SQS fan-out needs 2 levels of string-encoded JSON; one more is a safety margin. */
+  /**
+   * SNS-to-SQS fan-out needs 2 levels of string-encoded JSON; one more is a safety margin.
+   */
   static final int MAX_DEPTH = 3;
-
-  /** Deeper encoded JSON is kept as is. */
+  /**
+   * Deeper encoded JSON is kept as is.
+   */
   static final int MAX_NESTING = 1000;
-
   private static final String CARRIER_KEY = "_datadog";
   private static final String QUOTED_CARRIER_KEY = "\"" + CARRIER_KEY + "\"";
   private static final byte[] CARRIER_KEY_BYTES = CARRIER_KEY.getBytes(StandardCharsets.UTF_8);
-
-  /** Returned by {@link #carrierRange} when the carrier object never closes (malformed JSON). */
+  /**
+   * Returned by {@link #carrierRange} when the carrier object never closes (malformed JSON).
+   */
   private static final int[] UNCLOSED = new int[0];
-
   private static final String[] LITERALS = {"true", "false", "null"};
 
-  private StripInjectedContext() {}
+  private StripInjectedContext() {
+  }
 
-  /** Returns the stripped stream, or the original stream when no replacement is needed. */
+  /**
+   * Returns the stripped stream, or the original stream when no replacement is needed.
+   */
   public static InputStream replaceInputStreamOrKeep(InputStream in) {
     InputStream stripped = replaceInputStream(in);
     return stripped == null ? in : stripped;
@@ -58,7 +61,8 @@ public final class StripInjectedContext {
     if (!(in instanceof ByteArrayInputStream)) {
       log.debug(
           "Skipping _datadog strip: unsupported Lambda input stream type {}",
-          in == null ? null : in.getClass().getName());
+          in == null ? null : in.getClass().getName()
+      );
       return null;
     }
     try {
@@ -71,14 +75,16 @@ public final class StripInjectedContext {
     }
   }
 
-  /** Strip logic; the caller decides whether the feature is enabled. */
+  /**
+   * Strip logic; the caller decides whether the feature is enabled.
+   */
   static byte[] stripInternal(byte[] payload) {
     if (payload == null || !containsCarrierKey(payload)) {
       return payload;
     }
     String json = new String(payload, StandardCharsets.UTF_8);
     // Invalid UTF-8 decodes to U+FFFD and would be re-encoded as such, so keep the payload as is.
-    if (json.indexOf('\uFFFD') >= 0) {
+    if (json.indexOf('�') >= 0) {
       log.debug("Skipping _datadog strip: Lambda payload contains invalid UTF-8 or U+FFFD");
       return payload;
     }
@@ -189,7 +195,9 @@ public final class StripInjectedContext {
     return stripped.equals(decoded) ? null : JsonMapper.toJson(stripped);
   }
 
-  /** Brace-delimited customer text such as {@code "{...} is an example {}"} is not encoded JSON. */
+  /**
+   * Brace-delimited customer text such as {@code "{...} is an example {}"} is not encoded JSON.
+   */
   private static boolean isJsonObject(String text) {
     int first = skipWhitespace(text, 0);
     if (first >= text.length() || text.charAt(first) != '{') {
@@ -263,7 +271,9 @@ public final class StripInjectedContext {
     }
   }
 
-  /** Returns the index just past the colon that follows the object key at {@code i}, or -1. */
+  /**
+   * Returns the index just past the colon that follows the object key at {@code i}, or -1.
+   */
   private static int keyEnd(String text, int i) {
     i = skipWhitespace(text, i);
     if (i >= text.length() || text.charAt(i) != '"') {
@@ -277,7 +287,9 @@ public final class StripInjectedContext {
     return i < text.length() && text.charAt(i) == ':' ? i + 1 : -1;
   }
 
-  /** Returns the index just past the string, number or literal at {@code i}, or -1. */
+  /**
+   * Returns the index just past the string, number or literal at {@code i}, or -1.
+   */
   private static int scalarEnd(String text, int i) {
     if (text.charAt(i) == '"') {
       return strictStringEnd(text, i);
@@ -328,7 +340,9 @@ public final class StripInjectedContext {
     return i;
   }
 
-  /** Like {@link #stringEnd}, but rejects control characters and invalid escapes. */
+  /**
+   * Like {@link #stringEnd}, but rejects control characters and invalid escapes.
+   */
   private static int strictStringEnd(String text, int start) {
     for (int i = start + 1; i < text.length(); i++) {
       char c = text.charAt(i);
@@ -365,7 +379,9 @@ public final class StripInjectedContext {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
   }
 
-  /** Returns the index just past the closing quote of the string opening at {@code start}. */
+  /**
+   * Returns the index just past the closing quote of the string opening at {@code start}.
+   */
   private static int stringEnd(String json, int start) {
     for (int i = start + 1; i < json.length(); i++) {
       char c = json.charAt(i);
@@ -378,7 +394,9 @@ public final class StripInjectedContext {
     return -1;
   }
 
-  /** Returns the index just past the closing brace of the object opening at {@code start}. */
+  /**
+   * Returns the index just past the closing brace of the object opening at {@code start}.
+   */
   private static int objectEnd(String json, int start) {
     int depth = 0;
     for (int i = start; i < json.length(); i++) {
@@ -398,7 +416,9 @@ public final class StripInjectedContext {
     return -1;
   }
 
-  /** Object keys are customer property names and are never rewritten. */
+  /**
+   * Object keys are customer property names and are never rewritten.
+   */
   private static boolean isKey(String json, int stringEnd) {
     int next = skipWhitespace(json, stringEnd);
     return next < json.length() && json.charAt(next) == ':';
@@ -423,8 +443,7 @@ public final class StripInjectedContext {
   }
 
   private static boolean containsCarrierKey(byte[] payload) {
-    outer:
-    for (int i = 0; i <= payload.length - CARRIER_KEY_BYTES.length; i++) {
+    outer: for (int i = 0; i <= payload.length - CARRIER_KEY_BYTES.length; i++) {
       for (int j = 0; j < CARRIER_KEY_BYTES.length; j++) {
         if (payload[i + j] != CARRIER_KEY_BYTES[j]) {
           continue outer;
@@ -435,7 +454,9 @@ public final class StripInjectedContext {
     return false;
   }
 
-  /** Reads all bytes from {@code in} and restores its position, so the stream is not consumed. */
+  /**
+   * Reads all bytes from {@code in} and restores its position, so the stream is not consumed.
+   */
   private static byte[] readAllBytes(ByteArrayInputStream in) {
     in.mark(Integer.MAX_VALUE);
     byte[] bytes = new byte[in.available()];

@@ -6,7 +6,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -26,8 +25,9 @@ import org.testng.internal.TestListenerHelper;
 
 @AutoService(InstrumenterModule.class)
 public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public TestNGExecutionInstrumentation() {
     super("ci-visibility", "testng", "test-retry");
   }
@@ -46,31 +46,36 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("shouldRetryTestMethod").and(takesArgument(1, named("org.testng.ITestResult"))),
-        TestNGExecutionInstrumentation.class.getName() + "$ExecutionAdvice");
+        TestNGExecutionInstrumentation.class.getName() + "$ExecutionAdvice"
+    );
 
-    ElementMatcher.Junction<MethodDescription> twoArgRunTestResultListener =
-        named("runTestResultListener")
-            .and(takesArguments(2))
-            .and(takesArgument(1, named("org.testng.ITestResult")));
+    ElementMatcher.Junction<MethodDescription> twoArgRunTestResultListener = named(
+        "runTestResultListener"
+    )
+      .and(takesArguments(2))
+      .and(takesArgument(1, named("org.testng.ITestResult")));
 
     transformer.applyAdvice(
         named("runTestResultListener")
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("org.testng.ITestResult")))
-            // TestNG 7.13+ delegates the 1-arg overload to the 2-arg overload
-            .and(isDeclaredBy(not(declaresMethod(twoArgRunTestResultListener)))),
-        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusAdvice");
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("org.testng.ITestResult")))
+          // TestNG 7.13+ delegates the 1-arg overload to the 2-arg overload
+          .and(isDeclaredBy(not(declaresMethod(twoArgRunTestResultListener)))),
+        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusAdvice"
+    );
 
     transformer.applyAdvice(
         twoArgRunTestResultListener,
-        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusTwoArgsAdvice");
+        TestNGExecutionInstrumentation.class.getName() + "$ModifyStatusTwoArgsAdvice"
+    );
   }
 
   public static class ExecutionAdvice {
     @Advice.OnMethodEnter
     public static void alignBeforeRetry(
         @Advice.FieldValue(value = "m_notifier") final ITestResultNotifier resultNotifier,
-        @Advice.Argument(1) final ITestResult result) {
+        @Advice.Argument(1) final ITestResult result
+    ) {
       IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
       if (retryAnalyzer instanceof RetryAnalyzer) {
         // If DD's retry analyzer is used, create the execution history and report the test result
@@ -85,13 +90,11 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
             tracingListener = listener;
           }
         }
-
         // Test reporting is idempotent due to only working for in progress tests. Once a test is
         // reported it is not considered in progress anymore. DD's test listener will be asked by
         // the framework to report the test again after the retry logic is executed, but it will
         // result in a no-op, avoiding double reporting
         TestListenerHelper.runTestListeners(result, Collections.singletonList(tracingListener));
-
         // Also set suppress failures beforehand to align execution ordering.
         ddRetryAnalyzer.setSuppressFailures(result);
       }
@@ -101,7 +104,8 @@ public class TestNGExecutionInstrumentation extends InstrumenterModule.CiVisibil
     @Advice.OnMethodExit
     public static void shouldRetryTestMethod(
         @Advice.Argument(1) final ITestResult result,
-        @Advice.Return(readOnly = false) boolean retry) {
+        @Advice.Return(readOnly = false) boolean retry
+    ) {
       if (!retry && result.isSuccess()) {
         IRetryAnalyzer retryAnalyzer = TestNGUtils.getRetryAnalyzer(result);
         if (retryAnalyzer instanceof RetryAnalyzer) {

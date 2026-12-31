@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,18 +26,26 @@ import org.tabletest.junit.TableTest;
 
 class JsonMapperTest {
   @TableTest({
-    "Scenario       | Input                              | Expected                                               ",
-    "null input     |                                    | '{}'                                                   ",
-    "empty map      | [:]                                | '{}'                                                   ",
-    "single entry   | [key1: value1]                     | '{\"key1\":\"value1\"}'                                ",
-    "two entries    | [key1: value1, key2: value2]       | '{\"key1\":\"value1\",\"key2\":\"value2\"}'            ",
-    "quoted entries | [key1: va\"lu\"e1, ke\"y2: value2] | '{\"key1\":\"va\\\"lu\\\"e1\",\"ke\\\"y2\":\"value2\"}'"
+      "Scenario       | Input                              | Expected                    "
+      + "                           ",
+      "null input     |                                    | '{}'                        "
+      + "                           ",
+      "empty map      | [:]                                | '{}'                        "
+      + "                           ",
+      "single entry   | [key1: value1]                     | '{\"key1\":\"value1\"}'     "
+      + "                           ",
+      "two entries    | [key1: value1, key2: value2]       | '{\"key1\":\"value1\","
+      + "\"key2\":\"value2\"}'            ",
+      "quoted entries | [key1: va\"lu\"e1, ke\"y2: value2] | '{\"key1\":"
+      + "\"va\\\"lu\\\"e1\",\"ke\\\"y2\":\"value2\"}'"
   })
   @ParameterizedTest(name = "test mapping to JSON object: {0}")
   @MethodSource("testMappingToJsonObjectArguments")
   void testMappingToJsonObject(
-      @Scenario String ignoredScenario, Map<String, Object> input, String expected)
-      throws IOException {
+      @Scenario String ignoredScenario,
+      Map<String, Object> input,
+      String expected
+  ) throws IOException {
     String json = JsonMapper.toJson(input);
     assertEquals(expected, json);
 
@@ -79,7 +86,10 @@ class JsonMapperTest {
         arguments(
             "complex map",
             complexMap,
-            "{\"key1\":null,\"key2\":\"bar\",\"key3\":3,\"key4\":3456789123,\"key5\":3.142,\"key6\":3.141592653589793,\"key7\":true,\"key8\":\"toString\"}"));
+            "{\"key1\":null,\"key2\":\"bar\",\"key3\":3,\"key4\":3456789123,\"key5\":3.142,"
+            + "\"key6\":3.141592653589793,\"key7\":true,\"key8\":\"toString\"}"
+        )
+    );
   }
 
   @TableTest({
@@ -89,7 +99,10 @@ class JsonMapperTest {
     "default  | [key1: value1, key2: value2] | '{\"key1\":\"value1\",\"key2\":\"value2\"}'"
   })
   void testWritingAsJsonValue(
-      @Scenario String ignoredScenario, Map<String, Object> map, String expected) {
+      @Scenario String ignoredScenario,
+      Map<String, Object> map,
+      String expected
+  ) {
     try (JsonWriter writer = new JsonWriter()) {
       writer.beginObject();
       writer.name("map");
@@ -114,25 +127,25 @@ class JsonMapperTest {
   }
 
   @ParameterizedTest(name = "test mapping to Map from an object followed by other content: {0}")
-  @ValueSource(
-      strings = {
-        "{\"a\":1} x",
-        "{\"a\":1}}",
-        "{\"a\":1}]",
-        "{\"a\":1},",
-        "{\"a\":1}{\"b\":2}",
-        "{\"a\":1} \u0000"
-      })
+  @ValueSource(strings = {
+      "{\"a\":1} x",
+      "{\"a\":1}}",
+      "{\"a\":1}]",
+      "{\"a\":1},",
+      "{\"a\":1}{\"b\":2}",
+      "{\"a\":1} \u0000"
+  })
   void testMappingToMapFromAnObjectFollowedByOtherContent(String json) {
     assertThrows(IOException.class, () -> JsonMapper.fromJsonToMap(json));
   }
 
-  /** Rejected rather than read recursively until the stack overflows. */
+  /**
+   * Rejected rather than read recursively until the stack overflows.
+   */
   @Test
   void testMappingToMapFromDeeplyNestedJson() throws IOException {
     String deep = "{\"ignored\":" + nestedArrays(20_000) + "}";
     assertThrows(IllegalStateException.class, () -> JsonMapper.fromJsonToMap(deep));
-
     // the object itself is one level
     String deepest = "{\"a\":" + nestedArrays(MAX_DEPTH - 1) + "}";
     assertEquals(1, JsonMapper.fromJsonToMap(deepest).size());
@@ -168,7 +181,10 @@ class JsonMapperTest {
     "default  | [value1, value2] | '[\"value1\",\"value2\"]'"
   })
   void testWritingCollectionAsJsonValue(
-      @Scenario String ignoredScenario, List<String> collection, String expected) {
+      @Scenario String ignoredScenario,
+      List<String> collection,
+      String expected
+  ) {
     try (JsonWriter writer = new JsonWriter()) {
       writer.beginObject();
       writer.name("collection");
@@ -203,7 +219,10 @@ class JsonMapperTest {
     "default  | [value1, value2] | '[\"value1\",\"value2\"]'"
   })
   void testWritingArrayAsJsonValue(
-      @Scenario String ignoredScenario, String[] array, String expected) {
+      @Scenario String ignoredScenario,
+      String[] array,
+      String expected
+  ) {
     try (JsonWriter writer = new JsonWriter()) {
       writer.beginObject();
       writer.name("array");
@@ -246,7 +265,8 @@ class JsonMapperTest {
         arguments("\\n", "\n", "\"\\n\""),
         arguments("\\r", "\r", "\"\\r\""),
         arguments("\"", "\"", "\"\\\"\""),
-        arguments("\\", "\\", "\"\\\\\""));
+        arguments("\\", "\\", "\"\\\\\"")
+    );
   }
 
   private static class UnsupportedType {
@@ -256,7 +276,9 @@ class JsonMapperTest {
     }
   }
 
-  /** {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2. */
+  /**
+   * {@code depth} arrays nested in each other, e.g. {@code [[]]} for 2.
+   */
   private static String nestedArrays(int depth) {
     StringBuilder json = new StringBuilder(2 * depth);
     for (int i = 0; i < depth; i++) {

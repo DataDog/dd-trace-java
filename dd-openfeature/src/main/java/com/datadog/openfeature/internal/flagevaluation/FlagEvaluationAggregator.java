@@ -29,20 +29,21 @@ final class FlagEvaluationAggregator {
   static final int EXPECTED_USERS_PER_FLAG = 1_000;
   static final int PER_FLAG_HEADROOM_MULTIPLIER = 10;
   static final int EXPECTED_DEGRADED_BUCKETS_PER_FLAG = 10;
-
   // Derived sizing — show the math behind the bucket caps below
-  static final int FULL_BUCKET_SIZING_BASIS =
-      EXPECTED_FLAG_COUNT * EXPECTED_FULL_BUCKETS_PER_FLAG; // 125_000
+  // 125_000
+  static final int FULL_BUCKET_SIZING_BASIS = EXPECTED_FLAG_COUNT * EXPECTED_FULL_BUCKETS_PER_FLAG;
+  // 10_000
   static final int PER_FLAG_BUCKET_SIZING_BASIS =
-      PER_FLAG_HEADROOM_MULTIPLIER * EXPECTED_USERS_PER_FLAG; // 10_000
+      PER_FLAG_HEADROOM_MULTIPLIER * EXPECTED_USERS_PER_FLAG;
+  // 25_000
   static final int DEGRADED_BUCKET_SIZING_BASIS =
-      EXPECTED_FLAG_COUNT * EXPECTED_DEGRADED_BUCKETS_PER_FLAG; // 25_000
-
+      EXPECTED_FLAG_COUNT * EXPECTED_DEGRADED_BUCKETS_PER_FLAG;
   // Enforced bucket caps
-  static final int GLOBAL_CAP = 131_072; // nearest power of two above FULL_BUCKET_SIZING_BASIS
+  // nearest power of two above FULL_BUCKET_SIZING_BASIS
+  static final int GLOBAL_CAP = 131_072;
   static final int PER_FLAG_CAP = PER_FLAG_BUCKET_SIZING_BASIS;
-  static final int DEGRADED_CAP = 32_768; // nearest power of two above DEGRADED_BUCKET_SIZING_BASIS
-
+  // nearest power of two above DEGRADED_BUCKET_SIZING_BASIS
+  static final int DEGRADED_CAP = 32_768;
   private static final byte CTX_TAG_STRING = 's';
   private static final byte CTX_TAG_BOOL = 'b';
   private static final byte CTX_TAG_INT = 'i';
@@ -50,7 +51,6 @@ final class FlagEvaluationAggregator {
   private static final byte CTX_TAG_FLOAT = 'f';
   private static final byte CTX_TAG_DOUBLE = 'd';
   private static final byte CTX_TAG_OTHER = 'o';
-
   final Map<FullKey, EvalBucket> fullTier = new HashMap<>();
   final Map<DegradedKey, EvalBucket> degradedTier = new HashMap<>();
   final Map<String, Integer> perFlagCount = new HashMap<>();
@@ -95,7 +95,9 @@ final class FlagEvaluationAggregator {
               isDefault,
               prunedAttrs,
               observeFullEvaluationData,
-              featureSet.features));
+              featureSet.features
+          )
+      );
       globalFullCount.incrementAndGet();
       perFlagCount.put(event.flagKey, flagCount + 1);
       return;
@@ -122,7 +124,9 @@ final class FlagEvaluationAggregator {
               isDefault,
               null,
               observeFullEvaluationData,
-              featureSet.features));
+              featureSet.features
+          )
+      );
       return;
     }
 
@@ -180,7 +184,6 @@ final class FlagEvaluationAggregator {
 
   static final class FeatureSet {
     static final FeatureSet NONE = new FeatureSet("", Collections.<String, Object>emptyMap());
-
     final String key;
     final Map<String, Object> features;
 
@@ -192,7 +195,10 @@ final class FlagEvaluationAggregator {
 
   AggregatedState snapshot() {
     return new AggregatedState(
-        new HashMap<>(fullTier), new HashMap<>(degradedTier), droppedDegradedOverflow.get());
+        new HashMap<>(fullTier),
+        new HashMap<>(degradedTier),
+        droppedDegradedOverflow.get()
+    );
   }
 
   void simulateFullTierAtCap() {
@@ -200,7 +206,8 @@ final class FlagEvaluationAggregator {
       final String key = "synthetic-full-" + i;
       fullTier.put(
           new FullKey(key, "on", "alloc", false, null, null, "", false, ""),
-          new EvalBucket(key, "on", "alloc", null, null, 1L, false, null, false, null));
+          new EvalBucket(key, "on", "alloc", null, null, 1L, false, null, false, null)
+      );
       globalFullCount.incrementAndGet();
       perFlagCount.merge(key, 1, Integer::sum);
     }
@@ -211,7 +218,8 @@ final class FlagEvaluationAggregator {
       final String key = "synthetic-dg-" + i;
       degradedTier.put(
           new DegradedKey(key, "on", "alloc", false, null, ""),
-          new EvalBucket(key, "on", "alloc", null, null, 1L, false, null, false, null));
+          new EvalBucket(key, "on", "alloc", null, null, 1L, false, null, false, null)
+      );
     }
   }
 
@@ -220,7 +228,8 @@ final class FlagEvaluationAggregator {
       final String variant,
       final String allocationKey,
       final String errorMessage,
-      final long evalTimeMs) {
+      final long evalTimeMs
+  ) {
     degradedTier.put(
         new DegradedKey(flagKey, variant, allocationKey, variant == null, errorMessage, ""),
         new EvalBucket(
@@ -233,11 +242,16 @@ final class FlagEvaluationAggregator {
             variant == null,
             null,
             false,
-            null));
+            null
+        )
+    );
   }
 
   private static FullKey buildFullKey(
-      final FlagEvalEvent event, final String ctxKey, final String featuresKey) {
+      final FlagEvalEvent event,
+      final String ctxKey,
+      final String featuresKey
+  ) {
     return new FullKey(
         event.flagKey,
         event.variant,
@@ -247,7 +261,8 @@ final class FlagEvaluationAggregator {
         event.targetingKey,
         ctxKey,
         event.observeFullEvaluationData,
-        featuresKey);
+        featuresKey
+    );
   }
 
   private static DegradedKey buildDegradedKey(final FlagEvalEvent event, final String featuresKey) {
@@ -257,7 +272,8 @@ final class FlagEvaluationAggregator {
         event.allocationKey,
         event.variant == null,
         event.errorMessage,
-        featuresKey);
+        featuresKey
+    );
   }
 
   static String canonicalContextKey(final Map<String, Object> prunedAttrs) {
@@ -340,7 +356,8 @@ final class FlagEvaluationAggregator {
         final boolean runtimeDefaultUsed,
         final Map<String, Object> prunedAttrs,
         final boolean observeFullEvaluationData,
-        final Map<String, Object> features) {
+        final Map<String, Object> features
+    ) {
       this.flagKey = flagKey;
       this.variant = variant;
       this.allocationKey = allocationKey;
@@ -396,7 +413,8 @@ final class FlagEvaluationAggregator {
         final String targetingKey,
         final String contextKey,
         final boolean observeFullEvaluationData,
-        final String featuresKey) {
+        final String featuresKey
+    ) {
       this.flagKey = flagKey;
       this.variant = variant;
       this.allocationKey = allocationKey;
@@ -463,7 +481,8 @@ final class FlagEvaluationAggregator {
         final String allocationKey,
         final boolean runtimeDefaultUsed,
         final String errorMessage,
-        final String featuresKey) {
+        final String featuresKey
+    ) {
       this.flagKey = flagKey;
       this.variant = variant;
       this.allocationKey = allocationKey;
@@ -508,7 +527,8 @@ final class FlagEvaluationAggregator {
     AggregatedState(
         final Map<FullKey, EvalBucket> fullTier,
         final Map<DegradedKey, EvalBucket> degradedTier,
-        final long droppedDegradedOverflow) {
+        final long droppedDegradedOverflow
+    ) {
       this.fullTier = fullTier;
       this.degradedTier = degradedTier;
       this.droppedDegradedOverflow = droppedDegradedOverflow;

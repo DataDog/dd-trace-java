@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static java.util.Collections.singletonList;
-
 import datadog.trace.agent.tooling.muzzle.Reference;
 import datadog.trace.agent.tooling.muzzle.ReferenceProvider;
 import datadog.trace.instrumentation.junit5.JUnitPlatformUtils;
@@ -19,55 +18,50 @@ import org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutorSe
 import org.junit.platform.engine.support.hierarchical.ThrowableCollector;
 
 public class TestTaskHandle {
-
   private static final MethodHandles METHOD_HANDLES =
       new MethodHandles(ClassLoaderUtils.getDefaultClassLoader());
-
   private static final String TEST_TASK_CLASS =
       "org.junit.platform.engine.support.hierarchical.NodeTestTask";
   private static final String TEST_TASK_CONTEXT_CLASS =
       "org.junit.platform.engine.support.hierarchical.NodeTestTaskContext";
   private static final String EXECUTOR_SERVICE_FIELD = "executorService";
-
   private static final MethodHandle TEST_DESCRIPTOR_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "testDescriptor");
-
   private static final MethodHandle PARENT_CONTEXT_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "parentContext");
   private static final MethodHandle PARENT_CONTEXT_SETTER =
       METHOD_HANDLES.privateFieldSetter(TEST_TASK_CLASS, "parentContext");
-
-  /** NodeTestTask's {@code (NodeTestTaskContext, TestDescriptor)} constructor (1.3.1+) */
+  /**
+   * NodeTestTask's {@code (NodeTestTaskContext, TestDescriptor)} constructor (1.3.1+)
+   */
   private static final Class<?> TEST_TASK_CONTEXT_CLASS_REF =
       JUnitPlatformUtils.loadClass(TEST_TASK_CONTEXT_CLASS);
-
-  private static final MethodHandle TEST_TASK_CONSTRUCTOR =
-      TEST_TASK_CONTEXT_CLASS_REF != null
-          ? METHOD_HANDLES.constructor(
-              TEST_TASK_CLASS, TEST_TASK_CONTEXT_CLASS_REF, TestDescriptor.class)
-          : null;
-
-  /** NodeTestTask's four-argument constructor before NodeTestTaskContext was introduced (1.3.0). */
-  private static final MethodHandle LEGACY_TEST_TASK_CONSTRUCTOR =
-      TEST_TASK_CONTEXT_CLASS_REF == null
-          ? METHOD_HANDLES.constructor(
-              TEST_TASK_CLASS,
-              TestDescriptor.class,
-              EngineExecutionListener.class,
-              HierarchicalTestExecutorService.class,
-              ThrowableCollector.Factory.class)
-          : null;
-
-  private static final MethodHandle EXECUTOR_SERVICE_GETTER =
-      TEST_TASK_CONTEXT_CLASS_REF == null
-          ? METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, EXECUTOR_SERVICE_FIELD)
-          : null;
-
+  private static final MethodHandle TEST_TASK_CONSTRUCTOR = TEST_TASK_CONTEXT_CLASS_REF != null
+      ? METHOD_HANDLES.constructor(
+          TEST_TASK_CLASS,
+          TEST_TASK_CONTEXT_CLASS_REF,
+          TestDescriptor.class
+  )
+      : null;
+  /**
+   * NodeTestTask's four-argument constructor before NodeTestTaskContext was introduced (1.3.0).
+   */
+  private static final MethodHandle LEGACY_TEST_TASK_CONSTRUCTOR = TEST_TASK_CONTEXT_CLASS_REF == null
+      ? METHOD_HANDLES.constructor(
+          TEST_TASK_CLASS,
+          TestDescriptor.class,
+          EngineExecutionListener.class,
+          HierarchicalTestExecutorService.class,
+          ThrowableCollector.Factory.class
+  )
+      : null;
+  private static final MethodHandle EXECUTOR_SERVICE_GETTER = TEST_TASK_CONTEXT_CLASS_REF == null
+      ? METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, EXECUTOR_SERVICE_FIELD)
+      : null;
   private static final MethodHandle THROWABLE_COLLECTOR_FACTORY_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "throwableCollectorFactory");
   private static final MethodHandle TASK_CONTEXT_THROWABLE_COLLECTOR_FACTORY_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CONTEXT_CLASS, "throwableCollectorFactory");
-
   private static final MethodHandle EXECUTION_LISTENER_GETTER =
       METHOD_HANDLES.privateFieldGetter(TEST_TASK_CLASS, "listener");
   private static final MethodHandle TASK_CONTEXT_GETTER =
@@ -82,68 +76,74 @@ public class TestTaskHandle {
         // junit-platform-engine 1.3.1+
         return Arrays.asList(
             new Reference.Builder(TEST_TASK_CLASS)
-                .withField(
-                    new String[0],
-                    0,
-                    "taskContext",
-                    'L' + TEST_TASK_CONTEXT_CLASS.replace('.', '/') + ';')
-                .build(),
+              .withField(
+                  new String[0],
+                  0,
+                  "taskContext",
+                  'L' + TEST_TASK_CONTEXT_CLASS.replace('.', '/') + ';'
+              )
+              .build(),
             new Reference.Builder(TEST_TASK_CONTEXT_CLASS)
-                .withField(
-                    new String[0],
-                    0,
-                    "listener",
-                    "Lorg/junit/platform/engine/EngineExecutionListener;")
-                .build());
+              .withField(
+                  new String[0],
+                  0,
+                  "listener",
+                  "Lorg/junit/platform/engine/EngineExecutionListener;"
+              )
+              .build()
+        );
       } else {
         // junit-platform-engine 1.3.0
-        return singletonList(
-            new Reference.Builder(TEST_TASK_CLASS)
-                .withField(
-                    new String[0],
-                    0,
-                    "listener",
-                    "Lorg/junit/platform/engine/EngineExecutionListener;")
-                .withField(
-                    new String[0],
-                    0,
-                    EXECUTOR_SERVICE_FIELD,
-                    "Lorg/junit/platform/engine/support/hierarchical/HierarchicalTestExecutorService;")
-                .build());
+        return singletonList(new Reference.Builder(TEST_TASK_CLASS)
+          .withField(
+              new String[0],
+              0,
+              "listener",
+              "Lorg/junit/platform/engine/EngineExecutionListener;"
+          )
+          .withField(
+              new String[0],
+              0,
+              EXECUTOR_SERVICE_FIELD,
+              "Lorg/junit/platform/engine/support/hierarchical/HierarchicalTestExecutorService;"
+          )
+          .build()
+        );
       }
     }
 
     public static Collection<? extends Reference> compileReferences() {
-      return singletonList(
-          new Reference.Builder(TEST_TASK_CLASS)
-              .withField(
-                  new String[0], 0, "testDescriptor", "Lorg/junit/platform/engine/TestDescriptor;")
-              .withField(
-                  new String[0],
-                  0,
-                  "parentContext",
-                  "Lorg/junit/platform/engine/support/hierarchical/EngineExecutionContext;")
-              .withField(
-                  new String[0],
-                  0,
-                  "throwableCollector",
-                  "Lorg/junit/platform/engine/support/hierarchical/ThrowableCollector;")
-              .build());
+      return singletonList(new Reference.Builder(TEST_TASK_CLASS)
+        .withField(new String[0], 0, "testDescriptor", "Lorg/junit/platform/engine/TestDescriptor;")
+        .withField(
+            new String[0],
+            0,
+            "parentContext",
+            "Lorg/junit/platform/engine/support/hierarchical/EngineExecutionContext;"
+        )
+        .withField(
+            new String[0],
+            0,
+            "throwableCollector",
+            "Lorg/junit/platform/engine/support/hierarchical/ThrowableCollector;"
+        )
+        .build()
+      );
     }
   }
 
   private final HierarchicalTestExecutorService.TestTask testTask;
-
   @Nullable
-  private final Object /* org.junit.platform.engine.support.hierarchical.NodeTestTaskContext */
-      testTaskContext;
+  private final Object /* org.junit.platform.engine.support.hierarchical.NodeTestTaskContext */ testTaskContext;
 
   public TestTaskHandle(HierarchicalTestExecutorService.TestTask testTask) {
     this(testTask, METHOD_HANDLES.invoke(TASK_CONTEXT_GETTER, testTask));
   }
 
   TestTaskHandle(
-      HierarchicalTestExecutorService.TestTask testTask, @Nullable Object testTaskContext) {
+      HierarchicalTestExecutorService.TestTask testTask,
+      @Nullable Object testTaskContext
+  ) {
     this.testTask = testTask;
     this.testTaskContext = testTaskContext;
   }
@@ -180,7 +180,9 @@ public class TestTaskHandle {
    */
   @Nullable
   public HierarchicalTestExecutorService.TestTask createRetryTask(
-      TestDescriptor descriptor, EngineExecutionContext parentContext) {
+      TestDescriptor descriptor,
+      EngineExecutionContext parentContext
+  ) {
     if (PARENT_CONTEXT_SETTER == null) {
       return null;
     }
@@ -200,13 +202,13 @@ public class TestTaskHandle {
       if (listener == null || executorService == null || throwableCollectorFactory == null) {
         return null;
       }
-      retryTask =
-          METHOD_HANDLES.invoke(
-              LEGACY_TEST_TASK_CONSTRUCTOR,
-              descriptor,
-              listener,
-              executorService,
-              throwableCollectorFactory);
+      retryTask = METHOD_HANDLES.invoke(
+          LEGACY_TEST_TASK_CONSTRUCTOR,
+          descriptor,
+          listener,
+          executorService,
+          throwableCollectorFactory
+      );
     }
     if (retryTask == null) {
       return null;

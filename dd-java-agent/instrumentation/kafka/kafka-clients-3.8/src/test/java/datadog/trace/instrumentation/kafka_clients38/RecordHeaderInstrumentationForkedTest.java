@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -69,7 +68,6 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
       assertEquals("original", seen.get("traceparent"));
       assertEquals(1, key.position());
       assertEquals(0, value.position());
-
       // Kafka should materialize the current bytes only when the application reads them.
       keyBytes[1] = 'T';
       valueBytes[1] = 'O';
@@ -96,9 +94,10 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
     }
 
     static void checkMaterializedAndOverridden() {
-      RecordHeader header =
-          new RecordHeader(
-              ByteBuffer.wrap("baggage".getBytes(UTF_8)), ByteBuffer.wrap(new byte[] {'a'}));
+      RecordHeader header = new RecordHeader(
+          ByteBuffer.wrap("baggage".getBytes(UTF_8)),
+          ByteBuffer.wrap(new byte[] {'a'})
+      );
       header.value()[0] = 'b';
       assertEquals("b", extract(header).get("baggage"));
       assertEquals("transformed", extract(new OverridingHeader()).get("baggage"));
@@ -110,12 +109,11 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
       direct.flip();
       RecordHeader directHeader =
           new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), direct);
-      RecordHeader readOnlyHeader =
-          new RecordHeader(
-              ByteBuffer.wrap("baggage".getBytes(UTF_8)),
-              ByteBuffer.wrap(new byte[] {'b'}).asReadOnlyBuffer());
-      RecordHeader withoutValue =
-          new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), null);
+      RecordHeader readOnlyHeader = new RecordHeader(
+          ByteBuffer.wrap("baggage".getBytes(UTF_8)),
+          ByteBuffer.wrap(new byte[] {'b'}).asReadOnlyBuffer()
+      );
+      RecordHeader withoutValue = new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), null);
 
       assertEquals("a", extract(directHeader).get("baggage"));
       assertEquals("b", extract(readOnlyHeader).get("baggage"));
@@ -123,19 +121,18 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
     }
 
     static void checkKeyAndEncoding() {
-      RecordHeader header =
-          new RecordHeader(
-              ByteBuffer.wrap("TraceParent".getBytes(UTF_8)),
-              ByteBuffer.wrap("YQ==".getBytes(UTF_8)));
+      RecordHeader header = new RecordHeader(
+          ByteBuffer.wrap("TraceParent".getBytes(UTF_8)),
+          ByteBuffer.wrap("YQ==".getBytes(UTF_8))
+      );
       assertEquals("YQ==", extract(header).get("TraceParent"));
       assertEquals("a", extract(header, true).get("TraceParent"));
-      RecordHeader overridingKey =
-          new RecordHeader("raw", new byte[] {'a'}) {
-            @Override
-            public String key() {
-              return "overridden-key";
-            }
-          };
+      RecordHeader overridingKey = new RecordHeader("raw", new byte[] {'a'}) {
+        @Override
+        public String key() {
+          return "overridden-key";
+        }
+      };
       assertEquals("a", extract(overridingKey).get("overridden-key"));
     }
 
@@ -144,13 +141,13 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
       ByteBuffer direct = ByteBuffer.allocateDirect(readOnlyBytes.length);
       direct.put(readOnlyBytes).flip();
       RecordHeader directHeader = new RecordHeader(direct, ByteBuffer.wrap(new byte[] {'a'}));
-      RecordHeader readOnlyHeader =
-          new RecordHeader(
-              ByteBuffer.wrap(readOnlyBytes).asReadOnlyBuffer(), ByteBuffer.wrap(new byte[] {'b'}));
+      RecordHeader readOnlyHeader = new RecordHeader(
+          ByteBuffer.wrap(readOnlyBytes).asReadOnlyBuffer(),
+          ByteBuffer.wrap(new byte[] {'b'})
+      );
 
       assertEquals("a", extract(directHeader).get("baggage"));
       assertEquals("b", extract(readOnlyHeader).get("baggage"));
-
       // Kafka's public accessor caches these keys before the backing storage can change.
       direct.put(0, (byte) 'B');
       readOnlyBytes[0] = 'B';
@@ -161,41 +158,41 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
     static void checkVisitation() {
       RecordHeaders headers = new RecordHeaders();
       String[] keys = {
-        "x-datadog-trace-id",
-        "x-datadog-parent-id",
-        "x-datadog-sampling-priority",
-        "x-datadog-origin",
-        "x-datadog-tags",
-        "traceparent",
-        "tracestate",
-        "baggage",
-        "dd-pathway-ctx-base64",
-        KafkaDecorator.KAFKA_PRODUCED_KEY,
-        "content-type",
-        "TraceParent",
-        "traceparentx",
-        "tracepar",
-        "non-ascii-key-é✓",
-        "traceparent"
+          "x-datadog-trace-id",
+          "x-datadog-parent-id",
+          "x-datadog-sampling-priority",
+          "x-datadog-origin",
+          "x-datadog-tags",
+          "traceparent",
+          "tracestate",
+          "baggage",
+          "dd-pathway-ctx-base64",
+          KafkaDecorator.KAFKA_PRODUCED_KEY,
+          "content-type",
+          "TraceParent",
+          "traceparentx",
+          "tracepar",
+          "non-ascii-key-é✓",
+          "traceparent"
       };
       for (String key : keys) {
         headers.add(
             new RecordHeader(
                 ByteBuffer.wrap(key.getBytes(UTF_8)),
-                ByteBuffer.wrap(new byte[] {(byte) 0xc3, 0x28})));
+                ByteBuffer.wrap(new byte[] {(byte) 0xc3, 0x28})
+            )
+        );
       }
       headers.add(new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), null));
       headers.add(
-          new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), ByteBuffer.allocate(0)));
+          new RecordHeader(ByteBuffer.wrap("baggage".getBytes(UTF_8)), ByteBuffer.allocate(0))
+      );
 
       List<String> actual = new ArrayList<>();
-      new TextMapExtractAdapter(false)
-          .forEachKey(
-              headers,
-              (key, value) -> {
-                actual.add(key + "=" + value);
-                return true;
-              });
+      new TextMapExtractAdapter(false).forEachKey(headers, (key, value) -> {
+        actual.add(key + "=" + value);
+        return true;
+      });
       List<String> expected = new ArrayList<>();
       for (Header header : headers) {
         if (header.value() != null) {
@@ -205,26 +202,20 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
       assertEquals(expected, actual);
 
       List<String> seen = new ArrayList<>();
-      new TextMapExtractAdapter(false)
-          .forEachKey(
-              headers,
-              (key, value) -> {
-                seen.add(key);
-                return false;
-              });
+      new TextMapExtractAdapter(false).forEachKey(headers, (key, value) -> {
+        seen.add(key);
+        return false;
+      });
       assertEquals(1, seen.size());
       seen.clear();
       RecordHeaders base64 = new RecordHeaders();
       base64.add(new RecordHeader("invalid", "!".getBytes(UTF_8)));
       base64.add(new RecordHeader("first", "YQ==".getBytes(UTF_8)));
       base64.add(new RecordHeader("second", "Yg==".getBytes(UTF_8)));
-      new TextMapExtractAdapter(true)
-          .forEachKey(
-              base64,
-              (key, value) -> {
-                seen.add(key + "=" + value);
-                return false;
-              });
+      new TextMapExtractAdapter(true).forEachKey(base64, (key, value) -> {
+        seen.add(key + "=" + value);
+        return false;
+      });
       assertEquals(singletonList("first=a"), seen);
     }
 
@@ -235,12 +226,10 @@ class RecordHeaderInstrumentationForkedTest extends AbstractInstrumentationTest 
     private static Map<String, String> extract(Header header, boolean base64) {
       Map<String, String> seen = new LinkedHashMap<>();
       new TextMapExtractAdapter(base64)
-          .forEachKey(
-              new RecordHeaders(new Header[] {header}),
-              (key, value) -> {
-                seen.put(key, value);
-                return true;
-              });
+        .forEachKey(new RecordHeaders(new Header[] {header}), (key, value) -> {
+          seen.put(key, value);
+          return true;
+        });
       return seen;
     }
 

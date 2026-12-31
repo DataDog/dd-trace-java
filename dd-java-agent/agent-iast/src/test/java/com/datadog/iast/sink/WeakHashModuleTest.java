@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -18,7 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 class WeakHashModuleTest extends IastModuleImplJavaTestBase {
-
   private WeakHashModule module;
 
   @BeforeEach
@@ -27,28 +25,26 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "MD2",
-        "MD5",
-        "md2",
-        "md5",
-        "RIPEMD128",
-        "MD4",
-        "SHA",
-        "sha",
-        "1.3.14.3.2.26",
-        "OID.1.3.14.3.2.26",
-        "oid.1.3.14.3.2.26",
-        "1.2.840.113549.2.5",
-        "OID.1.2.840.113549.2.5",
-        "1.2.840.113549.2.2",
-        "OID.1.2.840.113549.2.2"
-      })
+  @ValueSource(strings = {
+      "MD2",
+      "MD5",
+      "md2",
+      "md5",
+      "RIPEMD128",
+      "MD4",
+      "SHA",
+      "sha",
+      "1.3.14.3.2.26",
+      "OID.1.3.14.3.2.26",
+      "oid.1.3.14.3.2.26",
+      "1.2.840.113549.2.5",
+      "OID.1.2.840.113549.2.5",
+      "1.2.840.113549.2.2",
+      "OID.1.2.840.113549.2.2"
+  })
   void iastModuleVulnerableHashAlgorithm(String algorithm) {
     // when
     module.onHashingAlgorithm(algorithm);
-
     // then
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
@@ -67,7 +63,6 @@ class WeakHashModuleTest extends IastModuleImplJavaTestBase {
   void iastModuleSecureHashAlgorithm(String algorithm) {
     // when
     module.onHashingAlgorithm(algorithm);
-
     // then
     verifyNoInteractions(reporter);
   }

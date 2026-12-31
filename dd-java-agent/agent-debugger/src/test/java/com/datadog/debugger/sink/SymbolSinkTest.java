@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datadog.debugger.symbol.Scope;
 import com.datadog.debugger.symbol.ScopeType;
 import com.datadog.debugger.uploader.BatchUploader;
@@ -35,7 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SymbolSinkTest {
-
   @Test
   public void testSimpleFlush() {
     SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock();
@@ -106,14 +104,14 @@ class SymbolSinkTest {
     // implicit flush because Q is full
     symbolSink.addScope(Scope.builder(ScopeType.JAR, "jar2.jar", 0, 0).build());
     assertEquals(2, symbolUploaderMock.multiPartContents.size());
-    assertTrue(
-        new String(symbolUploaderMock.multiPartContents.get(1).getContent())
-            .contains("\"source_file\":\"jar1.jar\""));
+    assertTrue(new String(symbolUploaderMock.multiPartContents.get(1).getContent())
+      .contains("\"source_file\":\"jar1.jar\"")
+    );
     symbolSink.flush();
     assertEquals(4, symbolUploaderMock.multiPartContents.size());
-    assertTrue(
-        new String(symbolUploaderMock.multiPartContents.get(3).getContent())
-            .contains("\"source_file\":\"jar2.jar\""));
+    assertTrue(new String(symbolUploaderMock.multiPartContents.get(3).getContent())
+      .contains("\"source_file\":\"jar2.jar\"")
+    );
   }
 
   @Test
@@ -123,7 +121,11 @@ class SymbolSinkTest {
     when(config.getServiceName()).thenReturn("service1");
     when(config.isSymbolDatabaseCompressed()).thenReturn(false);
     Scope jarScope = Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0).build();
-    int scopeSize = MoshiHelper.createMoshiSymbol().adapter(Scope.class).toJson(jarScope).length();
+    int scopeSize = MoshiHelper
+      .createMoshiSymbol()
+      .adapter(Scope.class)
+      .toJson(jarScope)
+      .length();
     // limit reached when the 3rd scope is enqueued
     SymbolSink symbolSink =
         new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE, scopeSize * 3L);
@@ -150,10 +152,11 @@ class SymbolSinkTest {
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 1024);
     final int NUM_JAR_SCOPES = 10;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
-      symbolSink.addScope(
-          Scope.builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
-              .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
-              .build());
+      symbolSink.addScope(Scope
+        .builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
+        .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
+        .build()
+      );
     }
     symbolSink.flush();
     // split upload request per jar scope
@@ -172,22 +175,22 @@ class SymbolSinkTest {
     when(config.getServiceName()).thenReturn("service1");
     when(config.isSymbolDatabaseCompressed()).thenReturn(compressed);
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, MAX_SYMDB_UPLOAD_SIZE);
-    symbolSink.addScope(
-        Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0)
-            .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class1", 1, 2).build()))
-            .build());
+    symbolSink.addScope(Scope
+      .builder(ScopeType.JAR, "jar1.jar", 0, 0)
+      .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class1", 1, 2).build()))
+      .build()
+    );
     symbolSink.addScope(Scope.builder(ScopeType.JAR, "jar2.jar", 0, 0).build());
     symbolSink.flush();
     assertEquals(2, symbolUploaderMock.multiPartContents.size());
     byte[] content = symbolUploaderMock.multiPartContents.get(1).getContent();
-    Map<String, Object> json =
-        MoshiHelper.createGenericAdapter()
-            .fromJson(
-                Okio.buffer(
-                    Okio.source(
-                        compressed
-                            ? new GZIPInputStream(new ByteArrayInputStream(content))
-                            : new ByteArrayInputStream(content))));
+    Map<String, Object> json = MoshiHelper
+      .createGenericAdapter()
+      .fromJson(Okio.buffer(Okio.source(
+          compressed
+          ? new GZIPInputStream(new ByteArrayInputStream(content))
+          : new ByteArrayInputStream(content)
+      )));
     assertEquals("service1", json.get("service"));
     assertEquals("JAVA", json.get("language"));
     List<Map<String, Object>> jarScopes = (List<Map<String, Object>>) json.get("scopes");
@@ -208,8 +211,7 @@ class SymbolSinkTest {
     stats.updateFilteredClasses(1);
     stats.updateFilteredClasses(2);
     assertEquals(3, stats.getTotalFilteredClasses());
-    assertEquals(
-        "Stats{totalClassScopes=0, totalSize=0, totalFilteredClasses=3}", stats.toString());
+    assertEquals("Stats{totalClassScopes=0, totalSize=0, totalFilteredClasses=3}", stats.toString());
   }
 
   @Test
@@ -247,11 +249,11 @@ class SymbolSinkTest {
     AtomicInteger flushCount = new AtomicInteger();
     SymbolSink symbolSink =
         new SymbolSink(mockConfig(), new SymbolUploaderMock(), MAX_SYMDB_UPLOAD_SIZE) {
-          @Override
-          public void flush() {
-            flushCount.incrementAndGet();
-          }
-        };
+      @Override
+      public void flush() {
+        flushCount.incrementAndGet();
+      }
+    };
     fillQueue(symbolSink);
     long classScopesBefore = symbolSink.getStats().getTotalClassScopes();
     flushCount.set(0);
@@ -269,13 +271,13 @@ class SymbolSinkTest {
     AtomicInteger drainOnFlush = new AtomicInteger(Integer.MAX_VALUE);
     SymbolSink symbolSink =
         new SymbolSink(mockConfig(), new SymbolUploaderMock(), MAX_SYMDB_UPLOAD_SIZE) {
-          @Override
-          public void flush() {
-            if (flushCount.incrementAndGet() == drainOnFlush.get()) {
-              super.flush();
-            }
-          }
-        };
+      @Override
+      public void flush() {
+        if (flushCount.incrementAndGet() == drainOnFlush.get()) {
+          super.flush();
+        }
+      }
+    };
     fillQueue(symbolSink);
     long classScopesBefore = symbolSink.getStats().getTotalClassScopes();
     flushCount.set(0);
@@ -295,11 +297,13 @@ class SymbolSinkTest {
   }
 
   private static Scope jarScopeWithClass() {
-    return Scope.builder(ScopeType.JAR, "jar.jar", 0, 0)
-        .name("jar.jar")
-        .scopes(
-            new ArrayList<>(singletonList(Scope.builder(ScopeType.CLASS, "class1", 0, 0).build())))
-        .build();
+    return Scope
+      .builder(ScopeType.JAR, "jar.jar", 0, 0)
+      .name("jar.jar")
+      .scopes(
+          new ArrayList<>(singletonList(Scope.builder(ScopeType.CLASS, "class1", 0, 0).build()))
+      )
+      .build();
   }
 
   private static void fillQueue(SymbolSink symbolSink) {
@@ -317,10 +321,11 @@ class SymbolSinkTest {
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 4096);
     final int NUM_JAR_SCOPES = 21;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
-      symbolSink.addScope(
-          Scope.builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
-              .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
-              .build());
+      symbolSink.addScope(Scope
+        .builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
+        .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
+        .build()
+      );
     }
     symbolSink.flush();
     // split upload request per half jar scopes
@@ -343,30 +348,32 @@ class SymbolSinkTest {
     final int NUM_CLASS_SCOPES = 10;
     List<Scope> classScopes = new ArrayList<>();
     for (int i = 0; i < NUM_CLASS_SCOPES; i++) {
-      classScopes.add(
-          Scope.builder(ScopeType.CLASS, "class" + i, 0, 0)
-              .scopes(
-                  Collections.singletonList(
-                      Scope.builder(ScopeType.METHOD, "class" + i, 0, 0)
-                          .name("method" + i)
-                          .build()))
-              .build());
+      classScopes.add(Scope
+        .builder(ScopeType.CLASS, "class" + i, 0, 0)
+        .scopes(Collections.singletonList(Scope
+          .builder(ScopeType.METHOD, "class" + i, 0, 0)
+          .name("method" + i)
+          .build()
+        ))
+        .build()
+      );
     }
-    symbolSink.addScope(
-        Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0)
-            .name("jar1.jar")
-            .scopes(classScopes)
-            .build());
+    symbolSink.addScope(Scope
+      .builder(ScopeType.JAR, "jar1.jar", 0, 0)
+      .name("jar1.jar")
+      .scopes(classScopes)
+      .build()
+    );
     symbolSink.flush();
     // split upload request per jar scope
     final int EXPECTED_REQUESTS = 4;
     assertEquals(EXPECTED_REQUESTS * 2, symbolUploaderMock.multiPartContents.size());
-    List<List<String>> expectedSourceFiles =
-        Arrays.asList(
-            Arrays.asList("class0", "class1"),
-            Arrays.asList("class2", "class3", "class4"),
-            Arrays.asList("class5", "class6"),
-            Arrays.asList("class7", "class8", "class9"));
+    List<List<String>> expectedSourceFiles = Arrays.asList(
+        Arrays.asList("class0", "class1"),
+        Arrays.asList("class2", "class3", "class4"),
+        Arrays.asList("class5", "class6"),
+        Arrays.asList("class7", "class8", "class9")
+    );
     for (int i = 0; i < EXPECTED_REQUESTS * 2; i += 2) {
       String strContent = assertMultipartContent(symbolUploaderMock, i);
       for (String sourceFile : expectedSourceFiles.get(i / 2)) {
@@ -385,20 +392,22 @@ class SymbolSinkTest {
     final int NUM_CLASS_SCOPES = 10;
     List<Scope> classScopes = new ArrayList<>();
     for (int i = 0; i < NUM_CLASS_SCOPES; i++) {
-      classScopes.add(
-          Scope.builder(ScopeType.CLASS, "class" + i, 0, 0)
-              .scopes(
-                  Collections.singletonList(
-                      Scope.builder(ScopeType.METHOD, "class" + i, 0, 0)
-                          .name("method" + i)
-                          .build()))
-              .build());
+      classScopes.add(Scope
+        .builder(ScopeType.CLASS, "class" + i, 0, 0)
+        .scopes(Collections.singletonList(Scope
+          .builder(ScopeType.METHOD, "class" + i, 0, 0)
+          .name("method" + i)
+          .build()
+        ))
+        .build()
+      );
     }
-    symbolSink.addScope(
-        Scope.builder(ScopeType.JAR, "jar1.jar", 0, 0)
-            .name("jar1.jar")
-            .scopes(classScopes)
-            .build());
+    symbolSink.addScope(Scope
+      .builder(ScopeType.JAR, "jar1.jar", 0, 0)
+      .name("jar1.jar")
+      .scopes(classScopes)
+      .build()
+    );
     symbolSink.flush();
     // no request to upload because we cannot split the jar scope
     assertTrue(symbolUploaderMock.multiPartContents.isEmpty());
@@ -413,23 +422,27 @@ class SymbolSinkTest {
     SymbolSink symbolSink = new SymbolSink(config, symbolUploaderMock, 512);
     final int NUM_JAR_SCOPES = 100;
     for (int i = 0; i < NUM_JAR_SCOPES; i++) {
-      symbolSink.addScope(
-          Scope.builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
-              .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
-              .build());
+      symbolSink.addScope(Scope
+        .builder(ScopeType.JAR, "jar" + i + ".jar", 0, 0)
+        .scopes(singletonList(Scope.builder(ScopeType.CLASS, "class" + i, 0, 0).build()))
+        .build()
+      );
     }
     symbolSink.flush();
     int total = symbolUploaderMock.multiPartContents.size();
     assertTrue(
-        total >= 4, "expected at least 4 multipart entries (2+ event/file pairs), got " + total);
+        total >= 4,
+        "expected at least 4 multipart entries (2+ event/file pairs), got " + total
+    );
     assertTrue(
         total % 2 == 0,
-        "expected an even number of multipart entries (event/file pairs), got " + total);
+        "expected an even number of multipart entries (event/file pairs), got " + total
+    );
     for (int i = 0; i < total; i += 2) {
       BatchUploader.MultiPartContent eventContent = symbolUploaderMock.multiPartContents.get(i);
       assertEquals("event", eventContent.getPartName());
-      BatchUploader.MultiPartContent symbolContent =
-          symbolUploaderMock.multiPartContents.get(i + 1);
+      BatchUploader.MultiPartContent symbolContent = symbolUploaderMock.multiPartContents.get(i
+          + 1);
       assertEquals(MediaType.get("application/gzip"), symbolContent.getMediaType());
     }
   }
@@ -445,13 +458,12 @@ class SymbolSinkTest {
 
   @Test
   public void flushDoesNotThrowWhenUploadFails() {
-    SymbolUploaderMock symbolUploaderMock =
-        new SymbolUploaderMock() {
-          @Override
-          public void uploadAsMultipart(String tags, MultiPartContent... parts) {
-            throw new RuntimeException("upload failed");
-          }
-        };
+    SymbolUploaderMock symbolUploaderMock = new SymbolUploaderMock() {
+      @Override
+      public void uploadAsMultipart(String tags, MultiPartContent... parts) {
+        throw new RuntimeException("upload failed");
+      }
+    };
     Config config = mock(Config.class);
     when(config.getServiceName()).thenReturn("service1");
     when(config.isSymbolDatabaseCompressed()).thenReturn(false);

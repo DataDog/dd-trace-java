@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.llmobs.noop.NoOpLLMObsEvalProcessor;
 import datadog.trace.api.llmobs.noop.NoOpLLMObsSpan;
 import datadog.trace.api.llmobs.noop.NoOpLLMObsSpanFactory;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class LLMObsTest {
-
   private static Object originalSpanFactory;
   private static Object originalEvalProcessor;
   private static Object originalSpanProcessor;
@@ -125,7 +123,8 @@ class LLMObsTest {
     schema.put("type", "object");
     schema.put(
         "properties",
-        Collections.singletonMap("location", Collections.singletonMap("type", "string")));
+        Collections.singletonMap("location", Collections.singletonMap("type", "string"))
+    );
 
     LLMObs.ToolDefinition toolDefinition =
         LLMObs.ToolDefinition.from("get_weather", "Get the weather by location", schema);
@@ -169,16 +168,16 @@ class LLMObsTest {
     List<String> contextVariables = Arrays.asList("forecast", "history");
     List<String> queryVariables = Collections.singletonList("city");
 
-    LLMObs.Prompt prompt =
-        LLMObs.Prompt.builder()
-            .id("weather-prompt")
-            .version("1.0.0")
-            .template("What is the weather in {{city}}?")
-            .variables(variables)
-            .tags(tags)
-            .contextVariables(contextVariables)
-            .queryVariables(queryVariables)
-            .build();
+    LLMObs.Prompt prompt = LLMObs.Prompt
+      .builder()
+      .id("weather-prompt")
+      .version("1.0.0")
+      .template("What is the weather in {{city}}?")
+      .variables(variables)
+      .tags(tags)
+      .contextVariables(contextVariables)
+      .queryVariables(queryVariables)
+      .build();
 
     assertEquals("weather-prompt", prompt.getId());
     assertEquals("1.0.0", prompt.getVersion());
@@ -196,10 +195,10 @@ class LLMObsTest {
 
   @Test
   void testPromptBuilderWithChatTemplate() {
-    List<LLMObs.LLMMessage> chatTemplate =
-        Arrays.asList(
-            LLMObs.LLMMessage.from("system", "You are a weather assistant."),
-            LLMObs.LLMMessage.from("user", "What is the weather in {{city}}?"));
+    List<LLMObs.LLMMessage> chatTemplate = Arrays.asList(
+        LLMObs.LLMMessage.from("system", "You are a weather assistant."),
+        LLMObs.LLMMessage.from("user", "What is the weather in {{city}}?")
+    );
 
     LLMObs.Prompt prompt = LLMObs.Prompt.builder().template(chatTemplate).build();
 
@@ -210,10 +209,10 @@ class LLMObsTest {
 
   @Test
   void testAnnotateAgentManifestIsCompatibilityPreservingDefaultMethod() throws Exception {
-    assertTrue(
-        LLMObsSpan.class
-            .getMethod("annotateAgentManifest", LLMObs.AgentManifest.class)
-            .isDefault());
+    assertTrue(LLMObsSpan.class
+      .getMethod("annotateAgentManifest", LLMObs.AgentManifest.class)
+      .isDefault()
+    );
   }
 
   @Test
@@ -222,21 +221,20 @@ class LLMObsTest {
     modelSettings.put("temperature", 0.7);
     modelSettings.put("max_tokens", 1024);
 
-    List<LLMObs.AgentTool> tools =
-        Arrays.asList(
-            LLMObs.AgentTool.from(
-                "get_weather",
-                "Look up the weather",
-                Collections.singletonMap("city", Collections.singletonMap("type", "string"))));
+    List<LLMObs.AgentTool> tools = Arrays.asList(LLMObs.AgentTool.from(
+        "get_weather",
+        "Look up the weather",
+        Collections.singletonMap("city", Collections.singletonMap("type", "string"))
+    ));
 
-    LLMObs.AgentManifest manifest =
-        LLMObs.AgentManifest.builder()
-            .name("travel_desk")
-            .instructions("Book travel for the user.")
-            .model("gpt-4o")
-            .modelSettings(modelSettings)
-            .tools(tools)
-            .build();
+    LLMObs.AgentManifest manifest = LLMObs.AgentManifest
+      .builder()
+      .name("travel_desk")
+      .instructions("Book travel for the user.")
+      .model("gpt-4o")
+      .modelSettings(modelSettings)
+      .tools(tools)
+      .build();
 
     assertEquals("travel_desk", manifest.getName());
     assertEquals("Book travel for the user.", manifest.getInstructions());
@@ -432,18 +430,24 @@ class LLMObsTest {
     LLMObsSpan mockRetrievalSpan = mock(LLMObsSpan.class);
 
     when(mockFactory.startLLMSpan("chat-completion", "gpt-4", "openai", "my-app", "session-1"))
-        .thenReturn(mockLLMSpan);
+      .thenReturn(mockLLMSpan);
     when(mockFactory.startAgentSpan("agent-task", "my-app", "session-1")).thenReturn(mockAgentSpan);
     when(mockFactory.startToolSpan("weather-tool", "my-app", "session-1")).thenReturn(mockToolSpan);
-    when(mockFactory.startTaskSpan("summarize-task", "my-app", "session-1"))
-        .thenReturn(mockTaskSpan);
+    when(mockFactory.startTaskSpan("summarize-task", "my-app", "session-1")).thenReturn(
+        mockTaskSpan
+    );
     when(mockFactory.startWorkflowSpan("data-workflow", "my-app", "session-1"))
-        .thenReturn(mockWorkflowSpan);
+      .thenReturn(mockWorkflowSpan);
     when(mockFactory.startEmbeddingSpan(
-            "text-embed", "my-app", "openai", "text-embedding-ada-002", "session-1"))
-        .thenReturn(mockEmbeddingSpan);
+        "text-embed",
+        "my-app",
+        "openai",
+        "text-embedding-ada-002",
+        "session-1"
+    ))
+      .thenReturn(mockEmbeddingSpan);
     when(mockFactory.startRetrievalSpan("document-retrieval", "my-app", "session-1"))
-        .thenReturn(mockRetrievalSpan);
+      .thenReturn(mockRetrievalSpan);
 
     setStaticField("SPAN_FACTORY", mockFactory);
     setStaticField("EVAL_PROCESSOR", mockEvalProcessor);
@@ -454,9 +458,13 @@ class LLMObsTest {
     LLMObsSpan toolSpan = LLMObs.startToolSpan("weather-tool", "my-app", "session-1");
     LLMObsSpan taskSpan = LLMObs.startTaskSpan("summarize-task", "my-app", "session-1");
     LLMObsSpan workflowSpan = LLMObs.startWorkflowSpan("data-workflow", "my-app", "session-1");
-    LLMObsSpan embeddingSpan =
-        LLMObs.startEmbeddingSpan(
-            "text-embed", "my-app", "openai", "text-embedding-ada-002", "session-1");
+    LLMObsSpan embeddingSpan = LLMObs.startEmbeddingSpan(
+        "text-embed",
+        "my-app",
+        "openai",
+        "text-embedding-ada-002",
+        "session-1"
+    );
     LLMObsSpan retrievalSpan =
         LLMObs.startRetrievalSpan("document-retrieval", "my-app", "session-1");
 
@@ -486,7 +494,7 @@ class LLMObsTest {
 
     verify(mockEvalProcessor).SubmitEvaluation(mockLLMSpan, "accuracy", 0.95, scoreTags);
     verify(mockEvalProcessor)
-        .SubmitEvaluation(mockAgentSpan, "quality", "excellent", "eval-app", categoricalTags);
+      .SubmitEvaluation(mockAgentSpan, "quality", "excellent", "eval-app", categoricalTags);
   }
 
   @Test

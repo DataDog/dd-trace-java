@@ -4,7 +4,6 @@ import static datadog.trace.api.iast.telemetry.IastMetric.TRACE_METRIC_PREFIX;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.iast.IastConstantConverter;
 import datadog.trace.api.iast.telemetry.IastMetric.Tag;
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.tabletest.junit.TableTest;
 
 class IastMetricTest {
-
   @ParameterizedTest
   @EnumSource(IastMetric.class)
   void testIastMetricsAttributes(IastMetric metric) throws ReflectiveOperationException {
@@ -33,18 +31,26 @@ class IastMetricTest {
   }
 
   @TableTest({
-    "scenario                | metricTag          | tag                     | expected             ",
-    "response header         | VULNERABILITY_TYPE | RESPONSE_HEADER         | RESPONSE_HEADER_TYPES",
-    "spring response         | VULNERABILITY_TYPE | SPRING_RESPONSE         | SPRING_RESPONSE_TYPES",
-    "application             | VULNERABILITY_TYPE | APPLICATION             | APPLICATION_TYPES    ",
-    "sql injection           | VULNERABILITY_TYPE | SQL_INJECTION           |                      ",
-    "kafka message           | SOURCE_TYPE        | KAFKA_MESSAGE           | KAFKA_MESSAGE_TYPES  ",
-    "request parameter value | SOURCE_TYPE        | REQUEST_PARAMETER_VALUE |                      "
+      "scenario                | metricTag          | tag                     | expected "
+      + "            ",
+      "response header         | VULNERABILITY_TYPE | RESPONSE_HEADER         | RESPONSE_"
+      + "HEADER_TYPES",
+      "spring response         | VULNERABILITY_TYPE | SPRING_RESPONSE         | SPRING_"
+      + "RESPONSE_TYPES",
+      "application             | VULNERABILITY_TYPE | APPLICATION             | "
+      + "APPLICATION_TYPES    ",
+      "sql injection           | VULNERABILITY_TYPE | SQL_INJECTION           |          "
+      + "            ",
+      "kafka message           | SOURCE_TYPE        | KAFKA_MESSAGE           | KAFKA_"
+      + "MESSAGE_TYPES  ",
+      "request parameter value | SOURCE_TYPE        | REQUEST_PARAMETER_VALUE |          "
+      + "            "
   })
   void testUnwrappingOfTags(
       @ConvertWith(IastConstantConverter.class) Tag metricTag,
       @ConvertWith(IastConstantConverter.class) byte tag,
-      @ConvertWith(IastConstantConverter.class) byte[] expected) {
+      @ConvertWith(IastConstantConverter.class) byte[] expected
+  ) {
     byte[] result = metricTag.unwrap(tag);
 
     assertArrayEquals(expected, result);
@@ -76,7 +82,8 @@ class IastMetricTest {
       for (String value : tag.values) {
         expectedTelemetryTags.add(tag.getName() + ":" + value);
         expectedSpanTags.add(
-            TRACE_METRIC_PREFIX + metric.getName() + "." + value.toLowerCase().replace('.', '_'));
+            TRACE_METRIC_PREFIX + metric.getName() + "." + value.toLowerCase().replace('.', '_')
+        );
       }
     }
     assertEquals(expectedTelemetryTags, telemetryTags);

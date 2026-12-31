@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.amazonaws.AmazonWebServiceRequest;
 import com.amazonaws.DefaultRequest;
 import com.amazonaws.Request;
@@ -42,13 +41,13 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
     previousContext = Context.current().checkpoint();
     parentSpan = tracer.startSpan("test", "parent");
     parentSpan.swap();
-    handler =
-        new TracingRequestHandler(
-            null,
-            (ContextStore)
-                FieldBackedContextStores.getContextStore(
-                    FieldBackedContextStores.getContextStoreId(
-                        AmazonWebServiceRequest.class.getName(), Context.class.getName())));
+    handler = new TracingRequestHandler(
+        null,
+        (ContextStore) FieldBackedContextStores.getContextStore(FieldBackedContextStores.getContextStoreId(
+            AmazonWebServiceRequest.class.getName(),
+            Context.class.getName()
+        ))
+    );
   }
 
   @AfterEach
@@ -94,10 +93,9 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
     Request<?> request = request();
     ContextHandle previous = enter(requestExecutor);
     handler.beforeRequest(request);
-    DDSpan span =
-        (DDSpan)
-            AgentSpan.fromContext(
-                request.getHandlerContext(TracingRequestHandler.CONTEXT_CONTEXT_KEY));
+    DDSpan span = (DDSpan) AgentSpan.fromContext(request.getHandlerContext(
+        TracingRequestHandler.CONTEXT_CONTEXT_KEY
+    ));
     exit(requestExecutor, previous, request, new IllegalStateException("request handler failed"));
     assertSame(parent, Context.current());
     assertNull(request.getHandlerContext(TracingRequestHandler.CONTEXT_CONTEXT_KEY));
@@ -126,7 +124,11 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
   }
 
   static void exit(
-      boolean requestExecutor, ContextHandle previous, Request<?> request, Throwable error) {
+      boolean requestExecutor,
+      ContextHandle previous,
+      Request<?> request,
+      Throwable error
+  ) {
     if (requestExecutor) {
       RequestExecutorInstrumentation.RequestExecutorAdvice.methodExit(previous, request, error);
     } else {
@@ -141,7 +143,8 @@ abstract class AwsContextRestorationTest extends DDJavaSpecification {
   }
 
   static void finish(Request<?> request) {
-    AgentSpan.fromContext(request.getHandlerContext(TracingRequestHandler.CONTEXT_CONTEXT_KEY))
-        .finish();
+    AgentSpan
+      .fromContext(request.getHandlerContext(TracingRequestHandler.CONTEXT_CONTEXT_KEY))
+      .finish();
   }
 }

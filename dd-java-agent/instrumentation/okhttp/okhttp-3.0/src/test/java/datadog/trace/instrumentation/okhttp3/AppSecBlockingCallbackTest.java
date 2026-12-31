@@ -12,7 +12,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import datadog.appsec.api.blocking.BlockingException;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,9 +24,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** Covers the single-completion contract of {@link AppSecBlockingCallback}. */
+/**
+ * Covers the single-completion contract of {@link AppSecBlockingCallback}.
+ */
 class AppSecBlockingCallbackTest {
-
   private Call call;
   private Callback delegate;
   private AppSecBlockingCallback callback;
@@ -148,10 +148,10 @@ class AppSecBlockingCallbackTest {
 
   private static Response response() {
     return new Response.Builder()
-        .request(new Request.Builder().url("http://example.com/").build())
-        .protocol(Protocol.HTTP_1_1)
-        .code(200)
-        .message("OK")
-        .build();
+      .request(new Request.Builder().url("http://example.com/").build())
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .build();
   }
 }

@@ -10,7 +10,6 @@ import static net.bytebuddy.implementation.bytecode.assign.Assigner.Typing.DYNAM
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
@@ -21,7 +20,9 @@ import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public final class AerospikeBatchInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AerospikeBatchInstrumentation() {
     super("aerospike");
   }
@@ -40,15 +41,19 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
-            .and(isPublic())
-            .and(
-                takesArgument(
-                    1,
-                    namedOneOf(
-                        "com.aerospike.client.listener.BatchRecordArrayListener",
-                        "com.aerospike.client.listener.BatchRecordSequenceListener",
-                        "com.aerospike.client.listener.BatchOperateListListener"))),
-        getClass().getName() + "$TraceAsyncBatchRequestAdvice");
+          .and(isPublic())
+          .and(
+              takesArgument(
+                  1,
+                  namedOneOf(
+                      "com.aerospike.client.listener.BatchRecordArrayListener",
+                      "com.aerospike.client.listener.BatchRecordSequenceListener",
+                      "com.aerospike.client.listener.BatchOperateListListener"
+                  )
+              )
+          ),
+        getClass().getName() + "$TraceAsyncBatchRequestAdvice"
+    );
   }
 
   public static final class TraceAsyncBatchRequestAdvice {
@@ -59,7 +64,8 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
         @Advice.Local("clientSpan") AgentSpan clientSpan,
         @Advice.Local("scope") ContextScope scope,
         @Advice.Local("continuation") ContextContinuation continuation,
-        @Advice.Local("batch") BatchTracingListener batch) {
+        @Advice.Local("batch") BatchTracingListener batch
+    ) {
       final Object originalListener = listener;
       try {
         clientSpan = startSpan(JAVA_AEROSPIKE.toString(), OPERATION_NAME);
@@ -88,9 +94,16 @@ public final class AerospikeBatchInstrumentation extends InstrumenterModule.Trac
         @Advice.Local("scope") final ContextScope scope,
         @Advice.Local("continuation") final ContextContinuation continuation,
         @Advice.Local("batch") final BatchTracingListener batch,
-        @Advice.Thrown final Throwable error) {
+        @Advice.Thrown final Throwable error
+    ) {
       BatchTracingListener.closeSubmission(
-          scope, batch, continuation, clientSpan, error, error != null);
+          scope,
+          batch,
+          continuation,
+          clientSpan,
+          error,
+          error != null
+      );
     }
   }
 }

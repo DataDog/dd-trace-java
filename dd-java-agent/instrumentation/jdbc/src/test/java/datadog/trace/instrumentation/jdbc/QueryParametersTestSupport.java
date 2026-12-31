@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.ContextStores;
 import datadog.trace.core.DDSpan;
@@ -17,12 +16,13 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
-/** Runs statements against in-memory H2 and HSQLDB and reads the prepared statement spans. */
+/**
+ * Runs statements against in-memory H2 and HSQLDB and reads the prepared statement spans.
+ */
 abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
   static final String PARAMETER_TAG_PREFIX = "db.query.parameter.";
   static final String TYPE_TAG_PREFIX = "_dd.dbm.query.parameter_type.";
   static final String TRUNCATED_TAG = "_dd.dbm.query.parameters_truncated";
-
   Connection h2;
 
   @BeforeEach
@@ -31,7 +31,8 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
     try (Statement statement = h2.createStatement()) {
       statement.execute("DROP TABLE IF EXISTS orders");
       statement.execute(
-          "CREATE TABLE orders (id BIGINT, status VARCHAR(4000), payload BLOB, notes CLOB)");
+          "CREATE TABLE orders (id BIGINT, status VARCHAR(4000), payload BLOB, notes CLOB)"
+      );
     }
     writer.clear();
   }
@@ -41,7 +42,9 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
     h2.close();
   }
 
-  /** Waits for the given number of prepared statement spans and returns them in order. */
+  /**
+   * Waits for the given number of prepared statement spans and returns them in order.
+   */
   List<DDSpan> preparedStatementSpans(int expected) {
     blockUntilTracesMatch(traces -> preparedStatementSpans(traces).size() >= expected);
     List<DDSpan> spans = preparedStatementSpans(writer);
@@ -50,18 +53,22 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
   }
 
   private static List<DDSpan> preparedStatementSpans(List<List<DDSpan>> traces) {
-    return traces.stream()
-        .flatMap(List::stream)
-        .filter(
-            span -> "java-jdbc-prepared_statement".equals(String.valueOf(span.getTag("component"))))
-        .sorted((a, b) -> Long.compare(a.getStartTime(), b.getStartTime()))
-        .collect(Collectors.toList());
+    return traces
+      .stream()
+      .flatMap(List::stream)
+      .filter(span -> "java-jdbc-prepared_statement"
+        .equals(String.valueOf(span.getTag("component"))))
+      .sorted((a, b) -> Long.compare(a.getStartTime(), b.getStartTime()))
+      .collect(Collectors.toList());
   }
 
-  /** Whether the agent added the field of the given context store to the class or a superclass. */
+  /**
+   * Whether the agent added the field of the given context store to the class or a superclass.
+   */
   static boolean hasContextField(Class<?> type, String keyClassName, Class<?> contextClass) {
     String name =
-        "__datadogContext$" + ContextStores.getContextStoreId(keyClassName, contextClass.getName());
+        "__datadogContext$"
+        + ContextStores.getContextStoreId(keyClassName, contextClass.getName());
     for (; type != null; type = type.getSuperclass()) {
       for (Field field : type.getDeclaredFields()) {
         if (field.getName().equals(name)) {
@@ -72,7 +79,9 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
     return false;
   }
 
-  /** The number of context store fields of the statement that hold a {@link QueryParameters}. */
+  /**
+   * The number of context store fields of the statement that hold a {@link QueryParameters}.
+   */
   static int queryParametersHeldBy(Object statement) throws IllegalAccessException {
     int count = 0;
     for (Class<?> type = statement.getClass(); type != null; type = type.getSuperclass()) {
@@ -88,7 +97,9 @@ abstract class QueryParametersTestSupport extends AbstractInstrumentationTest {
     return count;
   }
 
-  /** The tags added by the parameter capture, sorted by name. */
+  /**
+   * The tags added by the parameter capture, sorted by name.
+   */
   static Map<String, Object> parameterTags(DDSpan span) {
     Map<String, Object> tags = new TreeMap<>();
     for (Map.Entry<String, Object> tag : span.getTags().entrySet()) {

@@ -30,65 +30,55 @@ import org.slf4j.LoggerFactory;
 @SuppressForbidden
 @SuppressFBWarnings(
     value = "DMI_HARDCODED_ABSOLUTE_FILENAME",
-    justification = "DEFAULT_CGROUP_MOUNT_PATH, MOUNTINFO_DEFAULT_PROCFILE")
+    justification = "DEFAULT_CGROUP_MOUNT_PATH, MOUNTINFO_DEFAULT_PROCFILE"
+)
 public class ContainerInfo {
-
   private static final Logger log = LoggerFactory.getLogger(ContainerInfo.class);
-
   private static final Path CGROUP_DEFAULT_PROCFILE = Paths.get("/proc/self/cgroup");
   private static final Path DEFAULT_CGROUP_MOUNT_PATH = Paths.get("/sys/fs/cgroup");
   private static final Path HOST_GROUP_NAMESPACE = Paths.get("/proc/self/ns/cgroup");
   private static final Path MOUNTINFO_DEFAULT_PROCFILE = Paths.get("/proc/self/mountinfo");
-
-  /** Set by the Datadog Admission Controller to the pod UID. */
+  /**
+   * Set by the Datadog Admission Controller to the pod UID.
+   */
   private static final String ENTITY_ID_ENV = "DD_ENTITY_ID";
-
   private static final String EXTERNAL_ENV_POD_UID_PREFIX = "pu-";
   private static final String EXTERNAL_ENV_CONTAINER_NAME_PREFIX = "cn-";
-
   // The second part is the PCF/Garden regexp. We assume no suffix ($) to avoid matching pod UIDs
   // See https://github.com/DataDog/datadog-agent/blob/7.40.x/pkg/util/cgroups/reader.go#L50
   private static final String UUID_REGEX =
-      "[0-9a-f]{8}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{12}|[0-9a-f]{8}(?:-[0-9a-f]{4}){4}$";
+      "[0-9a-f]{8}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{12}|[0-9a-f]"
+      + "{8}(?:-[0-9a-f]{4}){4}$";
   private static final String CONTAINER_REGEX = "[0-9a-f]{64}";
   private static final String TASK_REGEX = "[0-9a-f]{32}-\\d+";
   private static final Pattern LINE_PATTERN = Pattern.compile("(\\d+):([^:]*):(.+)$");
   private static final Pattern POD_PATTERN =
       Pattern.compile("(?:.+)?pod(" + UUID_REGEX + ")(?:.slice)?$");
-  private static final Pattern CONTAINER_PATTERN =
-      Pattern.compile(
-          "(?:.+)?(" + UUID_REGEX + "|" + CONTAINER_REGEX + "|" + TASK_REGEX + ")(?:.scope)?$");
-
+  private static final Pattern CONTAINER_PATTERN = Pattern.compile(
+      "(?:.+)?(" + UUID_REGEX + "|" + CONTAINER_REGEX + "|" + TASK_REGEX + ")(?:.scope)?$"
+  );
   private static final ContainerInfo INSTANCE;
-
   private static final long PROC_CGROUP_INIT_INO = 0xEFFFFFFBL;
   private static final String CGROUPV1_BASE_CONTROLLER = "memory";
   private static final String CGROUPV2_BASE_CONTROLLER = "";
-
   /**
    * Environment variable injected by the Datadog Cluster Agent admission controller into
    * application containers, as {@code it-<init>,cn-<container name>,pu-<pod uid>}. It is not meant
    * to be set by users.
    */
   private static final String EXTERNAL_ENV_VARIABLE = "DD_EXTERNAL_ENV";
-
   public static final String DATADOG_CONTAINER_ID = "Datadog-Container-ID";
   public static final String DATADOG_ENTITY_ID = "Datadog-Entity-ID";
   public static final String DATADOG_EXTERNAL_ENV = "Datadog-External-Env";
-
   private static final String ENTITY_ID;
   private static final long FALLBACK_CGROUP_INODE;
   private static final String EXTERNAL_ENV;
-
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public String containerId;
-
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public String containerTagsHash;
-
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public String podId;
-
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public List<CGroupInfo> cGroups = new ArrayList<>();
 
@@ -146,7 +136,9 @@ public class ContainerInfo {
    * containerInfo} to {@code consumer}.
    */
   public static void forEachOriginHeader(
-      ContainerInfo containerInfo, BiConsumer<String, String> consumer) {
+      ContainerInfo containerInfo,
+      BiConsumer<String, String> consumer
+  ) {
     String containerId = containerInfo.getContainerId();
     if (containerId != null) {
       consumer.accept(DATADOG_CONTAINER_ID, containerId);
@@ -173,8 +165,11 @@ public class ContainerInfo {
 
     INSTANCE = containerInfo;
 
-    FALLBACK_CGROUP_INODE =
-        fallbackCgroupInode(containerInfo, isHostCgroupNamespace(), DEFAULT_CGROUP_MOUNT_PATH);
+    FALLBACK_CGROUP_INODE = fallbackCgroupInode(
+        containerInfo,
+        isHostCgroupNamespace(),
+        DEFAULT_CGROUP_MOUNT_PATH
+    );
     ENTITY_ID = entityId(containerInfo.getContainerId(), FALLBACK_CGROUP_INODE);
     EXTERNAL_ENV = sanitizeExternalEnv(ConfigHelper.env(EXTERNAL_ENV_VARIABLE));
   }
@@ -184,13 +179,13 @@ public class ContainerInfo {
    * pay for reading /proc/self/mountinfo.
    */
   private static final class PodIdentityHolder {
-    static final PodIdentity POD_IDENTITY =
-        PodIdentity.resolve(
-            ConfigHelper.env(ENTITY_ID_ENV),
-            ConfigHelper.env(EXTERNAL_ENV_VARIABLE),
-            INSTANCE.getPodId(),
-            hasContainerIdentity(INSTANCE.getContainerId(), FALLBACK_CGROUP_INODE),
-            MOUNTINFO_DEFAULT_PROCFILE);
+    static final PodIdentity POD_IDENTITY = PodIdentity.resolve(
+        ConfigHelper.env(ENTITY_ID_ENV),
+        ConfigHelper.env(EXTERNAL_ENV_VARIABLE),
+        INSTANCE.getPodId(),
+        hasContainerIdentity(INSTANCE.getContainerId(), FALLBACK_CGROUP_INODE),
+        MOUNTINFO_DEFAULT_PROCFILE
+    );
   }
 
   /**
@@ -220,7 +215,10 @@ public class ContainerInfo {
    * cgroup namespace, or when it can't be read.
    */
   static long fallbackCgroupInode(
-      ContainerInfo containerInfo, boolean isHostCgroupNamespace, Path cgroupMountPath) {
+      ContainerInfo containerInfo,
+      boolean isHostCgroupNamespace,
+      Path cgroupMountPath
+  ) {
     if (hasContainerId(containerInfo.getContainerId()) || isHostCgroupNamespace) {
       return 0;
     }
@@ -271,7 +269,8 @@ public class ContainerInfo {
         // origin detection fallback
         log.warn(
             "Ignoring {} because it contains characters not allowed in an HTTP header value",
-            EXTERNAL_ENV_VARIABLE);
+            EXTERNAL_ENV_VARIABLE
+        );
         return null;
       }
     }
@@ -279,7 +278,9 @@ public class ContainerInfo {
     return value;
   }
 
-  /** Checks if the agent is running in the host cgroup namespace. */
+  /**
+   * Checks if the agent is running in the host cgroup namespace.
+   */
   static boolean isHostCgroupNamespace() {
     // Currently, host namespace inode number is hardcoded, which can be used to detect if it's
     // running in host namespace or not (does not work when running in DinD)
@@ -380,12 +381,16 @@ public class ContainerInfo {
     return FALLBACK_CGROUP_INODE;
   }
 
-  /** Returns the Kubernetes pod UID, or null when not running in a Kubernetes pod. */
+  /**
+   * Returns the Kubernetes pod UID, or null when not running in a Kubernetes pod.
+   */
   public static @Nullable String getPodUid() {
     return PodIdentityHolder.POD_IDENTITY.podUid;
   }
 
-  /** Returns the Kubernetes container name, or null when unknown. */
+  /**
+   * Returns the Kubernetes container name, or null when unknown.
+   */
   public static @Nullable String getContainerName() {
     return PodIdentityHolder.POD_IDENTITY.containerName;
   }
@@ -435,9 +440,13 @@ public class ContainerInfo {
    * path (0::...) where the tail can be task-level and less specific.
    */
   private static void replaceContainerIdIfBetter(
-      ContainerInfo currentContainerInfo, CGroupInfo candidate) {
+      ContainerInfo currentContainerInfo,
+      CGroupInfo candidate
+  ) {
     String candidateContainerId = candidate.getContainerId();
-    if (candidateContainerId == null) return;
+    if (candidateContainerId == null) {
+      return;
+    }
 
     String currentContainerId = currentContainerInfo.getContainerId();
     if (currentContainerId != null
@@ -484,17 +493,17 @@ public class ContainerInfo {
     return cGroupInfo;
   }
 
-  /** The Kubernetes pod UID and container name, each null when unknown. */
+  /**
+   * The Kubernetes pod UID and container name, each null when unknown.
+   */
   static final class PodIdentity {
     // compiled with this class, so only the lazy pod lookup pays for them
     private static final String POD_UID_REGEX =
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final Pattern POD_UID_PATTERN = Pattern.compile(POD_UID_REGEX);
-
     // The kubelet root varies (e.g. /var/lib/kubelet), so only match on what follows it
     private static final Pattern KUBELET_POD_PATTERN =
         Pattern.compile("/pods/(" + POD_UID_REGEX + ")/(?:containers/([a-z0-9][-a-z0-9]*)/)?");
-
     static final PodIdentity NONE = new PodIdentity(null, null);
 
     /**
@@ -505,7 +514,8 @@ public class ContainerInfo {
     static @Nullable String firstValidPodUid(
         @Nullable String entityIdEnv,
         @Nullable String externalEnvPodUid,
-        @Nullable String cgroupPodId) {
+        @Nullable String cgroupPodId
+    ) {
       if (isPodUid(entityIdEnv)) {
         return entityIdEnv;
       }
@@ -526,8 +536,10 @@ public class ContainerInfo {
       return value != null && POD_UID_PATTERN.matcher(value).matches();
     }
 
-    @Nullable final String podUid;
-    @Nullable final String containerName;
+    @Nullable
+    final String podUid;
+    @Nullable
+    final String containerName;
 
     PodIdentity(@Nullable String podUid, @Nullable String containerName) {
       this.podUid = podUid;
@@ -544,10 +556,13 @@ public class ContainerInfo {
         @Nullable String externalEnv,
         @Nullable String cgroupPodId,
         boolean hasContainerIdentity,
-        Path mountinfo) {
-      String podUid =
-          firstValidPodUid(
-              entityIdEnv, externalEnvValue(externalEnv, EXTERNAL_ENV_POD_UID_PREFIX), cgroupPodId);
+        Path mountinfo
+    ) {
+      String podUid = firstValidPodUid(
+          entityIdEnv,
+          externalEnvValue(externalEnv, EXTERNAL_ENV_POD_UID_PREFIX),
+          cgroupPodId
+      );
       String containerName = externalEnvValue(externalEnv, EXTERNAL_ENV_CONTAINER_NAME_PREFIX);
       if (!hasContainerIdentity || (podUid != null && containerName != null)) {
         return new PodIdentity(podUid, containerName);

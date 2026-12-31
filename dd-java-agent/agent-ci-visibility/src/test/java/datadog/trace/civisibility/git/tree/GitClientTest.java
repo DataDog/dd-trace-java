@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.civisibility.diff.LineDiff;
 import datadog.trace.civisibility.git.GitObject;
@@ -36,31 +35,24 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tabletest.junit.TableTest;
 
 class GitClientTest {
-
   private static final String GIT_FOLDER = ".git";
-
   private static final String SHALLOW_ORIGIN = "ci/git/shallow_with_origin/origin";
-
   private static final String SHALLOW_REPO = "ci/git/shallow_with_origin/repo";
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
   void testFindGitRepoRootWithGitDirectory() throws Exception {
     // given
     givenGitRepo();
-
     // when
     String repoRoot = ShellGitClient.findGitRepositoryRoot(tempDir.toFile());
-
     // then
     assertEquals(tempDir.toAbsolutePath().toString(), repoRoot);
-
     // when
     Path subDir = tempDir.resolve("subdir");
     Files.createDirectories(subDir);
     repoRoot = ShellGitClient.findGitRepositoryRoot(subDir.toFile());
-
     // then
     assertEquals(tempDir.toAbsolutePath().toString(), repoRoot);
   }
@@ -69,18 +61,14 @@ class GitClientTest {
   void testFindGitRepoRootWithGitFileWorktree() throws Exception {
     // given
     givenGitWorktree("ci/git/worktree");
-
     // when
     String repoRoot = ShellGitClient.findGitRepositoryRoot(tempDir.toFile());
-
     // then
     assertEquals(tempDir.toAbsolutePath().toString(), repoRoot);
-
     // when
     Path subDir = tempDir.resolve("subdir");
     Files.createDirectories(subDir);
     repoRoot = ShellGitClient.findGitRepositoryRoot(subDir.toFile());
-
     // then
     assertEquals(tempDir.toAbsolutePath().toString(), repoRoot);
   }
@@ -90,10 +78,8 @@ class GitClientTest {
     // given
     Path dirWithNoGit = tempDir.resolve("no_git_here");
     Files.createDirectories(dirWithNoGit);
-
     // when
     String repoRoot = ShellGitClient.findGitRepositoryRoot(dirWithNoGit.toFile());
-
     // then
     assertEquals(dirWithNoGit.toAbsolutePath().toString(), repoRoot);
   }
@@ -102,11 +88,9 @@ class GitClientTest {
   void testIsNotShallow() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     boolean shallow = gitClient.isShallow();
-
     // then
     assertFalse(shallow);
   }
@@ -115,11 +99,9 @@ class GitClientTest {
   void testIsShallow() throws Exception {
     // given
     givenGitRepos(SHALLOW_ORIGIN, SHALLOW_REPO);
-
     // when
     ShellGitClient gitClient = givenGitClient("repo");
     boolean shallow = gitClient.isShallow();
-
     // then
     assertTrue(shallow);
   }
@@ -128,11 +110,9 @@ class GitClientTest {
   void testRepoRoot() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     String repoRoot = gitClient.getRepoRoot();
-
     // then
     assertEquals(tempDir.toRealPath().toString(), repoRoot);
   }
@@ -141,11 +121,9 @@ class GitClientTest {
   void testGetUpstreamBranchSha() throws Exception {
     // given
     givenGitRepos(SHALLOW_ORIGIN, SHALLOW_REPO);
-
     // when
     ShellGitClient gitClient = givenGitClient("repo");
     String upstreamBranch = gitClient.getUpstreamBranchSha();
-
     // then
     assertEquals("c76ef954d23f8fdb42dcf2fe956d6af5a31fe7bd", upstreamBranch);
   }
@@ -158,21 +136,17 @@ class GitClientTest {
   void testUnshallow(String remoteSha) throws Exception {
     // given
     givenGitRepos(SHALLOW_ORIGIN, SHALLOW_REPO);
-
     // when
     ShellGitClient gitClient = givenGitClient("repo");
     boolean shallow = gitClient.isShallow();
     List<String> commits = gitClient.getLatestCommits();
-
     // then
     assertTrue(shallow);
     assertEquals(1, commits.size());
-
     // when
     gitClient.unshallow(remoteSha);
     shallow = gitClient.isShallow();
     commits = gitClient.getLatestCommits();
-
     // then
     assertFalse(shallow);
     assertEquals(10, commits.size());
@@ -182,11 +156,9 @@ class GitClientTest {
   void testGetGitFolder() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     String folder = gitClient.getGitFolder();
-
     // then
     assertEquals(tempDir.resolve(GIT_FOLDER).toRealPath().toString(), folder);
   }
@@ -195,11 +167,9 @@ class GitClientTest {
   void testGetRemoteUrl() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     String remoteUrl = gitClient.getRemoteUrl("origin");
-
     // then
     assertEquals("git@github.com:DataDog/dd-trace-dotnet.git", remoteUrl);
   }
@@ -208,11 +178,9 @@ class GitClientTest {
   void testGetCurrentBranch() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     String branch = gitClient.getCurrentBranch();
-
     // then
     assertEquals("master", branch);
   }
@@ -221,11 +189,9 @@ class GitClientTest {
   void testGetTags() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     List<String> tags = gitClient.getTags(HEAD);
-
     // then
     assertTrue(tags.isEmpty());
   }
@@ -234,11 +200,9 @@ class GitClientTest {
   void testGetSha() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     String sha = gitClient.getSha(HEAD);
-
     // then
     assertEquals(HEAD_SHA, sha);
   }
@@ -247,18 +211,14 @@ class GitClientTest {
   void testGetCommitInfoWithFetching() throws Exception {
     // given
     givenGitRepos(SHALLOW_ORIGIN, SHALLOW_REPO);
-
     // when
     String commit = "6e55a15a35ad46f74e4203dd42f7797173a6edcb";
     ShellGitClient gitClient = givenGitClient("repo");
     CommitInfo commitInfo = gitClient.getCommitInfo(commit, false);
-
     // then
     assertEquals(CommitInfo.NOOP, commitInfo);
-
     // when
     commitInfo = gitClient.getCommitInfo(commit, true);
-
     // then
     assertEquals(commit, commitInfo.getSha());
     assertEquals("Test Author", commitInfo.getAuthor().getName());
@@ -274,11 +234,9 @@ class GitClientTest {
   void testGetLatestCommits() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     List<String> commits = gitClient.getLatestCommits();
-
     // then
     assertEquals(
         asList(
@@ -291,20 +249,20 @@ class GitClientTest {
             "6aaa4085c10d16b63a910043e35dbd35d2ef7f1c",
             "10599ae3c17d66d642f9f143b1ff3dd236111e2a",
             "5128e6f336cce5a431df68fa0ec42f8c8d0776b1",
-            "0c623e9dab4349960930337c936bf9975456e82f"),
-        commits);
+            "0c623e9dab4349960930337c936bf9975456e82f"
+        ),
+        commits
+    );
   }
 
   @Test
   void testGetObjects() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     List<String> objects =
         gitClient.getObjects(singletonList(OLD_COMMIT_SHA), singletonList(HEAD_SHA));
-
     // then
     assertEquals(headCommitObjects(), objects);
   }
@@ -313,11 +271,9 @@ class GitClientTest {
   void testCreatePackFiles() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
     Path packFilesDir = gitClient.createPackFiles(headCommitObjects());
-
     // then
     File indexFile = findFileWithSuffix(packFilesDir, ".idx");
     File packFile = findFileWithSuffix(packFilesDir, ".pack");
@@ -333,29 +289,36 @@ class GitClientTest {
   void testGitDiff() throws Exception {
     // given
     givenGitRepo();
-
     // when
     ShellGitClient gitClient = givenGitClient();
-    LineDiff diff =
-        gitClient.getGitDiff(
-            "10599ae3c17d66d642f9f143b1ff3dd236111e2a", "6aaa4085c10d16b63a910043e35dbd35d2ef7f1c");
-
+    LineDiff diff = gitClient.getGitDiff(
+        "10599ae3c17d66d642f9f143b1ff3dd236111e2a",
+        "6aaa4085c10d16b63a910043e35dbd35d2ef7f1c"
+    );
     // then
     assertEquals(
-        singletonMap(
-            "src/Datadog.Trace/Logging/DatadogLogging.cs", lines(26, 32, 91, 95, 159, 160)),
-        diff.getLinesByRelativePath());
+        singletonMap("src/Datadog.Trace/Logging/DatadogLogging.cs", lines(26, 32, 91, 95, 159, 160)),
+        diff.getLinesByRelativePath()
+    );
   }
 
   @TableTest({
-    "scenario                   | branchName               | remoteName | expected                ",
-    "origin prefix              | origin/main              | origin     | main                    ",
-    "upstream prefix            | upstream/master          | upstream   | master                  ",
-    "nested branch              | origin/feature/test      | origin     | feature/test            ",
-    "no prefix                  | main                     | origin     | main                    ",
-    "other remote prefix        | upstream/main            | origin     | upstream/main           ",
-    "remote name in branch path | upstream/bad_origin/main | origin     | upstream/bad_origin/main",
-    "empty branch               | ''                       | origin     | ''                      "
+      "scenario                   | branchName               | remoteName | expected     "
+      + "           ",
+      "origin prefix              | origin/main              | origin     | main         "
+      + "           ",
+      "upstream prefix            | upstream/master          | upstream   | master       "
+      + "           ",
+      "nested branch              | origin/feature/test      | origin     | feature/test "
+      + "           ",
+      "no prefix                  | main                     | origin     | main         "
+      + "           ",
+      "other remote prefix        | upstream/main            | origin     | "
+      + "upstream/main           ",
+      "remote name in branch path | upstream/bad_origin/main | origin     | upstream/bad_"
+      + "origin/main",
+      "empty branch               | ''                       | origin     | ''           "
+      + "           "
   })
   void testRemoveRemotePrefix(String branchName, String remoteName, String expected) {
     ShellGitClient gitClient = givenGitClient();
@@ -418,8 +381,7 @@ class GitClientTest {
     "different default     | main            | master        | origin     | false   ",
     "no default            | main            |               | origin     | false   "
   })
-  void testIsDefaultBranch(
-      String branch, String defaultBranch, String remoteName, boolean expected) {
+  void testIsDefaultBranch(String branch, String defaultBranch, String remoteName, boolean expected) {
     ShellGitClient gitClient = givenGitClient();
 
     assertEquals(expected, gitClient.isDefaultBranch(branch, defaultBranch, remoteName));
@@ -443,10 +405,8 @@ class GitClientTest {
     // given
     givenGitRepo("ci/git/impacted/source_repo/git");
     ShellGitClient gitClient = givenGitClient();
-
     // when
     String defaultBranch = gitClient.detectDefaultBranch("origin");
-
     // then
     assertEquals("master", defaultBranch);
   }
@@ -456,20 +416,22 @@ class GitClientTest {
     // given
     givenGitRepo("ci/git/impacted/source_repo/git");
     ShellGitClient gitClient = givenGitClient();
-
     // when
     List<BaseBranchMetric> metrics =
         gitClient.computeBranchMetrics(singletonList("origin/master"), "feature");
-
     // then
     assertEquals(singletonList(new BaseBranchMetric("origin/master", 0, 1)), metrics);
   }
 
   @TableTest({
-    "scenario          | metrics                                               | expectedOrder              ",
-    "fewer ahead first | [[main, 10, 2], [master, 15, 1], [origin/main, 5, 2]] | [master, main, origin/main]",
-    "default first     | [[main, 10, 2], [master, 15, 2], [origin/main, 5, 2]] | [main, origin/main, master]",
-    "no candidates     | []                                                    | []                         "
+      "scenario          | metrics                                               | "
+      + "expectedOrder              ",
+      "fewer ahead first | [[main, 10, 2], [master, 15, 1], [origin/main, 5, 2]] | "
+      + "[master, main, origin/main]",
+      "default first     | [[main, 10, 2], [master, 15, 2], [origin/main, 5, 2]] | [main,"
+      + " origin/main, master]",
+      "no candidates     | []                                                    | []    "
+      + "                     "
   })
   void testSortBaseBranchesCandidates(List<List<String>> metrics, List<String> expectedOrder) {
     ShellGitClient gitClient = givenGitClient();
@@ -477,10 +439,16 @@ class GitClientTest {
     for (List<String> metric : metrics) {
       candidates.add(
           new BaseBranchMetric(
-              metric.get(0), Integer.parseInt(metric.get(1)), Integer.parseInt(metric.get(2))));
+              metric.get(0),
+              Integer.parseInt(metric.get(1)),
+              Integer.parseInt(metric.get(2))
+          )
+      );
     }
-    List<String> candidateBranches =
-        metrics.stream().map(metric -> metric.get(0)).collect(toList());
+    List<String> candidateBranches = metrics
+      .stream()
+      .map(metric -> metric.get(0))
+      .collect(toList());
     List<BaseBranchMetric> expectedMetrics = new ArrayList<>();
     for (String branch : expectedOrder) {
       expectedMetrics.add(candidates.get(candidateBranches.indexOf(branch)));
@@ -493,12 +461,18 @@ class GitClientTest {
   }
 
   @TableTest({
-    "scenario                                   | repoName           | baseBranch | expected                                ",
-    "base branch provided                       | source_repo        | master     | 15567afb8426f72157c523d49dd49c24d6fe855e",
-    "base branch not provided                   | source_repo        |            | 15567afb8426f72157c523d49dd49c24d6fe855e",
-    "fresh clone with remote cloned into master | new_clone          |            | 15567afb8426f72157c523d49dd49c24d6fe855e",
-    "no remote clone                            | no_remote          |            |                                         ",
-    "Github Actions style clone                 | ghub_actions_clone |            | 15567afb8426f72157c523d49dd49c24d6fe855e"
+      "scenario                                   | repoName           | baseBranch | "
+      + "expected                                ",
+      "base branch provided                       | source_repo        | master     | "
+      + "15567afb8426f72157c523d49dd49c24d6fe855e",
+      "base branch not provided                   | source_repo        |            | "
+      + "15567afb8426f72157c523d49dd49c24d6fe855e",
+      "fresh clone with remote cloned into master | new_clone          |            | "
+      + "15567afb8426f72157c523d49dd49c24d6fe855e",
+      "no remote clone                            | no_remote          |            |    "
+      + "                                     ",
+      "Github Actions style clone                 | ghub_actions_clone |            | "
+      + "15567afb8426f72157c523d49dd49c24d6fe855e"
   })
   void testGetBaseBranchSha(String repoName, String baseBranch, String expected) throws Exception {
     givenGitRepos("ci/git/impacted/repo_origin", "ci/git/impacted/" + repoName);
@@ -516,12 +490,17 @@ class GitClientTest {
         "a70ad1f15bda97e2f154a0ac6577e11d55ee05d3",
         "3d02ff4958a9ef00b36b1f6e755e3e4e9c92ba5f",
         "5ba3615fbe9ae3dd4338fae6f67f013c212f83b5",
-        "fd408d6995f1651a245c227d57529bf8a51ffe45");
+        "fd408d6995f1651a245c227d57529bf8a51ffe45"
+    );
   }
 
   private static File findFileWithSuffix(Path directory, String suffix) throws IOException {
     try (Stream<Path> files = Files.list(directory)) {
-      return files.filter(path -> path.toString().endsWith(suffix)).iterator().next().toFile();
+      return files
+        .filter(path -> path.toString().endsWith(suffix))
+        .iterator()
+        .next()
+        .toFile();
     }
   }
 
@@ -565,7 +544,8 @@ class GitClientTest {
         tempDir.resolve(tempRelPath).toString(),
         "25 years ago",
         10,
-        GIT_COMMAND_TIMEOUT_MILLIS);
+        GIT_COMMAND_TIMEOUT_MILLIS
+    );
   }
 
   private ShellGitClient givenGitClient() {

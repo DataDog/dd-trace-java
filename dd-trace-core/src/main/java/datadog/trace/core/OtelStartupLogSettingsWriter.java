@@ -36,9 +36,12 @@ import org.slf4j.Logger;
 final class OtelStartupLogSettingsWriter {
   static final String REDACTED = "<redacted>";
 
-  private OtelStartupLogSettingsWriter() {}
+  private OtelStartupLogSettingsWriter() {
+  }
 
-  /** {@code log} writes the startup log, so its level is the one reported. */
+  /**
+   * {@code log} writes the startup log, so its level is the one reported.
+   */
   static void write(JsonWriter writer, Config config, Sampler sampler, Logger log)
       throws IOException {
     boolean tracesOverOtlp = config.isTraceEnabled() && config.isOtlpTracesExportEnabled();
@@ -64,38 +67,38 @@ final class OtelStartupLogSettingsWriter {
 
     if (tracesOverOtlp) {
       writer
-          .name("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
-          .value(sanitizeEndpoint(config.getOtlpTracesEndpoint()));
+        .name("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+        .value(sanitizeEndpoint(config.getOtlpTracesEndpoint()));
       writer
-          .name("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
-          .value(protocolName(config.getOtlpTracesProtocol()));
+        .name("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
+        .value(protocolName(config.getOtlpTracesProtocol()));
       writer.name("OTEL_EXPORTER_OTLP_TRACES_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpTracesHeaders().keySet());
     }
     if (spanOrOtelMetricsOverOtlp) {
       writer
-          .name("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT")
-          .value(sanitizeEndpoint(config.getOtlpMetricsEndpoint()));
+        .name("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT")
+        .value(sanitizeEndpoint(config.getOtlpMetricsEndpoint()));
       writer
-          .name("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")
-          .value(protocolName(config.getOtlpMetricsProtocol()));
+        .name("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")
+        .value(protocolName(config.getOtlpMetricsProtocol()));
       writer.name("OTEL_EXPORTER_OTLP_METRICS_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpMetricsHeaders().keySet());
       // OTLP span metrics are always delta and flushed with the trace stats
       if (otelMetricsOverOtlp) {
         writer.name("OTEL_METRIC_EXPORT_INTERVAL").value(config.getMetricsOtelInterval());
         writer
-            .name("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE")
-            .value(config.getOtlpMetricsTemporalityPreference().name().toLowerCase(Locale.ROOT));
+          .name("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE")
+          .value(config.getOtlpMetricsTemporalityPreference().name().toLowerCase(Locale.ROOT));
       }
     }
     if (logsOverOtlp) {
       writer
-          .name("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT")
-          .value(sanitizeEndpoint(config.getOtlpLogsEndpoint()));
-      writer
-          .name("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")
-          .value(protocolName(config.getOtlpLogsProtocol()));
+        .name("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT")
+        .value(sanitizeEndpoint(config.getOtlpLogsEndpoint()));
+      writer.name("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL").value(
+          protocolName(config.getOtlpLogsProtocol())
+      );
       writer.name("OTEL_EXPORTER_OTLP_LOGS_HEADERS");
       writeRedactedHeaders(writer, config.getOtlpLogsHeaders().keySet());
       writer.name("OTEL_BLRP_SCHEDULE_DELAY").value(config.getLogsOtelInterval());
@@ -148,10 +151,9 @@ final class OtelStartupLogSettingsWriter {
         ratio = rate;
       }
     } else if (sampler instanceof ForcePrioritySampler) {
-      name =
-          ((ForcePrioritySampler) sampler).getSamplingPriority() > 0
-              ? "parentbased_always_on"
-              : "parentbased_always_off";
+      name = ((ForcePrioritySampler) sampler).getSamplingPriority() > 0
+          ? "parentbased_always_on"
+          : "parentbased_always_off";
     } else if (sampler instanceof ParentBasedAlwaysOnSampler) {
       name = "parentbased_always_on";
     } else if (sampler instanceof RateByServiceTraceSampler) {
@@ -182,7 +184,7 @@ final class OtelStartupLogSettingsWriter {
     Set<TracePropagationStyle> inject = config.getTracePropagationStylesToInject();
     if (config.getTracePropagationBehaviorExtract() == TracePropagationBehaviorExtract.IGNORE
         || !new ArrayList<>(inject)
-            .equals(new ArrayList<>(config.getTracePropagationStylesToExtract()))) {
+      .equals(new ArrayList<>(config.getTracePropagationStylesToExtract()))) {
       return null;
     }
     StringJoiner propagators = new StringJoiner(",");
@@ -229,12 +231,20 @@ final class OtelStartupLogSettingsWriter {
    */
   static String sanitizeEndpoint(String endpoint) {
     if (endpoint.startsWith("unix://")) {
-      return endpoint; // a socket path
+      // a socket path
+      return endpoint;
     }
     HttpUrl url = HttpUrl.parse(endpoint);
     if (url == null) {
       return REDACTED;
     }
-    return url.newBuilder().username("").password("").query(null).fragment(null).build().toString();
+    return url
+      .newBuilder()
+      .username("")
+      .password("")
+      .query(null)
+      .fragment(null)
+      .build()
+      .toString();
   }
 }

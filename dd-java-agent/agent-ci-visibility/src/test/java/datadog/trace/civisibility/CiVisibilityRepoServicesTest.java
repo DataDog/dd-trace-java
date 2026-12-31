@@ -5,7 +5,6 @@ import static datadog.trace.civisibility.Constants.DDCI_PULL_REQUEST_TARGET_SHA;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.PersonInfo;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class CiVisibilityRepoServicesTest {
-
   @TableTest({
     "scenario                 | parentModuleName | repoSubFolder | serviceName  | moduleName   ",
     "parent module name set   | parent-module    | child-module  | service-name | parent-module",
@@ -29,7 +27,11 @@ class CiVisibilityRepoServicesTest {
     "fallback to service name |                  | ''            | service-name | service-name "
   })
   void testGetParentModuleName(
-      String parentModuleName, String repoSubFolder, String serviceName, String moduleName) {
+      String parentModuleName,
+      String repoSubFolder,
+      String serviceName,
+      String moduleName
+  ) {
     Config config = mock(Config.class);
     when(config.getCiVisibilityModuleName()).thenReturn(parentModuleName);
     when(config.getServiceName()).thenReturn(serviceName);
@@ -42,17 +44,18 @@ class CiVisibilityRepoServicesTest {
 
   @Test
   void testBuildPrInfo() throws IOException, TimeoutException, InterruptedException {
-    PullRequestInfo expectedInfo =
-        new PullRequestInfo(
-            "master",
-            "baseSha",
-            null,
-            new CommitInfo(
-                "sourceSha",
-                new PersonInfo("john", "john@doe.com", "never"),
-                PersonInfo.NOOP,
-                "hello world!"),
-            "42");
+    PullRequestInfo expectedInfo = new PullRequestInfo(
+        "master",
+        "baseSha",
+        null,
+        new CommitInfo(
+            "sourceSha",
+            new PersonInfo("john", "john@doe.com", "never"),
+            PersonInfo.NOOP,
+            "hello world!"
+        ),
+        "42"
+    );
 
     Config config = mock(Config.class);
     when(config.getGitPullRequestBaseBranch()).thenReturn(expectedInfo.getBaseBranch());
@@ -60,22 +63,34 @@ class CiVisibilityRepoServicesTest {
     CiEnvironment environment = mock(CiEnvironment.class);
     when(environment.get(DDCI_PULL_REQUEST_TARGET_SHA)).thenReturn("targetSha");
     when(environment.get(DDCI_PULL_REQUEST_SOURCE_SHA))
-        .thenReturn(expectedInfo.getHeadCommit().getSha());
+      .thenReturn(expectedInfo.getHeadCommit().getSha());
 
     CIProviderInfo ciProviderInfo = mock(CIProviderInfo.class);
     when(ciProviderInfo.buildPullRequestInfo())
-        .thenReturn(
-            new PullRequestInfo(
-                null, null, null, CommitInfo.NOOP, expectedInfo.getPullRequestNumber()));
+      .thenReturn(
+          new PullRequestInfo(
+              null,
+              null,
+              null,
+              CommitInfo.NOOP,
+              expectedInfo.getPullRequestNumber()
+          )
+      );
 
     GitClient gitClient = mock(GitClient.class);
-    when(gitClient.getMergeBase("targetSha", "sourceSha"))
-        .thenReturn(expectedInfo.getBaseBranchSha());
+    when(gitClient.getMergeBase("targetSha", "sourceSha")).thenReturn(expectedInfo.getBaseBranchSha()
+    );
     when(gitClient.getCommitInfo("sourceSha", true)).thenReturn(expectedInfo.getHeadCommit());
 
     assertEquals(
         expectedInfo,
         CiVisibilityRepoServices.buildPullRequestInfo(
-            config, environment, ciProviderInfo, gitClient, true));
+            config,
+            environment,
+            ciProviderInfo,
+            gitClient,
+            true
+        )
+    );
   }
 }

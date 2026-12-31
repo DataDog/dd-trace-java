@@ -15,15 +15,12 @@ import org.bson.BsonWriter;
 import org.bson.types.ObjectId;
 
 public final class BsonScrubber31 implements BsonWriter, BsonScrubber {
-
-  private static final ThreadLocal<Context> CONTEXT =
-      new ThreadLocal<Context>() {
-        @Override
-        protected Context initialValue() {
-          return new Context();
-        }
-      };
-
+  private static final ThreadLocal<Context> CONTEXT = new ThreadLocal<Context>() {
+    @Override
+    protected Context initialValue() {
+      return new Context();
+    }
+  };
   private final Context context;
   private boolean obfuscate = true;
 
@@ -481,7 +478,9 @@ public final class BsonScrubber31 implements BsonWriter, BsonScrubber {
   }
 
   private void pipeJavascriptWithScope(
-      String attribute, final BsonJavaScriptWithScope javaScriptWithScope) {
+      String attribute,
+      final BsonJavaScriptWithScope javaScriptWithScope
+  ) {
     writeJavaScriptWithScope(javaScriptWithScope.getCode());
     pipeDocument(attribute, javaScriptWithScope.getScope());
   }

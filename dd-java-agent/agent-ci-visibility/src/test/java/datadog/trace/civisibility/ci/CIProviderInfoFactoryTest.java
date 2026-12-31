@@ -1,7 +1,6 @@
 package datadog.trace.civisibility.ci;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.Config;
 import datadog.trace.civisibility.ci.env.CiEnvironmentImpl;
 import datadog.trace.test.util.ControllableEnvironmentVariables;
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.tabletest.junit.TableTest;
 
 class CIProviderInfoFactoryTest {
-
   private ControllableEnvironmentVariables env;
 
   @BeforeEach

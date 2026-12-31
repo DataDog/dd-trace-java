@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.civisibility.DDTest;
 import datadog.trace.api.civisibility.DDTestSuite;
 import datadog.trace.api.civisibility.config.TestIdentifier;
@@ -40,7 +39,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class TestEventsHandlerImplTest {
-
   @TableTest({
     "scenario             | injectedSuites | injectedTests",
     "descriptor maps      | false          | false        ",
@@ -49,40 +47,51 @@ class TestEventsHandlerImplTest {
     "suite injection only | true           | false        "
   })
   void tracksLifecycleWithIndependentSuiteAndTestStorage(
-      boolean injectedSuites, boolean injectedTests) {
+      boolean injectedSuites,
+      boolean injectedTests
+  ) {
     TestFrameworkSession session = mock(TestFrameworkSession.class);
     TestFrameworkModule module = mock(TestFrameworkModule.class);
     TestSuiteImpl suite = mock(TestSuiteImpl.class);
     TestImpl test = mock(TestImpl.class);
     when(session.testModuleStart("module", null)).thenReturn(module);
     when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
-        .thenReturn(suite);
+      .thenReturn(suite);
     when(suite.testStart("test", null, null, null)).thenReturn(test);
     when(test.getIdentifier()).thenReturn(new TestIdentifier("suite", "test", null));
     ContextStore<TestSuiteDescriptor, DDTestSuite> suiteContexts =
         injectedSuites ? testContextStore(TestSuiteDescriptor.class, DDTestSuite.class) : null;
     ContextStore<TestDescriptor, DDTest> testContexts =
         injectedTests ? testContextStore(TestDescriptor.class, DDTest.class) : null;
-    TestEventsHandlerImpl<TestSuiteDescriptor, TestDescriptor> handler =
-        new TestEventsHandlerImpl<>(
-            NoOpMetricCollector.INSTANCE,
-            () -> session,
-            "module",
-            false,
-            suiteContexts,
-            testContexts);
+    TestEventsHandlerImpl<TestSuiteDescriptor, TestDescriptor> handler = new TestEventsHandlerImpl<>(
+        NoOpMetricCollector.INSTANCE,
+        () -> session,
+        "module",
+        false,
+        suiteContexts,
+        testContexts
+    );
     TestSuiteDescriptor suiteKey = new TestSuiteDescriptor("suite", getClass());
     TestSuiteDescriptor suiteLookup =
         injectedSuites ? suiteKey : new TestSuiteDescriptor("suite", getClass());
     TestDescriptor testKey = new TestDescriptor("suite", getClass(), "test", null, null);
     TestDescriptor testLookup =
         injectedTests ? testKey : new TestDescriptor("suite", getClass(), "test", null, null);
-
     // A finish event without a matching start must be harmless.
     handler.onTestSuiteFinish(suiteLookup, null);
     startSuite(handler, suiteKey);
     handler.onTestStart(
-        suiteLookup, testKey, "test", null, null, null, null, TestSourceData.UNKNOWN, null, null);
+        suiteLookup,
+        testKey,
+        "test",
+        null,
+        null,
+        null,
+        null,
+        TestSourceData.UNKNOWN,
+        null,
+        null
+    );
     if (suiteContexts != null) {
       assertSame(suite, suiteContexts.get(suiteKey));
     }
@@ -97,7 +106,6 @@ class TestEventsHandlerImplTest {
     handler.onTestFailure(testLookup, failure);
     handler.onTestFinish(testLookup, null, null);
     handler.onTestSuiteFinish(suiteLookup, null);
-
     // Later callbacks must not reach the completed test or suite.
     handler.onTestFailure(testLookup, failure);
     handler.onTestFinish(testLookup, null, null);
@@ -126,7 +134,7 @@ class TestEventsHandlerImplTest {
     TestSuiteImpl secondSuite = mock(TestSuiteImpl.class);
     when(session.testModuleStart("module", null)).thenReturn(module);
     when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
-        .thenReturn(firstSuite, secondSuite);
+      .thenReturn(firstSuite, secondSuite);
     TestEventsHandlerImpl<Object, Object> first = handler(() -> session);
     TestEventsHandlerImpl<Object, Object> second = handler(() -> session);
     startSuite(first, new TestSuiteDescriptor("suite", getClass()));
@@ -144,11 +152,10 @@ class TestEventsHandlerImplTest {
   @Test
   void doesNotCreateSessionWhenUnused() {
     AtomicInteger creations = new AtomicInteger();
-    TestEventsHandlerImpl<Object, Object> handler =
-        handler(() -> {
-          creations.incrementAndGet();
-          return mock(TestFrameworkSession.class);
-        });
+    TestEventsHandlerImpl<Object, Object> handler = handler(() -> {
+      creations.incrementAndGet();
+      return mock(TestFrameworkSession.class);
+    });
 
     handler.close();
 
@@ -163,11 +170,10 @@ class TestEventsHandlerImplTest {
     TestIdentifier test = new TestIdentifier("suite", "test", null);
     when(module.skipReason(test)).thenReturn(SkipReason.ITR);
     AtomicInteger creations = new AtomicInteger();
-    TestEventsHandlerImpl<Object, Object> handler =
-        handler(() -> {
-          creations.incrementAndGet();
-          return session;
-        });
+    TestEventsHandlerImpl<Object, Object> handler = handler(() -> {
+      creations.incrementAndGet();
+      return session;
+    });
 
     assertSame(SkipReason.ITR, handler.skipReason(test));
     assertSame(SkipReason.ITR, handler.skipReason(test));
@@ -186,13 +192,10 @@ class TestEventsHandlerImplTest {
     when(session.testModuleStart("module", null)).thenReturn(module);
     AtomicInteger creations = new AtomicInteger();
 
-    TestEventsHandlerImpl<Object, Object> handler =
-        handler(
-            () -> {
-              creations.incrementAndGet();
-              return session;
-            },
-            true);
+    TestEventsHandlerImpl<Object, Object> handler = handler(() -> {
+      creations.incrementAndGet();
+      return session;
+    }, true);
 
     assertEquals(1, creations.get());
     handler.close();
@@ -209,7 +212,7 @@ class TestEventsHandlerImplTest {
     TestIdentifier id = new TestIdentifier("suite", "test", null);
     when(session.testModuleStart("module", null)).thenReturn(module);
     when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
-        .thenReturn(suite);
+      .thenReturn(suite);
     when(suite.testStart("test", null, null, null)).thenReturn(test);
     when(test.getIdentifier()).thenReturn(id);
     when(test.getContext()).thenReturn(mock(TestContext.class));
@@ -229,7 +232,8 @@ class TestEventsHandlerImplTest {
         Collections.emptyList(),
         TestSourceData.UNKNOWN,
         null,
-        Regular.INSTANCE);
+        Regular.INSTANCE
+    );
     handler.onTestFinish(testKey, null, Regular.INSTANCE);
     verify(test, never()).setTag(eq(Tags.TEST_TEST_MANAGEMENT_ATTEMPT_TO_FIX_PASSED), any());
   }
@@ -246,13 +250,14 @@ class TestEventsHandlerImplTest {
     Collection<String> categories = Arrays.asList("datadog_itr_unskippable", exclusion);
     when(session.testModuleStart("module", null)).thenReturn(module);
     when(module.testSuiteStart("suite", null, null, false, TestFrameworkInstrumentation.JUNIT4))
-        .thenReturn(suite);
+      .thenReturn(suite);
     when(suite.testStart("test", null, null, null)).thenReturn(test);
     when(test.getIdentifier()).thenReturn(id);
     when(test.getContext()).thenReturn(mock(TestContext.class));
     when(module.skipReason(id))
-        .thenReturn(
-            exclusion.equals("datadog_prevent_failure_suppression") ? SkipReason.DISABLED : null);
+      .thenReturn(
+          exclusion.equals("datadog_prevent_failure_suppression") ? SkipReason.DISABLED : null
+      );
     when(module.skipReason(id, source, categories)).thenReturn(SkipReason.ITR);
     TestEventsHandlerImpl<Object, Object> handler = handler(() -> session);
     Object suiteKey = new Object();
@@ -267,12 +272,15 @@ class TestEventsHandlerImplTest {
         categories,
         source,
         null,
-        Regular.INSTANCE);
+        Regular.INSTANCE
+    );
     verify(test).setTag(Tags.TEST_ITR_FORCED_RUN, true);
   }
 
   private static <SuiteKey> void startSuite(
-      TestEventsHandlerImpl<SuiteKey, ?> handler, SuiteKey suiteKey) {
+      TestEventsHandlerImpl<SuiteKey, ?> handler,
+      SuiteKey suiteKey
+  ) {
     handler.onTestSuiteStart(
         suiteKey,
         "suite",
@@ -282,17 +290,27 @@ class TestEventsHandlerImplTest {
         null,
         false,
         TestFrameworkInstrumentation.JUNIT4,
-        null);
+        null
+    );
   }
 
   private static TestEventsHandlerImpl<Object, Object> handler(
-      Supplier<TestFrameworkSession> testSessionSupplier) {
+      Supplier<TestFrameworkSession> testSessionSupplier
+  ) {
     return handler(testSessionSupplier, false);
   }
 
   private static TestEventsHandlerImpl<Object, Object> handler(
-      Supplier<TestFrameworkSession> testSessionSupplier, boolean eagerSessionStart) {
+      Supplier<TestFrameworkSession> testSessionSupplier,
+      boolean eagerSessionStart
+  ) {
     return new TestEventsHandlerImpl<>(
-        NoOpMetricCollector.INSTANCE, testSessionSupplier, "module", eagerSessionStart, null, null);
+        NoOpMetricCollector.INSTANCE,
+        testSessionSupplier,
+        "module",
+        eagerSessionStart,
+        null,
+        null
+    );
   }
 }

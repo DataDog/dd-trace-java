@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import com.rabbitmq.client.AMQP;
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -38,16 +37,19 @@ abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
 
   @Test
   void rootContextSkipsPublishHeaderProcessing() {
-    AMQP.BasicProperties properties =
-        new AMQP.BasicProperties() {
-          @Override
-          public Map<String, Object> getHeaders() {
-            throw new AssertionError("Root context must not access publish headers");
-          }
-        };
+    AMQP.BasicProperties properties = new AMQP.BasicProperties() {
+      @Override
+      public Map<String, Object> getHeaders() {
+        throw new AssertionError("Root context must not access publish headers");
+      }
+    };
     assertSame(Context.root(), Context.current());
     RabbitChannelInstrumentation.ChannelPublishContextPropagationAdvice.onEnter(
-        "", "queue", properties, new byte[0]);
+        "",
+        "queue",
+        properties,
+        new byte[0]
+    );
   }
 
   @Test
@@ -77,7 +79,11 @@ abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
         assertSame(span, AgentSpan.current());
         // Invoke propagation without the tracing advice, which would create a producer span.
         RabbitChannelInstrumentation.ChannelPublishContextPropagationAdvice.onEnter(
-            "", "queue", new AMQP.BasicProperties(), new byte[0]);
+            "",
+            "queue",
+            new AMQP.BasicProperties(),
+            new byte[0]
+        );
         assertSame(span, AgentSpan.current());
         assertSame(baggage, Baggage.fromContext(Context.current()));
       }
@@ -112,7 +118,9 @@ abstract class RabbitMQPublishBaggageTest extends AbstractInstrumentationTest {
   }
 }
 
-class RabbitMQPublishBaggageForkedTest extends RabbitMQPublishBaggageTest {}
+class RabbitMQPublishBaggageForkedTest extends RabbitMQPublishBaggageTest {
+}
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class RabbitMQPublishBaggageSwapForkedTest extends RabbitMQPublishBaggageTest {}
+class RabbitMQPublishBaggageSwapForkedTest extends RabbitMQPublishBaggageTest {
+}

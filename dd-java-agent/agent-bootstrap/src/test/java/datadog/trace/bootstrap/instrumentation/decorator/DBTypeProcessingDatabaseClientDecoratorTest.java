@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.api.TagMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Disabled;
 import org.tabletest.junit.TableTest;
 
 class DBTypeProcessingDatabaseClientDecoratorTest extends ClientDecoratorTest {
-
   @Disabled("https://github.com/DataDog/dd-trace-java/pull/5213")
   @TableTest({
     "scenario      | serviceName  ",
@@ -29,10 +27,8 @@ class DBTypeProcessingDatabaseClientDecoratorTest extends ClientDecoratorTest {
     when(span.spanContext()).thenReturn(spanContext);
     DBTypeProcessingDatabaseClientDecorator<Map<String, String>> decorator =
         newDecorator(serviceName);
-
     // when
     decorator.afterStart(span);
-
     // then
     if (serviceName != null) {
       verify(span).setServiceName(serviceName, "test-component");
@@ -59,7 +55,8 @@ class DBTypeProcessingDatabaseClientDecoratorTest extends ClientDecoratorTest {
 
   @Override
   protected DBTypeProcessingDatabaseClientDecorator<Map<String, String>> newDecorator(
-      String serviceName) {
+      String serviceName
+  ) {
     return new DBTypeProcessingDatabaseClientDecorator<Map<String, String>>() {
       @Override
       protected String[] instrumentationNames() {

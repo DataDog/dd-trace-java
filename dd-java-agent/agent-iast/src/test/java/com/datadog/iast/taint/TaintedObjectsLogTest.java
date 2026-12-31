@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.datadog.iast.IastSystem;
@@ -18,9 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TaintedObjectsLogTest extends DDJavaSpecification {
-
   private static final int TEST_TAINTED_MAP_SIZE = 1 << 8;
-
   private boolean defaultDebug;
   private Logger logger;
   private Level defaultLevel;
@@ -45,17 +42,13 @@ class TaintedObjectsLogTest extends DDJavaSpecification {
     logger.setLevel(Level.ALL);
     TaintedObjects taintedObjects = taintedObjects();
     String value = "A";
-
     // when
     TaintedObject tainted =
         assertDoesNotThrow(() -> taintedObjects.taint(value, noneSourceRanges(value)));
-
     // then
     assertNotNull(tainted);
-
     // when
     TaintedObject fetched = assertDoesNotThrow(() -> taintedObjects.get(value));
-
     // then
     assertNotNull(fetched);
   }
@@ -68,7 +61,6 @@ class TaintedObjectsLogTest extends DDJavaSpecification {
     TaintedObjects taintedObjects = taintedObjects();
     String obj = "A";
     taintedObjects.taint(obj, noneSourceRanges(obj));
-
     // when
     // then
     assertDoesNotThrow(taintedObjects::clear);
@@ -81,10 +73,8 @@ class TaintedObjectsLogTest extends DDJavaSpecification {
     logger.setLevel(Level.ALL);
     TaintedObjects taintedObjects = taintedObjects();
     String obj = "A";
-
     // when
     taintedObjects.taint(obj, noneSourceRanges(obj));
-
     // then
     assertEquals(1, iteratorSize(taintedObjects.iterator()));
   }
@@ -96,10 +86,8 @@ class TaintedObjectsLogTest extends DDJavaSpecification {
     logger.setLevel(Level.ALL);
     TaintedObjects taintedObjects = taintedObjects();
     String obj = "A";
-
     // when
     taintedObjects.taint(obj, null);
-
     // then
     assertFalse(taintedObjects.iterator().hasNext());
   }

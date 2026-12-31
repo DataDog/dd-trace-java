@@ -4,7 +4,6 @@ import static datadog.trace.api.iast.IastContext.Mode.GLOBAL;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.overhead.Operation;
 import com.datadog.iast.overhead.OverheadController;
 import datadog.trace.api.Config;
@@ -29,33 +28,24 @@ import org.junit.jupiter.api.BeforeEach;
  * the {@link Dependencies} used to build IAST modules.
  */
 public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
-
   protected static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
-  /** Provider registered before the test class ran, restored after each test. */
+  /**
+   * Provider registered before the test class ran, restored after each test.
+   */
   protected static IastContext.Provider originalContextProvider;
-
   protected IastContext.Provider contextProvider;
-
   protected IastRequestContext ctx;
-
   protected TraceSegment traceSegment;
-
   protected RequestContext reqCtx;
-
   protected AgentSpan span;
-
   protected AgentTracer.TracerAPI tracer;
-
   protected Reporter reporter;
-
   protected OverheadController overheadController;
-
   protected StackWalker stackWalker;
-
   protected Dependencies dependencies;
-
-  /** Keeps tainted values strongly reachable for the duration of a test. */
+  /**
+   * Keeps tainted values strongly reachable for the duration of a test.
+   */
   protected List<Object> objectHolder;
 
   @BeforeAll
@@ -78,8 +68,13 @@ public abstract class IastModuleImplJavaTestBase extends DDJavaSpecification {
     overheadController = buildOverheadController();
     stackWalker = StackWalkerFactory.INSTANCE;
 
-    dependencies =
-        new Dependencies(Config.get(), reporter, overheadController, stackWalker, contextProvider);
+    dependencies = new Dependencies(
+        Config.get(),
+        reporter,
+        overheadController,
+        stackWalker,
+        contextProvider
+    );
     objectHolder = new ArrayList<>();
 
     AgentTracer.forceRegister(tracer);

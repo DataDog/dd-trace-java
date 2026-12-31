@@ -15,7 +15,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.openfeature.internal.LocalHttpServer;
 import com.datadog.openfeature.internal.RuntimeServices;
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
@@ -54,15 +53,15 @@ class CdnConfigurationSourceTest {
   private static final long POLL_INTERVAL_MILLIS = 30_000;
   private static final String CONFIG =
       "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-          + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},"
-          + "\"flags\":{}}}}";
+      + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},"
+      + "\"flags\":{}}}}";
   private static final String CHANGED_CONFIG =
       "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-          + "{\"createdAt\":\"2024-04-18T08:00:00.000Z\",\"environment\":{\"name\":\"Test\"},"
-          + "\"flags\":{}}}}";
+      + "{\"createdAt\":\"2024-04-18T08:00:00.000Z\",\"environment\":{\"name\":\"Test\"},"
+      + "\"flags\":{}}}}";
   private static final String RAW_UFC =
-      "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},\"flags\":{}}";
-
+      "{\"createdAt\":\"2024-04-17T19:40:53.716Z\",\"environment\":{\"name\":\"Test\"},"
+      + "\"flags\":{}}";
   private LocalHttpServer server;
   private final List<ServerConfiguration> dispatched = new CopyOnWriteArrayList<>();
   private final List<Long> sleeps = new CopyOnWriteArrayList<>();
@@ -84,74 +83,94 @@ class CdnConfigurationSourceTest {
         CdnConfigurationSource.endpoint(TestSettings.of("site", "datadoghq.eu", "env", "prod"));
 
     assertEquals(
-        "https://ufc-server.ff-cdn.datadoghq.eu/api/v2/feature-flagging/config/rules-based/server?dd_env=prod",
-        endpoint.toString());
+        "https://ufc-server.ff-cdn.datadoghq.eu/api/v2/feature-flagging/config/rules-"
+        + "based/server?dd_env=prod",
+        endpoint.toString()
+    );
   }
 
   @Test
   void derivesDatadogUfcCdnEndpointWithoutEnv() {
     assertEquals(
         "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-based/server",
-        CdnConfigurationSource.endpoint(TestSettings.of()).toString());
+        CdnConfigurationSource.endpoint(TestSettings.of()).toString()
+    );
   }
 
   @Test
   void encodesEnvInDatadogUfcCdnEndpoint() {
     assertEquals(
-        "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-based/server?dd_env=a+b%26c",
-        CdnConfigurationSource.endpoint(TestSettings.of("env", "a b&c")).toString());
+        "https://ufc-server.ff-cdn.datadoghq.com/api/v2/feature-flagging/config/rules-"
+        + "based/server?dd_env=a+b%26c",
+        CdnConfigurationSource.endpoint(TestSettings.of("env", "a b&c")).toString()
+    );
   }
 
   @Test
   void rejectsInvalidSiteForDatadogUfcCdnEndpointWithoutTheSite() {
-    final IllegalArgumentException error =
-        assertThrows(
-            IllegalArgumentException.class,
-            () ->
-                CdnConfigurationSource.endpoint(
-                    TestSettings.of("site", "datadoghq.com@other.example")));
+    final IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> CdnConfigurationSource.endpoint(TestSettings.of(
+        "site",
+        "datadoghq.com@other.example"
+    )));
 
     assertEquals("Invalid Datadog site", error.getMessage());
   }
 
   @TableTest({
-    "scenario    | baseUrl                              | endpoint                                                                             ",
-    "host only   | 'http://localhost:8080'              | 'http://localhost:8080/api/v2/feature-flagging/config/rules-based/server'            ",
-    "root path   | 'http://localhost:8080/'             | 'http://localhost:8080/api/v2/feature-flagging/config/rules-based/server'            ",
-    "root query  | 'https://proxy.example/?token=a%2Bb' | 'https://proxy.example/api/v2/feature-flagging/config/rules-based/server?token=a%2Bb'",
-    "host query  | 'https://proxy.example?token=a'      | 'https://proxy.example/api/v2/feature-flagging/config/rules-based/server?token=a'    ",
-    "custom path | 'https://proxy.example/ufc.json'     | 'https://proxy.example/ufc.json'                                                     ",
-    "trimmed     | '  https://proxy.example/ufc  '      | 'https://proxy.example/ufc'                                                          "
+      "scenario    | baseUrl                              | endpoint                     "
+      + "                                                        ",
+      "host only   | 'http://localhost:8080'              | 'http://localhost:"
+      + "8080/api/v2/feature-flagging/config/rules-based/server'            ",
+      "root path   | 'http://localhost:8080/'             | 'http://localhost:"
+      + "8080/api/v2/feature-flagging/config/rules-based/server'            ",
+      "root query  | 'https://proxy.example/?token=a%2Bb' | 'https://proxy."
+      + "example/api/v2/feature-flagging/config/rules-based/server?token=a%2Bb'",
+      "host query  | 'https://proxy.example?token=a'      | 'https://proxy."
+      + "example/api/v2/feature-flagging/config/rules-based/server?token=a'    ",
+      "custom path | 'https://proxy.example/ufc.json'     | 'https://proxy.example/ufc."
+      + "json'                                                     ",
+      "trimmed     | '  https://proxy.example/ufc  '      | 'https://proxy.example/ufc'  "
+      + "                                                        "
   })
   void resolvesConfiguredAgentlessBaseUrl(final String baseUrl, final String endpoint) {
     assertEquals(
         endpoint,
-        CdnConfigurationSource.endpoint(
-                TestSettings.of(
-                    "feature.flags.configuration.source.agentless.base.url",
-                    baseUrl,
-                    "env",
-                    "prod"))
-            .toString());
+        CdnConfigurationSource
+          .endpoint(TestSettings.of(
+              "feature.flags.configuration.source.agentless.base.url",
+              baseUrl,
+              "env",
+              "prod"
+          ))
+          .toString()
+    );
   }
 
   @TableTest({
-    "scenario           | baseUrl                                          | message                                                                           ",
-    "no scheme          | 'localhost'                                      | 'Feature Flags configuration source URL must use HTTP or HTTPS and include a host'",
-    "relative path      | 'relative/ufc'                                   | 'Feature Flags configuration source URL must use HTTP or HTTPS and include a host'",
-    "invalid            | 'http://[::1'                                    | 'Invalid Feature Flags configuration source URL'                                  ",
-    "ftp scheme         | 'ftp://example.com/ufc'                          | 'Feature Flags configuration source URL must use HTTP or HTTPS and include a host'",
-    "invalid credential | 'http://user:secret@[::1/ufc?token=secret'       | 'Invalid Feature Flags configuration source URL'                                  ",
-    "ftp credential     | 'ftp://user:secret@example.com/ufc?token=secret' | 'Feature Flags configuration source URL must use HTTP or HTTPS and include a host'"
+      "scenario           | baseUrl                                          | message   "
+      + "                                                                        ",
+      "no scheme          | 'localhost'                                      | 'Feature "
+      + "Flags configuration source URL must use HTTP or HTTPS and include a host'",
+      "relative path      | 'relative/ufc'                                   | 'Feature "
+      + "Flags configuration source URL must use HTTP or HTTPS and include a host'",
+      "invalid            | 'http://[::1'                                    | 'Invalid "
+      + "Feature Flags configuration source URL'                                  ",
+      "ftp scheme         | 'ftp://example.com/ufc'                          | 'Feature "
+      + "Flags configuration source URL must use HTTP or HTTPS and include a host'",
+      "invalid credential | 'http://user:secret@[::1/ufc?token=secret'       | 'Invalid "
+      + "Feature Flags configuration source URL'                                  ",
+      "ftp credential     | 'ftp://user:secret@example.com/ufc?token=secret' | 'Feature "
+      + "Flags configuration source URL must use HTTP or HTTPS and include a host'"
   })
   void rejectsInvalidConfiguredAgentlessBaseUrlWithoutTheUrl(
-      final String baseUrl, final String message) {
+      final String baseUrl,
+      final String message
+  ) {
     final Settings settings =
         TestSettings.of("feature.flags.configuration.source.agentless.base.url", baseUrl);
 
     final IllegalArgumentException error =
-        assertThrows(
-            IllegalArgumentException.class, () -> CdnConfigurationSource.endpoint(settings));
+        assertThrows(IllegalArgumentException.class, () -> CdnConfigurationSource.endpoint(settings));
 
     assertEquals(message, error.getMessage());
     assertNull(error.getCause(), "the parse error repeats the URL");
@@ -160,15 +179,16 @@ class CdnConfigurationSourceTest {
   @Test
   void customEndpointDoesNotSendApiKey() throws Exception {
     this.server.enqueue(200, CONFIG);
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            TestSettings.of(
-                "feature.flags.configuration.source.agentless.base.url",
-                this.server.uri("/").toString(),
-                "api-key",
-                "secret"),
-            new RuntimeServices(HealthMetrics.NOOP),
-            FlagSelectionRequest.NONE);
+    final CdnConfigurationSource source = new CdnConfigurationSource(
+        TestSettings.of(
+            "feature.flags.configuration.source.agentless.base.url",
+            this.server.uri("/").toString(),
+            "api-key",
+            "secret"
+        ),
+        new RuntimeServices(HealthMetrics.NOOP),
+        FlagSelectionRequest.NONE
+    );
     try {
       source.start(this.dispatched::add);
     } finally {
@@ -238,20 +258,20 @@ class CdnConfigurationSourceTest {
 
     assertEquals(header, request.header("DD-Service"));
     assertEquals(1, this.dispatched.size());
-    final List<CapturingServiceProvider.Event> logged =
-        CapturingServiceProvider.events().stream()
-            .filter(e -> e.message.contains("DD-Service"))
-            .collect(Collectors.toList());
+    final List<CapturingServiceProvider.Event> logged = CapturingServiceProvider
+      .events()
+      .stream()
+      .filter(e -> e.message.contains("DD-Service"))
+      .collect(Collectors.toList());
     // A blank service is not set. Thus the SDK does not log it.
     final boolean skipped = header == null && !service.trim().isEmpty();
     assertEquals(skipped ? 1 : 0, logged.size(), logged.toString());
     if (skipped) {
       assertEquals(Level.DEBUG, logged.get(0).level);
       assertEquals(
-          "Feature Flags: service "
-              + service
-              + " has an empty APM name; DD-Service header not sent",
-          logged.get(0).message);
+          "Feature Flags: service " + service + " has an empty APM name; DD-Service header not sent",
+          logged.get(0).message
+      );
     }
   }
 
@@ -290,7 +310,8 @@ class CdnConfigurationSourceTest {
         arguments("___", null),
         arguments("-", "-"),
         arguments("", null),
-        arguments("   ", null));
+        arguments("   ", null)
+    );
   }
 
   @ParameterizedTest
@@ -298,11 +319,11 @@ class CdnConfigurationSourceTest {
   void cleansUpOnlyTheServiceItSendsNotTheTracerService(final String service, final String header) {
     final AgentBridge agent = mock(AgentBridge.class);
     doReturn(service).when(agent).setting("service");
-    final Settings settings =
-        TestSettings.of(
-            agent,
-            "feature.flags.configuration.source.agentless.base.url",
-            this.server.uri("/").toString());
+    final Settings settings = TestSettings.of(
+        agent,
+        "feature.flags.configuration.source.agentless.base.url",
+        this.server.uri("/").toString()
+    );
 
     final LocalHttpServer.Request request = pollWith(settings);
 
@@ -313,7 +334,10 @@ class CdnConfigurationSourceTest {
 
   private static Stream<Arguments> tracerServicesAndTheirHeader() {
     return Stream.of(
-        arguments("My Service", "my_service"), arguments("_svc", "_svc"), arguments("___", null));
+        arguments("My Service", "my_service"),
+        arguments("_svc", "_svc"),
+        arguments("___", null)
+    );
   }
 
   @Test
@@ -362,10 +386,10 @@ class CdnConfigurationSourceTest {
   @Test
   void ignoresBlankEtagAndClearsPreviousEtag() {
     this.server
-        .enqueue(200, CONFIG, "ETag", "\"v1\"")
-        .enqueue(200, CONFIG)
-        .enqueue(200, CONFIG, "ETag", " ")
-        .enqueue(200, CONFIG);
+      .enqueue(200, CONFIG, "ETag", "\"v1\"")
+      .enqueue(200, CONFIG)
+      .enqueue(200, CONFIG, "ETag", " ")
+      .enqueue(200, CONFIG);
     final CdnConfigurationSource source = source();
 
     for (int i = 0; i < 4; i++) {
@@ -546,8 +570,10 @@ class CdnConfigurationSourceTest {
     assertEquals(
         List.of(
             CdnConfigurationSource.retryDelayMillis(POLL_INTERVAL_MILLIS, 1, 1.0),
-            CdnConfigurationSource.retryDelayMillis(POLL_INTERVAL_MILLIS, 2, 1.0)),
-        this.sleeps);
+            CdnConfigurationSource.retryDelayMillis(POLL_INTERVAL_MILLIS, 2, 1.0)
+        ),
+        this.sleeps
+    );
   }
 
   @TableTest({
@@ -562,16 +588,24 @@ class CdnConfigurationSourceTest {
     "jitter up           | 30000              | 2       | 1.2    | 12000"
   })
   void clampsAndJittersRetryBackoff(
-      final long pollIntervalMillis, final int attempt, final double jitter, final long delay) {
+      final long pollIntervalMillis,
+      final int attempt,
+      final double jitter,
+      final long delay
+  ) {
     assertEquals(
-        delay, CdnConfigurationSource.retryDelayMillis(pollIntervalMillis, attempt, jitter));
+        delay,
+        CdnConfigurationSource.retryDelayMillis(pollIntervalMillis, attempt, jitter)
+    );
   }
 
   @Test
   void rejectsUnsupportedRetryAttempt() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> CdnConfigurationSource.retryDelayMillis(POLL_INTERVAL_MILLIS, 3, 1.0));
+    assertThrows(IllegalArgumentException.class, () -> CdnConfigurationSource.retryDelayMillis(
+        POLL_INTERVAL_MILLIS,
+        3,
+        1.0
+    ));
   }
 
   @Test
@@ -580,12 +614,13 @@ class CdnConfigurationSourceTest {
     final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
     final ScheduledFuture<?> future = mock(ScheduledFuture.class);
     doReturn(future)
-        .when(executor)
-        .scheduleWithFixedDelay(
-            any(Runnable.class),
-            eq(POLL_INTERVAL_MILLIS),
-            eq(POLL_INTERVAL_MILLIS),
-            eq(MILLISECONDS));
+      .when(executor)
+      .scheduleWithFixedDelay(
+          any(Runnable.class),
+          eq(POLL_INTERVAL_MILLIS),
+          eq(POLL_INTERVAL_MILLIS),
+          eq(MILLISECONDS)
+      );
     final CdnConfigurationSource source = source(this.server.uri("/ufc"), null, executor);
 
     source.start(this.dispatched::add);
@@ -594,11 +629,12 @@ class CdnConfigurationSourceTest {
     assertEquals(1, this.dispatched.size());
     assertEquals(1, this.server.requests().size());
     verify(executor, times(1))
-        .scheduleWithFixedDelay(
-            any(Runnable.class),
-            eq(POLL_INTERVAL_MILLIS),
-            eq(POLL_INTERVAL_MILLIS),
-            eq(MILLISECONDS));
+      .scheduleWithFixedDelay(
+          any(Runnable.class),
+          eq(POLL_INTERVAL_MILLIS),
+          eq(POLL_INTERVAL_MILLIS),
+          eq(MILLISECONDS)
+      );
 
     source.close();
     verify(future).cancel(true);
@@ -617,7 +653,7 @@ class CdnConfigurationSourceTest {
     });
 
     verify(executor)
-        .scheduleWithFixedDelay(any(Runnable.class), any(Long.class), any(Long.class), any());
+      .scheduleWithFixedDelay(any(Runnable.class), any(Long.class), any(Long.class), any());
   }
 
   @Test
@@ -630,33 +666,24 @@ class CdnConfigurationSourceTest {
 
     assertTrue(this.server.requests().isEmpty());
     verify(executor, never())
-        .scheduleWithFixedDelay(any(Runnable.class), any(Long.class), any(Long.class), any());
+      .scheduleWithFixedDelay(any(Runnable.class), any(Long.class), any(Long.class), any());
   }
 
   @Test
   void closeWakesRetryBackoffWithoutInterruptingCaller() throws Exception {
     this.server.otherwise(503, null);
     final CountDownLatch backoff = new CountDownLatch(1);
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            this.server.uri("/ufc"),
-            null,
-            null,
-            TimeUnit.MINUTES.toMillis(10),
-            Duration.ofSeconds(5),
-            HttpClient.newHttpClient(),
-            mock(ScheduledExecutorService.class),
-            null,
-            () -> {
-              backoff.countDown();
-              return 1.0;
-            });
+    final CdnConfigurationSource source = new CdnConfigurationSource(this.server.uri("/ufc"), null, null, TimeUnit.MINUTES.toMillis(
+        10
+    ), Duration.ofSeconds(5), HttpClient.newHttpClient(), mock(ScheduledExecutorService.class), null, () -> {
+      backoff.countDown();
+      return 1.0;
+    });
     final boolean[] result = {true, true};
-    final Thread poller =
-        new Thread(() -> {
-          result[0] = source.pollOnce();
-          result[1] = Thread.currentThread().isInterrupted();
-        });
+    final Thread poller = new Thread(() -> {
+      result[0] = source.pollOnce();
+      result[1] = Thread.currentThread().isInterrupted();
+    });
     poller.setDaemon(true);
     poller.start();
     try {
@@ -679,17 +706,9 @@ class CdnConfigurationSourceTest {
   @Timeout(15)
   void stalledBodyDoesNotBlockPollingIndefinitely() throws Exception {
     try (StallingHttpServer stalled = new StallingHttpServer(true)) {
-      final CdnConfigurationSource source =
-          new CdnConfigurationSource(
-              stalled.uri(),
-              null,
-              null,
-              POLL_INTERVAL_MILLIS,
-              Duration.ofMillis(500),
-              HttpClient.newHttpClient(),
-              mock(ScheduledExecutorService.class),
-              this.sleeps::add,
-              () -> 1.0);
+      final CdnConfigurationSource source = new CdnConfigurationSource(stalled.uri(), null, null, POLL_INTERVAL_MILLIS, Duration.ofMillis(
+          500
+      ), HttpClient.newHttpClient(), mock(ScheduledExecutorService.class), this.sleeps::add, () -> 1.0);
       final FutureTask<Boolean> polling = new FutureTask<>(source::pollOnce);
       final Thread caller = new Thread(polling, "configuration-poll");
       caller.setDaemon(true);
@@ -712,22 +731,13 @@ class CdnConfigurationSourceTest {
   @Timeout(15)
   void closeCancelsInitialPollWithoutInterruptingCaller() throws Exception {
     try (StallingHttpServer stalled = new StallingHttpServer(true)) {
-      final CdnConfigurationSource source =
-          new CdnConfigurationSource(
-              stalled.uri(),
-              null,
-              null,
-              POLL_INTERVAL_MILLIS,
-              Duration.ofMinutes(1),
-              HttpClient.newHttpClient(),
-              mock(ScheduledExecutorService.class),
-              null,
-              () -> 1.0);
-      final FutureTask<Boolean> initialization =
-          new FutureTask<>(() -> {
-            source.start(this.dispatched::add);
-            return Thread.currentThread().isInterrupted();
-          });
+      final CdnConfigurationSource source = new CdnConfigurationSource(stalled.uri(), null, null, POLL_INTERVAL_MILLIS, Duration.ofMinutes(
+          1
+      ), HttpClient.newHttpClient(), mock(ScheduledExecutorService.class), null, () -> 1.0);
+      final FutureTask<Boolean> initialization = new FutureTask<>(() -> {
+        source.start(this.dispatched::add);
+        return Thread.currentThread().isInterrupted();
+      });
       final Thread caller = new Thread(initialization, "provider-initialization");
       caller.setDaemon(true);
       caller.start();
@@ -763,7 +773,10 @@ class CdnConfigurationSourceTest {
   }
 
   private CdnConfigurationSource source(
-      final URI endpoint, final String apiKey, final ScheduledExecutorService executor) {
+      final URI endpoint,
+      final String apiKey,
+      final ScheduledExecutorService executor
+  ) {
     return source(endpoint, apiKey, null, executor);
   }
 
@@ -771,38 +784,37 @@ class CdnConfigurationSourceTest {
       final URI endpoint,
       final String apiKey,
       final String service,
-      final ScheduledExecutorService executor) {
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            endpoint,
-            apiKey,
-            service,
-            POLL_INTERVAL_MILLIS,
-            Duration.ofSeconds(5),
-            HttpClient.newHttpClient(),
-            executor,
-            this.sleeps::add,
-            () -> 1.0);
+      final ScheduledExecutorService executor
+  ) {
+    final CdnConfigurationSource source = new CdnConfigurationSource(endpoint, apiKey, service, POLL_INTERVAL_MILLIS, Duration.ofSeconds(
+        5
+    ), HttpClient.newHttpClient(), executor, this.sleeps::add, () -> 1.0);
     source.setListenerForTest(this.dispatched::add);
     return source;
   }
 
-  /** Polls once. The service is {@code dd.service}, and the endpoint is the local server. */
+  /**
+   * Polls once. The service is {@code dd.service}, and the endpoint is the local server.
+   */
   private LocalHttpServer.Request pollWithService(final String service) {
-    return pollWith(
-        TestSettings.of(
-            "feature.flags.configuration.source.agentless.base.url",
-            this.server.uri("/").toString(),
-            "service",
-            service));
+    return pollWith(TestSettings.of(
+        "feature.flags.configuration.source.agentless.base.url",
+        this.server.uri("/").toString(),
+        "service",
+        service
+    ));
   }
 
-  /** Builds the source from the settings like the SDK does, then polls once. */
+  /**
+   * Builds the source from the settings like the SDK does, then polls once.
+   */
   private LocalHttpServer.Request pollWith(final Settings settings) {
     this.server.enqueue(200, CONFIG);
-    final CdnConfigurationSource source =
-        new CdnConfigurationSource(
-            settings, new RuntimeServices(HealthMetrics.NOOP), FlagSelectionRequest.NONE);
+    final CdnConfigurationSource source = new CdnConfigurationSource(
+        settings,
+        new RuntimeServices(HealthMetrics.NOOP),
+        FlagSelectionRequest.NONE
+    );
     try {
       source.start(this.dispatched::add);
     } finally {
@@ -815,10 +827,10 @@ class CdnConfigurationSourceTest {
   @Test
   void neverSkipsABodyThatCarriedNoConfiguration() {
     this.server
-        .enqueue(200, RAW_UFC)
-        .enqueue(200, RAW_UFC)
-        .enqueue(200, "{not json")
-        .enqueue(200, "{not json");
+      .enqueue(200, RAW_UFC)
+      .enqueue(200, RAW_UFC)
+      .enqueue(200, "{not json")
+      .enqueue(200, "{not json");
     final CdnConfigurationSource source = source();
 
     for (int i = 0; i < 4; i++) {

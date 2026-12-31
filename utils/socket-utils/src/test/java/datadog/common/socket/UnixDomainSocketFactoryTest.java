@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.condition.JRE.JAVA_16;
 import static org.mockito.Mockito.mockStatic;
-
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -29,21 +28,22 @@ import org.mockito.MockedStatic;
 
 @EnabledForJreRange(min = JAVA_16)
 class UnixDomainSocketFactoryTest {
-  /** The TCP address HTTP clients connect to. The factory tunnels it to the socket file. */
+  /**
+   * The TCP address HTTP clients connect to. The factory tunnels it to the socket file.
+   */
   private static final InetSocketAddress AGENT_ADDRESS =
       new InetSocketAddress(InetAddress.getLoopbackAddress(), 8126);
-
   private static final int CONNECT_TIMEOUT_MILLIS = 1000;
-
   private static final byte[] REQUEST = "PUT /v0.4/traces HTTP/1.1\r\n".getBytes(UTF_8);
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
   void connectsToTheAgentSocketWithAJdkSocket() throws Exception {
     try (UnixSocketEchoServer agent = new UnixSocketEchoServer(socketPath());
         Socket socket =
-            new UnixDomainSocketFactory(agent.path().toFile(), true, false).createSocket()) {
+        new UnixDomainSocketFactory(agent.path().toFile(), true, false).createSocket()
+    ) {
       assertInstanceOf(TunnelingJdkSocket.class, socket);
 
       socket.connect(AGENT_ADDRESS, CONNECT_TIMEOUT_MILLIS);
@@ -56,7 +56,8 @@ class UnixDomainSocketFactoryTest {
   void connectsToTheAgentSocketWithJnrWhenJdkSocketsAreDisabled() throws Exception {
     try (UnixSocketEchoServer agent = new UnixSocketEchoServer(socketPath());
         Socket socket =
-            new UnixDomainSocketFactory(agent.path().toFile(), false, false).createSocket()) {
+        new UnixDomainSocketFactory(agent.path().toFile(), false, false).createSocket()
+    ) {
       assertInstanceOf(TunnelingUnixSocket.class, socket);
 
       socket.connect(AGENT_ADDRESS, CONNECT_TIMEOUT_MILLIS);
@@ -65,7 +66,8 @@ class UnixDomainSocketFactoryTest {
       assertEquals(
           AGENT_ADDRESS.getAddress(),
           socket.getInetAddress(),
-          "HTTP clients see the address they connected to");
+          "HTTP clients see the address they connected to"
+      );
     }
   }
 
@@ -85,13 +87,11 @@ class UnixDomainSocketFactoryTest {
           factory.createSocket("localhost", AGENT_ADDRESS.getPort(), localAddress, 0)) {
         assertExchangesBytesWithTheAgent(socket);
       }
-      try (Socket socket =
-          factory.createSocket(AGENT_ADDRESS.getAddress(), AGENT_ADDRESS.getPort())) {
+      try (Socket socket = factory.createSocket(AGENT_ADDRESS.getAddress(), AGENT_ADDRESS.getPort())) {
         assertExchangesBytesWithTheAgent(socket);
       }
       try (Socket socket =
-          factory.createSocket(
-              AGENT_ADDRESS.getAddress(), AGENT_ADDRESS.getPort(), localAddress, 0)) {
+          factory.createSocket(AGENT_ADDRESS.getAddress(), AGENT_ADDRESS.getPort(), localAddress, 0)) {
         assertExchangesBytesWithTheAgent(socket);
       }
     }
@@ -103,7 +103,6 @@ class UnixDomainSocketFactoryTest {
     try (MockedStatic<UnixSocketChannel> jnr = mockStatic(UnixSocketChannel.class)) {
       // jnr can't open a channel when its native library doesn't load on the platform
       jnr.when(UnixSocketChannel::open).thenThrow(new IOException("jnr is unavailable"));
-
       // the socket file wasn't configured: the tracer discovered it at its default path
       Socket socket = new UnixDomainSocketFactory(socketFile, false, true).createSocket();
 

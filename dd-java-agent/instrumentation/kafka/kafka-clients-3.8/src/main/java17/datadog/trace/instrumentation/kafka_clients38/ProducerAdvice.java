@@ -13,7 +13,6 @@ import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.KAFKA
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.PRODUCER_DECORATE;
 import static datadog.trace.instrumentation.kafka_common.Utils.hasHeaders;
 import static datadog.trace.instrumentation.kafka_common.Utils.withExtractedBaggage;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.InstrumentationContext;
@@ -28,32 +27,29 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.internals.Sender;
 
 public class ProducerAdvice {
-
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope onEnter(
       @Advice.FieldValue("producerConfig") ProducerConfig producerConfig,
       @Advice.FieldValue("sender") Sender sender,
       @Advice.FieldValue("metadata") Metadata metadata,
       @Advice.Argument(value = 0, readOnly = false) ProducerRecord record,
-      @Advice.Argument(value = 1, readOnly = false) Callback callback) {
+      @Advice.Argument(value = 1, readOnly = false) Callback callback
+  ) {
     // getOrCreate, so a send that starts before the first metadata update shares the state that
     // update records the cluster ID on, and the callback can read it then
-    MetadataState metadataState =
-        InstrumentationContext.get(Metadata.class, MetadataState.class)
-            .getOrCreate(metadata, MetadataState::new);
+    MetadataState metadataState = InstrumentationContext
+      .get(Metadata.class, MetadataState.class)
+      .getOrCreate(metadata, MetadataState::new);
     String clusterId = metadataState.clusterId;
-
     // Set cluster ID for Schema Registry instrumentation, which only reports to Data Streams
     if (clusterId != null && traceConfig().isDataStreamsEnabled()) {
       ClusterIdHolder.set(clusterId);
     }
-
     // Try to extract existing trace context from record headers, which most records don't have
-    final Context extractedContext =
-        hasHeaders(record.headers())
-            ? defaultPropagator()
-                .extract(rootContext(), record.headers(), TextMapExtractAdapter.GETTER)
-            : rootContext();
+    final Context extractedContext = hasHeaders(record.headers())
+        ? defaultPropagator()
+      .extract(rootContext(), record.headers(), TextMapExtractAdapter.GETTER)
+        : rootContext();
     final AgentSpan extractedSpan = spanFromContext(extractedContext);
 
     final AgentSpan span;
@@ -68,13 +64,13 @@ public class ProducerAdvice {
 
     Context context = withExtractedBaggage(currentContext(), extractedContext);
     Context producerContext = context.with(span);
-    callback =
-        new KafkaProducerCallback(
-            callback,
-            extractedSpan != null ? producerContext : context,
-            span,
-            clusterId,
-            metadataState);
+    callback = new KafkaProducerCallback(
+        callback,
+        extractedSpan != null ? producerContext : context,
+        span,
+        clusterId,
+        metadataState
+    );
 
     if (record.value() == null) {
       span.setTag(TOMBSTONE, true);
@@ -85,7 +81,9 @@ public class ProducerAdvice {
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
   public static void stopSpan(
-      @Advice.Enter final ContextScope scope, @Advice.Thrown final Throwable throwable) {
+      @Advice.Enter final ContextScope scope,
+      @Advice.Thrown final Throwable throwable
+  ) {
     // Clear cluster ID from Schema Registry instrumentation
     ClusterIdHolder.clear();
 

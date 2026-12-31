@@ -17,7 +17,6 @@ import java.util.Map;
  */
 @AutoService(InstrumenterModule.class)
 public final class HibernateModule extends InstrumenterModule.Tracing {
-
   static final String SESSION_STATE = "datadog.trace.instrumentation.hibernate.SessionState";
 
   public HibernateModule() {

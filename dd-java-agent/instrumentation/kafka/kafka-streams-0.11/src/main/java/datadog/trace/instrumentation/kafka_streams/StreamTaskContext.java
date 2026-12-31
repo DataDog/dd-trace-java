@@ -7,7 +7,8 @@ public class StreamTaskContext {
   private String applicationId;
   private String clusterId;
 
-  public StreamTaskContext() {}
+  public StreamTaskContext() {
+  }
 
   public void setScope(ContextScope scope) {
     this.scope = scope;

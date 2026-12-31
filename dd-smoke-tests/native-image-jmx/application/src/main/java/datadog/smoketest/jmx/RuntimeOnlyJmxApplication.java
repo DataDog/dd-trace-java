@@ -3,11 +3,12 @@ package datadog.smoketest.jmx;
 import static java.lang.management.ManagementFactory.MEMORY_MXBEAN_NAME;
 import static java.lang.management.ManagementFactory.getPlatformMBeanServer;
 import static javax.management.MBeanServerFactory.findMBeanServer;
-
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
-/** Exercises runtime JMX with GraalVM's default class initialization policy. */
+/**
+ * Exercises runtime JMX with GraalVM's default class initialization policy.
+ */
 public class RuntimeOnlyJmxApplication {
   public static void main(String[] args) throws Exception {
     System.out.println("Native application started");

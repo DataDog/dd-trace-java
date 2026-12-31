@@ -7,15 +7,15 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Tests for {@link OtlpResourceAttributes#metricsResourceAttributes}. */
+/**
+ * Tests for {@link OtlpResourceAttributes#metricsResourceAttributes}.
+ */
 class OtlpResourceAttributesTest {
-
   private static final String POD_UID = "2b308a1a-ce47-4c71-a201-5e6f637107c4";
   private static final String CONTAINER_ID =
       "3726184226f5d3147c25fdeab5b60097e378e8a720503a5e19ecfdf29f869860";
@@ -32,45 +32,52 @@ class OtlpResourceAttributesTest {
   void podUidAndContainerIdentityAreAdded() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID, "k8s.container.name", "app", "container.id", CONTAINER_ID),
-        metricsResourceAttributes(emptyMap(), POD_UID, "app", CONTAINER_ID, 0));
+        metricsResourceAttributes(emptyMap(), POD_UID, "app", CONTAINER_ID, 0)
+    );
   }
 
   @Test
   void cgroupInodeWhenContainerIdIsUnknown() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID, "datadog.container.cgroup_inode", 19971L),
-        metricsResourceAttributes(emptyMap(), POD_UID, null, null, 19971L));
+        metricsResourceAttributes(emptyMap(), POD_UID, null, null, 19971L)
+    );
   }
 
   @Test
   void containerIdIsPreferredToCgroupInode() {
     assertEquals(
         attrs("container.id", CONTAINER_ID),
-        metricsResourceAttributes(emptyMap(), null, null, CONTAINER_ID, 19971L));
+        metricsResourceAttributes(emptyMap(), null, null, CONTAINER_ID, 19971L)
+    );
   }
 
   @Test
   void onlyPodUidWhenIdentityIsPod() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID),
-        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L));
+        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L)
+    );
     assertEquals(
         attrs("k8s.pod.uid", POD_UID),
-        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", null, 19971L));
+        metricsResourceAttributes(POD, emptyMap(), POD_UID, "app", null, 19971L)
+    );
   }
 
   @Test
   void podAndContainerIdentityWhenIdentityIsAll() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID, "k8s.container.name", "app", "container.id", CONTAINER_ID),
-        metricsResourceAttributes(ALL, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L));
+        metricsResourceAttributes(ALL, emptyMap(), POD_UID, "app", CONTAINER_ID, 19971L)
+    );
   }
 
   @Test
   void podUidAloneIsAdded() {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID),
-        metricsResourceAttributes(emptyMap(), POD_UID, null, null, 0));
+        metricsResourceAttributes(emptyMap(), POD_UID, null, null, 0)
+    );
   }
 
   @Test
@@ -84,7 +91,8 @@ class OtlpResourceAttributesTest {
     // an empty container ID counts as unknown: the cgroup inode is sent instead
     assertEquals(
         attrs("datadog.container.cgroup_inode", 19971L),
-        metricsResourceAttributes(emptyMap(), null, null, "", 19971L));
+        metricsResourceAttributes(emptyMap(), null, null, "", 19971L)
+    );
   }
 
   @TableTest({
@@ -94,9 +102,13 @@ class OtlpResourceAttributesTest {
     "user container ID is kept   | container.id      "
   })
   void userGlobalTagIsNeverOverridden(String userKey) {
-    Map<String, Object> attributes =
-        metricsResourceAttributes(
-            singletonMap(userKey, "user-value"), POD_UID, "app", CONTAINER_ID, 0);
+    Map<String, Object> attributes = metricsResourceAttributes(
+        singletonMap(userKey, "user-value"),
+        POD_UID,
+        "app",
+        CONTAINER_ID,
+        0
+    );
 
     assertFalse(attributes.containsKey(userKey));
     assertEquals(2, attributes.size());
@@ -111,7 +123,9 @@ class OtlpResourceAttributesTest {
             POD_UID,
             null,
             null,
-            19971L));
+            19971L
+        )
+    );
   }
 
   @Test
@@ -119,6 +133,12 @@ class OtlpResourceAttributesTest {
     assertEquals(
         attrs("k8s.pod.uid", POD_UID),
         metricsResourceAttributes(
-            singletonMap("container.id", "user-value"), POD_UID, null, null, 19971L));
+            singletonMap("container.id", "user-value"),
+            POD_UID,
+            null,
+            null,
+            19971L
+        )
+    );
   }
 }

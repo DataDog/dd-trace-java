@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -46,10 +45,10 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
 
   @BeforeAll
   static void startBroker() {
-    broker =
-        new RabbitMQContainer(
-            DockerImageName.parse(System.getProperty("test.rabbitmq.image"))
-                .asCompatibleSubstituteFor("rabbitmq"));
+    broker = new RabbitMQContainer(DockerImageName
+      .parse(System.getProperty("test.rabbitmq.image"))
+      .asCompatibleSubstituteFor("rabbitmq")
+    );
     broker.withStartupTimeout(Duration.ofSeconds(120));
     broker.start();
   }
@@ -83,25 +82,23 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
       CompletableFuture<String> handled = new CompletableFuture<>();
       listener.setQueueNames(inbound);
       listener.setDefaultRequeueRejected(false);
-      listener.setMessageListener(
-          (MessageListener)
-              message -> {
-                try {
-                  assertEquals(VALUE, currentUser());
-                  AgentSpan span = AgentSpan.current();
-                  assertNotNull(span);
-                  assertEquals("amqp.consume", span.getOperationName().toString());
-                  template.send(outbound, new Message(message.getBody(), new MessageProperties()));
-                  assertSame(span, AgentSpan.current());
-                  handled.complete(currentUser());
-                } catch (Throwable failure) {
-                  handled.completeExceptionally(failure);
-                  throw new IllegalStateException("listener assertion failed", failure);
-                }
-                if (fail) {
-                  throw new IllegalStateException("handler failure");
-                }
-              });
+      listener.setMessageListener((MessageListener) message -> {
+        try {
+          assertEquals(VALUE, currentUser());
+          AgentSpan span = AgentSpan.current();
+          assertNotNull(span);
+          assertEquals("amqp.consume", span.getOperationName().toString());
+          template.send(outbound, new Message(message.getBody(), new MessageProperties()));
+          assertSame(span, AgentSpan.current());
+          handled.complete(currentUser());
+        } catch (Throwable failure) {
+          handled.completeExceptionally(failure);
+          throw new IllegalStateException("listener assertion failed", failure);
+        }
+        if (fail) {
+          throw new IllegalStateException("handler failure");
+        }
+      });
       listener.afterPropertiesSet();
       listener.start();
       Baggage baggage = Baggage.create(singletonMap(USER_KEY, VALUE));
@@ -117,26 +114,31 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
       assertEquals(VALUE, handled.get(ASYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       AtomicReference<Message> received = new AtomicReference<>();
       new PollingConditions(ASYNC_TIMEOUT_SECONDS)
-          .delay(0)
-          .eventually(() -> {
-            received.set(template.receive(outbound));
-            assertNotNull(received.get());
-          });
+        .delay(0)
+        .eventually(() -> {
+          received.set(template.receive(outbound));
+          assertNotNull(received.get());
+        });
       assertEquals(
           HEADER,
-          received.get().getMessageProperties().getHeaders().get(BAGGAGE_HEADER).toString());
+          received.get().getMessageProperties().getHeaders().get(BAGGAGE_HEADER).toString()
+      );
       new PollingConditions(ASYNC_TIMEOUT_SECONDS)
-          .delay(0)
-          .eventually(() -> {
-            assertEquals(
-                1L,
-                writer.stream()
-                    .flatMap(Collection::stream)
-                    .filter(
-                        span -> span.getResourceName().toString().equals("amqp.consume " + inbound))
-                    .filter(span -> span.isError() == fail)
-                    .count());
-          });
+        .delay(0)
+        .eventually(() -> {
+          assertEquals(
+              1L,
+              writer
+                .stream()
+                .flatMap(Collection::stream)
+                .filter(span -> span
+                  .getResourceName()
+                  .toString()
+                  .equals("amqp.consume " + inbound))
+                .filter(span -> span.isError() == fail)
+                .count()
+          );
+        });
       assertNull(currentUser());
     } finally {
       listener.stop();
@@ -151,7 +153,9 @@ abstract class SpringRabbitBaggagePropagationTest extends AbstractInstrumentatio
   }
 }
 
-class SpringRabbitBaggagePropagationForkedTest extends SpringRabbitBaggagePropagationTest {}
+class SpringRabbitBaggagePropagationForkedTest extends SpringRabbitBaggagePropagationTest {
+}
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class SpringRabbitBaggageSwapForkedTest extends SpringRabbitBaggagePropagationTest {}
+class SpringRabbitBaggageSwapForkedTest extends SpringRabbitBaggagePropagationTest {
+}

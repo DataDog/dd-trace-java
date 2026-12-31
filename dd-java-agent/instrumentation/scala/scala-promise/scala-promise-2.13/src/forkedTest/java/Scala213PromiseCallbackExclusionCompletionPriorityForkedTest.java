@@ -1,2 +1,4 @@
 class Scala213PromiseCallbackExclusionCompletionPriorityForkedTest
-    extends ScalaPromiseCallbackExclusionCompletionPriorityTestBase {}
+    extends ScalaPromiseCallbackExclusionCompletionPriorityTestBase
+{
+}

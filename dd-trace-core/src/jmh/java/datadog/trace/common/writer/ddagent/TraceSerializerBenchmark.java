@@ -2,7 +2,6 @@ package datadog.trace.common.writer.ddagent;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.communication.serialization.ChunkedStreamingBuffer;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -80,39 +79,36 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(
     value = 3,
     // No Agent runs here: keep the tracer from polling one in the background during measurement.
-    jvmArgsAppend = {
-      "-Ddd.remote_configuration.enabled=false",
-      "-Ddd.instrumentation.telemetry.enabled=false",
-      "-Ddd.trace.health.metrics.enabled=false",
-      "-Ddd.trace.tracer.metrics.enabled=false",
-      "-Ddd.trace.startup.logs=false",
-      "-DTEST_LOG_LEVEL=warn" // the bundled logback.xml defaults to debug
-    })
+jvmArgsAppend = {
+    "-Ddd.remote_configuration.enabled=false",
+    "-Ddd.instrumentation.telemetry.enabled=false",
+    "-Ddd.trace.health.metrics.enabled=false",
+    "-Ddd.trace.tracer.metrics.enabled=false",
+    "-Ddd.trace.startup.logs=false",
+    "-DTEST_LOG_LEVEL=warn" // the bundled logback.xml defaults to debug
+}
+    )
 @Threads(1)
 public class TraceSerializerBenchmark {
-  private static final int PAYLOADS = 8; // a power of two, for the rotation mask
+  // a power of two, for the rotation mask
+  private static final int PAYLOADS = 8;
   private static final int SPANS_PER_TRACE = 4;
-
   @Param({"v04", "v05", "v1"})
   String format;
-
   @Param({"1", "100", "1000"})
   int tracesPerPayload;
-
   @Param({"string", "utf8", "lazyurl", "stringbuilder"})
   String urlType;
-
   @Param({"same", "distinct"})
   String urls;
-
   @Param({"cold", "warm"})
   String cache;
-
   private TraceMapper mapper;
   private MsgPackWriter packer;
   private final CountingChannel channel = new CountingChannel();
   private List<List<List<DDSpan>>> payloads;
-  private List<List<UrlTag>> urlTags; // per payload: the http.url tags a cold refresh replaces
+  // per payload: the http.url tags a cold refresh replaces
+  private List<List<UrlTag>> urlTags;
   private int next;
   private CoreTracer tracer;
   private CollectingWriter collected;
@@ -121,8 +117,9 @@ public class TraceSerializerBenchmark {
   @SuppressForbidden // prints each configuration's payload size, half of the comparison
   public void setup() {
     mapper = newMapper(format);
-    packer =
-        new MsgPackWriter(new ChunkedStreamingBuffer(mapper.messageBufferSize(), this::dispatch));
+    packer = new MsgPackWriter(
+        new ChunkedStreamingBuffer(mapper.messageBufferSize(), this::dispatch)
+    );
 
     collected = new CollectingWriter();
     tracer = CoreTracer.builder().writer(collected).strictTraceWrites(true).build();
@@ -138,7 +135,8 @@ public class TraceSerializerBenchmark {
     }
     checkUrlType(payloads.get(0).get(0));
     refreshUrls(urlTags.get(0));
-    checkUrlType(payloads.get(0).get(0)); // a refreshed value must keep its type, too
+    // a refreshed value must keep its type, too
+    checkUrlType(payloads.get(0).get(0));
 
     long before = channel.bytes;
     serializePayload();
@@ -150,7 +148,8 @@ public class TraceSerializerBenchmark {
         urls,
         urlType,
         bytes,
-        (double) bytes / (tracesPerPayload * SPANS_PER_TRACE));
+        (double) bytes / (tracesPerPayload * SPANS_PER_TRACE)
+    );
   }
 
   /**
@@ -174,7 +173,9 @@ public class TraceSerializerBenchmark {
     tracer.close();
   }
 
-  /** Serializes one payload and returns the running byte count, so the work can't be elided. */
+  /**
+   * Serializes one payload and returns the running byte count, so the work can't be elided.
+   */
   @Benchmark
   public long serializePayload() {
     for (List<DDSpan> trace : payloads.get(next++ & (PAYLOADS - 1))) {
@@ -226,27 +227,26 @@ public class TraceSerializerBenchmark {
     handler.setResourceName("OwnerController.showOwner");
     handler.setTag(Tags.COMPONENT, "spring-web-controller");
 
-    AgentSpan query =
-        tracer
-            .buildSpan("benchmark", "postgresql.query")
-            .withSpanType("sql")
-            .asChildOf(handler.spanContext())
-            .start();
+    AgentSpan query = tracer
+      .buildSpan("benchmark", "postgresql.query")
+      .withSpanType("sql")
+      .asChildOf(handler.spanContext())
+      .start();
     query.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_CLIENT);
     query.setTag(Tags.COMPONENT, "java-jdbc-prepared_statement");
     query.setTag(Tags.DB_TYPE, "postgresql");
     query.setTag(Tags.DB_INSTANCE, "petclinic");
     query.setTag(Tags.PEER_HOSTNAME, "db.internal");
     query.setResourceName(
-        "SELECT owner.id, owner.first_name, owner.last_name FROM owners owner WHERE owner.id = ?");
+        "SELECT owner.id, owner.first_name, owner.last_name FROM owners owner WHERE owner.id = ?"
+    );
     query.finish();
 
-    AgentSpan client =
-        tracer
-            .buildSpan("benchmark", "http.request")
-            .withSpanType("http")
-            .asChildOf(handler.spanContext())
-            .start();
+    AgentSpan client = tracer
+      .buildSpan("benchmark", "http.request")
+      .withSpanType("http")
+      .asChildOf(handler.spanContext())
+      .start();
     client.setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_CLIENT);
     client.setTag(Tags.COMPONENT, "okhttp");
     client.setTag(Tags.HTTP_METHOD, "GET");
@@ -261,16 +261,18 @@ public class TraceSerializerBenchmark {
     root.finish();
   }
 
-  /** A fresh {@code http.url} value of the requested type, as each request makes its own. */
+  /**
+   * A fresh {@code http.url} value of the requested type, as each request makes its own.
+   */
   private CharSequence url(String host, int port, String path) {
     switch (urlType) {
       case "string":
         return new StringBuilder("http://")
-            .append(host)
-            .append(':')
-            .append(port)
-            .append(path)
-            .toString();
+          .append(host)
+          .append(':')
+          .append(port)
+          .append(path)
+          .toString();
       case "utf8":
         return UTF8BytesString.create("http://" + host + ":" + port + path);
       case "lazyurl":
@@ -295,12 +297,13 @@ public class TraceSerializerBenchmark {
         if (!expected.isInstance(url)) {
           throw new IllegalStateException(
               "http.url reaches the serializer as "
-                  + url.getClass().getName()
-                  + ", not "
-                  + expected.getName()
-                  + ": the "
-                  + urlType
-                  + " configuration would measure the wrong type");
+              + url.getClass().getName()
+              + ", not "
+              + expected.getName()
+              + ": the "
+              + urlType
+              + " configuration would measure the wrong type"
+          );
         }
         return;
       }
@@ -308,7 +311,9 @@ public class TraceSerializerBenchmark {
     throw new IllegalStateException("no span in the trace has http.url");
   }
 
-  /** A span's {@code http.url} tag, with what it takes to make a fresh value for it. */
+  /**
+   * A span's {@code http.url} tag, with what it takes to make a fresh value for it.
+   */
   private static final class UrlTag {
     final DDSpan span;
     final String host;
@@ -323,7 +328,9 @@ public class TraceSerializerBenchmark {
     }
   }
 
-  /** Collects finished traces, so payloads are built from what the tracer actually hands over. */
+  /**
+   * Collects finished traces, so payloads are built from what the tracer actually hands over.
+   */
   private static final class CollectingWriter implements Writer {
     private final List<List<DDSpan>> traces = new ArrayList<>();
 
@@ -331,7 +338,8 @@ public class TraceSerializerBenchmark {
     public void write(List<DDSpan> trace) {
       if (trace.size() != SPANS_PER_TRACE) {
         throw new IllegalStateException(
-            "expected " + SPANS_PER_TRACE + " spans, got " + trace.size());
+            "expected " + SPANS_PER_TRACE + " spans, got " + trace.size()
+        );
       }
       traces.add(trace);
     }
@@ -357,7 +365,9 @@ public class TraceSerializerBenchmark {
     public void incrementDropCounts(int spanCount) {}
   }
 
-  /** Counts what a payload writes, standing in for the agent connection. */
+  /**
+   * Counts what a payload writes, standing in for the agent connection.
+   */
   private static final class CountingChannel implements WritableByteChannel {
     long bytes;
 

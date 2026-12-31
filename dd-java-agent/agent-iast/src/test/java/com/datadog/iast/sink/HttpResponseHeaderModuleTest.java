@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.IastRequestContext;
 import com.datadog.iast.model.Vulnerability;
@@ -33,7 +32,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
-
   private HttpResponseHeaderModuleImpl module;
 
   @BeforeEach
@@ -53,10 +51,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
   void checkQuotaIsConsumedCorrectly() {
     // given
     Cookie cookie = Cookie.named("user-id").value("123").build();
-
     // when
     module.onCookie(cookie);
-
     // then
     verify(tracer).activeSpan();
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
@@ -72,22 +68,29 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                         | header                    | value           | activeSpanCount",
-    "cookie header                    | Set-Cookie                | user-id=7       | 3              ",
-    "X-Content-Type-Options header    | X-Content-Type-Options    | nosniff         | 2              ",
-    "Content-Type header              | Content-Type              | text/html       | 2              ",
-    "Strict-Transport-Security header | Strict-Transport-Security | invalid max age | 2              ",
-    "Authorization header             | Authorization             | Basic token     | 2              "
+      "scenario                         | header                    | value           | "
+      + "activeSpanCount",
+      "cookie header                    | Set-Cookie                | user-id=7       | "
+      + "3              ",
+      "X-Content-Type-Options header    | X-Content-Type-Options    | nosniff         | "
+      + "2              ",
+      "Content-Type header              | Content-Type              | text/html       | "
+      + "2              ",
+      "Strict-Transport-Security header | Strict-Transport-Security | invalid max age | "
+      + "2              ",
+      "Authorization header             | Authorization             | Basic token     | "
+      + "2              "
   })
   void exerciseOnHeader(String header, String value, int activeSpanCount) {
     // do not report in this test
     when(overheadController.consumeQuota(
-            eq(REPORT_VULNERABILITY), eq(span), any(VulnerabilityType.class)))
-        .thenReturn(false);
-
+        eq(REPORT_VULNERABILITY),
+        eq(span),
+        any(VulnerabilityType.class)
+    ))
+      .thenReturn(false);
     // when
     module.onHeader(header, value);
-
     // then
     verify(tracer, times(activeSpanCount)).activeSpan();
     verifyNoMoreInteractions(tracer, reporter);
@@ -98,10 +101,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     // given
     TaintedObjects taintedObjects = mock(TaintedObjects.class);
     IastRequestContext requestContext = new IastRequestContext(taintedObjects);
-
     // when
     requestContext.setxForwardedProto("https");
-
     // then
     assertEquals("https", requestContext.getxForwardedProto());
   }
@@ -110,7 +111,6 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
   void exerciseIastRequestContext() {
     // given
     TaintedObjects taintedObjects = mock(TaintedObjects.class);
-
     // when
     IastRequestContext requestContext = new IastRequestContext(taintedObjects);
     requestContext.setxForwardedProto("https");
@@ -118,7 +118,6 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     requestContext.setxContentTypeOptions("nosniff");
     requestContext.getxContentTypeOptions();
     requestContext.setStrictTransportSecurity("max-age=2345");
-
     // then
     verifyNoInteractions(taintedObjects, tracer, reporter);
   }
@@ -130,10 +129,8 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     InstrumentationBridge.registerIastModule(headerInjectionModule);
     String headerName = "headerName";
     String headerValue = "headerValue";
-
     // when
     module.onHeader(headerName, headerValue);
-
     // then
     verify(headerInjectionModule).onHeader(headerName, headerValue);
   }
@@ -145,21 +142,24 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     "unrelated header | headerName | 0       "
   })
   void checkHttpResponseHeaderModuleCallsUnvalidatedRedirectModuleOnHeader(
-      String headerName, int expected) {
+      String headerName,
+      int expected
+  ) {
     // given
     UnvalidatedRedirectModule unvalidatedRedirectModule = mock(UnvalidatedRedirectModule.class);
     InstrumentationBridge.registerIastModule(unvalidatedRedirectModule);
     String headerValue = "headerValue";
-
     // when
     module.onHeader(headerName, headerValue);
-
     // then
     verify(unvalidatedRedirectModule, times(expected)).onHeader(headerName, headerValue);
   }
 
   private static void assertCookieVulnerability(
-      Vulnerability vul, VulnerabilityType expectedType, Cookie cookie) {
+      Vulnerability vul,
+      VulnerabilityType expectedType,
+      Cookie cookie
+  ) {
     assertNotNull(vul, "missing " + expectedType.name() + " vulnerability");
     assertEquals(expectedType, vul.getType());
     assertNotNull(vul.getLocation());

@@ -6,7 +6,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.DDTraceId;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -17,7 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class SignalServerTest {
-
   private static final int SIGNAL_CLIENT_TIMEOUT_MILLIS = 10_000;
   private static final List<TestFramework> JUNIT_4 =
       singletonList(new TestFramework("junit", "4.13.2"));
@@ -33,13 +31,11 @@ class SignalServerTest {
 
     try {
       // expect
-      server.registerSignalHandler(
-          MODULE_EXECUTION_RESULT,
-          receivedSignal -> {
-            received.add(receivedSignal);
-            signalProcessed.set(true);
-            return INSTANCE;
-          });
+      server.registerSignalHandler(MODULE_EXECUTION_RESULT, receivedSignal -> {
+        received.add(receivedSignal);
+        signalProcessed.set(true);
+        return INSTANCE;
+      });
       server.start();
 
       InetSocketAddress address = server.getAddress();
@@ -70,12 +66,10 @@ class SignalServerTest {
 
     try {
       // when
-      server.registerSignalHandler(
-          MODULE_EXECUTION_RESULT,
-          receivedSignal -> {
-            received.add(receivedSignal);
-            return INSTANCE;
-          });
+      server.registerSignalHandler(MODULE_EXECUTION_RESULT, receivedSignal -> {
+        received.add(receivedSignal);
+        return INSTANCE;
+      });
       server.start();
 
       InetSocketAddress address = server.getAddress();
@@ -83,7 +77,6 @@ class SignalServerTest {
         client.send(signalA);
         client.send(signalB);
       }
-
       // then
       assertEquals(2, received.size());
       assertEquals(signalA, received.get(0));
@@ -106,12 +99,10 @@ class SignalServerTest {
 
     try {
       // when
-      server.registerSignalHandler(
-          MODULE_EXECUTION_RESULT,
-          receivedSignal -> {
-            received.add(receivedSignal);
-            return INSTANCE;
-          });
+      server.registerSignalHandler(MODULE_EXECUTION_RESULT, receivedSignal -> {
+        received.add(receivedSignal);
+        return INSTANCE;
+      });
       server.start();
 
       InetSocketAddress address = server.getAddress();
@@ -122,7 +113,6 @@ class SignalServerTest {
       try (SignalClient client = new SignalClient(address, SIGNAL_CLIENT_TIMEOUT_MILLIS)) {
         client.send(signalB);
       }
-
       // then
       assertEquals(2, received.size());
       assertEquals(signalA, received.get(0));
@@ -141,30 +131,25 @@ class SignalServerTest {
         moduleExecutionResult(123, 456, false, false, false, false, false, false, 0);
     SignalServer server = new SignalServer();
 
-    server.registerSignalHandler(
-        MODULE_EXECUTION_RESULT,
-        receivedSignal -> {
-          try {
-            Thread.sleep(clientTimeoutMillis * 2);
-          } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-          }
-          return INSTANCE;
-        });
+    server.registerSignalHandler(MODULE_EXECUTION_RESULT, receivedSignal -> {
+      try {
+        Thread.sleep(clientTimeoutMillis * 2);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return INSTANCE;
+    });
     server.start();
 
     try {
       // when
       InetSocketAddress address = server.getAddress();
-
       // then
-      assertThrows(
-          SocketTimeoutException.class,
-          () -> {
-            try (SignalClient client = new SignalClient(address, clientTimeoutMillis)) {
-              client.send(signal);
-            }
-          });
+      assertThrows(SocketTimeoutException.class, () -> {
+        try (SignalClient client = new SignalClient(address, clientTimeoutMillis)) {
+          client.send(signal);
+        }
+      });
     } finally {
       // cleanup
       server.stop();
@@ -178,25 +163,19 @@ class SignalServerTest {
         moduleExecutionResult(123, 456, true, true, false, false, true, false, 1);
     SignalServer server = new SignalServer();
 
-    ErrorResponse errorResponse =
-        new ErrorResponse("An error occurred while processing the signal");
+    ErrorResponse errorResponse = new ErrorResponse("An error occurred while processing the signal");
     server.registerSignalHandler(MODULE_EXECUTION_RESULT, receivedSignal -> errorResponse);
     server.start();
 
     try {
       // when
       InetSocketAddress address = server.getAddress();
-
       // then
-      IOException exception =
-          assertThrows(
-              IOException.class,
-              () -> {
-                try (SignalClient client =
-                    new SignalClient(address, SIGNAL_CLIENT_TIMEOUT_MILLIS)) {
-                  client.send(signal);
-                }
-              });
+      IOException exception = assertThrows(IOException.class, () -> {
+        try (SignalClient client = new SignalClient(address, SIGNAL_CLIENT_TIMEOUT_MILLIS)) {
+          client.send(signal);
+        }
+      });
       assertEquals(SignalClient.getErrorMessage(errorResponse), exception.getMessage());
     } finally {
       // cleanup
@@ -213,7 +192,8 @@ class SignalServerTest {
       boolean earlyFlakeDetectionFaulty,
       boolean testManagementEnabled,
       boolean hasFailedTestReplayTests,
-      long testsSkippedTotal) {
+      long testsSkippedTotal
+  ) {
     return new ModuleExecutionResult(
         DDTraceId.from(sessionId),
         moduleId,
@@ -224,6 +204,7 @@ class SignalServerTest {
         testManagementEnabled,
         hasFailedTestReplayTests,
         testsSkippedTotal,
-        JUNIT_4);
+        JUNIT_4
+    );
   }
 }

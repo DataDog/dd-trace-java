@@ -33,8 +33,10 @@ final class CachedDataStreamsTags {
     Entry current = entry;
     if (current == null || current.baseHash != baseHash) {
       // Each lookup checks the entry against its own base-hash snapshot.
-      current =
-          new Entry(baseHash, DataStreamsTags.createWithBaseHash(type, direction, baseHash, null));
+      current = new Entry(
+          baseHash,
+          DataStreamsTags.createWithBaseHash(type, direction, baseHash, null)
+      );
       entry = current;
     }
     return current.tags;

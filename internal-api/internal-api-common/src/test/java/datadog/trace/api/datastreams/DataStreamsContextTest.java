@@ -7,13 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.trace.api.BaseHash;
 import org.junit.jupiter.api.Test;
 
 class DataStreamsContextTest {
-
   @Test
   void testConstructor() {
     DataStreamsTags tags = DataStreamsTags.EMPTY;
@@ -80,7 +78,8 @@ class DataStreamsContextTest {
     long baseHash = BaseHash.getBaseHash();
     assertEquals(
         DataStreamsTags.createWithBaseHash("http", INBOUND, baseHash, "connector"),
-        edge.tagsForService("connector"));
+        edge.tagsForService("connector")
+    );
     assertEquals(edge.tags(), edge.tagsForService(null));
 
     DataStreamsTags fixed = DataStreamsTags.EMPTY;

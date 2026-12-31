@@ -10,7 +10,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -46,9 +45,9 @@ class CompositeHealthMetricsTest {
     when(recording.recordsExports()).thenReturn(true);
 
     assertTrue(new CompositeHealthMetrics(HealthMetrics.NO_OP, recording).recordsExports());
-    assertFalse(
-        new CompositeHealthMetrics(HealthMetrics.NO_OP, mock(HealthMetrics.class))
-            .recordsExports());
+    assertFalse(new CompositeHealthMetrics(HealthMetrics.NO_OP, mock(HealthMetrics.class))
+      .recordsExports()
+    );
   }
 
   @Test
@@ -110,7 +109,9 @@ class CompositeHealthMetricsTest {
     return methods;
   }
 
-  /** Zero, false or null for each parameter, so the same arguments can be verified afterwards. */
+  /**
+   * Zero, false or null for each parameter, so the same arguments can be verified afterwards.
+   */
   private static Object[] defaultArguments(Method method) {
     Class<?>[] types = method.getParameterTypes();
     Object[] arguments = new Object[types.length];

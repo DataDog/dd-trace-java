@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter.ExcludeType;
 import datadog.trace.test.util.DDJavaSpecification;
 import net.bytebuddy.description.NamedElement;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class NameMatchersTest extends DDJavaSpecification {
-
   @TableTest({
     "scenario      | name    | expected",
     "first name    | foo     | true    ",
@@ -31,10 +29,8 @@ class NameMatchersTest extends DDJavaSpecification {
     // setup
     NamedElement named = namedElement(name);
     ElementMatcher<NamedElement> matcher = namedOneOf("foo", "bar");
-
     // when
     boolean result = matcher.matches(named);
-
     // then
     assertEquals(expected, result);
   }
@@ -49,10 +45,8 @@ class NameMatchersTest extends DDJavaSpecification {
     // setup
     NamedElement named = namedElement(name);
     ElementMatcher<NamedElement> matcher = namedNoneOf("foo", "bar");
-
     // when
     boolean result = matcher.matches(named);
-
     // then
     assertEquals(expected, result);
   }
@@ -66,10 +60,8 @@ class NameMatchersTest extends DDJavaSpecification {
     // setup
     NamedElement named = namedElement(name);
     ElementMatcher<NamedElement> matcher = named("foo");
-
     // when
     boolean result = matcher.matches(named);
-
     // then
     assertEquals(expected, result);
   }
@@ -84,10 +76,8 @@ class NameMatchersTest extends DDJavaSpecification {
     // setup
     NamedElement named = namedElement(name);
     ElementMatcher<NamedElement> matcher = nameStartsWith("foo");
-
     // when
     boolean result = matcher.matches(named);
-
     // then
     assertEquals(expected, result);
   }
@@ -101,10 +91,8 @@ class NameMatchersTest extends DDJavaSpecification {
     // setup
     NamedElement named = namedElement(name);
     ElementMatcher<NamedElement> matcher = nameEndsWith("foo");
-
     // when
     boolean result = matcher.matches(named);
-
     // then
     assertEquals(expected, result);
   }
@@ -112,12 +100,10 @@ class NameMatchersTest extends DDJavaSpecification {
   @Test
   void testNotExcludedByName() {
     NamedElement named = namedElement("java.util.concurrent.ConcurrentHashMap$Foo");
-
     // when
     ElementMatcher<NamedElement> fjtExcluder = notExcludedByName(ExcludeType.FORK_JOIN_TASK);
     // then
     assertFalse(fjtExcluder.matches(named));
-
     // when
     ElementMatcher<NamedElement> executorExcluder = notExcludedByName(ExcludeType.EXECUTOR);
     // then

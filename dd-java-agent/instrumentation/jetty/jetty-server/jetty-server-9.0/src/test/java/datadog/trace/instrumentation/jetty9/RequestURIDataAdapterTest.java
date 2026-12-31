@@ -4,12 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import org.eclipse.jetty.server.Request;
 import org.junit.jupiter.api.Test;
 
 class RequestURIDataAdapterTest {
-
   @Test
   void readsTheQuery() {
     Request request = request("/orders");
@@ -21,7 +19,9 @@ class RequestURIDataAdapterTest {
     assertEquals("id=1", adapter.rawQuery());
   }
 
-  /** Jetty 9 can throw reading the query of a malformed request URI; the rest is still read. */
+  /**
+   * Jetty 9 can throw reading the query of a malformed request URI; the rest is still read.
+   */
   @Test
   void treatsAnUnreadableQueryAsAbsent() {
     Request request = request("/orders");

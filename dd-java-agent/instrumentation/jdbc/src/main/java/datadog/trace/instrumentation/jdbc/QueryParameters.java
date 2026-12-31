@@ -50,17 +50,15 @@ public final class QueryParameters {
    * positions at most.
    */
   static final int MAX_PARAMETERS = 64;
-
   private static final int INITIAL_POSITIONS = 8;
   static final int MAX_VALUE_LENGTH = 1024;
-
-  /** About 1000 decimal digits (2^3300 has 994): smaller numbers always fit when reported. */
+  /**
+   * About 1000 decimal digits (2^3300 has 994): smaller numbers always fit when reported.
+   */
   private static final int MAX_NUMBER_BITS = 3300;
-
   static final String VALUE_TAG_PREFIX = "db.query.parameter.";
   static final String TYPE_TAG_PREFIX = "_dd.dbm.query.parameter_type.";
   static final String TRUNCATED_TAG = "_dd.dbm.query.parameters_truncated";
-
   private static final String[] POSITIONAL_VALUE_TAGS = new String[MAX_PARAMETERS];
   private static final String[] POSITIONAL_TYPE_TAGS = new String[MAX_PARAMETERS];
 
@@ -76,28 +74,23 @@ public final class QueryParameters {
    * could not be turned into a string.
    */
   private static final Object UNREAD = new Object();
-
   private static final char[] HEX_DIGITS = "0123456789ABCDEF".toCharArray();
-
   /**
    * Values by 0-based position, so JDBC index 1 is at 0. Allocated when a position is first bound,
    * then grown up to {@link #MAX_PARAMETERS} to fit the highest bound position.
    */
   private Object[] positionalValues;
-
   private String[] positionalTypes;
-
-  /** Bit {@code i} is set when the position {@code i} is bound. */
+  /**
+   * Bit {@code i} is set when the position {@code i} is bound.
+   */
   private long boundPositions;
-
   private Map<String, NamedParameter> namedParameters;
-
   /**
    * Whether an OUT parameter was registered, which can be an INOUT parameter. Kept for the life of
    * the statement, since drivers keep the registrations after {@code clearParameters}.
    */
   private boolean outParameters;
-
   /**
    * Whether values were left out: beyond the parameter limit, bound by name then by position (or
    * the reverse), since a name and a position can be the same parameter, or replaced by a batch.
@@ -105,7 +98,9 @@ public final class QueryParameters {
   private boolean incomplete;
 
   public static QueryParameters getOrCreate(
-      ContextStore<PreparedStatement, QueryParameters> store, PreparedStatement statement) {
+      ContextStore<PreparedStatement, QueryParameters> store,
+      PreparedStatement statement
+  ) {
     QueryParameters queryParameters = store.get(statement);
     if (null == queryParameters) {
       queryParameters = new QueryParameters();
@@ -124,7 +119,9 @@ public final class QueryParameters {
     put(key, typeOfSetter(setter, value), value);
   }
 
-  /** Records a {@code setNull} call. */
+  /**
+   * Records a {@code setNull} call.
+   */
   public void bindNull(Object key, int sqlType) {
     put(key, sqlTypeName(sqlType), null);
   }
@@ -154,7 +151,9 @@ public final class QueryParameters {
     return outParameters;
   }
 
-  /** Forgets all the values, like {@code clearParameters}. */
+  /**
+   * Forgets all the values, like {@code clearParameters}.
+   */
   public void clear() {
     forgetValues();
     incomplete = false;
@@ -177,7 +176,9 @@ public final class QueryParameters {
     }
   }
 
-  /** Clears only the bound slots, so that forgetting costs nothing for unbound positions. */
+  /**
+   * Clears only the bound slots, so that forgetting costs nothing for unbound positions.
+   */
   private void forgetPositions() {
     long positions = boundPositions;
     while (positions != 0) {
@@ -196,7 +197,8 @@ public final class QueryParameters {
     }
     int capacity = Math.max(INITIAL_POSITIONS, length);
     while (capacity <= position) {
-      capacity <<= 1; // stays within MAX_PARAMETERS, a power of two above any position
+      // stays within MAX_PARAMETERS, a power of two above any position
+      capacity <<= 1;
     }
     if (0 == length) {
       positionalValues = new Object[capacity];
@@ -207,7 +209,9 @@ public final class QueryParameters {
     }
   }
 
-  /** Puts the bound values and their types on the span, never throwing. */
+  /**
+   * Puts the bound values and their types on the span, never throwing.
+   */
   public void applyTo(AgentSpan span) {
     boolean truncated;
     try {
@@ -220,7 +224,9 @@ public final class QueryParameters {
     }
   }
 
-  /** Returns whether anything was truncated or left out. */
+  /**
+   * Returns whether anything was truncated or left out.
+   */
   private boolean tagParameters(AgentSpan span) {
     boolean truncated = incomplete;
     int count = 0;
@@ -228,13 +234,13 @@ public final class QueryParameters {
     while (positions != 0) {
       int position = Long.numberOfTrailingZeros(positions);
       positions &= positions - 1;
-      truncated |=
-          tag(
-              span,
-              POSITIONAL_VALUE_TAGS[position],
-              POSITIONAL_TYPE_TAGS[position],
-              positionalTypes[position],
-              positionalValues[position]);
+      truncated |= tag(
+          span,
+          POSITIONAL_VALUE_TAGS[position],
+          POSITIONAL_TYPE_TAGS[position],
+          positionalTypes[position],
+          positionalValues[position]
+      );
       count++;
     }
     if (namedParameters != null) {
@@ -243,15 +249,22 @@ public final class QueryParameters {
           truncated = true;
           break;
         }
-        truncated |=
-            tag(span, parameter.valueTag, parameter.typeTag, parameter.type, parameter.value);
+        truncated |= tag(
+            span,
+            parameter.valueTag,
+            parameter.typeTag,
+            parameter.type,
+            parameter.value
+        );
         count++;
       }
     }
     return truncated;
   }
 
-  /** Keeps the value, turning it into a string only once it is known to be kept. */
+  /**
+   * Keeps the value, turning it into a string only once it is known to be kept.
+   */
   private void put(Object key, String type, Object value) {
     if (key instanceof Integer) {
       if (namedParameters != null && !namedParameters.isEmpty()) {
@@ -318,9 +331,16 @@ public final class QueryParameters {
     return !name.isEmpty() && (name.charAt(0) == '@' || name.charAt(0) == ':') ? 1 : 0;
   }
 
-  /** Returns whether the value was truncated or left out. */
+  /**
+   * Returns whether the value was truncated or left out.
+   */
   private static boolean tag(
-      AgentSpan span, String valueTag, String typeTag, String type, Object value) {
+      AgentSpan span,
+      String valueTag,
+      String typeTag,
+      String type,
+      Object value
+  ) {
     if (type != null) {
       span.setTag(typeTag, type);
     }
@@ -377,7 +397,9 @@ public final class QueryParameters {
     return cut(string);
   }
 
-  /** The first characters of text, just after the length limit, or UNREAD if they can't be read. */
+  /**
+   * The first characters of text, just after the length limit, or UNREAD if they can't be read.
+   */
   private static Object prefix(CharSequence text) {
     try {
       int length = Math.min(text.length(), MAX_VALUE_LENGTH + 1);
@@ -393,7 +415,9 @@ public final class QueryParameters {
         : string;
   }
 
-  /** Numbers whose digits may not fit in a reported value: they are left out. */
+  /**
+   * Numbers whose digits may not fit in a reported value: they are left out.
+   */
   private static boolean isLongNumber(Object value) {
     if (value instanceof BigInteger) {
       return ((BigInteger) value).bitLength() > MAX_NUMBER_BITS;
@@ -424,7 +448,9 @@ public final class QueryParameters {
         || value instanceof UUID;
   }
 
-  /** Returns {@code null} when the value can't be turned into a string. */
+  /**
+   * Returns {@code null} when the value can't be turned into a string.
+   */
   private static String toStringOrNull(Object value) {
     if (value instanceof byte[]) {
       return toHex((byte[]) value);
@@ -440,7 +466,9 @@ public final class QueryParameters {
     }
   }
 
-  /** Encodes only what can be kept, plus one byte so that the result is seen as truncated. */
+  /**
+   * Encodes only what can be kept, plus one byte so that the result is seen as truncated.
+   */
   private static String toHex(byte[] bytes) {
     int length = Math.min(bytes.length, MAX_VALUE_LENGTH / 2 + 1);
     char[] hex = new char[length * 2];
@@ -451,7 +479,9 @@ public final class QueryParameters {
     return new String(hex);
   }
 
-  /** Values that may be read lazily from the database or from a stream. */
+  /**
+   * Values that may be read lazily from the database or from a stream.
+   */
   private static boolean isUnread(Object value) {
     return value instanceof InputStream
         || value instanceof Reader
@@ -522,7 +552,9 @@ public final class QueryParameters {
     }
   }
 
-  /** The SQL type a driver would use for a value given to {@code setObject}. */
+  /**
+   * The SQL type a driver would use for a value given to {@code setObject}.
+   */
   static String typeOfValue(Object value) {
     if (value == null) {
       return "NULL";
@@ -618,7 +650,9 @@ public final class QueryParameters {
     return "JAVA_OBJECT";
   }
 
-  /** The name of a {@link Types} constant, {@code OTHER} for vendor types. */
+  /**
+   * The name of a {@link Types} constant, {@code OTHER} for vendor types.
+   */
   static String sqlTypeName(int sqlType) {
     switch (sqlType) {
       case Types.BIT:
@@ -702,7 +736,9 @@ public final class QueryParameters {
     }
   }
 
-  /** A bound name, with its tag names built once, when the name is first bound. */
+  /**
+   * A bound name, with its tag names built once, when the name is first bound.
+   */
   private static final class NamedParameter {
     final String valueTag;
     final String typeTag;

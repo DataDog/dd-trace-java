@@ -1,10 +1,10 @@
 package foo.bar;
 
-/** Simple bean used to exercise object visiting outside of well known packages. */
+/**
+ * Simple bean used to exercise object visiting outside of well known packages.
+ */
 public class VisitableClass {
-
   private String name;
-
   private VisitableClass cycle;
 
   public String getName() {

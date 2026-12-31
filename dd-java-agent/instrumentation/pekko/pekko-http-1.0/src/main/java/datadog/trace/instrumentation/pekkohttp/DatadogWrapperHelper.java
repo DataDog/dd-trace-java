@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.pekkohttp;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.instrumentation.pekkohttp.PekkoHttpServerDecorator.DECORATE;
 import static java.util.Collections.singletonList;
-
 import datadog.context.Context;
 import datadog.context.ContextHandle;
 import datadog.context.ContextScope;
@@ -14,13 +13,14 @@ import org.apache.pekko.http.scaladsl.model.HttpRequest;
 import org.apache.pekko.http.scaladsl.model.HttpResponse;
 
 public class DatadogWrapperHelper {
-  private static final boolean ROUTE_CAPTURE_ENABLED =
-      InstrumenterConfig.get()
-          .isIntegrationEnabled(
-              singletonList("pekko-http-route"),
-              InstrumenterConfig.get().isIntegrationsEnabled()
-                  && Config.get().isTraceOtelSemanticsEnabled());
-
+  private static final boolean ROUTE_CAPTURE_ENABLED = InstrumenterConfig
+    .get()
+    .isIntegrationEnabled(
+        singletonList("pekko-http-route"),
+        InstrumenterConfig.get().isIntegrationsEnabled() && Config
+          .get()
+          .isTraceOtelSemanticsEnabled()
+    );
   private static final boolean LEGACY_CONTEXT_MANAGER_ENABLED =
       InstrumenterConfig.get().isLegacyContextManagerEnabled();
 

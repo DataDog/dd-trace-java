@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.grpc;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -15,8 +14,8 @@ import net.bytebuddy.matcher.ElementMatcher;
 @AutoService(InstrumenterModule.class)
 public final class GrpcAsyncSuppressionInstrumentation
     extends AsyncPropagationSuppressingInstrumentation
-    implements Instrumenter.CanShortcutTypeMatching {
-
+    implements Instrumenter.CanShortcutTypeMatching
+{
   private static final String SERVER_TRANSPORT_LISTENER =
       "io.grpc.internal.ServerImpl$ServerTransportListenerImpl";
   private static final ElementMatcher<TypeDescription> MANAGED_CHANNEL =
@@ -45,7 +44,7 @@ public final class GrpcAsyncSuppressionInstrumentation
   @Override
   protected ElementMatcher<? super MethodDescription> suppressedMethods() {
     return named("init")
-        .and(isDeclaredBy(named(SERVER_TRANSPORT_LISTENER)))
-        .or(named("rescheduleIdleTimer").and(isDeclaredBy(MANAGED_CHANNEL)));
+      .and(isDeclaredBy(named(SERVER_TRANSPORT_LISTENER)))
+      .or(named("rescheduleIdleTimer").and(isDeclaredBy(MANAGED_CHANNEL)));
   }
 }

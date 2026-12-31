@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import datadog.trace.api.Config;
@@ -20,11 +19,11 @@ import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
 class RepoIndexSourcePathResolverTest {
-
-  /** KotlinClass is a public class declared in KotlinFixtures.kt. */
+  /**
+   * KotlinClass is a public class declared in KotlinFixtures.kt.
+   */
   private static final String KOTLIN_FIXTURES_NAME =
       KotlinClass.class.getPackage().getName() + ".KotlinFixtures";
-
   private final Config config = mock(Config.class);
   private final PackageResolver packageResolver = mock(PackageResolver.class);
   private final ResourceResolver resourceResolver = mock(ResourceResolver.class);
@@ -35,12 +34,10 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolution() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths =
         sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -49,11 +46,9 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolutionForInnerClass() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(InnerClass.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -62,12 +57,10 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolutionForNestedInnerClass() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths =
         sourcePathResolver.getSourcePaths(InnerClass.NestedInnerClass.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -76,17 +69,13 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolutionForAnonymousClass() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
-    Runnable anonymousRunnable =
-        new Runnable() {
-          @Override
-          public void run() {}
-        };
-    Collection<String> sourcePaths =
-        sourcePathResolver.getSourcePaths(anonymousRunnable.getClass());
-
+    Runnable anonymousRunnable = new Runnable() {
+      @Override
+      public void run() {}
+    };
+    Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(anonymousRunnable.getClass());
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -95,11 +84,9 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolutionForPackagePrivateClass() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(PackagePrivateClass.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -108,12 +95,10 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathResolutionForClassNestedIntoPackagePrivateClass() throws IOException {
     String expectedSourcePath =
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src");
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths =
         sourcePathResolver.getSourcePaths(PackagePrivateClass.NestedIntoPackagePrivateClass.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -123,11 +108,9 @@ class RepoIndexSourcePathResolverTest {
       throws IOException {
     String expectedSourcePath =
         givenSourceFile(KOTLIN_FIXTURES_NAME, repoRoot + "/src", Language.KOTLIN);
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePaths = sourcePathResolver.getSourcePaths(KotlinClass.class);
-
     // then
     assertSinglePath(expectedSourcePath, sourcePaths);
   }
@@ -136,7 +119,6 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathForNonIndexedClass() {
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
-
     // then
     assertTrue(sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolver.class).isEmpty());
   }
@@ -145,25 +127,25 @@ class RepoIndexSourcePathResolverTest {
   void testSourcePathForNonIndexedPackagePrivateClass() {
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
-
     // then
     assertTrue(sourcePathResolver.getSourcePaths(PackagePrivateClass.class).isEmpty());
   }
 
   @Test
   void testFileIndexingFailure() throws IOException {
-    Path classPath =
-        fileSystem.getPath(
-            generateSourceFileName(
-                RepoIndexSourcePathResolverTest.class.getName(), repoRoot, Language.JAVA));
+    Path classPath = fileSystem.getPath(
+        generateSourceFileName(
+            RepoIndexSourcePathResolverTest.class.getName(),
+            repoRoot,
+            Language.JAVA
+        )
+    );
     when(packageResolver.getPackage(classPath)).thenThrow(new IOException());
 
     Files.createDirectories(classPath.getParent());
     Files.write(classPath, "STUB CLASS BODY".getBytes());
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
-
     // then
     assertTrue(sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class).isEmpty());
   }
@@ -176,14 +158,12 @@ class RepoIndexSourcePathResolverTest {
         givenSourceFile(KOTLIN_FIXTURES_NAME, repoRoot + "/src", Language.KOTLIN);
 
     givenRepoFile(fileSystem.getPath(repoRoot, "README.md"));
-
     // when
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
     Collection<String> sourcePathsOne =
         sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class);
     Collection<String> sourcePathsTwo = sourcePathResolver.getSourcePaths(InnerClass.class);
     Collection<String> sourcePathsThree = sourcePathResolver.getSourcePaths(KotlinClass.class);
-
     // then
     assertSinglePath(expectedSourcePathOne, sourcePathsOne);
     assertSinglePath(expectedSourcePathOne, sourcePathsTwo);
@@ -198,11 +178,9 @@ class RepoIndexSourcePathResolverTest {
         givenSourceFile(RepoIndexSourcePathResolverTest.class, repoRoot + "/src/scala");
 
     RepoIndexSourcePathResolver sourcePathResolver = newSourcePathResolver();
-
     // when
     Collection<String> sourcePaths =
         sourcePathResolver.getSourcePaths(RepoIndexSourcePathResolverTest.class);
-
     // then
     assertEquals(2, sourcePaths.size());
     assertTrue(sourcePaths.containsAll(asList(expectedJavaPath, expectedScalaPath)));
@@ -210,7 +188,8 @@ class RepoIndexSourcePathResolverTest {
 
   private RepoIndexSourcePathResolver newSourcePathResolver() {
     return new RepoIndexSourcePathResolver(
-        new RepoIndexBuilder(config, repoRoot, packageResolver, resourceResolver, fileSystem));
+        new RepoIndexBuilder(config, repoRoot, packageResolver, resourceResolver, fileSystem)
+    );
   }
 
   private String givenSourceFile(Class<?> clazz, String sourceRoot) throws IOException {
@@ -219,8 +198,7 @@ class RepoIndexSourcePathResolverTest {
 
   private String givenSourceFile(String qualifiedName, String sourceRoot, Language language)
       throws IOException {
-    Path classPath =
-        fileSystem.getPath(generateSourceFileName(qualifiedName, sourceRoot, language));
+    Path classPath = fileSystem.getPath(generateSourceFileName(qualifiedName, sourceRoot, language));
     Path packagePath = fileSystem.getPath(sourceRoot).relativize(classPath).getParent();
     when(packageResolver.getPackage(classPath)).thenReturn(packagePath);
 
@@ -235,7 +213,10 @@ class RepoIndexSourcePathResolverTest {
   }
 
   private static String generateSourceFileName(
-      String qualifiedName, String sourceRoot, Language language) {
+      String qualifiedName,
+      String sourceRoot,
+      Language language
+  ) {
     return sourceRoot
         + File.separator
         + qualifiedName.replace(".", File.separator)
@@ -243,18 +224,16 @@ class RepoIndexSourcePathResolverTest {
   }
 
   private static String getRepoRoot() {
-    String testClassLocation =
-        RepoIndexSourcePathResolverTest.class
-            .getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .getFile();
-    String mainClassLocation =
-        RepoIndexSourcePathResolver.class
-            .getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .getFile();
+    String testClassLocation = RepoIndexSourcePathResolverTest.class
+      .getProtectionDomain()
+      .getCodeSource()
+      .getLocation()
+      .getFile();
+    String mainClassLocation = RepoIndexSourcePathResolver.class
+      .getProtectionDomain()
+      .getCodeSource()
+      .getLocation()
+      .getFile();
 
     int minLength = Math.min(testClassLocation.length(), mainClassLocation.length());
     for (int i = 0; i < minLength; i++) {
@@ -266,10 +245,12 @@ class RepoIndexSourcePathResolverTest {
   }
 
   private static final class InnerClass {
-    private static final class NestedInnerClass {}
+    private static final class NestedInnerClass {
+    }
   }
 }
 
 class PackagePrivateClass {
-  class NestedIntoPackagePrivateClass {}
+  class NestedIntoPackagePrivateClass {
+  }
 }

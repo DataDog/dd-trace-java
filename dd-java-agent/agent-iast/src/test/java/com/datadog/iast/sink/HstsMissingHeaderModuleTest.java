@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.RequestEndedHandler;
 import com.datadog.iast.model.VulnerabilityType;
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class HstsMissingHeaderModuleTest extends IastModuleImplJavaTestBase {
-
   private HstsMissingHeaderModuleImpl module;
 
   @BeforeEach
@@ -42,17 +40,15 @@ class HstsMissingHeaderModuleTest extends IastModuleImplJavaTestBase {
     ctx.setxForwardedProto("https");
     ctx.setContentType("text/html");
     when(span.getTags()).thenReturn(tags("https://localhost/a", 200));
-
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
-
     // then
     assertEquals(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertNull(flow.getResult());
     verify(traceSegment).setTagTop("_dd.iast.enabled", 1);
     verify(overheadController).releaseRequest();
     verify(reporter)
-        .report(any(), argThat(vul -> vul.getType() == VulnerabilityType.HSTS_HEADER_MISSING));
+      .report(any(), argThat(vul -> vul.getType() == VulnerabilityType.HSTS_HEADER_MISSING));
   }
 
   @TableTest({
@@ -71,10 +67,8 @@ class HstsMissingHeaderModuleTest extends IastModuleImplJavaTestBase {
     ctx.setxForwardedProto("https");
     ctx.setContentType("text/html");
     when(span.getTags()).thenReturn(tags(url, status));
-
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
-
     // then
     assertEquals(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertNull(flow.getResult());
@@ -87,7 +81,6 @@ class HstsMissingHeaderModuleTest extends IastModuleImplJavaTestBase {
   void ignoreIfContextIsNull() {
     // when
     module.onRequestEnd(null, null);
-
     // then
     verifyNoInteractions(reporter, overheadController, traceSegment);
   }
@@ -111,7 +104,6 @@ class HstsMissingHeaderModuleTest extends IastModuleImplJavaTestBase {
   void testMaxAge(String value, boolean expected) {
     // when
     boolean result = HstsMissingHeaderModuleImpl.isValidMaxAge(value);
-
     // then
     assertEquals(expected, result);
   }

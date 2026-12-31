@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
-/** Helper class for extracting information of a class file */
+/**
+ * Helper class for extracting information of a class file
+ */
 public class ClassFileHelper {
   private static final int CONSTANT_POOL_COUNT_OFFSET = 8;
   private static final int CONSTANT_POOL_BASE_OFFSET = 10;
@@ -93,28 +95,36 @@ public class ClassFileHelper {
         case 5: // CONSTANT_Long
         case 6: // CONSTANT_Double
           currentOffset += 9;
-          i++; // Double slot
+          // Double slot
+          i++;
           break;
         default:
           throw new IllegalArgumentException("Unknown constant pool tag: " + tag);
       }
     }
-    currentOffset += 2; // Skip access flags
-    currentOffset += 2; // Skip this class
-    currentOffset += 2; // Skip super class
+    // Skip access flags
+    currentOffset += 2;
+    // Skip this class
+    currentOffset += 2;
+    // Skip super class
+    currentOffset += 2;
     int interfacesCount = readUnsignedShort(classFileBytes, currentOffset);
-    currentOffset += 2 + interfacesCount * 2; // Skip interfaces
+    // Skip interfaces
+    currentOffset += 2 + interfacesCount * 2;
     // skip fields
     currentOffset = skipFieldsOrMethods(classFileBytes, currentOffset);
     // skip Methods
     currentOffset = skipFieldsOrMethods(classFileBytes, currentOffset);
     int attributesCount = readUnsignedShort(classFileBytes, currentOffset);
-    currentOffset += 2; // Skip attributes count
+    // Skip attributes count
+    currentOffset += 2;
     for (int i = 0; i < attributesCount; i++) {
       int attributeNameIndex = readUnsignedShort(classFileBytes, currentOffset);
-      currentOffset += 2; // Skip attribute name index
+      // Skip attribute name index
+      currentOffset += 2;
       int attributeLength = (int) readUnsignedInt(classFileBytes, currentOffset);
-      currentOffset += 4; // Skip attribute length
+      // Skip attribute length
+      currentOffset += 4;
       if (attributeNameIndex == 0) {
         continue;
       }
@@ -128,24 +138,34 @@ public class ClassFileHelper {
         int sourceFileOffset = constantPoolOffsets[sourceFileIndex - 1];
         int sourceFileLen = readUnsignedShort(classFileBytes, sourceFileOffset + 1);
         return new String(
-            classFileBytes, sourceFileOffset + 3, sourceFileLen, StandardCharsets.UTF_8);
+            classFileBytes,
+            sourceFileOffset + 3,
+            sourceFileLen,
+            StandardCharsets.UTF_8
+        );
       }
-      currentOffset += attributeLength; // Skip attribute data
+      // Skip attribute data
+      currentOffset += attributeLength;
     }
     return null;
   }
 
   private static int skipFieldsOrMethods(byte[] classFileBytes, int currentOffset) {
     int fieldsCount = readUnsignedShort(classFileBytes, currentOffset);
-    currentOffset += 2; // Skip count
+    // Skip count
+    currentOffset += 2;
     for (int i = 0; i < fieldsCount; i++) {
-      currentOffset += 6; // Skip access flags, name index, descriptor index
+      // Skip access flags, name index, descriptor index
+      currentOffset += 6;
       int attributesCount = readUnsignedShort(classFileBytes, currentOffset);
-      currentOffset += 2; // Skip attributes count
+      // Skip attributes count
+      currentOffset += 2;
       for (int j = 0; j < attributesCount; j++) {
-        currentOffset += 2; // Skip attribute name index
+        // Skip attribute name index
+        currentOffset += 2;
         int attributeLength = (int) readUnsignedInt(classFileBytes, currentOffset);
-        currentOffset += 4 + attributeLength; // Skip attribute length and data
+        // Skip attribute length and data
+        currentOffset += 4 + attributeLength;
       }
     }
     return currentOffset;

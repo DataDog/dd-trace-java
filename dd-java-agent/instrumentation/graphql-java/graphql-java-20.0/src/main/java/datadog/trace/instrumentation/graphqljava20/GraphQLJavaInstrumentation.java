@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.graphqljava20;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -12,8 +11,9 @@ import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public class GraphQLJavaInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public GraphQLJavaInstrumentation() {
     super("graphql-java");
   }
@@ -27,15 +27,16 @@ public class GraphQLJavaInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(named("build")).and(returns(named("graphql.GraphQL"))),
-        this.getClass().getName() + "$AddInstrumentationAdvice");
+        this.getClass().getName() + "$AddInstrumentationAdvice"
+    );
   }
 
   @SuppressWarnings("unused")
   public static class AddInstrumentationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(
-        @Advice.FieldValue(value = "instrumentation", readOnly = false)
-            Instrumentation instrumentation) {
+        @Advice.FieldValue(value = "instrumentation", readOnly = false) Instrumentation instrumentation
+    ) {
       instrumentation = GraphQLInstrumentation.install(instrumentation);
     }
   }

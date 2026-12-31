@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -45,26 +44,25 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
     AtomicReference<AgentSpan> hookSpan = new AtomicReference<>();
     AtomicReference<RequestContext> hookContext = new AtomicReference<>();
     Events<Object> events = Events.get();
-    Subscription subscription =
-        tracer
-            .getSubscriptionService(RequestContextSlot.IAST)
-            .registerCallback(
-                events.requestEnded(),
-                new BiFunction<RequestContext, IGSpanInfo, Flow<Void>>() {
-                  @Override
-                  public Flow<Void> apply(RequestContext context, IGSpanInfo spanInfo) {
-                    hookCalls.incrementAndGet();
-                    hookSpan.set(activeSpan());
-                    hookContext.set(context);
-                    return Flow.ResultFlow.empty();
-                  }
-                });
-    AgentSpan request =
-        tracer
-            .buildSpan("test", "play.request")
-            .ignoreActiveSpan()
-            .withRequestContextData(RequestContextSlot.IAST, requestData)
-            .start();
+    Subscription subscription = tracer
+      .getSubscriptionService(RequestContextSlot.IAST)
+      .registerCallback(
+          events.requestEnded(),
+          new BiFunction<RequestContext, IGSpanInfo, Flow<Void>>() {
+            @Override
+            public Flow<Void> apply(RequestContext context, IGSpanInfo spanInfo) {
+              hookCalls.incrementAndGet();
+              hookSpan.set(activeSpan());
+              hookContext.set(context);
+              return Flow.ResultFlow.empty();
+            }
+          }
+      );
+    AgentSpan request = tracer
+      .buildSpan("test", "play.request")
+      .ignoreActiveSpan()
+      .withRequestContextData(RequestContextSlot.IAST, requestData)
+      .start();
     Promise<Result> promise = Promise$.MODULE$.apply();
     QueuedExecutionContext executor = new QueuedExecutionContext();
     Try<Result> outcome = new Success<>(Results.ok().asScala());
@@ -100,10 +98,9 @@ class PlayCallbackExclusionTest extends AbstractInstrumentationTest {
   @ParameterizedTest(name = "Play finisher preserves application context: failure={0}")
   @ValueSource(booleans = {false, true})
   void finisherSkipsCaptureAndPreservesApplicationContext(boolean failure) throws Exception {
-    Try<Result> outcome =
-        failure
-            ? new Failure<>(new IllegalStateException("request failed"))
-            : new Success<>(Results.notFound().asScala());
+    Try<Result> outcome = failure
+        ? new Failure<>(new IllegalStateException("request failed"))
+        : new Success<>(Results.notFound().asScala());
     Promise<Result> promise = Promise$.MODULE$.apply();
     QueuedExecutionContext executor = new QueuedExecutionContext();
     ApplicationCallback application = new ApplicationCallback();

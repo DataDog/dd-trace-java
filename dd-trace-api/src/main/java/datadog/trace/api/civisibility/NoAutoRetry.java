@@ -22,6 +22,8 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface NoAutoRetry {
-  /** Native test-framework tag equivalent to this annotation. */
+  /**
+   * Native test-framework tag equivalent to this annotation.
+   */
   String TAG = "datadog_no_auto_retry";
 }

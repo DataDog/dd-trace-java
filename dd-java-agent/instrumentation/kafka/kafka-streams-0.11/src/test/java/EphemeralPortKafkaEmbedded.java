@@ -26,7 +26,11 @@ public class EphemeralPortKafkaEmbedded extends KafkaEmbedded {
   }
 
   public EphemeralPortKafkaEmbedded(
-      int count, boolean controlledShutdown, int partitions, String... topics) {
+      int count,
+      boolean controlledShutdown,
+      int partitions,
+      String... topics
+  ) {
     super(count, controlledShutdown, partitions, topics);
     setKafkaPorts(new int[count]);
   }

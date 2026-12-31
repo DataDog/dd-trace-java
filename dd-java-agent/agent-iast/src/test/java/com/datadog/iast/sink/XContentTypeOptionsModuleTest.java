@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.RequestEndedHandler;
 import com.datadog.iast.model.VulnerabilityType;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
-
   private XContentTypeModuleImpl module;
 
   @BeforeEach
@@ -39,17 +37,14 @@ class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
     RequestEndedHandler handler = new RequestEndedHandler(dependencies);
     ctx.setContentType("text/html");
     when(span.getTags()).thenReturn(spanTags(null, 200));
-
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
-
     // then
     assertEquals(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertNull(flow.getResult());
     verify(traceSegment).setTagTop("_dd.iast.enabled", 1);
     verify(reporter)
-        .report(
-            any(), argThat(vul -> vul.getType() == VulnerabilityType.XCONTENTTYPE_HEADER_MISSING));
+      .report(any(), argThat(vul -> vul.getType() == VulnerabilityType.XCONTENTTYPE_HEADER_MISSING));
   }
 
   @TableTest({
@@ -68,10 +63,8 @@ class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
     ctx.setxForwardedProto("https");
     ctx.setContentType("text/html");
     when(span.getTags()).thenReturn(spanTags("https://localhost/a", status));
-
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
-
     // then
     assertEquals(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertNull(flow.getResult());
@@ -83,7 +76,6 @@ class XContentTypeOptionsModuleTest extends IastModuleImplJavaTestBase {
   void ignoreIfContextIsNull() {
     // when
     module.onRequestEnd(null, null);
-
     // then
     verifyNoInteractions(reporter, traceSegment);
   }

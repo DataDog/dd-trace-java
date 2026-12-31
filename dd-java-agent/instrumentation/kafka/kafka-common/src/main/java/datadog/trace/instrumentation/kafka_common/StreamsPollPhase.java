@@ -11,7 +11,8 @@ import datadog.trace.bootstrap.CallDepthThreadLocalMap;
  * already sets the one consume checkpoint, span and transaction for each record.
  */
 public final class StreamsPollPhase {
-  private StreamsPollPhase() {}
+  private StreamsPollPhase() {
+  }
 
   public static void enter() {
     CallDepthThreadLocalMap.incrementCallDepth(StreamsPollPhase.class);
@@ -21,7 +22,9 @@ public final class StreamsPollPhase {
     CallDepthThreadLocalMap.decrementCallDepth(StreamsPollPhase.class);
   }
 
-  /** Whether the current thread is in the poll phase of a Kafka Streams thread. */
+  /**
+   * Whether the current thread is in the poll phase of a Kafka Streams thread.
+   */
   public static boolean isActive() {
     return CallDepthThreadLocalMap.getCallDepth(StreamsPollPhase.class) > 0;
   }

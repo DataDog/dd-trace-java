@@ -9,17 +9,21 @@ import static datadog.trace.core.otlp.common.OtlpResourceAttributes.metricsResou
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.traceResourceAttributes;
 import static datadog.trace.core.otlp.common.OtlpResourceAttributes.visitResourceAttributes;
 import static java.util.Collections.emptyMap;
-
 import datadog.communication.serialization.GrowableBuffer;
 import datadog.communication.serialization.StreamingBuffer;
 import datadog.trace.api.Config;
 import java.util.Map;
 
-/** Provides a canned message for OpenTelemetry's "resource.proto" wire protocol. */
+/**
+ * Provides a canned message for OpenTelemetry's "resource.proto" wire protocol.
+ */
 public final class OtlpResourceProto {
-  private OtlpResourceProto() {}
+  private OtlpResourceProto() {
+  }
 
-  /** Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP logs export. */
+  /**
+   * Vendor-neutral resource (no {@code datadog.*}). Used by the OTLP logs export.
+   */
   public static final byte[] RESOURCE_MESSAGE = buildResourceMessage(Config.get(), emptyMap());
 
   /**
@@ -31,7 +35,9 @@ public final class OtlpResourceProto {
     return MetricsResource.MESSAGE;
   }
 
-  /** Built on first use, so only the OTLP metric export looks up the pod identity. */
+  /**
+   * Built on first use, so only the OTLP metric export looks up the pod identity.
+   */
   private static final class MetricsResource {
     static final byte[] MESSAGE =
         buildResourceMessage(Config.get(), metricsResourceAttributes(Config.get()));
@@ -44,7 +50,6 @@ public final class OtlpResourceProto {
    */
   public static final byte[] RESOURCE_MESSAGE_WITH_DATADOG_ATTRS =
       buildResourceMessage(Config.get(), datadogResourceAttributes(Config.get()));
-
   private static final Map<String, Object> TRACE_RESOURCE_ATTRIBUTES =
       traceResourceAttributes(Config.get());
 
@@ -64,14 +69,17 @@ public final class OtlpResourceProto {
   }
 
   static byte[] buildResourceMessage(
-      Config config, Map<String, ?> globalTags, Map<String, Object> extraAttributes) {
+      Config config,
+      Map<String, ?> globalTags,
+      Map<String, Object> extraAttributes
+  ) {
     GrowableBuffer buf = new GrowableBuffer(512);
 
-    visitResourceAttributes(
-        config,
-        globalTags,
-        extraAttributes,
-        (key, value) -> writeResourceAttribute(buf, key, value));
+    visitResourceAttributes(config, globalTags, extraAttributes, (key, value) -> writeResourceAttribute(
+        buf,
+        key,
+        value
+    ));
 
     OtlpProtoBuffer protobuf = new OtlpProtoBuffer(buf.capacity());
     int numBytes = protobuf.recordMessage(buf, 1);

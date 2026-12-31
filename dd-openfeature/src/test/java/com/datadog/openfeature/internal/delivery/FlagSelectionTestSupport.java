@@ -5,16 +5,23 @@ import com.datadog.openfeature.internal.bridge.v1.HealthMetrics;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Test helpers for the flag selection diagnostics, which are reported once per class loader. */
+/**
+ * Test helpers for the flag selection diagnostics, which are reported once per class loader.
+ */
 public final class FlagSelectionTestSupport {
-  private FlagSelectionTestSupport() {}
+  private FlagSelectionTestSupport() {
+  }
 
-  /** Forgets the diagnostics already reported, so a test sees its own first ones. */
+  /**
+   * Forgets the diagnostics already reported, so a test sees its own first ones.
+   */
   public static void resetReported() {
     FlagSelectionRequest.resetReportedForTest();
   }
 
-  /** Records the health counters it receives, as {@code name|value|reason}. */
+  /**
+   * Records the health counters it receives, as {@code name|value|reason}.
+   */
   public static final class RecordingHealthMetrics implements HealthMetrics {
     public final List<String> counts = new CopyOnWriteArrayList<>();
 

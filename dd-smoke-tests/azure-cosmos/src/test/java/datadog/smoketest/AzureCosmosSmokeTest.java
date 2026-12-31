@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.trace.test.agent.decoder.DecodedSpan;
 import datadog.trace.test.agent.decoder.DecodedTrace;
 import java.io.IOException;
@@ -43,30 +42,29 @@ class AzureCosmosSmokeTest {
   private static final String COSMOS_SPAN = "cosmosdb.query";
   private static final String HTTP_CLIENT_SPAN = "netty.client.request";
   private static final String CONTAINER = "container";
-
   private static CosmosDBEmulatorContainer emulator;
   private static LocalForwarder forwarder;
   private static Path trustStore;
-
   @RegisterExtension
-  static final SmokeCliApp app =
-      SmokeCliApp.named("azure-cosmos")
-          .jar(System.getProperty("datadog.smoketest.cosmos.shadowJar.path"))
-          // the emulator starts when the app launches, see emulatorEndpoint()
-          .placeholder("cosmos.endpoint", AzureCosmosSmokeTest::emulatorEndpoint)
-          .placeholder("cosmos.key", () -> startedEmulator().getEmulatorKey())
-          .placeholder("cosmos.truststore", () -> startedTrustStore().toString())
-          .jvmArgs(
-              "-Dcosmos.endpoint=${cosmos.endpoint}",
-              "-Dcosmos.key=${cosmos.key}",
-              "-Dcosmos.endpoint-discovery=false",
-              "-Djavax.net.ssl.trustStore=${cosmos.truststore}",
-              "-Djavax.net.ssl.trustStorePassword=${cosmos.key}",
-              "-Djavax.net.ssl.trustStoreType=PKCS12")
-          .backend(testAgent())
-          // the app may exit before sending telemetry
-          .skipTelemetryCheck()
-          .build();
+  static final SmokeCliApp app = SmokeCliApp
+    .named("azure-cosmos")
+    .jar(System.getProperty("datadog.smoketest.cosmos.shadowJar.path"))
+    // the emulator starts when the app launches, see emulatorEndpoint()
+    .placeholder("cosmos.endpoint", AzureCosmosSmokeTest::emulatorEndpoint)
+    .placeholder("cosmos.key", () -> startedEmulator().getEmulatorKey())
+    .placeholder("cosmos.truststore", () -> startedTrustStore().toString())
+    .jvmArgs(
+        "-Dcosmos.endpoint=${cosmos.endpoint}",
+        "-Dcosmos.key=${cosmos.key}",
+        "-Dcosmos.endpoint-discovery=false",
+        "-Djavax.net.ssl.trustStore=${cosmos.truststore}",
+        "-Djavax.net.ssl.trustStorePassword=${cosmos.key}",
+        "-Djavax.net.ssl.trustStoreType=PKCS12"
+    )
+    .backend(testAgent())
+    // the app may exit before sending telemetry
+    .skipTelemetryCheck()
+    .build();
 
   @AfterAll
   static void stopEmulator() throws IOException {
@@ -85,48 +83,58 @@ class AzureCosmosSmokeTest {
     for (String api : new String[] {"sync", "async"}) {
       DecodedTrace trace = waitForScenarioTrace(api);
       DecodedSpan root = scenarioRoot(trace, api);
-      List<DecodedSpan> cosmosSpans =
-          trace.getSpans().stream()
-              .filter(span -> COSMOS_SPAN.equals(span.getName()))
-              .sorted(Comparator.comparingLong(DecodedSpan::getStart))
-              .collect(toList());
+      List<DecodedSpan> cosmosSpans = trace
+        .getSpans()
+        .stream()
+        .filter(span -> COSMOS_SPAN.equals(span.getName()))
+        .sorted(Comparator.comparingLong(DecodedSpan::getStart))
+        .collect(toList());
 
       String coll = "/dbs/smoke-" + api + "-\\d+/colls/" + CONTAINER;
-      List<DecodedSpan> scenario =
-          findInOrder(
-              cosmosSpans,
-              "Create /dbs",
-              "Create /dbs/smoke-" + api + "-\\d+/colls",
-              "Create " + coll + "/docs",
-              "Read " + coll + "/docs/\\?",
-              "Upsert " + coll + "/docs",
-              "(Sql)?Query " + coll + "/docs",
-              "Create " + coll + "/docs",
-              "Read " + coll + "/docs/\\?",
-              "Delete " + coll + "/docs/\\?",
-              "Delete /dbs/smoke-" + api + "-\\d+");
-      String[] statusCodes = {"201", "201", "201", "200", "200", "200", "409", "404", "204", "204"};
+      List<DecodedSpan> scenario = findInOrder(
+          cosmosSpans,
+          "Create /dbs",
+          "Create /dbs/smoke-" + api + "-\\d+/colls",
+          "Create " + coll + "/docs",
+          "Read " + coll + "/docs/\\?",
+          "Upsert " + coll + "/docs",
+          "(Sql)?Query " + coll + "/docs",
+          "Create " + coll + "/docs",
+          "Read " + coll + "/docs/\\?",
+          "Delete " + coll + "/docs/\\?",
+          "Delete /dbs/smoke-" + api + "-\\d+"
+      );
+      String[] statusCodes =
+          {"201", "201", "201", "200", "200", "200", "409", "404", "204", "204"};
 
       for (int i = 0; i < scenario.size(); i++) {
         DecodedSpan span = scenario.get(i);
         String statusCode = statusCodes[i];
         // the 409 conflict is an error, the 404 is not
         boolean error = i == 6;
-        assertAll(
-            api + " " + span.getResource(),
-            () -> assertEquals(root.getSpanId(), span.getParentId(), "parent"),
-            () -> assertEquals("cosmosdb", span.getType()),
-            () -> assertEquals("azure-cosmos", span.getMeta().get("component")),
-            () -> assertEquals("client", span.getMeta().get("span.kind")),
-            () -> assertEquals("cosmosdb", span.getMeta().get("db.type")),
-            () -> assertEquals("gateway", span.getMeta().get("cosmosdb.connection.mode")),
-            () -> assertEquals("localhost", span.getMeta().get("peer.hostname")),
-            () -> assertEquals(statusCode, span.getMeta().get("db.response.status_code")),
-            () -> assertEquals(error ? 1 : 0, span.getError(), "error"));
+        assertAll(api + " " + span.getResource(), () -> assertEquals(
+            root.getSpanId(),
+            span.getParentId(),
+            "parent"
+        ), () -> assertEquals("cosmosdb", span.getType()), () -> assertEquals(
+            "azure-cosmos",
+            span.getMeta().get("component")
+        ), () -> assertEquals("client", span.getMeta().get("span.kind")), () -> assertEquals(
+            "cosmosdb",
+            span.getMeta().get("db.type")
+        ), () -> assertEquals("gateway", span.getMeta().get("cosmosdb.connection.mode")), () -> assertEquals(
+            "localhost",
+            span.getMeta().get("peer.hostname")
+        ), () -> assertEquals(statusCode, span.getMeta().get("db.response.status_code")), () -> assertEquals(
+            error ? 1 : 0,
+            span.getError(),
+            "error"
+        ));
       }
       assertTrue(
           scenario.get(2).getMeta().get("db.instance").startsWith("smoke-" + api + "-"),
-          "db.instance");
+          "db.instance"
+      );
       assertEquals(CONTAINER, scenario.get(2).getMeta().get("cosmosdb.container"));
 
       Set<Long> cosmosSpanIds = cosmosSpans.stream().map(DecodedSpan::getSpanId).collect(toSet());
@@ -138,12 +146,14 @@ class AzureCosmosSmokeTest {
           // the SDK's own account discovery requests are not traced
           assertTrue(
               span.getResource().contains(" /dbs"),
-              "unexpected Cosmos request " + span.getResource());
+              "unexpected Cosmos request " + span.getResource()
+          );
         } else {
           // the HTTP requests of each Cosmos request are traced under its Cosmos span
           assertTrue(
               HTTP_CLIENT_SPAN.equals(span.getName()) && cosmosSpanIds.contains(span.getParentId()),
-              "unexpected span " + span.getName() + " " + span.getResource());
+              "unexpected span " + span.getName() + " " + span.getResource()
+          );
         }
       }
     }
@@ -170,10 +180,12 @@ class AzureCosmosSmokeTest {
   }
 
   private static DecodedSpan scenarioRoot(DecodedTrace trace, String api) {
-    return trace.getSpans().stream()
-        .filter(span -> isScenarioRoot(span, api))
-        .findFirst()
-        .orElseThrow(IllegalStateException::new);
+    return trace
+      .getSpans()
+      .stream()
+      .filter(span -> isScenarioRoot(span, api))
+      .findFirst()
+      .orElseThrow(IllegalStateException::new);
   }
 
   private static boolean isScenarioRoot(DecodedSpan span, String api) {
@@ -199,9 +211,10 @@ class AzureCosmosSmokeTest {
       if (match == null) {
         fail(
             "no span with resource "
-                + resource
-                + " in order, spans were: "
-                + spans.stream().map(DecodedSpan::getResource).collect(toList()));
+            + resource
+            + " in order, spans were: "
+            + spans.stream().map(DecodedSpan::getResource).collect(toList())
+        );
       }
       found.add(match);
     }
@@ -246,43 +259,41 @@ class AzureCosmosSmokeTest {
 
   private static synchronized CosmosDBEmulatorContainer startedEmulator() {
     if (emulator == null) {
-      DockerImageName image =
-          DockerImageName.parse(System.getProperty("test.cosmosdb.image"))
-              .asCompatibleSubstituteFor("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator");
+      DockerImageName image = DockerImageName
+        .parse(System.getProperty("test.cosmosdb.image"))
+        .asCompatibleSubstituteFor("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator");
       // the Java SDK needs HTTPS, which the emulator doesn't serve by default
-      CosmosDBEmulatorContainer container =
-          new CosmosDBEmulatorContainer(image)
-              .withCommand("--protocol", "https")
-              .withExposedPorts(EMULATOR_PORT, HEALTH_PORT)
-              .waitingFor(Wait.forHttp("/ready").forPort(HEALTH_PORT))
-              .withStartupTimeout(Duration.ofMinutes(5));
+      CosmosDBEmulatorContainer container = new CosmosDBEmulatorContainer(image)
+        .withCommand("--protocol", "https")
+        .withExposedPorts(EMULATOR_PORT, HEALTH_PORT)
+        .waitingFor(Wait.forHttp("/ready").forPort(HEALTH_PORT))
+        .withStartupTimeout(Duration.ofMinutes(5));
       container.start();
       emulator = container;
     }
     return emulator;
   }
 
-  /** Relays connections accepted on localhost to the emulator. */
+  /**
+   * Relays connections accepted on localhost to the emulator.
+   */
   private static final class LocalForwarder implements AutoCloseable {
     private final ServerSocket server;
 
     LocalForwarder(String host, int port) throws IOException {
       server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
-      Thread acceptor =
-          new Thread(
-              () -> {
-                while (!server.isClosed()) {
-                  try {
-                    Socket client = server.accept();
-                    Socket target = new Socket(host, port);
-                    pipe(client, target);
-                    pipe(target, client);
-                  } catch (IOException e) {
-                    // the forwarder is closed
-                  }
-                }
-              },
-              "cosmos-emulator-forwarder");
+      Thread acceptor = new Thread(() -> {
+        while (!server.isClosed()) {
+          try {
+            Socket client = server.accept();
+            Socket target = new Socket(host, port);
+            pipe(client, target);
+            pipe(target, client);
+          } catch (IOException e) {
+            // the forwarder is closed
+          }
+        }
+      }, "cosmos-emulator-forwarder");
       acceptor.setDaemon(true);
       acceptor.start();
     }
@@ -292,25 +303,23 @@ class AzureCosmosSmokeTest {
     }
 
     private static void pipe(Socket from, Socket to) {
-      Thread pipe =
-          new Thread(
-              () -> {
-                byte[] buffer = new byte[8192];
-                try (InputStream in = from.getInputStream();
-                    OutputStream out = to.getOutputStream()) {
-                  int read;
-                  while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
-                    out.flush();
-                  }
-                } catch (IOException e) {
-                  // one side closed the connection
-                } finally {
-                  closeQuietly(from);
-                  closeQuietly(to);
-                }
-              },
-              "cosmos-emulator-pipe");
+      Thread pipe = new Thread(() -> {
+        byte[] buffer = new byte[8192];
+        try (InputStream in = from.getInputStream();
+            OutputStream out = to.getOutputStream()
+        ) {
+          int read;
+          while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+            out.flush();
+          }
+        } catch (IOException e) {
+          // one side closed the connection
+        } finally {
+          closeQuietly(from);
+          closeQuietly(to);
+        }
+      }, "cosmos-emulator-pipe");
       pipe.setDaemon(true);
       pipe.start();
     }

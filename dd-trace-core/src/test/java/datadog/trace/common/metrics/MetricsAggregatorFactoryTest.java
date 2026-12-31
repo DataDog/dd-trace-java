@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -35,7 +34,6 @@ import org.tabletest.junit.TableTest;
  * via {@code isOtlpStatsExportEnabled()} plus the reporting cadence getters.
  */
 class MetricsAggregatorFactoryTest {
-
   private static SharedCommunicationObjects sharedCommunicationObjects() {
     SharedCommunicationObjects sco = mock(SharedCommunicationObjects.class);
     sco.agentUrl = HttpUrl.parse("http://localhost:8126");
@@ -55,9 +53,11 @@ class MetricsAggregatorFactoryTest {
   void whenAllMetricsDisabledNoOpAggregatorCreated() {
     Config config = Config.get(props(TRACE_STATS_COMPUTATION_ENABLED, "false"));
 
-    MetricsAggregator aggregator =
-        MetricsAggregatorFactory.createMetricsAggregator(
-            config, sharedCommunicationObjects(), HealthMetrics.NO_OP);
+    MetricsAggregator aggregator = MetricsAggregatorFactory.createMetricsAggregator(
+        config,
+        sharedCommunicationObjects(),
+        HealthMetrics.NO_OP
+    );
 
     assertInstanceOf(NoOpMetricsAggregator.class, aggregator);
   }
@@ -67,9 +67,11 @@ class MetricsAggregatorFactoryTest {
     // tracer metrics default to enabled; OTLP span metrics default off (no OTLP trace export).
     Config config = Config.get(props());
 
-    MetricsAggregator aggregator =
-        MetricsAggregatorFactory.createMetricsAggregator(
-            config, sharedCommunicationObjects(), HealthMetrics.NO_OP);
+    MetricsAggregator aggregator = MetricsAggregatorFactory.createMetricsAggregator(
+        config,
+        sharedCommunicationObjects(),
+        HealthMetrics.NO_OP
+    );
 
     ClientStatsAggregator conflating = assertInstanceOf(ClientStatsAggregator.class, aggregator);
     assertFalse(conflating.isOtlpStatsExportEnabled());
@@ -82,22 +84,26 @@ class MetricsAggregatorFactoryTest {
   void whenOtlpTracesEnabledNoOpAggregatorCreatedByDefault() {
     Config config = Config.get(props(TRACE_OTEL_EXPORTER, "otlp"));
 
-    MetricsAggregator aggregator =
-        MetricsAggregatorFactory.createMetricsAggregator(
-            config, sharedCommunicationObjects(), HealthMetrics.NO_OP);
+    MetricsAggregator aggregator = MetricsAggregatorFactory.createMetricsAggregator(
+        config,
+        sharedCommunicationObjects(),
+        HealthMetrics.NO_OP
+    );
 
     assertInstanceOf(NoOpMetricsAggregator.class, aggregator);
   }
 
   @Test
   void whenOtlpTraceMetricsEnabledOtlpStatsMetricWriterSelected() {
-    Config config =
-        Config.get(
-            props(OTEL_TRACES_SPAN_METRICS_ENABLED, "true", OTLP_METRICS_PROTOCOL, "http/json"));
+    Config config = Config.get(
+        props(OTEL_TRACES_SPAN_METRICS_ENABLED, "true", OTLP_METRICS_PROTOCOL, "http/json")
+    );
 
-    MetricsAggregator aggregator =
-        MetricsAggregatorFactory.createMetricsAggregator(
-            config, sharedCommunicationObjects(), HealthMetrics.NO_OP);
+    MetricsAggregator aggregator = MetricsAggregatorFactory.createMetricsAggregator(
+        config,
+        sharedCommunicationObjects(),
+        HealthMetrics.NO_OP
+    );
 
     ClientStatsAggregator conflating = assertInstanceOf(ClientStatsAggregator.class, aggregator);
     assertTrue(conflating.isOtlpStatsExportEnabled());
@@ -115,16 +121,20 @@ class MetricsAggregatorFactoryTest {
     "DDAgentWriter                          | false         | false          "
   })
   void warnsAboutConflictingMetricsOnlyWithNativeWriter(
-      String writerType, boolean nativeMetrics, boolean expectedWarning) {
-    Config config =
-        Config.get(
-            props(
-                WRITER_TYPE,
-                writerType,
-                TRACE_STATS_COMPUTATION_ENABLED,
-                Boolean.toString(nativeMetrics),
-                OTEL_TRACES_SPAN_METRICS_ENABLED,
-                "true"));
+      String writerType,
+      boolean nativeMetrics,
+      boolean expectedWarning
+  ) {
+    Config config = Config.get(
+        props(
+            WRITER_TYPE,
+            writerType,
+            TRACE_STATS_COMPUTATION_ENABLED,
+            Boolean.toString(nativeMetrics),
+            OTEL_TRACES_SPAN_METRICS_ENABLED,
+            "true"
+        )
+    );
     Logger logger = (Logger) LoggerFactory.getLogger(MetricsAggregatorFactory.class);
     Level previousLevel = logger.getLevel();
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -133,13 +143,17 @@ class MetricsAggregatorFactoryTest {
     logger.setLevel(Level.WARN);
     try {
       MetricsAggregatorFactory.createMetricsAggregator(
-          config, sharedCommunicationObjects(), HealthMetrics.NO_OP);
+          config,
+          sharedCommunicationObjects(),
+          HealthMetrics.NO_OP
+      );
       assertEquals(
           expectedWarning,
-          appender.list.stream()
-              .anyMatch(event ->
-                  event.getLevel() == Level.WARN
-                      && event.getFormattedMessage().startsWith("Both OTLP trace span metrics")));
+          appender.list
+            .stream()
+            .anyMatch(event -> event.getLevel() == Level.WARN
+            && event.getFormattedMessage().startsWith("Both OTLP trace span metrics"))
+      );
     } finally {
       logger.detachAppender(appender);
       logger.setLevel(previousLevel);

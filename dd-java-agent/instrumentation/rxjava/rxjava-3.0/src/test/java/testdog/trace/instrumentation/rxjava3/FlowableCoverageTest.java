@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -71,15 +70,18 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
     RuntimeException failure = new RuntimeException("count failure");
     AtomicInteger calls = new AtomicInteger();
     try (Evidence ignored = e) {
-      Flowable<Object> source =
-          Flowable.error(() -> {
-            calls.incrementAndGet();
-            e.observe("supplier");
-            return failure;
-          });
+      Flowable<Object> source = Flowable.error(() -> {
+        calls.incrementAndGet();
+        e.observe("supplier");
+        return failure;
+      });
       Flowable<Long> counted = watch(source.count().toFlowable(), e, "count-error");
       e.release();
-      counted.test().assertNoValues().assertNotComplete().assertError(error -> error == failure);
+      counted
+        .test()
+        .assertNoValues()
+        .assertNotComplete()
+        .assertError(error -> error == failure);
       assertEquals(1, calls.get());
     }
     e.check();
@@ -91,16 +93,16 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
     AtomicInteger cancellations = new AtomicInteger();
     List<Integer> upstream = new ArrayList<>();
     try (Evidence ignored = e) {
-      Flowable<Integer> source =
-          Flowable.just(1, 2, 3)
-              .doOnNext(value -> {
-                upstream.add(value);
-                e.observe("upstream-next");
-              })
-              .doOnCancel(() -> {
-                cancellations.incrementAndGet();
-                e.observe("cancel");
-              });
+      Flowable<Integer> source = Flowable
+        .just(1, 2, 3)
+        .doOnNext(value -> {
+          upstream.add(value);
+          e.observe("upstream-next");
+        })
+        .doOnCancel(() -> {
+          cancellations.incrementAndGet();
+          e.observe("cancel");
+        });
       Flowable<Integer> taken = watch(source.take(1), e, "take");
       e.release();
       taken.test().assertResult(1);
@@ -116,13 +118,14 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
     List<String> calls = new ArrayList<>();
     try (Evidence ignored = e) {
       Flowable<Integer> reduced =
-          Flowable.just(1, 2, 3, 4)
-              .reduce((left, right) -> {
-                calls.add(left + "+" + right);
-                e.observe("reduce");
-                return left + right;
-              })
-              .toFlowable();
+          Flowable
+        .just(1, 2, 3, 4)
+        .reduce((left, right) -> {
+          calls.add(left + "+" + right);
+          e.observe("reduce");
+          return left + right;
+        })
+        .toFlowable();
       Flowable<Integer> sum = watch(reduced, e, "sum");
       e.release();
       sum.test().assertResult(10);
@@ -147,7 +150,9 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
       assertSame(e.original, Context.current());
       assertSame(e.originalSpan, activeSpan());
     } finally {
-      if (subscriber != null) subscriber.cancel();
+      if (subscriber != null) {
+        subscriber.cancel();
+      }
     }
     e.check();
   }
@@ -157,54 +162,52 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
     AtomicReference<Subscriber<? super String>> upstream = new AtomicReference<>();
     AtomicInteger subscriptions = new AtomicInteger();
     AtomicBoolean cancelled = new AtomicBoolean();
-    Subscription sourceSubscription =
-        new Subscription() {
-          @Override
-          public void request(long n) {
-            // This source emits explicitly from the delivery worker.
-          }
+    Subscription sourceSubscription = new Subscription() {
+      @Override
+      public void request(long n) {
+        // This source emits explicitly from the delivery worker.
+      }
 
-          @Override
-          public void cancel() {
-            cancelled.set(true);
-          }
-        };
+      @Override
+      public void cancel() {
+        cancelled.set(true);
+      }
+    };
     CountDownLatch start = new CountDownLatch(1);
     AtomicReference<Throwable> workerError = new AtomicReference<>();
     Context[] workerContexts = new Context[2];
     AgentSpan[] workerSpans = new AgentSpan[2];
-    Thread worker =
-        new Thread(
-            () -> {
-              try {
-                if (!start.await(5, SECONDS)) throw new IllegalStateException("start timeout");
-                workerContexts[0] = Context.current();
-                workerSpans[0] = activeSpan();
-                upstream.get().onNext("first");
-                upstream.get().onNext("last");
-                upstream.get().onComplete();
-                workerContexts[1] = Context.current();
-                workerSpans[1] = activeSpan();
-              } catch (Throwable failure) {
-                workerError.set(failure);
-              }
-            },
-            "flowable-raw-delivery");
+    Thread worker = new Thread(() -> {
+      try {
+        if (!start.await(5, SECONDS)) {
+          throw new IllegalStateException("start timeout");
+        }
+        workerContexts[0] = Context.current();
+        workerSpans[0] = activeSpan();
+        upstream.get().onNext("first");
+        upstream.get().onNext("last");
+        upstream.get().onComplete();
+        workerContexts[1] = Context.current();
+        workerSpans[1] = activeSpan();
+      } catch (Throwable failure) {
+        workerError.set(failure);
+      }
+    }, "flowable-raw-delivery");
     Evidence e = new Evidence();
     TestSubscriber<String> first = null;
     TestSubscriber<String> second = null;
     Disposable connection = null;
     try {
       ConnectableFlowable<String> published =
-          Flowable.<String>unsafeCreate(
-                  subscriber -> {
-                    subscriptions.incrementAndGet();
-                    e.observe("source-subscribe");
-                    upstream.set(subscriber);
-                    subscriber.onSubscribe(sourceSubscription);
-                  })
-              .takeLast(1)
-              .publish();
+          Flowable
+        .<String>unsafeCreate(subscriber -> {
+          subscriptions.incrementAndGet();
+          e.observe("source-subscribe");
+          upstream.set(subscriber);
+          subscriber.onSubscribe(sourceSubscription);
+        })
+        .takeLast(1)
+        .publish();
       first = watch(published, e, "first").test();
       second = watch(published, e, "second").test();
       connection = published.connect();
@@ -226,9 +229,15 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
       assertSame(e.original, Context.current());
     } finally {
       start.countDown();
-      if (first != null) first.cancel();
-      if (second != null) second.cancel();
-      if (connection != null) connection.dispose();
+      if (first != null) {
+        first.cancel();
+      }
+      if (second != null) {
+        second.cancel();
+      }
+      if (connection != null) {
+        connection.dispose();
+      }
       sourceSubscription.cancel();
       try {
         if (worker.isAlive()) {
@@ -245,9 +254,10 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
   }
 
   private static <T> Flowable<T> watch(Flowable<T> flow, Evidence e, String label) {
-    return flow.doOnNext(value -> e.observe(label + "-next"))
-        .doOnError(error -> e.observe(label + "-error"))
-        .doOnComplete(() -> e.observe(label + "-complete"));
+    return flow
+      .doOnNext(value -> e.observe(label + "-next"))
+      .doOnError(error -> e.observe(label + "-error"))
+      .doOnComplete(() -> e.observe(label + "-complete"));
   }
 
   private final class Evidence implements AutoCloseable {
@@ -295,7 +305,9 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
           trace(
               SORT_BY_START_TIME,
               span().root().operationName("parent"),
-              span().childOfIndex(0).operationName("callback")));
+              span().childOfIndex(0).operationName("callback")
+          )
+      );
     }
   }
 }

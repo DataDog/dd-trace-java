@@ -7,10 +7,8 @@ public enum UserIdCollectionMode {
   ANONYMIZATION("anonymization", "anon"),
   DISABLED("disabled"),
   SDK("sdk");
-
   private static final AtomicReference<UserIdCollectionMode> CURRENT_MODE =
       new AtomicReference<>(IDENTIFICATION);
-
   private final String[] values;
 
   UserIdCollectionMode(final String... values) {

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagMap;
@@ -24,7 +23,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class OtelHttpSemanticsTest {
-
   @ParameterizedTest
   @ValueSource(strings = {"GET", "POST", "DELETE", "PATCH", "QUERY", "CONNECT"})
   void setRequestMethodKeepsKnownMethods(String method) {
@@ -81,7 +79,9 @@ class OtelHttpSemanticsTest {
     assertEquals(expected, OtelHttpSemantics.urlOrPath(tags));
   }
 
-  /** From a span's tags as stored, it answers as it does from the same tags as a map. */
+  /**
+   * From a span's tags as stored, it answers as it does from the same tags as a map.
+   */
   @TableTest({
     "Scenario       | Http URL                 | URL path  ",
     "No URL or path |                          |           ",
@@ -98,7 +98,8 @@ class OtelHttpSemanticsTest {
 
     assertEquals(
         OtelHttpSemantics.urlOrPath((Map<String, Object>) tags),
-        OtelHttpSemantics.urlOrPath((TagStore) tags));
+        OtelHttpSemantics.urlOrPath((TagStore) tags)
+    );
   }
 
   @Test
@@ -135,24 +136,42 @@ class OtelHttpSemanticsTest {
   }
 
   @TableTest({
-    "Scenario              | Raw URL                             | Expected URL                                 ",
-    "No credentials        | http://host:8080/p                  | http://host:8080/p                           ",
-    "Username and password | http://user:pass@host/p             | http://REDACTED:REDACTED@host/p              ",
-    "Username only         | http://user@host/p                  | http://REDACTED@host/p                       ",
-    "Query and fragment    | https://u:p@host:443/a?b=c#frag     | https://REDACTED:REDACTED@host:443/a?b=c#frag",
-    "Credentials in path   | https://u:p@host/u:p@path           | https://REDACTED:REDACTED@host/u:p@path      ",
-    "Underscore host       | http://user:pass@foo_bar/p          | http://REDACTED:REDACTED@foo_bar/p           ",
-    "Underscore username   | http://user_@host/p                 | http://REDACTED@host/p                       ",
-    "Unicode host          | http://user:pass@例え.テスト/p      | http://REDACTED:REDACTED@例え.テスト/p       ",
-    "Encoded credentials   | http://u%40ser:p%40ss@foo_bar/p     | http://REDACTED:REDACTED@foo_bar/p           ",
-    "At sign in password   | http://user:p@ss@foo_bar/p          | http://REDACTED:REDACTED@foo_bar/p           ",
-    "Empty username        | http://:pass@foo_bar/p              | http://REDACTED:REDACTED@foo_bar/p           ",
-    "IPv6 host             | http://user:pass@[::1]:8080/p       | http://REDACTED:REDACTED@[::1]:8080/p        ",
-    "IPv6 username only    | http://user@[::1]:8080/p            | http://REDACTED@[::1]:8080/p                 ",
-    "Scheme relative URL   | //user:pass@foo_bar/p               | //REDACTED:REDACTED@foo_bar/p                ",
-    "At signs outside host | http://foo_bar/u:p@path?q=u:p@query | http://foo_bar/u:p@path?q=u:p@query          ",
-    "Relative path         | /u:p@path                           | /u:p@path                                    ",
-    "Opaque URI            | mailto:user:pass@host               | mailto:user:pass@host                        "
+      "Scenario              | Raw URL                             | Expected URL        "
+      + "                         ",
+      "No credentials        | http://host:8080/p                  | http://host:8080/p  "
+      + "                         ",
+      "Username and password | http://user:pass@host/p             | http://REDACTED:"
+      + "REDACTED@host/p              ",
+      "Username only         | http://user@host/p                  | http:"
+      + "//REDACTED@host/p                       ",
+      "Query and fragment    | https://u:p@host:443/a?b=c#frag     | https://REDACTED:"
+      + "REDACTED@host:443/a?b=c#frag",
+      "Credentials in path   | https://u:p@host/u:p@path           | https://REDACTED:"
+      + "REDACTED@host/u:p@path      ",
+      "Underscore host       | http://user:pass@foo_bar/p          | http://REDACTED:"
+      + "REDACTED@foo_bar/p           ",
+      "Underscore username   | http://user_@host/p                 | http:"
+      + "//REDACTED@host/p                       ",
+      "Unicode host          | http://user:pass@例え.テスト/p      | http://REDACTED:"
+      + "REDACTED@例え.テスト/p       ",
+      "Encoded credentials   | http://u%40ser:p%40ss@foo_bar/p     | http://REDACTED:"
+      + "REDACTED@foo_bar/p           ",
+      "At sign in password   | http://user:p@ss@foo_bar/p          | http://REDACTED:"
+      + "REDACTED@foo_bar/p           ",
+      "Empty username        | http://:pass@foo_bar/p              | http://REDACTED:"
+      + "REDACTED@foo_bar/p           ",
+      "IPv6 host             | http://user:pass@[::1]:8080/p       | http://REDACTED:"
+      + "REDACTED@[::1]:8080/p        ",
+      "IPv6 username only    | http://user@[::1]:8080/p            | http://REDACTED@[::"
+      + "1]:8080/p                 ",
+      "Scheme relative URL   | //user:pass@foo_bar/p               | //REDACTED:"
+      + "REDACTED@foo_bar/p                ",
+      "At signs outside host | http://foo_bar/u:p@path?q=u:p@query | http://foo_bar/u:"
+      + "p@path?q=u:p@query          ",
+      "Relative path         | /u:p@path                           | /u:p@path           "
+      + "                         ",
+      "Opaque URI            | mailto:user:pass@host               | mailto:user:"
+      + "pass@host                        "
   })
   void redactedUrlRedactsCredentials(String raw, String expected) {
     assertEquals(expected, OtelHttpSemantics.redactedUrl(URI.create(raw)));

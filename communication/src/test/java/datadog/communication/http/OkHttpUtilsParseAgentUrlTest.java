@@ -4,14 +4,12 @@ import static datadog.communication.http.OkHttpUtils.parseAgentUrl;
 import static datadog.trace.api.config.TracerConfig.TRACE_AGENT_URL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import datadog.trace.api.Config;
 import java.util.Properties;
 import okhttp3.HttpUrl;
 import org.tabletest.junit.TableTest;
 
 class OkHttpUtilsParseAgentUrlTest {
-
   // spotless:off
   @TableTest({
     "Scenario                 | agentUrl                           | expectedResolvedInfo             ",
@@ -23,8 +21,7 @@ class OkHttpUtilsParseAgentUrlTest {
     "unix domain socket       | unix:///var/run/datadog/apm.socket | http://localhost:8126/info       "
   })
   // spotless:on
-  void resolvesRelativeEndpointsAgainstParsedAgentUrl(
-      String agentUrl, String expectedResolvedInfo) {
+  void resolvesRelativeEndpointsAgainstParsedAgentUrl(String agentUrl, String expectedResolvedInfo) {
     Properties properties = new Properties();
     properties.setProperty(TRACE_AGENT_URL, agentUrl);
     Config config = Config.get(properties);

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
@@ -42,22 +41,24 @@ import org.jvnet.hk2.internal.ServiceLocatorImpl;
 class Hk2AsyncSuppressionForkedTest extends AbstractInstrumentationTest {
   @Test
   void selectsEveryActualLookupOverload() throws Exception {
-    Set<Method> expected =
-        new HashSet<>(
-            Arrays.asList(
-                ServiceLocatorImpl.class.getDeclaredMethod("getInjecteeDescriptor", Injectee.class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", ActiveDescriptor.class, ServiceHandle.class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", ActiveDescriptor.class, ServiceHandle.class, Injectee.class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", Class.class, Annotation[].class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", Type.class, Annotation[].class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", Class.class, String.class, Annotation[].class),
-                ServiceLocatorImpl.class.getDeclaredMethod(
-                    "getService", Type.class, String.class, Annotation[].class)));
+    Set<Method> expected = new HashSet<>(Arrays.asList(
+        ServiceLocatorImpl.class.getDeclaredMethod("getInjecteeDescriptor", Injectee.class),
+        ServiceLocatorImpl.class
+          .getDeclaredMethod("getService", ActiveDescriptor.class, ServiceHandle.class),
+        ServiceLocatorImpl.class
+          .getDeclaredMethod(
+              "getService",
+              ActiveDescriptor.class,
+              ServiceHandle.class,
+              Injectee.class
+          ),
+        ServiceLocatorImpl.class.getDeclaredMethod("getService", Class.class, Annotation[].class),
+        ServiceLocatorImpl.class.getDeclaredMethod("getService", Type.class, Annotation[].class),
+        ServiceLocatorImpl.class
+          .getDeclaredMethod("getService", Class.class, String.class, Annotation[].class),
+        ServiceLocatorImpl.class
+          .getDeclaredMethod("getService", Type.class, String.class, Annotation[].class)
+    ));
     Set<Method> selected = new HashSet<>();
     AtomicInteger registrations = new AtomicInteger();
     Hk2AsyncSuppressionInstrumentation instrumentation = new Hk2AsyncSuppressionInstrumentation();
@@ -102,23 +103,22 @@ class Hk2AsyncSuppressionForkedTest extends AbstractInstrumentationTest {
           when(injectee.getRequiredQualifiers()).thenReturn(Collections.emptySet());
           lookup = () -> locator.getInjecteeDescriptor(injectee);
         } else {
-          ParameterizedType contract =
-              new ParameterizedType() {
-                @Override
-                public Type getRawType() {
-                  return observation.requiredType();
-                }
+          ParameterizedType contract = new ParameterizedType() {
+            @Override
+            public Type getRawType() {
+              return observation.requiredType();
+            }
 
-                @Override
-                public Type[] getActualTypeArguments() {
-                  return new Type[] {String.class};
-                }
+            @Override
+            public Type[] getActualTypeArguments() {
+              return new Type[] {String.class};
+            }
 
-                @Override
-                public Type getOwnerType() {
-                  return null;
-                }
-              };
+            @Override
+            public Type getOwnerType() {
+              return null;
+            }
+          };
           lookup = () -> locator.getService(contract);
         }
         try (ContextScope ignored = observation.caller.attach()) {

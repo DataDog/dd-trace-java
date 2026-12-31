@@ -6,7 +6,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import datadog.trace.bootstrap.AgentJar;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(30)
 class ListIntegrationsTest {
-
   @Test
   void listIntegrationsPrintsNoErrors() throws Exception {
     ByteArrayOutputStream testOutput = new ByteArrayOutputStream();
@@ -27,7 +25,9 @@ class ListIntegrationsTest {
             emptyList(),
             singletonList("-li"),
             emptyMap(),
-            new PrintStream(testOutput)));
+            new PrintStream(testOutput)
+        )
+    );
     assertFalse(new String(testOutput.toByteArray()).contains("ERROR"));
   }
 }

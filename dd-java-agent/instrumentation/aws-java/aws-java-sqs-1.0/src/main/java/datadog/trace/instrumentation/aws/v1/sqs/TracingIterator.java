@@ -16,7 +16,6 @@ import static datadog.trace.instrumentation.aws.v1.sqs.SqsDecorator.SQS_INBOUND_
 import static datadog.trace.instrumentation.aws.v1.sqs.SqsDecorator.SQS_TIME_IN_QUEUE_OPERATION;
 import static datadog.trace.instrumentation.aws.v1.sqs.SqsDecorator.TIME_IN_QUEUE_ENABLED;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import com.amazonaws.services.sqs.model.Message;
 import datadog.context.Context;
 import datadog.context.propagation.Propagators;
@@ -34,7 +33,6 @@ import org.slf4j.LoggerFactory;
 
 public class TracingIterator<L extends Iterator<Message>> implements Iterator<Message> {
   private static final Logger log = LoggerFactory.getLogger(TracingIterator.class);
-
   protected final L delegate;
   private final String queueUrl;
   private AgentSpanContext batchContext;
@@ -72,7 +70,8 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
     try {
       if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
         AgentTracer.get().closePrevious(true);
-      } else if (message == null) { // previous message span was the last
+      } else if (message == null) {
+        // previous message span was the last
         final AgentSpan previousSpan = AgentSpan.fromContext(Context.root().swap());
         if (previousSpan != null) {
           previousSpan.finishWithEndToEnd();
@@ -83,10 +82,9 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
         PathwayContext pathwayContext = null;
         if (batchContext == null) {
           // first grab any incoming distributed context
-          AgentSpanContext spanContext =
-              Config.get().isSqsPropagationEnabled()
-                  ? extractContextAndGetSpanContext(message, GETTER)
-                  : null;
+          AgentSpanContext spanContext = Config.get().isSqsPropagationEnabled()
+              ? extractContextAndGetSpanContext(message, GETTER)
+              : null;
           // The pathway context belongs to this message only. Take it off the batch context so
           // the spans of the other messages in the batch don't inherit it.
           pathwayContext = detachPathwayContext(spanContext);
@@ -94,12 +92,12 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
           if (TIME_IN_QUEUE_ENABLED) {
             long timeInQueueStart = GETTER.extractTimeInQueueStart(message);
             if (timeInQueueStart > 0) {
-              queueSpan =
-                  startSpan(
-                      COMPONENT_NAME.toString(),
-                      SQS_TIME_IN_QUEUE_OPERATION,
-                      spanContext,
-                      MILLISECONDS.toMicros(timeInQueueStart));
+              queueSpan = startSpan(
+                  COMPONENT_NAME.toString(),
+                  SQS_TIME_IN_QUEUE_OPERATION,
+                  spanContext,
+                  MILLISECONDS.toMicros(timeInQueueStart)
+              );
               BROKER_DECORATE.afterStart(queueSpan);
               BROKER_DECORATE.onTimeInQueue(queueSpan, queueUrl);
               spanContext = queueSpan.spanContext();
@@ -109,11 +107,11 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
           }
           // re-use this context for any other messages received in this batch
           batchContext = spanContext;
-        } else if (traceConfig().isDataStreamsEnabled() && Config.get().isSqsPropagationEnabled()) {
+        } else if (traceConfig().isDataStreamsEnabled()
+            && Config.get().isSqsPropagationEnabled()) {
           pathwayContext = extractPathwayContext(message);
         }
         AgentSpan span = startSpan(COMPONENT_NAME.toString(), SQS_INBOUND_OPERATION, batchContext);
-
         // Only build the DSM tags and context when DSM is on: with it off the checkpoint is a
         // no-op, but the arguments were still built for every message.
         if (traceConfig().isDataStreamsEnabled()) {
@@ -157,9 +155,10 @@ public class TracingIterator<L extends Iterator<Message>> implements Iterator<Me
   }
 
   private static PathwayContext extractPathwayContext(Message message) {
-    AgentSpan extracted =
-        AgentSpan.fromContext(
-            Propagators.forConcern(DSM_CONCERN).extract(Context.root(), message, GETTER));
+    AgentSpan extracted = AgentSpan.fromContext(Propagators
+      .forConcern(DSM_CONCERN)
+      .extract(Context.root(), message, GETTER)
+    );
     return extracted == null ? null : extracted.spanContext().getPathwayContext();
   }
 

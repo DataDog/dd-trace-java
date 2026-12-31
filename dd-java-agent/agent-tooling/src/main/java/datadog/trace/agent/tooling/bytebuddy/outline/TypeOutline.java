@@ -2,7 +2,6 @@ package datadog.trace.agent.tooling.bytebuddy.outline;
 
 import static datadog.trace.agent.tooling.bytebuddy.outline.AnnotationOutline.annotationOutline;
 import static datadog.trace.agent.tooling.bytebuddy.outline.TypeFactory.findType;
-
 import datadog.instrument.classmatch.ClassOutline;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,34 +16,33 @@ import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.description.type.TypeList;
 import net.bytebuddy.jar.asm.Opcodes;
 
-/** Provides an outline of a type; i.e. the named elements making up its structure. */
+/**
+ * Provides an outline of a type; i.e. the named elements making up its structure.
+ */
 final class TypeOutline extends WithName {
-  private static final int ALLOWED_TYPE_MODIFIERS = 0x0000ffdf; // excludes ACC_SUPER
-
+  // excludes ACC_SUPER
+  private static final int ALLOWED_TYPE_MODIFIERS = 0x0000ffdf;
   static final TypeList.Generic NO_TYPES = new TypeList.Generic.Empty();
   static final AnnotationList NO_ANNOTATIONS = new AnnotationList.Empty();
-
   private static final FieldList<FieldDescription.InDefinedShape> NO_FIELDS =
       new FieldList.Empty<>();
   private static final MethodList<MethodDescription.InDefinedShape> NO_METHODS =
       new MethodList.Empty<>();
-
   private final int modifiers;
   private final String superName;
   private final String[] interfaces;
-
   // Members declared one by one (visitor and loaded-class parsing); created on first declaration.
   private List<AnnotationDescription> declaredAnnotations;
   private List<FieldDescription.InDefinedShape> declaredFields;
   private List<MethodDescription.InDefinedShape> declaredMethods;
-
   /**
    * Library outline whose members haven't been adapted yet. Fields, methods, and annotations are
    * adapted on first request, so an outline matched only on name and hierarchy never builds them.
    */
   private volatile ClassOutline pendingMembers;
-
-  /** Members adapted from {@link #pendingMembers}; immutable once published. */
+  /**
+   * Members adapted from {@link #pendingMembers}; immutable once published.
+   */
   private volatile Members members;
 
   TypeOutline(int access, String internalName, String superName, String[] interfaces) {
@@ -54,7 +52,9 @@ final class TypeOutline extends WithName {
     this.interfaces = interfaces;
   }
 
-  /** Adapts simpler {@link ClassOutline} structure to existing {@link TypeOutline}. */
+  /**
+   * Adapts simpler {@link ClassOutline} structure to existing {@link TypeOutline}.
+   */
   public TypeOutline(ClassOutline outline) {
     super(outline.className.replace('/', '.'));
     this.modifiers = outline.access & ALLOWED_TYPE_MODIFIERS;
@@ -86,7 +86,9 @@ final class TypeOutline extends WithName {
     return m;
   }
 
-  /** Fields, methods, and annotations adapted from a library outline. */
+  /**
+   * Fields, methods, and annotations adapted from a library outline.
+   */
   private static final class Members {
     final AnnotationList annotations;
     final FieldList<FieldDescription.InDefinedShape> fields;
@@ -94,7 +96,6 @@ final class TypeOutline extends WithName {
 
     Members(TypeOutline type, ClassOutline outline) {
       this.annotations = annotationList(outline.annotations);
-
       // sizes are known up front, so plain arrays; the Explicit lists wrap them without copying
       int fieldCount = outline.fields.length;
       if (fieldCount == 0) {
@@ -143,9 +144,8 @@ final class TypeOutline extends WithName {
         return NO_ANNOTATIONS;
       }
       return new AnnotationList.Explicit(
-          count == annotationArray.length
-              ? annotationArray
-              : Arrays.copyOf(annotationArray, count));
+          count == annotationArray.length ? annotationArray : Arrays.copyOf(annotationArray, count)
+      );
     }
   }
 

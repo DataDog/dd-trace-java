@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
@@ -47,12 +46,12 @@ import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Unit tests for {@link JettyBlockResponseHelper} and {@link JettyBlockResponseFunction}. */
+/**
+ * Unit tests for {@link JettyBlockResponseHelper} and {@link JettyBlockResponseFunction}.
+ */
 class JettyBlockResponseHelperTest {
-
   private static final Flow.Action.RequestBlockingAction RBA =
       new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
-
   private int blockFailures;
 
   @TableTest({
@@ -64,16 +63,23 @@ class JettyBlockResponseHelperTest {
     "auto prefers json   | AUTO         | 'text/html;q=0.5,application/json' | JSON         "
   })
   void writesTemplateWithContentHeaders(
-      BlockingContentType contentType, String accept, TemplateType expectedType) {
+      BlockingContentType contentType,
+      String accept,
+      TemplateType expectedType
+  ) {
     FakeRequest request = new FakeRequest("GET", accept);
     FakeResponse response = new FakeResponse();
     response.headers.put("X-App-Header", "app");
     FakeSegment segment = new FakeSegment();
 
-    boolean committed =
-        new JettyBlockResponseFunction(request.proxy, response.proxy)
-            .tryCommitBlockingResponse(
-                segment.proxy, 418, contentType, singletonMap("X-Extra", "value"), "rid-1");
+    boolean committed = new JettyBlockResponseFunction(request.proxy, response.proxy)
+      .tryCommitBlockingResponse(
+          segment.proxy,
+          418,
+          contentType,
+          singletonMap("X-Extra", "value"),
+          "rid-1"
+      );
 
     assertTrue(committed);
     byte[] expectedBody = BlockingActionHelper.getTemplate(expectedType, "rid-1");
@@ -84,9 +90,12 @@ class JettyBlockResponseHelperTest {
     assertEquals("value", response.headers.get("X-Extra"));
     assertEquals(
         BlockingActionHelper.getContentType(expectedType),
-        response.headers.get(HttpHeader.CONTENT_TYPE));
+        response.headers.get(HttpHeader.CONTENT_TYPE)
+    );
     assertEquals(
-        String.valueOf(expectedBody.length), response.headers.get(HttpHeader.CONTENT_LENGTH));
+        String.valueOf(expectedBody.length),
+        response.headers.get(HttpHeader.CONTENT_LENGTH)
+    );
     assertEquals(1, response.writes.size());
     assertTrue(response.lastFlags.get(0));
     assertArrayEquals(expectedBody, response.writes.get(0));
@@ -105,14 +114,14 @@ class JettyBlockResponseHelperTest {
     FakeResponse response = new FakeResponse();
     FakeSegment segment = new FakeSegment();
 
-    boolean committed =
-        brf(new FakeRequest("GET", "text/html"), response)
-            .tryCommitBlockingResponse(
-                segment.proxy,
-                301,
-                BlockingContentType.NONE,
-                singletonMap("Location", "https://example.com/"),
-                null);
+    boolean committed = brf(new FakeRequest("GET", "text/html"), response)
+      .tryCommitBlockingResponse(
+          segment.proxy,
+          301,
+          BlockingContentType.NONE,
+          singletonMap("Location", "https://example.com/"),
+          null
+      );
 
     assertTrue(committed);
     assertEquals(301, response.status);
@@ -139,9 +148,14 @@ class JettyBlockResponseHelperTest {
     FakeResponse response = new FakeResponse();
     response.committed = true;
 
-    assertNull(
-        JettyBlockResponseHelper.prepareBlockResponse(
-            request.proxy, response.proxy, 403, BlockingContentType.JSON, emptyMap(), null));
+    assertNull(JettyBlockResponseHelper.prepareBlockResponse(
+        request.proxy,
+        response.proxy,
+        403,
+        BlockingContentType.JSON,
+        emptyMap(),
+        null
+    ));
     assertNull(request.attributes.get(DD_IGNORE_COMMIT_ATTRIBUTE));
     assertEquals(0, response.resets);
   }
@@ -149,14 +163,14 @@ class JettyBlockResponseHelperTest {
   @Test
   void prepareDoesNotWrite() {
     FakeResponse response = new FakeResponse();
-    ByteBuffer body =
-        JettyBlockResponseHelper.prepareBlockResponse(
-            new FakeRequest("GET", null).proxy,
-            response.proxy,
-            403,
-            BlockingContentType.JSON,
-            emptyMap(),
-            null);
+    ByteBuffer body = JettyBlockResponseHelper.prepareBlockResponse(
+        new FakeRequest("GET", null).proxy,
+        response.proxy,
+        403,
+        BlockingContentType.JSON,
+        emptyMap(),
+        null
+    );
 
     assertArrayEquals(BlockingActionHelper.getTemplate(TemplateType.JSON, null), toBytes(body));
     assertTrue(response.writes.isEmpty());
@@ -203,14 +217,15 @@ class JettyBlockResponseHelperTest {
     FakeResponse response = new FakeResponse();
     response.writeThrows = new WritePendingException();
 
-    assertFalse(
-        brf(request, response)
-            .tryCommitBlockingResponse(
-                new FakeSegment().proxy,
-                403,
-                BlockingContentType.JSON,
-                singletonMap("X-Extra", "value"),
-                null));
+    assertFalse(brf(request, response)
+      .tryCommitBlockingResponse(
+          new FakeSegment().proxy,
+          403,
+          BlockingContentType.JSON,
+          singletonMap("X-Extra", "value"),
+          null
+      )
+    );
 
     assertEquals(2, response.resets, "prepared, then reset again before failing open");
     assertEquals(0, response.status);
@@ -249,11 +264,14 @@ class JettyBlockResponseHelperTest {
     request.headersFailure = new IllegalStateException("headers");
     FakeResponse response = new FakeResponse();
 
-    assertThrows(
-        IllegalStateException.class,
-        () ->
-            JettyBlockResponseHelper.prepareBlockResponse(
-                request.proxy, response.proxy, 403, BlockingContentType.JSON, emptyMap(), null));
+    assertThrows(IllegalStateException.class, () -> JettyBlockResponseHelper.prepareBlockResponse(
+        request.proxy,
+        response.proxy,
+        403,
+        BlockingContentType.JSON,
+        emptyMap(),
+        null
+    ));
     assertNull(request.attributes.get(DD_IGNORE_COMMIT_ATTRIBUTE));
     assertEquals(0, response.resets);
   }
@@ -264,11 +282,14 @@ class JettyBlockResponseHelperTest {
     FakeResponse response = new FakeResponse();
     response.resetFailure = new IllegalStateException("committed");
 
-    assertThrows(
-        IllegalStateException.class,
-        () ->
-            JettyBlockResponseHelper.prepareBlockResponse(
-                request.proxy, response.proxy, 403, BlockingContentType.JSON, emptyMap(), null));
+    assertThrows(IllegalStateException.class, () -> JettyBlockResponseHelper.prepareBlockResponse(
+        request.proxy,
+        response.proxy,
+        403,
+        BlockingContentType.JSON,
+        emptyMap(),
+        null
+    ));
     assertNull(request.attributes.get(DD_IGNORE_COMMIT_ATTRIBUTE));
   }
 
@@ -282,7 +303,10 @@ class JettyBlockResponseHelperTest {
     assertTrue(commit(brf, segment), "the write was accepted");
     assertNotNull(response.pending, "the write callback is still pending");
     assertSame(
-        NON_BLOCKING, response.pending.getInvocationType(), "no wrapper: the type of onWritten");
+        NON_BLOCKING,
+        response.pending.getInvocationType(),
+        "no wrapper: the type of onWritten"
+    );
     assertEquals(0, segment.effectivelyBlockedCalls);
     assertTrue(brf.isBlockingResponseInitiated());
 
@@ -381,11 +405,10 @@ class JettyBlockResponseHelperTest {
     try {
       List<Future<Boolean>> claims = new ArrayList<>();
       for (int i = 0; i < threads; i++) {
-        claims.add(
-            executor.submit(() -> {
-              start.await();
-              return brf.tryClaim();
-            }));
+        claims.add(executor.submit(() -> {
+          start.await();
+          return brf.tryClaim();
+        }));
       }
       start.countDown();
       int winners = 0;
@@ -533,19 +556,26 @@ class JettyBlockResponseHelperTest {
     assertSame(
         BLOCKING,
         response.pending.getInvocationType(),
-        "onWritten is NOOP, but the write callback may replay the BLOCKING Handler completion");
+        "onWritten is NOOP, but the write callback may replay the BLOCKING Handler completion"
+    );
   }
 
-  /** A callback keeping the default {@code BLOCKING} invocation type. */
+  /**
+   * A callback keeping the default {@code BLOCKING} invocation type.
+   */
   private static Callback blockingCallback() {
-    return new Callback() {};
+    return new Callback() {
+    };
   }
 
-  /** A {@link JettyBlockResponseFunction} with an installed {@link JettyDeferredCompletion}. */
+  /**
+   * A {@link JettyBlockResponseFunction} with an installed {@link JettyDeferredCompletion}.
+   */
   private static final class DeferredFixture {
-    /** Records {@code effectivelyBlocked()} calls and delegate completions, in order. */
+    /**
+     * Records {@code effectivelyBlocked()} calls and delegate completions, in order.
+     */
     final List<String> events = new ArrayList<>();
-
     final FakeSegment segment = new FakeSegment();
     final JettyBlockResponseFunction brf;
     final JettyDeferredCompletion wrapper;
@@ -555,26 +585,23 @@ class JettyBlockResponseHelperTest {
     DeferredFixture(FakeResponse response) {
       brf = new JettyBlockResponseFunction(new FakeRequest("GET", null).proxy, response.proxy);
       segment.onEffectivelyBlocked = () -> events.add("effectivelyBlocked");
-      Callback delegate =
-          proxy(
-              Callback.class,
-              (name, args) -> {
-                switch (name) {
-                  case "succeeded":
-                    events.add(name);
-                    claimedOnCompletion = brf.isBlockingResponseInitiated();
-                    return null;
-                  case "failed":
-                    events.add(name);
-                    failure = (Throwable) args[0];
-                    claimedOnCompletion = brf.isBlockingResponseInitiated();
-                    return null;
-                  case "getInvocationType":
-                    return NON_BLOCKING;
-                  default:
-                    return null;
-                }
-              });
+      Callback delegate = proxy(Callback.class, (name, args) -> {
+        switch (name) {
+          case "succeeded":
+            events.add(name);
+            claimedOnCompletion = brf.isBlockingResponseInitiated();
+            return null;
+          case "failed":
+            events.add(name);
+            failure = (Throwable) args[0];
+            claimedOnCompletion = brf.isBlockingResponseInitiated();
+            return null;
+          case "getInvocationType":
+            return NON_BLOCKING;
+          default:
+            return null;
+        }
+      });
       wrapper = (JettyDeferredCompletion) brf.deferCompletion(delegate);
     }
   }
@@ -593,32 +620,34 @@ class JettyBlockResponseHelperTest {
 
   private static boolean commit(JettyBlockResponseFunction brf, FakeSegment segment, int status) {
     return brf.tryCommitBlockingResponse(
-        segment.proxy, status, BlockingContentType.AUTO, emptyMap(), null);
+        segment.proxy,
+        status,
+        BlockingContentType.AUTO,
+        emptyMap(),
+        null
+    );
   }
 
-  /** A request context counting {@code block_failure} reports. */
+  /**
+   * A request context counting {@code block_failure} reports.
+   */
   private RequestContext requestContext(FakeSegment segment) {
-    AppSecContext appSecCtx =
-        proxy(
-            AppSecContext.class,
-            (name, args) -> {
-              if ("reportBlockFailure".equals(name)) {
-                blockFailures++;
-              }
-              return null;
-            });
-    return proxy(
-        RequestContext.class,
-        (name, args) -> {
-          switch (name) {
-            case "getTraceSegment":
-              return segment.proxy;
-            case "getData":
-              return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
-            default:
-              return null;
-          }
-        });
+    AppSecContext appSecCtx = proxy(AppSecContext.class, (name, args) -> {
+      if ("reportBlockFailure".equals(name)) {
+        blockFailures++;
+      }
+      return null;
+    });
+    return proxy(RequestContext.class, (name, args) -> {
+      switch (name) {
+        case "getTraceSegment":
+          return segment.proxy;
+        case "getData":
+          return args[0] == RequestContextSlot.APPSEC ? appSecCtx : null;
+        default:
+          return null;
+      }
+    });
   }
 
   private static Context context(RequestContext reqCtx) {

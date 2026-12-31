@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.propagation.PropagationModuleImpl;
 import com.datadog.iast.protobuf.Test2;
 import com.datadog.iast.protobuf.Test3;
@@ -34,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
-
   private PropagationModule propagation;
   private IastMetricCollector collector;
 
@@ -51,10 +49,8 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
     // given
     GrpcRequestMessageHandler handler = new GrpcRequestMessageHandler();
     clearIastModules();
-
     // when
     handler.apply(reqCtx, new HashMap<>());
-
     // then
     verifyNoInteractions(propagation, collector);
   }
@@ -63,10 +59,8 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
   void theHandlerDoesNothingWithNullValues() {
     // given
     GrpcRequestMessageHandler handler = new GrpcRequestMessageHandler();
-
     // when
     handler.apply(reqCtx, null);
-
     // then
     verifyNoInteractions(propagation, collector);
   }
@@ -77,13 +71,15 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
     // given
     Map<String, String> target = new HashMap<>();
     GrpcRequestMessageHandler handler = new GrpcRequestMessageHandler();
-
     // when
     handler.apply(reqCtx, target);
-
     // then
-    verify(propagation)
-        .taintObjectDeeply(eq(ctx), same(target), eq(GRPC_BODY), any(Predicate.class));
+    verify(propagation).taintObjectDeeply(
+        eq(ctx),
+        same(target),
+        eq(GRPC_BODY),
+        any(Predicate.class)
+    );
   }
 
   @TableTest({
@@ -99,18 +95,14 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
     VisitableClass nonProtobufMessage = new VisitableClass();
     nonProtobufMessage.setName("test");
     Predicate<Class<?>> filter = GrpcRequestMessageHandler::visitProtobufArtifact;
-
     // when: the message is not a protobuf instance
     ObjectVisitor.visit(nonProtobufMessage, visitor, filter);
-
     // then: only the root object is visited
     verify(visitor).visit("root", nonProtobufMessage);
     verifyNoMoreInteractions(visitor);
     clearInvocations(visitor);
-
     // when: the message is a protobuf message
     ObjectVisitor.visit(protobufMessage, visitor, filter);
-
     // then: all the properties are visited
     verify(visitor).visit("root", protobufMessage);
     verify(visitor).visit("root.child_.optional_", "optional");
@@ -131,10 +123,8 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
     // given
     Object message = protobufVersion.buildMessage();
     GrpcRequestMessageHandler handler = new GrpcRequestMessageHandler();
-
     // when
     handler.apply(reqCtx, message);
-
     // then
     verify(collector).addMetric(IastMetric.EXECUTED_SOURCE, GRPC_BODY, 6);
   }
@@ -143,40 +133,40 @@ class GrpcRequestMessageHandlerTest extends IastModuleImplJavaTestBase {
   void visitProtobufArtifactHandlesClassesWithoutSuperclass() {
     // when
     boolean result = GrpcRequestMessageHandler.visitProtobufArtifact(Object.class);
-
     // then
     assertFalse(result);
   }
 
-  /** Protobuf syntax version, used to build the matching test message. */
+  /**
+   * Protobuf syntax version, used to build the matching test message.
+   */
   enum ProtobufVersion {
     PROTO2,
     PROTO3;
-
     Object buildMessage() {
       return this == PROTO2 ? buildProto2Message() : buildProto3Message();
     }
   }
 
   private static Test2.Proto2Parent buildProto2Message() {
-    Test2.Proto2Child child =
-        Test2.Proto2Child.newBuilder()
-            .setOptional("optional")
-            .setRequired("required")
-            .addAllRepeated(asList("repeated0", "repeated1"))
-            .putMap("key", "value")
-            .build();
+    Test2.Proto2Child child = Test2.Proto2Child
+      .newBuilder()
+      .setOptional("optional")
+      .setRequired("required")
+      .addAllRepeated(asList("repeated0", "repeated1"))
+      .putMap("key", "value")
+      .build();
     return Test2.Proto2Parent.newBuilder().setChild(child).build();
   }
 
   private static Test3.Proto3Parent buildProto3Message() {
-    Test3.Proto3Child child =
-        Test3.Proto3Child.newBuilder()
-            .setOptional("optional")
-            .setRequired("required")
-            .addAllRepeated(asList("repeated0", "repeated1"))
-            .putMap("key", "value")
-            .build();
+    Test3.Proto3Child child = Test3.Proto3Child
+      .newBuilder()
+      .setOptional("optional")
+      .setRequired("required")
+      .addAllRepeated(asList("repeated0", "repeated1"))
+      .putMap("key", "value")
+      .build();
     return Test3.Proto3Parent.newBuilder().setChild(child).build();
   }
 }

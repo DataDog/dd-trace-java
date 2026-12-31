@@ -24,7 +24,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.config.AppSecModuleConfigurer;
 import com.datadog.appsec.config.TraceSegmentPostProcessor;
 import com.datadog.appsec.event.ChangeableFlow;
@@ -55,7 +54,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
-/** Tests WAF context creation and reuse across handle replacement. */
+/**
+ * Tests WAF context creation and reuse across handle replacement.
+ */
 class WAFModuleHandleReloadRaceTest {
   private WafHandle initialHandle;
   private WafBuilder builder;
@@ -75,29 +76,29 @@ class WAFModuleHandleReloadRaceTest {
     loadConfig("/test_multi_config.json");
     module = new WAFModule();
     module.setWafBuilder(builder);
-    module.config(
-        new AppSecModuleConfigurer() {
-          @Override
-          public void addSubConfigListener(
-              String key, AppSecModuleConfigurer.SubconfigListener value) {
-            listener = value;
-          }
+    module.config(new AppSecModuleConfigurer() {
+      @Override
+      public void addSubConfigListener(String key, AppSecModuleConfigurer.SubconfigListener value) {
+        listener = value;
+      }
 
-          @Override
-          public void addTraceSegmentPostProcessor(TraceSegmentPostProcessor interceptor) {}
-        });
+      @Override
+      public void addTraceSegmentPostProcessor(TraceSegmentPostProcessor interceptor) {}
+    });
     callback = module.getDataSubscriptions().iterator().next();
     initialHandle = currentHandle();
   }
 
   private void loadConfig(String resource) throws Exception {
     try (InputStream stream = getClass().getResourceAsStream(resource)) {
-      Map<String, Object> config =
-          new Moshi.Builder()
-              .build()
-              .<Map<String, Object>>adapter(
-                  Types.newParameterizedType(Map.class, String.class, Object.class))
-              .fromJson(Okio.buffer(Okio.source(stream)));
+      Map<String, Object> config = new Moshi.Builder()
+        .build()
+        .<Map<String, Object>>adapter(Types.newParameterizedType(
+            Map.class,
+            String.class,
+            Object.class
+        ))
+        .fromJson(Okio.buffer(Okio.source(stream)));
       builder.addOrUpdateConfig("test", config);
     }
   }
@@ -135,7 +136,10 @@ class WAFModuleHandleReloadRaceTest {
   }
 
   private ChangeableFlow evaluate(
-      AppSecRequestContext requestContext, GatewayContext gatewayContext, DataBundle data) {
+      AppSecRequestContext requestContext,
+      GatewayContext gatewayContext,
+      DataBundle data
+  ) {
     ChangeableFlow flow = new ChangeableFlow();
     callback.onDataAvailable(flow, requestContext, data, gatewayContext);
     return flow;
@@ -147,17 +151,18 @@ class WAFModuleHandleReloadRaceTest {
     CountDownLatch creating = new CountDownLatch(1);
     CountDownLatch replaced = new CountDownLatch(1);
     GatewayContext rasp = new GatewayContext(false, RuleType.SQL_INJECTION);
-    doAnswer(
-            invocation -> {
-              creating.countDown();
-              assertTrue(replaced.await(10, TimeUnit.SECONDS));
-              return invocation.callRealMethod();
-            })
-        .when(requestContext)
-        .getOrCreateWafContext(eq(initialHandle), anyBoolean(), eq(true));
-    FutureTask<ChangeableFlow> evaluation =
-        new FutureTask<>(
-            () -> evaluate(requestContext, rasp, MapDataBundle.of(USER_ID, "user-to-block-1")));
+    doAnswer(invocation -> {
+      creating.countDown();
+      assertTrue(replaced.await(10, TimeUnit.SECONDS));
+      return invocation.callRealMethod();
+    })
+      .when(requestContext)
+      .getOrCreateWafContext(eq(initialHandle), anyBoolean(), eq(true));
+    FutureTask<ChangeableFlow> evaluation = new FutureTask<>(() -> evaluate(
+        requestContext,
+        rasp,
+        MapDataBundle.of(USER_ID, "user-to-block-1")
+    ));
     Thread thread = new Thread(evaluation, "waf-context-creation-test");
     thread.start();
     try {
@@ -192,8 +197,8 @@ class WAFModuleHandleReloadRaceTest {
     IllegalStateException rejection =
         assertThrows(IllegalStateException.class, () -> new WafContext(initialHandle));
     when(request.getOrCreateWafContext(eq(initialHandle), anyBoolean(), anyBoolean()))
-        .thenThrow(rejection)
-        .thenThrow(new AssertionError("must not retry the same handle"));
+      .thenThrow(rejection)
+      .thenThrow(new AssertionError("must not retry the same handle"));
 
     assertSame(rejection, assertThrows(IllegalStateException.class, this::evaluate));
   }
@@ -202,10 +207,10 @@ class WAFModuleHandleReloadRaceTest {
   void propagatesUnrelatedCreationFailureEvenIfTheHandleWasReplaced() {
     IllegalStateException failure = new IllegalStateException("unexpected creation failure");
     when(request.getOrCreateWafContext(eq(initialHandle), anyBoolean(), anyBoolean()))
-        .thenAnswer(invocation -> {
-          reload();
-          throw failure;
-        });
+      .thenAnswer(invocation -> {
+        reload();
+        throw failure;
+      });
 
     assertSame(failure, assertThrows(IllegalStateException.class, this::evaluate));
     verify(request).getOrCreateWafContext(any(), anyBoolean(), anyBoolean());
@@ -217,14 +222,11 @@ class WAFModuleHandleReloadRaceTest {
     evaluate(requestContext, new GatewayContext(false));
     assertNotNull(requestContext.getWafContextIfReady(true, false));
     // close between onDataAvailable's isWafContextClosed() check and the ready-context read
-    doAnswer(
-            invocation -> {
-              Object open = invocation.callRealMethod();
-              requestContext.closeWafContext();
-              return open;
-            })
-        .when(requestContext)
-        .isWafContextClosed();
+    doAnswer(invocation -> {
+      Object open = invocation.callRealMethod();
+      requestContext.closeWafContext();
+      return open;
+    }).when(requestContext).isWafContextClosed();
 
     evaluate(requestContext, new GatewayContext(false));
 

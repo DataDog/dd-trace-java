@@ -9,15 +9,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.testng.ITestResult;
 
 public abstract class TestEventsHandlerHolder {
-
   @SuppressFBWarnings("PA_PUBLIC_PRIMITIVE_ATTRIBUTE")
   public static volatile TestEventsHandler<TestSuiteDescriptor, ITestResult> TEST_EVENTS_HANDLER;
-
   private static ContextStore<ITestResult, DDTest> TEST_STORE;
 
   @SuppressFBWarnings(
       value = "USO_UNSAFE_STATIC_METHOD_SYNCHRONIZATION",
-      justification = "Holder class not exposed to application code; locking on its Class is safe")
+      justification = "Holder class not exposed to application code; locking on its Class is safe"
+  )
   public static synchronized void setContextStore(ContextStore<ITestResult, DDTest> testStore) {
     if (TEST_STORE == null) {
       TEST_STORE = testStore;
@@ -25,16 +24,21 @@ public abstract class TestEventsHandlerHolder {
   }
 
   public static void start() {
-    TEST_EVENTS_HANDLER =
-        InstrumentationBridge.createTestEventsHandler(
-            "testng", null, TEST_STORE, TestNGUtils.capabilities(TestNGUtils.getTestNGVersion()));
+    TEST_EVENTS_HANDLER = InstrumentationBridge.createTestEventsHandler(
+        "testng",
+        null,
+        TEST_STORE,
+        TestNGUtils.capabilities(TestNGUtils.getTestNGVersion())
+    );
   }
 
   public static boolean isTestInProgress(ITestResult result) {
     return TEST_STORE.get(result) != null;
   }
 
-  /** Used by instrumentation tests */
+  /**
+   * Used by instrumentation tests
+   */
   public static void stop() {
     if (TEST_EVENTS_HANDLER != null) {
       TEST_EVENTS_HANDLER.close();
@@ -42,5 +46,6 @@ public abstract class TestEventsHandlerHolder {
     }
   }
 
-  private TestEventsHandlerHolder() {}
+  private TestEventsHandlerHolder() {
+  }
 }

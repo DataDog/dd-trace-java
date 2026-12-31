@@ -6,7 +6,6 @@ import static datadog.trace.util.FNV64Hash.Version.v1;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.trace.api.BaseHash;
 import datadog.trace.util.FNV64Hash;
 import org.junit.jupiter.api.AfterEach;
@@ -26,7 +25,9 @@ class CachedDataStreamsTagsTest {
     BaseHash.updateBaseHash(savedBaseHash);
   }
 
-  /** Node hash of an edge: base hash, then the override if any, then direction and type. */
+  /**
+   * Node hash of an edge: base hash, then the override if any, then direction and type.
+   */
   private static long edgeHash(long baseHash, String serviceName, String direction, String type) {
     long hash = baseHash;
     if (serviceName != null) {

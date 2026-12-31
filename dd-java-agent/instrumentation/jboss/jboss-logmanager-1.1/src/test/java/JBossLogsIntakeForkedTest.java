@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.Config;
@@ -45,7 +44,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Each subclass runs in its own JVM with the agent installed for its configuration. */
+/**
+ * Each subclass runs in its own JVM with the agent installed for its configuration.
+ */
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "true")
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_LEVEL, value = "WARN")
@@ -57,7 +58,6 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
   static final List<Map<String, Object>> MESSAGES = new CopyOnWriteArrayList<>();
   // The JBoss LogManager is not the JUL log manager of the test JVM
   static final LogContext LOG_CONTEXT = LogContext.create();
-
   final Logger parent = LOG_CONTEXT.getLogger(LOGGER_NAME);
   final Logger logger = LOG_CONTEXT.getLogger(LOGGER_NAME + ".child");
   final ContextHandler handler = new ContextHandler();
@@ -135,8 +135,11 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
     Map<?, ?> thrown = (Map<?, ?>) MESSAGES.get(2).get("thrown");
     assertEquals(IllegalStateException.class.getName(), thrown.get("name"));
     assertEquals("failure", thrown.get("message"));
-    assertTrue(
-        thrown.get("extendedStackTrace").toString().contains("IllegalStateException: failure"));
+    assertTrue(thrown
+      .get("extendedStackTrace")
+      .toString()
+      .contains("IllegalStateException: failure")
+    );
     assertFalse(MESSAGES.get(0).containsKey("thrown"));
   }
 
@@ -204,19 +207,18 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
   void submitsOnceWithProducerContextWhenDeliveryIsAsynchronous() throws Exception {
     CountDownLatch release = new CountDownLatch(1);
     CountDownLatch delivered = new CountDownLatch(1);
-    ContextHandler asyncTarget =
-        new ContextHandler() {
-          @Override
-          public void publish(LogRecord record) {
-            try {
-              release.await(5, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            }
-            super.publish(record);
-            delivered.countDown();
-          }
-        };
+    ContextHandler asyncTarget = new ContextHandler() {
+      @Override
+      public void publish(LogRecord record) {
+        try {
+          release.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        super.publish(record);
+        delivered.countDown();
+      }
+    };
     AsyncHandler async = new AsyncHandler();
     async.addHandler(asyncTarget);
     logger.removeHandler(handler);
@@ -250,14 +252,19 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
   }
 
   static List<Object> values(String key) {
-    return MESSAGES.stream().map(message -> message.get(key)).collect(Collectors.toList());
+    return MESSAGES
+      .stream()
+      .map(message -> message.get(key))
+      .collect(Collectors.toList());
   }
 
   static Map<?, ?> contextMap(int index) {
     return (Map<?, ?>) MESSAGES.get(index).get("contextMap");
   }
 
-  /** Records the correlation context seen by JBoss handlers. */
+  /**
+   * Records the correlation context seen by JBoss handlers.
+   */
   static class ContextHandler extends Handler {
     final List<Map<String, String>> contexts = new CopyOnWriteArrayList<>();
 
@@ -294,13 +301,17 @@ abstract class AbstractJBossLogsIntakeForkedTest extends AbstractInstrumentation
   }
 }
 
-class JBossLogsIntakeForkedTest extends AbstractJBossLogsIntakeForkedTest {}
+class JBossLogsIntakeForkedTest extends AbstractJBossLogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "false")
-class JBossNoSubmissionForkedTest extends AbstractJBossLogsIntakeForkedTest {}
+class JBossNoSubmissionForkedTest extends AbstractJBossLogsIntakeForkedTest {
+}
 
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "false")
-class JBossNoInjectionForkedTest extends AbstractJBossLogsIntakeForkedTest {}
+class JBossNoInjectionForkedTest extends AbstractJBossLogsIntakeForkedTest {
+}
 
 @WithConfig(key = TRACE_ENABLED, value = "false")
-class JBossTraceDisabledForkedTest extends AbstractJBossLogsIntakeForkedTest {}
+class JBossTraceDisabledForkedTest extends AbstractJBossLogsIntakeForkedTest {
+}

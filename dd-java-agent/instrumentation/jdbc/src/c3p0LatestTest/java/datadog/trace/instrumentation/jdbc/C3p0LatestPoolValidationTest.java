@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.mchange.v2.c3p0.ComboPooledDataSource;
 import com.mchange.v2.c3p0.ConnectionTester;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -23,10 +22,11 @@ import org.junit.jupiter.api.Test;
  */
 public class C3p0LatestPoolValidationTest extends AbstractInstrumentationTest {
   private static final String URL = "jdbc:h2:mem:c3p0_latest_validation;DB_CLOSE_DELAY=-1";
-
   private static final AtomicInteger PINGS = new AtomicInteger();
 
-  /** Called by H2 for {@code PING()}, so a test can't pass without validating. */
+  /**
+   * Called by H2 for {@code PING()}, so a test can't pass without validating.
+   */
   public static int ping() {
     PINGS.incrementAndGet();
     return 1;
@@ -36,11 +36,13 @@ public class C3p0LatestPoolValidationTest extends AbstractInstrumentationTest {
   static void setUpDatabase() throws Exception {
     Class.forName("org.h2.Driver");
     try (Connection connection = DriverManager.getConnection(URL);
-        Statement statement = connection.createStatement()) {
+        Statement statement = connection.createStatement()
+    ) {
       statement.execute(
           "CREATE ALIAS IF NOT EXISTS PING FOR \""
-              + C3p0LatestPoolValidationTest.class.getName()
-              + ".ping\"");
+          + C3p0LatestPoolValidationTest.class.getName()
+          + ".ping\""
+      );
     }
   }
 
@@ -51,15 +53,14 @@ public class C3p0LatestPoolValidationTest extends AbstractInstrumentationTest {
     try {
       c3p0.getConnection().close();
       int pingsBefore = PINGS.get();
-      runUnderTrace(
-          "parent",
-          () -> {
-            try (Connection connection = c3p0.getConnection();
-                Statement statement = connection.createStatement()) {
-              statement.execute("SELECT 2 AS app_query");
-            }
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        try (Connection connection = c3p0.getConnection();
+            Statement statement = connection.createStatement()
+        ) {
+          statement.execute("SELECT 2 AS app_query");
+        }
+        return null;
+      });
       assertTrue(PINGS.get() > pingsBefore, "the pool didn't validate on checkout");
     } finally {
       c3p0.close();
@@ -70,7 +71,8 @@ public class C3p0LatestPoolValidationTest extends AbstractInstrumentationTest {
       for (DDSpan span : trace) {
         assertFalse(
             span.getResourceName().toString().contains("PING"),
-            "built-in validation query traced: " + span);
+            "built-in validation query traced: " + span
+        );
       }
     }
   }
@@ -81,21 +83,20 @@ public class C3p0LatestPoolValidationTest extends AbstractInstrumentationTest {
     c3p0.setConnectionTesterClassName(CustomTester.class.getName());
     try {
       c3p0.getConnection().close();
-      runUnderTrace(
-          "parent",
-          () -> {
-            c3p0.getConnection().close();
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        c3p0.getConnection().close();
+        return null;
+      });
     } finally {
       c3p0.close();
     }
-
     // c3p0 may run the check on one of its helper threads, outside the parent
     blockUntilTracesMatch(traces -> find("SELECT ? AS custom_check") != null);
   }
 
-  /** A c3p0 connection tester supplied by the application. */
+  /**
+   * A c3p0 connection tester supplied by the application.
+   */
   public static final class CustomTester implements ConnectionTester {
     @Override
     public int activeCheckConnection(Connection connection) {

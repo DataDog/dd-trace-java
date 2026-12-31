@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -32,7 +31,9 @@ class SizingHintTableForkedTest {
     System.setProperty("dd.trace.experimental.dense.tags.enabled", "true");
   }
 
-  /** Distinct known tag ids, in a stable order. */
+  /**
+   * Distinct known tag ids, in a stable order.
+   */
   static final List<Long> KNOWN_IDS = new ArrayList<>();
 
   @BeforeAll
@@ -73,7 +74,9 @@ class SizingHintTableForkedTest {
     return serials.length;
   }
 
-  /** Sets the first {@code n} known tags. */
+  /**
+   * Sets the first {@code n} known tags.
+   */
   private static void fill(IdStore store, int n) {
     for (int i = 0; i < n; ++i) {
       store.store(KNOWN_IDS.get(i), "v" + i);
@@ -121,7 +124,8 @@ class SizingHintTableForkedTest {
   void sameOperationAndLaneReturnsSameInstance() {
     assertSame(
         SizingHintTable.hintFor("registry.stable", true),
-        SizingHintTable.hintFor("registry.stable", true));
+        SizingHintTable.hintFor("registry.stable", true)
+    );
   }
 
   @Test
@@ -140,7 +144,6 @@ class SizingHintTableForkedTest {
     // A hint minted before the lane fills keeps resolving to itself afterwards.
     SizingHint early = SizingHintTable.hintFor("registry.flood.early", false);
     assertFalse(early.capped());
-
     // Fill the child lane past its budget; a capped shared hint must appear.
     SizingHint firstOverflow = null;
     for (int i = 0; i <= SizingHintTable.CARDINALITY_LIMIT && firstOverflow == null; i++) {
@@ -154,7 +157,6 @@ class SizingHintTableForkedTest {
     // untuned, so a store sharing it presizes nothing until its first write
     assertEquals(SEED_SIZE, firstOverflow.size());
     assertEquals(0, capacity(storeFor(firstOverflow)));
-
     // Every further over-budget name shares that same capped instance...
     SizingHint another = SizingHintTable.hintFor("registry.flood.after", false);
     assertTrue(another.capped());
@@ -163,7 +165,6 @@ class SizingHintTableForkedTest {
     assertSame(early, SizingHintTable.hintFor("registry.flood.early", false));
     // ...and the entry lane has its own budget.
     assertFalse(SizingHintTable.hintFor("registry.flood.after", true).capped());
-
     // A capped hint is never tuned: a heavy span sharing it does not grow it.
     IdStore heavy = storeFor(another);
     fill(heavy, INIT_CAP + 4);
@@ -178,7 +179,6 @@ class SizingHintTableForkedTest {
     SizingHint hint = SizingHintTable.hintFor("registry.presize", true);
     assertEquals(0, hint.size());
     assertEquals(0, capacity(storeFor(hint)), "nothing allocated before a write");
-
     // Without a hint, a store starts on the shared empty arrays.
     assertEquals(0, capacity(storeFor(null)));
     assertEquals(0, capacity(IdStore.create(null)));
@@ -194,30 +194,28 @@ class SizingHintTableForkedTest {
     fill(store, observed);
     store.recordSize();
     assertEquals(observed, hint.size(), "hint self-tunes up to the observed high-water mark");
-
     // The next store of the operation is presized to fit, so it never grows.
     IdStore next = storeFor(hint);
     assertEquals(observed, capacity(next));
     fill(next, observed);
     assertEquals(observed, capacity(next));
-
     // A smaller later observation does not shrink the hint.
     IdStore smaller = storeFor(hint);
     fill(smaller, 1);
     smaller.recordSize();
     assertEquals(observed, hint.size(), "recordSize never shrinks the hint");
-
     // A store without a hint records nothing.
     storeFor(null).recordSize();
   }
 
   @Test
   void aRemovalRecordsThePeakBeforeTheStoreShrinks() {
-    SizingHint hint =
-        SizingHintTable.hintFor("registry.peak", true); // the overflow test fills the child lane
+    // the overflow test fills the child lane
+    SizingHint hint = SizingHintTable.hintFor("registry.peak", true);
     IdStore store = storeFor(hint);
     fill(store, 9);
-    store.remove(KNOWN_IDS.get(0)); // a local tag: its slot is freed, so the store shrinks to 8
+    // a local tag: its slot is freed, so the store shrinks to 8
+    store.remove(KNOWN_IDS.get(0));
     store.recordSize();
     assertEquals(9, hint.size(), "the hint keeps the peak, not the size after a removal");
   }
@@ -232,14 +230,12 @@ class SizingHintTableForkedTest {
     assertEquals(8, capacity(store));
     fill(store, 9);
     assertEquals(16, capacity(store));
-
     // Unhinted: first allocation at INIT_CAP, then doubling
     IdStore unhinted = storeFor(null);
     fill(unhinted, 1);
     assertEquals(INIT_CAP, capacity(unhinted));
     fill(unhinted, INIT_CAP + 1);
     assertEquals(2 * INIT_CAP, capacity(unhinted));
-
     // Growth never passes the serial limit, yet always makes room.
     IdStore all = storeFor(new SizingHint("registry.growth.all"));
     fill(all, KNOWN_IDS.size());

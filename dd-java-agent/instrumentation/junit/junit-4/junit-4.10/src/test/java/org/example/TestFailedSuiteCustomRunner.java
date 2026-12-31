@@ -7,7 +7,6 @@ import org.junit.runner.notification.RunNotifier;
 
 @RunWith(TestFailedSuiteCustomRunner.SuiteFailureRunner.class)
 public class TestFailedSuiteCustomRunner {
-
   public static class SuiteFailureRunner extends TestSucceedCustomRunner.CustomRunner {
     public SuiteFailureRunner(Class<?> testClass) {
       super(testClass);

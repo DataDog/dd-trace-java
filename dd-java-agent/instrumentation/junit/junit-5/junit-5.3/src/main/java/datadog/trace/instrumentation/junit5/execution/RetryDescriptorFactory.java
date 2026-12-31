@@ -9,7 +9,6 @@ import org.junit.platform.engine.UniqueId;
  * mutating final fields</b> (JEP 500).
  */
 public interface RetryDescriptorFactory {
-
   /**
    * Cheap check for whether this factory can reconstruct a retry copy of {@code original} without
    * mutating final fields.

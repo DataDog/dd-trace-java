@@ -13,11 +13,11 @@ import org.eclipse.jetty.util.Callback;
  * escaping {@code Throwable} propagates unchanged) or returns {@code false} after initiating it.
  */
 public class JettyServerHandleBlockingAdvice {
-
   @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class, suppress = Throwable.class)
   public static boolean /* skip */ onEnter(
       @Advice.Argument(0) final Request request,
-      @Advice.Argument(value = 2, readOnly = false) Callback callback) {
+      @Advice.Argument(value = 2, readOnly = false) Callback callback
+  ) {
     if (JettyBlockResponseHelper.tryBlockRequest(request, callback)) {
       return true;
     }
@@ -31,7 +31,8 @@ public class JettyServerHandleBlockingAdvice {
       @Advice.Argument(0) final Request request,
       @Advice.Argument(2) final Callback callback,
       @Advice.Return(readOnly = false) boolean handled,
-      @Advice.Thrown(readOnly = false) Throwable thrown) {
+      @Advice.Thrown(readOnly = false) Throwable thrown
+  ) {
     if (blocked) {
       // a false return makes Jetty write a 404 on top of the blocking response
       handled = true;

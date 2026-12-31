@@ -20,7 +20,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
@@ -40,9 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class DatabaseClientDecoratorTest extends ClientDecoratorTest {
-
   protected static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
   protected TraceSegment traceSegment;
   protected RequestContext reqCtx;
   protected TracerAPI tracer;
@@ -70,18 +67,15 @@ class DatabaseClientDecoratorTest extends ClientDecoratorTest {
   void testDatabaseAfterStart(String serviceName) {
     DatabaseClientDecorator<Map<String, String>> decorator = newDecorator(serviceName);
     RecordingSpan recordingSpan = new RecordingSpan();
-
     // when
     decorator.afterStart(recordingSpan);
-
     // then
-    ExpectedSpanState expected =
-        expectedSpan()
-            .spanType("test-type")
-            .component("test-component")
-            .spanKind("client")
-            .measured(true)
-            .analyticsSampleRate(1.0d);
+    ExpectedSpanState expected = expectedSpan()
+      .spanType("test-type")
+      .component("test-component")
+      .spanKind("client")
+      .measured(true)
+      .analyticsSampleRate(1.0d);
     if (serviceName != null) {
       expected.serviceName(serviceName, "test-component");
     }
@@ -89,38 +83,56 @@ class DatabaseClientDecoratorTest extends ClientDecoratorTest {
   }
 
   @TableTest({
-    "scenario                             | renameByInstance | instanceTypeSuffix | renameByHost | session                                           ",
-    "no session                           | false            | false              | false        |                                                   ",
-    "by instance, no instance             | true             | false              | false        | [user: test-user, hostname: test-hostname]        ",
-    "no rename, instance and host         | false            | false              | false        | [instance: test-instance, hostname: test-hostname]",
-    "by instance, instance                | true             | false              | false        | [user: test-user, instance: test-instance]        ",
-    "suffix, no session                   | false            | true               | false        |                                                   ",
-    "by instance with suffix, no instance | true             | true               | false        | [user: test-user, hostname: test-hostname]        ",
-    "suffix only, instance and host       | false            | true               | false        | [instance: test-instance, hostname: test-hostname]",
-    "by instance with suffix, instance    | true             | true               | false        | [user: test-user, instance: test-instance]        ",
-    "by host, no session                  | false            | false              | true         |                                                   ",
-    "by instance and host, no instance    | true             | false              | true         | [user: test-user, hostname: test-hostname]        ",
-    "by host, instance and host           | false            | false              | true         | [instance: test-instance, hostname: test-hostname]",
-    "by instance and host, instance       | true             | false              | true         | [user: test-user, instance: test-instance]        ",
-    "suffix and host, no session          | false            | true               | true         |                                                   ",
-    "all renames, no instance             | true             | true               | true         | [user: test-user, hostname: test-hostname]        ",
-    "suffix and host, instance and host   | false            | true               | true         | [instance: test-instance, hostname: test-hostname]",
-    "all renames, instance                | true             | true               | true         | [user: test-user, instance: test-instance]        "
+      "scenario                             | renameByInstance | instanceTypeSuffix | "
+      + "renameByHost | session                                           ",
+      "no session                           | false            | false              | "
+      + "false        |                                                   ",
+      "by instance, no instance             | true             | false              | "
+      + "false        | [user: test-user, hostname: test-hostname]        ",
+      "no rename, instance and host         | false            | false              | "
+      + "false        | [instance: test-instance, hostname: test-hostname]",
+      "by instance, instance                | true             | false              | "
+      + "false        | [user: test-user, instance: test-instance]        ",
+      "suffix, no session                   | false            | true               | "
+      + "false        |                                                   ",
+      "by instance with suffix, no instance | true             | true               | "
+      + "false        | [user: test-user, hostname: test-hostname]        ",
+      "suffix only, instance and host       | false            | true               | "
+      + "false        | [instance: test-instance, hostname: test-hostname]",
+      "by instance with suffix, instance    | true             | true               | "
+      + "false        | [user: test-user, instance: test-instance]        ",
+      "by host, no session                  | false            | false              | "
+      + "true         |                                                   ",
+      "by instance and host, no instance    | true             | false              | "
+      + "true         | [user: test-user, hostname: test-hostname]        ",
+      "by host, instance and host           | false            | false              | "
+      + "true         | [instance: test-instance, hostname: test-hostname]",
+      "by instance and host, instance       | true             | false              | "
+      + "true         | [user: test-user, instance: test-instance]        ",
+      "suffix and host, no session          | false            | true               | "
+      + "true         |                                                   ",
+      "all renames, no instance             | true             | true               | "
+      + "true         | [user: test-user, hostname: test-hostname]        ",
+      "suffix and host, instance and host   | false            | true               | "
+      + "true         | [instance: test-instance, hostname: test-hostname]",
+      "all renames, instance                | true             | true               | "
+      + "true         | [user: test-user, instance: test-instance]        "
   })
   void testOnConnection(
       boolean renameByInstance,
       boolean instanceTypeSuffix,
       boolean renameByHost,
-      Map<String, String> session) {
+      Map<String, String> session
+  ) {
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_INSTANCE, String.valueOf(renameByInstance));
     injectSysConfig(
-        DB_CLIENT_HOST_SPLIT_BY_INSTANCE_TYPE_SUFFIX, String.valueOf(instanceTypeSuffix));
+        DB_CLIENT_HOST_SPLIT_BY_INSTANCE_TYPE_SUFFIX,
+        String.valueOf(instanceTypeSuffix)
+    );
     injectSysConfig(DB_CLIENT_HOST_SPLIT_BY_HOST, String.valueOf(renameByHost));
     DatabaseClientDecorator<Map<String, String>> decorator = newDecorator();
-
     // when
     decorator.onConnection(span, session);
-
     // then
     if (session != null) {
       String instance = session.get("instance");
@@ -151,10 +163,8 @@ class DatabaseClientDecoratorTest extends ClientDecoratorTest {
   })
   void testOnStatement(String statement) {
     DatabaseClientDecorator<Map<String, String>> decorator = newDecorator();
-
     // when
     decorator.onStatement(span, statement);
-
     // then
     verify(span).setResourceName(statement);
     verifyNoMoreInteractions(span);
@@ -173,7 +183,6 @@ class DatabaseClientDecoratorTest extends ClientDecoratorTest {
     when(reqCtx.getBlockResponseFunction()).thenReturn(null);
     when(span.getRequestContext()).thenReturn(reqCtx);
     DatabaseClientDecorator<Map<String, String>> decorator = newDecorator();
-
     // when / then
     assertThrows(BlockingException.class, () -> decorator.onRawStatement(span, "select 1"));
   }
@@ -188,7 +197,6 @@ class DatabaseClientDecoratorTest extends ClientDecoratorTest {
     when(reqCtx.getBlockResponseFunction()).thenReturn(brf);
     when(span.getRequestContext()).thenReturn(reqCtx);
     DatabaseClientDecorator<Map<String, String>> decorator = newDecorator();
-
     // when / then
     assertThrows(BlockingException.class, () -> decorator.onRawStatement(span, "select 1"));
     verify(brf).tryCommitBlockingResponse(reqCtx, rba);

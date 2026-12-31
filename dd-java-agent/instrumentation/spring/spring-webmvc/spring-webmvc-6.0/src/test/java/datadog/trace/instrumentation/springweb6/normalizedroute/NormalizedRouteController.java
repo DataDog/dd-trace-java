@@ -3,10 +3,11 @@ package datadog.trace.instrumentation.springweb6.normalizedroute;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** PathPatternParser routes of {@link NormalizedRouteAppConfig}. */
+/**
+ * PathPatternParser routes of {@link NormalizedRouteAppConfig}.
+ */
 @RestController
 public class NormalizedRouteController {
-
   @GetMapping("/regex/{id:\\d+}")
   public String regex() {
     return "ok";

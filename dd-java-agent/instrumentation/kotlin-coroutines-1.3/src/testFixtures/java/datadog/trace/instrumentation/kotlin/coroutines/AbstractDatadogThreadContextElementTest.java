@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,22 +22,23 @@ import kotlinx.coroutines.internal.ScopeCoroutine;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** Context replacement checks shared by the oldest and latest dependency suites. */
+/**
+ * Context replacement checks shared by the oldest and latest dependency suites.
+ */
 public abstract class AbstractDatadogThreadContextElementTest {
   @Test
   void completionReleasesOwnerWithoutAllowingAnotherCoroutineToClaimElement() throws Exception {
     DatadogThreadContextElement element =
         (DatadogThreadContextElement) addDatadogElement(EmptyCoroutineContext.INSTANCE);
-    Continuation<Unit> completion =
-        new Continuation<Unit>() {
-          @Override
-          public CoroutineContext getContext() {
-            return EmptyCoroutineContext.INSTANCE;
-          }
+    Continuation<Unit> completion = new Continuation<Unit>() {
+      @Override
+      public CoroutineContext getContext() {
+        return EmptyCoroutineContext.INSTANCE;
+      }
 
-          @Override
-          public void resumeWith(Object result) {}
-        };
+      @Override
+      public void resumeWith(Object result) {}
+    };
     ScopeCoroutine<Unit> owner = new ScopeCoroutine<>(element, completion);
     captureDatadogContext(owner);
     Field ownerField = DatadogThreadContextElement.class.getDeclaredField("owner");
@@ -62,16 +62,25 @@ public abstract class AbstractDatadogThreadContextElementTest {
     later.resumeWith(Unit.INSTANCE);
     cancelDatadogContext(later);
     assertSame(
-        completed, ownerField.get(element), "Completed elements must not acquire a new owner");
+        completed,
+        ownerField.get(element),
+        "Completed elements must not acquire a new owner"
+    );
   }
 
   @TableTest({
-    "Scenario          | Ordinary before | Ordinary after | Hooks before | Hooks after | Dispatcher | Custom view",
-    "Singleton         | 0               | 0              | 0            | 0           | false      | false      ",
-    "Ordinary middle   | 2               | 2              | 0            | 0           | true       | false      ",
-    "Later hook        | 1               | 1              | 0            | 1           | true       | false      ",
-    "Hooks either side | 1               | 1              | 2            | 2           | false      | false      ",
-    "Custom later hook | 2               | 2              | 1            | 1           | true       | true       "
+      "Scenario          | Ordinary before | Ordinary after | Hooks before | Hooks after "
+      + "| Dispatcher | Custom view",
+      "Singleton         | 0               | 0              | 0            | 0           "
+      + "| false      | false      ",
+      "Ordinary middle   | 2               | 2              | 0            | 0           "
+      + "| true       | false      ",
+      "Later hook        | 1               | 1              | 0            | 1           "
+      + "| true       | false      ",
+      "Hooks either side | 1               | 1              | 2            | 2           "
+      + "| false      | false      ",
+      "Custom later hook | 2               | 2              | 1            | 1           "
+      + "| true       | true       "
   })
   void replacementPreservesContentsAndCallbackOrder(
       int ordinaryBefore,
@@ -79,7 +88,8 @@ public abstract class AbstractDatadogThreadContextElementTest {
       int hooksBefore,
       int hooksAfter,
       boolean dispatcher,
-      boolean customView) {
+      boolean customView
+  ) {
     DatadogThreadContextElement original =
         (DatadogThreadContextElement) addDatadogElement(EmptyCoroutineContext.INSTANCE);
     CoroutineContext input = EmptyCoroutineContext.INSTANCE;
@@ -129,51 +139,50 @@ public abstract class AbstractDatadogThreadContextElementTest {
   }
 
   private static void assertReplacement(
-      CoroutineContext input, DatadogThreadContextElement original) {
+      CoroutineContext input,
+      DatadogThreadContextElement original
+  ) {
     CoroutineContext output = addDatadogElement(input);
     assertSame(original, lookup(input, original));
     assertNotSame(original, lookup(output, original));
     assertEquals(keys(input).size(), keys(output).size());
     assertEquals(hookKeys(input), hookKeys(output));
-    input.fold(
-        output,
-        (rebuilt, element) -> {
-          if (element != original) {
-            assertSame(element, lookup(rebuilt, element));
-          }
-          return rebuilt;
-        });
+    input.fold(output, (rebuilt, element) -> {
+      if (element != original) {
+        assertSame(element, lookup(rebuilt, element));
+      }
+      return rebuilt;
+    });
   }
 
   private static List<CoroutineContext.Key<?>> hookKeys(CoroutineContext context) {
-    return context.fold(
-        new ArrayList<CoroutineContext.Key<?>>(),
-        (keys, element) -> {
-          if (element instanceof ThreadContextElement) {
-            keys.add(element.getKey());
-          }
-          return keys;
-        });
+    return context.fold(new ArrayList<CoroutineContext.Key<?>>(), (keys, element) -> {
+      if (element instanceof ThreadContextElement) {
+        keys.add(element.getKey());
+      }
+      return keys;
+    });
   }
 
   @SuppressWarnings("unchecked")
   private static CoroutineContext.Element lookup(
-      CoroutineContext context, CoroutineContext.Element element) {
+      CoroutineContext context,
+      CoroutineContext.Element element
+  ) {
     return context.get((CoroutineContext.Key<CoroutineContext.Element>) element.getKey());
   }
 
   private static List<CoroutineContext.Key<?>> keys(CoroutineContext context) {
-    return context.fold(
-        new ArrayList<CoroutineContext.Key<?>>(),
-        (keys, element) -> {
-          keys.add(element.getKey());
-          return keys;
-        });
+    return context.fold(new ArrayList<CoroutineContext.Key<?>>(), (keys, element) -> {
+      keys.add(element.getKey());
+      return keys;
+    });
   }
 
   private static class Element extends AbstractCoroutineContextElement {
     Element() {
-      super(new CoroutineContext.Key<Element>() {});
+      super(new CoroutineContext.Key<Element>() {
+      });
     }
   }
 
@@ -188,7 +197,8 @@ public abstract class AbstractDatadogThreadContextElementTest {
   }
 
   private static final class Interceptor extends AbstractCoroutineContextElement
-      implements ContinuationInterceptor {
+      implements ContinuationInterceptor
+  {
     Interceptor() {
       super(ContinuationInterceptor.Key);
     }
@@ -217,7 +227,9 @@ public abstract class AbstractDatadogThreadContextElementTest {
 
     @Override
     public <R> R fold(
-        R initial, Function2<? super R, ? super CoroutineContext.Element, ? extends R> operation) {
+        R initial,
+        Function2<? super R, ? super CoroutineContext.Element, ? extends R> operation
+    ) {
       return delegate.fold(initial, operation);
     }
 

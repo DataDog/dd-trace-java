@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.IdGenerationStrategy;
@@ -39,17 +38,14 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class HeadlessTestSessionTest extends AbstractSpanWriterTest {
-
   @Test
   void testTagsArePropagatedCorrectly() throws Exception {
     // setup
     HeadlessTestSession session = givenAHeadlessTestSession();
     HeadlessTestModule module = session.testModuleStart("module-name", null);
-
     // when
     module.end(null);
     session.end(null);
-
     // then
     List<List<DDSpan>> traces = assertTraces(1);
     List<DDSpan> trace = traces.get(0);
@@ -66,19 +62,19 @@ class HeadlessTestSessionTest extends AbstractSpanWriterTest {
     "backend buckets |                 | 1                 |            "
   })
   void recordsDynamicAtrTelemetry(
-      List<Integer> customBuckets, Integer backendExecutions, HasCustomBuckets expectedTag) {
+      List<Integer> customBuckets,
+      Integer backendExecutions,
+      HasCustomBuckets expectedTag
+  ) {
     // setup
-    List<ExecutionsByDuration> backendBuckets =
-        backendExecutions != null
-            ? singletonList(new ExecutionsByDuration(Long.MAX_VALUE, backendExecutions))
-            : emptyList();
+    List<ExecutionsByDuration> backendBuckets = backendExecutions != null
+        ? singletonList(new ExecutionsByDuration(Long.MAX_VALUE, backendExecutions))
+        : emptyList();
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     DynamicAutoTestRetrySettings settings =
         DynamicAutoTestRetrySettings.create(true, customBuckets, backendBuckets);
-
     // when
     givenAHeadlessTestSession(settings, metricCollector);
-
     // then
     verify(metricCollector).add(DYNAMIC_ATR_RETRIES_ENABLED, 1, new TagValue[] {expectedTag});
   }
@@ -87,36 +83,40 @@ class HeadlessTestSessionTest extends AbstractSpanWriterTest {
   void doesNotRecordDynamicAtrTelemetryWhenDisabled() {
     // setup
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
-
     // when
     givenAHeadlessTestSession(DynamicAutoTestRetrySettings.DEFAULT, metricCollector);
-
     // then
     verify(metricCollector, never()).add(eq(DYNAMIC_ATR_RETRIES_ENABLED), anyLong(), any());
   }
 
   private static HeadlessTestSession givenAHeadlessTestSession() {
     return givenAHeadlessTestSession(
-        DynamicAutoTestRetrySettings.DEFAULT, mock(CiVisibilityMetricCollector.class));
+        DynamicAutoTestRetrySettings.DEFAULT,
+        mock(CiVisibilityMetricCollector.class)
+    );
   }
 
   private static HeadlessTestSession givenAHeadlessTestSession(
       DynamicAutoTestRetrySettings dynamicAtrSettings,
-      CiVisibilityMetricCollector metricCollector) {
+      CiVisibilityMetricCollector metricCollector
+  ) {
     Config config = mock(Config.class);
     when(config.getIdGenerationStrategy()).thenReturn(IdGenerationStrategy.fromName("SEQUENTIAL"));
 
     ExecutionSettings executionSettings = mock(ExecutionSettings.class);
     when(executionSettings.getConfigurationErrors()).thenReturn(ConfigurationErrors.NONE);
     when(executionSettings.getEarlyFlakeDetectionSettings())
-        .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
+      .thenReturn(EarlyFlakeDetectionSettings.DEFAULT);
     when(executionSettings.getDynamicAutoTestRetrySettings()).thenReturn(dynamicAtrSettings);
     when(executionSettings.getTestManagementSettings())
-        .thenReturn(new TestManagementSettings(true, 10));
+      .thenReturn(new TestManagementSettings(true, 10));
 
-    ExecutionStrategy executionStrategy =
-        new ExecutionStrategy(
-            config, executionSettings, mock(SourcePathResolver.class), mock(LinesResolver.class));
+    ExecutionStrategy executionStrategy = new ExecutionStrategy(
+        config,
+        executionSettings,
+        mock(SourcePathResolver.class),
+        mock(LinesResolver.class)
+    );
 
     return new HeadlessTestSession(
         "project-name",
@@ -130,6 +130,7 @@ class HeadlessTestSessionTest extends AbstractSpanWriterTest {
         mock(LinesResolver.class),
         mock(CoverageStore.Factory.class),
         executionStrategy,
-        emptyList());
+        emptyList()
+    );
   }
 }

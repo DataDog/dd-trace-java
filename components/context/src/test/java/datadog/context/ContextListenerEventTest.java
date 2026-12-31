@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -33,9 +32,11 @@ class ContextListenerEventTest extends ContextTestBase {
   void testListenersNotNotifiedForSameContextAttachOrSwap() {
     TrackingListener listener = trackingListener();
     ContextManager.register(listener);
-    root().attach(); // current is already root, no events
+    // current is already root, no events
+    root().attach();
     listener.assertNoEvents();
-    root().swap(); // current is already root, no events
+    // current is already root, no events
+    root().swap();
     listener.assertNoEvents();
     Context context = root().with(TEST_KEY, "value");
     try (ContextScope scope = context.attach()) {
@@ -53,9 +54,11 @@ class ContextListenerEventTest extends ContextTestBase {
       listener.assertNewEvents("update:{root}->same");
       try (ContextScope noop = context.attach()) {
         assertEquals(context, current());
-        listener.assertNoNewEvents(); // no new events on same-context attach
+        // no new events on same-context attach
+        listener.assertNoNewEvents();
       }
-      listener.assertNoNewEvents(); // noop close fires no events either
+      // noop close fires no events either
+      listener.assertNoNewEvents();
     }
     listener.assertNewEvents("update:same->{root}");
   }
@@ -67,7 +70,8 @@ class ContextListenerEventTest extends ContextTestBase {
     Context context = root().with(TEST_KEY, "same");
     context.swap();
     listener.assertNewEvents("update:{root}->same");
-    context.swap(); // same context again, no events
+    // same context again, no events
+    context.swap();
     listener.assertNoNewEvents();
     root().swap();
     listener.assertNewEvents("update:same->{root}");
@@ -77,8 +81,10 @@ class ContextListenerEventTest extends ContextTestBase {
   void testDuplicateListenerIgnored() {
     TrackingListener listener = trackingListener();
     ContextManager.register(listener);
-    ContextManager.register(listener); // should be ignored
-    try (ContextScope scope = root().with(TEST_KEY, "value").attach()) {}
+    // should be ignored
+    ContextManager.register(listener);
+    try (ContextScope scope = root().with(TEST_KEY, "value").attach()) {
+    }
     listener.assertEvents("update:{root}->value", "update:value->{root}");
   }
 
@@ -88,7 +94,8 @@ class ContextListenerEventTest extends ContextTestBase {
     TrackingListener listener2 = trackingListener();
     ContextManager.register(listener1);
     ContextManager.register(listener2);
-    try (ContextScope scope = root().with(TEST_KEY, "value").attach()) {}
+    try (ContextScope scope = root().with(TEST_KEY, "value").attach()) {
+    }
     listener1.assertEvents("update:{root}->value", "update:value->{root}");
     listener2.assertEvents("update:{root}->value", "update:value->{root}");
   }
@@ -116,16 +123,15 @@ class ContextListenerEventTest extends ContextTestBase {
     List<Context> expectedContexts = new ArrayList<>();
     List<Context> actualContexts = new ArrayList<>();
     List<Boolean> sources = new ArrayList<>();
-    ContextManager.register(
-        new ContextListener() {
-          @Override
-          public boolean onCloseError(Context expected, Context actual, boolean manual) {
-            expectedContexts.add(expected);
-            actualContexts.add(actual);
-            sources.add(manual);
-            return false;
-          }
-        });
+    ContextManager.register(new ContextListener() {
+      @Override
+      public boolean onCloseError(Context expected, Context actual, boolean manual) {
+        expectedContexts.add(expected);
+        actualContexts.add(actual);
+        sources.add(manual);
+        return false;
+      }
+    });
     Context outer = root().with(TEST_KEY, "outer");
     Context inner = outer.with(TEST_KEY, "inner");
     try (ContextScope scope = attachment.attach(outer)) {
@@ -162,7 +168,8 @@ class ContextListenerEventTest extends ContextTestBase {
           RuntimeException failure = assertThrows(RuntimeException.class, scope::close);
           assertEquals(
               "Tried to close " + outer + " scope when " + inner + " was current",
-              failure.getMessage());
+              failure.getMessage()
+          );
         } else {
           assertDoesNotThrow(scope::close);
         }
@@ -176,7 +183,10 @@ class ContextListenerEventTest extends ContextTestBase {
   }
 
   private static ContextListener closeErrorListener(
-      List<String> calls, String name, boolean shouldThrow) {
+      List<String> calls,
+      String name,
+      boolean shouldThrow
+  ) {
     return new ContextListener() {
       @Override
       public boolean onCloseError(Context expected, Context actual, boolean manual) {
@@ -190,7 +200,6 @@ class ContextListenerEventTest extends ContextTestBase {
     AUTOMATIC,
     MANUAL,
     RESUMED;
-
     ContextScope attach(Context context) {
       switch (this) {
         case AUTOMATIC:

@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.DefaultConsumer;
 import com.rabbitmq.client.Envelope;
@@ -60,39 +59,48 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     IOException failure = new IOException("handler failure");
     AgentSpan outer = AgentTracer.startSpan("test", "unrelated");
     Baggage outerBaggage = Baggage.create(singletonMap(USER_KEY, "outer"));
-    DefaultConsumer handler =
-        new DefaultConsumer(null) {
-          @Override
-          public void handleDelivery(
-              String tag, Envelope envelope, AMQP.BasicProperties props, byte[] body)
-              throws IOException {
-            assertEquals(VALUE, currentUser());
-            AgentSpan span = AgentSpan.current();
-            assertNotNull(span);
-            if (Config.get().isDataStreamsEnabled()) {
-              assertTrue(span.spanContext().getPathwayContext().isStarted());
-            }
-            if (withTrace) {
-              assertEquals(
-                  DDTraceId.fromHex("00000000000000000000000000000001"), span.getTraceId());
-            }
-            Map<String, Object> downstream = new HashMap<>();
-            Propagators.defaultPropagator()
-                .inject(Context.current(), downstream, TextMapInjectAdapter.SETTER);
-            assertEquals(HEADER, downstream.get(BAGGAGE_HEADER));
-            if (fail) {
-              throw failure;
-            }
-          }
-        };
+    DefaultConsumer handler = new DefaultConsumer(null) {
+      @Override
+      public void handleDelivery(
+          String tag,
+          Envelope envelope,
+          AMQP.BasicProperties props,
+          byte[] body
+      ) throws IOException {
+        assertEquals(VALUE, currentUser());
+        AgentSpan span = AgentSpan.current();
+        assertNotNull(span);
+        if (Config.get().isDataStreamsEnabled()) {
+          assertTrue(span.spanContext().getPathwayContext().isStarted());
+        }
+        if (withTrace) {
+          assertEquals(DDTraceId.fromHex("00000000000000000000000000000001"), span.getTraceId());
+        }
+        Map<String, Object> downstream = new HashMap<>();
+        Propagators.defaultPropagator().inject(
+            Context.current(),
+            downstream,
+            TextMapInjectAdapter.SETTER
+        );
+        assertEquals(HEADER, downstream.get(BAGGAGE_HEADER));
+        if (fail) {
+          throw failure;
+        }
+      }
+    };
     try (ContextScope ignored = outer.with(outerBaggage).attach()) {
       TracedDelegatingConsumer consumer = new TracedDelegatingConsumer(QUEUE, handler);
       AMQP.BasicProperties props = properties(withTrace);
       if (fail) {
         assertSame(
             failure,
-            assertThrows(
-                IOException.class, () -> consumer.handleDelivery("tag", ENVELOPE, props, BODY)));
+            assertThrows(IOException.class, () -> consumer.handleDelivery(
+                "tag",
+                ENVELOPE,
+                props,
+                BODY
+            ))
+        );
       } else {
         consumer.handleDelivery("tag", ENVELOPE, props, BODY);
       }
@@ -104,12 +112,12 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     assertNull(Baggage.fromContext(Context.current()));
     if (withTrace) {
       writer.waitForTraces(2);
-      long consumerCount =
-          writer.stream()
-              .flatMap(Collection::stream)
-              .filter(span -> span.getResourceName().toString().startsWith("basic.deliver"))
-              .filter(span -> span.isError() == fail)
-              .count();
+      long consumerCount = writer
+        .stream()
+        .flatMap(Collection::stream)
+        .filter(span -> span.getResourceName().toString().startsWith("basic.deliver"))
+        .filter(span -> span.isError() == fail)
+        .count();
       assertEquals(1, consumerCount);
     }
   }
@@ -151,7 +159,11 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
     return new DefaultConsumer(null) {
       @Override
       public void handleDelivery(
-          String tag, Envelope envelope, AMQP.BasicProperties props, byte[] body) {
+          String tag,
+          Envelope envelope,
+          AMQP.BasicProperties props,
+          byte[] body
+      ) {
         assertNull(currentUser());
       }
     };
@@ -178,13 +190,17 @@ abstract class RabbitMQConsumerBaggageTest extends AbstractInstrumentationTest {
   }
 }
 
-class RabbitMQConsumerBaggageForkedTest extends RabbitMQConsumerBaggageTest {}
+class RabbitMQConsumerBaggageForkedTest extends RabbitMQConsumerBaggageTest {
+}
 
 @WithConfig(key = "rabbitmq.time-in-queue.enabled", value = "false")
-class RabbitMQConsumerBaggageWithoutQueueForkedTest extends RabbitMQConsumerBaggageTest {}
+class RabbitMQConsumerBaggageWithoutQueueForkedTest extends RabbitMQConsumerBaggageTest {
+}
 
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "false")
-class RabbitMQConsumerBaggageSwapForkedTest extends RabbitMQConsumerBaggageTest {}
+class RabbitMQConsumerBaggageSwapForkedTest extends RabbitMQConsumerBaggageTest {
+}
 
 @WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
-class RabbitMQConsumerBaggageDataStreamsForkedTest extends RabbitMQConsumerBaggageTest {}
+class RabbitMQConsumerBaggageDataStreamsForkedTest extends RabbitMQConsumerBaggageTest {
+}

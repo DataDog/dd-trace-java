@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static datadog.trace.api.civisibility.NoAutoRetry.TAG;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.civisibility.CIConstants;
 import datadog.trace.api.civisibility.NoAutoRetry;
@@ -19,11 +18,10 @@ import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.UniqueId;
 
 public class TestDescriptorHandle {
-
   private static final Class<?> JUPITER_TEST_DESCRIPTOR_CLASS =
       JUnitPlatformUtils.loadClass("org.junit.jupiter.engine.descriptor.JupiterTestDescriptor");
-
-  @Nullable private final TestDescriptor testDescriptor;
+  @Nullable
+  private final TestDescriptor testDescriptor;
 
   public TestDescriptorHandle(TestDescriptor testDescriptor) {
     /*
@@ -54,7 +52,9 @@ public class TestDescriptorHandle {
     return factory != null && factory.canCopy(testDescriptor);
   }
 
-  /** Returns whether the pre-execution pristine snapshot was successfully captured. */
+  /**
+   * Returns whether the pre-execution pristine snapshot was successfully captured.
+   */
   public boolean isValid() {
     return testDescriptor != null;
   }
@@ -85,7 +85,8 @@ public class TestDescriptorHandle {
       TestEventsHandler<TestDescriptor, TestDescriptor> handler,
       TestIdentifier testIdentifier,
       TestSourceData testSource,
-      Collection<String> testTags) {
+      Collection<String> testTags
+  ) {
     if (!Config.get().isCiVisibilityEarlyFlakeDetectionEnabled()) {
       return false;
     }

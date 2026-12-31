@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.time.ControllableTimeSource;
 import datadog.trace.test.util.PollingConditions;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Test;
 
 public class PauseDetectorTest {
   private static final PollingConditions POLLING = new PollingConditions(5).delay(0.001);
-
   private final AtomicInteger sleeps = new AtomicInteger();
   // fake clock: each sleep advances it by exactly the requested time, plus any injected pause
   private final ControllableTimeSource timeSource = new ControllableTimeSource();
@@ -110,7 +108,7 @@ public class PauseDetectorTest {
     POLLING.eventually(() -> assertTrue(PauseDetector.get() == null));
     Config config = mock(Config.class);
     when(config.getDynamicInstrumentationTimeoutCheckerMode())
-        .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
+      .thenReturn(TimeoutChecker.WALL_PAUSE_DETECTOR);
     TimeoutChecker timeoutChecker = TimeoutChecker.create(config, Duration.ofMillis(50));
     assertFalse(((WallTimeoutChecker) timeoutChecker).isCompensatingPauses());
   }
@@ -144,14 +142,11 @@ public class PauseDetectorTest {
   }
 
   private PauseDetector startDetector() {
-    PauseDetector pauseDetector =
-        new PauseDetector(
-            millis -> {
-              Thread.sleep(millis);
-              timeSource.advance(MILLISECONDS.toNanos(millis + nextPauseMs.getAndSet(0)));
-              sleeps.incrementAndGet();
-            },
-            timeSource);
+    PauseDetector pauseDetector = new PauseDetector(millis -> {
+      Thread.sleep(millis);
+      timeSource.advance(MILLISECONDS.toNanos(millis + nextPauseMs.getAndSet(0)));
+      sleeps.incrementAndGet();
+    }, timeSource);
     detectorThread = new Thread(pauseDetector::run, "test-pause-detector");
     detectorThread.setDaemon(true);
     detectorThread.start();

@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.googlehttpclient;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.javanet.NetHttpTransport;
@@ -24,28 +23,23 @@ import org.junit.jupiter.api.BeforeAll;
  * for non-2xx statuses.
  */
 abstract class AbstractGoogleHttpClientErrorTest extends AbstractInstrumentationTest {
-
   static final String REQUEST_ID_HEADER = "X-Request-Id";
   static final String REQUEST_ID = "request-id-from-server";
-
   static final AtomicInteger RESPONSE_STATUS = new AtomicInteger();
-
   private static HttpServer server;
 
   @BeforeAll
   static void startServer() throws IOException {
     server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-    server.createContext(
-        "/",
-        exchange -> {
-          byte[] body = "{\"error\":\"mocked error\"}".getBytes(UTF_8);
-          exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.getResponseHeaders().add(REQUEST_ID_HEADER, REQUEST_ID);
-          exchange.sendResponseHeaders(RESPONSE_STATUS.get(), body.length);
-          try (OutputStream out = exchange.getResponseBody()) {
-            out.write(body);
-          }
-        });
+    server.createContext("/", exchange -> {
+      byte[] body = "{\"error\":\"mocked error\"}".getBytes(UTF_8);
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.getResponseHeaders().add(REQUEST_ID_HEADER, REQUEST_ID);
+      exchange.sendResponseHeaders(RESPONSE_STATUS.get(), body.length);
+      try (OutputStream out = exchange.getResponseBody()) {
+        out.write(body);
+      }
+    });
     server.start();
   }
 
@@ -57,19 +51,22 @@ abstract class AbstractGoogleHttpClientErrorTest extends AbstractInstrumentation
   }
 
   static HttpRequest buildRequest(boolean throwExceptionOnExecuteError) throws IOException {
-    GenericUrl url = new GenericUrl("http://localhost:" + server.getAddress().getPort() + "/error");
+    GenericUrl url = new GenericUrl("http://localhost:"
+        + server.getAddress().getPort()
+        + "/error");
     return new NetHttpTransport()
-        .createRequestFactory()
-        .buildGetRequest(url)
-        .setThrowExceptionOnExecuteError(throwExceptionOnExecuteError);
+      .createRequestFactory()
+      .buildGetRequest(url)
+      .setThrowExceptionOnExecuteError(throwExceptionOnExecuteError);
   }
 
   static DDSpan clientSpan() throws Exception {
     writer.waitForTraces(1);
-    List<DDSpan> spans =
-        writer.get(0).stream()
-            .filter(span -> "google-http-client".equals(String.valueOf(span.getTag("component"))))
-            .collect(Collectors.toList());
+    List<DDSpan> spans = writer
+      .get(0)
+      .stream()
+      .filter(span -> "google-http-client".equals(String.valueOf(span.getTag("component"))))
+      .collect(Collectors.toList());
     assertEquals(1, spans.size(), "expected a single google-http-client span, got " + writer);
     return spans.get(0);
   }

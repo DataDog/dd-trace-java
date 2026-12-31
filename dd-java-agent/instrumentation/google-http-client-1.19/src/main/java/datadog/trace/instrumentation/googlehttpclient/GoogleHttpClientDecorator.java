@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.googlehttpclient;
 
 import static datadog.trace.api.DDTags.ERROR_TYPE;
-
 import com.google.api.client.http.HttpHeaders;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.HttpResponse;
@@ -18,8 +17,7 @@ import java.util.regex.Pattern;
 
 public class GoogleHttpClientDecorator extends HttpClientDecorator<HttpRequest, HttpResponse> {
   private static final Pattern URL_REPLACEMENT = Pattern.compile("%20");
-  public static final CharSequence GOOGLE_HTTP_CLIENT =
-      UTF8BytesString.create("google-http-client");
+  public static final CharSequence GOOGLE_HTTP_CLIENT = UTF8BytesString.create("google-http-client");
   private static final BiFunction<HttpHeaders, String, String> EXCEPTION_HEADER_GETTER =
       HttpHeaders::getFirstHeaderStringValue;
   public static final GoogleHttpClientDecorator DECORATE = new GoogleHttpClientDecorator();

@@ -2,7 +2,6 @@ package datadog.trace.civisibility.git;
 
 import static datadog.trace.api.git.GitUtils.decodeMetadata;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
-
 import de.thetaphi.forbiddenapis.SuppressForbidden;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -17,7 +16,6 @@ import java.util.Map;
  * the .git/config file (INI file format).
  */
 public class GitConfig {
-
   private final Map<String, Map<String, String>> entries = new HashMap<>();
 
   public GitConfig(final String path) {
@@ -29,12 +27,10 @@ public class GitConfig {
     if (path == null || path.isEmpty()) {
       return;
     }
-
     // Typically, a section of the .git/config file looks like:
     // [remote "origin"]
     //   url = https://some-host/user/repository.git
     // 	 fetch = +refs/heads/*:refs/remotes/origin/*
-
     // Git config retains stored text bytes; i18n.logOutputEncoding does not transcode this file.
     // Preserve bytes while splitting lines so a legacy comment or value cannot change how an
     // unrelated UTF-8 value is decoded.
@@ -43,7 +39,6 @@ public class GitConfig {
       String section = null;
       while ((line = br.readLine()) != null) {
         line = decodeMetadata(line.getBytes(ISO_8859_1));
-
         // Check if current line matches with the `section` regex:
         int sectionStartIdx = line.indexOf('[');
         if (sectionStartIdx >= 0) {

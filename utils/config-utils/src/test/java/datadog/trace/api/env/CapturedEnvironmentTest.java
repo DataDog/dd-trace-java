@@ -3,7 +3,6 @@ package datadog.trace.api.env;
 import static datadog.trace.test.util.ForkedTestUtils.childJvmArguments;
 import static java.io.File.separator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.config.GeneralConfig;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -14,27 +13,49 @@ import java.util.Map;
 import org.tabletest.junit.TableTest;
 
 public class CapturedEnvironmentTest {
-
   @TableTest({
-    "scenario           | sunJavaCommand                          | envVars                                                    | expectedServiceName                                             ",
-    "null command       | null                                    | [:]                                                        |                                                                 ",
-    "empty command      | ''                                      | [:]                                                        |                                                                 ",
-    "all blanks         | ' '                                     | [:]                                                        |                                                                 ",
-    "class in command   | org.example.App -Dfoo=bar arg2 arg3     | [:]                                                        | org.example.App                                                 ",
-    "jar in command     | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [:]                                                        | example                                                         ",
-    "real sun command   |                                         | [:]                                                        | datadog.trace.api.env.CapturedEnvironmentTest$ServiceNamePrinter",
-    "azure site name    | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [DD_AZURE_APP_SERVICES: 1, WEBSITE_SITE_NAME: siteService] | siteService                                                     ",
-    "site name no azure | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [WEBSITE_SITE_NAME: siteService]                           | example                                                         ",
-    "azure flag no site | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [DD_AZURE_APP_SERVICES: true]                              | example                                                         "
+      "scenario           | sunJavaCommand                          | envVars            "
+      + "                                        | expectedServiceName                     "
+      + "                        ",
+      "null command       | null                                    | [:]                "
+      + "                                        |                                         "
+      + "                        ",
+      "empty command      | ''                                      | [:]                "
+      + "                                        |                                         "
+      + "                        ",
+      "all blanks         | ' '                                     | [:]                "
+      + "                                        |                                         "
+      + "                        ",
+      "class in command   | org.example.App -Dfoo=bar arg2 arg3     | [:]                "
+      + "                                        | org.example.App                         "
+      + "                        ",
+      "jar in command     | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [:]                "
+      + "                                        | example                                 "
+      + "                        ",
+      "real sun command   |                                         | [:]                "
+      + "                                        | datadog.trace.api.env."
+      + "CapturedEnvironmentTest$ServiceNamePrinter",
+      "azure site name    | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [DD_AZURE_APP_"
+      + "SERVICES: 1, WEBSITE_SITE_NAME: siteService] | siteService                        "
+      + "                             ",
+      "site name no azure | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [WEBSITE_SITE_NAME:"
+      + " siteService]                           | example                                 "
+      + "                        ",
+      "azure flag no site | foo/bar/example.jar -Dfoo=bar arg2 arg3 | [DD_AZURE_APP_"
+      + "SERVICES: true]                              | example                            "
+      + "                             "
   })
   void capturesServiceName(
-      String sunJavaCommand, Map<String, String> envVars, String expectedServiceName)
-      throws IOException, InterruptedException {
+      String sunJavaCommand,
+      Map<String, String> envVars,
+      String expectedServiceName
+  ) throws IOException, InterruptedException {
     assertEquals(expectedServiceName, forkAndRunProperties(sunJavaCommand, envVars));
   }
 
   private static String forkAndRunProperties(String arg, Map<String, String> envVars)
-      throws IOException, InterruptedException {
+      throws IOException,
+      InterruptedException {
     // Build the command to run a new Java process
     List<String> command = new ArrayList<>();
     command.add(System.getProperty("java.home") + separator + "bin" + separator + "java");
@@ -51,8 +72,7 @@ public class CapturedEnvironmentTest {
     Process process = processBuilder.start();
     // Read and parse output and error streams
     String serviceName = "";
-    try (BufferedReader reader =
-        new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
       String line;
       while ((line = reader.readLine()) != null) {
         if (!serviceName.isEmpty()) {
@@ -65,8 +85,7 @@ public class CapturedEnvironmentTest {
       serviceName = null;
     }
     String error = "";
-    try (BufferedReader reader =
-        new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
       String line;
       while ((line = reader.readLine()) != null) {
         error += line + "\n";
@@ -78,11 +97,12 @@ public class CapturedEnvironmentTest {
     if (exitCode != 0) {
       throw new IllegalStateException(
           "Process should exit without error, but exited with code "
-              + exitCode
-              + " with service name '"
-              + serviceName
-              + "' and stderr:\n"
-              + error);
+          + exitCode
+          + " with service name '"
+          + serviceName
+          + "' and stderr:\n"
+          + error
+      );
     }
     return serviceName;
   }

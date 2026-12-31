@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.taint.TaintedObjects;
@@ -16,7 +15,6 @@ import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverter;
 
 public class StringUtilsTest {
-
   @TableTest({
     "scenario                  | value | pattern | expected",
     "both empty                | ''    | ''      | true    ",
@@ -31,7 +29,6 @@ public class StringUtilsTest {
   void testEndsWithIgnoreCase(String value, String pattern, boolean expected) {
     // when
     boolean endsWith = StringUtils.endsWithIgnoreCase(value, pattern);
-
     // then
     assertEquals(expected, endsWith);
   }
@@ -52,7 +49,6 @@ public class StringUtilsTest {
   void testSubstringWithTrim(String value, int start, int end, String expected) {
     // when
     String trimmed = StringUtils.substringTrim(value, start, end);
-
     // then
     assertEquals(expected, trimmed);
   }
@@ -67,18 +63,41 @@ public class StringUtilsTest {
   void testLeadingWhitespacesMethod(String value, int start, int end, int expected) {
     // when
     int leadingWhitespaces = StringUtils.leadingWhitespaces(value, start, end);
-
     // then
     assertEquals(expected, leadingWhitespaces);
   }
 
   @TableTest({
-    "scenario              | target             | pattern | replacement | ranges                                                                                | rangesInput         | numOfReplacement  | expected           | expectedRanges                                                                                                              ",
-    "single range          | masquita           | as      | os          | ['range(0, 8, masquita)']                                                             | ['range(0, 2, os)'] | Integer.MAX_VALUE | mosquita           | ['range(0, 1, masquita)', 'range(1, 2, os)', 'range(3, 5, masquita)']                                                       ",
-    "multiple ranges       | masquita           | as      | os          | ['range(0, 1, m)', 'range(3, 2, qu)', 'range(7, 2, ta)']                              | ['range(0, 2, os)'] | Integer.MAX_VALUE | mosquita           | ['range(0, 1, m)', 'range(1, 2, os)', 'range(3, 2, qu)', 'range(7, 2, ta)']                                                 ",
-    "multiple replacements | my_outputmy_output | out     | in          | ['range(0, 4, my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | ['range(0, 2, in)'] | Integer.MAX_VALUE | my_inputmy_input   | ['range(0, 3, my_o)', 'range(3, 2, in)', 'range(5, 3, tput)', 'range(8, 3, my_o)', 'range(11, 2, in)', 'range(13, 3, tput)']",
-    "single replacement    | my_outputmy_output | out     | in          | ['range(0, 4, my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | ['range(0, 2, in)'] | 1                 | my_inputmy_output  | ['range(0, 3, my_o)', 'range(3, 2, in)', 'range(5, 3, tput)', 'range(8, 4, my_o)', 'range(13, 4, tput)']                    ",
-    "no replacement        | my_outputmy_output | out     | in          | ['range(0, 4, my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | ['range(0, 2, in)'] | 0                 | my_outputmy_output | ['range(0, 4, my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)']                                       "
+      "scenario              | target             | pattern | replacement | ranges       "
+      + "                                                                         | "
+      + "rangesInput         | numOfReplacement  | expected           | expectedRanges     "
+      + "                                                                                  "
+      + "                       ",
+      "single range          | masquita           | as      | os          | ['range(0, 8,"
+      + " masquita)']                                                             | "
+      + "['range(0, 2, os)'] | Integer.MAX_VALUE | mosquita           | ['range(0, 1, "
+      + "masquita)', 'range(1, 2, os)', 'range(3, 5, masquita)']                           "
+      + "                            ",
+      "multiple ranges       | masquita           | as      | os          | ['range(0, 1,"
+      + " m)', 'range(3, 2, qu)', 'range(7, 2, ta)']                              | "
+      + "['range(0, 2, os)'] | Integer.MAX_VALUE | mosquita           | ['range(0, 1, m)', "
+      + "'range(1, 2, os)', 'range(3, 2, qu)', 'range(7, 2, ta)']                          "
+      + "                       ",
+      "multiple replacements | my_outputmy_output | out     | in          | ['range(0, 4,"
+      + " my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | "
+      + "['range(0, 2, in)'] | Integer.MAX_VALUE | my_inputmy_input   | ['range(0, 3, my_o)"
+      + "', 'range(3, 2, in)', 'range(5, 3, tput)', 'range(8, 3, my_o)', 'range(11, 2, in)"
+      + "', 'range(13, 3, tput)']",
+      "single replacement    | my_outputmy_output | out     | in          | ['range(0, 4,"
+      + " my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | "
+      + "['range(0, 2, in)'] | 1                 | my_inputmy_output  | ['range(0, 3, my_o)"
+      + "', 'range(3, 2, in)', 'range(5, 3, tput)', 'range(8, 4, my_o)', 'range(13, 4, "
+      + "tput)']                    ",
+      "no replacement        | my_outputmy_output | out     | in          | ['range(0, 4,"
+      + " my_o)', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)'] | "
+      + "['range(0, 2, in)'] | 0                 | my_outputmy_output | ['range(0, 4, my_o)"
+      + "', 'range(5, 4, tput)', 'range(9, 4, my_o)', 'range(14, 4, tput)']                "
+      + "                       "
   })
   void testReplaceAndTaintMethod(
       String target,
@@ -88,21 +107,20 @@ public class StringUtilsTest {
       Range[] rangesInput,
       int numOfReplacement,
       String expected,
-      Range[] expectedRanges) {
+      Range[] expectedRanges
+  ) {
     // given
     TaintedObjects taintedObjects = mock(TaintedObjects.class);
-
     // when
-    String taintedString =
-        StringUtils.replaceAndTaint(
-            taintedObjects,
-            target,
-            Pattern.compile(pattern),
-            replacement,
-            ranges,
-            rangesInput,
-            numOfReplacement);
-
+    String taintedString = StringUtils.replaceAndTaint(
+        taintedObjects,
+        target,
+        Pattern.compile(pattern),
+        replacement,
+        ranges,
+        rangesInput,
+        numOfReplacement
+    );
     // then
     assertEquals(expected, taintedString);
     if (numOfReplacement > 0) {
@@ -127,7 +145,9 @@ public class StringUtilsTest {
     return new Range(start, length, new Source((byte) 1, null, args[2].trim()), NOT_MARKED);
   }
 
-  /** Converts integer cells, including the {@code Integer.MAX_VALUE} symbol. */
+  /**
+   * Converts integer cells, including the {@code Integer.MAX_VALUE} symbol.
+   */
   @TypeConverter
   public static int toInt(String cell) {
     return "Integer.MAX_VALUE".equals(cell) ? Integer.MAX_VALUE : Integer.parseInt(cell);

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.model.Vulnerability;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
-
   private TrustBoundaryViolationModuleImpl module;
 
   @BeforeEach
@@ -38,10 +36,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
   @Test
   void reportTrustBoundaryVulnerabilityWithoutContext() {
     when(tracer.activeSpan()).thenReturn(null);
-
     // when
     module.onSessionValue("test", "a value");
-
     // then
     verifyNoInteractions(reporter);
   }
@@ -50,7 +46,6 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
   void reportTrustBoundaryVulnerabilityForNullValue() {
     // when
     module.onSessionValue("test", null);
-
     // then
     verifyNoInteractions(reporter);
   }
@@ -60,10 +55,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     // given
     String name = "name";
     taint(name);
-
     // when
     module.onSessionValue(name, "value");
-
     // then
     assertVulnerability(name);
   }
@@ -74,10 +67,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     String name = "name";
     String badValue = "theValue";
     taint(badValue);
-
     // when
     module.onSessionValue(name, badValue);
-
     // then
     assertVulnerability(badValue);
   }
@@ -89,10 +80,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     String badValue = "badValue";
     taint(badValue);
     List<String> values = Arrays.asList("A", "B", badValue);
-
     // when
     module.onSessionValue(name, values);
-
     // then
     assertVulnerability(badValue);
   }
@@ -104,10 +93,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     String badValue = "badValue";
     taint(badValue);
     String[] values = {"A", "B", badValue};
-
     // when
     module.onSessionValue(name, values);
-
     // then
     assertVulnerability(badValue);
   }
@@ -122,10 +109,8 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     values.put("A", "A");
     values.put("B", "B");
     values.put("C", badValue);
-
     // when
     module.onSessionValue(name, values);
-
     // then
     assertVulnerability(badValue);
   }
@@ -138,23 +123,20 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
     taint(badValue);
     VisitableClass visitable = new VisitableClass();
     visitable.setName(badValue);
-
     // when
     module.onSessionValue(name, visitable);
-
     // then
     verify(reporter, never()).report(any(), any(Vulnerability.class));
-
     // when
     module.onSessionValue(name, new UntouchableList<>(badValue));
-
     // then
     verify(reporter, never()).report(any(), any(Vulnerability.class));
   }
 
   private void taint(String value) {
-    ctx.getTaintedObjects()
-        .taint(value, Ranges.forCharSequence(value, new Source(SourceTypes.NONE, null, null)));
+    ctx
+      .getTaintedObjects()
+      .taint(value, Ranges.forCharSequence(value, new Source(SourceTypes.NONE, null, null)));
   }
 
   private void assertVulnerability(String expectedValue) {
@@ -172,7 +154,6 @@ class TrustBoundaryViolationModuleTest extends IastModuleImplJavaTestBase {
    * never visits it.
    */
   private static class UntouchableList<E> extends AbstractList<E> {
-
     private final List<E> delegate;
 
     @SafeVarargs

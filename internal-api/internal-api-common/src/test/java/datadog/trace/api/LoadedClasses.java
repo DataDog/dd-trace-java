@@ -1,12 +1,14 @@
 package datadog.trace.api;
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import java.lang.reflect.Method;
 
-/** Test helper for checking which store classes a configuration loads. */
+/**
+ * Test helper for checking which store classes a configuration loads.
+ */
 final class LoadedClasses {
-  private LoadedClasses() {}
+  private LoadedClasses() {
+  }
 
   /**
    * Whether {@code className} has been loaded by TagMap's class loader, without loading it. Skips

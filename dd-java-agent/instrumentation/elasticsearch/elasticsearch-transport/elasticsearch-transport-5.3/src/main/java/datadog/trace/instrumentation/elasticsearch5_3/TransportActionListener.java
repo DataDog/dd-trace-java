@@ -22,7 +22,6 @@ import static datadog.trace.api.KnownTags.ELASTICSEARCH_VERSION;
 import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
 import static datadog.trace.api.KnownTags.PEER_IPV4;
 import static datadog.trace.instrumentation.elasticsearch.ElasticsearchTransportClientDecorator.DECORATE;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.ActionRequest;
@@ -38,12 +37,14 @@ import org.elasticsearch.action.support.nodes.BaseNodesResponse;
 import org.elasticsearch.action.support.replication.ReplicationResponse;
 
 public class TransportActionListener<T extends ActionResponse> implements ActionListener<T> {
-
   private final ActionListener<T> listener;
   private final AgentSpan span;
 
   public TransportActionListener(
-      final ActionRequest actionRequest, final ActionListener<T> listener, final AgentSpan span) {
+      final ActionRequest actionRequest,
+      final ActionListener<T> listener,
+      final AgentSpan span
+  ) {
     this.listener = listener;
     this.span = span;
     onRequest(actionRequest);

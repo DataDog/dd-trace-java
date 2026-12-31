@@ -15,6 +15,8 @@ public interface TraceMapper extends RemoteMapper {
   static final UTF8BytesString PROCESS_TAGS_KEY = UTF8BytesString.create(DDTags.PROCESS_TAGS);
   static final UTF8BytesString SDK_OTLP_EXPORT_KEY = UTF8BytesString.create(DDTags.SDK_OTLP_EXPORT);
 
-  /** The trace protocol this mapper encodes, which its payloads record. */
+  /**
+   * The trace protocol this mapper encodes, which its payloads record.
+   */
   ProtocolVersion protocolVersion();
 }

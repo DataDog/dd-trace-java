@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.azure.cosmos;
 
 import static datadog.trace.util.Strings.split;
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.json.JsonReader;
 import datadog.trace.api.Pair;
 import datadog.trace.util.SubSequence;
@@ -18,7 +17,8 @@ public final class CosmosResourcePaths {
   private static final String COLLECTIONS = "colls";
   private static final String ID = "id";
 
-  private CosmosResourcePaths() {}
+  private CosmosResourcePaths() {
+  }
 
   /**
    * Keeps the ids that follow {@code dbs} and {@code colls} and replaces every other id segment
@@ -73,10 +73,11 @@ public final class CosmosResourcePaths {
     if (count < 2 || !parts[0].equalsIgnoreCase(DATABASES) || parts[1].length() == 0) {
       return Pair.of(null, null);
     }
-    String container =
-        count == 4 && parts[2].equalsIgnoreCase(COLLECTIONS) && parts[3].length() > 0
-            ? parts[3].toString()
-            : null;
+    String container = count == 4
+        && parts[2].equalsIgnoreCase(COLLECTIONS)
+        && parts[3].length() > 0
+        ? parts[3].toString()
+        : null;
     return Pair.of(parts[1].toString(), container);
   }
 

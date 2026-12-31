@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -48,16 +47,18 @@ class TagStoresTest {
     assertSame(parent.nameStore, child.nameStore);
     assertTrue(child.nameStoreBorrowed);
     assertEquals("c", child.getString("inherited.custom"));
-
-    child.set(KnownTags.HTTP_METHOD, "GET"); // a known write keeps borrowing
+    // a known write keeps borrowing
+    child.set(KnownTags.HTTP_METHOD, "GET");
     assertTrue(child.nameStoreBorrowed);
-    assertFalse(child.remove("not.there")); // nothing to hide keeps borrowing
+    // nothing to hide keeps borrowing
+    assertFalse(child.remove("not.there"));
     assertTrue(child.nameStoreBorrowed);
 
     child.set("own.custom", "o");
     assertFalse(child.nameStoreBorrowed);
     assertNotSame(parent.nameStore, child.nameStore);
-    assertEquals("c", child.getString("inherited.custom")); // still reads through
+    // still reads through
+    assertEquals("c", child.getString("inherited.custom"));
     assertEquals(5, child.size());
     assertEquals("c", parent.getString("inherited.custom"));
     assertNull(parent.getString("own.custom"));
@@ -82,7 +83,8 @@ class TagStoresTest {
     TagMap child = TagMap.createFromParent(parent);
 
     assertEquals("/inherited", child.getAndRemove(KnownTags.HTTP_ROUTE).stringValue());
-    assertNull(child.getAndRemove(KnownTags.HTTP_ROUTE)); // already removed
+    // already removed
+    assertNull(child.getAndRemove(KnownTags.HTTP_ROUTE));
 
     assertNull(child.getEntry(KnownTags.HTTP_ROUTE));
     assertEquals(2, child.size());
@@ -95,10 +97,10 @@ class TagStoresTest {
     // whichever store this JVM uses records that it holds a tombstone
     assertTrue(
         ids instanceof DenseIdStore
-            ? ((DenseIdStore) ids).tombstoneMask != 0L
-            : ((HashIdStore) ids).hasTombstones);
+        ? ((DenseIdStore) ids).tombstoneMask != 0L
+        : ((HashIdStore) ids).hasTombstones
+    );
     child.checkIntegrity();
-
     // a re-set undoes the removal: no prior visible value
     assertNull(child.getAndSet(KnownTags.HTTP_ROUTE_NAME, "/again"));
     assertEquals("/again", child.getString(KnownTags.HTTP_ROUTE_NAME));
@@ -113,10 +115,14 @@ class TagStoresTest {
     assertEquals(KnownTags.HTTP_ROUTE_NAME, first.tag());
   }
 
-  /** A span-level known tag colored into {@code traceLevelId}'s slot, or 0 if there is none. */
+  /**
+   * A span-level known tag colored into {@code traceLevelId}'s slot, or 0 if there is none.
+   */
   private static long spanLevelTagInSlotOf(long traceLevelId) throws IllegalAccessException {
     for (java.lang.reflect.Field field : KnownTags.class.getFields()) {
-      if (field.getType() != long.class) continue;
+      if (field.getType() != long.class) {
+        continue;
+      }
       long id = field.getLong(null);
       if (KnownTagCodec.isKnown(id)
           && !KnownTagCodec.isTraceLevel(id)
@@ -174,7 +180,6 @@ class TagStoresTest {
     ids.store(KnownTags.HTTP_ROUTE, "/a");
     assertNotEquals(0L, ids.spanOccupancy & DenseIdStore.slotBit(KnownTags.HTTP_ROUTE));
     assertEquals("/a", ids.load(KnownTags.HTTP_ROUTE));
-
     // a child inherits its parent's slots, so a read-through miss can stop early
     DenseIdStore child = new DenseIdStore(ids);
     assertEquals(ids.spanOccupancy, child.inheritedMask);
@@ -246,7 +251,8 @@ class TagStoresTest {
   @Test
   void putAllIntoAStoreWithTombstonesPutsOneAtATime() {
     TagMap child = TagMap.createFromParent(frozenParent());
-    child.remove(KnownTags.HTTP_ROUTE_NAME); // a tombstone
+    // a tombstone
+    child.remove(KnownTags.HTTP_ROUTE_NAME);
 
     TagMap source = TagMap.create();
     source.set(KnownTags.HTTP_ROUTE, "/from-source");
@@ -254,7 +260,8 @@ class TagStoresTest {
     child.putAll(source);
 
     assertEquals("/from-source", child.getString(KnownTags.HTTP_ROUTE_NAME));
-    assertEquals(4, child.size()); // route, method, status code, inherited custom
+    // route, method, status code, inherited custom
+    assertEquals(4, child.size());
     child.checkIntegrity();
   }
 
@@ -269,7 +276,8 @@ class TagStoresTest {
     assertEquals(child.size(), copy.size());
 
     copy.set(KnownTags.HTTP_ROUTE_NAME, "/copy");
-    assertNull(child.getString(KnownTags.HTTP_ROUTE_NAME)); // independent
+    // independent
+    assertNull(child.getString(KnownTags.HTTP_ROUTE_NAME));
   }
 
   @Test
@@ -305,14 +313,16 @@ class TagStoresTest {
     TagMap view = TagMap.viewOf(ids, names, false);
     assertEquals("/a", view.getEntry(KnownTags.HTTP_ROUTE_NAME).stringValue());
     assertEquals("custom", view.getEntry("my.tag").stringValue());
-    assertNull(TagMap.viewOf(ids, null, false).getEntry("my.tag")); // no custom store yet
+    // no custom store yet
+    assertNull(TagMap.viewOf(ids, null, false).getEntry("my.tag"));
   }
 
   @Test
   void anOwnerReadsThroughItsParentsStores() {
     assertNull(TagMap.readThroughParent(null));
     assertThrows(IllegalStateException.class, () -> TagMap.readThroughParent(TagMap.create()));
-    assertNull(TagMap.readThroughParent(TagMap.create().freeze())); // empty parent dropped
+    // empty parent dropped
+    assertNull(TagMap.readThroughParent(TagMap.create().freeze()));
 
     TagMap parent = TagMap.readThroughParent(frozenParent());
     IdStore ids = IdStore.create(parent);
@@ -373,7 +383,9 @@ class TagStoresTest {
     assertTrue(child.toInternalString().contains("nameStore:"));
   }
 
-  /** Every known tag's real id, from the registry. */
+  /**
+   * Every known tag's real id, from the registry.
+   */
   private static java.util.List<Long> knownIds() {
     java.util.List<Long> ids = new java.util.ArrayList<>();
     for (int serial = 1; serial < KnownTagCodec.serialLimit(); serial++) {
@@ -414,7 +426,8 @@ class TagStoresTest {
       parent.set("custom." + i, "p" + i);
       model.put("custom." + i, "p" + i);
     }
-    parent.remove(KnownTagCodec.nameOf(ids.get(0))); // tombstone a grandparent known tag
+    // tombstone a grandparent known tag
+    parent.remove(KnownTagCodec.nameOf(ids.get(0)));
     model.remove(KnownTagCodec.nameOf(ids.get(0)));
     parent.remove("custom.1");
     model.remove("custom.1");
@@ -462,7 +475,8 @@ class TagStoresTest {
     TagMap flat = TagMap.create();
     flat.set("custom.0", "flat");
     flat.set(ids.get(0), "flat");
-    flat.putAll(child); // a read-through source: copied as its visible union
+    // a read-through source: copied as its visible union
+    flat.putAll(child);
     assertEquals(model, new HashMap<>(flat));
     flat.checkIntegrity();
   }
@@ -480,7 +494,8 @@ class TagStoresTest {
     child.remove("c");
     assertTrue(child.isEmpty());
     assertEquals(0, child.size());
-    assertTrue(child.isDefinitelyEmpty() == false); // the parent still holds local entries
+    // the parent still holds local entries
+    assertTrue(child.isDefinitelyEmpty() == false);
   }
 
   @Test

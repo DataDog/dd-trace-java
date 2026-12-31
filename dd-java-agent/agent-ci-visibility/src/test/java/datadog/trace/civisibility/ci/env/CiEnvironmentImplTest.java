@@ -2,13 +2,11 @@ package datadog.trace.civisibility.ci.env;
 
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class CiEnvironmentImplTest {
-
   @Test
   void testReturnsAnEnvironmentVariable() {
     Map<String, String> environmentVariables = singletonMap("MY_ENV_VAR", "MY_VALUE");

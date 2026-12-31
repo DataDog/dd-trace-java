@@ -3,11 +3,12 @@ package datadog.trace.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.util.HashMap;
 import org.junit.jupiter.api.Test;
 
-/** {@link TagMap#set(long, Object)} and its overloads: setting a known tag by its id. */
+/**
+ * {@link TagMap#set(long, Object)} and its overloads: setting a known tag by its id.
+ */
 class TagMapSetByIdTest {
   @Test
   void storesUnderTheCanonicalName() {

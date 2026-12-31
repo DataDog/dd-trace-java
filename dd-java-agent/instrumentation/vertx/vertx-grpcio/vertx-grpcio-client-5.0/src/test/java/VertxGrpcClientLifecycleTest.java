@@ -3,7 +3,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
@@ -38,19 +37,15 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   private static final int TIMEOUT_SECONDS = 10;
 
   @ParameterizedTest
-  @EnumSource(
-      value = Status.Code.class,
-      names = {"OK", "CANCELLED", "DEADLINE_EXCEEDED"})
+  @EnumSource(value = Status.Code.class, names = {"OK", "CANCELLED", "DEADLINE_EXCEEDED"})
   void finishesOnlyWhenTheCallEnds(Status.Code outcome) throws Exception {
     CompletableFuture<StreamObserver<Helloworld.Response>> pendingReply = new CompletableFuture<>();
-    GreeterGrpc.GreeterImplBase service =
-        new GreeterGrpc.GreeterImplBase() {
-          @Override
-          public void sayHello(
-              Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
-            pendingReply.complete(observer);
-          }
-        };
+    GreeterGrpc.GreeterImplBase service = new GreeterGrpc.GreeterImplBase() {
+      @Override
+      public void sayHello(Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
+        pendingReply.complete(observer);
+      }
+    };
 
     try (VertxGrpcClientTestServer server = new VertxGrpcClientTestServer(service, Runnable::run)) {
       ClientCall<Helloworld.Request, Helloworld.Response> call = newCall(server.getChannel());
@@ -83,16 +78,17 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   void reportsAConnectionClosedBeforeTheResponse() throws Exception {
     Vertx vertx = Vertx.vertx();
     try {
-      NetServer peer =
-          vertx
-              .createNetServer()
-              .connectHandler(NetSocket::close)
-              .listen(0)
-              .await(TIMEOUT_SECONDS, SECONDS);
+      NetServer peer = vertx
+        .createNetServer()
+        .connectHandler(NetSocket::close)
+        .listen(0)
+        .await(TIMEOUT_SECONDS, SECONDS);
       ClientCall<Helloworld.Request, Helloworld.Response> call =
           newCall(VertxGrpcClientTestServer.newChannel(vertx, peer.actualPort()));
       assertEquals(
-          Status.Code.UNAVAILABLE, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
+          Status.Code.UNAVAILABLE,
+          sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode()
+      );
       assertClientSpan(Status.Code.UNAVAILABLE, 1);
     } finally {
       VertxGrpcClientTestServer.closeVertx(vertx);
@@ -115,13 +111,10 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   @Test
   void finishesWhenExecutorRejectsCloseCallback() throws Exception {
     Promise<GrpcClientRequest<Helloworld.Request, Helloworld.Response>> pending = Promise.promise();
-    ClientCall<Helloworld.Request, Helloworld.Response> call =
-        pendingChannel(pending)
-            .newCall(
-                GreeterGrpc.getSayHelloMethod(),
-                CallOptions.DEFAULT.withExecutor(task -> {
-                  throw new RejectedExecutionException("close callback rejected");
-                }));
+    ClientCall<Helloworld.Request, Helloworld.Response> call = pendingChannel(pending)
+      .newCall(GreeterGrpc.getSayHelloMethod(), CallOptions.DEFAULT.withExecutor(task -> {
+        throw new RejectedExecutionException("close callback rejected");
+      }));
     CompletableFuture<Status> result = sendUnaryRequest(call);
     pending.fail("connection failed");
 
@@ -136,68 +129,64 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     MethodDescriptor.Marshaller<Helloworld.Request> protobuf = method.getRequestMarshaller();
     MethodDescriptor.PrototypeMarshaller<Helloworld.Request> requestMarshaller =
         new MethodDescriptor.PrototypeMarshaller<Helloworld.Request>() {
-          @Override
-          public Helloworld.Request getMessagePrototype() {
-            return Helloworld.Request.getDefaultInstance();
-          }
+      @Override
+      public Helloworld.Request getMessagePrototype() {
+        return Helloworld.Request.getDefaultInstance();
+      }
 
-          @Override
-          public Class<Helloworld.Request> getMessageClass() {
-            throw new UnsupportedOperationException();
-          }
+      @Override
+      public Class<Helloworld.Request> getMessageClass() {
+        throw new UnsupportedOperationException();
+      }
 
-          @Override
-          public InputStream stream(Helloworld.Request request) {
-            return protobuf.stream(request);
-          }
+      @Override
+      public InputStream stream(Helloworld.Request request) {
+        return protobuf.stream(request);
+      }
 
-          @Override
-          public Helloworld.Request parse(InputStream stream) {
-            return protobuf.parse(stream);
-          }
-        };
-    GreeterGrpc.GreeterImplBase service =
-        new GreeterGrpc.GreeterImplBase() {
-          @Override
-          public void sayHello(
-              Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
-            observer.onNext(Helloworld.Response.newBuilder().setMessage(request.getName()).build());
-            observer.onCompleted();
-          }
-        };
+      @Override
+      public Helloworld.Request parse(InputStream stream) {
+        return protobuf.parse(stream);
+      }
+    };
+    GreeterGrpc.GreeterImplBase service = new GreeterGrpc.GreeterImplBase() {
+      @Override
+      public void sayHello(Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
+        observer.onNext(Helloworld.Response.newBuilder().setMessage(request.getName()).build());
+        observer.onCompleted();
+      }
+    };
 
     try (VertxGrpcClientTestServer server = new VertxGrpcClientTestServer(service, Runnable::run)) {
-      ClientCall<Helloworld.Request, Helloworld.Response> call =
-          server
-              .getChannel()
-              .newCall(
-                  method.toBuilder().setRequestMarshaller(requestMarshaller).build(),
-                  CallOptions.DEFAULT);
+      ClientCall<Helloworld.Request, Helloworld.Response> call = server
+        .getChannel()
+        .newCall(
+            method.toBuilder().setRequestMarshaller(requestMarshaller).build(),
+            CallOptions.DEFAULT
+        );
       assertEquals(Status.Code.OK, sendUnaryRequest(call).get(TIMEOUT_SECONDS, SECONDS).getCode());
 
       DDSpan clientSpan = assertClientSpan(Status.Code.OK, 2);
-      DDSpan serverSpan =
-          writer.stream()
-              .flatMap(List::stream)
-              .filter(span -> "grpc.server".contentEquals(span.getOperationName()))
-              .findFirst()
-              .orElseThrow(AssertionError::new);
+      DDSpan serverSpan = writer
+        .stream()
+        .flatMap(List::stream)
+        .filter(span -> "grpc.server".contentEquals(span.getOperationName()))
+        .findFirst()
+        .orElseThrow(AssertionError::new);
       assertEquals(clientSpan.getTraceId(), serverSpan.getTraceId());
       assertEquals(clientSpan.getSpanId(), serverSpan.getParentId());
     }
   }
 
   private static Channel pendingChannel(
-      Promise<GrpcClientRequest<Helloworld.Request, Helloworld.Response>> pending) {
-    GrpcIoClient client =
-        (GrpcIoClient)
-            Proxy.newProxyInstance(
-                GrpcIoClient.class.getClassLoader(),
-                new Class<?>[] {GrpcIoClient.class},
-                (proxy, method, args) -> {
-                  assertEquals("request", method.getName());
-                  return pending.future();
-                });
+      Promise<GrpcClientRequest<Helloworld.Request, Helloworld.Response>> pending
+  ) {
+    GrpcIoClient client = (GrpcIoClient) Proxy.newProxyInstance(GrpcIoClient.class.getClassLoader(), new Class<?>[] {
+        GrpcIoClient.class
+    }, (proxy, method, args) -> {
+      assertEquals("request", method.getName());
+      return pending.future();
+    });
     return new GrpcIoClientChannel(client, SocketAddress.inetSocketAddress(1, "localhost"));
   }
 
@@ -206,16 +195,15 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
   }
 
   private static CompletableFuture<Status> sendUnaryRequest(
-      ClientCall<Helloworld.Request, Helloworld.Response> call) {
+      ClientCall<Helloworld.Request, Helloworld.Response> call
+  ) {
     CompletableFuture<Status> result = new CompletableFuture<>();
-    call.start(
-        new ClientCall.Listener<Helloworld.Response>() {
-          @Override
-          public void onClose(Status status, Metadata trailers) {
-            result.complete(status);
-          }
-        },
-        new Metadata());
+    call.start(new ClientCall.Listener<Helloworld.Response>() {
+      @Override
+      public void onClose(Status status, Metadata trailers) {
+        result.complete(status);
+      }
+    }, new Metadata());
     call.request(2);
     call.sendMessage(Helloworld.Request.newBuilder().setName("world").build());
     call.halfClose();
@@ -226,11 +214,11 @@ class VertxGrpcClientLifecycleTest extends AbstractInstrumentationTest {
     writer.waitForTraces(expectedTraces);
     tracer.flush();
     assertEquals(expectedTraces, writer.size());
-    List<DDSpan> clientSpans =
-        writer.stream()
-            .flatMap(List::stream)
-            .filter(span -> "grpc-client".equals(String.valueOf(span.getTag(Tags.COMPONENT))))
-            .collect(Collectors.toList());
+    List<DDSpan> clientSpans = writer
+      .stream()
+      .flatMap(List::stream)
+      .filter(span -> "grpc-client".equals(String.valueOf(span.getTag(Tags.COMPONENT))))
+      .collect(Collectors.toList());
     assertEquals(1, clientSpans.size());
     DDSpan span = clientSpans.get(0);
     assertEquals("grpc.client", span.getOperationName().toString());

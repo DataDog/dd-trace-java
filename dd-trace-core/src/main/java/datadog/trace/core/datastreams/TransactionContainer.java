@@ -17,14 +17,12 @@ public class TransactionContainer {
       return;
     }
     byte[] transactionBytes = transactionInfo.getBytes();
-
     // resize buffer if needed
     int required = size + transactionBytes.length;
     if (required > data.length) {
       int doubled = data.length << 1;
       data = Arrays.copyOf(data, doubled > required ? doubled : required);
     }
-
     // add data
     System.arraycopy(transactionBytes, 0, data, size, transactionBytes.length);
     size += transactionBytes.length;

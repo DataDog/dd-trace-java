@@ -23,12 +23,16 @@ public class JsonReader implements AutoCloseable {
   private int lineNumber = 1;
   private int linePosition = 0;
 
-  /** Creates a reader with structure check. */
+  /**
+   * Creates a reader with structure check.
+   */
   public JsonReader(String json) {
     this(new StringReader(json), true);
   }
 
-  /** Creates a reader with structure check. */
+  /**
+   * Creates a reader with structure check.
+   */
   public JsonReader(Reader reader) {
     this(reader, true);
   }
@@ -382,7 +386,8 @@ public class JsonReader implements AutoCloseable {
     char c = peek();
     // Handle comma between values
     if (c == ',') {
-      advance(); // Skip comma
+      // Skip comma
+      advance();
       consumeWhitespace();
       c = peek();
     }
@@ -446,7 +451,8 @@ public class JsonReader implements AutoCloseable {
    * @throws IOException If the string is invalid, or a reader error occurs.
    */
   private void scanString(StringBuilder sb) throws IOException {
-    advance(); // Skip opening quote
+    // Skip opening quote
+    advance();
     while (true) {
       char c = peek();
       if (c == '"') {
@@ -496,7 +502,8 @@ public class JsonReader implements AutoCloseable {
   }
 
   private char readUnicodeEscape() throws IOException {
-    advance(); // Skip 'u'
+    // Skip 'u'
+    advance();
     int value = 0;
     for (int i = 0; i < 4; i++) {
       char c = peek();
@@ -510,7 +517,9 @@ public class JsonReader implements AutoCloseable {
     return (char) value;
   }
 
-  /** Returns the value of an ASCII hexadecimal digit, or {@code -1} for any other character. */
+  /**
+   * Returns the value of an ASCII hexadecimal digit, or {@code -1} for any other character.
+   */
   private static int hexDigit(char c) {
     if (c >= '0' && c <= '9') {
       return c - '0';
@@ -580,35 +589,35 @@ public class JsonReader implements AutoCloseable {
   }
 
   private IOException unexpectedSyntaxError(String expected, String found) {
-    return new IOException(
-        String.format(
-            Locale.ROOT,
-            "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber,
-            this.linePosition,
-            expected,
-            found));
+    return new IOException(String.format(
+        Locale.ROOT,
+        "Syntax error at line %d, position %d: expected %s but found '%s'",
+        this.lineNumber,
+        this.linePosition,
+        expected,
+        found
+    ));
   }
 
   private IOException unexpectedSyntaxError(String expected, char found) {
-    return new IOException(
-        String.format(
-            Locale.ROOT,
-            "Syntax error at line %d, position %d: expected %s but found '%s'",
-            this.lineNumber,
-            this.linePosition,
-            expected,
-            found));
+    return new IOException(String.format(
+        Locale.ROOT,
+        "Syntax error at line %d, position %d: expected %s but found '%s'",
+        this.lineNumber,
+        this.linePosition,
+        expected,
+        found
+    ));
   }
 
   private IOException syntaxError(String message) {
-    return new IOException(
-        String.format(
-            Locale.ROOT,
-            "Syntax error at line %d, position %d: %s",
-            this.lineNumber,
-            this.linePosition,
-            message));
+    return new IOException(String.format(
+        Locale.ROOT,
+        "Syntax error at line %d, position %d: %s",
+        this.lineNumber,
+        this.linePosition,
+        message
+    ));
   }
 
   @Override

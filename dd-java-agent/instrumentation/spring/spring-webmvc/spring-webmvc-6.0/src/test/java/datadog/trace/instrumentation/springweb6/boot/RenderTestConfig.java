@@ -72,8 +72,8 @@ public class RenderTestConfig {
     public void render(
         final Map<String, ?> model,
         final HttpServletRequest request,
-        final HttpServletResponse response)
-        throws IOException {
+        final HttpServletResponse response
+    ) throws IOException {
       response.setContentType(getContentType());
       response.getWriter().write(body);
     }
@@ -89,7 +89,8 @@ public class RenderTestConfig {
     public void render(
         final Map<String, ?> model,
         final HttpServletRequest request,
-        final HttpServletResponse response) {
+        final HttpServletResponse response
+    ) {
       throw new IllegalStateException(FAILING_VIEW_MESSAGE);
     }
   }

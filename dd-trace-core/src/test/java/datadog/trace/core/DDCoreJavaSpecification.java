@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-
 import datadog.metrics.api.statsd.StatsDClient;
 import datadog.trace.api.DDSpanId;
 import datadog.trace.api.DDTraceId;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 
 public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
-
   protected static List<CoreTracer> unclosedTracers = new ArrayList<>();
 
   protected static class AutoCloseableCoreTracerBuilder extends CoreTracerBuilder {
@@ -77,7 +75,9 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
     return builder.strictTraceWrites(useStrictTraceWrites());
   }
 
-  /** Waits for asynchronous metrics initialization before a test publishes spans. */
+  /**
+   * Waits for asynchronous metrics initialization before a test publishes spans.
+   */
   protected static void awaitMetricsAggregator(CoreTracer tracer) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     while (!(tracer.metricsAggregator instanceof ClientStatsAggregator)
@@ -94,11 +94,16 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
         PropagationTags.factory().empty(),
         tags,
         PrioritySampling.SAMPLER_KEEP,
-        null);
+        null
+    );
   }
 
   protected DDSpan buildSpan(
-      long timestamp, String tag, String value, PropagationTags propagationTags) {
+      long timestamp,
+      String tag,
+      String value,
+      PropagationTags propagationTags
+  ) {
     Map<String, Object> tags = new HashMap<>();
     tags.put(tag, value);
     return buildSpan(timestamp, "fakeType", propagationTags, tags, PrioritySampling.UNSET, null);
@@ -110,35 +115,36 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
       PropagationTags propagationTags,
       Map<String, Object> tags,
       byte prioritySampling,
-      Object ciVisibilityContextData) {
+      Object ciVisibilityContextData
+  ) {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     TraceCollector collector = tracer.createTraceCollector(DDTraceId.ONE);
     if (ciVisibilityContextData != null) {
       collector.initRequestContextData(null, null, ciVisibilityContextData);
     }
-    DDSpanContext context =
-        new DDSpanContext(
-            DDTraceId.ONE,
-            1L,
-            DDSpanId.ZERO,
-            null,
-            null,
-            "fakeService",
-            "fakeOperation",
-            "fakeResource",
-            prioritySampling,
-            null,
-            Collections.emptyMap(),
-            null,
-            false,
-            spanType,
-            collector,
-            NoopPathwayContext.INSTANCE,
-            false,
-            propagationTags,
-            ProfilingContextIntegration.NoOp.INSTANCE,
-            true,
-            true);
+    DDSpanContext context = new DDSpanContext(
+        DDTraceId.ONE,
+        1L,
+        DDSpanId.ZERO,
+        null,
+        null,
+        "fakeService",
+        "fakeOperation",
+        "fakeResource",
+        prioritySampling,
+        null,
+        Collections.emptyMap(),
+        null,
+        false,
+        spanType,
+        collector,
+        NoopPathwayContext.INSTANCE,
+        false,
+        propagationTags,
+        ProfilingContextIntegration.NoOp.INSTANCE,
+        true,
+        true
+    );
 
     DDSpan span = DDSpan.create("test", timestamp, context, null);
     for (Map.Entry<String, Object> entry : tags.entrySet()) {
@@ -150,7 +156,10 @@ public abstract class DDCoreJavaSpecification extends DDJavaSpecification {
   }
 
   protected static Map<String, Map<String, Number>> rateByService(
-      String service, String env, double rate) {
+      String service,
+      String env,
+      double rate
+  ) {
     Map<String, Number> byService = new HashMap<>();
     byService.put("service:" + service + ",env:" + env, rate);
     Map<String, Map<String, Number>> response = new HashMap<>();

@@ -8,7 +8,6 @@ import static datadog.trace.instrumentation.play24.PlayHttpServerDecorator.DECOR
 import static datadog.trace.instrumentation.play24.PlayHttpServerDecorator.PLAY_ACTION;
 import static datadog.trace.instrumentation.play24.PlayHttpServerDecorator.PLAY_REQUEST;
 import static datadog.trace.instrumentation.play24.PlayHttpServerDecorator.REPORT_HTTP_STATUS;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -24,7 +23,6 @@ public class PlayAdvice {
   public static ContextScope onEnter(@Advice.Argument(value = 0, readOnly = false) Request<?> req) {
     final AgentSpan span;
     final ContextScope scope;
-
     // If we have already added a `play.request` span, then don't do it again
     if (req.tags().contains("_dd_HasPlayRequestSpan")) {
       return null;
@@ -58,8 +56,8 @@ public class PlayAdvice {
       @Advice.This final Object thisAction,
       @Advice.Thrown final Throwable throwable,
       @Advice.Argument(0) final Request<?> req,
-      @Advice.Return(readOnly = false) final Future<Result> responseFuture) {
-
+      @Advice.Return(readOnly = false) final Future<Result> responseFuture
+  ) {
     if (playControllerScope == null) {
       return;
     }
@@ -69,7 +67,8 @@ public class PlayAdvice {
     if (throwable == null) {
       responseFuture.onComplete(
           new RequestCompleteCallback(playControllerScope),
-          ((Action<?>) thisAction).executionContext());
+          ((Action<?>) thisAction).executionContext()
+      );
     } else {
       DECORATE.onError(playControllerSpan, throwable);
       if (REPORT_HTTP_STATUS) {
@@ -80,7 +79,6 @@ public class PlayAdvice {
     }
     playControllerScope.close();
     // span finished in RequestCompleteCallback
-
     final AgentSpan parentSpan = activeSpan();
     if (parentSpan != null) {
       DECORATE.onRequest(parentSpan, req, req, rootContext());

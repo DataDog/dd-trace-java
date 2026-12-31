@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class EmailInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private EmailInjectionModuleImpl module;
 
   @BeforeEach
@@ -34,10 +32,8 @@ class EmailInjectionModuleTest extends IastModuleImplJavaTestBase {
     String messageContent = "test message";
     PropagationModuleImpl propagationModule = new PropagationModuleImpl();
     propagationModule.taintObject(messageContent, SourceTypes.NONE);
-
     // when
     module.onSendEmail(messageContent);
-
     // then
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());

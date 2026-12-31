@@ -4,7 +4,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_SERVER_RO
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.context.ContextScope;
 import datadog.trace.api.normalize.HttpResourceNames;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.Test;
 
 @WithConfig(key = HTTP_SERVER_ROUTE_BASED_NAMING, value = "false")
 class HttpResourceDecoratorTest {
-
   private static CoreTracer tracer;
 
   @BeforeAll
@@ -43,13 +41,11 @@ class HttpResourceDecoratorTest {
   void testThatResourceNameIsNotChanged() {
     // given
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     ContextScope scope = AgentTracer.activateSpan(span);
     decorator().withRoute(span, "GET", "/not-the-resource-name");
     scope.close();
     span.finish();
-
     // then
     assertEquals("test", span.getResourceName().toString());
   }
@@ -58,10 +54,8 @@ class HttpResourceDecoratorTest {
   void stillUsesTheSimpleNormalizerByDefault() {
     // given
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withServerPath(span, "GET", "/asdf/1234", false);
-
     // then
     assertEquals("GET /asdf/?", span.getResourceName().toString());
   }
@@ -70,10 +64,8 @@ class HttpResourceDecoratorTest {
   @WithConfig(key = TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING, value = "/asdf/*:/test")
   void usesTheAntMatchingNormalizerWhenConfiguredTo() {
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withServerPath(span, "GET", "/asdf/1234", false);
-
     // then
     assertEquals("GET /test", span.getResourceName().toString());
   }
@@ -82,10 +74,8 @@ class HttpResourceDecoratorTest {
   @WithConfig(key = TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING, value = "/asdf/*:/test")
   void fallsBackToSimpleNormalizer() {
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withServerPath(span, "GET", "/unknown/1234", false);
-
     // then
     assertEquals("GET /unknown/?", span.getResourceName().toString());
   }
@@ -95,10 +85,8 @@ class HttpResourceDecoratorTest {
   @WithConfig(key = "trace.URLAsResourceNameRule.enabled", value = "false")
   void returnsSaneDefaultWhenDisabled() {
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withServerPath(span, "GET", "/unknown/1234", false);
-
     // then
     assertEquals("/", span.getResourceName().toString());
   }
@@ -107,10 +95,8 @@ class HttpResourceDecoratorTest {
   @WithConfig(key = TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING, value = "/a/*:/test")
   void returnsMappedClientPath() {
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withClientPath(span, "GET", "/a/foo");
-
     // then
     assertEquals("GET /test", span.getResourceName().toString());
   }
@@ -119,10 +105,8 @@ class HttpResourceDecoratorTest {
   @WithConfig(key = TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING, value = "/a/*:*")
   void returnsOriginalClientPath() {
     AgentSpan span = tracer.startSpan("test", "test");
-
     // when
     decorator().withClientPath(span, "GET", "/a/foo");
-
     // then
     assertEquals("GET /a/foo", span.getResourceName().toString());
   }

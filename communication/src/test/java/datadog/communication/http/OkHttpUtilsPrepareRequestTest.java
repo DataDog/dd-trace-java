@@ -8,7 +8,6 @@ import static datadog.communication.http.OkHttpUtils.prepareRequest;
 import static java.util.Collections.emptyMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.common.container.ContainerInfo;
 import datadog.trace.api.Config;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -18,7 +17,6 @@ import okhttp3.Request;
 import org.junit.jupiter.api.Test;
 
 class OkHttpUtilsPrepareRequestTest extends DDJavaSpecification {
-
   private static final HttpUrl URL = HttpUrl.get("http://localhost:8126/v0.4/traces");
   private static final String EXTERNAL_ENV =
       "it-false,cn-nginx-webserver,pu-75a2b6d5-3949-4afb-ad0d-92ff0674e759";
@@ -80,15 +78,15 @@ class OkHttpUtilsPrepareRequestTest extends DDJavaSpecification {
   void addsOriginHeadersWhenNotAgentlessAndSentToAgent() {
     ContainerInfo containerInfo = containerInfo("containerId", "entityId", EXTERNAL_ENV);
 
-    Request request =
-        prepareRequest(
-                HttpUrl.get("http://dd-agent:8126/profiling/v1/input"),
-                emptyMap(),
-                Config.get(),
-                false,
-                containerInfo)
-            .get()
-            .build();
+    Request request = prepareRequest(
+        HttpUrl.get("http://dd-agent:8126/profiling/v1/input"),
+        emptyMap(),
+        Config.get(),
+        false,
+        containerInfo
+    )
+      .get()
+      .build();
 
     assertEquals("containerId", request.header(DATADOG_CONTAINER_ID));
     assertEquals("entityId", request.header(DATADOG_ENTITY_ID));
@@ -101,15 +99,15 @@ class OkHttpUtilsPrepareRequestTest extends DDJavaSpecification {
     // e.g. DD_PROFILING_URL targeting an external endpoint without DD_PROFILING_AGENTLESS
     ContainerInfo containerInfo = containerInfo("containerId", "entityId", EXTERNAL_ENV);
 
-    Request request =
-        prepareRequest(
-                HttpUrl.get("https://profiles.example.com/api/v2/profile"),
-                emptyMap(),
-                Config.get(),
-                false,
-                containerInfo)
-            .get()
-            .build();
+    Request request = prepareRequest(
+        HttpUrl.get("https://profiles.example.com/api/v2/profile"),
+        emptyMap(),
+        Config.get(),
+        false,
+        containerInfo
+    )
+      .get()
+      .build();
 
     assertNull(request.header(DATADOG_CONTAINER_ID));
     assertNull(request.header(DATADOG_ENTITY_ID));
@@ -121,15 +119,15 @@ class OkHttpUtilsPrepareRequestTest extends DDJavaSpecification {
   void omitsOriginHeadersWhenAgentless() {
     ContainerInfo containerInfo = containerInfo("containerId", "entityId", EXTERNAL_ENV);
 
-    Request request =
-        prepareRequest(
-                HttpUrl.get("http://dd-agent:8126/profiling/v1/input"),
-                emptyMap(),
-                Config.get(),
-                true,
-                containerInfo)
-            .get()
-            .build();
+    Request request = prepareRequest(
+        HttpUrl.get("http://dd-agent:8126/profiling/v1/input"),
+        emptyMap(),
+        Config.get(),
+        true,
+        containerInfo
+    )
+      .get()
+      .build();
 
     assertNull(request.header(DATADOG_CONTAINER_ID));
     assertNull(request.header(DATADOG_ENTITY_ID));
@@ -138,7 +136,10 @@ class OkHttpUtilsPrepareRequestTest extends DDJavaSpecification {
 
   // inherited public ContainerInfo fields would shadow parameters with the same names
   private static ContainerInfo containerInfo(
-      String detectedContainerId, String detectedEntityId, String detectedExternalEnv) {
+      String detectedContainerId,
+      String detectedEntityId,
+      String detectedExternalEnv
+  ) {
     return new ContainerInfo() {
       @Override
       public String getContainerId() {

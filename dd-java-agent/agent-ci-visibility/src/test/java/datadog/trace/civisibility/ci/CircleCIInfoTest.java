@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.CircleCIInfo.CIRCLECI;
 import static datadog.trace.civisibility.ci.CircleCIInfo.CIRCLECI_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class CircleCIInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return CircleCIInfo.CIRCLECI_PROVIDER_NAME;

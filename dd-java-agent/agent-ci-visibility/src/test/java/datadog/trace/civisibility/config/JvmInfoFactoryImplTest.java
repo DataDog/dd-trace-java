@@ -3,7 +3,6 @@ package datadog.trace.civisibility.config;
 import static datadog.trace.api.config.CiVisibilityConfig.TEST_OPTIMIZATION_RUNTIME_TAGS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-
 import datadog.environment.SystemProperties;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import datadog.trace.util.ProcessUtils;
@@ -15,15 +14,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(WithConfigExtension.class)
 class JvmInfoFactoryImplTest {
-
   @Test
   void testJvmInfoIsRetrieved() {
     // given
     Path currentJvmExecutable = currentJvmExecutable();
-
     // when
     JvmInfo jvmInfo = JvmInfoFactoryImpl.doGetJvmInfo(currentJvmExecutable);
-
     // then
     assertEquals(JvmInfo.CURRENT_JVM, jvmInfo);
   }
@@ -33,7 +29,8 @@ class JvmInfoFactoryImplTest {
     JvmInfo currentJvm = JvmInfo.CURRENT_JVM;
     WithConfigExtension.injectSysConfig(
         TEST_OPTIMIZATION_RUNTIME_TAGS,
-        "{\"runtime.version\":\"11.0.0\",\"runtime.vendor\":\"Pinned Vendor\"}");
+        "{\"runtime.version\":\"11.0.0\",\"runtime.vendor\":\"Pinned Vendor\"}"
+    );
 
     JvmInfo jvmInfo = JvmInfoFactoryImpl.doGetJvmInfo(currentJvmExecutable());
 

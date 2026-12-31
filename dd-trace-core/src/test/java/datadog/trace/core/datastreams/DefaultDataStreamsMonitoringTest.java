@@ -21,7 +21,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
@@ -66,7 +65,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
-
   private static final long DEFAULT_BUCKET_DURATION_NANOS =
       Config.get().getDataStreamsBucketDurationNanoseconds();
 
@@ -89,8 +87,10 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
   }
 
   private static void awaitBuckets(
-      DefaultDataStreamsMonitoring dataStreams, CapturingPayloadWriter writer, int expectedBuckets)
-      throws InterruptedException {
+      DefaultDataStreamsMonitoring dataStreams,
+      CapturingPayloadWriter writer,
+      int expectedBuckets
+  ) throws InterruptedException {
     long deadline = System.currentTimeMillis() + 1000;
     while (System.currentTimeMillis() < deadline) {
       if (writer.buckets.size() == expectedBuckets
@@ -124,21 +124,23 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     "both off             | false          | false          "
   })
   void noPayloadsWrittenIfDataStreamsNotSupportedOrNotEnabled(
-      boolean enabledAtAgent, boolean enabledInConfig) throws InterruptedException {
+      boolean enabledAtAgent,
+      boolean enabledInConfig
+  ) throws InterruptedException {
     DDAgentFeaturesDiscovery features = stubFeatures(enabledAtAgent);
     ControllableTimeSource timeSource = new ControllableTimeSource();
     DatastreamsPayloadWriter payloadWriter = mock(DatastreamsPayloadWriter.class);
     Sink sink = mock(Sink.class);
     TraceConfig traceConfig = stubTraceConfig(enabledInConfig);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     dataStreams.add(
         new StatsPoint(
@@ -150,12 +152,13 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
             0,
             0,
             0,
-            null));
+            null
+        )
+    );
     dataStreams.report();
 
     awaitIdle(dataStreams);
     verify(payloadWriter, org.mockito.Mockito.never()).writePayload(any(), any());
-
     // cleanup
     dataStreams.close();
   }
@@ -165,13 +168,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     "dsm off  | false           | false ",
     "dsm on   | true            | true  "
   })
-  void backlogsAndSchemaUsageAreOnlyQueuedWithDataStreamsOn(
-      boolean enabledInConfig, boolean queued) {
+  void backlogsAndSchemaUsageAreOnlyQueuedWithDataStreamsOn(boolean enabledInConfig, boolean queued) {
     TraceConfig traceConfig = stubTraceConfig(enabledInConfig);
 
     DefaultDataStreamsMonitoring dataStreams = unstartedDataStreams(traceConfig);
     dataStreams.trackBacklog(
-        DataStreamsTags.createWithPartition("kafka_commit", "topic", "0", "cluster", "group"), 1);
+        DataStreamsTags.createWithPartition("kafka_commit", "topic", "0", "cluster", "group"),
+        1
+    );
     assertEquals(!queued, isInboxEmpty(dataStreams), "backlog");
 
     dataStreams = unstartedDataStreams(traceConfig);
@@ -179,7 +183,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(!queued, isInboxEmpty(dataStreams), "schema registry usage");
   }
 
-  /** The inbox thread also processes checkpoints and flushes, so the caller hashes the backlog. */
+  /**
+   * The inbox thread also processes checkpoints and flushes, so the caller hashes the backlog.
+   */
   @Test
   void aBacklogIsHashedBeforeItsQueued() {
     DefaultDataStreamsMonitoring dataStreams = unstartedDataStreams(stubTraceConfig(true));
@@ -190,7 +196,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertSame(Thread.currentThread(), tags.firstHashThread);
   }
 
-  /** Not started, so nothing drains what's queued. */
+  /**
+   * Not started, so nothing drains what's queued.
+   */
   private static DefaultDataStreamsMonitoring unstartedDataStreams(TraceConfig traceConfig) {
     return new DefaultDataStreamsMonitoring(
         mock(Sink.class),
@@ -198,7 +206,8 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
         new ControllableTimeSource(),
         () -> traceConfig,
         mock(DatastreamsPayloadWriter.class),
-        DEFAULT_BUCKET_DURATION_NANOS);
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
   }
 
   @Test
@@ -209,13 +218,11 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     String[] extracted = new String[] {""};
 
     DataStreamsContextCarrierAdapter.INSTANCE.set(carrier, keyName, keyValue);
-    DataStreamsContextCarrierAdapter.INSTANCE.forEachKeyValue(
-        carrier,
-        (key, value) -> {
-          if (keyName.equals(key)) {
-            extracted[0] = value;
-          }
-        });
+    DataStreamsContextCarrierAdapter.INSTANCE.forEachKeyValue(carrier, (key, value) -> {
+      if (keyName.equals(key)) {
+        extracted[0] = value;
+      }
+    });
 
     assertEquals(keyValue, extracted[0]);
   }
@@ -226,28 +233,27 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     TraceConfig traceConfig = stubTraceConfig(true);
     CountDownLatch writing = new CountDownLatch(1);
     CountDownLatch releaseWrite = new CountDownLatch(1);
-    CapturingPayloadWriter writer =
-        new CapturingPayloadWriter() {
-          @Override
-          public void writePayload(Collection<StatsBucket> payload, String serviceNameOverride) {
-            writing.countDown();
-            try {
-              assertTrue(releaseWrite.await(5, SECONDS));
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-              throw new AssertionError(e);
-            }
-            super.writePayload(payload, serviceNameOverride);
-          }
-        };
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            mock(Sink.class),
-            stubFeatures(true),
-            timeSource,
-            () -> traceConfig,
-            writer,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    CapturingPayloadWriter writer = new CapturingPayloadWriter() {
+      @Override
+      public void writePayload(Collection<StatsBucket> payload, String serviceNameOverride) {
+        writing.countDown();
+        try {
+          assertTrue(releaseWrite.await(5, SECONDS));
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new AssertionError(e);
+        }
+        super.writePayload(payload, serviceNameOverride);
+      }
+    };
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        mock(Sink.class),
+        stubFeatures(true),
+        timeSource,
+        () -> traceConfig,
+        writer,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     ExecutorService executor = Executors.newSingleThreadExecutor();
     dataStreams.start();
     try {
@@ -259,7 +265,8 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
       assertTrue(writing.await(5, SECONDS));
 
       dataStreams.add(
-          new StatsPoint(tags, 2, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+          new StatsPoint(tags, 2, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null)
+      );
       Future<?> cleared = executor.submit(dataStreams::clear);
       assertThrows(TimeoutException.class, () -> cleared.get(100, TimeUnit.MILLISECONDS));
       releaseWrite.countDown();
@@ -267,7 +274,8 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
       writer.buckets.clear();
 
       dataStreams.add(
-          new StatsPoint(tags, 3, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+          new StatsPoint(tags, 3, 0, 0, timeSource.getCurrentTimeNanos(), 0, 0, 0, null)
+      );
       timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
       dataStreams.report();
       awaitBuckets(dataStreams, writer, 1);
@@ -289,14 +297,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
@@ -314,7 +322,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -330,9 +337,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     long bucketDuration = TimeUnit.MILLISECONDS.toNanos(200);
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink, features, timeSource, () -> traceConfig, payloadWriter, bucketDuration);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        bucketDuration
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
@@ -349,7 +361,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -363,14 +374,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
@@ -390,7 +401,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -404,24 +414,21 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
-    DataStreamsTags tags1 =
-        DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
+    DataStreamsTags tags1 = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     DataStreamsTags tags2 =
         DataStreamsTags.create("testType", null, "testTopic2", "testGroup", null);
-    dataStreams.add(
-        new StatsPoint(tags1, 1, 2, 5, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+    dataStreams.add(new StatsPoint(tags1, 1, 2, 5, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
-    dataStreams.add(
-        new StatsPoint(tags2, 3, 4, 6, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+    dataStreams.add(new StatsPoint(tags2, 3, 4, 6, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS - 100L);
     dataStreams.close();
 
@@ -446,7 +453,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group1.getTags().nonNullSize());
     assertEquals(3L, group1.getHash());
     assertEquals(4L, group1.getParentHash());
-
     // cleanup
     payloadWriter.close();
   }
@@ -459,27 +465,35 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     dataStreams.trackBacklog(
         DataStreamsTags.createWithPartition("kafka_commit", "testTopic", "2", null, "testGroup"),
-        23);
+        23
+    );
     dataStreams.trackBacklog(
         DataStreamsTags.createWithPartition("kafka_commit", "testTopic", "2", null, "testGroup"),
-        24);
+        24
+    );
     dataStreams.trackBacklog(
-        DataStreamsTags.createWithPartition("kafka_produce", "testTopic", "2", null, null), 23);
+        DataStreamsTags.createWithPartition("kafka_produce", "testTopic", "2", null, null),
+        23
+    );
     dataStreams.trackBacklog(
-        DataStreamsTags.createWithPartition("kafka_produce", "testTopic2", "2", null, null), 23);
+        DataStreamsTags.createWithPartition("kafka_produce", "testTopic2", "2", null, null),
+        23
+    );
     dataStreams.trackBacklog(
-        DataStreamsTags.createWithPartition("kafka_produce", "testTopic", "2", null, null), 45);
+        DataStreamsTags.createWithPartition("kafka_produce", "testTopic", "2", null, null),
+        45
+    );
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
 
@@ -492,17 +506,19 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     sortedBacklogs.sort(Comparator.comparing(e -> e.getKey().toString()));
     assertEquals(
         DataStreamsTags.createWithPartition("kafka_commit", "testTopic", "2", null, "testGroup"),
-        sortedBacklogs.get(0).getKey());
+        sortedBacklogs.get(0).getKey()
+    );
     assertEquals(24L, sortedBacklogs.get(0).getValue());
     assertEquals(
         DataStreamsTags.createWithPartition("kafka_produce", "testTopic", "2", null, null),
-        sortedBacklogs.get(1).getKey());
+        sortedBacklogs.get(1).getKey()
+    );
     assertEquals(45L, sortedBacklogs.get(1).getValue());
     assertEquals(
         DataStreamsTags.createWithPartition("kafka_produce", "testTopic2", "2", null, null),
-        sortedBacklogs.get(2).getKey());
+        sortedBacklogs.get(2).getKey()
+    );
     assertEquals(23L, sortedBacklogs.get(2).getValue());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -516,24 +532,21 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
-    DataStreamsTags tags1 =
-        DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
-    dataStreams.add(
-        new StatsPoint(tags1, 1, 2, 5, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+    DataStreamsTags tags1 = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
+    dataStreams.add(new StatsPoint(tags1, 1, 2, 5, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS * 10);
     DataStreamsTags tags2 =
         DataStreamsTags.create("testType", null, "testTopic2", "testGroup", null);
-    dataStreams.add(
-        new StatsPoint(tags2, 3, 4, 6, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+    dataStreams.add(new StatsPoint(tags2, 3, 4, 6, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
 
@@ -558,7 +571,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group1.getTags().nonNullSize());
     assertEquals(3L, group1.getHash());
     assertEquals(4L, group1.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -573,14 +585,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     TraceConfig traceConfig = stubTraceConfig(true);
 
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     dataStreams.add(new StatsPoint(tags, 1, 2, 1, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS - 100L);
@@ -594,7 +606,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
             SECONDS.toNanos(10),
             SECONDS.toNanos(10),
             10,
-            null));
+            null
+        )
+    );
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.add(
         new StatsPoint(
@@ -606,10 +620,22 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
             SECONDS.toNanos(5),
             SECONDS.toNanos(5),
             5,
-            null));
+            null
+        )
+    );
     dataStreams.add(
         new StatsPoint(
-            tags, 3, 4, 5, timeSource.getCurrentTimeNanos(), SECONDS.toNanos(2), 0, 0, null));
+            tags,
+            3,
+            4,
+            5,
+            timeSource.getCurrentTimeNanos(),
+            SECONDS.toNanos(2),
+            0,
+            0,
+            null
+        )
+    );
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
 
@@ -648,7 +674,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals("topic:testTopic", sortedGroup1.getTags().getTopic());
     assertEquals(3, sortedGroup1.getTags().nonNullSize());
     assertTrue(Math.abs((sortedGroup1.getPathwayLatency().getMaxValue() - 2) / 2) < 0.01);
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -664,36 +689,31 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting points when data streams is not supported
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // no buckets are reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // report called multiple times without advancing past check interval
     dataStreams.report();
     dataStreams.report();
     dataStreams.report();
-
     // features are not rechecked
     awaitIdle(dataStreams);
     verify(features, org.mockito.Mockito.never()).discover();
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // submitting points after an upgrade
     supportsDataStreaming[0] = true;
     timeSource.advance(FEATURE_CHECK_INTERVAL_NANOS);
@@ -702,7 +722,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are now reported
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -715,7 +734,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -731,16 +749,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting points after a downgrade
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     supportsDataStreaming[0] = false;
     dataStreams.onEvent(EventListener.EventType.DOWNGRADED, "");
@@ -748,11 +765,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // no buckets are reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // submitting points after an upgrade
     supportsDataStreaming[0] = true;
     timeSource.advance(FEATURE_CHECK_INTERVAL_NANOS);
@@ -761,7 +776,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are now reported
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -774,7 +788,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -792,26 +805,23 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     boolean[] dsmEnabled = new boolean[] {false};
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
-
     // reporting points when data streams is not enabled
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // no buckets are reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // submitting points after dynamically enabled
     dsmEnabled[0] = true;
     dataStreams.report();
@@ -819,7 +829,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are now reported
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -832,25 +841,20 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // disabling data streams dynamically
     dsmEnabled[0] = false;
     dataStreams.report();
-
     // inbox is processed
     awaitIdle(dataStreams);
-
     // submitting points after being disabled
     payloadWriter.buckets.clear();
 
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are no longer reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -866,27 +870,24 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
     List<DataStreamsTransactionExtractor> extractors = new ArrayList<>();
-    extractors.add(
-        new DataStreamsTransactionExtractorImpl("produce", KAFKA_PRODUCE_HEADERS, "txn"));
+    extractors.add(new DataStreamsTransactionExtractorImpl("produce", KAFKA_PRODUCE_HEADERS, "txn"));
     when(traceConfig.getDataStreamsTransactionExtractors()).thenReturn(extractors);
     TransactionSourceReader headerReader = (source, headerName) -> "txn-1";
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     awaitIdle(dataStreams);
-
     // no transaction tracked while data streams is off
     AgentSpan spanWhileOff = mock(AgentSpan.class);
     dataStreams.trackTransaction(spanWhileOff, KAFKA_PRODUCE_HEADERS, new Object(), headerReader);
     verify(spanWhileOff, never()).setTag(eq(Tags.DSM_TRANSACTION_ID), any(String.class));
-
     // enabled by remote config
     dsmEnabled[0] = true;
     dataStreams.report();
@@ -903,7 +904,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
 
     awaitBuckets(dataStreams, payloadWriter, 1);
     assertFalse(payloadWriter.buckets.get(0).getTransactions().isEmpty());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -919,17 +919,16 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     awaitIdle(dataStreams);
-
     // enabled by remote config, item enqueued before the next report tick
     dsmEnabled[0] = true;
     dataStreams.reportKafkaConsumerGroupMember("cluster-1", "test-group", "member-1", 1, "range");
@@ -958,26 +957,23 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     boolean[] dsmEnabled = new boolean[] {false};
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
-
     // reporting points when data streams is not supported
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // no buckets are reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // submitting points after an upgrade with dsm disabled
     supportsDataStreaming[0] = true;
     timeSource.advance(FEATURE_CHECK_INTERVAL_NANOS);
@@ -986,11 +982,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are not reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // dsm is enabled dynamically
     dsmEnabled[0] = true;
     dataStreams.report();
@@ -998,7 +992,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are now reported
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1011,7 +1004,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals(3, group.getTags().nonNullSize());
     assertEquals(1L, group.getHash());
     assertEquals(2L, group.getParentHash());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1029,26 +1021,23 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     boolean[] dsmEnabled = new boolean[] {false};
     TraceConfig traceConfig = mock(TraceConfig.class, RETURNS_SMART_NULLS);
     when(traceConfig.isDataStreamsEnabled()).thenAnswer(invocation -> dsmEnabled[0]);
-
     // reporting points when data streams is not supported
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // no buckets are reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // enabling dsm when not supported by agent
     dsmEnabled[0] = true;
     dataStreams.report();
@@ -1056,11 +1045,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // points are not reported
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1074,27 +1061,50 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
-
     // Record serialize and deserialize operations
     dataStreams.reportSchemaRegistryUsage(
-        "test-topic", "test-cluster", 123, true, false, "serialize");
+        "test-topic",
+        "test-cluster",
+        123,
+        true,
+        false,
+        "serialize"
+    );
     // duplicate serialize
     dataStreams.reportSchemaRegistryUsage(
-        "test-topic", "test-cluster", 123, true, false, "serialize");
+        "test-topic",
+        "test-cluster",
+        123,
+        true,
+        false,
+        "serialize"
+    );
     dataStreams.reportSchemaRegistryUsage(
-        "test-topic", "test-cluster", 123, true, false, "deserialize");
+        "test-topic",
+        "test-cluster",
+        123,
+        true,
+        false,
+        "deserialize"
+    );
     // different schema/key
     dataStreams.reportSchemaRegistryUsage(
-        "test-topic", "test-cluster", 456, true, true, "serialize");
+        "test-topic",
+        "test-cluster",
+        456,
+        true,
+        true,
+        "serialize"
+    );
 
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
@@ -1103,25 +1113,22 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
 
     StatsBucket bucket = payloadWriter.buckets.get(0);
     Collection<Entry<StatsBucket.SchemaKey, Long>> usages = bucket.getSchemaRegistryUsages();
-    assertEquals(3, usages.size()); // 3 unique combinations
-
+    // 3 unique combinations
+    assertEquals(3, usages.size());
     // Find serialize operation for schema 123 (should have count 2)
     Entry<StatsBucket.SchemaKey, Long> serializeUsage = findUsage(usages, 123, "serialize", false);
     assertNotNull(serializeUsage);
-    assertEquals(2L, serializeUsage.getValue()); // Aggregated 2 serialize operations
-
+    // Aggregated 2 serialize operations
+    assertEquals(2L, serializeUsage.getValue());
     // Find deserialize operation for schema 123 (should have count 1)
     Entry<StatsBucket.SchemaKey, Long> deserializeUsage =
         findUsage(usages, 123, "deserialize", false);
     assertNotNull(deserializeUsage);
     assertEquals(1L, deserializeUsage.getValue());
-
     // Find serialize operation for schema 456 with isKey=true (should have count 1)
-    Entry<StatsBucket.SchemaKey, Long> keySerializeUsage =
-        findUsage(usages, 456, "serialize", true);
+    Entry<StatsBucket.SchemaKey, Long> keySerializeUsage = findUsage(usages, 456, "serialize", true);
     assertNotNull(keySerializeUsage);
     assertEquals(1L, keySerializeUsage.getValue());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1131,7 +1138,8 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
       Collection<Entry<StatsBucket.SchemaKey, Long>> usages,
       int schemaId,
       String operation,
-      boolean isKey) {
+      boolean isKey
+  ) {
     for (Entry<StatsBucket.SchemaKey, Long> entry : usages) {
       StatsBucket.SchemaKey key = entry.getKey();
       if (key.getSchemaId() == schemaId
@@ -1167,43 +1175,33 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     // different operation
     StatsBucket.SchemaKey key8 =
         new StatsBucket.SchemaKey("topic1", "cluster1", 123, true, false, "deserialize");
-
     // Reflexive
     assertEquals(key1, key1);
     assertEquals(key1.hashCode(), key1.hashCode());
-
     // Symmetric
     assertEquals(key1, key2);
     assertEquals(key2, key1);
     assertEquals(key1.hashCode(), key2.hashCode());
-
     // Different topic
     assertNotEquals(key1, key3);
     assertNotEquals(key3, key1);
-
     // Different cluster
     assertNotEquals(key1, key4);
     assertNotEquals(key4, key1);
-
     // Different schema ID
     assertNotEquals(key1, key5);
     assertNotEquals(key5, key1);
-
     // Different success
     assertNotEquals(key1, key6);
     assertNotEquals(key6, key1);
-
     // Different isKey
     assertNotEquals(key1, key7);
     assertNotEquals(key7, key1);
-
     // Different operation
     assertNotEquals(key1, key8);
     assertNotEquals(key8, key1);
-
     // Null check
     assertNotEquals(null, key1);
-
     // Different class
     assertNotEquals("not a schema key", key1);
   }
@@ -1231,17 +1229,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     }
 
     assertEquals(2, usages.size());
-
     // Check serialize count
     StatsBucket.SchemaKey serializeKey =
         new StatsBucket.SchemaKey("topic1", "cluster1", 123, true, false, "serialize");
     assertEquals(2L, usageMap.get(serializeKey));
-
     // Check deserialize count
     StatsBucket.SchemaKey deserializeKey =
         new StatsBucket.SchemaKey("topic1", "cluster1", 123, true, false, "deserialize");
     assertEquals(1L, usageMap.get(deserializeKey));
-
     // Check that different operations create different keys
     assertNotEquals(serializeKey, deserializeKey);
   }
@@ -1254,14 +1249,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> kafkaConfig = new HashMap<>();
     kafkaConfig.put("bootstrap.servers", "localhost:9092");
@@ -1279,7 +1274,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals("kafka_producer", report.getType());
     assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
     assertEquals("all", report.getConfig().get("acks"));
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1293,14 +1287,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> kafkaConfig = new HashMap<>();
     kafkaConfig.put("bootstrap.servers", "localhost:9092");
@@ -1320,7 +1314,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
     assertEquals("test-group", report.getConfig().get("group.id"));
     assertEquals("earliest", report.getConfig().get("auto.offset.reset"));
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1334,17 +1327,22 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     dataStreams.reportKafkaConsumerGroupMember(
-        "cluster-1", "test-group", "consumer-1-abc123", 7, "range");
+        "cluster-1",
+        "test-group",
+        "consumer-1-abc123",
+        7,
+        "range"
+    );
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
 
@@ -1373,16 +1371,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting the same config twice
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> config1 = new HashMap<>();
     config1.put("bootstrap.servers", "localhost:9092");
@@ -1394,7 +1391,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.reportKafkaConfig("kafka_producer", "", "", config2);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // both configs are reported in the bucket
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1406,7 +1402,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
       assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
       assertEquals("all", report.getConfig().get("acks"));
     }
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1419,16 +1414,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting a config in the first bucket
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> kafkaConfig = new HashMap<>();
     kafkaConfig.put("bootstrap.servers", "localhost:9092");
@@ -1436,17 +1430,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.reportKafkaConfig("kafka_producer", "", "", kafkaConfig);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // first bucket has the config
     awaitBuckets(dataStreams, payloadWriter, 1);
     assertEquals(1, payloadWriter.buckets.get(0).getKafkaConfigs().size());
-
     // reporting the same config again in a new bucket
     payloadWriter.buckets.clear();
     dataStreams.reportKafkaConfig("kafka_producer", "", "", kafkaConfig);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // second bucket also has the config
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1457,7 +1448,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertEquals("kafka_producer", report.getType());
     assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
     assertEquals("all", report.getConfig().get("acks"));
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1470,16 +1460,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting producer and consumer configs
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> producerConfig = new HashMap<>();
     producerConfig.put("bootstrap.servers", "localhost:9092");
@@ -1491,7 +1480,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.reportKafkaConfig("kafka_consumer", "", "my-group", consumerConfig);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // both configs are reported
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1508,7 +1496,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     assertNotNull(consumerReport);
     assertEquals("localhost:9092", consumerReport.getConfig().get("bootstrap.servers"));
     assertEquals("my-group", consumerReport.getConfig().get("group.id"));
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1530,16 +1517,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting two producer configs with different settings
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> config1 = new HashMap<>();
     config1.put("bootstrap.servers", "localhost:9092");
@@ -1551,11 +1537,9 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.reportKafkaConfig("kafka_producer", "", "", config2);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // both configs are reported because they have different values
     awaitBuckets(dataStreams, payloadWriter, 1);
     assertEquals(2, payloadWriter.buckets.get(0).getKafkaConfigs().size());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1568,16 +1552,15 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
-
     // reporting both stats points and kafka configs
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     DataStreamsTags tags = DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
     dataStreams.add(new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
@@ -1586,7 +1569,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     dataStreams.reportKafkaConfig("kafka_producer", "", "", kafkaConfig);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
     dataStreams.report();
-
     // bucket contains both stats groups and kafka configs
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1603,7 +1585,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     KafkaConfigReport report = kafkaConfigs.get(0);
     assertEquals("kafka_producer", report.getType());
     assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1623,14 +1604,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     Sink sink = mock(Sink.class);
     TraceConfig traceConfig = stubTraceConfig(enabledInConfig);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> kafkaConfig = new HashMap<>();
     kafkaConfig.put("bootstrap.servers", "localhost:9092");
@@ -1640,7 +1621,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
 
     awaitIdle(dataStreams);
     assertTrue(payloadWriter.buckets.isEmpty());
-
     // cleanup
     payloadWriter.close();
     dataStreams.close();
@@ -1654,21 +1634,20 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     Map<String, String> kafkaConfig = new HashMap<>();
     kafkaConfig.put("bootstrap.servers", "localhost:9092");
     dataStreams.reportKafkaConfig("kafka_producer", "", "", kafkaConfig);
     timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS - 100L);
     dataStreams.close();
-
     // configs in the current bucket are flushed on close
     awaitBuckets(dataStreams, payloadWriter, 1);
 
@@ -1678,7 +1657,6 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     KafkaConfigReport report = kafkaConfigs.get(0);
     assertEquals("kafka_producer", report.getType());
     assertEquals("localhost:9092", report.getConfig().get("bootstrap.servers"));
-
     // cleanup
     payloadWriter.close();
   }
@@ -1708,33 +1686,26 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     // different serviceNameOverride
     KafkaConfigReport config5 =
         new KafkaConfigReport("kafka_producer", "", "", sameConfig, 1000L, "other-service");
-
     // Reflexive
     assertEquals(config1, config1);
     assertEquals(config1.hashCode(), config1.hashCode());
-
     // Same type and config, different timestamp -- equals (timestamp is NOT part of equals)
     assertEquals(config1, config2);
     assertEquals(config2, config1);
     assertEquals(config1.hashCode(), config2.hashCode());
-
     // Same type and config, different serviceNameOverride -- equals (serviceNameOverride is NOT
     // part of equals)
     assertEquals(config1, config5);
     assertEquals(config5, config1);
     assertEquals(config1.hashCode(), config5.hashCode());
-
     // Different type
     assertNotEquals(config1, config3);
     assertNotEquals(config3, config1);
-
     // Different config values
     assertNotEquals(config1, config4);
     assertNotEquals(config4, config1);
-
     // Null check
     assertNotEquals(null, config1);
-
     // Different class
     assertNotEquals("not a config report", config1);
   }
@@ -1785,13 +1756,13 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
         new ControllableTimeSource(),
         () -> stubTraceConfig(true),
         mock(DatastreamsPayloadWriter.class),
-        DEFAULT_BUCKET_DURATION_NANOS);
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
   }
 
   @Test
   void setCheckpointTagsTheSpanWithThePathwayHash() {
     DefaultDataStreamsMonitoring dataStreams = newDataStreamsMonitoring();
-
     // Negative so the signed and unsigned string representations differ, proving the tag uses
     // Long.toUnsignedString (pathway hashes are unsigned 64-bit values).
     long hash = -1234567890123456789L;
@@ -1849,14 +1820,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     try {
       // Add a regular stats point in the current window to ensure only the overflowing
@@ -1864,14 +1835,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
       DataStreamsTags tags =
           DataStreamsTags.create("testType", null, "testTopic", "testGroup", null);
       dataStreams.add(
-          new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null));
+          new StatsPoint(tags, 1, 2, 3, timeSource.getCurrentTimeNanos(), 0, 0, 0, null)
+      );
 
       char[] chars = new char[255];
       Arrays.fill(chars, 't');
       String longId = new String(chars);
       int bytesPerTx = 1 + Long.BYTES + 1 + 255;
       int txToOverflow = (int) ((MAX_TRANSACTION_CONTAINER_SIZE + bytesPerTx - 1) / bytesPerTx);
-
       // Pace batches well below the 1024-slot inbox so no items are dropped on offer.
       for (int i = 0; i < txToOverflow; i++) {
         dataStreams.trackTransaction(longId, "overflow-checkpoint");
@@ -1879,21 +1850,18 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
           awaitIdle(dataStreams);
         }
       }
-
       // Current window must flush immediately without advancing time or calling report().
       awaitBuckets(dataStreams, payloadWriter, 1);
       StatsBucket overflowBucket = payloadWriter.buckets.get(0);
       assertTrue(overflowBucket.getTransactions().getSize() >= MAX_TRANSACTION_CONTAINER_SIZE);
       assertEquals(txToOverflow * bytesPerTx, overflowBucket.getTransactions().getSize());
       assertTrue(overflowBucket.getGroups().isEmpty());
-
       // Additional transactions in the same window go into a fresh bucket and do not re-flush.
       for (int i = 0; i < 5; i++) {
         dataStreams.trackTransaction("after-" + i, "overflow-checkpoint");
       }
       awaitIdle(dataStreams);
       assertEquals(1, payloadWriter.buckets.size());
-
       // Advancing past the current window flushes both the new transaction bucket and the stats.
       timeSource.advance(DEFAULT_BUCKET_DURATION_NANOS);
       dataStreams.report();
@@ -1922,14 +1890,14 @@ public class DefaultDataStreamsMonitoringTest extends DDCoreJavaSpecification {
     CapturingPayloadWriter payloadWriter = new CapturingPayloadWriter();
     TraceConfig traceConfig = stubTraceConfig(true);
 
-    DefaultDataStreamsMonitoring dataStreams =
-        new DefaultDataStreamsMonitoring(
-            sink,
-            features,
-            timeSource,
-            () -> traceConfig,
-            payloadWriter,
-            DEFAULT_BUCKET_DURATION_NANOS);
+    DefaultDataStreamsMonitoring dataStreams = new DefaultDataStreamsMonitoring(
+        sink,
+        features,
+        timeSource,
+        () -> traceConfig,
+        payloadWriter,
+        DEFAULT_BUCKET_DURATION_NANOS
+    );
     dataStreams.start();
     try {
       awaitIdle(dataStreams);

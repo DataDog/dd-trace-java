@@ -4,7 +4,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -14,14 +13,12 @@ import scala.util.Left;
 import scala.util.Right;
 
 class PlayRouteParamsTest {
-
   @Test
   void undecodedValueIsPresent() {
-    scala.collection.immutable.Map<String, Either<Throwable, String>> path =
-        scalaMap()
-            .$plus(new Tuple2<>("id", right("42")))
-            .$plus(new Tuple2<>("rest", right("")))
-            .$plus(new Tuple2<>("bad", left(new IllegalArgumentException("bad"))));
+    scala.collection.immutable.Map<String, Either<Throwable, String>> path = scalaMap()
+      .$plus(new Tuple2<>("id", right("42")))
+      .$plus(new Tuple2<>("rest", right("")))
+      .$plus(new Tuple2<>("bad", left(new IllegalArgumentException("bad"))));
 
     Map<String, String> expected = new HashMap<>();
     expected.put("id", "42");
@@ -35,7 +32,8 @@ class PlayRouteParamsTest {
   void singleValue() {
     assertEquals(
         singletonMap("path", "a%20b"),
-        PlayRouteParams.boundValues(scalaMap().$plus(new Tuple2<>("path", right("a%20b")))));
+        PlayRouteParams.boundValues(scalaMap().$plus(new Tuple2<>("path", right("a%20b"))))
+    );
   }
 
   @Test

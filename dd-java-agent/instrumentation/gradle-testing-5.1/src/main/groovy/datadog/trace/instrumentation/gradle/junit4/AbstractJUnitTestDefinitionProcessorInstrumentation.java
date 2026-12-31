@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.gradle.junit4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -14,7 +13,9 @@ import org.gradle.api.internal.tasks.testing.TestDefinitionConsumer;
 @AutoService(InstrumenterModule.class)
 public class AbstractJUnitTestDefinitionProcessorInstrumentation
     extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AbstractJUnitTestDefinitionProcessorInstrumentation() {
     super("ci-visibility", "gradle", "junit4");
   }
@@ -33,8 +34,9 @@ public class AbstractJUnitTestDefinitionProcessorInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("stop"),
-        AbstractJUnitTestDefinitionProcessorInstrumentation.class.getName()
-            + "$ProcessAllTestClassesAdvice");
+            AbstractJUnitTestDefinitionProcessorInstrumentation.class.getName()
+        + "$ProcessAllTestClassesAdvice"
+    );
   }
 
   @Override
@@ -46,8 +48,8 @@ public class AbstractJUnitTestDefinitionProcessorInstrumentation
     @SuppressWarnings("bytebuddy-exception-suppression")
     @Advice.OnMethodEnter
     public static void onStop(
-        @Advice.FieldValue(value = "executor")
-            final TestDefinitionConsumer<ClassTestDefinition> executor) {
+        @Advice.FieldValue(value = "executor") final TestDefinitionConsumer<ClassTestDefinition> executor
+    ) {
       String testOrder = Config.get().getCiVisibilityTestOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);

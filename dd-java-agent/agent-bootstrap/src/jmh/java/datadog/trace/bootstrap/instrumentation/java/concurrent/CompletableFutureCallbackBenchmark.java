@@ -47,10 +47,8 @@ import org.openjdk.jmh.annotations.Warmup;
 public class CompletableFutureCallbackBenchmark {
   @Param({"ordinary", "agentOwned"})
   public String callbackKind;
-
   @Param({"pending", "completed"})
   public String completion;
-
   private final Integer payload = Integer.valueOf(12345);
   private Callback callback;
   private AgentSpan span;
@@ -62,11 +60,13 @@ public class CompletableFutureCallbackBenchmark {
     String patchedProperty = System.getProperty("bench.patched");
     require(
         "true".equals(patchedProperty) || "false".equals(patchedProperty),
-        "Set -Dbench.patched=true or false to identify the agent variant");
+        "Set -Dbench.patched=true or false to identify the agent variant"
+    );
     require(AgentTracer.isRegistered(), "A real Datadog tracer must be installed with -javaagent");
     require(
         "ordinary".equals(callbackKind) || "agentOwned".equals(callbackKind),
-        "Invalid callbackKind");
+        "Invalid callbackKind"
+    );
     require("pending".equals(completion) || "completed".equals(completion), "Invalid completion");
     callback = "agentOwned".equals(callbackKind) ? new Excluded() : new Ordinary();
     boolean patched = Boolean.parseBoolean(patchedProperty);
@@ -99,12 +99,15 @@ public class CompletableFutureCallbackBenchmark {
     }
     require(dependent.join() == payload, "Dependent result changed");
     require(
-        callback.calls == 1 && callback.total == payload.intValue(), "Callback not invoked once");
+        callback.calls == 1 && callback.total == payload.intValue(),
+        "Callback not invoked once"
+    );
     require(
         callback.observedSpan == expected,
         "Unexpected callback context for "
-            + callback.getClass().getName()
-            + "; instrumentation or agent variant does not match bench.patched");
+        + callback.getClass().getName()
+        + "; instrumentation or agent variant does not match bench.patched"
+    );
     callback.observeContext = false;
   }
 
@@ -140,7 +143,8 @@ public class CompletableFutureCallbackBenchmark {
     try {
       require(
           callback.calls == operations && callback.total == operations * payload.intValue(),
-          "Callback count or result mismatch");
+          "Callback count or result mismatch"
+      );
       require(AgentTracer.activeSpan() == span, "Registration context was not restored");
     } finally {
       registrationScope.close();
@@ -180,7 +184,8 @@ public class CompletableFutureCallbackBenchmark {
   }
 
   public static final class Excluded extends Callback
-      implements SkipCompletableFutureContextCapture {
+      implements SkipCompletableFutureContextCapture
+  {
     @Override
     public void accept(Integer value, Throwable failure) {
       record(value, failure);

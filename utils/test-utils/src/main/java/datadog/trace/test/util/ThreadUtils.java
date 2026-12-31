@@ -7,8 +7,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class ThreadUtils {
-
-  /** A {@link Runnable} whose {@link #run()} may throw a checked exception. */
+  /**
+   * A {@link Runnable} whose {@link #run()} may throw a checked exception.
+   */
   @FunctionalInterface
   public interface ThrowingRunnable {
     void run() throws Throwable;
@@ -35,11 +36,12 @@ public class ThreadUtils {
    * @throws Throwable if anything went wrong
    */
   public static boolean runConcurrently(
-      final int concurrency, final int totalInvocations, final ThrowingRunnable runnable)
-      throws Throwable {
+      final int concurrency,
+      final int totalInvocations,
+      final ThrowingRunnable runnable
+  ) throws Throwable {
     // There is no reason in creating more threads than invocations
     int poolSize = Math.min(concurrency, totalInvocations);
-
     // If we are not running anything concurrently, then just run the action directly
     if (poolSize == 1) {
       for (int c = 0; c < totalInvocations; c++) {

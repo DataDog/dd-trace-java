@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -18,7 +17,9 @@ import org.eclipse.jetty.server.HttpChannel;
 
 @AutoService(InstrumenterModule.class)
 public class ArmeriaJettyInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   private static final String ARMERIA_END_POINT =
       "com.linecorp.armeria.server.jetty.ArmeriaEndPoint";
 
@@ -45,16 +46,17 @@ public class ArmeriaJettyInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("onCompleted").and(takesNoArguments()),
-        getClass().getName() + "$JettySpanCloserAdvice");
+        getClass().getName() + "$JettySpanCloserAdvice"
+    );
     transformer.applyAdvice(
         named("handle").and(takesNoArguments()),
-        getClass().getName() + "$RecycleAfterHandleAdvice");
+        getClass().getName() + "$RecycleAfterHandleAdvice"
+    );
   }
 
   public static class JettySpanCloserAdvice {
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
-    public static void afterInvoke(
-        @Advice.This HttpChannel channel, @Advice.Thrown Throwable error) {
+    public static void afterInvoke(@Advice.This HttpChannel channel, @Advice.Thrown Throwable error) {
       EndPoint endPoint = channel.getEndPoint();
       if (endPoint != null && ARMERIA_END_POINT.equals(endPoint.getClass().getName())) {
         // Armeria creates a channel per request and its transport does not recycle it.

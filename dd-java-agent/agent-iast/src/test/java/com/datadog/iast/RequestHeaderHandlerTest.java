@@ -5,13 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
 
 class RequestHeaderHandlerTest extends DDJavaSpecification {
-
   @Test
   void forwardedProtoIsSet() {
     // given
@@ -19,10 +17,8 @@ class RequestHeaderHandlerTest extends DDJavaSpecification {
     IastRequestContext iastCtx = mock(IastRequestContext.class);
     RequestContext ctx = mock(RequestContext.class);
     when(ctx.getData(IAST)).thenReturn(iastCtx);
-
     // when
     handler.accept(ctx, "X-Forwarded-Proto", "https");
-
     // then
     verify(ctx).getData(IAST);
     verify(iastCtx).setxForwardedProto("https");
@@ -36,10 +32,8 @@ class RequestHeaderHandlerTest extends DDJavaSpecification {
     IastRequestContext iastCtx = mock(IastRequestContext.class);
     RequestContext ctx = mock(RequestContext.class);
     when(ctx.getData(IAST)).thenReturn(iastCtx);
-
     // when
     handler.accept(ctx, "Custom-Header", "https");
-
     // then
     verify(ctx).getData(IAST);
     verifyNoMoreInteractions(ctx, iastCtx);

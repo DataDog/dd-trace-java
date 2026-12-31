@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.httpclient;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -15,8 +14,8 @@ import net.bytebuddy.matcher.ElementMatcher;
 @AutoService(InstrumenterModule.class)
 public final class HttpClientAsyncSuppressionInstrumentation
     extends AsyncPropagationSuppressingInstrumentation
-    implements Instrumenter.CanShortcutTypeMatching {
-
+    implements Instrumenter.CanShortcutTypeMatching
+{
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {"jdk.internal.net.http.HttpClientImpl"};

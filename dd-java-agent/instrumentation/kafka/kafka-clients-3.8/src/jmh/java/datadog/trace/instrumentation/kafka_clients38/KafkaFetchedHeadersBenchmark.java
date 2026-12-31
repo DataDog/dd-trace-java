@@ -6,7 +6,6 @@ import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.KAFKA
 import static datadog.trace.instrumentation.kafka_clients38.TextMapInjectAdapter.SETTER;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.Writer;
@@ -78,44 +77,39 @@ import org.openjdk.jmh.infra.Blackhole;
 @Threads(1)
 @Fork(3)
 public class KafkaFetchedHeadersBenchmark {
-  /** Kafka's default {@code max.poll.records}. */
+  /**
+   * Kafka's default {@code max.poll.records}.
+   */
   private static final int BATCH_SIZE = 500;
-
   private static final String[] TOPICS = {"orders", "payments", "shipments", "inventory"};
   private static final String GROUP = "bench-group";
   private static final String CLUSTER_ID = "bench-cluster";
   private static final String BOOTSTRAP_SERVERS = "localhost:9092";
   private static final int VALUE_SIZE = 100;
-
   private static final String[][] APP_HEADERS = {
-    {"content-type", "application/json"},
-    {"schema-id", "1042"},
-    {"correlation-id", "6f1c2a9e-3b7d-4c55-9a1e-0d8f2b4c7e13"},
+      {"content-type", "application/json"},
+      {"schema-id", "1042"},
+      {"correlation-id", "6f1c2a9e-3b7d-4c55-9a1e-0d8f2b4c7e13"}
   };
-
   @Param({"fetched", "built"})
   String headerShape;
-
   @Param({"0", "3"})
   int appHeaders;
-
   CoreTracer tracer;
-
-  /** Per record, per header: the key and value as slices of the record's batch buffer. */
+  /**
+   * Per record, per header: the key and value as slices of the record's batch buffer.
+   */
   ByteBuffer[][] keyBuffers;
-
   ByteBuffer[][] valueBuffers;
-
-  /** The same headers decoded, for {@code built}. */
+  /**
+   * The same headers decoded, for {@code built}.
+   */
   String[][] keys;
-
   byte[][][] values;
-
   byte[] recordValue;
   long timestamp;
   private static final int FETCHED = 0;
   private static final int BUILT = 1;
-
   int shape;
 
   @Setup
@@ -157,7 +151,8 @@ public class KafkaFetchedHeadersBenchmark {
         keys[i][h] = headers[h].key();
         values[i][h] = headers[h].value();
         byte[] key = keys[i][h].getBytes(UTF_8);
-        wire.write(0); // stand-in for the varint length that precedes each field
+        // stand-in for the varint length that precedes each field
+        wire.write(0);
         keyStart[h] = wire.size();
         wire.write(key, 0, key.length);
         wire.write(0);
@@ -172,7 +167,9 @@ public class KafkaFetchedHeadersBenchmark {
     }
   }
 
-  /** A slice, as Kafka's record reader makes for each header field. */
+  /**
+   * A slice, as Kafka's record reader makes for each header field.
+   */
   private static ByteBuffer slice(byte[] batch, int start, int length) {
     ByteBuffer buffer = ByteBuffer.wrap(batch);
     buffer.position(start).limit(start + length);
@@ -192,14 +189,14 @@ public class KafkaFetchedHeadersBenchmark {
     for (int i = 0; i < BATCH_SIZE; i++) {
       batch.add(record(i));
     }
-    Iterator<ConsumerRecord<?, ?>> records =
-        new TracingIterator(
-            batch.iterator(),
-            KAFKA_CONSUME,
-            CONSUMER_DECORATE,
-            GROUP,
-            CLUSTER_ID,
-            BOOTSTRAP_SERVERS);
+    Iterator<ConsumerRecord<?, ?>> records = new TracingIterator(
+        batch.iterator(),
+        KAFKA_CONSUME,
+        CONSUMER_DECORATE,
+        GROUP,
+        CLUSTER_ID,
+        BOOTSTRAP_SERVERS
+    );
     // The last record's span finishes when hasNext() reports the end of the batch.
     while (records.hasNext()) {
       blackhole.consume(records.next());
@@ -229,7 +226,8 @@ public class KafkaFetchedHeadersBenchmark {
         null,
         recordValue,
         new RecordHeaders(headers),
-        Optional.empty());
+        Optional.empty()
+    );
   }
 
   /**
