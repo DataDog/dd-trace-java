@@ -1,0 +1,19 @@
+# Reviewers ask for assertTrue/assertFalse instead of assertEquals(true|false, ...) in tests, since the specific
+# assertion states the intent directly and fails with a clearer message (see CONV-5.8 in
+# .agents/skills/sdk-review/references/codebase-conventions.md). Many existing tests still use the long form, so
+# only the lines a pull request adds are checked, never existing code.
+# Reproduce locally: python3 tooling/check_assert_equals_boolean.py "$(git merge-base origin/master HEAD)" HEAD
+check-assert-equals-boolean:
+  # Same image as check-codeowners: Python 3 and Git are enough, the check only reads the git diff.
+  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  stage: tests
+  needs: []
+  script:
+    - python3 -m unittest discover -s tooling/tests -p 'test_check_assert_equals_boolean.py'
+    # Only pull request branches have a base ref: master, release and merge queue branches are skipped.
+    - |
+      if ! base_ref=$(.gitlab/find-gh-base-ref.sh); then
+        echo "No pull request base ref found, skipping."
+        exit 0
+      fi
+      python3 tooling/check_assert_equals_boolean.py "$(git merge-base "origin/${base_ref}" HEAD)" HEAD
