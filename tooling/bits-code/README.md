@@ -16,7 +16,24 @@ In the dd-trace-java repository environment, configure:
 Run both commands from the repository checkout root. Keep the entry-point paths
 stable and validate which revision each hook sees before changing the UI calls.
 
-Setup installs missing build tools (`bc`, `time`, `netcat-openbsd`, and base compilers) and JDK 21 or newer, initializes the `dd-openfeature/src/test/fixtures/ffe-system-test-data` submodule with full history (intentionally skipping `dd-java-agent/agent-jmxfetch/integrations-core`, which is not allowlisted in Bits Code sandboxes and is handled outside Bits Code by `agent-jmxfetch`'s `submodulesUpdate` task), configures Gradle proxies idempotently, runs `DDSpanIdTest` (required, up to two attempts) and a best-effort `:dd-trace-api:spotlessCheck` cache warm-up (up to two attempts), and records the revision. Update uses that revision marker, falling back to `origin/master`, to decide whether to refresh `ffe-system-test-data` and warm Gradle (with up to two attempts). It also restores a dirty submodule working tree when the checkout differs from the gitlink, unshallows if needed, and refreshes changed proxy init-script contents.
+Setup installs missing build tools (`bc`, `time`, `netcat-openbsd`, and base
+compilers) and JDK 21 or newer, initializes the
+`dd-openfeature/src/test/fixtures/ffe-system-test-data` submodule with full
+history when registered on the checked-out branch, configures Gradle proxies
+idempotently, runs `DDSpanIdTest` (required, up to two attempts) and a
+best-effort `:dd-trace-api:spotlessCheck` cache warm-up (up to two attempts),
+and records the revision. Setup and update intentionally skip
+`dd-java-agent/agent-jmxfetch/integrations-core` because Bits Code sandboxes do
+not allowlist that repository; as a result, `agent-jmxfetch`'s
+`copyMetricConfigs` packages an empty `metricconfigs.txt` in sandboxes, so
+JMXFetch tests that require bundled integration configs will not pass there
+(outside Bits Code, GitLab CI initializes submodules via
+`GIT_SUBMODULE_STRATEGY: normal` and local builds use standard git submodule
+checkout). Update uses the revision marker, falling back to `origin/master`, to
+decide whether to refresh `ffe-system-test-data` and warm Gradle (with up to two
+attempts). It also restores a dirty submodule working tree when the checkout
+differs from the gitlink, unshallows before updating when needed, and refreshes
+changed proxy init-script contents.
 
 The scripts use `dd-trace-java-proxy-repositories.init.gradle.kts` in Gradle's
 `init.d` directory and `.dd-trace-java-bits-snapshot-sha` in the Gradle user home.

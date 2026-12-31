@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-log() {
-  printf '\n==> %s\n' "$*"
-}
-
-warn() {
-  printf 'WARNING: %s\n' "$*" >&2
-}
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${script_dir}/common.sh"
 
 have() {
   command -v "$1" >/dev/null 2>&1
@@ -143,6 +138,7 @@ configure_gradle_jvm_proxy() {
   local proxy_port
   local gradle_props="${GRADLE_USER_HOME}/gradle.properties"
   local tmp_props
+  local props_mode
 
   if [ -z "${proxy_url}" ]; then
     warn "HTTPS_PROXY is not configured; Gradle may not reach private repository endpoints"
@@ -160,89 +156,47 @@ configure_gradle_jvm_proxy() {
 
   log "Configuring Gradle to use the Bits runner HTTP proxy"
   mkdir -p "${GRADLE_USER_HOME}"
+  props_mode="0644"
   tmp_props="$(mktemp "${GRADLE_USER_HOME}/gradle.properties.XXXXXX")"
-  if [ -f "${gradle_props}" ]; then
-    awk '
-      /^systemProp\.(http|https)\.proxy(Host|Port)=/ || /^systemProp\.http\.nonProxyHosts=/ { next }
-      { buf = buf $0 "\n" }
-      /[^[:space:]]/ { printf "%s", buf; buf = "" }
-    ' "${gradle_props}" >"${tmp_props}"
+  if ! {
+    if [ -f "${gradle_props}" ]; then
+      props_mode="$(stat -c '%a' "${gradle_props}" 2>/dev/null || stat -f '%Lp' "${gradle_props}")" &&
+        awk '
+          /^systemProp\.(http|https)\.proxy(Host|Port)=/ || /^systemProp\.http\.nonProxyHosts=/ { next }
+          { buf = buf $0 "\n" }
+          /[^[:space:]]/ { printf "%s", buf; buf = "" }
+        ' "${gradle_props}" >"${tmp_props}"
+    fi &&
+      if [ -s "${tmp_props}" ]; then
+        printf '\n' >>"${tmp_props}"
+      fi &&
+      printf '%s\n' \
+        "systemProp.http.proxyHost=${proxy_host}" \
+        "systemProp.http.proxyPort=${proxy_port}" \
+        "systemProp.https.proxyHost=${proxy_host}" \
+        "systemProp.https.proxyPort=${proxy_port}" \
+        "systemProp.http.nonProxyHosts=localhost|127.*" >>"${tmp_props}" &&
+      chmod "${props_mode}" "${tmp_props}" &&
+      mv "${tmp_props}" "${gradle_props}"
+  }; then
+    rm -f "${tmp_props}"
+    return 1
   fi
-  if [ -s "${tmp_props}" ]; then
-    printf '\n' >>"${tmp_props}"
-  fi
-  {
-    printf 'systemProp.http.proxyHost=%s\n' "${proxy_host}"
-    printf 'systemProp.http.proxyPort=%s\n' "${proxy_port}"
-    printf 'systemProp.https.proxyHost=%s\n' "${proxy_host}"
-    printf 'systemProp.https.proxyPort=%s\n' "${proxy_port}"
-    printf 'systemProp.http.nonProxyHosts=localhost|127.*\n'
-  } >>"${tmp_props}"
-  mv "${tmp_props}" "${gradle_props}"
 }
 
 initialize_optional_submodules() {
-  local ffe_submodule="dd-openfeature/src/test/fixtures/ffe-system-test-data"
-  local submodule_status=""
-
-  if [ ! -f .gitmodules ]; then
+  if ! submodule_is_registered "${FFE_SUBMODULE}"; then
     return
   fi
 
-  log "Initializing ${ffe_submodule} submodule for the snapshot"
-  submodule_status="$(git submodule status -- "${ffe_submodule}" 2>/dev/null || true)"
-  if [[ "${submodule_status}" == +* ]] &&
-    { [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; } &&
-    git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
-    [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
-    git -C "${ffe_submodule}" reset --hard HEAD || warn "Unable to reset ${ffe_submodule}"
-  fi
-
-  git submodule sync -- "${ffe_submodule}"
-  if ! git submodule update --init -- "${ffe_submodule}"; then
-    warn "Unable to initialize ${ffe_submodule} in this sandbox"
-    return
-  fi
-
-  if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
-    if [ "$(git -C "${ffe_submodule}" rev-parse --is-shallow-repository)" = "true" ]; then
-      git -C "${ffe_submodule}" fetch --unshallow || warn "Unable to unshallow ${ffe_submodule}"
-    fi
-  fi
+  log "Initializing ${FFE_SUBMODULE} submodule for the snapshot"
+  sync_and_update_submodule "${FFE_SUBMODULE}" "Unable to initialize ${FFE_SUBMODULE} in this sandbox" || true
 }
 
 record_snapshot_revision() {
   local marker="${GRADLE_USER_HOME}/.dd-trace-java-bits-snapshot-sha"
   git rev-parse HEAD >"${marker}"
   log "Recorded snapshot revision $(cat "${marker}")"
-}
-
-run_gradle_with_retries() {
-  local label="$1"
-  shift
-  local attempt=1
-  local max_attempts=2
-  local retry_delay=10
-
-  while [ "$attempt" -le "$max_attempts" ]; do
-    log "Running ${label} (attempt $attempt/$max_attempts)"
-    if ./gradlew --no-daemon --no-parallel --max-workers=2 "$@"; then
-      return 0
-    fi
-
-    if [ "$attempt" -eq "$max_attempts" ]; then
-      warn "${label} failed after $max_attempts attempts"
-      return 1
-    fi
-
-    warn "Gradle failed, likely during dependency resolution; retrying in ${retry_delay}s"
-    sleep "$retry_delay"
-    attempt=$((attempt + 1))
-    retry_delay=$((retry_delay * 2))
-    if [ "$retry_delay" -gt 120 ]; then
-      retry_delay=120
-    fi
-  done
 }
 
 main() {
