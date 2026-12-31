@@ -3,10 +3,12 @@ package datadog.trace.instrumentation.jdbc;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -95,10 +97,11 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter() {
       // a forwarding overload, or an outer mute, already silences this thread
-      if (currentSpan() instanceof BlackHoleSpan) {
+      final Context parentContext = currentContext();
+      if (spanFromContext(parentContext) instanceof BlackHoleSpan) {
         return null;
       }
-      return blackholeSpan().attachWithContext();
+      return parentContext.with(blackholeSpan()).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -123,11 +126,14 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
         @Advice.FieldValue("val$connectionTester") final Object tester) {
       // no tester (c3p0 0.10+'s default) means c3p0's built-in check: a Connection.isValid call or
       // its preferredTestQuery
-      if ((tester != null && !tester.getClass().getName().startsWith("com.mchange.v2.c3p0."))
-          || currentSpan() instanceof BlackHoleSpan) {
+      if (tester != null && !tester.getClass().getName().startsWith("com.mchange.v2.c3p0.")) {
         return null;
       }
-      return blackholeSpan().attachWithContext();
+      final Context parentContext = currentContext();
+      if (spanFromContext(parentContext) instanceof BlackHoleSpan) {
+        return null;
+      }
+      return parentContext.with(blackholeSpan()).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -6,6 +6,7 @@ import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.DECO
 import static datadog.trace.instrumentation.vertx_3_4.server.VertxDecorator.INSTRUMENTATION_NAME;
 import static datadog.trace.instrumentation.vertx_web.VertxRouteParser.Grammar.LEGACY;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.bootstrap.ContextStore;
@@ -49,11 +50,12 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
 
   @Override
   public void handle(final RoutingContext routingContext) {
+    final Context parentContext = Context.current();
+    final AgentSpan activeSpan = AgentSpan.fromContext(parentContext);
     AgentSpan span = routingContext.get(HANDLER_SPAN_CONTEXT_KEY);
     if (spanStarter) {
       if (span == null) {
-        AgentSpan parentSpan = AgentSpan.current();
-        routingContext.put(PARENT_SPAN_CONTEXT_KEY, parentSpan);
+        routingContext.put(PARENT_SPAN_CONTEXT_KEY, activeSpan);
 
         span = startSpan("vertx", INSTRUMENTATION_NAME);
         routingContext.put(HANDLER_SPAN_CONTEXT_KEY, span);
@@ -73,13 +75,21 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
       }
       setRoute(routingContext);
     }
-    try (final ContextScope scope = span != null ? span.attachWithContext() : null) {
-      try {
-        actual.handle(routingContext);
-      } catch (final Throwable t) {
-        DECORATE.onError(span, t);
-        throw t;
+    if (span == activeSpan || span == null) {
+      doHandle(routingContext, span);
+    } else {
+      try (final ContextScope scope = parentContext.with(span).attach()) {
+        doHandle(routingContext, span);
       }
+    }
+  }
+
+  private void doHandle(final RoutingContext routingContext, final AgentSpan span) {
+    try {
+      actual.handle(routingContext);
+    } catch (final Throwable t) {
+      DECORATE.onError(span, t);
+      throw t;
     }
   }
 

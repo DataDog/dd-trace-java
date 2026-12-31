@@ -6,6 +6,7 @@ import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorat
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.JAKARTA_RS_CONTROLLER;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.JAKARTA_RS_REQUEST_ABORT;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -20,22 +21,23 @@ public class RequestFilterHelper {
       // The ordering of the specific and general abort instrumentation is unspecified
       // The general instrumentation (ContainerRequestFilterInstrumentation) saves spans
       // properties if it ran first
-      AgentSpan parent =
+      AgentSpan parentSpan =
           (AgentSpan) context.getProperty(JakartaRsAnnotationsDecorator.ABORT_PARENT);
       AgentSpan span = (AgentSpan) context.getProperty(JakartaRsAnnotationsDecorator.ABORT_SPAN);
 
       if (span == null) {
-        parent = AgentSpan.current();
+        final Context parentContext = Context.current();
+        parentSpan = AgentSpan.fromContext(parentContext);
         span = startSpan(JAKARTA_RS_CONTROLLER.toString(), JAKARTA_RS_REQUEST_ABORT);
 
-        final ContextScope scope = span.attachWithContext();
+        final ContextScope scope = parentContext.with(span).attach();
 
         DECORATE.afterStart(span);
-        DECORATE.onJakartaRsSpan(span, parent, resourceClass, method);
+        DECORATE.onJakartaRsSpan(span, parentSpan, resourceClass, method);
 
         return scope;
       } else {
-        DECORATE.onJakartaRsSpan(span, parent, resourceClass, method);
+        DECORATE.onJakartaRsSpan(span, parentSpan, resourceClass, method);
         return null;
       }
     } else {

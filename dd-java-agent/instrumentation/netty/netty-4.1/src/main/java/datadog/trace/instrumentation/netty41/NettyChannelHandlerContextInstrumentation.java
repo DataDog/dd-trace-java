@@ -79,7 +79,7 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
           && current == ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()) {
         return channelContext.attach();
       }
-      return channelSpan.attachWithContext();
+      return current.with(channelSpan).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

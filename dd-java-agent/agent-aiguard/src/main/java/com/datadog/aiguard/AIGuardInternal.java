@@ -523,9 +523,10 @@ public class AIGuardInternal implements Evaluator {
     }
     final AgentTracer.TracerAPI tracer = AgentTracer.get();
     final AgentTracer.SpanBuilder builder = tracer.buildSpan(SPAN_NAME, SPAN_NAME);
-    final AgentSpan parent = AgentSpan.current();
-    if (parent != null) {
-      builder.asChildOf(parent.spanContext());
+    final Context parentContext = Context.current();
+    final AgentSpan parentSpan = AgentSpan.fromContext(parentContext);
+    if (parentSpan != null) {
+      builder.asChildOf(parentSpan.spanContext());
     }
     final AgentSpan span = builder.start();
     final AgentSpan localRootSpan = span.getLocalRootSpan();
@@ -543,7 +544,7 @@ public class AIGuardInternal implements Evaluator {
     // anything the tracer cannot attribute to the response, keeps the default; the raises driven
     // by the response itself narrow it first.
     AIGuardError errorType = AIGuardError.CLIENT_ERROR;
-    try (final ContextScope scope = span.attachWithContext()) {
+    try (final ContextScope scope = parentContext.with(span).attach()) {
       final Message last = messages.get(messages.size() - 1);
       if (isToolCall(last)) {
         span.setTag(TARGET_TAG, "tool");

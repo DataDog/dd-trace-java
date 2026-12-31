@@ -3,13 +3,15 @@ package datadog.trace.instrumentation.cics;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.cics.CicsDecorator.CICS_CLIENT;
 import static datadog.trace.instrumentation.cics.CicsDecorator.DECORATE;
 import static datadog.trace.instrumentation.cics.CicsDecorator.GATEWAY_FLOW_OPERATION;
 
 import com.ibm.connector2.cics.ECIInteraction;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -43,10 +45,11 @@ public final class JavaGatewayInterfaceInstrumentation
         @Advice.FieldValue("iPort") final int port,
         @Advice.FieldValue("ipGateway") final InetAddress ipGateway) {
       // Coordinating with ECIInteractionInstrumentation
+      final Context parentContext = currentContext();
       final int callDepth = CallDepthThreadLocalMap.getCallDepth(ECIInteraction.class);
       if (callDepth > 0) {
         // Inside execute() - add connection tags to the existing span instead of creating new one
-        final AgentSpan parentSpan = currentSpan();
+        final AgentSpan parentSpan = spanFromContext(parentContext);
         if (parentSpan != null) {
           DECORATE.onConnection(parentSpan, strAddress, port, ipGateway);
         }
@@ -57,7 +60,7 @@ public final class JavaGatewayInterfaceInstrumentation
       final AgentSpan span = startSpan(CICS_CLIENT.toString(), GATEWAY_FLOW_OPERATION);
       DECORATE.afterStart(span);
       DECORATE.onConnection(span, strAddress, port, ipGateway);
-      return span.attachWithContext();
+      return parentContext.with(span).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

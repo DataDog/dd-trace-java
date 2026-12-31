@@ -177,7 +177,8 @@ class AIGuardInternalTests extends DDJavaSpecification {
     when(builder.start()).thenReturn(span);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    when(span.attachWithContext()).thenReturn(mock(ContextScope.class));
+    when(span.storeInto(any())).thenReturn(span);
+    when(span.attach()).thenReturn(mock(ContextScope.class));
     AgentTracer.forceRegister(tracer);
 
     drainAIGuard();

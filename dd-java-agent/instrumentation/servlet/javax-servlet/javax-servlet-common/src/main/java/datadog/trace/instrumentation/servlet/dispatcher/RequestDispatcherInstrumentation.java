@@ -6,7 +6,7 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOn
 import static datadog.trace.api.KnownTags.SERVLET_CONTEXT;
 import static datadog.trace.api.KnownTags.SERVLET_PATH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
-import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecorator.DD_CONTEXT_ATTRIBUTE;
 import static datadog.trace.instrumentation.servlet.ServletRequestSetter.SETTER;
@@ -81,7 +81,8 @@ public final class RequestDispatcherInstrumentation extends InstrumenterModule.T
         @Advice.This final RequestDispatcher dispatcher,
         @Advice.Local("_requestContext") Object requestContext,
         @Advice.Argument(0) final ServletRequest request) {
-      final AgentSpan parentSpan = currentSpan();
+      final Context parentContext = currentContext();
+      final AgentSpan parentSpan = spanFromContext(parentContext);
 
       final Object contextAttr = request.getAttribute(DD_CONTEXT_ATTRIBUTE);
       final AgentSpan servletSpan =
@@ -126,7 +127,7 @@ public final class RequestDispatcherInstrumentation extends InstrumenterModule.T
       // temporarily replace from request to avoid spring resource name bubbling up:
       requestContext = request.getAttribute(DD_CONTEXT_ATTRIBUTE);
 
-      final ContextScope scope = span.attachWithContext();
+      final ContextScope scope = parentContext.with(span).attach();
       // Set the context after activation so we have the proper Context object
       request.setAttribute(DD_CONTEXT_ATTRIBUTE, scope.context());
 
