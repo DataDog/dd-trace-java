@@ -14,6 +14,7 @@ snapshot_marker="${gradle_user_home}/.dd-trace-java-bits-snapshot-sha"
 proxy_init_source="build-logic/smoke-test-app/src/main/resources/datadog/buildlogic/smoketest/proxy-repositories.init.gradle.kts"
 proxy_init_target="${gradle_user_home}/init.d/dd-trace-java-proxy-repositories.init.gradle.kts"
 ffe_submodule="dd-openfeature/src/test/fixtures/ffe-system-test-data"
+submodule_status=""
 snapshot_sha=""
 refresh_submodules=false
 refresh_gradle=false
@@ -76,8 +77,14 @@ if [ -f "${proxy_init_source}" ]; then
   fi
 fi
 
-if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
-  if git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
+if [ -f .gitmodules ]; then
+  if ! submodule_status="$(git submodule status -- "${ffe_submodule}")" ||
+    grep -q '^[-+U]' <<<"${submodule_status}"; then
+    refresh_submodules=true
+  fi
+  if [[ "${submodule_status}" == +* ]] &&
+    { [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; } &&
+    git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
     [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
     log "Restoring clean working tree for ${ffe_submodule}"
     git -C "${ffe_submodule}" reset --hard HEAD || {
@@ -86,17 +93,10 @@ if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
   fi
 fi
 
-if [ "${refresh_submodules}" = false ] && [ -f .gitmodules ]; then
-  if ! submodule_status="$(git submodule status -- "${ffe_submodule}")" ||
-    grep -q '^[-+U]' <<<"${submodule_status}"; then
-    refresh_submodules=true
-  fi
-fi
-
 if [ "${refresh_submodules}" = true ] && [ -f .gitmodules ]; then
   log "Refreshing ${ffe_submodule} submodule"
   git submodule sync -- "${ffe_submodule}"
-  git submodule update --init --force -- "${ffe_submodule}" || {
+  git submodule update --init -- "${ffe_submodule}" || {
     warn "Unable to update ${ffe_submodule} in this sandbox"
   }
 else

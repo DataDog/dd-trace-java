@@ -183,21 +183,23 @@ configure_gradle_jvm_proxy() {
 
 initialize_optional_submodules() {
   local ffe_submodule="dd-openfeature/src/test/fixtures/ffe-system-test-data"
+  local submodule_status=""
 
   if [ ! -f .gitmodules ]; then
     return
   fi
 
   log "Initializing ${ffe_submodule} submodule for the snapshot"
-  if [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; then
-    if git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
-      [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
-      git -C "${ffe_submodule}" reset --hard HEAD || warn "Unable to reset ${ffe_submodule}"
-    fi
+  submodule_status="$(git submodule status -- "${ffe_submodule}" 2>/dev/null || true)"
+  if [[ "${submodule_status}" == +* ]] &&
+    { [ -d "${ffe_submodule}/.git" ] || [ -f "${ffe_submodule}/.git" ]; } &&
+    git -C "${ffe_submodule}" rev-parse --verify HEAD >/dev/null 2>&1 &&
+    [ -n "$(git -C "${ffe_submodule}" status --porcelain --untracked-files=no)" ]; then
+    git -C "${ffe_submodule}" reset --hard HEAD || warn "Unable to reset ${ffe_submodule}"
   fi
 
   git submodule sync -- "${ffe_submodule}"
-  if ! git submodule update --init --force -- "${ffe_submodule}"; then
+  if ! git submodule update --init -- "${ffe_submodule}"; then
     warn "Unable to initialize ${ffe_submodule} in this sandbox"
     return
   fi
@@ -250,9 +252,11 @@ main() {
   initialize_optional_submodules
   configure_gradle_dependency_proxies
   configure_gradle_jvm_proxy
-  run_gradle_with_retries "DDSpanIdTest and Spotless warm-up" \
-    :dd-trace-api:spotlessCheck \
+  run_gradle_with_retries "DDSpanIdTest" \
     :dd-trace-api:test --tests "datadog.trace.api.DDSpanIdTest"
+  if ! run_gradle_with_retries "Spotless warm-up" :dd-trace-api:spotlessCheck; then
+    warn "Spotless warm-up did not succeed; continuing snapshot setup"
+  fi
   record_snapshot_revision
   log "Repository setup and focused test complete"
 }
