@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${script_dir}/common.sh"
 
 have() {
@@ -156,8 +156,11 @@ configure_gradle_jvm_proxy() {
 
   log "Configuring Gradle to use the Bits runner HTTP proxy"
   mkdir -p "${GRADLE_USER_HOME}"
+  if [ -L "${gradle_props}" ] && [ -f "${gradle_props}" ]; then
+    gradle_props="$(realpath -- "${gradle_props}")" || return 1
+  fi
   props_mode="0644"
-  tmp_props="$(mktemp "${GRADLE_USER_HOME}/gradle.properties.XXXXXX")"
+  tmp_props="$(mktemp "${gradle_props}.XXXXXX")"
   if ! {
     if [ -f "${gradle_props}" ]; then
       props_mode="$(stat -c '%a' "${gradle_props}" 2>/dev/null || stat -f '%Lp' "${gradle_props}")" &&
