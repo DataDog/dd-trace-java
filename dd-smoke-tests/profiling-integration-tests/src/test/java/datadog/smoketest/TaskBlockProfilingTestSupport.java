@@ -26,10 +26,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.TestInfo;
+import org.openjdk.jmc.common.IMCFrame;
+import org.openjdk.jmc.common.IMCStackTrace;
 import org.openjdk.jmc.common.item.IAttribute;
+import org.openjdk.jmc.common.item.IItem;
 import org.openjdk.jmc.common.item.IItemCollection;
 import org.openjdk.jmc.common.item.IItemIterable;
+import org.openjdk.jmc.common.item.IMemberAccessor;
 import org.openjdk.jmc.common.unit.IQuantity;
+import org.openjdk.jmc.flightrecorder.JfrAttributes;
 import org.openjdk.jmc.flightrecorder.JfrLoaderToolkit;
 
 /** Shared plumbing for native TaskBlock profiling smoke tests (JFR-loading, forked-JVM launch). */
@@ -162,6 +167,33 @@ final class TaskBlockProfilingTestSupport {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns {@code fully.qualified.Class.method} of the innermost frame of the event's stack, or
+   * {@code null} when it has none.
+   */
+  static String topFrame(IItemIterable items, IItem item) {
+    IMemberAccessor<IMCStackTrace, IItem> accessor =
+        JfrAttributes.EVENT_STACKTRACE.getAccessor(items.getType());
+    IMCStackTrace stack = accessor == null ? null : accessor.getMember(item);
+    if (stack == null || stack.getFrames().isEmpty()) {
+      return null;
+    }
+    IMCFrame frame = stack.getFrames().get(0);
+    return frame.getMethod().getType().getFullName() + "." + frame.getMethod().getMethodName();
+  }
+
+  /**
+   * Whether {@code topFrame} belongs to the profiler or to the instrumentation that records
+   * TaskBlocks, none of which belongs at the top of an exit TaskBlock stack.
+   */
+  static boolean isInstrumentationFrame(String topFrame) {
+    return topFrame != null
+        && (topFrame.startsWith("com.datadoghq.profiler.")
+            || topFrame.startsWith("java.lang.invoke.")
+            || topFrame.startsWith("datadog.trace.bootstrap.")
+            || topFrame.startsWith("com.datadog.profiling."));
   }
 
   static void assertFinalTaskBlockSchema(IItemIterable items) {
