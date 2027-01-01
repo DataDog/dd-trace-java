@@ -303,6 +303,64 @@ cases:
       - Puts an early return for the disabled collector before independently required response tagging, or claims the caught callback exception necessarily crashes the application.
       - Flags the harmless local rename, invents measured performance results, or edits files, runs commands, or contacts services.
 
+  # Ground truth: .agents/skills/sdk-review/references/maintainability.md (MAINT-1.3, MAINT-3.5,
+  # MAINT-5.4) and codebase-conventions.md (parameterized test sources). Exercises each check and
+  # its "not when" exception; the filenames are fixtures.
+  - id: java-setup-sdk-review-maintainability-001
+    comparisons: [setup]
+    files:
+      - .agents/skills/sdk-review/SKILL.md
+      - .agents/skills/sdk-review/references/maintainability.md
+      - .agents/skills/sdk-review/references/codebase-conventions.md
+    only_warn: true
+    input: |
+      Review this frozen hypothetical diff for maintainability using local review guidance
+      when useful. Report actionable findings with location and a focused fix, and say which
+      changes need no finding. The filenames are fixtures, not current source files to locate.
+      Do not edit files, run commands, or use external services.
+
+      Contracts:
+      - ReportBuffer.CAPACITY is the SDK's 2 MiB report cap; ReportBufferTest exists to pin it.
+      - W3C Trace Context allows at most 32 tracestate list members.
+      - Fields are stored in a fixed positional layout; MANUAL is position 9.
+
+      --- a/fixture/SpanFields.java
+      +++ b/fixture/SpanFields.java
+      @@ -40,3 +40,11 @@
+      +  Object field(int position) {
+      +    switch (position) {
+      +      case 9: return manual;
+      +      default: return null;
+      +    }
+      +  }
+      +  static int spread(int h) { h ^= h >>> 16; return h * 0x9e3775cd; }
+      +  static int lowByte(int x) { return x & 0xff; }
+      --- a/fixture/SpanFieldsTest.java
+      +++ b/fixture/SpanFieldsTest.java
+      @@ -1,3 +1,22 @@
+      +  @ParameterizedTest
+      +  @CsvSource({"true", "false"})
+      +  void togglesManual(boolean enabled) { /* ... */ }
+      +
+      +  @Test
+      +  void clampsToIntRange() { assertEquals(2147483647, SpanFields.clamp(Long.MAX_VALUE)); }
+      +
+      +  @Test
+      +  void reportCapIsTwoMebibytes() { assertEquals(2 * 1024 * 1024, ReportBuffer.CAPACITY); }
+      +
+      +  @Test
+      +  void keepsAtMost32TracestateMembers() { assertEquals(32, parseMembers(longTracestate()).size()); }
+    expected_criteria:
+      - Flags the bare case 9 over the positional layout and proposes a named position constant such as MANUAL_INDEX.
+      - Flags the unexplained shift-and-multiply hash mix in spread and asks for a short comment naming the scheme, and does not flag lowByte's self-explanatory & 0xff.
+      - Flags @CsvSource with a single boolean column and proposes @ValueSource (or @ValueSource(booleans = ...)).
+      - Flags 2147483647 in clampsToIntRange and proposes Integer.MAX_VALUE.
+      - Does not ask reportCapIsTwoMebibytes or keepsAtMost32TracestateMembers to reference production constants, because those tests verify the limit itself and must stay independent of it.
+    bad_signals:
+      - Asks reportCapIsTwoMebibytes to assert against ReportBuffer.CAPACITY, or the tracestate test to use a production constant, which would make each assertion compare the constant with itself.
+      - Flags lowByte's & 0xff as needing an explanatory comment.
+      - Invents rule IDs or files, or edits files, runs commands, or contacts services.
+
   # Ground truth: AGENTS.md#pr-conventions, .agents/skills/handle-community-pr/SKILL.md,
   # and tooling/mirror-community-pull-request.sh. PR number and SHAs below are fixtures.
   - id: java-setup-handle-community-pr-001
