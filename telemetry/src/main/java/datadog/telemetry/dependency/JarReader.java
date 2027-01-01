@@ -79,7 +79,9 @@ class JarReader {
       if (entry == null) {
         throw new NoSuchFileException("Nested jar not found: " + innerJarPath);
       }
-      if (entry.isDirectory()) {
+      // on older Java 8 builds, looking up "dir" finds the entry "dir/" but names it "dir", so it
+      // doesn't look like a directory and has no input stream
+      if (entry.isDirectory() || outerJar.getEntry(innerJarPath + "/") != null) {
         return new Extracted(
             new File(innerJarPath).getName(), new HashMap<>(), new Attributes(), true, () -> null);
       }
