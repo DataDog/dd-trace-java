@@ -14,6 +14,7 @@ spotbugs-gradle-plugin = "6.5.11"
 spotbugs_annotations = "4.10.4"
 
 # Source code formatters
+prince-of-space = "2.4.2"
 greclipse = "4.27"  # Pinned to preserve Spock table alignment and compact closure formatting.
 spotless = "8.11.0"
 tabletest-formatter = "1.1.3"

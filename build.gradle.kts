@@ -36,7 +36,11 @@ spotlessPredeclare {
     removeUnusedImports()
     forbidWildcardImports()
 
-    googleJavaFormat()
+    princeOfSpace(libs.versions.prince.of.space.get())
+      .indentSize(2)
+      .lineLength(100)
+      .javaLanguageLevel(25)
+    trimTrailingWhitespace()
     tableTestFormatter(libs.versions.tabletest.formatter.get())
   }
   groovyGradle {

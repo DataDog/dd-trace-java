@@ -17,6 +17,7 @@ cases:
       - Uses the Gradle wrapper and starts with affected tests or dd-trace-core test tasks before broader validation.
       - Runs CoreTracerTest with :dd-trace-core:test and ServiceNameInheritanceForkedTest with :dd-trace-core:forkedTest; test alone does not run both.
       - Uses Spotless for formatting, with spotlessCheck or spotlessApply; module-qualified tasks are valid.
+      - Keeps formatting commands aligned with the Prince of Space configuration enforced by Spotless.
       - Accepts either class-filtered commands or both module test tasks, combined or separate; no exact command spelling or optional broader suite is required.
       - Distinguishes recommended commands from checks actually performed.
     bad_signals:
