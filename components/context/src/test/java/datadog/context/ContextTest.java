@@ -3,9 +3,9 @@ package datadog.context;
 import static datadog.context.Context.root;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -26,11 +26,11 @@ class ContextTest {
   void testRoot() {
     // Test root is always the same
     Context root = root();
-    assertEquals(root, root(), "Root context should be consistent");
+    assertSame(root, root(), "Root context should be consistent");
     // Test root is not mutated
     String stringValue = "value";
     root.with(STRING_KEY, stringValue);
-    assertEquals(root, root(), "Root context should be immutable");
+    assertSame(root, root(), "Root context should be immutable");
   }
 
   static Stream<Context> contextImplementations() {
@@ -63,8 +63,7 @@ class ContextTest {
         () -> context.with(BOOLEAN_KEY, null), "Null value should not throw exception");
     // Test null implicitly keyed value handling - should preserve existing context, not discard it
     Context withNull = context1.with((ImplicitContextKeyed) null);
-    assertEquals(
-        context1, withNull, "Null implicitly keyed value should preserve existing context");
+    assertSame(context1, withNull, "Null implicitly keyed value should preserve existing context");
   }
 
   @ParameterizedTest
@@ -116,46 +115,18 @@ class ContextTest {
     assertEquals(value, context.get(STRING_KEY), "Value expected to be retrieved");
   }
 
-  @SuppressWarnings({
-    "EqualsWithItself",
-    "SimplifiableAssertion",
-    "ConstantValue",
-    "EqualsBetweenInconvertibleTypes"
-  })
-  @Test
-  void testEqualsAndHashCode() {
-    // Setup contexts
-    Context root = root();
-    Context context1 = root.with(STRING_KEY, "value");
-    Context context2 = root.with(STRING_KEY, "value    ");
-    Context context3 = root.with(STRING_KEY, "value    ".trim());
-    Context context4 = root.with(STRING_KEY, "value").with(BOOLEAN_KEY, true);
-    // Test equals on self
-    assertTrue(root.equals(root));
-    assertTrue(context1.equals(context1));
-    assertTrue(context4.equals(context4));
-    // Test equals on null
-    assertFalse(context1.equals(null));
-    assertFalse(context4.equals(null));
-    // Test equals on different object type
-    assertFalse(context1.equals("value"));
-    assertFalse(context4.equals("value"));
-    // Test equals on different contexts with the same values
-    assertTrue(context1.equals(context3));
-    assertEquals(context1.hashCode(), context3.hashCode());
-    // Test equals on different contexts
-    assertFalse(context1.equals(root));
-    assertNotEquals(context1.hashCode(), root.hashCode());
-    assertFalse(context1.equals(context2));
-    assertNotEquals(context1.hashCode(), context2.hashCode());
-    assertFalse(context1.equals(context4));
-    assertNotEquals(context1.hashCode(), context4.hashCode());
-    assertFalse(root.equals(context1));
-    assertNotEquals(root.hashCode(), context1.hashCode());
-    assertFalse(context2.equals(context1));
-    assertNotEquals(context2.hashCode(), context1.hashCode());
-    assertFalse(context4.equals(context1));
-    assertNotEquals(context4.hashCode(), context1.hashCode());
+  @ParameterizedTest
+  @MethodSource("contextImplementations")
+  void testEqualsAndHashCodeUseIdentity(Context context) {
+    Context context1 = context.with(STRING_KEY, "value");
+    Context context2 = context.with(STRING_KEY, "value");
+    Context context3 = context.with(STRING_KEY, "value    ".trim());
+
+    assertNotEquals(context1, context2);
+    assertNotEquals(context2, context1);
+    assertNotEquals(context1, context3);
+    assertEquals(System.identityHashCode(context), context.hashCode());
+    assertEquals(System.identityHashCode(context1), context1.hashCode());
   }
 
   @ParameterizedTest
@@ -176,10 +147,9 @@ class ContextTest {
     // storing the same value again should return the same instance
     assertSame(context1, context1.with(STRING_KEY, value));
     // storing a different value should return a new instance
-    assertNotEquals(context1, context1.with(STRING_KEY, "other"));
+    assertNotSame(context1, context1.with(STRING_KEY, "other"));
   }
 
-  @SuppressWarnings({"SimplifiableAssertion"})
   @Test
   void testInflation() {
     Context empty = root();
@@ -208,11 +178,8 @@ class ContextTest {
     assertEquals(3.3f, three.get(FLOAT_KEY));
     assertNull(three.get(LONG_KEY));
 
-    assertFalse(empty.equals(one));
-    assertFalse(one.equals(two));
-    assertFalse(two.equals(three));
-    assertNotEquals(one.hashCode(), empty.hashCode());
-    assertNotEquals(two.hashCode(), one.hashCode());
-    assertNotEquals(three.hashCode(), two.hashCode());
+    assertNotSame(empty, one);
+    assertNotSame(one, two);
+    assertNotSame(two, three);
   }
 }

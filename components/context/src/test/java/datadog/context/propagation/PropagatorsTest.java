@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
@@ -262,7 +263,7 @@ class PropagatorsTest {
     noopPropagator.inject(CONTEXT, carrier, ACCESSOR);
     assertTrue(carrier.isEmpty(), "carrier should be empty");
     Context extracted = noopPropagator.extract(root(), carrier, ACCESSOR);
-    assertEquals(root(), extracted, "extracted context should be empty");
+    assertSame(root(), extracted, "extracted context should be empty");
   }
 
   void assertInjectExtractContext(Context context, Propagator propagator, ContextKey<?>... keys) {

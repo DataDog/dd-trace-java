@@ -24,12 +24,12 @@ class ContextContinuationTest extends ContextTestBase {
   @Test
   void testCaptureRootContextIsNoop() {
     ContextContinuation continuation = root().capture();
-    assertEquals(root(), continuation.context());
+    assertSame(root(), continuation.context());
     assertSame(continuation, continuation.hold()); // hold is a no-op, returns self
     try (ContextScope scope = continuation.resume()) {
-      assertEquals(root(), current()); // nothing changes for root
+      assertSame(root(), current()); // nothing changes for root
     }
-    assertEquals(root(), current());
+    assertSame(root(), current());
     continuation.release(); // no-op
   }
 
@@ -38,7 +38,7 @@ class ContextContinuationTest extends ContextTestBase {
     Context context = root().with(TEST_KEY, "captured");
     try (ContextScope scope = context.attach()) {
       ContextContinuation continuation = context.capture();
-      assertEquals(context, continuation.context());
+      assertSame(context, continuation.context());
       continuation.release();
     }
   }
@@ -66,10 +66,10 @@ class ContextContinuationTest extends ContextTestBase {
     }
     // original scope is closed; resume the continuation here (same or different thread)
     try (ContextScope scope = continuation.resume()) {
-      assertEquals(context, current());
-      assertEquals(context, scope.context());
+      assertSame(context, current());
+      assertSame(context, scope.context());
     }
-    assertEquals(root(), current());
+    assertSame(root(), current());
   }
 
   @Test
@@ -102,10 +102,10 @@ class ContextContinuationTest extends ContextTestBase {
     }
     listener.assertNewEvents("update:value->{root}");
     try (ContextScope scope = continuation.resume()) {
-      assertEquals(context, current());
+      assertSame(context, current());
       listener.assertNewEvents("update:{root}->value");
     }
-    assertEquals(root(), current());
+    assertSame(root(), current());
     listener.assertNewEvents(
         "update:value->{root}"); // release should not fire while hold is active
     continuation.release();
@@ -136,9 +136,9 @@ class ContextContinuationTest extends ContextTestBase {
     continuation.release();
     // Resuming a released continuation should not attach the context
     try (ContextScope scope = continuation.resume()) {
-      assertEquals(root(), current());
+      assertSame(root(), current());
     }
-    assertEquals(root(), current());
+    assertSame(root(), current());
   }
 
   @Test
@@ -153,11 +153,11 @@ class ContextContinuationTest extends ContextTestBase {
     try {
       Future<?> future =
           executor.submit(() -> {
-            assertEquals(root(), current()); // thread starts with root context
+            assertSame(root(), current()); // thread starts with root context
             try (ContextScope scope = continuation.resume()) {
-              assertEquals(context, current());
+              assertSame(context, current());
             }
-            assertEquals(root(), current()); // restored after scope close
+            assertSame(root(), current()); // restored after scope close
           });
       assertDoesNotThrow(() -> future.get());
     } finally {
@@ -229,11 +229,11 @@ class ContextContinuationTest extends ContextTestBase {
       // Context is already current; resume is a noop and continuation is released immediately
       ContextContinuation continuation = context.capture();
       try (ContextScope noop = continuation.resume()) {
-        assertEquals(context, current());
+        assertSame(context, current());
         listener.assertNewEvents(
             "update:{root}->value", "capture:value", "release:value"); // released synchronously
       }
-      assertEquals(context, current()); // outer scope still holds context
+      assertSame(context, current()); // outer scope still holds context
     }
     listener.assertNewEvents("update:value->{root}");
   }
@@ -252,20 +252,20 @@ class ContextContinuationTest extends ContextTestBase {
 
     Context contextD = root().with(TEST_KEY, "D");
     try (ContextScope scopeR = continuation.resume()) {
-      assertEquals(contextC, current());
+      assertSame(contextC, current());
       try (ContextScope scopeD = contextD.attach()) { // attaching D fires update:C->D
-        assertEquals(contextD, current());
+        assertSame(contextD, current());
 
         // close the resume scope out-of-order while D is still nested on top;
         // release fires immediately, but update:C->{root} does not (C is not current)
         scopeR.close();
         listener.assertNewEvents("update:{root}->C", "update:C->D", "release:C");
-        assertEquals(contextD, current()); // D is still current
+        assertSame(contextD, current()); // D is still current
       } // scopeD closes here: unwind D normally, restores C
       listener.assertNewEvents("update:D->C");
     } // try-with-resources closes scopeR again; no second release, C unwinds to root
 
-    assertEquals(root(), current());
+    assertSame(root(), current());
     listener.assertNewEvents("update:C->{root}");
   }
 
@@ -285,17 +285,17 @@ class ContextContinuationTest extends ContextTestBase {
 
     Context contextD = root().with(TEST_KEY, "D");
     try (ContextScope scopeR = continuation.resume()) {
-      assertEquals(contextC, current());
+      assertSame(contextC, current());
       try (ContextScope scopeD = contextD.attach()) { // attaching D fires update:C->D
-        assertEquals(contextD, current());
+        assertSame(contextD, current());
 
         scopeR.close(); // out-of-order close while D is still on top; hold prevents auto-release
         listener.assertNewEvents("update:{root}->C", "update:C->D");
-        assertEquals(contextD, current());
+        assertSame(contextD, current());
       } // scopeD closes here: unwind D, restores C
     } // TWR closes scopeR again (now in-order); update:C->{root}, no release yet (hold is active)
 
-    assertEquals(root(), current());
+    assertSame(root(), current());
     listener.assertNewEvents("update:D->C", "update:C->{root}");
 
     continuation.release(); // explicit release must fire release:C
@@ -338,7 +338,7 @@ class ContextContinuationTest extends ContextTestBase {
     continuation.hold(); // must be silently ignored
     // resume() after release is already a noop, even with the spurious hold()
     try (ContextScope scope = continuation.resume()) {
-      assertEquals(root(), current());
+      assertSame(root(), current());
     }
     continuation.release(); // must not fire a second release event
     listener.assertNoNewEvents();

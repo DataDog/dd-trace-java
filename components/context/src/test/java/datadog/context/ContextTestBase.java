@@ -4,6 +4,7 @@ import static datadog.context.Context.current;
 import static datadog.context.Context.root;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,13 +18,13 @@ abstract class ContextTestBase {
 
   @BeforeEach
   void verifyNoContextBefore() {
-    assertEquals(root(), current());
+    assertSame(root(), current());
   }
 
   @AfterEach
   void verifyNoContextAfter() {
     TestContextManager.clearListeners();
-    assertEquals(root(), current());
+    assertSame(root(), current());
   }
 
   static TrackingListener trackingListener() {

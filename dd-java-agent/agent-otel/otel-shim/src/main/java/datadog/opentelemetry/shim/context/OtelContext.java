@@ -97,7 +97,7 @@ public class OtelContext implements Context {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    return delegate.equals(((OtelContext) o).delegate);
+    return delegate == ((OtelContext) o).delegate;
   }
 
   @Override

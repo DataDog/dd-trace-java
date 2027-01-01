@@ -54,7 +54,7 @@ class ClearRequestContextTest {
     fixture.cleanup.accept(fixture.connection);
 
     assertSame(clientContext, fixture.channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
-    assertSame(fixture.parent, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+    assertSame(fixture.context, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
   }
 
   @TableTest({
@@ -115,7 +115,7 @@ class ClearRequestContextTest {
     Fixture fixture = new Fixture(baggageContext);
     if (withNoopParent) {
       fixture.channel.attr(CONTEXT_ATTRIBUTE_KEY).set(baggageContext.with(noopSpan()));
-      fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(noopSpan());
+      fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(baggageContext.with(noopSpan()));
     }
 
     fixture.cleanup.accept(fixture.connection);
@@ -140,7 +140,7 @@ class ClearRequestContextTest {
     fixture.channel.close();
 
     assertSame(fixture.context, fixture.channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
-    assertSame(fixture.parent, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+    assertSame(fixture.context, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
   }
 
   @Test
@@ -153,11 +153,10 @@ class ClearRequestContextTest {
     fixture.cleanup.accept(fixture.connection);
 
     assertSame(fixture.context, fixture.channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
-    assertSame(fixture.parent, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+    assertSame(fixture.context, fixture.channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
   }
 
   private static class Fixture {
-    final AgentSpan parent;
     final Context context;
     final EmbeddedChannel channel = new EmbeddedChannel();
     final HttpClientRequest request =
@@ -173,10 +172,9 @@ class ClearRequestContextTest {
 
     Fixture(Context context) {
       this.context = context;
-      this.parent = AgentSpan.fromContext(context);
       when(connection.channel()).thenReturn(channel);
       channel.attr(CONTEXT_ATTRIBUTE_KEY).set(context);
-      channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(parent);
+      channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).set(context);
       requestContexts.put(request, context);
       cleanup = new ClearRequestContext(requestContexts);
     }

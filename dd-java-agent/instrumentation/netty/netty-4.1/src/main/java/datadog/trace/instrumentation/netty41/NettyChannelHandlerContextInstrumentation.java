@@ -7,6 +7,7 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
+import static datadog.trace.instrumentation.netty41.AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.AttributeKeys.CONTEXT_ATTRIBUTE_KEY;
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.ADDITIONAL_INSTRUMENTATION_NAMES;
 import static datadog.trace.instrumentation.netty41.NettyChannelPipelineInstrumentation.INSTRUMENTATION_NAME;
@@ -71,6 +72,11 @@ public class NettyChannelHandlerContextInstrumentation extends InstrumenterModul
       // Otherwise preserve live context, including baggage added by server or forwarding handlers.
       if ((current == rootContext() || current == noopSpan())
           && ServerRequestContext.currentRequest(ctx.channel()) == null) {
+        return channelContext.attach();
+      }
+      // Reuse the captured context when the caller is its original base context.
+      if (ctx.channel().hasAttr(CLIENT_PARENT_ATTRIBUTE_KEY)
+          && current == ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()) {
         return channelContext.attach();
       }
       return channelSpan.attachWithContext();

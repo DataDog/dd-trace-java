@@ -56,6 +56,45 @@ import org.tabletest.junit.TableTest;
 
 class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
 
+  @Test
+  void fireEventsPreserveLiveContextAndRestoreCaller() {
+    ContextKey<String> requestKey = ContextKey.named("netty-test-request");
+    AgentSpan parent = startSpan("test", "request-parent");
+    AtomicReference<Context> seen = new AtomicReference<>();
+    EmbeddedChannel channel =
+        new EmbeddedChannel(
+            new HttpClientTracingHandler(),
+            new ChannelInboundHandlerAdapter() {
+              @Override
+              public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
+                seen.set(Context.current());
+              }
+            });
+    Context original = Context.root().with(parent).with(requestKey, "original");
+    try {
+      try (ContextScope ignored = original.attach()) {
+        writeRequest(channel);
+        AgentSpan client = AgentSpan.fromContext(channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
+        channel.pipeline().fireUserEventTriggered(new Object());
+        assertSame(client, AgentSpan.fromContext(seen.get()));
+        assertEquals("original", seen.get().get(requestKey));
+        assertSame(original, Context.current());
+        Context updated = original.with(requestKey, "updated");
+        try (ContextScope changed = updated.attach()) {
+          channel.pipeline().fireUserEventTriggered(new Object());
+          assertSame(client, AgentSpan.fromContext(seen.get()));
+          assertEquals("updated", seen.get().get(requestKey));
+          assertSame(updated, Context.current());
+        }
+      }
+    } finally {
+      completeResponse(channel);
+      channel.finishAndReleaseAll();
+      parent.finish();
+    }
+    assertNull(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+  }
+
   @TableTest({
     "scenario                     | staleHandoff",
     "fresh connection context     | false       ",
@@ -77,7 +116,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       try (ContextScope ignored =
           Context.root().with(requestParent).with(requestKey, "request").attach()) {
         writeRequest(channel);
-        assertSame(requestParent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+        assertSame(
+            requestParent, AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
         assertEquals("request", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
         assertNull(channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).get());
       }
@@ -100,7 +140,7 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     try {
       try (ContextScope ignored = Context.root().with(requestKey, "request").attach()) {
         writeRequest(channel);
-        assertNull(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+        assertNull(AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
         assertEquals("request", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
       }
     } finally {
@@ -120,7 +160,7 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
         .set(Context.root().with(parent).with(requestKey, "connection").capture());
     try {
       writeRequest(channel);
-      assertSame(parent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+      assertSame(parent, AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
       assertEquals("connection", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
       assertNull(channel.attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY).get());
     } finally {
@@ -152,7 +192,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     try {
       completeResponse(untracked);
       assertNull(untracked.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
-      assertSame(parent, destination.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+      assertSame(
+          parent, AgentSpan.fromContext(destination.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
       assertEquals("connection", destination.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
     } finally {
       completeResponse(destination);
@@ -172,7 +213,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       try (ContextScope ignored =
           Context.root().with(noopSpan()).with(requestKey, "caller").attach()) {
         writeRequest(channel);
-        assertSame(noopSpan(), channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+        assertSame(
+            noopSpan(), AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
         assertEquals("caller", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
       }
     } finally {
@@ -296,7 +338,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       try (ContextScope ignored = httpParent.attach()) {
         writeRequest(channel);
       }
-      assertSame(httpParent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+      assertSame(
+          httpParent, AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
       if (fail) {
         channel.pipeline().fireExceptionCaught(new IllegalStateException("request failed"));
       } else {
@@ -336,7 +379,7 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       assertTrue(connect.getDurationNano() > 0);
       channel.pipeline().fireUserEventTriggered(new Object());
       assertFalse(channel.hasAttr(valueOf("datadog.server.request.contexts")));
-      assertSame(parent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
+      assertSame(parent, AgentSpan.fromContext(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get()));
       assertEquals("request", channel.attr(CONTEXT_ATTRIBUTE_KEY).get().get(requestKey));
       assertFalse(channel.hasAttr(HTTP_CLIENT_UPGRADED_ATTRIBUTE_KEY));
       completeResponse(channel);
