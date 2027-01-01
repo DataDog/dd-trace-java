@@ -432,6 +432,12 @@ public class Provider extends EventProvider implements Metadata {
   }
 
   @Override
+  public ProviderEvaluation<Long> getLongEvaluation(
+      final String key, final Long defaultValue, final EvaluationContext ctx) {
+    return evaluator.evaluate(Long.class, key, defaultValue, ctx);
+  }
+
+  @Override
   public ProviderEvaluation<Double> getDoubleEvaluation(
       final String key, final Double defaultValue, final EvaluationContext ctx) {
     return evaluator.evaluate(Double.class, key, defaultValue, ctx);
