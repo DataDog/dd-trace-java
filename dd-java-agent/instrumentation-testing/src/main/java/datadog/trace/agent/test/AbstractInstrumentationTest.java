@@ -52,6 +52,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.opentest4j.AssertionFailedError;
 
@@ -62,7 +63,8 @@ import org.opentest4j.AssertionFailedError;
  * testing must extends this class, or better, use composition-based JUnit extension mechanism.
  *
  * <ul>
- *   <li>{@code @BeforeAll}: Installs the agent and creates a shared tracer
+ *   <li>{@code @BeforeAll}: Creates a shared tracer and installs the agent unless the test class
+ *       uses {@link SkipAgentInstallation}
  *   <li>{@code @BeforeEach}: Flushes and resets the writer
  *   <li>{@code @AfterEach}: Flushes the tracer
  *   <li>{@code @AfterAll}: Closes the tracer and removes the agent transformer
@@ -90,7 +92,7 @@ public abstract class AbstractInstrumentationTest {
   private static ClassFileTransformerListener transformerListener;
 
   @BeforeAll
-  static void initAll() {
+  static void initAll(TestInfo testInfo) {
     InstrumentationErrors.resetErrors();
 
     // If this fails, it's likely the result of another test loading Config before it can be
@@ -129,6 +131,13 @@ public abstract class AbstractInstrumentationTest {
             .build();
     TracerInstaller.forceInstallGlobalTracer(coreTracer);
     tracer = coreTracer;
+
+    if (testInfo
+        .getTestClass()
+        .map(type -> type.isAnnotationPresent(SkipAgentInstallation.class))
+        .orElse(false)) {
+      return;
+    }
 
     ClassInjector.enableClassInjection(INSTRUMENTATION);
 

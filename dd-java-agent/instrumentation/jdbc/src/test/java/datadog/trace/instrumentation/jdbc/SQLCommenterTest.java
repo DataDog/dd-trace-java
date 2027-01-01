@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.agent.test.SkipAgentInstallation;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@SkipAgentInstallation
 class SQLCommenterTest extends AbstractInstrumentationTest {
 
   private static final String TRACE_PARENT =
