@@ -665,8 +665,12 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
       }
       trace(2) {
         span {
-          // no route: the resource falls back to the request path
-          resourceName Config.get().isTraceOtelSemanticsEnabled() ? "OPTIONS" : serverResource
+          if (route != null) {
+            resourceName "OPTIONS $route"
+          } else {
+            // no route: the resource falls back to the request path
+            resourceName Config.get().isTraceOtelSemanticsEnabled() ? "OPTIONS" : serverResource
+          }
           operationName "netty.request"
           spanType DDSpanTypes.HTTP_SERVER
           errored false
@@ -682,6 +686,10 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
             "$Tags.HTTP_USER_AGENT" String
             "$Tags.HTTP_CLIENT_IP" "127.0.0.1"
             "$Tags.NETWORK_CLIENT_IP" "127.0.0.1"
+            if (route != null) {
+              "$Tags.HTTP_ROUTE" route
+              "$NORMALIZED_ROUTE_TAG" route
+            }
             defaultTags(true)
           }
         }
@@ -704,13 +712,12 @@ class SpringWebfluxHttp11Test extends InstrumentationSpecification {
     }
 
     // OPTIONS on a GET-only mapping is handled by Spring's internal HttpOptionsHandler.
-    // Current limitation: a CORS preflight gets no route and keeps the DispatcherHandler.handle
-    // name, although it matched /cors/{id}. DispatcherHandler answers it without running a handler
-    // adapter, which is where the route is set. Spring MVC preflights are named.
+    // A CORS preflight keeps the DispatcherHandler.handle name: DispatcherHandler answers it without
+    // running a handler adapter. Its route comes from the pattern matched in handlePreFlight.
     where:
-    testName           | urlPath   | requestHeaders                                                                       | responseHeader                 | responseHeaderValue           | serverResource    | handlerName                 | handlerType
-    "implicit OPTIONS" | "/foo"    | [:]                                                                                  | "Allow"                        | "GET"                         | "OPTIONS /foo"    | "HttpOptionsHandler.handle" | "org.springframework.web.reactive.result.method.RequestMappingInfoHandlerMapping\$HttpOptionsHandler"
-    "CORS preflight"   | "/cors/1" | ["Origin": CorsController.ALLOWED_ORIGIN, "Access-Control-Request-Method": "GET"] | "Access-Control-Allow-Origin" | CorsController.ALLOWED_ORIGIN | "OPTIONS /cors/?" | "DispatcherHandler.handle"  | null
+    testName           | urlPath   | requestHeaders                                                                       | responseHeader                 | responseHeaderValue           | serverResource | route        | handlerName                 | handlerType
+    "implicit OPTIONS" | "/foo"    | [:]                                                                                  | "Allow"                        | "GET"                         | "OPTIONS /foo" | null         | "HttpOptionsHandler.handle" | "org.springframework.web.reactive.result.method.RequestMappingInfoHandlerMapping\$HttpOptionsHandler"
+    "CORS preflight"   | "/cors/1" | ["Origin": CorsController.ALLOWED_ORIGIN, "Access-Control-Request-Method": "GET"] | "Access-Control-Allow-Origin" | CorsController.ALLOWED_ORIGIN | null           | "/cors/{id}" | "DispatcherHandler.handle"  | null
   }
 
   def "Redirect test"() {

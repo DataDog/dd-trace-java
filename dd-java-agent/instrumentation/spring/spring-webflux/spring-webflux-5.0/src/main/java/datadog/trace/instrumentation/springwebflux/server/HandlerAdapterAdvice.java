@@ -3,23 +3,18 @@ package datadog.trace.instrumentation.springwebflux.server;
 import static datadog.trace.api.KnownTags.HANDLER_TYPE;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
-import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.springwebflux.server.AdviceUtils.constructOperationName;
 import static datadog.trace.instrumentation.springwebflux.server.SpringWebfluxHttpServerDecorator.DECORATE;
 
 import datadog.context.ContextScope;
-import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.reactivestreams.HandoffContext;
 import net.bytebuddy.asm.Advice;
 import org.reactivestreams.Publisher;
-import org.springframework.http.HttpMethod;
 import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.reactive.HandlerMapping;
 import org.springframework.web.reactive.HandlerResult;
 import org.springframework.web.server.ServerWebExchange;
-import org.springframework.web.util.pattern.PathPattern;
 import reactor.core.publisher.Mono;
 
 public class HandlerAdapterAdvice {
@@ -51,19 +46,7 @@ public class HandlerAdapterAdvice {
       scope = activateSpan(span);
     }
 
-    final AgentSpan parentSpan = exchange.getAttribute(AdviceUtils.PARENT_SPAN_ATTRIBUTE);
-    final PathPattern bestPattern =
-        exchange.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-    if (parentSpan != null
-        && bestPattern != null
-        && !bestPattern.getPatternString().equals("/**")) {
-      final HttpMethod method = exchange.getRequest().getMethod();
-      HTTP_RESOURCE_DECORATOR.withRoute(
-          parentSpan, method != null ? method.name() : null, bestPattern.getPatternString());
-      if (NormalizedRouteHelper.isEnabled()) {
-        WebfluxNormalizedRoute.tagAnnotated(parentSpan, exchange, bestPattern, handler);
-      }
-    }
+    AdviceUtils.applyBestMatchingRoute(exchange, handler);
 
     return scope;
   }

@@ -43,5 +43,13 @@ public final class DispatcherHandlerInstrumentation extends AbstractWebfluxInstr
             .and(named("handleResult"))
             .and(takesArgument(0, named("org.springframework.web.server.ServerWebExchange"))),
         packageName + ".HandleResultAdvice");
+    // Spring 5.3+: CORS preflights resolve the handler but never run a HandlerAdapter
+    transformer.applyAdvice(
+        isMethod()
+            .and(isPublic())
+            .and(named("handlePreFlight"))
+            .and(takesArgument(0, named("org.springframework.web.server.ServerWebExchange")))
+            .and(takesArguments(1)),
+        packageName + ".HandlePreFlightAdvice");
   }
 }
