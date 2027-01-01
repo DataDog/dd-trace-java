@@ -432,7 +432,7 @@ public final class ScopeDiagnostics {
           boolean firstResolution = INSTANCE.resolved.add(id);
           boolean repeatedRelease = release && !INSTANCE.released.add(id);
           if (duplicateAttempt || firstResolution || repeatedRelease) {
-            INSTANCE.listener.onResolve(id, duplicateAttempt || repeatedRelease, event);
+            INSTANCE.listener.onResolve(id, duplicateAttempt, event);
           }
         });
   }

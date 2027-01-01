@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
@@ -15,6 +17,7 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.core.PendingTrace;
+import datadog.trace.core.monitor.HealthMetrics;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -32,6 +35,7 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.FixedValue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.tabletest.junit.TableTest;
 
 /** Exercises diagnostics against continuations created by a real {@link CoreTracer}. */
 class ScopeDiagnosticsIntegrationTest {
@@ -51,6 +55,7 @@ class ScopeDiagnosticsIntegrationTest {
         ScopeDiagnosticsCheck.LEAKED,
         ScopeDiagnosticsCheck.LATE_FINISH,
         ScopeDiagnosticsCheck.DOUBLE_FINISH,
+        ScopeDiagnosticsCheck.OVERLAPPING_RELEASE,
         ScopeDiagnosticsCheck.ACTIVATE_AFTER_RESOLVE,
         ScopeDiagnosticsCheck.CLOSE_WRONG_THREAD,
         ScopeDiagnosticsCheck.NEVER_CLOSED
@@ -260,6 +265,40 @@ class ScopeDiagnosticsIntegrationTest {
     assertEquals(0, report.doubleCount());
     assertEquals(0, report.leakCount());
     assertFalse(report.hasViolations());
+  }
+
+  @TableTest({
+    "Scenario                    | Same span | Terminal | Double finishes",
+    "Reuse resolves on release   | true      | RELEASED | 1              ",
+    "New scope resolves on close | false     | FINISHED | 0              "
+  })
+  void repeatedReleaseFinishesOnce(
+      boolean sameSpan, ContinuationStatus expectedStatus, int doubleFinishes) {
+    ListWriter writer = new ListWriter();
+    HealthMetrics metrics = mock(HealthMetrics.class);
+    tracer =
+        CoreTracer.builder().writer(writer).healthMetrics(metrics).strictTraceWrites(true).build();
+    ScopeDiagnostics.startRecording();
+
+    AgentSpan span = tracer.startSpan("test", "op");
+    try (ContextScope active = sameSpan ? tracer.activateSpan(span) : null) {
+      ContextContinuation continuation = tracer.capture(span).hold();
+      try (ContextScope resumed = continuation.resume()) {
+        continuation.release();
+        continuation.release();
+      }
+    }
+    span.finish();
+
+    verify(metrics).onFinishContinuation();
+    assertEquals(1, writer.size());
+    assertEquals(span, writer.get(0).get(0));
+    ScopeDiagnosticsReport report = ScopeDiagnostics.report();
+    assertEquals(1, report.records().size());
+    assertEquals(expectedStatus, report.records().get(0).status());
+    assertEquals(doubleFinishes, report.doubleCount());
+    assertEquals(0, report.overlappingReleaseCount());
+    assertEquals(doubleFinishes > 0, report.hasViolations());
   }
 
   @Test

@@ -54,6 +54,7 @@ class ScopeDiagnosticsConfigurationTest {
         ScopeDiagnosticsCheck.LEAKED,
         ScopeDiagnosticsCheck.LATE_FINISH,
         ScopeDiagnosticsCheck.DOUBLE_FINISH,
+        ScopeDiagnosticsCheck.OVERLAPPING_RELEASE,
         ScopeDiagnosticsCheck.ACTIVATE_AFTER_RESOLVE,
         ScopeDiagnosticsCheck.CLOSE_WRONG_THREAD,
         ScopeDiagnosticsCheck.NEVER_CLOSED

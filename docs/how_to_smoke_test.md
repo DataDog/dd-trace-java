@@ -95,7 +95,9 @@ The directory contains a `config` Java properties file with `mode=cli` or `mode=
 Optional `quiescenceMillis=2000` controls the cleanup budget (0–10000 ms).
 Optional `disabledChecks=LEAKED,NEVER_CLOSED` and `reason=known fixture` entries configure exclusions.
 Unknown checks and missing exclusion reasons fail installation. Supported checks are `LEAKED`,
-`LATE_FINISH`, `DOUBLE_FINISH`, `ACTIVATE_AFTER_RESOLVE`, `CLOSE_WRONG_THREAD`, and `NEVER_CLOSED`.
+`LATE_FINISH`, `DOUBLE_FINISH`, `OVERLAPPING_RELEASE`, `ACTIVATE_AFTER_RESOLVE`, `CLOSE_WRONG_THREAD`,
+and `NEVER_CLOSED`. As in [instrumentation tests](how_to_test.md#continuation-lifecycle-failures),
+overlapping releases are advisory. Releasing an already resolved continuation fails the test.
 `ScopeDiagnosticsClient(reportsDirectory, name, cli, reason, checks...)` writes this configuration;
 `javaAgentArgument()` returns the launch argument. Values need no URL encoding.
 

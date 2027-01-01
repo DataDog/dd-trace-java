@@ -133,7 +133,9 @@ public final class ScopeContinuationProbe {
       return;
     }
     try {
-      if (attempt.countBefore > CANCELLED && countAfter > CANCELLED) {
+      // A rejected resume can temporarily raise the cancelled count above CANCELLED.
+      boolean alreadyResolved = attempt.countBefore < 0;
+      if (!alreadyResolved && countAfter >= 0) {
         return;
       }
       // Scope cleanup's slow path calls release(): only the outer close owns that event.
@@ -151,7 +153,7 @@ public final class ScopeContinuationProbe {
           attempt.continuation,
           attempt.release,
           attempt.nanos,
-          attempt.countBefore <= CANCELLED || countAfter < CANCELLED);
+          alreadyResolved || countAfter < CANCELLED);
     } catch (Throwable ignored) {
     } finally {
       if (attempt.previous == null) {

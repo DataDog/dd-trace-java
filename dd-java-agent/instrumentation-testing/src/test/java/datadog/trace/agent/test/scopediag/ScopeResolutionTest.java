@@ -3,10 +3,12 @@ package datadog.trace.agent.test.scopediag;
 import static datadog.trace.agent.test.scopediag.ScopeContinuationProbe.CANCELLED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.trace.api.DDTraceId;
+import java.util.EnumSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,13 +32,28 @@ class ScopeResolutionTest {
   }
 
   @Test
-  void overlappingReleasesAreReportedEvenWhenBothEnteredBeforeResolution() {
+  void overlappingReleasesAreAdvisory() {
     Object window = ScopeDiagnostics.recordingWindow();
     // Both release entries observed zero; both exits observed CANCELLED.
     ScopeDiagnostics.recordResolve(window, continuation, true, 1, false);
     ScopeDiagnostics.recordResolve(window, continuation, true, 2, false);
-    assertEquals(1, ScopeDiagnostics.report().doubleCount());
-    assertEquals(0, ScopeDiagnostics.report().leakCount());
+    ScopeDiagnosticsReport report = ScopeDiagnostics.report();
+    assertEquals(1, report.overlappingReleaseCount());
+    assertEquals(0, report.doubleCount());
+    assertTrue(report.hasFindings());
+    assertFalse(report.hasViolations());
+    assertTrue(
+        report
+            .renderSummary()
+            .contains("Advisory findings (not enforced):\n  [OVERLAPPING_RELEASE]"));
+    assertTrue(report.renderTimeline().contains("overlap "));
+
+    EnumSet<ScopeDiagnosticsCheck> checks = EnumSet.allOf(ScopeDiagnosticsCheck.class);
+    checks.remove(ScopeDiagnosticsCheck.OVERLAPPING_RELEASE);
+    assertTrue(
+        report
+            .renderSummary(checks)
+            .contains("Excluded findings (not enforced):\n  [OVERLAPPING_RELEASE]"));
   }
 
   @Test
@@ -45,7 +62,29 @@ class ScopeResolutionTest {
     ScopeContinuationProbe.ResolveAttempt second = enter("release", 0);
     ScopeContinuationProbe.onResolveExit(second, CANCELLED);
     ScopeContinuationProbe.onResolveExit(first, CANCELLED);
-    assertEquals(1, ScopeDiagnostics.report().doubleCount());
+    ScopeDiagnosticsReport report = ScopeDiagnostics.report();
+    assertEquals(1, report.overlappingReleaseCount());
+    assertFalse(report.hasViolations());
+    assertEquals(1, report.records().get(0).extraTerminals().size());
+
+    ScopeContinuationProbe.onResolveExit(enter("release", CANCELLED), CANCELLED);
+    assertDuplicateWithoutLeak();
+  }
+
+  @Test
+  void releaseAfterResolutionIsEnforcedEvenWhenTheFirstCallbackIsDelayed() {
+    ScopeContinuationProbe.ResolveAttempt first = enter("release", 0);
+    ScopeContinuationProbe.onResolveExit(enter("release", CANCELLED), CANCELLED);
+    ScopeContinuationProbe.onResolveExit(first, CANCELLED);
+    assertDuplicateWithoutLeak();
+  }
+
+  @Test
+  void rejectedResumeCannotHideReleaseAfterResolution() {
+    ScopeContinuationProbe.onResolveExit(enter("release", 0), CANCELLED + 1);
+    assertResolvedOnce();
+    ScopeContinuationProbe.onResolveExit(enter("release", CANCELLED + 1), CANCELLED);
+    assertDuplicateWithoutLeak();
   }
 
   @Test
@@ -180,10 +219,14 @@ class ScopeResolutionTest {
     ScopeDiagnosticsReport report = ScopeDiagnostics.report();
     assertEquals(0, report.leakCount());
     assertEquals(1, report.doubleCount());
+    assertEquals(0, report.overlappingReleaseCount());
+    assertTrue(report.hasViolations());
   }
 
   private void assertResolvedOnce() {
-    assertEquals(0, ScopeDiagnostics.report().leakCount());
-    assertFalse(ScopeDiagnostics.report().hasViolations());
+    ScopeDiagnosticsReport report = ScopeDiagnostics.report();
+    assertEquals(1, report.records().size());
+    assertTrue(report.records().get(0).isResolved());
+    assertFalse(report.hasFindings());
   }
 }
