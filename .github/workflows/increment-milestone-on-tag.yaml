@@ -15,9 +15,9 @@ jobs:
         with:
           script: |
             // Get the milestone title ("X.Y.Z") from tag name ("vX.Y.Z")
-            const match = '${{github.event.ref}}'.match(/v(\d+\.\d+\.\d+)/i)
+            const match = context.payload.ref.match(/v(\d+\.\d+\.\d+)/i)
             if (!match) {
-              core.setFailed('Failed to parse tag name into milestone title: ${{github.event.ref}}')
+              core.setFailed(`Failed to parse tag name into milestone title: ${context.payload.ref}`)
               return
             }
             const milestoneTitle = match[1]
