@@ -9,12 +9,19 @@ import com.linecorp.armeria.server.ServerBuilder
 import com.linecorp.armeria.server.grpc.GrpcService
 import com.linecorp.armeria.testing.junit4.server.ServerRule
 import datadog.appsec.api.blocking.BlockingContentType
+import datadog.appsec.api.blocking.BlockingException
+import datadog.appsec.api.login.EventTrackerService
+import datadog.appsec.api.login.EventTrackerV2
+import datadog.appsec.api.user.User
+import datadog.appsec.api.user.UserService
 import datadog.context.Context
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDSpanId
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.api.DDTags
+import datadog.trace.api.GlobalTracer
 import datadog.trace.api.appsec.AppSecContext
+import datadog.trace.api.appsec.AppSecEventTracker
 import datadog.trace.api.function.TriConsumer
 import datadog.trace.api.function.TriFunction
 import datadog.trace.api.gateway.Flow
@@ -416,6 +423,54 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     'grpcServerMethod'           | new BlockingFlow()     | 1
     'grpcServerRequestMessage'   | new BlockingFlow()     | 1
     'grpcServerRequestMessage'   | new NonBlockingFlow()  | 0
+  }
+
+  def "test SDK user #flow.class.simpleName is reported as #expectedBlockFailures block failures"() {
+    setup:
+    def previousEventTracker = GlobalTracer.getEventTracker()
+    AppSecEventTracker.install()
+    def receivedUserIds = synchronizedList([])
+    ig.registerCallback(EVENTS.user(), { reqCtx, userId ->
+      receivedUserIds << userId
+      flow
+    } as BiFunction<RequestContext, String, Flow<Void>>)
+    def greeter = new UserTrackingGreeter()
+    ServerRule serverRule = new ServerRule() {
+        @Override
+        protected void configure(ServerBuilder sb) throws Exception {
+          sb.service(GrpcService.builder().addService(greeter).build())
+        }
+      }
+    serverRule.configure(Server.builder().requestTimeout(timeoutDuration()))
+    serverRule.start()
+
+    GreeterGrpc.GreeterBlockingStub client = Clients.builder(serverRule.uri(SessionProtocol.HTTP, GrpcSerializationFormats.PROTO))
+      .writeTimeout(timeoutDuration())
+      .responseTimeout(timeoutDuration())
+      .build(GreeterGrpc.GreeterBlockingStub)
+
+    when:
+    def response = client.sayHello(Helloworld.Request.newBuilder().setName("user").build())
+    TEST_WRITER.waitForTraces(2)
+
+    then: 'the SDK throws only for a blocking action and the handler that catches it still replies'
+    response.message == "Hello user"
+    receivedUserIds == ["u"]
+    (greeter.blockingException.get() != null) == (expectedBlockFailures > 0)
+
+    and: 'only a blocking action is reported, once, as a block failure'
+    appSecContext.blockFailures.get() == expectedBlockFailures
+
+    cleanup:
+    GlobalTracer.setEventTracker(previousEventTracker)
+    EventTrackerV2.setEventTrackerService(EventTrackerService.NO_OP)
+    User.setUserService(UserService.NO_OP)
+    serverRule.stop().get()
+
+    where:
+    flow                  | expectedBlockFailures
+    new BlockingFlow()    | 1
+    new NonBlockingFlow() | 0
   }
 
   def "test error - #name"() {
@@ -846,6 +901,23 @@ abstract class ArmeriaGrpcTest extends VersionedNamingTestBase {
     @Override
     void reportBlockFailure() {
       blockFailures.incrementAndGet()
+    }
+  }
+
+  /** Service that sets the user through the SDK, records the block and replies anyway. */
+  static class UserTrackingGreeter extends GreeterGrpc.GreeterImplBase {
+    final AtomicReference<BlockingException> blockingException = new AtomicReference<>()
+
+    @Override
+    void sayHello(
+      final Helloworld.Request req, final StreamObserver<Helloworld.Response> responseObserver) {
+      try {
+        User.setUser("u", [:])
+      } catch (BlockingException e) {
+        blockingException.set(e)
+      }
+      responseObserver.onNext(Helloworld.Response.newBuilder().setMessage("Hello $req.name").build())
+      responseObserver.onCompleted()
     }
   }
 

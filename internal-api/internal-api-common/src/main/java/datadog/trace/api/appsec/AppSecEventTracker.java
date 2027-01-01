@@ -3,6 +3,7 @@ package datadog.trace.api.appsec;
 import static datadog.trace.api.UserIdCollectionMode.ANONYMIZATION;
 import static datadog.trace.api.UserIdCollectionMode.DISABLED;
 import static datadog.trace.api.UserIdCollectionMode.SDK;
+import static datadog.trace.api.appsec.AppSecBlockingHelper.tryCommitOrReportFailure;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.api.telemetry.LoginEvent.CUSTOM;
 import static datadog.trace.api.telemetry.LoginEvent.LOGIN_FAILURE;
@@ -22,7 +23,6 @@ import datadog.trace.api.EventTracker;
 import datadog.trace.api.GlobalTracer;
 import datadog.trace.api.ProductTraceSource;
 import datadog.trace.api.UserIdCollectionMode;
-import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.EventType;
 import datadog.trace.api.gateway.Flow;
@@ -383,11 +383,8 @@ public class AppSecEventTracker extends EventTracker implements UserService {
     }
     final Flow.Action action = flow.getAction();
     if (action instanceof Flow.Action.RequestBlockingAction) {
-      final BlockResponseFunction brf = ctx.getBlockResponseFunction();
-      if (brf != null) {
-        Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) action;
-        brf.tryCommitBlockingResponse(ctx, rba);
-      }
+      // The result is ignored on purpose: the block never depends on the commit.
+      tryCommitOrReportFailure(ctx, (Flow.Action.RequestBlockingAction) action);
       return true;
     }
     return false;
