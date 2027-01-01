@@ -1,8 +1,10 @@
 package datadog.trace.bootstrap.instrumentation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.bootstrap.instrumentation.jdbc.DBQueryInfo;
+import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class DBQueryInfoTest {
@@ -27,5 +29,11 @@ class DBQueryInfoTest {
 
     // then
     assertEquals(operation, info.getOperation().toString());
+  }
+
+  @Test
+  void nullSqlHasNoInfo() {
+    assertNull(DBQueryInfo.ofStatement(null));
+    assertNull(DBQueryInfo.ofPreparedStatement(null));
   }
 }

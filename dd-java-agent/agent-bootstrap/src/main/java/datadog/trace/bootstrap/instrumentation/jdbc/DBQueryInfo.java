@@ -6,6 +6,7 @@ import datadog.trace.api.normalize.SQLNormalizer;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import javax.annotation.Nullable;
 
 public final class DBQueryInfo {
 
@@ -16,8 +17,10 @@ public final class DBQueryInfo {
       DDCaches.newFixedSizeWeightedCache(512, SQL_WEIGHER, COMBINED_SQL_LIMIT);
   private static final Function<String, DBQueryInfo> NORMALIZE = DBQueryInfo::new;
 
-  public static DBQueryInfo ofStatement(String sql) {
-    return NORMALIZE.apply(sql);
+  /** Returns {@code null} if {@code sql} is {@code null}, as {@link #ofPreparedStatement} does. */
+  @Nullable
+  public static DBQueryInfo ofStatement(@Nullable String sql) {
+    return sql == null ? null : NORMALIZE.apply(sql);
   }
 
   public static DBQueryInfo ofPreparedStatement(String sql) {
