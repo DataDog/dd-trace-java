@@ -7,6 +7,7 @@ import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -735,6 +737,44 @@ abstract class LambdaHandlerInstrumentationTest extends AbstractInstrumentationT
       assertTraces(
           trace(span().type(DDSpanTypes.SERVERLESS).traceId(DDTraceId.from(123)).childOf(456)));
     } finally {
+      LambdaHandler.setExtensionBaseUrl("http://127.0.0.1:8124");
+      extension.close();
+    }
+  }
+
+  @Test
+  void endInvocationSentWhenTraceStillPendingAtHandlerExit() throws IOException {
+    // The extension returns no trace context, so the lambda span is a local root
+    // with no sampling priority until the trace is written.
+    AtomicBoolean endCalled = new AtomicBoolean();
+    AtomicReference<String> endSamplingPriority = new AtomicReference<>();
+    JavaTestHttpServer extension =
+        JavaTestHttpServer.httpServer(s ->
+            s.handlers(h -> {
+              h.post("/lambda/start-invocation", api -> api.getResponse().status(200).send());
+              h.post(
+                  "/lambda/end-invocation",
+                  api -> {
+                    endCalled.set(true);
+                    endSamplingPriority.set(
+                        api.getRequest().getHeader("x-datadog-sampling-priority"));
+                    api.getResponse().status(200).send();
+                  });
+            }));
+    LambdaHandler.setExtensionBaseUrl(extension.getAddress().toString());
+    try {
+      // The handler leaves a child span unfinished, so the trace is only buffered (no sampling
+      // decision yet) when the lambda span finishes.
+      new HandlerStreamingWithPendingChild()
+          .handleRequest(
+              new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)),
+              new ByteArrayOutputStream(),
+              newContext());
+
+      assertTrue(endCalled.get(), "extension did not receive /lambda/end-invocation");
+      assertNotNull(endSamplingPriority.get(), "end-invocation sent without a sampling priority");
+    } finally {
+      HandlerStreamingWithPendingChild.pending.getAndSet(null).finish();
       LambdaHandler.setExtensionBaseUrl("http://127.0.0.1:8124");
       extension.close();
     }
