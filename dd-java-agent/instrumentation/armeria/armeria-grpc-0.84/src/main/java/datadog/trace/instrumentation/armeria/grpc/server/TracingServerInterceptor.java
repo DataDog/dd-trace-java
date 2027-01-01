@@ -2,6 +2,8 @@ package datadog.trace.instrumentation.armeria.grpc.server;
 
 import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
+import static datadog.trace.api.KnownTags.CANCELED;
+import static datadog.trace.api.KnownTags.MESSAGE_TYPE;
 import static datadog.trace.api.datastreams.DataStreamsContext.forGrpcServer;
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
@@ -158,7 +160,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
     public void onMessage(final ReqT message) {
       final AgentSpan msgSpan =
           startSpan(DECORATE.instrumentationNames()[0], GRPC_MESSAGE, this.span.spanContext())
-              .setTag("message.type", message.getClass().getName());
+              .setTag(MESSAGE_TYPE, message.getClass().getName());
       DECORATE.afterStart(msgSpan);
       try (ContextScope scope = context.with(msgSpan).attach()) {
         callIGCallbackGrpcMessage(msgSpan, message);
@@ -198,7 +200,7 @@ public class TracingServerInterceptor implements ServerInterceptor {
       // Finishes span.
       try (final ContextScope scope = context.attach()) {
         delegate().onCancel();
-        span.setTag("canceled", true);
+        span.setTag(CANCELED, true);
       } catch (CancellationException e) {
         // No need to report an exception or mark as error that it was canceled.
         throw e;

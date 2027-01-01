@@ -2,6 +2,13 @@ package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.context.Context.root;
 import static datadog.context.propagation.Propagators.defaultPropagator;
+import static datadog.trace.api.KnownTags.LEGACY_GRPC_STATUS_CODE;
+import static datadog.trace.api.KnownTags.REQUEST_TYPE;
+import static datadog.trace.api.KnownTags.RESPONSE_TYPE;
+import static datadog.trace.api.KnownTags.RPC_GRPC_STATUS_CODE;
+import static datadog.trace.api.KnownTags.RPC_SERVICE;
+import static datadog.trace.api.KnownTags.STATUS_CODE;
+import static datadog.trace.api.KnownTags.STATUS_DESCRIPTION;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
@@ -18,9 +25,7 @@ import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags;
 import datadog.trace.bootstrap.instrumentation.api.InternalSpanTypes;
-import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import datadog.trace.bootstrap.instrumentation.decorator.ClientDecorator;
 import io.grpc.MethodDescriptor;
@@ -98,11 +103,11 @@ public class GrpcClientDecorator extends ClientDecorator {
     }
     AgentSpan span =
         startSpan(COMPONENT_NAME.toString(), OPERATION_NAME)
-            .setTag("request.type", requestMessageType(method))
-            .setTag("response.type", responseMessageType(method))
+            .setTag(REQUEST_TYPE, requestMessageType(method))
+            .setTag(RESPONSE_TYPE, responseMessageType(method))
             // method.getServiceName() may not be available on some grpc versions
             .setTag(
-                Tags.RPC_SERVICE,
+                RPC_SERVICE,
                 RPC_SERVICE_CACHE.computeIfAbsent(
                     method.getFullMethodName(), MethodDescriptor::extractFullServiceName));
     span.setResourceName(method.getFullMethodName());
@@ -128,10 +133,10 @@ public class GrpcClientDecorator extends ClientDecorator {
 
   public void onClose(final AgentSpan span, final Status status) {
 
-    span.setTag("status.code", status.getCode().name());
-    span.setTag("grpc.status.code", status.getCode().name());
-    span.setTag(InstrumentationTags.GRPC_STATUS_CODE, status.getCode().value());
-    span.setTag("status.description", status.getDescription());
+    span.setTag(STATUS_CODE, status.getCode().name());
+    span.setTag(LEGACY_GRPC_STATUS_CODE, status.getCode().name());
+    span.setTag(RPC_GRPC_STATUS_CODE, status.getCode().value());
+    span.setTag(STATUS_DESCRIPTION, status.getDescription());
 
     // TODO why is there a mismatch between client / server for calling the onError method?
     onError(span, status.getCause());
