@@ -6,10 +6,14 @@ import static datadog.trace.api.ConfigOrigin.DEFAULT;
 import static datadog.trace.api.ConfigOrigin.ENV;
 import static datadog.trace.api.ConfigOrigin.JVM_PROP;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
+import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
+import static datadog.trace.api.config.OtlpConfig.METRICS_OTEL_ENABLED;
+import static datadog.trace.api.config.OtlpConfig.OTLP_METRICS_HEADERS;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -28,18 +32,23 @@ import datadog.trace.config.inversion.ConfigHelper;
 import datadog.trace.config.inversion.ConfigHelper.StrictnessPolicy;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -49,6 +58,12 @@ import org.tabletest.junit.TableTest;
 class ConfigProviderTest {
 
   private static final ConfigProvider configProvider = ConfigProvider.withoutCollector();
+
+  private static final String OTEL_METRICS_HEADERS_ENV = "OTEL_EXPORTER_OTLP_METRICS_HEADERS";
+  private static final String OTEL_HEADERS = "otel-key=otel-value";
+  private static final String DATADOG_HEADERS = "dd-key=dd-value";
+
+  @TempDir Path tempDir;
 
   private StrictnessPolicy strictness;
 
@@ -710,6 +725,80 @@ class ConfigProviderTest {
     ConfigSetting multiCalculated = multiSourceCollected.get(CALCULATED).get("multi.source.map");
     assertEquals(multiSourceResult, multiCalculated.value);
     assertEquals(CALCULATED, multiCalculated.origin);
+  }
+
+  @Test
+  void createDefaultMapsOtelSettingsEnabledByEnvironment() {
+    injectEnvConfig("DD_METRICS_OTEL_ENABLED", "true");
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+
+    assertEquals(
+        singletonMap("otel-key", "otel-value"),
+        ConfigProvider.createDefault().getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  @Test
+  void createDefaultReadsTheConfigurationFileForTheOtelMapping() throws IOException {
+    useConfigurationFile(
+        "dd." + METRICS_OTEL_ENABLED + "=true",
+        "dd." + OTLP_METRICS_HEADERS + "=" + DATADOG_HEADERS);
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+
+    assertEquals(
+        singletonMap("dd-key", "dd-value"),
+        ConfigProvider.createDefault().getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  @Test
+  void withoutCollectorMapsOtelSettingsEnabledByEnvironment() {
+    injectEnvConfig("DD_METRICS_OTEL_ENABLED", "true");
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+
+    assertEquals(
+        singletonMap("otel-key", "otel-value"),
+        ConfigProvider.withoutCollector().getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  @Test
+  void withoutCollectorReadsTheConfigurationFileForTheOtelMapping() throws IOException {
+    useConfigurationFile(
+        "dd." + METRICS_OTEL_ENABLED + "=true",
+        "dd." + OTLP_METRICS_HEADERS + "=" + DATADOG_HEADERS);
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+
+    assertEquals(
+        singletonMap("dd-key", "dd-value"),
+        ConfigProvider.withoutCollector().getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  @Test
+  void withPropertiesOverrideOpensTheOtelMappingFromTheProvidedProperties() {
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+    Properties provided = new Properties();
+    provided.setProperty(METRICS_OTEL_ENABLED, "true");
+
+    assertEquals(
+        singletonMap("otel-key", "otel-value"),
+        ConfigProvider.withPropertiesOverride(provided).getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  @Test
+  void withPropertiesOverrideReadsTheConfigurationFileForTheOtelMapping() throws IOException {
+    useConfigurationFile(
+        "dd." + METRICS_OTEL_ENABLED + "=true",
+        "dd." + OTLP_METRICS_HEADERS + "=" + DATADOG_HEADERS);
+    injectEnvConfig(OTEL_METRICS_HEADERS_ENV, OTEL_HEADERS, false);
+
+    assertEquals(
+        singletonMap("dd-key", "dd-value"),
+        ConfigProvider.withPropertiesOverride(new Properties())
+            .getMergedMap(OTLP_METRICS_HEADERS, '='));
+  }
+
+  private void useConfigurationFile(String... lines) throws IOException {
+    Path file = Files.createTempFile(tempDir, "dd-java-tracer", ".properties");
+    Files.write(file, String.join("\n", lines).getBytes(UTF_8));
+    injectSysConfig(CONFIGURATION_FILE, file.toString());
   }
 
   private static Map<String, String> mapOf(String... keyValues) {

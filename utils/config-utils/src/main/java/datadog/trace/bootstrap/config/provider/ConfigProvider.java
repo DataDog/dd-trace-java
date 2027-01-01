@@ -548,11 +548,10 @@ public final class ConfigProvider {
   }
 
   public static ConfigProvider createDefault() {
+    SystemPropertiesConfigSource systemProperties = new SystemPropertiesConfigSource();
+    EnvironmentConfigSource environment = new EnvironmentConfigSource();
     Properties configProperties =
-        loadConfigurationFile(
-            new ConfigProvider(new SystemPropertiesConfigSource(), new EnvironmentConfigSource()));
-    ConfigProvider.Source propertiesSource =
-        !configProperties.isEmpty() ? new PropertiesConfigSource(configProperties, true) : null;
+        loadConfigurationFile(new ConfigProvider(systemProperties, environment));
 
     Map<String, String> ciEnvironmentVariables = CiEnvironmentVariables.getAll();
     ConfigProvider.Source ciEnvironmentSource =
@@ -563,77 +562,98 @@ public final class ConfigProvider {
                 ConfigOrigin.ENV)
             : null;
 
-    return new ConfigProvider(
-        filterNonNull(
-            new SystemPropertiesConfigSource(),
-            StableConfigSource.FLEET,
-            ciEnvironmentSource,
-            new EnvironmentConfigSource(),
-            propertiesSource,
-            new OtelEnvironmentConfigSource(),
-            StableConfigSource.LOCAL,
-            new CapturedEnvironmentConfigSource()));
+    return createWithOtel(
+        true,
+        configProperties,
+        systemProperties,
+        StableConfigSource.FLEET,
+        ciEnvironmentSource,
+        environment,
+        propertiesSource(configProperties));
+  }
+
+  /**
+   * Creates the provider that resolves the Datadog settings that turn the OpenTelemetry mapping on
+   * or change its result. It reads the given Datadog sources, which must not include the
+   * OpenTelemetry source, without reporting to telemetry.
+   */
+  static ConfigProvider otelGateSettings(ConfigProvider.Source... sources) {
+    return new ConfigProvider(false, filterNonNull(sources));
   }
 
   private static ConfigProvider.Source[] filterNonNull(ConfigProvider.Source... values) {
     return Arrays.stream(values).filter(Objects::nonNull).toArray(Source[]::new);
   }
 
-  public static ConfigProvider withoutCollector() {
-    Properties configProperties =
-        loadConfigurationFile(
-            new ConfigProvider(
-                false, new SystemPropertiesConfigSource(), new EnvironmentConfigSource()));
-    if (configProperties.isEmpty()) {
-      return new ConfigProvider(
-          false,
-          new SystemPropertiesConfigSource(),
-          StableConfigSource.FLEET,
-          new EnvironmentConfigSource(),
-          new OtelEnvironmentConfigSource(),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
-    } else {
-      return new ConfigProvider(
-          false,
-          new SystemPropertiesConfigSource(),
-          StableConfigSource.FLEET,
-          new EnvironmentConfigSource(),
-          new PropertiesConfigSource(configProperties, true),
-          new OtelEnvironmentConfigSource(configProperties),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
+  private static ConfigProvider.Source propertiesSource(Properties configProperties) {
+    return configProperties.isEmpty() ? null : new PropertiesConfigSource(configProperties, true);
+  }
+
+  /**
+   * Creates a provider reading the given Datadog sources, ignoring the null ones, followed by the
+   * OpenTelemetry source, the local stable configuration and the captured environment. The
+   * OpenTelemetry source is gated by the Datadog settings resolved from the same sources.
+   */
+  private static ConfigProvider createWithOtel(
+      boolean collectConfig, Properties configProperties, ConfigProvider.Source... datadogSources) {
+    ConfigProvider.Source[] gateSources = new ConfigProvider.Source[datadogSources.length + 1];
+    int count = 0;
+    for (ConfigProvider.Source source : datadogSources) {
+      if (source != null) {
+        gateSources[count++] = source;
+      }
     }
+    gateSources[count] = StableConfigSource.LOCAL;
+    gateSources = Arrays.copyOf(gateSources, count + 1);
+
+    Properties datadogConfigFile = configProperties.isEmpty() ? null : configProperties;
+    ConfigProvider.Source[] sources = Arrays.copyOf(gateSources, gateSources.length + 2);
+    sources[count] =
+        new OtelEnvironmentConfigSource(datadogConfigFile, new ConfigProvider(false, gateSources));
+    sources[count + 1] = StableConfigSource.LOCAL;
+    sources[count + 2] = new CapturedEnvironmentConfigSource();
+    return new ConfigProvider(collectConfig, sources);
+  }
+
+  public static ConfigProvider withoutCollector() {
+    SystemPropertiesConfigSource systemProperties = new SystemPropertiesConfigSource();
+    EnvironmentConfigSource environment = new EnvironmentConfigSource();
+    Properties configProperties =
+        loadConfigurationFile(new ConfigProvider(false, systemProperties, environment));
+    return createWithOtel(
+        false,
+        configProperties,
+        systemProperties,
+        StableConfigSource.FLEET,
+        environment,
+        propertiesSource(configProperties));
   }
 
   public static ConfigProvider withPropertiesOverride(Properties properties) {
     PropertiesConfigSource providedConfigSource = new PropertiesConfigSource(properties, false);
+    SystemPropertiesConfigSource systemProperties = new SystemPropertiesConfigSource();
+    EnvironmentConfigSource environment = new EnvironmentConfigSource();
     Properties configProperties =
         loadConfigurationFile(
-            new ConfigProvider(
-                new SystemPropertiesConfigSource(),
-                new EnvironmentConfigSource(),
-                providedConfigSource));
-    if (configProperties.isEmpty()) {
-      return new ConfigProvider(
-          new SystemPropertiesConfigSource(),
+            new ConfigProvider(systemProperties, environment, providedConfigSource));
+    ConfigProvider.Source propertiesSource = propertiesSource(configProperties);
+    if (propertiesSource == null) {
+      return createWithOtel(
+          true,
+          configProperties,
+          systemProperties,
           StableConfigSource.FLEET,
-          new EnvironmentConfigSource(),
-          providedConfigSource,
-          new OtelEnvironmentConfigSource(),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
-    } else {
-      return new ConfigProvider(
-          providedConfigSource,
-          new SystemPropertiesConfigSource(),
-          StableConfigSource.FLEET,
-          new EnvironmentConfigSource(),
-          new PropertiesConfigSource(configProperties, true),
-          new OtelEnvironmentConfigSource(configProperties),
-          StableConfigSource.LOCAL,
-          new CapturedEnvironmentConfigSource());
+          environment,
+          providedConfigSource);
     }
+    return createWithOtel(
+        true,
+        configProperties,
+        providedConfigSource,
+        systemProperties,
+        StableConfigSource.FLEET,
+        environment,
+        propertiesSource);
   }
 
   /**
