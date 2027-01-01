@@ -129,6 +129,14 @@ tasks.jar {
 tasks.named<ShadowJar>("shadowJar") {
   archiveClassifier = ""
 
+  // vendored run.endive jars (wasm remote-config engine) both ship it at the jar root;
+  // excluded rather than merged to keep the FAIL duplicate strategy semantics unchanged
+  // (dd-java-agent's jar carries the merged copy)
+  exclude("THIRD-PARTY.txt")
+  filesMatching("remote-config-aot.json") {
+    path = "META-INF/remote-config-aot.json"
+  }
+
   dependencies {
     // direct dependencies
     exclude(project(":dd-trace-api"))
@@ -148,6 +156,7 @@ tasks.named<ShadowJar>("shadowJar") {
   relocate("dogstatsd/", "ddtrot/dogstatsd/")
   relocate("okhttp3.", "ddtrot.okhttp3.")
   relocate("okio.", "ddtrot.okio.")
+  relocate("run.endive.", "ddtrot.run.endive.")
   relocate("org.", "ddtrot.org.") {
     exclude("org.slf4j.*")
   }

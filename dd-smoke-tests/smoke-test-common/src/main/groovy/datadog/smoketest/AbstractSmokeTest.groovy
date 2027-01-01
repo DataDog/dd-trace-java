@@ -329,15 +329,17 @@ abstract class AbstractSmokeTest extends ProcessManager {
     def targets = """
 {
   "signed" : {
-      "expires" : "2022-09-17T12:49:15Z",
+      "expires" : "9999-12-31T23:59:59Z",
       "spec_version" : "1.0.0",
+      "version" : 1,
+      "custom" : { "opaque_backend_state" : "mock-agent" },
       "targets" : {
         "$path" : {
           "custom": {"v": 1},
           "hashes" : {
             "sha256" : "${ Strings.sha256(jsonData) }"
           },
-          "length" : ${ jsonData.length() }
+          "length" : ${ jsonData.getBytes(StandardCharsets.UTF_8).length }
         }
       }
   }
