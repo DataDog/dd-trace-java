@@ -44,9 +44,11 @@ public final class RemoteConfigurationService implements ConfigurationService {
             throw new IllegalArgumentException(
                 "Malformed flag configuration: " + e.getMessage(), e);
           }
-          if (configuration != null) {
-            listener.accept(configuration);
+          if (configuration == null) {
+            // A JSON null: only the agent signals a removal, with no content at all.
+            throw new IllegalArgumentException("Malformed flag configuration: JSON null");
           }
+          listener.accept(configuration);
         });
   }
 
