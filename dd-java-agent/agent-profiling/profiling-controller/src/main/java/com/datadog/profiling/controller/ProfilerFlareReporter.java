@@ -352,13 +352,7 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
             ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER,
             ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER_DEFAULT),
         ProfilingConfig.PROFILING_DATADOG_PROFILER_WALL_CONTEXT_FILTER_DEFAULT);
-    appendConfig(
-        sb,
-        "DDProf Force Preload jmethodIDs",
-        configProvider.getBoolean(
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED,
-            ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT),
-        ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT);
+    appendJMethodIDOptim(sb, configProvider);
     sb.append("\n=== DDProf Allocation Profiling ===\n");
     appendConfig(
         sb,
@@ -534,14 +528,32 @@ public final class ProfilerFlareReporter implements TracerFlare.Reporter {
     return sb.toString();
   }
 
-  private void appendConfig(StringBuilder sb, String name, Object value, Object defaultValue) {
+  /**
+   * Appends the jmethodID optimization setting, read like the ddprof module reads it: the ddprof
+   * key first, then its async alias. When neither is set, ddprof selects the mode itself.
+   */
+  static void appendJMethodIDOptim(StringBuilder sb, ConfigProvider configProvider) {
+    String key = ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED;
+    Boolean value = configProvider.getBoolean(key);
+    if (value == null) {
+      value = configProvider.getBoolean(key.replace(".ddprof.", ".async."));
+    }
+    appendConfig(
+        sb,
+        "DDProf jmethodID Optim Enabled",
+        value != null ? value : "unset",
+        "unset (ddprof selects the mode)");
+  }
+
+  private static void appendConfig(
+      StringBuilder sb, String name, Object value, Object defaultValue) {
     // The suffix is there for showing time units & the like; ideally we'd derive this
     // programmatically
     // from the different config sources.
     appendConfig(sb, name, value, defaultValue, "");
   }
 
-  private void appendConfig(
+  private static void appendConfig(
       StringBuilder sb, String name, Object value, Object defaultValue, String suffix) {
     sb.append(name).append(": ");
 

@@ -115,17 +115,49 @@ class DatadogProfilerTest {
             Arguments.of((x & 0x1000) != 0, (x & 0x100) != 0, (x & 0x10) != 0, (x & 0x1) != 0));
   }
 
-  @Test
-  void testStartCmdEnableJMethodIDOptim() throws Exception {
+  @ParameterizedTest
+  @MethodSource("jmethodIDOptimSettings")
+  void testStartCmdJMethodIDOptim(String ddprofValue, String asyncValue, String expectedOption)
+      throws Exception {
     assertDoesNotThrow(
         () -> DdprofLibraryLoader.jvmAccess().getReasonNotLoaded(), "Profiler not available");
 
     Properties props = new Properties();
-    props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED, "true");
+    if (ddprofValue != null) {
+      props.put(ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED, ddprofValue);
+    }
+    if (asyncValue != null) {
+      props.put(JMETHODID_OPTIM_ASYNC_KEY, asyncValue);
+    }
     DatadogProfiler profiler =
         DatadogProfiler.newInstance(ConfigProvider.withPropertiesOverride(props));
 
-    assertTrue(startCmd(profiler).contains(",fjmethodid=false"));
+    String cmd = startCmd(profiler);
+    if (expectedOption == null) {
+      assertFalse(cmd.contains("fjmethodid"), cmd);
+    } else {
+      assertTrue(Arrays.asList(cmd.split(",")).contains(expectedOption), cmd);
+      assertEquals(cmd.indexOf("fjmethodid"), cmd.lastIndexOf("fjmethodid"), cmd);
+    }
+  }
+
+  private static final String JMETHODID_OPTIM_ASYNC_KEY =
+      "profiling.experimental.async.jmethodid_optim.enabled";
+
+  private static Stream<Arguments> jmethodIDOptimSettings() {
+    return Stream.of(
+        // unset leaves the jmethodID mode to ddprof
+        Arguments.of(null, null, null),
+        Arguments.of("", null, null),
+        Arguments.of("true", null, "fjmethodid=false"),
+        Arguments.of("false", null, "fjmethodid=true"),
+        // an invalid boolean reads as false, as for every boolean setting
+        Arguments.of("yes", null, "fjmethodid=true"),
+        // the async alias applies only when the ddprof key is unset
+        Arguments.of(null, "true", "fjmethodid=false"),
+        Arguments.of(null, "false", "fjmethodid=true"),
+        Arguments.of("false", "true", "fjmethodid=true"),
+        Arguments.of("true", "false", "fjmethodid=false"));
   }
 
   @Test

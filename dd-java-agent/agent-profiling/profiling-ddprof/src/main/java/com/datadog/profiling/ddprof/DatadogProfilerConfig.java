@@ -17,7 +17,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILE
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_CSTACK_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED;
-import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_LIBPATH;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_DATADOG_PROFILER_LINE_NUMBERS_DEFAULT;
@@ -522,11 +521,16 @@ public class DatadogProfilerConfig {
     return configProvider.getLong(key, configProvider.getLong(normalizeKey(key), -1));
   }
 
-  public static boolean enableJMethodIDOptim(ConfigProvider configProvider) {
-    return getBoolean(
-        configProvider,
-        PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED,
-        PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED_DEFAULT);
+  /**
+   * Returns the jmethodID optimization setting, or null when neither its ddprof key nor its async
+   * alias is set, so that ddprof selects its own default.
+   */
+  public static Boolean getJMethodIDOptim(ConfigProvider configProvider) {
+    Boolean value = configProvider.getBoolean(PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED);
+    return value != null
+        ? value
+        : configProvider.getBoolean(
+            normalizeKey(PROFILING_DATADOG_PROFILER_JMETHODID_OPTIM_ENABLED));
   }
 
   private static String normalizeKey(String key) {
