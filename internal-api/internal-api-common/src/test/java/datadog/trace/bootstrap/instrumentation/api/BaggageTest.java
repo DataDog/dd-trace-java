@@ -7,11 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import datadog.context.Context;
+import datadog.context.ContextKey;
+import datadog.context.ContextScope;
+import datadog.trace.test.util.DDJavaSpecification;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-class BaggageTest {
+class BaggageTest extends DDJavaSpecification {
 
   private static final String HEADER = "key1=value1,key2=value2";
 
@@ -78,6 +81,59 @@ class BaggageTest {
     context = context.with(baggage);
 
     assertSame(baggage, Baggage.fromContext(context));
+  }
+
+  @Test
+  void testCurrentWithoutBaggage() {
+    assertNull(Baggage.current());
+
+    try (ContextScope ignored =
+        Context.root().with(ContextKey.named("other-key"), "value").attach()) {
+      assertNull(Baggage.current());
+    }
+  }
+
+  @Test
+  void testCurrentWithBaggage() {
+    Baggage baggage = Baggage.create(items());
+    Context context = Context.root().with(baggage);
+
+    assertNull(Baggage.current());
+
+    try (ContextScope ignored = context.attach()) {
+      assertSame(baggage, Baggage.current());
+
+      try (ContextScope child =
+          Context.current().with(ContextKey.named("child-key"), "value").attach()) {
+        assertSame(baggage, Baggage.current());
+      }
+    }
+
+    assertNull(Baggage.current());
+  }
+
+  @Test
+  void testCurrentWithNestedBaggage() {
+    Baggage outer = Baggage.create(items());
+    Baggage inner = Baggage.empty();
+
+    try (ContextScope ignored = Context.root().with(outer).attach()) {
+      assertSame(outer, Baggage.current());
+
+      try (ContextScope nested = Context.current().with(inner).attach()) {
+        assertSame(inner, Baggage.current());
+      }
+
+      assertSame(outer, Baggage.current());
+
+      try (ContextScope nested = Context.root().attach()) {
+        assertNull(Baggage.current());
+      }
+
+      assertSame(outer, Baggage.current());
+    }
+
+    assertNull(Baggage.current());
   }
 
   private static Map<String, String> items() {
