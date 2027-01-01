@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-log() {
-  printf '\n==> %s\n' "$*"
-}
-
-warn() {
-  printf 'WARNING: %s\n' "$*" >&2
-}
+script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${script_dir}/common.sh"
 
 have() {
   command -v "$1" >/dev/null 2>&1
@@ -42,8 +37,8 @@ all_commands_available() {
 }
 
 ensure_base_packages() {
-  local packages=(ca-certificates curl git unzip zip procps gcc g++ make)
-  if all_commands_available curl git unzip zip awk gcc g++ make; then
+  local packages=(ca-certificates curl git unzip zip procps gcc g++ make bc time netcat-openbsd)
+  if all_commands_available curl git unzip zip awk gcc g++ make bc nc && [ -x /usr/bin/time ]; then
     log "Base build packages are already available"
     return
   fi
@@ -141,6 +136,9 @@ configure_gradle_jvm_proxy() {
   local proxy_host_port
   local proxy_host
   local proxy_port
+  local gradle_props="${GRADLE_USER_HOME}/gradle.properties"
+  local tmp_props
+  local props_mode
 
   if [ -z "${proxy_url}" ]; then
     warn "HTTPS_PROXY is not configured; Gradle may not reach private repository endpoints"
@@ -157,59 +155,51 @@ configure_gradle_jvm_proxy() {
   fi
 
   log "Configuring Gradle to use the Bits runner HTTP proxy"
-  {
-    printf '\nsystemProp.http.proxyHost=%s\n' "${proxy_host}"
-    printf 'systemProp.http.proxyPort=%s\n' "${proxy_port}"
-    printf 'systemProp.https.proxyHost=%s\n' "${proxy_host}"
-    printf 'systemProp.https.proxyPort=%s\n' "${proxy_port}"
-    printf 'systemProp.http.nonProxyHosts=localhost|127.*\n'
-  } >>"${GRADLE_USER_HOME}/gradle.properties"
+  mkdir -p "${GRADLE_USER_HOME}"
+  if [ -L "${gradle_props}" ] && [ -f "${gradle_props}" ]; then
+    gradle_props="$(realpath -- "${gradle_props}")" || return 1
+  fi
+  props_mode="0644"
+  tmp_props="$(mktemp "${gradle_props}.XXXXXX")"
+  if ! {
+    if [ -f "${gradle_props}" ]; then
+      props_mode="$(stat -c '%a' "${gradle_props}" 2>/dev/null || stat -f '%Lp' "${gradle_props}")" &&
+        awk '
+          /^systemProp\.(http|https)\.proxy(Host|Port)=/ || /^systemProp\.http\.nonProxyHosts=/ { next }
+          { buf = buf $0 "\n" }
+          /[^[:space:]]/ { printf "%s", buf; buf = "" }
+        ' "${gradle_props}" >"${tmp_props}"
+    fi &&
+      if [ -s "${tmp_props}" ]; then
+        printf '\n' >>"${tmp_props}"
+      fi &&
+      printf '%s\n' \
+        "systemProp.http.proxyHost=${proxy_host}" \
+        "systemProp.http.proxyPort=${proxy_port}" \
+        "systemProp.https.proxyHost=${proxy_host}" \
+        "systemProp.https.proxyPort=${proxy_port}" \
+        "systemProp.http.nonProxyHosts=localhost|127.*" >>"${tmp_props}" &&
+      chmod "${props_mode}" "${tmp_props}" &&
+      mv "${tmp_props}" "${gradle_props}"
+  }; then
+    rm -f "${tmp_props}"
+    return 1
+  fi
 }
 
 initialize_optional_submodules() {
-  if [ ! -f .gitmodules ]; then
+  if ! submodule_is_registered "${FFE_SUBMODULE}"; then
     return
   fi
 
-  log "Initializing optional repository submodules for the snapshot"
-  git submodule sync --recursive
-  git submodule update --init --recursive --depth 1 || {
-    warn "Unable to initialize one or more optional submodules in this sandbox"
-  }
+  log "Initializing ${FFE_SUBMODULE} submodule for the snapshot"
+  sync_and_update_submodule "${FFE_SUBMODULE}" "Unable to initialize ${FFE_SUBMODULE} in this sandbox" || true
 }
 
 record_snapshot_revision() {
   local marker="${GRADLE_USER_HOME}/.dd-trace-java-bits-snapshot-sha"
   git rev-parse HEAD >"${marker}"
   log "Recorded snapshot revision $(cat "${marker}")"
-}
-
-run_focused_test_with_retries() {
-  local attempt=1
-  local max_attempts=2
-  local retry_delay=10
-
-  while [ "$attempt" -le "$max_attempts" ]; do
-    log "Running DDSpanIdTest (attempt $attempt/$max_attempts)"
-    if ./gradlew --no-daemon --no-parallel --max-workers=2 \
-      :dd-trace-api:test \
-      --tests "datadog.trace.api.DDSpanIdTest"; then
-      return 0
-    fi
-
-    if [ "$attempt" -eq "$max_attempts" ]; then
-      warn "Focused Gradle test failed after $max_attempts attempts"
-      return 1
-    fi
-
-    warn "Gradle failed, likely during dependency resolution; retrying in ${retry_delay}s"
-    sleep "$retry_delay"
-    attempt=$((attempt + 1))
-    retry_delay=$((retry_delay * 2))
-    if [ "$retry_delay" -gt 120 ]; then
-      retry_delay=120
-    fi
-  done
 }
 
 main() {
@@ -219,7 +209,11 @@ main() {
   initialize_optional_submodules
   configure_gradle_dependency_proxies
   configure_gradle_jvm_proxy
-  run_focused_test_with_retries
+  run_gradle_with_retries "DDSpanIdTest" \
+    :dd-trace-api:test --tests "datadog.trace.api.DDSpanIdTest"
+  if ! run_gradle_with_retries "Spotless warm-up" :dd-trace-api:spotlessCheck; then
+    warn "Spotless warm-up did not succeed; continuing snapshot setup"
+  fi
   record_snapshot_revision
   log "Repository setup and focused test complete"
 }
