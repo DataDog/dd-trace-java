@@ -97,18 +97,3 @@ dependencies {
   spring7TestImplementation group: 'org.jetbrains.kotlinx', name: 'kotlinx-serialization-json', version: '1.9.0'
   spring7TestImplementation group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '6.1.0'
 }
-
-// Reject milestone/RC versions so latestDepTest resolves GA releases only
-configurations.matching { it.name.startsWith('latestDep') }.configureEach {
-  resolutionStrategy {
-    componentSelection {
-      all { selection ->
-        if (selection.candidate.version ==~ /.*[-.](?i)(M|RC|Alpha|Beta)\d+.*/) {
-          selection.reject('Only GA releases for latestDep tests')
-        }
-      }
-    }
-  }
-}
-
-
