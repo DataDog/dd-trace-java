@@ -48,6 +48,7 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_CODE_ORIGIN_MAX_USER_FRAM
 import static datadog.trace.api.ConfigDefaults.DEFAULT_COUCHBASE_INTERNAL_SPANS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_CWS_TLS_REFRESH;
+import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
@@ -398,6 +399,7 @@ import static datadog.trace.api.config.GeneralConfig.APPLICATION_KEY_FILE;
 import static datadog.trace.api.config.GeneralConfig.APP_KEY;
 import static datadog.trace.api.config.GeneralConfig.APP_LOGS_COLLECTION_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.AZURE_APP_SERVICES;
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_TIMEOUT_ENABLED;
@@ -1436,6 +1438,7 @@ public class Config {
   private final boolean dataJobsOpenLineageTimeoutEnabled;
   private final boolean dataJobsParseSparkPlanEnabled;
   private final boolean dataJobsExperimentalFeaturesEnabled;
+  private final boolean dataJobsDatabricksInjectedParentEnabled;
   private final boolean dataJobsSparkSpanLinksEnabled;
   private final int dataJobsSparkDatabricksTaskIdleTimeoutSeconds;
 
@@ -3376,6 +3379,10 @@ public class Config {
         configProvider.getBoolean(
             DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED,
             DEFAULT_DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED);
+    dataJobsDatabricksInjectedParentEnabled =
+        configProvider.getBoolean(
+            DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED,
+            DEFAULT_DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED);
     dataJobsSparkSpanLinksEnabled =
         configProvider.getBoolean(
             DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, DEFAULT_DATA_JOBS_SPARK_SPAN_LINKS_ENABLED);
@@ -5755,6 +5762,10 @@ public class Config {
     return dataJobsExperimentalFeaturesEnabled;
   }
 
+  public boolean isDataJobsDatabricksInjectedParentEnabled() {
+    return dataJobsDatabricksInjectedParentEnabled;
+  }
+
   public boolean isDataJobsSparkSpanLinksEnabled() {
     return dataJobsSparkSpanLinksEnabled;
   }
@@ -7612,6 +7623,8 @@ public class Config {
         + dataJobsParseSparkPlanEnabled
         + ", dataJobsExperimentalFeaturesEnabled="
         + dataJobsExperimentalFeaturesEnabled
+        + ", dataJobsDatabricksInjectedParentEnabled="
+        + dataJobsDatabricksInjectedParentEnabled
         + ", dataJobsSparkSpanLinksEnabled="
         + dataJobsSparkSpanLinksEnabled
         + ", dataJobsSparkDatabricksTaskIdleTimeoutSeconds="

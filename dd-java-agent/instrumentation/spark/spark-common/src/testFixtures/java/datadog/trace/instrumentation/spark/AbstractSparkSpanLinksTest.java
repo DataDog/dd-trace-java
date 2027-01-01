@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.spark;
 
+import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
@@ -60,6 +61,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import scala.Function0;
 import scala.Option;
 
@@ -296,6 +298,57 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(application.getSpanId(), sql.getParentId());
     assertEquals(application.getTraceId(), job.getTraceId());
     assertEquals(sql.getSpanId(), job.getParentId());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  @WithConfig(key = DATA_JOBS_DATABRICKS_INJECTED_PARENT_ENABLED, value = "true")
+  @WithConfig(key = DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS, value = "3600")
+  void injectedNotebookContextPropagatesThroughRealSparkLocalProperties(boolean links)
+      throws Exception {
+    injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(links));
+    injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
+    SparkSession spark = newSession("databricks-injected-notebook", true, false);
+    setDatabricksTask(spark, "42", "5678", "777");
+    spark.sparkContext().setLocalProperty("spark.datadog.databricks.root_job_id", "1234");
+    spark.sparkContext().setLocalProperty("spark.datadog.databricks.root_job_run_id", "5678");
+    spark.sparkContext().setLocalProperty("spark.datadog.databricks.root_task_run_id", "9012");
+    spark.sparkContext().setLocalProperty("spark.datadog.databricks.run_id", "777");
+    spark.sparkContext().setLocalProperty("spark.databricks.notebook.path", "/Shared/child");
+    String runUrl = "https://workspace.example.com/jobs/42/runs/1?o=99";
+    spark.sparkContext().setLocalProperty("spark.datadog.tags.databricks_run_url", runUrl);
+    spark.range(0, 10).coalesce(1).count();
+    stopCurrentSession();
+
+    writer.waitForTraces(links ? 2 : 1);
+    List<DDSpan> all = allReportedSpans();
+    DatabricksParentContext root = new DatabricksParentContext("1234", "5678", "9012", 0);
+    DDSpan sql = onlySpan(all, "spark.sql");
+    DDSpan job = onlySpan(all, "spark.job");
+    DDSpan top = links ? onlySpan(all, "spark.application") : sql;
+    if (links) {
+      assertNotEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(0L, top.getParentId());
+      assertLink(top, root.getTraceId(), root.getSpanId());
+      assertEquals(top.getSpanId(), sql.getParentId());
+      assertEquals("databricks_notebook_run", top.getTag("_dd.spark.application_scope"));
+    } else {
+      assertEquals(root.getTraceId(), top.getTraceId());
+      assertEquals(root.getSpanId(), top.getParentId());
+      assertTrue(top.getLinks().isEmpty());
+      assertTrue(spans(all, "spark.application").isEmpty());
+    }
+    assertEquals(sql.getSpanId(), job.getParentId());
+    for (DDSpan span : Arrays.asList(top, sql, job)) {
+      assertEquals(top.getTraceId(), span.getTraceId());
+      assertEquals("1234", span.getTag("databricks_job_id"));
+      assertEquals("9012", span.getTag("databricks_task_run_id"));
+      assertEquals("42", span.getTag("databricks_notebook_workflow_job_id"));
+      assertEquals("777", span.getTag("databricks_notebook_run_id"));
+      assertEquals("/Shared/child", span.getTag("notebook_path"));
+      assertEquals(runUrl, span.getTag("databricks_run_url"));
+      assertNull(span.getTag("databricks_root_run_url"));
+    }
   }
 
   @Test

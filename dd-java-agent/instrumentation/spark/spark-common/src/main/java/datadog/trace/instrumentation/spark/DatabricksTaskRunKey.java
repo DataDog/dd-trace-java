@@ -9,11 +9,20 @@ final class DatabricksTaskRunKey {
   final int attempt;
   final String taskRunId;
 
-  DatabricksTaskRunKey(String jobId, String jobRunId, int attempt, String taskRunId) {
+  /** Optional parent metadata, not part of the run's identity. */
+  final DatabricksParentContext injectedParent;
+
+  DatabricksTaskRunKey(
+      String jobId,
+      String jobRunId,
+      int attempt,
+      String taskRunId,
+      DatabricksParentContext injectedParent) {
     this.jobId = jobId;
     this.jobRunId = jobRunId;
     this.attempt = attempt;
     this.taskRunId = taskRunId;
+    this.injectedParent = injectedParent;
   }
 
   /** Builds the Databricks parent context whose IDs the task run span links to. */

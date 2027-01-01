@@ -24,11 +24,18 @@ import org.slf4j.LoggerFactory;
 public class DatabricksParentContext implements AgentSpanContext {
   private static final Logger log = LoggerFactory.getLogger(DatabricksParentContext.class);
 
+  final String jobId;
+  final String jobRunId;
+  final String taskRunId;
+
   private final DDTraceId traceId;
   private final long spanId;
 
   public DatabricksParentContext(
       String jobId, String jobRunId, String taskRunId, int attemptNumber) {
+    this.jobId = jobId;
+    this.jobRunId = jobRunId;
+    this.taskRunId = taskRunId;
     MessageDigest digest = null;
     try {
       digest = MessageDigest.getInstance("SHA-1");
