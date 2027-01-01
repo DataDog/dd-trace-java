@@ -4,7 +4,7 @@ import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
-import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameEndsWith;
+import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
 import static datadog.trace.api.KnownTags.AMQP_DELIVERY_MODE;
@@ -28,11 +28,9 @@ import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.PRODUC
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.RABBITMQ_AMQP;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.TIME_IN_QUEUE_ENABLED;
 import static datadog.trace.instrumentation.rabbitmq.amqp.TextMapInjectAdapter.SETTER;
-import static net.bytebuddy.matcher.ElementMatchers.canThrow;
-import static net.bytebuddy.matcher.ElementMatchers.isGetter;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
-import static net.bytebuddy.matcher.ElementMatchers.isSetter;
+import static net.bytebuddy.matcher.ElementMatchers.isVirtual;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
@@ -54,7 +52,6 @@ import datadog.trace.api.datastreams.DataStreamsContext;
 import datadog.trace.api.datastreams.DataStreamsTags;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -85,23 +82,28 @@ public class RabbitChannelInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     // We want the advice applied in a specific order.
     transformer.applyAdvice(
-        isMethod()
+        isPublic()
+            .and(isVirtual())
+            .and(not(namedOneOf("basicGet", "basicPublish")))
             .and(
-                not(
-                    isGetter()
-                        .or(isSetter())
-                        .or(nameEndsWith("Listener"))
-                        .or(nameEndsWith("Listeners"))
-                        .or(
-                            namedOneOf(
-                                "processAsync",
-                                "open",
-                                "close",
-                                "abort",
-                                "basicGet",
-                                "basicPublish"))))
-            .and(isPublic())
-            .and(canThrow(IOException.class).or(canThrow(InterruptedException.class))),
+                nameStartsWith("basic")
+                    .or(nameStartsWith("exchange"))
+                    .or(nameStartsWith("queue"))
+                    .or(
+                        namedOneOf(
+                            "asyncCompletableRpc",
+                            "asyncRpc",
+                            "automaticallyRecover",
+                            "confirmSelect",
+                            "consumerCount",
+                            "flow",
+                            "messageCount",
+                            "rpc",
+                            "txCommit",
+                            "txRollback",
+                            "txSelect",
+                            "waitForConfirms",
+                            "waitForConfirmsOrDie"))),
         RabbitChannelInstrumentation.class.getName() + "$ChannelMethodAdvice");
     transformer.applyAdvices(
         isMethod().and(named("basicPublish")).and(takesArguments(6)),
