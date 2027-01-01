@@ -26,12 +26,13 @@ import org.slf4j.LoggerFactory;
  * Parses Universal Flag Configuration (UFC) documents.
  *
  * <p>The document is first read as a generic JSON tree (objects, arrays, strings, {@link Double}
- * numbers, booleans and nulls), then mapped onto the UFC model. In the variant values of a JSON
- * flag, an integer in the {@link Integer} range is read as an {@link Integer}, and one in the
- * {@link Long} range as a {@link Long} when the OpenFeature SDK supports it (see {@link
- * #LONG_VALUES}); decimal and exponent numbers stay {@link Double}. Malformed flags are dropped
- * individually and reported through {@link ServerConfiguration#invalidFlags}; a malformed envelope
- * fails the whole document.
+ * numbers, booleans and nulls), then mapped onto the UFC model. In the variant values of JSON and
+ * INTEGER flags, an integer in the {@link Integer} range is read as an {@link Integer}, and one in
+ * the {@link Long} range as a {@link Long}. JSON flags use {@link Double} for large integers when
+ * the OpenFeature SDK cannot represent structured {@link Long} values (see {@link #LONG_VALUES});
+ * decimal and exponent numbers stay {@link Double}. Malformed flags are dropped individually and
+ * reported through {@link ServerConfiguration#invalidFlags}; a malformed envelope fails the whole
+ * document.
  */
 public final class UniversalFlagConfigParser {
   private static final Logger LOGGER = LoggerFactory.getLogger(UniversalFlagConfigParser.class);
@@ -48,8 +49,8 @@ public final class UniversalFlagConfigParser {
       new JsonFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
   /**
-   * Tells whether the loaded OpenFeature SDK supports {@link Long} values. 1.22.0 added {@code
-   * Value(Long)}, and 1.22.1 taught {@link Structure#convertValue} to convert it back.
+   * Tells whether the loaded OpenFeature SDK supports structured {@link Long} values. 1.22.0 added
+   * {@code Value(Long)}, and 1.22.1 taught {@link Structure#convertValue} to convert it back.
    */
   static final boolean LONG_VALUES = hasLongValues();
 
@@ -192,11 +193,7 @@ public final class UniversalFlagConfigParser {
             case INT:
               return parser.getIntValue();
             case LONG:
-              // OpenFeature SDKs before 1.22.0 have no Long values: keep the double there.
-              if (LONG_VALUES) {
-                return parser.getLongValue();
-              }
-              break;
+              return parser.getLongValue();
             default:
               break;
           }
@@ -321,26 +318,26 @@ public final class UniversalFlagConfigParser {
     final Map<?, ?> json = asObject(value, "variant");
     final String key = asString(json.get("key"), "key");
     final Object variantValue = json.get("value");
-    if (variationType != ValueType.JSON) {
-      // Only JSON flags keep exact integers.
-      return new Variant(key, withDoubles(variantValue));
+    if (variationType == ValueType.INTEGER || (variationType == ValueType.JSON && LONG_VALUES)) {
+      return new Variant(key, variantValue);
     }
-    return new Variant(key, variantValue);
+    // Scalar INTEGER evaluations do not depend on the SDK's structured Long support.
+    return new Variant(key, withDoubles(variantValue, variationType == ValueType.JSON));
   }
 
   /**
-   * Replaces each Integer or Long in a variant value with the equal Double. The parser built the
-   * maps and lists, so they are changed in place.
+   * Converts Long values to Double, keeping Integer values for JSON flags on older SDKs. Other flag
+   * types convert both Integer and Long. Parser-owned maps and lists are changed in place.
    */
   @SuppressWarnings("unchecked")
-  private static Object withDoubles(@Nullable final Object value) {
-    if (value instanceof Integer || value instanceof Long) {
+  private static Object withDoubles(@Nullable final Object value, final boolean keepIntegers) {
+    if (value instanceof Long || (!keepIntegers && value instanceof Integer)) {
       return ((Number) value).doubleValue();
     }
     if (value instanceof Map) {
-      ((Map<Object, Object>) value).replaceAll((k, v) -> withDoubles(v));
+      ((Map<Object, Object>) value).replaceAll((k, v) -> withDoubles(v, keepIntegers));
     } else if (value instanceof List) {
-      ((List<Object>) value).replaceAll(UniversalFlagConfigParser::withDoubles);
+      ((List<Object>) value).replaceAll(v -> withDoubles(v, keepIntegers));
     }
     return value;
   }

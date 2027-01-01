@@ -1,6 +1,7 @@
 package com.datadog.openfeature;
 
 import static com.datadog.openfeature.Provider.METADATA;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -38,6 +39,7 @@ import com.datadog.openfeature.internal.ufc.Allocation;
 import com.datadog.openfeature.internal.ufc.Flag;
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.internal.ufc.Split;
+import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import com.datadog.openfeature.internal.ufc.ValueType;
 import com.datadog.openfeature.internal.ufc.Variant;
 import com.datadog.openfeature.testlog.CapturingServiceProvider;
@@ -56,6 +58,7 @@ import dev.openfeature.sdk.ProviderState;
 import dev.openfeature.sdk.Value;
 import dev.openfeature.sdk.exceptions.FatalError;
 import dev.openfeature.sdk.exceptions.ProviderNotReadyError;
+import dev.openfeature.sdk.multiprovider.MultiProvider;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -75,6 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.event.Level;
 
 public class ProviderTest {
@@ -387,6 +391,31 @@ public class ProviderTest {
     assertThat(error.getCause().getMessage(), equalTo("Feature Flags is disabled"));
   }
 
+  @Test
+  public void testMultiProviderLongEvaluationReturnsTypeMismatchForIntegerFlag() throws Exception {
+    final Provider provider = newProvider();
+    final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
+    this.executor.submit(() -> api.setProviderAndWait(new MultiProvider(singletonList(provider))));
+    awaitInitialization();
+    dispatch(
+        UniversalFlagConfigParser.parse(
+            ("{\"flags\":{\"big-int\":{\"key\":\"big-int\",\"enabled\":true,"
+                    + "\"variationType\":\"INTEGER\","
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":9007199254740993}},"
+                    + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}}}")
+                .getBytes(UTF_8)));
+    awaitReady(api);
+
+    // OpenFeature SDK 1.23.0's MultiProvider inherits the Double-based Long fallback.
+    final FlagEvaluationDetails<Long> result =
+        api.getClient().getLongDetails("big-int", 17L, new MutableContext("user-1"));
+    assertThat(result.getValue(), equalTo(17L));
+    assertThat(result.getErrorCode(), equalTo(ErrorCode.TYPE_MISMATCH));
+    assertThat(result.getReason(), equalTo("ERROR"));
+    assertNull(result.getVariant());
+  }
+
   @MethodSource("providerMethods")
   @ParameterizedTest
   public <E> void testRemoteConfigurationWithoutCompatibleAgentUsesDefaults(
@@ -667,9 +696,50 @@ public class ProviderTest {
       Arguments.of("bool", false, (EvaluateMethod<Boolean>) Features::getBooleanDetails),
       Arguments.of("string", "Hello!", (EvaluateMethod<String>) Features::getStringDetails),
       Arguments.of("int", 23, (EvaluateMethod<Integer>) Features::getIntegerDetails),
+      Arguments.of("long", 4096000000L, (EvaluateMethod<Long>) Features::getLongDetails),
       Arguments.of("double", 3.14D, (EvaluateMethod<Double>) Features::getDoubleDetails),
       Arguments.of("object", new Value(), (EvaluateMethod<Value>) Features::getObjectDetails)
     };
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {16384000000L, 9007199254740993L, Long.MIN_VALUE, Long.MAX_VALUE})
+  public void testClientGetLongDetailsEvaluatesIntegerFlag(final long expectedValue)
+      throws Exception {
+    final Provider provider = newProvider();
+    final OpenFeatureAPI api = OpenFeatureAPI.getInstance();
+    this.executor.submit(() -> api.setProviderAndWait(provider));
+    awaitInitialization();
+    dispatch(
+        UniversalFlagConfigParser.parse(
+            ("{\"flags\":{"
+                    + "\"big-int\":{\"key\":\"big-int\",\"enabled\":true,"
+                    + "\"variationType\":\"INTEGER\","
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":"
+                    + expectedValue
+                    + "}},"
+                    + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]},"
+                    + "\"numeric-flag\":{\"key\":\"numeric-flag\",\"enabled\":true,"
+                    + "\"variationType\":\"NUMERIC\","
+                    + "\"variations\":{\"v\":{\"key\":\"v\",\"value\":42.0}},"
+                    + "\"allocations\":[{\"key\":\"a\",\"doLog\":false,"
+                    + "\"splits\":[{\"variationKey\":\"v\",\"shards\":[]}]}]}"
+                    + "}}")
+                .getBytes(UTF_8)));
+    awaitReady(api);
+
+    final Client client = api.getClient();
+    final FlagEvaluationDetails<Long> bigInt =
+        client.getLongDetails("big-int", 0L, new MutableContext("user-1"));
+    assertThat(bigInt.getValue(), equalTo(expectedValue));
+    assertThat(bigInt.getVariant(), equalTo("v"));
+    assertNull(bigInt.getErrorCode());
+
+    final FlagEvaluationDetails<Long> mismatch =
+        client.getLongDetails("numeric-flag", 99L, new MutableContext("user-1"));
+    assertThat(mismatch.getValue(), equalTo(99L));
+    assertThat(mismatch.getErrorCode(), equalTo(ErrorCode.TYPE_MISMATCH));
   }
 
   @MethodSource("providerMethods")
