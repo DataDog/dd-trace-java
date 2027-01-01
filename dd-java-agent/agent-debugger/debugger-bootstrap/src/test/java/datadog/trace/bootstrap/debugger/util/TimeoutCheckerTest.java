@@ -101,8 +101,11 @@ public class TimeoutCheckerTest {
       } finally {
         detectorSafepoint.unlock();
       }
-      // resume the detector before the app thread so the pause is accounted deterministically
-      waitForPauseDetected(pauseDetector, startPauseMs);
+      // resume the detector before the app thread so the pause is accounted deterministically.
+      // Wait for the fake GC pause itself, not just any change: a small scheduler-jitter skew
+      // recorded after the baseline would otherwise end the wait before the pause is accounted
+      long minPauseMs = fakeGcPauseMs - wallTimeout.toMillis();
+      waitForPauseDetected(pauseDetector, startPauseMs, minPauseMs);
       long detectedPauseMs = pauseDetector.getTotalPauseMs() - startPauseMs;
       assertTrue(
           detectedPauseMs >= fakeGcPauseMs - wallTimeout.toMillis(),
@@ -146,9 +149,11 @@ public class TimeoutCheckerTest {
     assertTrue(timeoutChecker.isTimedOut(start + 190));
   }
 
-  private static void waitForPauseDetected(PauseDetector pauseDetector, long startPauseMs) {
+  private static void waitForPauseDetected(
+      PauseDetector pauseDetector, long startPauseMs, long minPauseMs) {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (pauseDetector.getTotalPauseMs() == startPauseMs && System.nanoTime() < deadline) {
+    while (pauseDetector.getTotalPauseMs() - startPauseMs < minPauseMs
+        && System.nanoTime() < deadline) {
       LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
     }
   }
