@@ -100,7 +100,7 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   public static volatile boolean isPysparkShell = false;
 
   private final int MAX_COLLECTION_SIZE = 5000;
-  private final int MAX_ACCUMULATOR_SIZE = 50000;
+  private final int MAX_ACCUMULATOR_SIZE = 1_000_000;
   private final String RUNTIME_TAGS_PREFIX = "spark.datadog.tags.";
   private static final String AGENT_OL_ENDPOINT = "openlineage/api/v1/lineage";
   private static final int OL_CIRCUIT_BREAKER_TIMEOUT_IN_SECONDS = 60;
@@ -150,6 +150,10 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
   private final HashMap<Long, AgentSpan> stageSpans = new HashMap<>();
 
   private final HashMap<Integer, Integer> stageToJob = new HashMap<>();
+
+  /** Stage IDs claimed by each open job, used to release only its own mappings. */
+  private final HashMap<Integer, List<Integer>> jobToStageIds = new HashMap<>();
+
   private final HashMap<Long, Properties> stageProperties = new HashMap<>();
 
   private final HashMap<String, SparkAggregatedTaskMetrics> streamingBatchMetrics = new HashMap<>();
@@ -166,7 +170,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       new RemoveEldestHashMap<>(MAX_COLLECTION_SIZE);
   private final HashMap<String, SparkListenerExecutorAdded> liveExecutors = new HashMap<>();
 
-  private final Map<Long, Integer> accumulatorToStageID = new HashMap<>();
+  /**
+   * Bounded for long-running shared all-purpose drivers (~80 B/entry, ~80 MB at the cap). Entries
+   * survive SQL end for reused Datasets whose producer stage is skipped; oldest-first eviction can
+   * omit plan tags when very old stages are reused.
+   */
+  private final Map<Long, Integer> accumulatorToStageID =
+      new RemoveEldestHashMap<>(MAX_ACCUMULATOR_SIZE);
 
   private volatile boolean isStreamingJob = false;
   private final boolean isRunningOnDatabricks;
@@ -764,10 +774,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     setDataJobsSamplingPriority(jobSpan);
     jobSpan.setMeasured(true);
 
-    for (int stageId : getSparkJobStageIds(jobStart)) {
-      stageToJob.put(stageId, jobStart.jobId());
+    Integer startedJobId = jobStart.jobId();
+    List<Integer> stageIds = getSparkJobStageIds(jobStart);
+    for (Integer stageId : stageIds) {
+      stageToJob.put(stageId, startedJobId);
     }
-    jobSpans.put(jobStart.jobId(), jobSpan);
+    jobToStageIds.put(startedJobId, stageIds);
+    jobSpans.put(startedJobId, jobSpan);
     notifyOl(x -> openLineageSparkListener.onJobStart(x), jobStart);
   }
 
@@ -777,6 +790,15 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     if (databricksTaskRunsEnabled) {
       if (run != null) {
         run.touch(jobEnd.time());
+      }
+    }
+
+    Integer endedJobId = jobEnd.jobId();
+    List<Integer> endedStageIds = jobToStageIds.remove(endedJobId);
+    if (endedStageIds != null) {
+      for (Integer stageId : endedStageIds) {
+        // A later job may have claimed the stage; keep its lookup.
+        stageToJob.remove(stageId, endedJobId);
       }
     }
 
@@ -883,15 +905,14 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
     int stageId = stageInfo.stageId();
     int stageAttemptId = stageInfo.attemptNumber();
 
+    // A shared stage can outlive the job that last claimed it. Finish its span even after
+    // job end removes that job's stage mapping.
     Integer jobId = stageToJob.get(stageId);
-    if (jobId == null) {
-      return;
-    }
 
     long stageSpanKey = stageSpanKey(stageId, stageAttemptId);
     AgentSpan span = stageSpans.remove(stageSpanKey);
     DatabricksTaskRun run = stageToDatabricksTaskRun.remove(stageSpanKey);
-    if (run == null && databricksTaskRunsEnabled) {
+    if (run == null && databricksTaskRunsEnabled && jobId != null) {
       // No recorded owner: it closed first (or never had a run), so credit the job now holding it
       run = jobToDatabricksTaskRun.get(jobId);
     }
@@ -923,13 +944,13 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       metric.allocateAvailableExecutorTime(currentAvailableExecutorTime);
     }
 
+    Properties prop = stageProperties.remove(stageSpanKey);
+    Long sqlExecutionId = getSqlExecutionId(prop);
+
     for (AccumulableInfo info :
         JavaConverters.asJavaCollection(stageInfo.accumulables().values())) {
       accumulatorToStageID.put(info.id(), stageId);
     }
-
-    Properties prop = stageProperties.remove(stageSpanKey);
-    Long sqlExecutionId = getSqlExecutionId(prop);
 
     SparkAggregatedTaskMetrics stageMetric = stageMetrics.remove(stageSpanKey);
     if (stageMetric != null) {
@@ -937,9 +958,11 @@ public abstract class AbstractDatadogSparkListener extends SparkListener {
       stageMetric.setSpanMetrics(span);
       (run != null ? run.rollup : applicationRollup).stageCompleted(stageMetric);
 
-      jobMetrics
-          .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
-          .accumulateStageMetrics(stageMetric);
+      if (jobId != null) {
+        jobMetrics
+            .computeIfAbsent(jobId, k -> new SparkAggregatedTaskMetrics())
+            .accumulateStageMetrics(stageMetric);
+      }
 
       String batchKey = getStreamingBatchKey(prop);
       if (batchKey != null) {

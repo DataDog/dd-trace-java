@@ -765,6 +765,54 @@ class DatabricksTaskRunListenerTest extends AbstractInstrumentationTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void stageAccumulatorsAreBoundedAtOneMillionOldestFirst() throws Exception {
+    TestListener listener = databricksListener(clock);
+    Field field = AbstractDatadogSparkListener.class.getDeclaredField("accumulatorToStageID");
+    field.setAccessible(true);
+    Map<Long, Integer> accumulatorToStageID = (Map<Long, Integer>) field.get(listener);
+    int maxAccumulators = 1_000_000;
+    // Fill the actual listener map without creating a million Spark events or spans.
+    for (long id = 0; id < maxAccumulators; id++) {
+      accumulatorToStageID.put(id, 0);
+    }
+    // Updating an existing key must not refresh its insertion order.
+    accumulatorToStageID.put(0L, 2);
+    assertEquals(maxAccumulators, accumulatorToStageID.size());
+
+    // A stage without a SQL execution still records its accumulators and enforces the cap.
+    Properties props = taskProps(JOB_ID, JOB_RUN_ID, TASK_RUN_ID);
+    at(100_000);
+    listener.onJobStart(jobStart(1, 100_000, props, 1));
+    listener.onStageSubmitted(stageSubmitted(1, 100_000, props));
+    SparkListenerStageCompleted completed = stageCompleted(1, 101_000);
+    long overflowAccumulator = maxAccumulators;
+    completed
+        .stageInfo()
+        .accumulables()
+        .put(
+            overflowAccumulator,
+            new AccumulableInfo(
+                overflowAccumulator,
+                Option.apply("acc"),
+                Option.empty(),
+                Option.empty(),
+                false,
+                false,
+                Option.empty()));
+    at(101_000);
+    listener.onStageCompleted(completed);
+
+    assertFalse(accumulatorToStageID.containsKey(0L), "oldest updated accumulator was retained");
+    assertEquals(Integer.valueOf(0), accumulatorToStageID.get(1L));
+    assertEquals(Integer.valueOf(1), accumulatorToStageID.get(overflowAccumulator));
+    assertEquals(maxAccumulators, accumulatorToStageID.size());
+
+    listener.onJobEnd(jobSucceeded(1, 101_000));
+    listener.finishApplication(200_000, null, 0, null);
+  }
+
+  @Test
   void sqlExecutionsWithLostEndsAreBoundedOldestFirst() throws Exception {
     TestListener listener = databricksListener(clock);
     int lost = 5100;
