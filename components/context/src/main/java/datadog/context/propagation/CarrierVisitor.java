@@ -1,6 +1,7 @@
 package datadog.context.propagation;
 
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * This interface represents the capacity of walking through a carrier content, iterating over its
@@ -23,4 +24,20 @@ public interface CarrierVisitor<C> {
    * @param visitor the callback to call for each carrier key/value pair found.
    */
   void forEachKeyValue(C carrier, BiConsumer<String, String> visitor);
+
+  /**
+   * Iterates over the carrier content, calling the visitor callback for at least every key/value
+   * whose key is in the supplied keys. Visitors that can skip a key cheaply (for instance, before
+   * decoding its value) override this to skip the keys not supplied; the default visits every key,
+   * as {@link #forEachKeyValue(Object, BiConsumer)} does. The keys come through a supplier so
+   * visitors that don't filter never pay to work them out.
+   *
+   * @param carrier the carrier to iterate over.
+   * @param keys supplies the keys the caller reads; others may be skipped.
+   * @param visitor the callback to call for each carrier key/value pair found.
+   */
+  default void forEachKeyValue(
+      C carrier, Supplier<CarrierKeys> keys, BiConsumer<String, String> visitor) {
+    forEachKeyValue(carrier, visitor);
+  }
 }

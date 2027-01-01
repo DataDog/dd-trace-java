@@ -5,11 +5,14 @@ import static datadog.trace.api.Functions.UTF8_BYTES_TO_STRING;
 import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.instrumentation.kafka_common.Utils.readProducedTime;
 
+import datadog.context.propagation.CarrierKeys;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation.ContextVisitor;
 import datadog.trace.util.Base64Decoding;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeader;
@@ -36,6 +39,28 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
 
   @Override
   public void forEachKey(Headers carrier, AgentPropagation.KeyClassifier classifier) {
+    visit(carrier, CarrierKeys.all(), classifier);
+  }
+
+  /**
+   * Visits only the headers whose key is in {@code keys}. A skipped header's value is never read,
+   * and a fetched header's key is matched from its bytes, so a header nothing reads (an
+   * application's own) costs neither a key decode nor a value copy.
+   */
+  @Override
+  public void forEachKeyValue(
+      Headers carrier, Supplier<CarrierKeys> keys, BiConsumer<String, String> visitor) {
+    visit(
+        carrier,
+        keys.get(),
+        (key, value) -> {
+          visitor.accept(key, value);
+          return true;
+        });
+  }
+
+  /** Visits the headers whose key is in {@code keys}, until {@code sink} returns false. */
+  private void visit(Headers carrier, CarrierKeys keys, AgentPropagation.KeyClassifier sink) {
     RecordHeaderAccess access = decodeBase64Headers ? null : RecordHeaderAccess.get();
     for (Header header : carrier) {
       String key;
@@ -43,13 +68,19 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
       // Subclasses can override the public accessors and change what callers see.
       if (access != null && header.getClass() == RecordHeader.class) {
         RecordHeader recordHeader = (RecordHeader) header;
-        key = access.key(recordHeader);
+        key = access.key(recordHeader, keys);
+        if (key == null) {
+          continue;
+        }
         value = access.utf8Value(recordHeader);
         if (value == null) {
           continue;
         }
       } else {
         key = header.key();
+        if (!keys.contains(key)) {
+          continue;
+        }
         byte[] bytes = header.value();
         if (bytes == null) {
           continue;
@@ -61,7 +92,7 @@ public class TextMapExtractAdapter implements ContextVisitor<Headers> {
           continue;
         }
       }
-      if (!classifier.accept(key, value)) {
+      if (!sink.accept(key, value)) {
         return;
       }
     }
