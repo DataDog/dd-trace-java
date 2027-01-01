@@ -1,5 +1,6 @@
 import datadog.gradle.plugin.ci.CHANGED_FILES_BY_PROJECT
 import datadog.gradle.plugin.ci.isInSelectedSlot
+import datadog.gradle.plugin.ci.registerTestSharding
 import org.gradle.api.tasks.testing.Test
 import java.io.File
 import java.nio.file.FileSystems
@@ -16,12 +17,19 @@ if (project != rootProject) {
   logger.error("This plugin has been applied on a non-root project: ${project.path}")
 }
 
-allprojects {
-  // Enable tests only on the selected slot (if -Pslot=n/t is provided)
-  tasks.withType<Test>().configureEach {
-    val inSelectedSlot = project.isInSelectedSlot.get()
-    onlyIf("Project is in selected slot") {
-      inSelectedSlot
+registerTestSharding().also { sharding ->
+  allprojects {
+    // Deferred callbacks, so they see plugins whichever order they are applied in.
+    pluginManager.withPlugin("jacoco") { sharding.jacocoProjects.add(path) }
+    pluginManager.withPlugin("dd-trace-java.testcontainers") { sharding.testcontainersProjects.add(path) }
+  }
+  if (sharding.slot != null) {
+    val selectedTests = sharding.selectedTests
+    allprojects {
+      tasks.withType<Test>().configureEach {
+        val testPath = path
+        onlyIf("Project or test suite is in selected slot") { testPath in selectedTests.get() }
+      }
     }
   }
 }

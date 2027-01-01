@@ -1,5 +1,6 @@
 package datadog.gradle.plugin.testing
 
+import datadog.gradle.plugin.ci.useSuiteShard
 import datadog.gradle.plugin.testJvmConstraints.TestJvmConstraintsExtension
 import org.codehaus.groovy.runtime.MethodClosure
 import org.gradle.api.Project
@@ -126,6 +127,7 @@ internal class TestSuiteHelpers(private val project: Project) {
     val suiteConstraints = suiteTask.map { it.extensions.getByType<TestJvmConstraintsExtension>() }
     val sourceSet = project.extensions.getByType<SourceSetContainer>().named(sourceSetName)
     return project.tasks.register<Test>(taskName) {
+      useSuiteShard(sourceSetName)
       group = LifecycleBasePlugin.VERIFICATION_GROUP
       description = "Runs the '*ForkedTest' classes of the '$sourceSetName' source set, each in its own JVM."
       testClassesDirs = sourceSet.get().output.classesDirs
