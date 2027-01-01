@@ -56,6 +56,12 @@ final class HttpCall<T> {
     } catch (final ExecutionException e) {
       final Throwable cause = e.getCause();
       if (cause instanceof IOException) {
+        if (!(cause instanceof HttpTimeoutException) && causedByTimeout(cause)) {
+          // The client's own request timer fired first and failed the body read.
+          final HttpTimeoutException timeout = new HttpTimeoutException("HTTP response timed out");
+          timeout.initCause(cause);
+          throw timeout;
+        }
         throw (IOException) cause;
       }
       if (cause instanceof CancellationException) {
@@ -69,6 +75,16 @@ final class HttpCall<T> {
       }
       throw new IOException(cause);
     }
+  }
+
+  /** Whether an {@link HttpTimeoutException} appears in the cause chain of the HTTP failure. */
+  private static boolean causedByTimeout(final Throwable failure) {
+    for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+      if (cause instanceof HttpTimeoutException) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Cancels the active exchange and any response body subscription. */
