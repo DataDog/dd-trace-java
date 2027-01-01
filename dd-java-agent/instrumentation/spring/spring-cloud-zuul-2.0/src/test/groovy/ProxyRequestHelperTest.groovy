@@ -1,5 +1,6 @@
 import com.fasterxml.jackson.databind.ObjectMapper
 import datadog.trace.agent.test.asserts.TraceAssert
+import datadog.trace.agent.test.base.HttpServer
 import datadog.trace.agent.test.base.WithHttpServer
 import datadog.trace.agent.test.utils.PortUtils
 import datadog.trace.api.DDSpanTypes
@@ -7,6 +8,7 @@ import datadog.trace.core.DDSpan
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.springframework.boot.SpringApplication
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import spock.lang.Shared
 import java.util.concurrent.TimeUnit
@@ -17,11 +19,48 @@ class ProxyRequestHelperTest extends WithHttpServer<ConfigurableApplicationConte
   @Shared
   ConfigurableApplicationContext proxyServer = null
 
+  // Both servers bind port 0 and report the port Tomcat took. A port picked free, closed and bound
+  // later by Tomcat can be taken by another process in between ("Port N is already in use").
   @Shared
-  ServerSocket proxySocket = PortUtils.randomOpenSocket()
+  int proxyPort = 0
 
-  @Shared
-  int proxyPort = proxySocket.localPort
+  /** Starts the backend application on port 0 instead of the port WithHttpServer pre-picks. */
+  class SpringBootServer implements HttpServer {
+    ConfigurableApplicationContext context = null
+    int port = 0
+
+    @Override
+    void start() {
+      context = startServer(0)
+      port = boundPort(context)
+    }
+
+    @Override
+    void stop() {
+      stopServer(context)
+    }
+
+    @Override
+    URI address() {
+      return buildAddress(port)
+    }
+
+    @Override
+    String toString() {
+      return ProxyRequestHelperTest.name + " Server"
+    }
+  }
+
+  @Override
+  HttpServer server() {
+    return new SpringBootServer()
+  }
+
+  static int boundPort(ConfigurableApplicationContext context) {
+    int port = (context as ServletWebServerApplicationContext).webServer.port
+    assert port > 0
+    return port
+  }
 
   public static final String PARENT_ID = "0"
   public static final String TRACE_ID = "0"
@@ -44,16 +83,14 @@ class ProxyRequestHelperTest extends WithHttpServer<ConfigurableApplicationConte
   }
 
   def setupSpec() {
-    proxySocket.close()
-    PortUtils.waitForPortToClose(proxyPort, 5, TimeUnit.SECONDS)
-
     def zuulGateway = new SpringApplication(ZuulGatewayTestApplication)
     def gatewayProperties = new Properties()
     gatewayProperties.put("ribbon.eureka.enabled", false)
-    gatewayProperties.put("server.port", proxyPort)
+    gatewayProperties.put("server.port", 0)
     gatewayProperties.put("zuul.routes." + APP_NAME + ".url", getAddress().toString())
     zuulGateway.setDefaultProperties(gatewayProperties)
     proxyServer = zuulGateway.run()
+    proxyPort = boundPort(proxyServer)
 
     PortUtils.waitForPortToOpen(proxyPort, 5, TimeUnit.SECONDS)
   }
