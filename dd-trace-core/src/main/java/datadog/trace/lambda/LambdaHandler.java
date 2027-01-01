@@ -104,9 +104,24 @@ public class LambdaHandler {
 
   public static boolean notifyEndInvocation(
       AgentSpan span, Object result, boolean isError, String lambdaRequestId) {
-    if (null == span || null == span.getSamplingPriority()) {
-      log.error(
-          "could not notify the extension as the lambda span is null or no sampling priority has been found");
+    if (null == span) {
+      log.error("could not notify the extension as the lambda span is null");
+      return false;
+    }
+    if (null == span.getSamplingPriority()) {
+      // The lambda span is a local root whose sampling priority is normally set
+      // when the trace is written. If the trace still has a pending reference
+      // when the handler returns (for example a continuation captured by an
+      // executor task that outlives the invocation), the trace is only buffered
+      // at this point and has no priority yet, so the end of the invocation
+      // would never be reported and the trace would be lost. Force the decision
+      // as a fallback; forceSamplingDecision runs the configured sampler, so
+      // sampling rules are honored. See
+      // https://github.com/DataDog/dd-trace-java/issues/14101.
+      span.forceSamplingDecision();
+    }
+    if (null == span.getSamplingPriority()) {
+      log.error("could not notify the extension as the lambda span has no sampling priority");
       return false;
     }
 
