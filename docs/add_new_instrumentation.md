@@ -404,6 +404,13 @@ This approach is useful when:
 
 See [how_instrumentations_work.md](./how_instrumentations_work.md#applieson-annotation) for more details.
 
+## Add an integration manifest
+
+Describe the new integration in a `<name>.manifest.yaml` file, here
+[`google-http-client.manifest.yaml`](../dd-java-agent/instrumentation/google-http-client-1.19/google-http-client.manifest.yaml),
+and validate it against the public JSON Schema. If you are adding a module to an existing integration, check whether its
+current manifest needs an update instead. See [Integration Manifests](./integration_manifests.md).
+
 ## Debugging
 
 Debuggers include helpful features like breakpoints, watches and stepping through code. Unfortunately those features are

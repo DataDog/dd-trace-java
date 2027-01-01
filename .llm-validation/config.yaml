@@ -38,6 +38,7 @@ presets:
       - java-documentation-only-validation-001
       - java-agent-guidance-eval-001
       - java-existing-spock-maintenance-001
+      - java-integration-manifest-001
   # Extend as representative workflows are added.
   setup-calibration:
     runs: 3
