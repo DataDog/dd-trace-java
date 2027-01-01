@@ -24,6 +24,7 @@ import org.junit.platform.commons.util.ClassLoaderUtils;
 import org.junit.platform.commons.util.ReflectionUtils;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestEngine;
+import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.TestSource;
 import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
@@ -202,18 +203,74 @@ public abstract class JUnitPlatformUtils {
     return new TestSourceData(testClass, testMethod, testMethodName);
   }
 
-  public static boolean isAssumptionFailure(Throwable throwable) {
+  public static boolean isAbortedExecution(TestExecutionResult testExecutionResult) {
+    Throwable throwable = testExecutionResult.getThrowable().orElse(null);
+    if (testExecutionResult.getStatus() == TestExecutionResult.Status.ABORTED) {
+      return !TestEventsHandlerHolder.isCurrentAttemptFailureSuppressed(throwable);
+    }
+    // Preserve legacy exact-type JUnit 4 assumption handling for non-aborted results,
+    // unless a non-assumption failure (e.g. from cleanup) was attached as suppressed.
+    return throwable != null
+        && isExactLegacyAssumptionFailure(throwable)
+        && !hasNonAssumptionSuppressed(throwable);
+  }
+
+  public static boolean isExactLegacyAssumptionFailure(Throwable throwable) {
+    if (throwable == null) {
+      return false;
+    }
     switch (throwable.getClass().getName()) {
       case "org.junit.AssumptionViolatedException":
       case "org.junit.internal.AssumptionViolatedException":
-      case "org.opentest4j.TestAbortedException":
-      case "org.opentest4j.TestSkippedException":
-        // If the test assumption fails, one of the following exceptions will be thrown.
-        // The consensus is to treat "assumptions failure" as skipped tests.
         return true;
       default:
         return false;
     }
+  }
+
+  private static boolean hasNonAssumptionSuppressed(Throwable throwable) {
+    for (Throwable suppressed : throwable.getSuppressed()) {
+      if (!isExactLegacyAssumptionFailure(suppressed)
+          && !isOpenTest4jAssumptionFailure(suppressed)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isOpenTest4jAssumptionFailure(Throwable throwable) {
+    for (Class<?> clazz = throwable.getClass();
+        clazz != null && clazz != Object.class;
+        clazz = clazz.getSuperclass()) {
+      switch (clazz.getName()) {
+        case "org.opentest4j.TestAbortedException":
+        case "org.opentest4j.TestSkippedException":
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
+  }
+
+  public static boolean isAssumptionFailure(Throwable throwable) {
+    for (Class<?> clazz = throwable.getClass();
+        clazz != null && clazz != Object.class;
+        clazz = clazz.getSuperclass()) {
+      switch (clazz.getName()) {
+        case "org.junit.AssumptionViolatedException":
+        case "org.junit.internal.AssumptionViolatedException":
+        case "org.opentest4j.TestAbortedException":
+        case "org.opentest4j.TestSkippedException":
+          // If the test assumption fails, one of the following exceptions (or a subclass when
+          // matching aborted executions) will be thrown. The consensus is to treat "assumptions
+          // failure" as skipped tests.
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
   }
 
   public static boolean isTestInProgress() {

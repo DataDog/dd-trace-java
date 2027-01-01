@@ -150,16 +150,14 @@ public class SpockTracingListener implements EngineExecutionListener {
   private void testMethodExecutionFinished(
       TestDescriptor testDescriptor, TestExecutionResult testExecutionResult) {
     Throwable throwable = testExecutionResult.getThrowable().orElse(null);
-    if (throwable != null) {
-      if (JUnitPlatformUtils.isAssumptionFailure(throwable)) {
-        TestEventsHandlerHolder.HANDLERS
-            .get(TestFrameworkInstrumentation.SPOCK)
-            .onTestSkip(testDescriptor, throwable.getMessage());
-      } else {
-        TestEventsHandlerHolder.HANDLERS
-            .get(TestFrameworkInstrumentation.SPOCK)
-            .onTestFailure(testDescriptor, throwable);
-      }
+    if (JUnitPlatformUtils.isAbortedExecution(testExecutionResult)) {
+      TestEventsHandlerHolder.HANDLERS
+          .get(TestFrameworkInstrumentation.SPOCK)
+          .onTestSkip(testDescriptor, throwable != null ? throwable.getMessage() : null);
+    } else if (throwable != null) {
+      TestEventsHandlerHolder.HANDLERS
+          .get(TestFrameworkInstrumentation.SPOCK)
+          .onTestFailure(testDescriptor, throwable);
     }
     TestExecutionTracker executionTracker =
         TestEventsHandlerHolder.getExecutionTracker(testDescriptor);

@@ -136,9 +136,12 @@ public class SpanTagsPropagator {
       return;
     }
 
+    TestStatus childFinalStatus = (TestStatus) childSpan.getTag(Tags.TEST_FINAL_STATUS);
     Boolean childFailureSuppressed = (Boolean) childSpan.getTag(Tags.TEST_FAILURE_SUPPRESSED);
     TestStatus parentStatus = (TestStatus) parentSpan.getTag(Tags.TEST_STATUS);
-    if (childStatus == TestStatus.pass
+    if (childFinalStatus == TestStatus.fail) {
+      parentSpan.setTag(Tags.TEST_STATUS, TestStatus.fail);
+    } else if (childStatus == TestStatus.pass
         || (childFailureSuppressed != null && childFailureSuppressed)) {
       if (parentStatus == null || TestStatus.skip.equals(parentStatus)) {
         parentSpan.setTag(Tags.TEST_STATUS, TestStatus.pass);

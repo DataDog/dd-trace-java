@@ -20,6 +20,7 @@ import datadog.trace.test.util.DDJavaSpecification;
 import io.karatelabs.common.Resource;
 import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.KarateJs;
+import io.karatelabs.core.ScenarioResult;
 import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.core.StepResult;
 import io.karatelabs.core.StepRunEvent;
@@ -69,7 +70,7 @@ class StepContextRestorationTest extends DDJavaSpecification {
         testContextStore(ScenarioRuntime.class, KarateTracingListener.StepContext.class);
     KarateTracingListener hook =
         new KarateTracingListener(
-            testContextStore(Scenario.class, ExecutionContext.class),
+            testContextStore(ScenarioResult.class, ExecutionContext.class),
             testContextStore(FeatureRuntime.class, FeatureSuite.class),
             steps);
     hook.onEvent(StepRunEvent.enter(step, runtime));

@@ -5,6 +5,7 @@ import static datadog.json.JsonMapper.toJson;
 import datadog.trace.api.civisibility.config.LibraryCapability;
 import datadog.trace.api.civisibility.config.TestIdentifier;
 import datadog.trace.api.civisibility.events.TestDescriptor;
+import datadog.trace.util.MethodHandles;
 import datadog.trace.util.Strings;
 import io.karatelabs.core.FeatureRuntime;
 import io.karatelabs.core.Globals;
@@ -12,6 +13,7 @@ import io.karatelabs.core.ScenarioRuntime;
 import io.karatelabs.gherkin.Feature;
 import io.karatelabs.gherkin.Scenario;
 import io.karatelabs.gherkin.Tag;
+import java.lang.invoke.MethodHandle;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
@@ -29,6 +31,24 @@ public abstract class KarateUtils {
 
   private static final ConcurrentHashMap<URI, String> CLASSPATH_NAME_CACHE =
       new ConcurrentHashMap<>();
+
+  private static final MethodHandles METHOD_HANDLES =
+      new MethodHandles(FeatureRuntime.class.getClassLoader());
+  private static final MethodHandle SUITE_IS_ABORTED =
+      METHOD_HANDLES.method("io.karatelabs.core.Suite", "isAborted");
+
+  public static boolean isSuiteAborted(ScenarioRuntime scenarioRuntime) {
+    FeatureRuntime featureRuntime = scenarioRuntime.getFeatureRuntime();
+    if (featureRuntime == null || SUITE_IS_ABORTED == null) {
+      return false;
+    }
+    Object suite = featureRuntime.getSuite();
+    if (suite == null) {
+      return false;
+    }
+    Boolean aborted = METHOD_HANDLES.invoke(SUITE_IS_ABORTED, suite);
+    return Boolean.TRUE.equals(aborted);
+  }
 
   public static Feature getFeature(FeatureRuntime featureRuntime) {
     return featureRuntime.getFeature();

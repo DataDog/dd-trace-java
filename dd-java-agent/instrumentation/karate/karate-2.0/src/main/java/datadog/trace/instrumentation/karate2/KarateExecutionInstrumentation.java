@@ -23,6 +23,8 @@ import java.util.Map;
  *       is applicable, overriding the returned {@code ScenarioResult} with the final attempt.
  *   <li>{@code ScenarioResult#addStepResult(StepResult)} is advised to replace a failing step with
  *       a skipped one when the policy requests failure suppression.
+ *   <li>{@code ScenarioResult#applyFailTag()} is advised to suppress an inverted failure before
+ *       Karate can abort the suite, when suppression does not depend on another retry.
  * </ul>
  *
  * Compiled for Java 8 (see {@link KarateInstrumentation}); the advice lives in the {@code java21}
@@ -44,7 +46,7 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
   @Override
   public Map<String, String> contextStore() {
     Map<String, String> contextStores = new HashMap<>();
-    contextStores.put("io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");
+    contextStores.put("io.karatelabs.core.ScenarioResult", packageName + ".ExecutionContext");
     contextStores.put("io.karatelabs.core.FeatureRuntime", packageName + ".FeatureSuite");
     return contextStores;
   }
@@ -66,5 +68,9 @@ public class KarateExecutionInstrumentation extends InstrumenterModule.CiVisibil
             .and(takesArguments(1))
             .and(takesArgument(0, named("io.karatelabs.core.StepResult"))),
         packageName + ".KarateScenarioAdvice$SuppressErrorAdvice");
+
+    transformer.applyAdvice(
+        named("applyFailTag").and(takesNoArguments()),
+        packageName + ".KarateScenarioAdvice$SuppressFailTagErrorAdvice");
   }
 }

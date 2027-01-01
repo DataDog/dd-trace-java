@@ -14,7 +14,7 @@
       "test.framework_version" : ${content_meta_test_framework_version},
       "test.module" : "testng-7.0",
       "test.source.file" : "dummy_source_path",
-      "test.status" : "fail",
+      "test.status" : "pass",
       "test.suite" : "org.example.TestFailAndThenSucceed",
       "test.type" : "test",
       "test_session.name" : "session-name"
@@ -52,6 +52,7 @@
       "runtime-id" : ${content_meta_runtime_id},
       "span.kind" : "test",
       "test.codeowners" : "[\"owner1\",\"owner2\"]",
+      "test.failure_suppressed" : "true",
       "test.framework" : "testng",
       "test.framework_version" : ${content_meta_test_framework_version},
       "test.is_new" : "true",
@@ -100,7 +101,7 @@
       "runtime-id" : ${content_meta_runtime_id},
       "span.kind" : "test",
       "test.codeowners" : "[\"owner1\",\"owner2\"]",
-      "test.final_status" : "fail",
+      "test.final_status" : "pass",
       "test.framework" : "testng",
       "test.framework_version" : ${content_meta_test_framework_version},
       "test.is_new" : "true",
@@ -155,7 +156,7 @@
       "test.early_flake.enabled" : "true",
       "test.framework" : "testng",
       "test.framework_version" : ${content_meta_test_framework_version},
-      "test.status" : "fail",
+      "test.status" : "pass",
       "test.type" : "test",
       "test_session.name" : "session-name"
     },
@@ -188,7 +189,7 @@
       "test.framework" : "testng",
       "test.framework_version" : ${content_meta_test_framework_version},
       "test.module" : "testng-7.0",
-      "test.status" : "fail",
+      "test.status" : "pass",
       "test.type" : "test",
       "test_session.name" : "session-name"
     },

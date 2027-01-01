@@ -80,6 +80,11 @@ public class AutoTestRetry implements TestExecutionPolicy {
   }
 
   @Override
+  public boolean suppressFailuresOnLastExecution() {
+    return suppressFailures;
+  }
+
+  @Override
   public boolean failedTestReplayApplicable() {
     return true;
   }
