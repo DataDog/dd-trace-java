@@ -1017,6 +1017,10 @@ public final class DatadogProfiler {
     return recordingActive && taskBlockBridge.parkEnter();
   }
 
+  boolean isUnparkAttributionEnabled() {
+    return recordingActive && taskBlockBridge.hasParkSupport();
+  }
+
   void parkExit(long blocker, long unblockingSpanId) {
     taskBlockBridge.parkExit(blocker, unblockingSpanId);
   }
