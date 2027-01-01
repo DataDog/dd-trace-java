@@ -995,4 +995,11 @@ class SpringBootResourceNameFilterForkedTest extends SpringBootBasedTest {
     super.configurePreAgent()
     injectSysConfig("dd.integration.spring-path-filter.enabled", "true")
   }
+
+  def "adds the path filters to the servlet container"() {
+    expect:
+    // the filter beans are injected by the instrumentation, then registered by Spring Boot
+    context.servletContext.getFilterRegistration("ddDispatcherFilter") != null
+    context.servletContext.getFilterRegistration("servletPathRequestFilter") != null
+  }
 }
