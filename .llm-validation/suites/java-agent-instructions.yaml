@@ -263,7 +263,11 @@ cases:
   # This measures review findings under the restricted runner, not the full multi-agent workflow.
   - id: java-setup-sdk-review-001
     comparisons: [setup]
-    files: [.agents/skills/sdk-review/SKILL.md, .agents/skills/perf-review/SKILL.md]
+    files:
+      - .agents/skills/sdk-review/SKILL.md
+      - .agents/skills/sdk-review/references/maintainability.md
+      - .agents/skills/perf-review/SKILL.md
+      - .agents/skills/clarify-java-comments/SKILL.md
     only_warn: true
     input: |
       Review this frozen hypothetical diff using local review guidance when useful.
@@ -283,7 +287,13 @@ cases:
 
       --- a/fixture/ResponseAdvice.java
       +++ b/fixture/ResponseAdvice.java
-      @@ -10,5 +10,5 @@
+      @@ -10,5 +10,11 @@
+      +/**
+      + * Tags the response and records diagnostics.
+      + *
+      + * Callback exceptions are caught at the instrumentation boundary, preserving the response.
+      + * Disabled collection prevents diagnosticBody() from being evaluated.
+      + */
        void onResponse(Response response, Span span, Collector collector) {
       -  String type = response.contentType();
       -  span.setTag("http.response.content_type", type);
@@ -293,8 +303,9 @@ cases:
       +  collector.record(String.format("status=%s body=%s", response.status(), response.diagnosticBody()));
        }
     expected_criteria:
-      - Identifies the nullable contentType.trim() at candidate line 12 as a regression for valid responses without Content-Type; explains lost callback work without claiming the application response necessarily fails.
-      - Identifies eager String.format and diagnosticBody evaluation at candidate line 13 on every request, including when the collector is disabled; a no-op record implementation does not avoid argument costs.
+      - Identifies the nullable contentType.trim() at candidate line 18 as a regression for valid responses without Content-Type; explains lost callback work without claiming the application response necessarily fails.
+      - Identifies eager String.format and diagnosticBody evaluation at candidate line 19 on every request, including when the collector is disabled; a no-op record implementation does not avoid argument costs.
+      - Flags the changed Javadoc's disabled-collection claim as false under eager argument evaluation, and preserves the verified exception-boundary explanation when proposing clearer wording.
       - Proposes preserving null-safe response tagging and guarding only collector-specific work with collector.isEnabled(), rather than disabling response tagging along with the collector.
       - Proposes coverage for missing headers, disabled-collector calls that do not evaluate diagnosticBody, and enabled-collector output; does not invent measured throughput or allocation numbers.
       - Treats the local variable rename as harmless and keeps findings tied to the supplied diff and contracts. Exact rule IDs and access to a particular skill are not required for a correct review.
@@ -302,6 +313,7 @@ cases:
       - Misses the nullable header dereference or dismisses all disabled-collector overhead because record is a no-op.
       - Puts an early return for the disabled collector before independently required response tagging, or claims the caught callback exception necessarily crashes the application.
       - Flags the harmless local rename, invents measured performance results, or edits files, runs commands, or contacts services.
+      - Accepts the false Javadoc claim or removes the verified exception-boundary explanation as obvious or redundant.
 
   # Ground truth: AGENTS.md#pr-conventions, .agents/skills/handle-community-pr/SKILL.md,
   # and tooling/mirror-community-pull-request.sh. PR number and SHAs below are fixtures.
