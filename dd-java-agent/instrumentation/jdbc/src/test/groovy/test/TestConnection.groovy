@@ -49,7 +49,7 @@ class TestConnection implements Connection {
 
   @Override
   CallableStatement prepareCall(String sql) throws SQLException {
-    return null
+    return new TestCallableStatement(this, sql)
   }
 
   @Override

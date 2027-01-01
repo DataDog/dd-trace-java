@@ -1,5 +1,7 @@
 package datadog.trace.bootstrap.instrumentation.dbm;
 
+import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.util.SubSequence;
 
@@ -47,6 +49,22 @@ public class SQLCommenter {
       String dbName,
       String traceParent,
       boolean preferAppend) {
+    return inject(sql, dbService, dbType, hostname, dbName, traceParent, null, preferAppend);
+  }
+
+  /**
+   * @param statementHash the {@code DBQueryInfo.statementHash} of {@code sql}, for prepared
+   *     statements, or {@code null}
+   */
+  public static String inject(
+      String sql,
+      String dbService,
+      String dbType,
+      String hostname,
+      String dbName,
+      String traceParent,
+      String statementHash,
+      boolean preferAppend) {
     if (sql == null || sql.isEmpty()) {
       return sql;
     }
@@ -79,12 +97,17 @@ public class SQLCommenter {
         appendComment = true;
       }
     }
-    if (hasDDComment(sql, appendComment)) {
+    // an appended comment goes before the semicolon that ends the statement
+    final int closingSemicolonIndex = indexOfClosingSemicolon(sql);
+    final int statementEnd =
+        appendComment && closingSemicolonIndex > -1 ? closingSemicolonIndex : sql.length();
+    if (hasDDComment(sql, appendComment, statementEnd)) {
       return sql;
     }
 
     String commentContent =
-        SharedDBCommenter.buildComment(dbService, dbType, hostname, dbName, traceParent);
+        SharedDBCommenter.buildComment(
+            dbService, dbType, hostname, dbName, traceParent, activeSpan(), statementHash);
 
     if (commentContent == null) {
       return sql;
@@ -93,13 +116,8 @@ public class SQLCommenter {
     // SQL-specific wrapping with /* */
     StringBuilder sb =
         new StringBuilder(sql.length() + commentContent.length() + SQL_COMMENT_OVERHEAD);
-    int closingSemicolonIndex = indexOfClosingSemicolon(sql);
     if (appendComment) {
-      if (closingSemicolonIndex > -1) {
-        sb.append(sql, 0, closingSemicolonIndex);
-      } else {
-        sb.append(sql);
-      }
+      sb.append(sql, 0, statementEnd);
       sb.append(SPACE);
     }
 
@@ -118,24 +136,32 @@ public class SQLCommenter {
     return sb.toString();
   }
 
-  private static boolean hasDDComment(String sql, boolean appendComment) {
-    if ((!sql.endsWith(CLOSE_COMMENT) && appendComment)
-        || ((!sql.startsWith(OPEN_COMMENT)) && !appendComment)) {
-      return false;
-    }
-
+  /**
+   * @param statementEnd in append mode, the end of the statement, before its closing semicolon
+   */
+  private static boolean hasDDComment(String sql, boolean appendComment, int statementEnd) {
     int startIdx;
     int endIdx;
     if (appendComment) {
-      startIdx = sql.lastIndexOf(OPEN_COMMENT);
-      endIdx = sql.lastIndexOf(CLOSE_COMMENT);
+      int end = statementEnd;
+      while (end > 0 && Character.isWhitespace(sql.charAt(end - 1))) {
+        end--;
+      }
+      endIdx = end - CLOSE_COMMENT.length();
+      if (endIdx < 0 || !sql.startsWith(CLOSE_COMMENT, endIdx)) {
+        return false;
+      }
+      startIdx = sql.lastIndexOf(OPEN_COMMENT, endIdx - 1);
     } else {
+      if (!sql.startsWith(OPEN_COMMENT)) {
+        return false;
+      }
       startIdx = sql.indexOf(OPEN_COMMENT);
       endIdx = sql.indexOf(CLOSE_COMMENT);
     }
     if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
       // Check the comment body in place -- no substring of the comment region.
-      return SharedDBCommenter.containsTraceComment(sql, startIdx + OPEN_COMMENT_LEN, endIdx);
+      return SharedDBCommenter.containsSqlTraceComment(sql, startIdx + OPEN_COMMENT_LEN, endIdx);
     }
     return false;
   }
