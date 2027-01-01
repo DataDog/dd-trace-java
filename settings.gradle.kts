@@ -423,6 +423,7 @@ include(
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-5.0",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-6.4",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest-7.0",
+  ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-rest:elasticsearch-rest5-client-9.0",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-transport:elasticsearch-transport-2.0",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-transport:elasticsearch-transport-5.3",
   ":dd-java-agent:instrumentation:elasticsearch:elasticsearch-transport:elasticsearch-transport-5.0",
