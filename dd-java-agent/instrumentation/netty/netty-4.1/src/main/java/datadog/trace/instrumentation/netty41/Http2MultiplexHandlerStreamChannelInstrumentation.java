@@ -36,6 +36,14 @@ public class Http2MultiplexHandlerStreamChannelInstrumentation extends Instrumen
         Context context = self.parent().attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).getAndSet(null);
         if (context != null) {
           self.attr(AttributeKeys.CONTEXT_ATTRIBUTE_KEY).set(context);
+          // Move the callback context with the exchange so stream completion can release both.
+          if (self.parent().hasAttr(AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY)) {
+            Context parentContext =
+                self.parent().attr(AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY).getAndSet(null);
+            if (parentContext != null) {
+              self.attr(AttributeKeys.CLIENT_PARENT_ATTRIBUTE_KEY).set(parentContext);
+            }
+          }
         }
       }
     }

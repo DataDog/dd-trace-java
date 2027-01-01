@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.googlepubsub;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.googlepubsub.PubSubDecorator.CONSUMER_DECORATE;
 
 import com.google.cloud.pubsub.v1.AckReplyConsumer;
@@ -21,7 +20,7 @@ public final class MessageReceiverWrapper implements MessageReceiver {
   @Override
   public void receiveMessage(PubsubMessage message, AckReplyConsumer consumer) {
     final AgentSpan span = CONSUMER_DECORATE.startConsumeSpan(message, subscription);
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       this.delegate.receiveMessage(message, consumer);
     } finally {
       CONSUMER_DECORATE.beforeFinish(span);

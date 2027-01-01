@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.jdbc;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,7 +32,7 @@ class SetContextInfoTest extends AbstractInstrumentationTest {
     JDBCDecorator decorator = new JDBCDecorator();
 
     // as when a pool validates a connection: spans started here have no sampling decision
-    try (ContextScope scope = activateSpan(blackholeSpan())) {
+    try (ContextScope scope = blackholeSpan().attachWithContext()) {
       decorator.setContextInfo(connection, new JDBCConnectionContext(DBInfo.DEFAULT));
     }
 

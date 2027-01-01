@@ -8,6 +8,8 @@ import javax.annotation.Nullable;
 /**
  * Immutable context scoped to an execution unit or carrier object.
  *
+ * <p>Contexts are compared by identity rather than by their contents.
+ *
  * <p>There are three ways to get a Context instance:
  *
  * <ul>

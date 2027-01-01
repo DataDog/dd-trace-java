@@ -2,9 +2,9 @@ package datadog.trace.instrumentation.rmi.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.bootstrap.instrumentation.rmi.RmiClientDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.rmi.RmiClientDecorator.RMI_CLIENT;
@@ -13,6 +13,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -55,13 +56,14 @@ public final class RmiClientInstrumentation extends InstrumenterModule.Tracing
   public static class RmiClientAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(@Advice.Argument(value = 1) final Method method) {
-      if (activeSpan() == null) {
+      final Context parentContext = currentContext();
+      if (spanFromContext(parentContext) == null) {
         return null;
       }
       final AgentSpan span = startSpan(RMI_CLIENT.toString(), RMI_INVOKE);
       DECORATE.afterStart(span);
       DECORATE.onMethodInvocation(span, method);
-      return activateSpan(span);
+      return parentContext.with(span).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

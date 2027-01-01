@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.sofarpc;
 
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.sofarpc.SofaRpcClientDecorator.DECORATE;
@@ -51,7 +50,7 @@ public class AbstractClusterInstrumentation
       if (protocol != null) {
         span.setTag("sofarpc.protocol", protocol);
       }
-      ContextScope scope = activateSpan(span);
+      ContextScope scope = span.attachWithContext();
       defaultPropagator().inject(span, request, SETTER);
       return scope;
     }

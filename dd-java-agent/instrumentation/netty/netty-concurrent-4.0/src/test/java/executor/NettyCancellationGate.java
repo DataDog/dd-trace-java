@@ -1,8 +1,8 @@
 package executor;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.concurrent.CountDownLatch;
 import net.bytebuddy.asm.Advice;
 
@@ -15,7 +15,7 @@ public final class NettyCancellationGate {
 
   public static void awaitExecutionDecision(Object candidate) throws InterruptedException {
     if (candidate == task) {
-      activeSpanAtGate = activeSpan();
+      activeSpanAtGate = AgentSpan.current();
       entered.countDown();
       if (!proceed.await(5, SECONDS)) {
         throw new AssertionError("Cancellation was not attempted");

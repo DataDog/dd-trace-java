@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.selenium;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDTraceId;
 import datadog.trace.api.civisibility.CIConstants;
@@ -96,7 +94,7 @@ public abstract class SeleniumUtils {
   }
 
   public static void afterPageOpen(WebDriver driver) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       // no active span
       return;
@@ -176,7 +174,7 @@ public abstract class SeleniumUtils {
   }
 
   public static void beforePageClose(WebDriver driver) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       // no active span
       return;

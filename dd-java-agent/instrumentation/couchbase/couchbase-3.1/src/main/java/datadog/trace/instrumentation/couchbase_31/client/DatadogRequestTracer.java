@@ -37,7 +37,7 @@ public class DatadogRequestTracer implements RequestTracer {
 
     AgentSpan parent = DatadogRequestSpan.unwrap(requestParent);
     if (null == parent) {
-      parent = tracer.activeSpan();
+      parent = AgentSpan.current();
     }
 
     if (null != parent && COUCHBASE_CLIENT.equals(parent.getTag(Tags.COMPONENT))) {

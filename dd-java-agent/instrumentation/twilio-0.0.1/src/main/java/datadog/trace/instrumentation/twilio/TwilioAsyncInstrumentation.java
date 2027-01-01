@@ -4,7 +4,6 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.ClassLoaderMatchers.
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.twilio.TwilioClientDecorator.DECORATE;
@@ -101,7 +100,7 @@ public class TwilioAsyncInstrumentation extends InstrumenterModule.Tracing
 
       // Enable async propagation, so the newly spawned task will be associated back with this
       // original trace.
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     /** Method exit instrumentation. */

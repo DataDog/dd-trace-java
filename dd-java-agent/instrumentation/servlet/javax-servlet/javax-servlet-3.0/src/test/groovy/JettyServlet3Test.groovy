@@ -36,7 +36,6 @@ import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.REDIRE
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.SUCCESS
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.TIMEOUT
 import static datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint.TIMEOUT_ERROR
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.instrumentation.servlet3.TestServlet3.SERVLET_TIMEOUT
 
 abstract class JettyServlet3Test extends AbstractServlet3Test<Server, ServletContextHandler> {
@@ -538,7 +537,7 @@ class ServeFromOnAsyncTimeout extends HttpServlet {
         void onTimeout(AsyncEvent event) throws IOException {
           Context ddContext = (Context) event.getSuppliedRequest().getAttribute(DD_CONTEXT_ATTRIBUTE)
           AgentSpan span = spanFromContext(ddContext)
-          activateSpan(span).withCloseable {
+          span.attachWithContext().withCloseable {
             try {
               delegateServlet.service(req, resp)
             } finally {

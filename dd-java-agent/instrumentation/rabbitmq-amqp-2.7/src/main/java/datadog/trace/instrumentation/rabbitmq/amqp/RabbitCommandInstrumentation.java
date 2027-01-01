@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.rabbitmq.amqp;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.RABBITMQ_AMQP;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -55,7 +55,7 @@ public class RabbitCommandInstrumentation extends InstrumenterModule.Tracing
       if (callDepth > 0) {
         return;
       }
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
 
       // Consumer callbacks can create channels; preserve their delivery resource and tags.
       if (span != null

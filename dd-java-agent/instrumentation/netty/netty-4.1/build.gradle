@@ -37,6 +37,8 @@ muzzle {
 }
 
 addTestSuiteForDir('latestDepTest', 'test')
+// Keep the shared src/test tests and add tests that require newer Netty APIs.
+sourceSets.latestDepTest.java.srcDir('src/latestDepTest/java')
 
 dependencies {
   compileOnly group: 'io.netty', name: 'netty-codec-http', version: '4.1.0.Final'

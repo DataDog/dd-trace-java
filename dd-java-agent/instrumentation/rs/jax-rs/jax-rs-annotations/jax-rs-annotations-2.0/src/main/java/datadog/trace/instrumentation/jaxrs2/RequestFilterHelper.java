@@ -1,13 +1,12 @@
 package datadog.trace.instrumentation.jaxrs2;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.JAX_RS_CONTROLLER;
 import static datadog.trace.instrumentation.jaxrs2.JaxRsAnnotationsDecorator.JAX_RS_REQUEST_ABORT;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.lang.reflect.Method;
@@ -22,21 +21,23 @@ public class RequestFilterHelper {
       // The ordering of the specific and general abort instrumentation is unspecified
       // The general instrumentation (ContainerRequestFilterInstrumentation) saves spans
       // properties if it ran first
-      AgentSpan parent = (AgentSpan) context.getProperty(JaxRsAnnotationsDecorator.ABORT_PARENT);
+      AgentSpan parentSpan =
+          (AgentSpan) context.getProperty(JaxRsAnnotationsDecorator.ABORT_PARENT);
       AgentSpan span = (AgentSpan) context.getProperty(JaxRsAnnotationsDecorator.ABORT_SPAN);
 
       if (span == null) {
-        parent = activeSpan();
+        final Context parentContext = Context.current();
+        parentSpan = AgentSpan.fromContext(parentContext);
         span = startSpan(JAX_RS_CONTROLLER.toString(), JAX_RS_REQUEST_ABORT);
 
-        final ContextScope scope = activateSpan(span);
+        final ContextScope scope = parentContext.with(span).attach();
 
         DECORATE.afterStart(span);
-        DECORATE.onJaxRsSpan(span, parent, resourceClass, method);
+        DECORATE.onJaxRsSpan(span, parentSpan, resourceClass, method);
 
         return scope;
       } else {
-        DECORATE.onJaxRsSpan(span, parent, resourceClass, method);
+        DECORATE.onJaxRsSpan(span, parentSpan, resourceClass, method);
         return null;
       }
     } else {

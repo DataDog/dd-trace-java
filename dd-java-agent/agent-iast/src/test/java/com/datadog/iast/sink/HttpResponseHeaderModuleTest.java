@@ -25,13 +25,17 @@ import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.sink.HeaderInjectionModule;
 import datadog.trace.api.iast.sink.UnvalidatedRedirectModule;
 import datadog.trace.api.iast.util.Cookie;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
 
   private HttpResponseHeaderModuleImpl module;
@@ -58,7 +62,7 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     module.onCookie(cookie);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter, times(3)).report(any(), captor.capture());
     verifyNoMoreInteractions(tracer, reporter);
@@ -89,7 +93,7 @@ class HttpResponseHeaderModuleTest extends IastModuleImplJavaTestBase {
     module.onHeader(header, value);
 
     // then
-    verify(tracer, times(activeSpanCount)).activeSpan();
+    verify(tracer, times(activeSpanCount)).currentContext();
     verifyNoMoreInteractions(tracer, reporter);
   }
 

@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.aerospike4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.aerospike4.AerospikeClientDecorator.DECORATE;
 import static net.bytebuddy.implementation.bytecode.assign.Assigner.Typing.DYNAMIC;
@@ -10,6 +10,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -55,7 +56,7 @@ public final class AerospikeClientInstrumentation
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope beginRequest(@Advice.Origin("#m") final String methodName) {
       AgentSpan clientSpan = DECORATE.startAerospikeSpan(methodName);
-      return activateSpan(clientSpan);
+      return clientSpan.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -73,8 +74,9 @@ public final class AerospikeClientInstrumentation
         @Advice.Argument(value = 1, readOnly = false, typing = DYNAMIC) Object listener,
         @Advice.Local("continuation") ContextContinuation continuation) {
       AgentSpan clientSpan = DECORATE.startAerospikeSpan(methodName);
-      ContextScope scope = activateSpan(clientSpan);
-      continuation = clientSpan.captureWithContext();
+      Context context = currentContext().with(clientSpan);
+      ContextScope scope = context.attach();
+      continuation = context.capture();
       // always want to wrap even when there's no listener so we get the true async time
       listener = new TracingListener(clientSpan, continuation, listener);
       return scope;

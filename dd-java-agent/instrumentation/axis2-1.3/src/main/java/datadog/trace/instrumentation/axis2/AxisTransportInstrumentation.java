@@ -3,9 +3,8 @@ package datadog.trace.instrumentation.axis2;
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.axis2.AxisMessageDecorator.AXIS2_ASYNC_SPAN_KEY;
 import static datadog.trace.instrumentation.axis2.AxisMessageDecorator.AXIS2_TRANSPORT;
@@ -59,7 +58,7 @@ public final class AxisTransportInstrumentation
         DECORATE.afterStart(span);
         DECORATE.onTransport(span, message);
         DECORATE.onMessage(span, message);
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }
@@ -97,7 +96,7 @@ public final class AxisTransportInstrumentation
   public static final class TransportContextPropagationAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(@Advice.Argument(0) final MessageContext message) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span == null) return;
       // the transport handler will copy TRANSPORT_HEADERS to the outgoing request
       @SuppressWarnings({"unchecked", "rawtypes"})

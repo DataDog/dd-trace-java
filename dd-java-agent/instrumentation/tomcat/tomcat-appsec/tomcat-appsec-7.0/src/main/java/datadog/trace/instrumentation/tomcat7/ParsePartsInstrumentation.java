@@ -17,6 +17,7 @@ import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import datadog.trace.instrumentation.tomcat.BlockFailureReporter;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -73,7 +74,7 @@ public class ParsePartsInstrumentation extends InstrumenterModule.AppSec
     static void before(
         @Advice.Local("collector") ParameterCollector collector,
         @Advice.Local("reqCtx") RequestContext reqCtx) {
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
       if (agentSpan != null) {
         RequestContext requestContext = agentSpan.getRequestContext();
         if (requestContext != null && requestContext.getData(RequestContextSlot.APPSEC) != null) {

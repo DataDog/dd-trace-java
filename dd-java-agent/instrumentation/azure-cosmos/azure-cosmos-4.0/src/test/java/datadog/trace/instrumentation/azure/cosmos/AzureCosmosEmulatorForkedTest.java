@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.azure.cosmos;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -321,7 +320,7 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     System.setProperty("COSMOS.BACKGROUND_REFRESH_LOCATION_JITTER_MAX_IN_SECONDS", "0");
     TestClient client;
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       // the SDK only arms the refresh timer with endpoint discovery
       client = client(api, clientBuilder().endpointDiscoveryEnabled(true));
     } finally {
@@ -404,7 +403,7 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
   /** Runs the body under a new parent span and returns the id of that span. */
   private static long runUnderParent(Runnable body) {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       body.run();
     } finally {
       parent.finish();

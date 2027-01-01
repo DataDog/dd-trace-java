@@ -1,13 +1,12 @@
 package datadog.trace.instrumentation.vertx_4_0.server;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
 import static datadog.trace.instrumentation.vertx_4_0.server.VertxDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_4_0.server.VertxDecorator.INSTRUMENTATION_NAME;
 
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.bootstrap.ContextStore;
@@ -47,11 +46,12 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
 
   @Override
   public void handle(final RoutingContext routingContext) {
+    final Context parentContext = Context.current();
+    final AgentSpan activeSpan = AgentSpan.fromContext(parentContext);
     AgentSpan span = routingContext.get(HANDLER_SPAN_CONTEXT_KEY);
     if (spanStarter) {
       if (span == null) {
-        AgentSpan parentSpan = activeSpan();
-        routingContext.put(PARENT_SPAN_CONTEXT_KEY, parentSpan);
+        routingContext.put(PARENT_SPAN_CONTEXT_KEY, activeSpan);
 
         span = startSpan("vertx", INSTRUMENTATION_NAME);
         routingContext.put(HANDLER_SPAN_CONTEXT_KEY, span);
@@ -73,19 +73,27 @@ public class RouteHandlerWrapper implements Handler<RoutingContext> {
       setRoute(routingContext);
     }
 
-    try (final ContextScope scope = span != null ? activateSpan(span) : null) {
-      try {
-        actual.handle(routingContext);
-      } catch (final Throwable t) {
-        DECORATE.onError(span, t);
-        if (t instanceof BlockingException) {
-          // AppSec uses BlockingException as control flow after committing a blocking response
-          // from advice such as WafPublishingBodyHandler and RoutingContextJsonAdvice. Finish
-          // immediately because that abort path may bypass Vert.x response/routing end callbacks.
-          finishHandlerSpan(routingContext);
-        }
-        throw t;
+    if (span == activeSpan || span == null) {
+      doHandle(routingContext, span);
+    } else {
+      try (final ContextScope scope = parentContext.with(span).attach()) {
+        doHandle(routingContext, span);
       }
+    }
+  }
+
+  private void doHandle(final RoutingContext routingContext, final AgentSpan span) {
+    try {
+      actual.handle(routingContext);
+    } catch (final Throwable t) {
+      DECORATE.onError(span, t);
+      if (t instanceof BlockingException) {
+        // AppSec uses BlockingException as control flow after committing a blocking response
+        // from advice such as WafPublishingBodyHandler and RoutingContextJsonAdvice. Finish
+        // immediately because that abort path may bypass Vert.x response/routing end callbacks.
+        finishHandlerSpan(routingContext);
+      }
+      throw t;
     }
   }
 

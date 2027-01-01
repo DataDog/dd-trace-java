@@ -2,10 +2,9 @@ package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.armeria.grpc.client.GrpcClientDecorator.COMPONENT_NAME;
 import static datadog.trace.instrumentation.armeria.grpc.client.GrpcClientDecorator.DECORATE;
@@ -17,6 +16,7 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
@@ -111,7 +111,7 @@ public final class ClientCallImplInstrumentation
       if (null != responseListener && null != headers) {
         span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
         if (null != span) {
-          return activateSpan(span);
+          return span.attachWithContext();
         }
       }
       return null;
@@ -150,7 +150,7 @@ public final class ClientCallImplInstrumentation
     public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
       AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
       if (null != span) {
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }
@@ -169,7 +169,7 @@ public final class ClientCallImplInstrumentation
       // could create a message span here for the request
       AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
       if (span != null) {
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }
@@ -203,7 +203,7 @@ public final class ClientCallImplInstrumentation
     public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
       AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).remove(call);
       if (span != null) {
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }
@@ -230,7 +230,7 @@ public final class ClientCallImplInstrumentation
     public static ContextScope before(@Advice.This ClientCall<?, ?> call) {
       AgentSpan span = InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(call);
       if (span != null) {
-        return activateSpan(span);
+        return span.attachWithContext();
       }
       return null;
     }
@@ -260,13 +260,14 @@ public final class ClientCallImplInstrumentation
   public static final class ReceiveMessages {
     @Advice.OnMethodEnter
     public static ContextScope before() {
-      AgentSpan clientSpan = activeSpan();
+      final Context parentContext = currentContext();
+      AgentSpan clientSpan = spanFromContext(parentContext);
       if (clientSpan != null && OPERATION_NAME.equals(clientSpan.getOperationName())) {
         AgentSpan messageSpan =
             startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
                 .setTag("message.type", clientSpan.getTag("response.type"));
         DECORATE.afterStart(messageSpan);
-        return activateSpan(messageSpan);
+        return parentContext.with(messageSpan).attach();
       }
       return null;
     }

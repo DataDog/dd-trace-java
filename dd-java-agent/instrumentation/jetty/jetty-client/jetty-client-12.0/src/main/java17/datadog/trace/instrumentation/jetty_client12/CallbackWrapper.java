@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.jetty_client12;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 
 import datadog.context.ContextScope;
@@ -121,6 +120,6 @@ public class CallbackWrapper implements Response.Listener, Request.Listener {
   }
 
   private ContextScope activate(AgentSpan span) {
-    return null == span ? null : activateSpan(span);
+    return null == span ? null : span.attachWithContext();
   }
 }

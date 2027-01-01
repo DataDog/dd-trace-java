@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.rxjava;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -25,7 +23,7 @@ public class TracedOnSubscribe<T> implements Observable.OnSubscribe<T> {
     delegate = DDTracingUtil.extractOnSubscribe(originalObservable);
     this.operationName = operationName;
     this.decorator = decorator;
-    this.parent = activeSpan();
+    this.parent = AgentSpan.current();
   }
 
   protected String instrumentationName() {
@@ -39,7 +37,7 @@ public class TracedOnSubscribe<T> implements Observable.OnSubscribe<T> {
             instrumentationName(), operationName, parent != null ? parent.spanContext() : null);
     afterStart(span);
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       delegate.call(new TracedSubscriber(span, subscriber, decorator));
     }
   }

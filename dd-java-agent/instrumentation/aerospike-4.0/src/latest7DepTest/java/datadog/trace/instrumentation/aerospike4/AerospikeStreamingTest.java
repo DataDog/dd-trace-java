@@ -4,7 +4,6 @@ import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TagsMatcher.defaultTags;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.assertions.Matchers.is;
 import static datadog.trace.test.junit.utils.assertions.Matchers.isNonNull;
@@ -132,9 +131,10 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
               try {
                 assertTrue(callerClosed.get());
                 assertEquals(
-                    "AerospikeClient.scanAll", String.valueOf(activeSpan().getResourceName()));
-                operation.compareAndSet(null, activeSpan());
-                assertSame(operation.get(), activeSpan());
+                    "AerospikeClient.scanAll",
+                    String.valueOf(AgentSpan.current().getResourceName()));
+                operation.compareAndSet(null, AgentSpan.current());
+                assertSame(operation.get(), AgentSpan.current());
                 assertSame(marker, Context.current().get(markerKey));
                 assertTrue(received.add(record.getString("name")));
                 records.incrementAndGet();
@@ -173,7 +173,7 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
           callerClosed.set(true);
           release.countDown();
         }
-        assertNull(activeSpan());
+        assertNull(AgentSpan.current());
         completed.get(10, SECONDS);
         if (failure.get() != null) throw new AssertionError("scan callback failed", failure.get());
         assertEquals(3, records.get());

@@ -1,7 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.CAMEL_ENDPOINT_SCHEME;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.CAMEL_ROUTE_ID;
@@ -35,7 +33,7 @@ class CamelRouteTest extends AbstractCamelTest {
             public void configure() {
               from("direct:start")
                   .routeId("simple")
-                  .process(exchange -> observed.set(activeSpan()))
+                  .process(exchange -> observed.set(AgentSpan.current()))
                   .setBody(constant("done"));
             }
           });
@@ -72,17 +70,19 @@ class CamelRouteTest extends AbstractCamelTest {
             public void configure() {
               from("direct:start")
                   .routeId("outer")
-                  .process(exchange -> outer.set(activeSpan()))
+                  .process(exchange -> outer.set(AgentSpan.current()))
                   .to("direct:inner")
-                  .process(exchange -> after.set(activeSpan()));
-              from("direct:inner").routeId("inner").process(exchange -> inner.set(activeSpan()));
+                  .process(exchange -> after.set(AgentSpan.current()));
+              from("direct:inner")
+                  .routeId("inner")
+                  .process(exchange -> inner.set(AgentSpan.current()));
             }
           });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         assertEquals("input", producer.requestBody("direct:start", "input", String.class));
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       }
     } finally {
       parent.finish();
@@ -114,10 +114,10 @@ class CamelRouteTest extends AbstractCamelTest {
               from("direct:start")
                   .routeId("sending")
                   .to("seda:work?waitForTaskToComplete=Always")
-                  .process(exchange -> resumed.set(activeSpan()));
+                  .process(exchange -> resumed.set(AgentSpan.current()));
               from("seda:work")
                   .routeId("queued")
-                  .process(exchange -> queued.set(activeSpan()))
+                  .process(exchange -> queued.set(AgentSpan.current()))
                   .setBody(constant("processed"));
             }
           });
@@ -125,9 +125,9 @@ class CamelRouteTest extends AbstractCamelTest {
       context.start();
       AgentSpan parent = startSpan("test", "parent");
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = parent.attachWithContext()) {
         assertEquals("processed", producer.requestBody("direct:start", "input", String.class));
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
       } finally {
         parent.finish();
       }
@@ -186,7 +186,7 @@ class CamelRouteTest extends AbstractCamelTest {
             public void configure() {
               onException(IllegalStateException.class)
                   .handled(true)
-                  .process(exchange -> recovered.set(activeSpan()))
+                  .process(exchange -> recovered.set(AgentSpan.current()))
                   .setBody(constant("recovered"));
               from("direct:handled")
                   .routeId("handled")

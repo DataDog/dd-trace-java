@@ -1,6 +1,6 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.environment.JavaVirtualMachine
 import datadog.trace.agent.test.InstrumentationSpecification
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.jfr.InstrumentationBasedProfiling
 import jdk.jfr.FlightRecorder
 import jdk.jfr.Recording
@@ -43,7 +43,7 @@ class DirectAllocationTrackingTest extends InstrumentationSpecification {
     when:
     raf = new RandomAccessFile(file, "rw")
     runUnderTrace("context", {
-      expectedSpanId.set(AgentTracer.activeSpan().getSpanId())
+      expectedSpanId.set(AgentSpan.current().getSpanId())
       raf.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, 20)
     })
     def directAllocations = getDirectAllocations()
@@ -70,7 +70,7 @@ class DirectAllocationTrackingTest extends InstrumentationSpecification {
     setupRecording()
     AtomicLong expectedSpanId = new AtomicLong()
     runUnderTrace("context", {
-      expectedSpanId.set(AgentTracer.activeSpan().getSpanId())
+      expectedSpanId.set(AgentSpan.current().getSpanId())
       ByteBuffer.allocateDirect(10)
     })
     def directAllocations = getDirectAllocations()

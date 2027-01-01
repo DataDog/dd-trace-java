@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.naming.VersionedNamingTestBase
 import datadog.trace.api.DDTags
 import datadog.trace.bootstrap.instrumentation.api.InstrumentationTags
@@ -99,7 +100,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
           // ensure consistent ordering of traces
           // this is the last processing step so we should see 2 traces here
           TEST_WRITER.waitForTraces(2)
-          TEST_TRACER.activeSpan().setTag("testing", 123)
+          AgentSpan.current().setTag("testing", 123)
           if (isDataStreamsEnabled()) {
             TEST_DATA_STREAMS_WRITER.waitForGroups(1)
           }
@@ -121,7 +122,7 @@ abstract class KafkaStreamsTestBase extends VersionedNamingTestBase {
         @Override
         String apply(String textLine) {
           TEST_WRITER.waitForTraces(1) // ensure consistent ordering of traces
-          TEST_TRACER.activeSpan().setTag("asdf", "testing")
+          AgentSpan.current().setTag("asdf", "testing")
           if (isDataStreamsEnabled()) {
             TEST_DATA_STREAMS_WRITER.waitForGroups(1)
           }

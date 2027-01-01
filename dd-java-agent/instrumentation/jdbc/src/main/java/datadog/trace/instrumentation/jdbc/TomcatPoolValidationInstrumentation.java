@@ -1,13 +1,14 @@
 package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -67,8 +68,11 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
         @Advice.Argument(0) final int validateAction) {
       PoolConfiguration pool = connection.getPoolProperties();
       if (pool.getValidator() != null
-          || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)
-          || activeSpan() instanceof BlackHoleSpan) {
+          || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)) {
+        return null;
+      }
+      final Context parentContext = currentContext();
+      if (spanFromContext(parentContext) instanceof BlackHoleSpan) {
         return null;
       }
       // Tomcat calls this on every borrow and return, and returns early when the action's test is
@@ -101,7 +105,7 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
           && System.currentTimeMillis() - connection.getLastValidated() < interval) {
         return null;
       }
-      return activateSpan(blackholeSpan());
+      return parentContext.with(blackholeSpan()).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

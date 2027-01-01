@@ -14,14 +14,19 @@ import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.taint.Ranges;
+import datadog.context.Context;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.sink.SsrfModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.net.MalformedURLException;
 import java.net.URL;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class SsrfModuleTest extends IastModuleImplJavaTestBase {
 
   private SsrfModule module;
@@ -47,12 +52,12 @@ class SsrfModuleTest extends IastModuleImplJavaTestBase {
     Object url = asUrl ? new URL(spec) : spec;
 
     // report is not called if no active span
-    when(tracer.activeSpan()).thenReturn(null);
+    when(tracer.currentContext()).thenReturn(Context.root());
     module.onURLConnection(url);
     verify(reporter, never()).report(any(), any());
 
     // report is not called if url is not tainted
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     module.onURLConnection(url);
     verify(reporter, never()).report(any(), any());
 

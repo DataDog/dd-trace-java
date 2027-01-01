@@ -87,7 +87,7 @@ class IterationSpansForkedTest extends DDJavaSpecification {
   @Test
   void nonRootIterationScopeLifecycle() throws Exception {
     AgentSpan span0 = coreTracer.buildSpan("datadog", "parent").start();
-    ContextScope scope0 = coreTracer.activateSpan(span0);
+    ContextScope scope0 = coreTracer.attach(coreTracer.currentContext().with(span0));
 
     coreTracer.closePrevious(true);
     AgentSpan span1 = coreTracer.buildSpan("datadog", "next1").start();
@@ -146,7 +146,7 @@ class IterationSpansForkedTest extends DDJavaSpecification {
     assertFalse(spanFinished(span1));
 
     AgentSpan span1A = coreTracer.buildSpan("datadog", "methodA").start();
-    ContextScope scope1A = coreTracer.activateSpan(span1A);
+    ContextScope scope1A = coreTracer.attach(coreTracer.currentContext().with(span1A));
 
     coreTracer.closePrevious(true);
     AgentSpan span1A1 = coreTracer.buildSpan("datadog", "next1A1").start();

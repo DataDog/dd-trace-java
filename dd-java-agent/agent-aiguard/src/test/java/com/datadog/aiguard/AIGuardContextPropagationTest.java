@@ -20,6 +20,8 @@ import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
+import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
 import java.util.List;
 import java.util.Properties;
@@ -33,9 +35,11 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 
-class AIGuardContextPropagationTest {
+@ExtendWith(LegacyContextTestingExtension.class)
+class AIGuardContextPropagationTest extends DDJavaSpecification {
   private AgentTracer.TracerAPI originalTracer;
   private CoreTracer tracer;
   private ListWriter writer;
@@ -78,7 +82,7 @@ class AIGuardContextPropagationTest {
     when(client.newCall(any(Request.class))).thenReturn(call);
     when(call.execute())
         .thenAnswer(invocation -> {
-          DDSpan span = (DDSpan) tracer.activeSpan();
+          DDSpan span = (DDSpan) AgentSpan.current();
           assertEquals(
               scopeDepthLimit == 1 ? "parent" : "ai_guard", span.getOperationName().toString());
           assertFalse(Context.isCaptureEnabled());
@@ -102,7 +106,7 @@ class AIGuardContextPropagationTest {
     AIGuardInternal evaluator = new AIGuardInternal(url, emptyMap(), client);
     List<AIGuard.Message> messages = singletonList(AIGuard.Message.message("user", "Hello"));
     AgentSpan parent = tracer.startSpan("test", "parent");
-    try (ContextScope ignored = tracer.activateSpan(parent)) {
+    try (ContextScope ignored = tracer.attach(tracer.currentContext().with(parent))) {
       Context.setCaptureEnabled(callerCaptureEnabled);
       if (outcome == Outcome.ERROR) {
         assertThrows(
@@ -117,7 +121,7 @@ class AIGuardContextPropagationTest {
             AIGuard.Action.ALLOW,
             evaluator.evaluate(messages, AIGuard.Options.DEFAULT).getAction());
       }
-      assertSame(parent, tracer.activeSpan());
+      assertSame(parent, AgentSpan.current());
       assertEquals(callerCaptureEnabled, Context.isCaptureEnabled());
       verify(call).execute();
     } finally {

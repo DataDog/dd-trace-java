@@ -2,8 +2,6 @@ package server;
 
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -40,9 +38,9 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
   void creatingSessionStoreDoesNotRetainRequest() throws Exception {
     LocalSessionStore store;
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       store = LocalSessionStore.create(vertx, "creation", 60_000);
-      assertSame(parent, activeSpan());
+      assertSame(parent, AgentSpan.current());
       assertTrue(Context.isCaptureEnabled());
     } finally {
       parent.finish();
@@ -59,10 +57,10 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
     LocalSessionStore store = LocalSessionStore.create(vertx, "rearming", 60_000);
     try {
       AgentSpan parent = startSpan("test", "parent");
-      try (ContextScope ignored = activateSpan(parent)) {
+      try (ContextScope ignored = parent.attachWithContext()) {
         // A worker queue can invoke the maintenance callback under an unrelated request context.
         ((LocalSessionStoreImpl) store).handle(0L);
-        assertSame(parent, activeSpan());
+        assertSame(parent, AgentSpan.current());
         assertTrue(Context.isCaptureEnabled());
       } finally {
         parent.finish();
@@ -76,11 +74,11 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void failedSchedulingRestoresCapture() throws Exception {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       assertThrows(
           IllegalArgumentException.class,
           () -> LocalSessionStore.create(vertx, "invalid-interval", -1));
-      assertSame(parent, activeSpan());
+      assertSame(parent, AgentSpan.current());
       assertTrue(Context.isCaptureEnabled());
     } finally {
       parent.finish();
@@ -91,7 +89,7 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
   @Test
   void storeCreationKeepsCaptureDisabled() throws Exception {
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       Context.setCaptureEnabled(false);
       LocalSessionStore store = LocalSessionStore.create(vertx, "disabled", 60_000);
       try {
@@ -109,8 +107,8 @@ class LocalSessionStoreInstrumentationTest extends AbstractInstrumentationTest {
   void applicationTimerStillPropagatesRequest() throws Exception {
     CompletableFuture<AgentSpan> observed = new CompletableFuture<>();
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope ignored = activateSpan(parent)) {
-      vertx.setTimer(10, id -> observed.complete(activeSpan()));
+    try (ContextScope ignored = parent.attachWithContext()) {
+      vertx.setTimer(10, id -> observed.complete(AgentSpan.current()));
     } finally {
       parent.finish();
     }

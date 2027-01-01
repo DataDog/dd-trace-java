@@ -35,14 +35,18 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
 
   @Override
   public void channelRead(final ChannelHandlerContext ctx, final Object msg) {
-    final Attribute<AgentSpan> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
-    final AgentSpan storedParent = parentAttr.get();
+    final Attribute<Context> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
+    final Context parentContext = parentAttr.get();
+    final AgentSpan storedParent = AgentSpan.fromContext(parentContext);
     final AgentSpan parent = storedParent == null ? noopSpan() : storedParent;
     final Attribute<Context> contextAttr = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY);
     final Context storedContext = contextAttr.get();
     final AgentSpan span = AgentSpan.fromContext(storedContext);
     final boolean hasClientSpan = span != null && span != parent;
-    final Context callbackContext = storedContext == null ? parent : storedContext.with(parent);
+    final Context callbackContext =
+        storedParent != null
+            ? parentContext
+            : storedContext == null ? parent : storedContext.with(parent);
 
     final HttpResponse response = msg instanceof HttpResponse ? (HttpResponse) msg : null;
     final int status = response == null ? 0 : response.status().code();
@@ -121,8 +125,9 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
 
   private static Context finishExchange(ChannelHandlerContext ctx, Throwable cause, boolean clear) {
     // Clear HTTP exchange state before callbacks can start the next request.
-    final Attribute<AgentSpan> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
-    final AgentSpan storedParent = clear ? parentAttr.getAndSet(null) : parentAttr.get();
+    final Attribute<Context> parentAttr = ctx.channel().attr(CLIENT_PARENT_ATTRIBUTE_KEY);
+    final Context parentContext = clear ? parentAttr.getAndSet(null) : parentAttr.get();
+    final AgentSpan storedParent = AgentSpan.fromContext(parentContext);
     final AgentSpan parent = storedParent == null ? noopSpan() : storedParent;
     final Attribute<Context> contextAttr = ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY);
     final Context storedContext = clear ? contextAttr.getAndSet(null) : contextAttr.get();
@@ -137,6 +142,8 @@ public class HttpClientResponseTracingHandler extends ChannelInboundHandlerAdapt
         span.finish();
       }
     }
-    return storedContext == null ? parent : storedContext.with(parent);
+    return storedParent != null
+        ? parentContext
+        : storedContext == null ? parent : storedContext.with(parent);
   }
 }

@@ -1,6 +1,4 @@
 import static datadog.trace.api.config.LlmObsConfig.LLMOBS_ENABLED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,7 +49,7 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
     HttpResponseFor<StreamResponse<String>> response = mock(HttpResponseFor.class);
     when(response.headers())
         .thenAnswer(ignored -> {
-          headerParent.set(activeSpan());
+          headerParent.set(AgentSpan.current());
           return responseHeaders;
         });
     if (completed) {
@@ -60,7 +58,7 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
     AgentSpan span = startSpan("test", "openai.request");
     AgentSpan application = startSpan("test", "application");
     ApplicationCallback callback = new ApplicationCallback();
-    ContextScope scope = activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     int before = captures();
     try {
       CompletableFuture<HttpResponseFor<StreamResponse<String>>> dependent =
@@ -69,7 +67,7 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
               : HttpStreamResponseWrapper.wrapFuture(source, span, new NoopDecorator<>());
       int wrapperCaptures = captures() - before;
       scope.close();
-      scope = activateSpan(application);
+      scope = application.attachWithContext();
       before = captures();
       CompletableFuture<HttpResponseFor<StreamResponse<String>>> downstream =
           dependent.whenComplete(callback);
@@ -106,7 +104,7 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
       }
       writer.waitForTraces(1);
       assertEquals(1, writer.get(0).size());
-      assertNull(activeSpan());
+      assertNull(AgentSpan.current());
     } finally {
       if (scope != null) {
         scope.close();
@@ -144,7 +142,7 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
     @Override
     public void accept(Object value, Throwable failure) {
       calls++;
-      parent = activeSpan();
+      parent = AgentSpan.current();
       child = startSpan("test", "application.callback");
       child.finish();
     }

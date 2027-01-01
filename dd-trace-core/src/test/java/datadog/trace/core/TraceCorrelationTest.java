@@ -25,7 +25,7 @@ public class TraceCorrelationTest extends DDCoreJavaSpecification {
 
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     AgentSpan span = tracer.buildSpan("datadog", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     scope.close();
 
     assertEquals("0", tracer.getTraceId());
@@ -44,7 +44,7 @@ public class TraceCorrelationTest extends DDCoreJavaSpecification {
 
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     AgentSpan span = tracer.buildSpan("datadog", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     DDTraceId traceId = ((DDSpan) AgentSpan.fromScope(scope)).getTraceId();
     String formattedTraceId = log128bTraceId ? traceId.toHexString() : traceId.toString();
@@ -59,7 +59,7 @@ public class TraceCorrelationTest extends DDCoreJavaSpecification {
   void getSpanIdWithoutSpan() {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     AgentSpan span = tracer.buildSpan("datadog", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     scope.close();
 
     assertEquals("0", tracer.getSpanId());
@@ -72,7 +72,7 @@ public class TraceCorrelationTest extends DDCoreJavaSpecification {
   void getSpanIdWithTrace() {
     CoreTracer tracer = tracerBuilder().writer(new ListWriter()).build();
     AgentSpan span = tracer.buildSpan("datadog", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     assertEquals(
         Long.toString(((DDSpan) AgentSpan.fromScope(scope)).getSpanId()), tracer.getSpanId());

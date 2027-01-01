@@ -19,6 +19,7 @@ import datadog.trace.api.DDTags;
 import datadog.trace.api.interceptor.MutableSpan;
 import datadog.trace.api.interceptor.TraceInterceptor;
 import datadog.trace.api.scopemanager.ScopeListener;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.context.TraceScope;
@@ -312,7 +313,10 @@ class OpenTracingAPITest extends DDJavaSpecification {
     assertEquals(testSpan.context().toSpanId(), tracer.getSpanId());
     assertEquals(
         testSpan.context().toTraceId(),
-        tracer.getInternalTracer().activeSpan().spanContext().getTraceId().toString());
+        AgentSpan.fromContext(tracer.getInternalTracer().currentContext())
+            .spanContext()
+            .getTraceId()
+            .toString());
 
     scope.close();
     testSpan.finish();

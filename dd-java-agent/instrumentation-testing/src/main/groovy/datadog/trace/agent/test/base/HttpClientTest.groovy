@@ -19,7 +19,6 @@ import datadog.trace.api.gateway.Events
 import datadog.trace.api.gateway.Flow
 import datadog.trace.api.gateway.RequestContext
 import datadog.trace.api.gateway.RequestContextSlot
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.OtelHttpSemantics
 import datadog.trace.bootstrap.instrumentation.api.TagContext
 import datadog.trace.bootstrap.instrumentation.api.Tags
@@ -1143,7 +1142,7 @@ abstract class HttpClientTest extends VersionedNamingTestBase {
     final ddctx = new TagContext().withRequestContextDataAppSec(ctx)
     final span = TEST_TRACER.startSpan("test", "test-appsec-span", ddctx)
     try {
-      return Tuple.tuple(ctx, AgentTracer.activateSpan(span).withCloseable(cl))
+      return Tuple.tuple(ctx, span.attachWithContext().withCloseable(cl))
     } finally {
       span.finish()
     }

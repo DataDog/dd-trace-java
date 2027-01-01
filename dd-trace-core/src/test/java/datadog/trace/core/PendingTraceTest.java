@@ -81,7 +81,7 @@ public class PendingTraceTest extends PendingTraceTestBase {
   @Test
   void traceStillReportedWhenUnfinishedContinuationDiscarded()
       throws InterruptedException, TimeoutException {
-    ContextScope scope = tracer.activateSpan(rootSpan);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(rootSpan));
     tracer.capture(rootSpan);
     scope.close();
 

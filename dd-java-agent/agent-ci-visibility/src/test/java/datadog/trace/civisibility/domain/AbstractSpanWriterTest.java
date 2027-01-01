@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.api.IdGenerationStrategy;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,8 +21,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Base class for tests that need a global tracer writing spans to a {@link ListWriter}. */
+@ExtendWith(LegacyContextTestingExtension.class)
 public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
   private static final String SPAN_LINKS_TAG = "_dd.span_links";
 
@@ -48,8 +52,8 @@ public abstract class AbstractSpanWriterTest extends DDJavaSpecification {
   @BeforeEach
   void startWriter() {
     assertNull(
-        testTracer.activeSpan(),
-        () -> "Span is active before test has started: " + testTracer.activeSpan());
+        AgentSpan.current(),
+        () -> "Span is active before test has started: " + AgentSpan.current());
     testTracer.flush();
     testWriter.start();
   }

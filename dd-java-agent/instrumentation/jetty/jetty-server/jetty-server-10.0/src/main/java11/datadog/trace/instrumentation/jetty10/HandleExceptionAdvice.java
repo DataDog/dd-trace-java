@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.jetty10;
 
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import net.bytebuddy.asm.Advice;
 
 class HandleExceptionAdvice {
@@ -12,7 +12,7 @@ class HandleExceptionAdvice {
       return;
     }
 
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
     if (agentSpan == null) {
       return;
     }

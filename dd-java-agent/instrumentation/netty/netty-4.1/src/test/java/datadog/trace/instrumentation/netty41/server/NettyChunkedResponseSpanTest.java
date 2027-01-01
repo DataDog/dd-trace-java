@@ -251,7 +251,7 @@ public class NettyChunkedResponseSpanTest extends NettyHttpServerTestSupport {
                   public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
                     if (iastRequestData == context.getData(RequestContextSlot.IAST)) {
                       requestEnded.set(true);
-                      AgentSpan activeSpan = AgentTracer.activeSpan();
+                      AgentSpan activeSpan = AgentSpan.current();
                       requestSpanActive.set(
                           activeSpan != null && activeSpan.getRequestContext() == context);
                     }
@@ -297,7 +297,7 @@ public class NettyChunkedResponseSpanTest extends NettyHttpServerTestSupport {
                   @Override
                   public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
                     if (iastRequestData == context.getData(RequestContextSlot.IAST)) {
-                      AgentSpan activeSpan = AgentTracer.activeSpan();
+                      AgentSpan activeSpan = AgentSpan.current();
                       requestSpanActive.set(
                           activeSpan != null && activeSpan.getRequestContext() == context);
                     }
@@ -349,7 +349,7 @@ public class NettyChunkedResponseSpanTest extends NettyHttpServerTestSupport {
                   @Override
                   public Flow<Void> apply(RequestContext context, IGSpanInfo span) {
                     if (iastRequestData == context.getData(RequestContextSlot.IAST)) {
-                      AgentSpan activeSpan = AgentTracer.activeSpan();
+                      AgentSpan activeSpan = AgentSpan.current();
                       requestSpanActive.set(
                           activeSpan != null && activeSpan.getRequestContext() == context);
                     }

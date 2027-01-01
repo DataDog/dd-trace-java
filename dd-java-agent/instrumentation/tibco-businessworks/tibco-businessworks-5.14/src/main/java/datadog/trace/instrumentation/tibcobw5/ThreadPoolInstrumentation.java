@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.tibcobw5;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -31,7 +31,7 @@ public class ThreadPoolInstrumentation extends InstrumenterModule.Tracing
   public static class ScheduleAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void before(@Advice.Argument(value = 0, readOnly = false) Runnable runnable) {
-      if (activeSpan() != null && !(runnable instanceof Wrapper)) {
+      if (currentSpan() != null && !(runnable instanceof Wrapper)) {
         runnable = Wrapper.wrap(runnable);
       }
     }

@@ -1,8 +1,7 @@
 package runnable;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.Trace;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.concurrent.CountDownLatch;
 
 public class CheckpointTask implements Runnable {
@@ -29,6 +28,6 @@ public class CheckpointTask implements Runnable {
 
   @Trace
   private void traceableChild() {
-    assert null != activeSpan();
+    assert null != AgentSpan.current();
   }
 }

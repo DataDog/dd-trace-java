@@ -20,7 +20,6 @@ import java.util.concurrent.CompletableFuture
 
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
 class ReactorCoreTest extends InstrumentationSpecification {
@@ -304,7 +303,7 @@ class ReactorCoreTest extends InstrumentationSpecification {
       Publisher<Integer> publisher = publisherSupplier()
 
       AgentSpan intermediate = startSpan("test", "intermediate")
-      ContextScope scope = activateSpan(intermediate)
+      ContextScope scope = intermediate.attachWithContext()
       try {
         if (publisher instanceof Mono) {
           return ((Mono) publisher).map(addTwo)
@@ -523,7 +522,7 @@ class ReactorCoreTest extends InstrumentationSpecification {
               "hello world"
             })
           })
-        }.subscriberContext(Context.of("dd.span", TEST_TRACER.activeSpan()))
+        }.subscriberContext(Context.of("dd.span", AgentSpan.current()))
         mono
       })
       .block()
@@ -543,7 +542,7 @@ class ReactorCoreTest extends InstrumentationSpecification {
   def assemblePublisherUnderTrace(def publisherSupplier) {
     def span = startSpan("test", "publisher-parent")
     // After this activation, the "add two" operations below should be children of this span
-    def scope = activateSpan(span)
+    def scope = span.attachWithContext()
 
     Publisher<Integer> publisher = publisherSupplier()
     try {
@@ -564,7 +563,7 @@ class ReactorCoreTest extends InstrumentationSpecification {
   @Trace(operationName = "trace-parent", resourceName = "trace-parent")
   def cancelUnderTrace(def publisherSupplier) {
     final AgentSpan span = startSpan("test", "publisher-parent")
-    ContextScope scope = activateSpan(span)
+    ContextScope scope = span.attachWithContext()
 
     def publisher = publisherSupplier()
     publisher.subscribe(new Subscriber<Integer>() {

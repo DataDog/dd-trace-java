@@ -59,6 +59,7 @@ docs/                     Developer documentation (see below)
 
 - **Formatting**: google-java-format enforced via Spotless. Run `./gradlew spotlessApply` before committing.
 - **Static imports**: Prefer static imports for call-style helpers; no wildcard imports. See [the import guidelines](CONTRIBUTING.md#static-imports).
+- **Execution context**: Use the Context API for activation, active-span checks, capture, capture flags, and context switching. Use `AgentTracer` for span creation and tracer services. See [Context API usage](docs/how_instrumentations_work.md#context-api) for advice bridges and standalone tracer ownership.
 - **Documentation**: Use concise Javadoc comments (`/** ... */`) for class, method, and field documentation.
 - **Traversals**: Prefer a `datadog.trace.util.Cursor` (`next()` returns the next element, or null when done) to a hand-written `Iterator`. Add an `Iterator` only when a caller needs one, such as a for-each loop or a JDK API; see `Cursor`'s Javadoc for how to provide both without allocating on a hot path. A `forEach` is still the fastest full walk where nothing needs to be carried out of the loop.
 - **Tests**: Write new tests in Java with JUnit 5. Maintain existing Spock tests as needed; new `.groovy` files require an explicit exception. Follow the testing guides above for parameterization, forked tests, and flaky tests.
@@ -96,3 +97,5 @@ Treat them as advice elsewhere, including tests, benchmarks and build files.
 
 - **Bootstrap**: never use `java.util.logging.*`, `java.nio.file.*`, or `javax.management.*` in `premain` code — see [docs/bootstrap_design_guidelines.md](docs/bootstrap_design_guidelines.md).
 - **Advice**: never call a static interface method from advice — can cause a `VerifyError` — see [docs/instrumentation_design_guidelines.md](docs/instrumentation_design_guidelines.md).
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

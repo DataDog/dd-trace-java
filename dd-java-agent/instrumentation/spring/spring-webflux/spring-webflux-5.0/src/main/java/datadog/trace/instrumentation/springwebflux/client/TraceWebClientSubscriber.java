@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.springwebflux.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.springwebflux.client.SpringWebfluxHttpClientDecorator.DECORATE;
 
@@ -32,14 +31,14 @@ public final class TraceWebClientSubscriber implements CoreSubscriber<ClientResp
 
   @Override
   public void onSubscribe(final Subscription subscription) {
-    try (final ContextScope scope = activateSpan(parent)) {
+    try (final ContextScope scope = parent.attachWithContext()) {
       actual.onSubscribe(subscription);
     }
   }
 
   @Override
   public void onNext(final ClientResponse response) {
-    try (final ContextScope scope = activateSpan(parent)) {
+    try (final ContextScope scope = parent.attachWithContext()) {
       actual.onNext(response);
     } finally {
       DECORATE.onResponse(span, response);
@@ -50,7 +49,7 @@ public final class TraceWebClientSubscriber implements CoreSubscriber<ClientResp
 
   @Override
   public void onError(final Throwable t) {
-    try (final ContextScope scope = activateSpan(parent)) {
+    try (final ContextScope scope = parent.attachWithContext()) {
       actual.onError(t);
     } finally {
       DECORATE.onError(span, t);
@@ -62,7 +61,7 @@ public final class TraceWebClientSubscriber implements CoreSubscriber<ClientResp
   @Override
   public void onComplete() {
 
-    try (final ContextScope scope = activateSpan(parent)) {
+    try (final ContextScope scope = parent.attachWithContext()) {
       actual.onComplete();
     }
   }

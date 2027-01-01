@@ -224,10 +224,13 @@ public class CoreSpanBuilderTest extends DDCoreJavaSpecification {
   void shouldLinkToParentSpanImplicitly(
       boolean noopParent, String serviceName, boolean expectTopLevel) {
     try (ContextScope parent =
-        tracer.activateSpan(
-            noopParent
-                ? noopSpan()
-                : tracer.buildSpan("test", "parent").withServiceName("service").start())) {
+        tracer.attach(
+            tracer
+                .currentContext()
+                .with(
+                    noopParent
+                        ? noopSpan()
+                        : tracer.buildSpan("test", "parent").withServiceName("service").start()))) {
       long expectedParentId =
           noopParent ? DDSpanId.ZERO : AgentSpan.fromScope(parent).spanContext().getSpanId();
 

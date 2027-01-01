@@ -3,7 +3,6 @@ package datadog.context;
 import static java.lang.Math.max;
 import static java.util.Objects.requireNonNull;
 
-import java.util.Objects;
 import javax.annotation.Nullable;
 
 /** {@link Context} containing a single value. */
@@ -42,22 +41,6 @@ final class SingletonContext implements SelfScopedContext {
       store[secondIndex] = secondValue;
       return new IndexedContext(store);
     }
-  }
-
-  @Override
-  public boolean equals(Object o) {
-    if (this == o) return true;
-    if (o == null || getClass() != o.getClass()) return false;
-    SingletonContext that = (SingletonContext) o;
-    return this.index == that.index && Objects.equals(this.value, that.value);
-  }
-
-  @Override
-  public int hashCode() {
-    int result = 31;
-    result = 31 * result + this.index;
-    result = 31 * result + Objects.hashCode(this.value);
-    return result;
   }
 
   @Override

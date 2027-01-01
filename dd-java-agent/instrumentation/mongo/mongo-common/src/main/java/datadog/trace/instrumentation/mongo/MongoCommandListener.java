@@ -5,7 +5,6 @@ import static datadog.trace.api.KnownTags.DB_INSTANCE;
 import static datadog.trace.api.KnownTags.DB_OPERATION;
 import static datadog.trace.api.KnownTags.PEER_HOSTNAME;
 import static datadog.trace.api.KnownTags.PEER_PORT;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import com.mongodb.ServerAddress;
@@ -132,7 +131,7 @@ public final class MongoCommandListener implements CommandListener {
       span = startSpan("java-mongo", MongoDecorator.OPERATION_NAME);
     }
 
-    try (final ContextScope scope = activateSpan(span)) {
+    try (final ContextScope scope = span.attachWithContext()) {
       decorator.afterStart(span);
       decorator.onConnection(span, event);
       // overlay Mongo application name if we have it (replaces the deprecated cluster description)

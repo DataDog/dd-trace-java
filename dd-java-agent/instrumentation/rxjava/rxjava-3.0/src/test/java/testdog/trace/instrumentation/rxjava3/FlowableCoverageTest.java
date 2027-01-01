@@ -3,8 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Arrays.asList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -141,11 +139,11 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
       subscriber.assertEmpty();
       e.release();
       assertSame(e.original, Context.current());
-      assertSame(e.originalSpan, activeSpan());
+      assertSame(e.originalSpan, AgentSpan.current());
       scheduler.advanceTimeBy(1, MILLISECONDS);
       subscriber.assertResult(1, 2);
       assertSame(e.original, Context.current());
-      assertSame(e.originalSpan, activeSpan());
+      assertSame(e.originalSpan, AgentSpan.current());
     } finally {
       if (subscriber != null) subscriber.cancel();
     }
@@ -179,12 +177,12 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
               try {
                 if (!start.await(5, SECONDS)) throw new IllegalStateException("start timeout");
                 workerContexts[0] = Context.current();
-                workerSpans[0] = activeSpan();
+                workerSpans[0] = AgentSpan.current();
                 upstream.get().onNext("first");
                 upstream.get().onNext("last");
                 upstream.get().onComplete();
                 workerContexts[1] = Context.current();
-                workerSpans[1] = activeSpan();
+                workerSpans[1] = AgentSpan.current();
               } catch (Throwable failure) {
                 workerError.set(failure);
               }
@@ -252,9 +250,9 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
 
   private final class Evidence implements AutoCloseable {
     final Context original = Context.current();
-    final AgentSpan originalSpan = activeSpan();
+    final AgentSpan originalSpan = AgentSpan.current();
     final AgentSpan parent = startSpan("test", "parent");
-    final ContextScope scope = activateSpan(parent);
+    final ContextScope scope = parent.attachWithContext();
     final Context expected = Context.current();
     final List<Context> contexts = new ArrayList<>();
     final List<AgentSpan> spans = new ArrayList<>();
@@ -263,7 +261,7 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
 
     synchronized void observe(String label) {
       contexts.add(Context.current());
-      spans.add(activeSpan());
+      spans.add(AgentSpan.current());
       labels.add(label);
       if (labels.size() == 1) {
         startSpan("test", "callback").finish();
@@ -285,7 +283,7 @@ class FlowableCoverageTest extends AbstractInstrumentationTest {
 
     void check() {
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
       assertFalse(labels.isEmpty());
       for (int i = 0; i < labels.size(); i++) {
         assertSame(expected, contexts.get(i), labels.get(i));

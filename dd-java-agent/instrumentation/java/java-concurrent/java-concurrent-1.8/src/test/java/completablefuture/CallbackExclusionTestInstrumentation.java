@@ -6,7 +6,6 @@ import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +33,7 @@ public class CallbackExclusionTestInstrumentation extends InstrumenterModule.Tra
     @Override
     public void run() {
       calls++;
-      active = AgentTracer.activeSpan();
+      active = AgentSpan.current();
       if (fail) {
         throw new IllegalStateException("callback failure");
       }

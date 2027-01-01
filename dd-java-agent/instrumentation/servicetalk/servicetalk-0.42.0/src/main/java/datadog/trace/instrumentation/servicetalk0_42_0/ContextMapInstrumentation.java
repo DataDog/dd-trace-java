@@ -11,7 +11,7 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import io.servicetalk.context.api.ContextMap;
 import net.bytebuddy.asm.Advice;
 
@@ -43,7 +43,7 @@ public class ContextMapInstrumentation extends ServiceTalkInstrumentation
       // Capture an active span on ST context copy to support versions prior to 0.42.56 that did not
       // have captureContext
       InstrumentationContext.get(ContextMap.class, AgentSpan.class)
-          .put(contextMap, AgentTracer.activeSpan());
+          .put(contextMap, Java8BytecodeBridge.currentSpan());
     }
   }
 }

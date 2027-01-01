@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.commonshttpclient;
 
 import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEXT_TRACKING;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
@@ -61,7 +60,7 @@ public class CommonsHttpClientInstrumentation extends InstrumenterModule.Tracing
         }
 
         final AgentSpan span = startSpan("commons-http-client", HTTP_REQUEST);
-        scope = activateSpan(span);
+        scope = span.attachWithContext();
 
         DECORATE.afterStart(span);
         DECORATE.onRequest(span, httpMethod);

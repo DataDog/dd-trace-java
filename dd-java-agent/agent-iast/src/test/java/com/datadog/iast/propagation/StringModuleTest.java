@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,10 +25,13 @@ import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.taint.TaintedObject;
 import com.datadog.iast.taint.TaintedObjects;
+import datadog.context.Context;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.Taintable;
 import datadog.trace.api.iast.propagation.StringModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.junit.utils.tabletest.TableTestTypeConverters;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -38,10 +43,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.tabletest.junit.TableTest;
 import org.tabletest.junit.TypeConverterSources;
 
 @TypeConverterSources(TableTestTypeConverters.class)
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class StringModuleTest extends IastModuleImplJavaTestBase {
 
   /** Token of the list cells standing for a {@code null} element. */
@@ -77,7 +84,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringBuilderAppendWithoutSpan(String builder, String param, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     StringBuilder result = new StringBuilder(builder).append(param);
 
     // when
@@ -139,7 +146,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   void onStringBuilderAppendRangeWithoutSpan(
       String builder, String param, int start, int end, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     StringBuilder result = new StringBuilder(builder).append((CharSequence) param, start, end);
 
     // when
@@ -202,7 +209,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringBuilderInitWithoutSpan(String param, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     StringBuilder result = new StringBuilder().append(param);
 
     // when
@@ -239,7 +246,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   @Test
   void onStringBuilderToStringWithoutSpan() {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     StringBuilder builder = new StringBuilder("1");
     String result = builder.toString();
 
@@ -303,7 +310,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringConcatFactoryWithoutSpan(List<String> args, String recipe, int[] recipeOffsets) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     String[] argsWithNulls = withNulls(args);
     String result = concat(argsWithNulls);
 
@@ -390,7 +397,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringConcatWithoutSpan(String left, String right) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     String result = left + right;
 
     // when
@@ -453,7 +460,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringSubSequenceWithoutSpan(String self, int beginIndex, int endIndex, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     String result = self == null ? null : self.substring(beginIndex, endIndex);
 
     // when
@@ -557,7 +564,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
       List<String> elements,
       int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     CharSequence delimiterSequence = delimiterType.create(delimiter);
     CharSequence[] elementSequences = new CharSequence[elements.size()];
     for (int index = 0; index < elementSequences.length; index++) {
@@ -617,7 +624,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
 
     // then
     assertEquals(String.join(taintedDelimiter, taintedElements), result);
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertTainted(result, expected);
   }
 
@@ -648,7 +655,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   })
   void onStringRepeatWithoutSpan(String self, int count, String expected, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
 
     // when
     module.onStringRepeat(self, count, repeatResult(self, expected));
@@ -678,7 +685,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     module.onStringRepeat(taintedSelf, count, result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertTainted(result, expected);
   }
 
@@ -699,7 +706,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals("A==>123<==B", taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -803,7 +810,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = ctx.getTaintedObjects().get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -838,7 +845,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals("==>123<==", taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1044,7 +1051,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     module.onStringStrip(self, result, trailing);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertTainted(result, expected);
   }
 
@@ -1070,7 +1077,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     module.onStringStrip(self, result, trailing);
 
     // then
-    verify(tracer, never()).activeSpan();
+    verify(tracer, never()).currentContext();
     assertNull(taintedObjects.get(result));
     assertEquals(expected, result);
   }
@@ -1105,7 +1112,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     module.onIndent(self, indentation, result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertTainted(result, expectedWithLineBreaks);
   }
 
@@ -1127,7 +1134,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1163,7 +1170,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(originalReplace, result);
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
@@ -1202,7 +1209,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(originalReplace, result);
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
@@ -1239,7 +1246,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     // Matcher.replaceAll handles backslash escapes in the replacement, the module keeps them
     if (numReplacements > 0 && !replacement.contains("\\")) {
       assertEquals(originalReplace, result);
@@ -1283,7 +1290,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     // Matcher.replaceAll handles backslash escapes in the replacement, the module keeps them
     if (numReplacements > 0 && !replacement.contains("\\")) {
       assertEquals(originalReplace, result);
@@ -1308,7 +1315,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = ctx.getTaintedObjects().get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1325,7 +1332,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals("==>my_input<==", taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1371,7 +1378,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(result);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals("==>my_input<==", taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1385,7 +1392,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   void onStringBuilderSetLengthIsEmptyOrDifferentLengths(
       CharSequenceType type, String self, int length, int mockCalls) {
     // given
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
     CharSequence builder = type.create(self);
     setLength(builder, builder.length());
 
@@ -1417,7 +1424,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(self);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertEquals(expected, taintFormat(result, taintedObject.getRanges()));
   }
 
@@ -1440,7 +1447,7 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
     TaintedObject taintedObject = taintedObjects.get(self);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     assertNull(taintedObject);
   }
 
@@ -1464,17 +1471,18 @@ class StringModuleTest extends IastModuleImplJavaTestBase {
   }
 
   private void verifyNoMoreMockInteractions() {
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(tracer, span, reqCtx, traceSegment, reporter, overheadController);
   }
 
   private void verifyActiveSpanCalls(int times) {
-    verify(tracer, times(times)).activeSpan();
+    verify(tracer, times(times)).currentContext();
     verifyNoMoreMockInteractions();
   }
 
   /** Verifies the request context lookups done to fetch the tainted objects, and nothing else. */
   private void verifyContextLookups(int times) {
-    verify(tracer, times(times)).activeSpan();
+    verify(tracer, times(times)).currentContext();
     verify(span, times(times)).getRequestContext();
     verify(reqCtx, times(times)).getData(RequestContextSlot.IAST);
     verifyNoMoreMockInteractions();

@@ -218,7 +218,7 @@ class MidHandlerBlockingTruncationForkedTest extends AbstractInstrumentationTest
   private final class MidHandlerBlockingServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) {
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       RequestContext reqCtx = span == null ? null : span.getRequestContext();
       BlockResponseFunction brf = reqCtx == null ? null : reqCtx.getBlockResponseFunction();
       if (brf == null) {

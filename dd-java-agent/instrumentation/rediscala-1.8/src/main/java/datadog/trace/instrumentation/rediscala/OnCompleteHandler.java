@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.rediscala;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.instrumentation.rediscala.RediscalaClientDecorator.DECORATE;
 
 import akka.actor.ActorRef;
@@ -23,7 +22,7 @@ public final class OnCompleteHandler extends AbstractFunction1<Try<Object>, Void
   @Override
   public Void apply(final Try<Object> result) {
     // propagation handled by scala promise instrumentation
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (null != span) {
       try {
         if (actorRef != null) {

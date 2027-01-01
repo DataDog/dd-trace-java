@@ -3,8 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
@@ -97,9 +95,13 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
     try (Evidence e = new Evidence()) {
       try {
         Object[] firstOriginal =
-            first.submit(() -> new Object[] {Context.current(), activeSpan()}).get(5, SECONDS);
+            first
+                .submit(() -> new Object[] {Context.current(), AgentSpan.current()})
+                .get(5, SECONDS);
         Object[] secondOriginal =
-            second.submit(() -> new Object[] {Context.current(), activeSpan()}).get(5, SECONDS);
+            second
+                .submit(() -> new Object[] {Context.current(), AgentSpan.current()})
+                .get(5, SECONDS);
         e.run(() ->
             subscription.set(
                 Single.just("Hello")
@@ -125,20 +127,20 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
         assertNotSame(firstThread.get(), secondThread.get());
         e.result(singletonList("Hello"), 1, null);
         assertSame(e.original, Context.current());
-        assertSame(e.originalSpan, activeSpan());
+        assertSame(e.originalSpan, AgentSpan.current());
         // Sentinels run after each scheduler task unwinds on the same worker thread.
         first
             .submit(() -> {
               assertSame(firstThread.get(), Thread.currentThread());
               assertSame(firstOriginal[0], Context.current());
-              assertSame(firstOriginal[1], activeSpan());
+              assertSame(firstOriginal[1], AgentSpan.current());
             })
             .get(5, SECONDS);
         second
             .submit(() -> {
               assertSame(secondThread.get(), Thread.currentThread());
               assertSame(secondOriginal[0], Context.current());
-              assertSame(secondOriginal[1], activeSpan());
+              assertSame(secondOriginal[1], AgentSpan.current());
             })
             .get(5, SECONDS);
       } finally {
@@ -184,7 +186,7 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
                   emitter.set(sink);
                   sink.setCancellable(() -> {
                     disposalContext[0] = Context.current();
-                    disposalSpan[0] = activeSpan();
+                    disposalSpan[0] = AgentSpan.current();
                     cleanup.incrementAndGet();
                   });
                 }));
@@ -266,7 +268,7 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
                     .doOnSubscribe(ignored -> e.observe("subscribe"))
                     .doOnDispose(() -> {
                       disposalContext[0] = Context.current();
-                      disposalSpan[0] = activeSpan();
+                      disposalSpan[0] = AgentSpan.current();
                       cleanup.incrementAndGet();
                     }));
         subscription.set(timer.subscribe(e::value, e::error, e::complete));
@@ -287,7 +289,7 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
 
   private final class Evidence implements AutoCloseable {
     final Context original = Context.current();
-    final AgentSpan originalSpan = activeSpan();
+    final AgentSpan originalSpan = AgentSpan.current();
     final AgentSpan parent = startSpan("test", "parent");
     final CountDownLatch done = new CountDownLatch(1);
     final List<Context> contexts = new ArrayList<>();
@@ -301,7 +303,7 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
 
     <T> T assemble(Supplier<T> factory) {
       T result;
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         expected = Context.current();
         result = factory.get();
       }
@@ -311,22 +313,22 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
 
     void assertRestored() {
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
     }
 
     void run(Runnable action) {
-      try (ContextScope scope = activateSpan(parent)) {
+      try (ContextScope scope = parent.attachWithContext()) {
         if (expected == null) expected = Context.current();
         action.run();
       }
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
     }
 
     synchronized void observe(String label) {
       labels.add(label);
       contexts.add(Context.current());
-      spans.add(activeSpan());
+      spans.add(AgentSpan.current());
       if (labels.size() == 1) {
         AgentSpan child = startSpan("test", "callback");
         child.finish();
@@ -368,7 +370,7 @@ class SingleMaybeCoverageTest extends AbstractInstrumentationTest {
         assertSame(parent, AgentSpan.fromContext(contexts.get(i)), labels.get(i));
       }
       assertSame(original, Context.current());
-      assertSame(originalSpan, activeSpan());
+      assertSame(originalSpan, AgentSpan.current());
       assertTraces(
           trace(
               SORT_BY_START_TIME,

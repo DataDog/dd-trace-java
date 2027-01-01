@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.netty41.server.websocket;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_BINARY;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
@@ -40,7 +39,7 @@ public class WebSocketServerOutboundTracingHandler extends ChannelOutboundHandle
           final AgentSpan span =
               DECORATE.startOutboundFrameSpan(
                   handlerContext, MESSAGE_TYPE_TEXT, textFrame.text().length());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.write(frame, promise);
           } finally {
             // WebSocket Write Text End
@@ -57,7 +56,7 @@ public class WebSocketServerOutboundTracingHandler extends ChannelOutboundHandle
           final AgentSpan span =
               DECORATE.startOutboundFrameSpan(
                   handlerContext, MESSAGE_TYPE_BINARY, binaryFrame.content().readableBytes());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.write(frame, promise);
           } finally {
             // WebSocket Write Binary End
@@ -78,7 +77,7 @@ public class WebSocketServerOutboundTracingHandler extends ChannelOutboundHandle
                   MESSAGE_TYPE_TEXT.equals(handlerContext.getMessageType())
                       ? continuationWebSocketFrame.text().length()
                       : continuationWebSocketFrame.content().readableBytes());
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.write(frame, promise);
           } finally {
             // WebSocket Write Binary End
@@ -97,7 +96,7 @@ public class WebSocketServerOutboundTracingHandler extends ChannelOutboundHandle
           channel.attr(WEBSOCKET_SENDER_HANDLER_CONTEXT).remove();
           final AgentSpan span =
               DECORATE.startOutboundCloseSpan(handlerContext, reasonText, statusCode);
-          try (final ContextScope scope = activateSpan(span)) {
+          try (final ContextScope scope = span.attachWithContext()) {
             ctx.write(frame, promise);
           } finally {
             if (closeFrame.isFinalFragment()) {

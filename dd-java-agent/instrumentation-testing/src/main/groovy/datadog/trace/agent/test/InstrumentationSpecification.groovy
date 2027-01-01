@@ -558,7 +558,7 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
         // check for instrumentation issues while running each test
         assert InstrumentationErrors.noErrors(): InstrumentationErrors.describeErrors()
 
-        final AgentSpan activeSpan = TEST_TRACER.activeSpan()
+        final AgentSpan activeSpan = AgentSpan.current()
         assert activeSpan == null: "Span is active after test has finished: " + activeSpan
       } catch (Throwable cleanupFailure) {
         if (scopeDiagnosticsFailure != null) {
@@ -742,7 +742,7 @@ abstract class InstrumentationSpecification extends DDSpecification implements A
   }
 
   void blockUntilChildSpansFinished(final int numberOfSpans) {
-    final AgentSpan span = TEST_TRACER.activeSpan()
+    final AgentSpan span = AgentSpan.current()
 
     blockUntilChildSpansFinished(span, numberOfSpans)
   }

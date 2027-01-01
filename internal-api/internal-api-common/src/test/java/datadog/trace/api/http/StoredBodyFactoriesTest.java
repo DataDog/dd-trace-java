@@ -8,25 +8,31 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import datadog.context.Context;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Flow;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
 @SuppressWarnings("unchecked")
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class StoredBodyFactoriesTest {
   private AgentTracer.TracerAPI originalTracer;
 
@@ -39,11 +45,13 @@ class StoredBodyFactoriesTest {
   @BeforeEach
   void setup() {
     tracerAPI = mock(AgentTracer.TracerAPI.class);
+    lenient().when(tracerAPI.currentContext()).thenReturn(Context.root());
     requestContext = mock(RequestContext.class);
     callbackProvider = mock(CallbackProvider.class);
     originalTracer = AgentTracer.get();
     AgentTracer.forceRegister(tracerAPI);
-    when(tracerAPI.activeSpan()).thenAnswer(invocation -> agentSpan);
+    when(tracerAPI.currentContext())
+        .thenAnswer(invocation -> agentSpan != null ? agentSpan : Context.root());
     when(tracerAPI.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(callbackProvider);
   }
 
@@ -63,6 +71,7 @@ class StoredBodyFactoriesTest {
   @Test
   void noActiveContext() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
 
     StoredByteBody storedByteBody = StoredBodyFactories.maybeCreateForByte(null, null);
     StoredCharBody storedCharBody = StoredBodyFactories.maybeCreateForChar(null);
@@ -85,6 +94,7 @@ class StoredBodyFactoriesTest {
   @Test
   void everythingNeededProvided() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     BiFunction<RequestContext, StoredBodySupplier, Void> mockRequestBodyStart =
         mock(BiFunction.class);
     BiFunction<RequestContext, StoredBodySupplier, Flow<Void>> mockRequestBodyDone =
@@ -123,6 +133,7 @@ class StoredBodyFactoriesTest {
   @Test
   void everythingNeededProvidedDeliveryInOneGoStringVariant() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     BiFunction<RequestContext, StoredBodySupplier, Void> mockRequestBodyStart =
         mock(BiFunction.class);
     BiFunction<RequestContext, StoredBodySupplier, Flow<Void>> mockRequestBodyDone =
@@ -147,6 +158,7 @@ class StoredBodyFactoriesTest {
   @Test
   void withCorrectContentLength() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     givenRequestContextAndCallbacks();
 
     assertNotNull(StoredBodyFactories.maybeCreateForByte(null, "1"));
@@ -158,6 +170,7 @@ class StoredBodyFactoriesTest {
   @Test
   void withCorrectContentLengthIntVersion() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     givenRequestContextAndCallbacks();
 
     assertNotNull(StoredBodyFactories.maybeCreateForByte(null, 1));
@@ -169,6 +182,7 @@ class StoredBodyFactoriesTest {
   @Test
   void withBadContentLength() {
     agentSpan = mock(AgentSpan.class);
+    lenient().when(agentSpan.get(any())).thenCallRealMethod();
     givenRequestContextAndCallbacks();
 
     assertNotNull(StoredBodyFactories.maybeCreateForByte(null, "foo"));

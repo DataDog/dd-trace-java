@@ -29,7 +29,7 @@ public class JUnit4BeforeAfterOperationsTracer {
     } else if (method.isAnnotationPresent(Parameterized.AfterParam.class)) {
       span.setTag(Tags.TEST_CALLBACK, "AfterParam");
     }
-    return AgentTracer.activateSpan(span);
+    return span.attachWithContext();
   }
 
   public static void endTrace(final ContextScope scope, final Throwable throwable) {

@@ -3,7 +3,6 @@ package testdog.trace.instrumentation.rxjava3;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 
 import datadog.context.ContextScope;
@@ -26,7 +25,7 @@ class SubscriptionTest extends AbstractInstrumentationTest {
     CountDownLatch latch = new CountDownLatch(1);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Maybe<Connection> connection = Maybe.create(emitter -> emitter.onSuccess(new Connection()));
       connection.subscribe(c -> {
         c.query();
@@ -49,7 +48,7 @@ class SubscriptionTest extends AbstractInstrumentationTest {
     CountDownLatch latch = new CountDownLatch(1);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Single<Connection> connection = Single.create(emitter -> emitter.onSuccess(new Connection()));
       connection.subscribe(c -> {
         c.query();
@@ -72,7 +71,7 @@ class SubscriptionTest extends AbstractInstrumentationTest {
     CountDownLatch latch = new CountDownLatch(1);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Completable action = Completable.create(emitter -> emitter.onComplete());
       action.subscribe(() -> {
         new Connection().query();
@@ -95,7 +94,7 @@ class SubscriptionTest extends AbstractInstrumentationTest {
     CountDownLatch latch = new CountDownLatch(1);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Observable<Connection> connection =
           Observable.create(emitter -> {
             emitter.onNext(new Connection());
@@ -122,7 +121,7 @@ class SubscriptionTest extends AbstractInstrumentationTest {
     CountDownLatch latch = new CountDownLatch(1);
 
     AgentSpan parent = startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       Flowable<Connection> connection =
           Flowable.create(
               emitter -> {

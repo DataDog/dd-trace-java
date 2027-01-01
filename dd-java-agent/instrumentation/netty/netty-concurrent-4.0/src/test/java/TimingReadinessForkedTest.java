@@ -1,6 +1,5 @@
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_ENABLED;
 import static datadog.trace.api.config.ProfilingConfig.PROFILING_QUEUEING_TIME_ENABLED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.Executors.defaultThreadFactory;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -13,7 +12,6 @@ import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.TestProfilingContextIntegration;
 import datadog.trace.agent.tooling.TracerInstaller;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.jfr.InstrumentationBasedProfiling;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
@@ -69,7 +67,7 @@ class TimingReadinessForkedTest extends AbstractInstrumentationTest {
 
   private static void submitTask(TestExecutor executor) throws Exception {
     AgentSpan span = startSpan("test", "submit");
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       ContextCheckingTask task = new ContextCheckingTask();
       executor.submit(task).get(5, SECONDS);
       assertEquals(span.getSpanId(), task.spanId);
@@ -83,7 +81,7 @@ class TimingReadinessForkedTest extends AbstractInstrumentationTest {
 
     @Override
     public void run() {
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       spanId = span == null ? 0 : span.getSpanId();
     }
   }

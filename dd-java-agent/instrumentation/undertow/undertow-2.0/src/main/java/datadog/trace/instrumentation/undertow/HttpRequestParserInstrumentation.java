@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.undertow;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.undertow.UndertowDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -59,7 +59,7 @@ public class HttpRequestParserInstrumentation extends InstrumenterModule.Tracing
       // a span
       // this because undertow will just write down a http 400 raw response over the net channel.
       // Here we try to create a span to record this
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       ContextScope scope = null;
       try {
         if (span == null) {

@@ -5,6 +5,8 @@ Following these guidelines will help avoid constant-pool bloat and subtle span/s
 
 For guidance on choosing between execution context, object associations, shared instances, and classloader state,
 see [Choosing how to store and propagate state](../ARCHITECTURE.md#choosing-how-to-store-and-propagate-state).
+Use the [Context API](how_instrumentations_work.md#context-api) for all activation, active-span checks,
+capture, capture flags, and context switching. Automatic span activation uses `span.attachWithContext()`.
 
 ## Background
 
@@ -72,8 +74,9 @@ span.finish();
 
 **What to use instead:**
 
-Use `Java8BytecodeBridge` (`currentContext()`, `rootContext()`, etc.) in place of the static interface method,
-static-imported for readability.
+Use `Java8BytecodeBridge` (`currentContext()`, `currentSpan()`, `rootContext()`, etc.) in place of the
+static interface method, static-imported for readability. Ordinary Java helpers, decorators, and tests
+use `Context.current()` and `AgentSpan.current()` directly.
 
 ```java
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;

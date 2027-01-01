@@ -13,13 +13,16 @@ import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 // Enable DSM
 @WithConfig(key = DATA_STREAMS_ENABLED, value = "true")
+@ExtendWith(LegacyContextTestingExtension.class)
 public class CheckpointerTest extends DDCoreJavaSpecification {
   @Test
   void testSettingProduceAndConsumeCheckpoint() {
@@ -32,7 +35,7 @@ public class CheckpointerTest extends DDCoreJavaSpecification {
     CustomContextCarrier carrier = new CustomContextCarrier();
     // Start and activate a span
     AgentSpan span = tracer.buildSpan("test", "dsm-checkpoint").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     // Trigger produce checkpoint
     checkpointer.setProduceCheckpoint("kafka", "testTopic", carrier);

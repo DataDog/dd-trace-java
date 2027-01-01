@@ -4,7 +4,7 @@ import static datadog.context.Context.current;
 import static datadog.context.Context.root;
 import static datadog.context.ContextTest.STRING_KEY;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -20,35 +20,35 @@ class ContextManagerTest extends ContextTestBase {
     Context context1 = root().with(STRING_KEY, "value1");
     try (ContextScope scope1 = context1.attach()) {
       // Test context1 is attached
-      assertEquals(context1, current());
-      assertEquals(context1, scope1.context());
+      assertSame(context1, current());
+      assertSame(context1, scope1.context());
       Context context2 = context1.with(STRING_KEY, "value2");
       try (ContextScope scope2 = context2.attach()) {
         // Test context2 is attached
-        assertEquals(context2, current());
-        assertEquals(context2, scope2.context());
+        assertSame(context2, current());
+        assertSame(context2, scope2.context());
         // Can still access context1 from its scope
-        assertEquals(context1, scope1.context());
+        assertSame(context1, scope1.context());
       }
       // Test context1 is restored
-      assertEquals(context1, current());
+      assertSame(context1, current());
     }
   }
 
   @Test
   void testContextSwapping() {
     Context context1 = root().with(STRING_KEY, "value1");
-    assertEquals(root(), current());
-    assertEquals(root(), context1.swap());
+    assertSame(root(), current());
+    assertSame(root(), context1.swap());
     // Test context1 is attached
     Context context2 = context1.with(STRING_KEY, "value2");
-    assertEquals(context1, current());
-    assertEquals(context1, context2.swap());
+    assertSame(context1, current());
+    assertSame(context1, context2.swap());
     // Test context2 is attached
-    assertEquals(context2, current());
-    assertEquals(context2, root().swap());
+    assertSame(context2, current());
+    assertSame(context2, root().swap());
     // Test we're now context-less
-    assertEquals(root(), current());
+    assertSame(root(), current());
   }
 
   @Test
@@ -57,7 +57,7 @@ class ContextManagerTest extends ContextTestBase {
     try (ContextScope outer = context.attach()) {
       // second attach returns a noop scope; verify context() reflects the attached context
       try (ContextScope noop = context.attach()) {
-        assertEquals(context, noop.context());
+        assertSame(context, noop.context());
       }
     }
   }
@@ -68,8 +68,8 @@ class ContextManagerTest extends ContextTestBase {
     try (ContextScope outer = context.attach()) {
       try (ContextScope noop1 = context.attach();
           ContextScope noop2 = context.attach()) {
-        assertEquals(context, noop1.context());
-        assertEquals(context, noop2.context());
+        assertSame(context, noop1.context());
+        assertSame(context, noop2.context());
       }
     }
   }
@@ -80,7 +80,7 @@ class ContextManagerTest extends ContextTestBase {
       Context ctx = root().with(STRING_KEY, "ctx-" + i);
       try (ContextScope outer = ctx.attach()) {
         try (ContextScope noop = ctx.attach()) {
-          assertEquals(ctx, noop.context());
+          assertSame(ctx, noop.context());
         }
       }
     }
@@ -90,18 +90,18 @@ class ContextManagerTest extends ContextTestBase {
   void testAttachSameContextMultipleTimes() {
     Context context = root().with(STRING_KEY, "value1");
     try (ContextScope scope1 = context.attach()) {
-      assertEquals(context, current());
+      assertSame(context, current());
       // re-attaching an already-active context returns a noop scope
       try (ContextScope noop2 = context.attach()) {
-        assertEquals(context, noop2.context());
+        assertSame(context, noop2.context());
         try (ContextScope noop3 = context.attach()) {
-          assertEquals(context, noop3.context());
+          assertSame(context, noop3.context());
         }
-        assertEquals(context, current()); // noop close: context remains active
+        assertSame(context, current()); // noop close: context remains active
       }
-      assertEquals(context, current()); // still active after all noop closes
+      assertSame(context, current()); // still active after all noop closes
     }
-    assertEquals(root(), current()); // only the original scope deactivates on close
+    assertSame(root(), current()); // only the original scope deactivates on close
   }
 
   @Test
@@ -113,10 +113,10 @@ class ContextManagerTest extends ContextTestBase {
         // Try closing the non-current scope
         scope1.close();
         // Test context2 is still attached
-        assertEquals(context2, current());
+        assertSame(context2, current());
       }
       // Test context1 is restored
-      assertEquals(context1, current());
+      assertSame(context1, current());
     }
   }
 
@@ -127,13 +127,13 @@ class ContextManagerTest extends ContextTestBase {
       Context context2 = context1.with(STRING_KEY, "value2");
       try (ContextScope scope = context2.attach()) {
         // Test current context
-        assertEquals(context2, current());
+        assertSame(context2, current());
         // Test current context deactivation
         scope.close();
-        assertEquals(context1, current());
+        assertSame(context1, current());
         // Test multiple context deactivations don’t change current context
         scope.close();
-        assertEquals(context1, current());
+        assertSame(context1, current());
       }
     }
   }
@@ -156,25 +156,25 @@ class ContextManagerTest extends ContextTestBase {
                 try (ContextScope workerScope = unrelated.attach()) {
                   // A foreign close must leave both threads' contexts intact.
                   scope.close();
-                  assertEquals(unrelated, current());
+                  assertSame(unrelated, current());
                 }
-                assertEquals(root(), current());
+                assertSame(root(), current());
 
                 // Simulate restoring a coroutine's context on its new thread.
                 context.swap();
                 scope.close();
-                assertEquals(previous, current());
+                assertSame(previous, current());
 
                 // Migrated scope stays closed, even if its context is restored again.
                 context.swap();
                 scope.close();
-                assertEquals(context, current());
+                assertSame(context, current());
               } finally {
                 root().swap();
               }
             })
             .get(10, TimeUnit.SECONDS);
-        assertEquals(context, current());
+        assertSame(context, current());
       } finally {
         // Restore previous context here; the original scope was closed on the worker thread
         previous.swap();
@@ -202,20 +202,20 @@ class ContextManagerTest extends ContextTestBase {
           try {
             // Fist step: check empty context
             phaser.arriveAndAwaitAdvance();
-            assertEquals(root(), current());
+            assertSame(root(), current());
             // Second step: set context on first executor
             Context context1 = root().with(STRING_KEY, "executor1");
             try (ContextScope ignored1 = context1.attach()) {
               phaser.arriveAndAwaitAdvance();
-              assertEquals(context1, current());
+              assertSame(context1, current());
               // Third step: set context on second executor
               phaser.arriveAndAwaitAdvance();
-              assertEquals(context1, current());
+              assertSame(context1, current());
               // Fourth step: set child context on first executor
               Context context11 = context1.with(STRING_KEY, "executor1.1");
               try (ContextScope ignored11 = context11.attach()) {
                 phaser.arriveAndAwaitAdvance();
-                assertEquals(context11, current());
+                assertSame(context11, current());
               }
             }
           } finally {
@@ -231,18 +231,18 @@ class ContextManagerTest extends ContextTestBase {
           try {
             // First step: check empty context
             phaser.arriveAndAwaitAdvance();
-            assertEquals(root(), current());
+            assertSame(root(), current());
             // Second step: set context on first executor
             phaser.arriveAndAwaitAdvance();
-            assertEquals(root(), current());
+            assertSame(root(), current());
             // Third step: set context on second executor
             Context context2 = root().with(STRING_KEY, "executor2");
             try (ContextScope ignored2 = context2.attach()) {
               phaser.arriveAndAwaitAdvance();
-              assertEquals(context2, current());
+              assertSame(context2, current());
               // Fourth step: set child context on first executor
               phaser.arriveAndAwaitAdvance();
-              assertEquals(context2, current());
+              assertSame(context2, current());
             }
           } finally {
             // Complete the execution
@@ -254,16 +254,16 @@ class ContextManagerTest extends ContextTestBase {
      */
     // First step: check empty context
     phaser.arriveAndAwaitAdvance();
-    assertEquals(root(), current());
+    assertSame(root(), current());
     // Second step: set context on first executor
     phaser.arriveAndAwaitAdvance();
-    assertEquals(root(), current());
+    assertSame(root(), current());
     // Third step: set context on second executor
     phaser.arriveAndAwaitAdvance();
-    assertEquals(root(), current());
+    assertSame(root(), current());
     // Fourth step: set child context on first executor
     phaser.arriveAndAwaitAdvance();
-    assertEquals(root(), current());
+    assertSame(root(), current());
     // Complete execution and wait for the others
     phaser.arriveAndAwaitAdvance();
     executor.shutdown();
@@ -278,7 +278,7 @@ class ContextManagerTest extends ContextTestBase {
     try (ContextScope ignored = context.attach()) {
       // Check new thread don't inherit from current context
       ExecutorService executor = Executors.newSingleThreadExecutor();
-      Future<?> future = executor.submit(() -> assertEquals(root(), current()));
+      Future<?> future = executor.submit(() -> assertSame(root(), current()));
       assertDoesNotThrow(() -> future.get());
     }
   }

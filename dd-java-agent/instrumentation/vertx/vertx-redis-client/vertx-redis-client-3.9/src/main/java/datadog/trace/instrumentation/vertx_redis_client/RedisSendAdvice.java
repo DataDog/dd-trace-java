@@ -1,12 +1,14 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.REDIS_COMMAND;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -58,20 +60,21 @@ public class RedisSendAdvice {
       return null;
     }
 
-    AgentSpan parentSpan = activeSpan();
+    final Context parentContext = currentContext();
+    AgentSpan parentSpan = spanFromContext(parentContext);
 
     if (parentSpan != null && REDIS_COMMAND.equals(parentSpan.getOperationName())) {
       return null;
     }
 
     ContextContinuation parentContinuation =
-        null == parentSpan ? noopSpan().captureWithContext() : parentSpan.captureWithContext();
+        null == parentSpan ? parentContext.with(noopSpan()).capture() : parentContext.capture();
     final AgentSpan clientSpan =
         DECORATE.startAndDecorateSpan(
             request.command(), InstrumentationContext.get(Command.class, UTF8BytesString.class));
 
     handler = new ResponseHandlerWrapper(handler, clientSpan, parentContinuation);
-    return activateSpan(clientSpan);
+    return parentContext.with(clientSpan).attach();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -82,8 +85,8 @@ public class RedisSendAdvice {
       final SocketAddress socketAddress =
           InstrumentationContext.get(RedisConnection.class, SocketAddress.class)
               .get((RedisConnection) thiz);
-      final AgentSpan span = clientScope != null ? spanFromScope(clientScope) : activeSpan();
-      // Verify the activeSpan() fallback is actually a REDIS_COMMAND span
+      final AgentSpan span = clientScope != null ? spanFromScope(clientScope) : currentSpan();
+      // Verify the currentSpan() fallback is actually a REDIS_COMMAND span
       if (socketAddress != null && span != null && REDIS_COMMAND.equals(span.getOperationName())) {
         DECORATE.onConnection(span, socketAddress);
         DECORATE.setPeerPort(span, socketAddress.port());

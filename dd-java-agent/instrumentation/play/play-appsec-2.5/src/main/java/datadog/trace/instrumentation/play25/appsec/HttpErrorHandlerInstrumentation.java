@@ -2,7 +2,7 @@ package datadog.trace.instrumentation.play25.appsec;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -70,7 +70,7 @@ public class HttpErrorHandlerInstrumentation extends InstrumenterModule.AppSec
         return;
       }
 
-      AgentSpan agentSpan = activeSpan();
+      AgentSpan agentSpan = currentSpan();
       if (agentSpan == null) {
         return;
       }

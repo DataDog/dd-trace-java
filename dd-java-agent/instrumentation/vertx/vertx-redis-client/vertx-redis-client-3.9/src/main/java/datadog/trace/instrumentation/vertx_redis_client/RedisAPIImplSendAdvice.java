@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 
@@ -27,7 +26,7 @@ public class RedisAPIImplSendAdvice {
      */
 
     // Note that we should not _leak_ the active scope to the handler if it gets executed directly
-    try (ContextScope scope = activateSpan(noopSpan())) {
+    try (ContextScope scope = noopSpan().attachWithContext()) {
       // Get the handler from the context, set by RedisAPICallAdvice
       ResponseHandlerWrapper handler =
           InstrumentationContext.get(RedisAPI.class, ResponseHandlerWrapper.class).get(self);

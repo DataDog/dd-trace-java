@@ -7,9 +7,9 @@ import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.ha
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.isAnnotatedWith;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.namedOneOf;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.DECORATE;
 import static datadog.trace.instrumentation.jakarta3.JakartaRsAnnotationsDecorator.JAKARTA_RS_CONTROLLER;
@@ -17,6 +17,7 @@ import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 
 import com.google.auto.service.AutoService;
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -109,15 +110,16 @@ public final class JakartaRsAnnotationsInstrumentation extends InstrumenterModul
       }
 
       // Rename the parent span according to the path represented by these annotations.
-      final AgentSpan parent = activeSpan();
+      final Context parentContext = currentContext();
+      final AgentSpan parentSpan = spanFromContext(parentContext);
 
       final AgentSpan span =
           startSpan(JAKARTA_RS_CONTROLLER.toString(), JAKARTA_ENDPOINT_OPERATION_NAME);
       span.setMeasured(true);
-      DECORATE.onJakartaRsSpan(span, parent, target.getClass(), method);
+      DECORATE.onJakartaRsSpan(span, parentSpan, target.getClass(), method);
       DECORATE.afterStart(span);
 
-      final ContextScope scope = activateSpan(span);
+      final ContextScope scope = parentContext.with(span).attach();
 
       if (contextStore != null && asyncResponse != null) {
         contextStore.put(asyncResponse, span);

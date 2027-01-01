@@ -41,7 +41,7 @@ class GrizzlyByteBodyInstrumentationTest extends InstrumentationSpecification {
 
     TagContext ctx = new TagContext().withRequestContextDataAppSec(new Object())
     def agentSpan = AgentTracer.startSpan('test', 'test-span', ctx)
-    this.scope = AgentTracer.activateSpan(agentSpan)
+    this.scope = agentSpan.attachWithContext()
 
     ss.registerCallback(EVENTS.requestBodyStart(), { RequestContext reqContext, StoredBodySupplier sup ->
       supplier = sup

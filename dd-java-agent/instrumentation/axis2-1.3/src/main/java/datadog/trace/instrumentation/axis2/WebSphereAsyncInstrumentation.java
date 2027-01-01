@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.axis2;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.instrumentation.axis2.AxisMessageDecorator.AXIS2_ASYNC_SPAN_KEY;
 import static datadog.trace.instrumentation.axis2.AxisMessageDecorator.AXIS2_TRANSPORT;
 import static datadog.trace.instrumentation.axis2.AxisMessageDecorator.DECORATE;
@@ -32,7 +32,7 @@ public final class WebSphereAsyncInstrumentation
   public static final class CaptureAsyncAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void beginAsync(@Advice.Argument(0) final MessageContext message) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (null != span && AXIS2_TRANSPORT.equals(span.getSpanName())) {
         message.setNonReplicableProperty(AXIS2_ASYNC_SPAN_KEY, span);
       }

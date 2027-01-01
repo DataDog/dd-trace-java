@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.websocket.jetty12;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.decorator.WebsocketDecorator.DECORATE;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_BINARY;
 import static datadog.trace.bootstrap.instrumentation.websocket.HandlersExtractor.MESSAGE_TYPE_TEXT;
@@ -109,7 +108,7 @@ public class NativeSendContext {
 
     private void complete(Throwable failure) {
       onError(failure);
-      try (ContextScope ignored = activateSpan(span)) {
+      try (ContextScope ignored = span.attachWithContext()) {
         try {
           if (delegate != null) {
             if (failure == null) {

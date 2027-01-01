@@ -13,10 +13,11 @@ import datadog.trace.api.DDTraceId;
 import datadog.trace.api.llmobs.LLMObsParent.Source;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpanContext;
+import datadog.trace.test.util.DDJavaSpecification;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-class LLMObsParentTest {
+class LLMObsParentTest extends DDJavaSpecification {
 
   private static final DDTraceId TRACE = DDTraceId.from(1234);
   private static final DDTraceId OTHER_TRACE = DDTraceId.from(5678);

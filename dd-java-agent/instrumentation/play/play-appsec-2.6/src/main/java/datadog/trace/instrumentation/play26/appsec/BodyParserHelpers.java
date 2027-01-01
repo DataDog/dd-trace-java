@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.play26.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -213,7 +212,7 @@ public class BodyParserHelpers {
   }
 
   private static void handleMultipartFilenames(java.util.Iterator<?> iterator) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       return;
     }
@@ -262,7 +261,7 @@ public class BodyParserHelpers {
   }
 
   private static void handleMultipartFilesContent(java.util.Iterator<?> iterator) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     if (span == null) {
       return;
     }
@@ -522,7 +521,7 @@ public class BodyParserHelpers {
   }
 
   private static boolean isAppsecActiveForRequest() {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     RequestContext reqCtx;
 
     return span != null
@@ -531,7 +530,7 @@ public class BodyParserHelpers {
   }
 
   public static void handleArbitraryPostDataWithSpanError(Object o, String source) {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     try {
       doHandleArbitraryPostData(span, o, source);
     } catch (BlockingException be) {
@@ -541,7 +540,7 @@ public class BodyParserHelpers {
   }
 
   public static void handleArbitraryPostData(Object o, String source) {
-    doHandleArbitraryPostData(activeSpan(), o, source);
+    doHandleArbitraryPostData(AgentSpan.current(), o, source);
   }
 
   public static void doHandleArbitraryPostData(AgentSpan span, Object o, String source) {

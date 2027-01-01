@@ -29,7 +29,7 @@ import datadog.trace.api.CorrelationIdentifier;
 import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.api.ProductActivation;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.ExcludeFilter;
 import datadog.trace.instrumentation.jetty.JettyRequestCompletion;
 import java.util.Arrays;
@@ -250,7 +250,7 @@ public final class JettyServerInstrumentation extends InstrumenterModule.Tracing
         return;
       }
 
-      AgentSpan agentSpan = AgentTracer.activeSpan();
+      AgentSpan agentSpan = Java8BytecodeBridge.currentSpan();
       if (agentSpan == null) {
         return;
       }

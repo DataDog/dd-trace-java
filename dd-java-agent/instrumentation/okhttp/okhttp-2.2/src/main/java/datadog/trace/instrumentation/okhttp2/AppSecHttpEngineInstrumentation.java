@@ -12,7 +12,7 @@ import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.gateway.RequestContext;
 import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
@@ -44,7 +44,7 @@ public class AppSecHttpEngineInstrumentation extends InstrumenterModule.AppSec
       if (priorResponse == null || priorResponse.code() < 300 || priorResponse.code() >= 400) {
         return;
       }
-      final AgentSpan span = AgentTracer.activeSpan();
+      final AgentSpan span = Java8BytecodeBridge.currentSpan();
       final RequestContext ctx = span.getRequestContext();
       if (ctx == null) {
         return;

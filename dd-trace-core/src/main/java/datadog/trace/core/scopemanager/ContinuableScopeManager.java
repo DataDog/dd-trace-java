@@ -1,7 +1,6 @@
 package datadog.trace.core.scopemanager;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_ASYNC_PROPAGATING;
-import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static datadog.trace.core.scopemanager.ContinuableScope.INSTRUMENTATION;
 import static datadog.trace.core.scopemanager.ContinuableScope.ITERATION;
@@ -101,57 +100,11 @@ public final class ContinuableScopeManager {
         !(profilingContextIntegration instanceof ProfilingContextIntegration.NoOp);
   }
 
-  public ContextScope activateSpan(final AgentSpan span) {
-    return activate(span, INSTRUMENTATION);
-  }
-
-  public ContextScope activateManualSpan(final AgentSpan span) {
-    return activate(span, MANUAL);
-  }
-
-  private ContextScope activate(final AgentSpan span, final byte source) {
-    if (span == null) {
-      log.debug(SEND_TELEMETRY, "Attempted to activate a null span.  Returning NoopScope.");
-      return INVALID_SCOPE;
-    }
-
-    ScopeStack scopeStack = scopeStack();
-
-    final ContinuableScope top = scopeStack.top;
-    if (top != null && span.equals(top.span())) {
-      top.incrementReferences();
-      return top;
-    }
-
-    // DQH - This check could go before the check above, since depth limit checking is fast
-    if (hasDepthLimit) {
-      final int currentDepth = scopeStack.depth();
-      if (depthLimit <= currentDepth) {
-        healthMetrics.onScopeStackOverflow();
-        log.debug("Scope depth limit exceeded ({}).  Returning NoopScope.", currentDepth);
-        return INVALID_SCOPE;
-      }
-    }
-
-    // Manual API calls inherit async propagation from the active scope.
-    boolean asyncPropagation =
-        source == MANUAL && top != null ? top.isAsyncPropagating() : DEFAULT_ASYNC_PROPAGATING;
-
-    Context context = top != null ? top.context.with(span) : span;
-
-    final ContinuableScope scope =
-        new ContinuableScope(this, context, source, asyncPropagation, createScopeState(context));
-    scopeStack.push(scope);
-    healthMetrics.onActivateScope();
-
-    return scope;
-  }
-
   private ContextScope activate(final Context context, final byte source) {
     ScopeStack scopeStack = scopeStack();
 
     final ContinuableScope top = scopeStack.top;
-    if (top != null && top.context.equals(context)) {
+    if (top != null && top.context == context) {
       top.incrementReferences();
       return top;
     }
@@ -192,7 +145,7 @@ public final class ContinuableScopeManager {
     // optimization: if the top scope is already keeping the same span alive
     // then re-use that scope (avoids allocation) and cancel the continuation
     final ContinuableScope top = scopeStack.top;
-    if (top != null && top.context.equals(context)) {
+    if (top != null && top.context == context) {
       top.incrementReferences();
       if (continuation != null) {
         continuation.cancelFromContinuedScopeClose();
@@ -293,11 +246,6 @@ public final class ContinuableScopeManager {
     }
   }
 
-  public AgentSpan activeSpan() {
-    final ContinuableScope active = scopeStack().active();
-    return active == null ? null : active.span();
-  }
-
   /** Attach a listener to scope activation events */
   public void addScopeListener(final ScopeListener listener) {
     if (listener instanceof ExtendedScopeListener) {
@@ -305,7 +253,7 @@ public final class ContinuableScopeManager {
     } else {
       scopeListeners.add(listener);
       log.debug("Added scope listener {}", listener);
-      AgentSpan activeSpan = activeSpan();
+      AgentSpan activeSpan = AgentSpan.fromContext(currentContext());
       if (activeSpan != null) {
         // Notify the listener about the currently active scope
         listener.afterScopeActivated();
@@ -316,7 +264,7 @@ public final class ContinuableScopeManager {
   private void addExtendedScopeListener(final ExtendedScopeListener listener) {
     extendedScopeListeners.add(listener);
     log.debug("Added scope listener {}", listener);
-    AgentSpan activeSpan = activeSpan();
+    AgentSpan activeSpan = AgentSpan.fromContext(currentContext());
     if (activeSpan != null && activeSpan != noopSpan()) {
       // Notify the listener about the currently active scope
       listener.afterScopeActivated(activeSpan.getTraceId(), activeSpan.getSpanId());

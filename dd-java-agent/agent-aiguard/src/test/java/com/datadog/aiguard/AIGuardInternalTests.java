@@ -84,6 +84,7 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -118,7 +119,7 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(key = "SERVICE", value = "ai_guard_test", env = true)
 @WithConfig(key = "ENV", value = "test", env = true)
-class AIGuardInternalTests {
+class AIGuardInternalTests extends DDJavaSpecification {
 
   private static final HttpUrl URL =
       HttpUrl.parse("https://app.datadoghq.com/api/v2/ai-guard/evaluate");
@@ -176,7 +177,8 @@ class AIGuardInternalTests {
     when(builder.start()).thenReturn(span);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.buildSpan(anyString(), anyString())).thenReturn(builder);
-    when(tracer.activateSpan(any())).thenReturn(mock(ContextScope.class));
+    when(span.storeInto(any())).thenReturn(span);
+    when(span.attach()).thenReturn(mock(ContextScope.class));
     AgentTracer.forceRegister(tracer);
 
     drainAIGuard();

@@ -217,7 +217,7 @@ public class TestSuiteImpl implements DDTestSuite {
   public void end(@Nullable Long endTime) {
     if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
       if (!parallelized) {
-        final AgentSpan activeSpan = AgentTracer.activeSpan();
+        final AgentSpan activeSpan = AgentSpan.current();
         if (activeSpan == null) {
           throw new IllegalStateException(
               "No active span present, it is possible that end() was called multiple times");

@@ -29,7 +29,7 @@ class ContextListenerExceptionTest extends ContextTestBase {
     Context context = root().with(TEST_KEY, "value");
     assertDoesNotThrow(() -> {
       try (ContextScope scope = context.attach()) {
-        assertEquals(context, current());
+        assertSame(context, current());
       }
     });
   }
@@ -48,7 +48,7 @@ class ContextListenerExceptionTest extends ContextTestBase {
       assertDoesNotThrow(() -> {
         ContextContinuation continuation = context.capture();
         assertNotNull(continuation);
-        assertEquals(context, continuation.context());
+        assertSame(context, continuation.context());
         continuation.release();
       });
     }

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.httpclient;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.httpclient.JavaNetClientDecorator.DECORATE;
@@ -37,7 +36,7 @@ public class SendAsyncAdvice {
       }
       DECORATE.allowContextInjection();
       final AgentSpan span = startSpan(INSTRUMENTATION_NAME, OPERATION_NAME);
-      scope = activateSpan(span);
+      scope = span.attachWithContext();
       if (bodyHandler != null) {
         // Pass span directly — BodyHandlerWrapper captures the continuation lazily in apply(),
         // only once response headers arrive. This avoids leaking a continuation when the

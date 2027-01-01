@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.tomcat;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import com.google.auto.service.AutoService;
@@ -44,7 +44,7 @@ public class WsHandshakeRequestInstrumentation extends InstrumenterModule.Tracin
   public static class CaptureHandshakeSpanAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void captureHandshakeSpan(@Advice.This final WsHandshakeRequest self) {
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
       if (span != null) {
         // apply jee configuration overrides if any since the servlet instrumentation won't kick in
         // for this span.

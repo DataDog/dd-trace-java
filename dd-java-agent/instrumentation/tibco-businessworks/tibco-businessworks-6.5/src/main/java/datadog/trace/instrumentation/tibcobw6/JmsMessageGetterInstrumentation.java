@@ -1,6 +1,6 @@
 package datadog.trace.instrumentation.tibcobw6;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 
 import com.google.auto.service.AutoService;
@@ -37,7 +37,7 @@ public class JmsMessageGetterInstrumentation extends AbstractTibcoInstrumentatio
       // If we inferred the service name we should capture it and set on the receiver side as well
       // (otherwise it will be missing or different)
       if (handler != null && !Config.get().isServiceNameSetByUser()) {
-        final AgentSpan span = activeSpan();
+        final AgentSpan span = currentSpan();
         if (span != null && span.getLocalRootSpan() != null) {
           final String pinnedName = span.getLocalRootSpan().getServiceName();
           InstrumentationContext.get(JMSMessageCallBackHandler.class, String.class)

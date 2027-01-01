@@ -10,14 +10,18 @@ import datadog.trace.api.llmobs.LLMObsTags;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Covers the {@code gen_ai.*} attributes a manual LLM Observability span emits at finish. */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class DDLLMObsSpanGenAiApmTagsTest {
   private static final Field SPAN_FIELD;
 

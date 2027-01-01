@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jms;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.extractContextAndGetSpanContext;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.jms.JMSDecorator.CONSUMER_DECORATE;
 import static datadog.trace.instrumentation.jms.JMSDecorator.setInboundCheckpoint;
 import static datadog.trace.instrumentation.jms.JMSDecorator.startConsumeSpan;
@@ -50,7 +49,7 @@ public class DatadogMessageListener implements MessageListener {
       // span will be finished by Session.commit/rollback/close
       sessionState.finishOnCommit(span);
     }
-    try (ContextScope scope = activateSpan(span)) {
+    try (ContextScope scope = span.attachWithContext()) {
       messageListener.onMessage(message);
     } catch (RuntimeException | Error thrown) {
       CONSUMER_DECORATE.onError(span, thrown);

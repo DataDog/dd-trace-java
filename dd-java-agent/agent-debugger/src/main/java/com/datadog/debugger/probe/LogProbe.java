@@ -860,8 +860,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
   }
 
   private AgentSpan getActiveLocalRootSpan() {
-    TracerAPI tracer = AgentTracer.get();
-    AgentSpan activeSpan = tracer != null ? tracer.activeSpan() : null;
+    AgentSpan activeSpan = AgentSpan.current();
     if (activeSpan == null || activeSpan == AgentTracer.noopSpan()) {
       return null;
     }
@@ -1306,8 +1305,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
       traceBudgetLevel.decrementAndGet();
       return false;
     }
-    TracerAPI tracer = AgentTracer.get();
-    AgentSpan span = tracer != null ? tracer.activeSpan() : null;
+    AgentSpan span = AgentSpan.current();
     if (span != null) {
       span.getLocalRootSpan()
           .setTag(Strings.format("_dd.ld.probe_id.%s", id), traceBudgetLevel.get());
@@ -1316,8 +1314,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
   }
 
   private AtomicInteger getTraceBudgetLevel() {
-    TracerAPI tracer = AgentTracer.get();
-    AgentSpan span = tracer != null ? tracer.activeSpan() : null;
+    AgentSpan span = AgentSpan.current();
     return getDebugSessionId() == null || span == null
         ? null
         : traceBudgets.computeIfAbsent(
@@ -1496,7 +1493,7 @@ public class LogProbe extends ProbeDefinition implements Sampled, CapturedContex
     HashMap<String, String> sessions = new HashMap<>();
     TracerAPI tracer = AgentTracer.get();
     if (tracer != null) {
-      AgentSpan span = tracer.activeSpan();
+      AgentSpan span = AgentSpan.current();
       if (span instanceof DDSpan) {
         DDSpanContext spanContext = (DDSpanContext) span.spanContext();
         String debug = spanContext.getPropagationTags().getDebugPropagation();

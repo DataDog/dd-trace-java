@@ -18,12 +18,24 @@
 - Use `CallDepthThreadLocalMap` to guard against recursive instrumentation of the same method
 - **Instrument the single delegate method, not all overloads**: when a library has multiple overloads of the same operation (e.g. `executeMethod(String)`, `executeMethod(HostConfig)`, `executeMethod(HostConfig, HttpMethod)`), check if they all delegate to a single internal method. If yes, instrument ONLY the delegate — not each overload. Instrumenting all overloads without a proper reentrancy guard creates **duplicate spans per request** (one per overload in the call chain) and injects context propagation headers multiple times. Use `CallDepthThreadLocalMap` when you must instrument at a higher level.
 
+## Context API
+
+Use the [Context API mappings](../../../../docs/how_instrumentations_work.md#context-api) for all
+activation, active-span checks, capture, capture flags, and context switching. In advice, static-import
+`currentSpan()`, `currentContext()`, and capture-flag bridges from `Java8BytecodeBridge`; static
+interface calls cannot be inlined safely into older application classfiles. Ordinary Java helpers use
+`AgentSpan.current()` and `Context.current()` directly.
+
+Activate a non-null span with `span.attachWithContext()` to retain surrounding context. Plain
+`span.attach()` attaches only the span. User-managed manual activation combines the span with the
+current context and calls `manualAttach()` to inherit the capture setting.
+
 ## Span lifecycle (in order)
 
 Enter method:
 1. `AgentSpan span = startSpan(DECORATE.operationName(), ...)`
 2. `DECORATE.afterStart(span)` + set domain-specific tags
-3. `ContextScope scope = activateSpan(span)` — return or store via `@Advice.Local`
+3. `ContextScope scope = span.attachWithContext()` — return or store via `@Advice.Local`
 
 Exit method:
 4. `DECORATE.onError(span, throwable)` — only if throwable is non-null
@@ -216,7 +228,7 @@ See the `@AppliesOn Annotation` section of `docs/how_instrumentations_work.md` f
 
 ```java
 // CORRECT — matches the pattern in dd-java-agent/instrumentation/spark/sparkjava-2.3/.../RoutesInstrumentation.java
-final AgentSpan span = activeSpan();
+final AgentSpan span = currentSpan();
 if (span != null && routeMatch != null) {
   HTTP_RESOURCE_DECORATOR.withRoute(span, method.name(), routeMatch.getMatchUri());
 }
@@ -237,7 +249,7 @@ Do NOT add narrative `//`-comments inside `@Advice.OnMethodEnter` / `@Advice.OnM
 @Advice.OnMethodEnter(suppress = Throwable.class)
 public static void enter(
     @Advice.Argument(value = 0, readOnly = false) SingleObserver<Object> observer) {
-  AgentSpan parentSpan = activeSpan();
+  AgentSpan parentSpan = currentSpan();
   if (parentSpan != null) {
     // wrap the observer so spans from its events treat the captured span as their parent
     observer = new TracingSingleObserver<>(observer, parentSpan);
@@ -248,7 +260,7 @@ public static void enter(
 @Advice.OnMethodEnter(suppress = Throwable.class)
 public static void enter(
     @Advice.Argument(value = 0, readOnly = false) SingleObserver<Object> observer) {
-  AgentSpan parentSpan = activeSpan();
+  AgentSpan parentSpan = currentSpan();
   if (parentSpan != null) {
     observer = new TracingSingleObserver<>(observer, parentSpan);
   }
@@ -260,3 +272,5 @@ Advice bodies are typically short (5–15 lines); the wrapper/helper class is wh
 **When an inline comment IS appropriate:** to explain a non-obvious constraint or hidden invariant the reader cannot recover from the wrapper's Javadoc (e.g. "must run before the delegate's own advice runs because …" — an ordering fact not visible from either class alone). These are rare; the default is no inline comment.
 
 Source: @ygree review on PR #11939 (SingleInstrumentation.java).
+
+<!-- Changing this guidance? Add or update and run the matching eval. See .llm-validation/README.md. -->

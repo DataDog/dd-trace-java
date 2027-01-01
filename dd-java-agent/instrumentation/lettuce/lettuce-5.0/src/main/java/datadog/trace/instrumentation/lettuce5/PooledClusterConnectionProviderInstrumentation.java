@@ -1,7 +1,7 @@
 package datadog.trace.instrumentation.lettuce5;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
@@ -64,7 +64,7 @@ public class PooledClusterConnectionProviderInstrumentation extends Instrumenter
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static <T extends StatefulConnection> void onExit(
         @Advice.Return(readOnly = false) CompletableFuture<T> connectionFuture) {
-      final AgentSpan span = activeSpan();
+      final AgentSpan span = currentSpan();
       if (!MasterReplicaConnectionHelper.isRedisClientSpan(span) || connectionFuture == null) {
         return;
       }

@@ -8,7 +8,6 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.api.datastreams.DataStreamsTransactionExtractor.Type.KAFKA_CONSUME_HEADERS;
 import static datadog.trace.bootstrap.instrumentation.api.AgentPropagation.DSM_CONCERN;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.rootContext;
@@ -356,7 +355,7 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
           .getDataStreamsMonitoring()
           .trackTransaction(
               span, KAFKA_CONSUME_HEADERS, record.value.headers(), DSM_TRANSACTION_SOURCE_READER);
-      ContextScope scope = activateSpan(span);
+      ContextScope scope = span.attachWithContext();
       if (null != queueSpan) {
         queueSpan.finish();
       }
@@ -443,7 +442,7 @@ public class KafkaStreamTaskInstrumentation extends InstrumenterModule.Tracing
               KAFKA_CONSUME_HEADERS,
               ProcessorRecordContextHeadersAccess.headers(record),
               DSM_TRANSACTION_SOURCE_READER);
-      ContextScope scope = activateSpan(span);
+      ContextScope scope = span.attachWithContext();
       if (null != queueSpan) {
         queueSpan.finish();
       }

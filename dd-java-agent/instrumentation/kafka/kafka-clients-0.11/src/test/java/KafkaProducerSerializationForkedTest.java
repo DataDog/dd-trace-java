@@ -1,8 +1,6 @@
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -48,15 +46,15 @@ class KafkaProducerSerializationForkedTest extends AbstractInstrumentationTest {
               KafkaTestUtils.producerProps(broker), new StringSerializer(), valueSerializer)) {
         AgentSpan parent = startSpan("test", "parent");
         parentSpanId = parent.getSpanId();
-        try (ContextScope ignored = activateSpan(parent)) {
+        try (ContextScope ignored = parent.attachWithContext()) {
           assertSame(
               failure,
               assertThrows(
                   SerializationException.class,
                   () -> producer.send(new ProducerRecord<>(topic, "invalid"))));
-          assertSame(parent, activeSpan());
+          assertSame(parent, AgentSpan.current());
           producer.send(new ProducerRecord<>(topic, "valid")).get(15, TimeUnit.SECONDS);
-          assertSame(parent, activeSpan());
+          assertSame(parent, AgentSpan.current());
         } finally {
           parent.finish();
         }

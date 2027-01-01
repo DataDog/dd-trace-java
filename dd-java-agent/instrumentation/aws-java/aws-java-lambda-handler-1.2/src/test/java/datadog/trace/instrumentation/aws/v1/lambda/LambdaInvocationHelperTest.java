@@ -25,6 +25,7 @@ import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
@@ -34,10 +35,12 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith(LegacyContextTestingExtension.class)
 @WithConfig(key = "service", value = "lambda-service")
 class LambdaInvocationHelperTest extends DDJavaSpecification {
   private CoreTracer.CoreTracerBuilder tracerBuilder() {
@@ -48,7 +51,9 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
   void realInvocationParentsChildrenAndFinishesOnce() {
     ListWriter writer = new ListWriter();
     CoreTracer tracer = tracerBuilder().writer(writer).build();
+    AgentTracer.TracerAPI previousTracer = AgentTracer.get();
     try {
+      AgentTracer.forceRegister(tracer);
 
       LambdaInvocationHelper invocation =
           LambdaInvocationHelper.start(
@@ -81,6 +86,7 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       assertEquals(2, writer.get(0).size());
 
     } finally {
+      AgentTracer.forceRegister(previousTracer);
       tracer.close();
     }
   }
@@ -89,7 +95,9 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
   void errorKeepsTheFunctionResourceAndScopeCleanup() {
     ListWriter writer = new ListWriter();
     CoreTracer tracer = tracerBuilder().writer(writer).build();
+    AgentTracer.TracerAPI previousTracer = AgentTracer.get();
     try {
+      AgentTracer.forceRegister(tracer);
 
       LambdaInvocationHelper invocation =
           LambdaInvocationHelper.start(
@@ -102,9 +110,10 @@ class LambdaInvocationHelperTest extends DDJavaSpecification {
       }
       assertTrue(invocation.span().isError());
       assertEquals("function", invocation.span().getResourceName().toString());
-      assertNull(tracer.activeSpan());
+      assertNull(AgentSpan.current());
       assertEquals(1, writer.size());
     } finally {
+      AgentTracer.forceRegister(previousTracer);
       tracer.close();
     }
   }

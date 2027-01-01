@@ -1,3 +1,4 @@
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
 import PekkoHttpTestWebServer.Binder
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
@@ -15,7 +16,6 @@ import datadog.trace.agent.test.base.HttpServerTest.ServerEndpoint._
 import datadog.trace.agent.test.base.{HttpServer, HttpServerTest}
 import datadog.trace.agent.test.utils.TraceUtils
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import groovy.lang.Closure
 
 import java.net.URI
@@ -147,7 +147,7 @@ object PekkoHttpTestWebServer {
   // This part defines the routes using the Scala routing DSL
   // ---------------------------------------------------------------------- //
   private val exceptionHandler = ExceptionHandler { case e: Exception =>
-    val span = activeSpan()
+    val span = currentSpan()
     if (span != null) {
       // The exception handler is bypassing the normal instrumentation flow, so we need to handle things here
       TraceUtils.handleException(span, e)
@@ -282,7 +282,7 @@ object PekkoHttpTestWebServer {
             path(IntNumber / "accepted") { id => complete(s"$id") }
         } ~ pathPrefix("injected-id") {
           path("ping" / IntNumber) { id =>
-            val traceId = AgentTracer.activeSpan().getTraceId
+            val traceId = currentSpan().getTraceId
             complete(s"pong $id -> $traceId")
           } ~ path("fing" / IntNumber) { id =>
             // force the response to happen on another thread or in another context
@@ -290,7 +290,7 @@ object PekkoHttpTestWebServer {
               Thread.sleep(10);
               id
             }) { fid =>
-              val traceId = AgentTracer.activeSpan().getTraceId
+              val traceId = currentSpan().getTraceId
               complete(s"fong $fid -> $traceId")
             }
           }
@@ -325,7 +325,7 @@ object PekkoHttpTestWebServer {
                   if (path.startsWith("/injected-id/")) {
                     val groups = path.split('/')
                     if (groups.size == 4) { // The path starts with a / and has 3 segments
-                      val traceId = AgentTracer.activeSpan().getTraceId
+                      val traceId = currentSpan().getTraceId
                       val id      = groups(3).toInt
                       groups(2) match {
                         case "ping" =>

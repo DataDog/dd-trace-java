@@ -1,9 +1,10 @@
 package datadog.trace.instrumentation.vertx_sql_client_39;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.vertx_sql_client_39.VertxSqlClientDecorator.DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.api.Pair;
@@ -41,9 +42,10 @@ public class QueryAdvice {
             Handler<AsyncResult<R>> handler) {
       final boolean prepared = !(maybeHandler instanceof Handler);
 
-      final AgentSpan parentSpan = activeSpan();
+      final Context parentContext = currentContext();
+      final AgentSpan parentSpan = spanFromContext(parentContext);
       final ContextContinuation parentContinuation =
-          null == parentSpan ? null : parentSpan.captureWithContext();
+          null == parentSpan ? null : parentContext.capture();
       final AgentSpan clientSpan =
           DECORATE.startAndDecorateSpanForStatement(
               zis, InstrumentationContext.get(Query.class, Pair.class), prepared);
@@ -57,7 +59,7 @@ public class QueryAdvice {
             new QueryResultHandlerWrapper<>(
                 (Handler<AsyncResult<R>>) maybeHandler, clientSpan, parentContinuation);
       }
-      return activateSpan(clientSpan);
+      return parentContext.with(clientSpan).attach();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

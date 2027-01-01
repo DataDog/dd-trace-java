@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.azure.functions.worker;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.azure.functions.worker.DurableFunctionsUtils.recordOrchestrationError;
 import static datadog.trace.instrumentation.azure.functions.worker.DurableFunctionsUtils.startOrchestrationSpan;
 
@@ -57,7 +56,7 @@ public final class DurableOrchestrationUtils {
   }
 
   public static ContextScope startSpanScope(DurableOrchestrationState state) {
-    return activateSpan(startOrchestrationSpan(state, 0));
+    return startOrchestrationSpan(state, 0).attachWithContext();
   }
 
   public static TaskFailureDetails failureDetails(Object result) {

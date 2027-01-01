@@ -838,6 +838,47 @@ when exiting.
 
 This only works if the methods are called on the same thread since the counter is a ThreadLocal variable.
 
+## Context API
+
+Use the Context API for all activation, active-context/span checks, capture, capture flags, and
+context switching. `AgentTracer` provides span creation and tracer services; its removed
+`activateSpan()` and `activeSpan()` methods must not be used. New internal context management uses
+`datadog.context` and the Context-backed `AgentSpan` accessors.
+
+Use these operations for the global agent context:
+
+| Operation | Ordinary Java code | Inlined advice or emitted application bytecode |
+| --- | --- | --- |
+| Read the current context | `Context.current()` | `Java8BytecodeBridge.currentContext()` |
+| Read the current span | `AgentSpan.current()` | `Java8BytecodeBridge.currentSpan()` |
+| Check for an active span | `AgentSpan.current() != null` | `Java8BytecodeBridge.currentSpan() != null` |
+| Read a span from a scope | `AgentSpan.fromScope(scope)` | `Java8BytecodeBridge.spanFromScope(scope)` |
+| Automatically activate a non-null span, retaining surrounding context | `span.attachWithContext()` | `span.attachWithContext()` |
+| Attach a complete captured or extracted context | `context.attach()` | `context.attach()` |
+| Manually activate a span for a user-managed scope | `Context.current().with(span).manualAttach()` | `Java8BytecodeBridge.currentContext().with(span).manualAttach()` |
+| Capture the current context | `Context.current().capture()` | `Java8BytecodeBridge.currentContext().capture()` |
+| Read the capture flag | `Context.isCaptureEnabled()` | `Java8BytecodeBridge.isContextCaptureEnabled()` |
+| Change the capture flag | `Context.setCaptureEnabled(enabled)` | `Java8BytecodeBridge.setContextCaptureEnabled(enabled)` |
+| Save a checkpoint for a later swap | `Context.current().checkpoint()` | `Java8BytecodeBridge.currentContext().checkpoint()` |
+| Switch context and obtain the previous handle | `context.swap()` | `context.swap()` |
+
+Static-import the class-based bridge methods in advice. Calling static interface methods such as
+`Context.current()` or `AgentSpan.current()` directly from inlined advice can fail verification on
+older application classfiles. Older Scala compilers may also need the class-based bridge.
+
+`span.attachWithContext()` includes the surrounding context. `span.attach()` attaches only the span;
+use it only when that isolation is intended. Manual attachment inherits the current capture setting.
+Check nullable spans before dereferencing them. A context may contain baggage or other values without
+a span, so a non-root context alone is not an active-span check.
+
+Standalone compatibility code reads `AgentSpan.fromContext(tracer.currentContext())` and activates
+with `tracer.attach(tracer.currentContext().with(span))`, or `tracer.manualAttach(...)` for a manual
+scope. Capture and switch contexts through the same owning tracer. Public compatibility and existing
+iteration hooks retain their required lifecycle semantics and tracer ownership.
+
+Close attached scopes and swap previous handles back at the matching boundary. For asynchronous
+ownership and flag restoration, see [capture controls and context switches](#capture-controls-and-context-switches).
+
 ## Span Lifecycle
 
 In Advice classes, the `@Advice.OnMethodEnter` methods typically start spans and `@Advice.OnMethodExit` methods
@@ -858,7 +899,11 @@ The basic span lifecycle in an Advice class looks like:
 6. Close the scope
 7. Finish the span
 
-Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentTracer.activeSpan()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active span at registration time — both break if the scope is closed first.
+Step 5 must complete before step 6: `beforeFinish` fires IAST/AppSec request-end callbacks that resolve the current span via `AgentSpan.current()`, and async callback frameworks (e.g. `CompletableFuture`) capture the active context at registration time — both break if the scope is closed first. In inlined advice, use the class-based `Java8BytecodeBridge.currentSpan()` bridge for current-span lookup, including when instrumenting pre-Java-8 classfiles.
+
+Follow the [Context API mappings](#context-api) for activation and current-span checks. Current-context
+lookup excludes overdue root iteration scopes; attachment follows the existing Context API behavior.
+A continuation captured before expiry still owns its independently captured context and lifetime.
 
 Agent-owned `CompletableFuture` callbacks that do not need the registration context can opt out of
 continuation capture; see [CompletableFuture callback exclusions](instrumentation_design_guidelines.md#4-completablefuture-callback-exclusions).
@@ -868,7 +913,7 @@ continuation capture; see [CompletableFuture callback exclusions](instrumentatio
 public static ContextScope begin() {
     final AgentSpan span = startSpan(/* */);
     DECORATE.afterStart(span);
-    return activateSpan(span);
+    return span.attachWithContext();
 }
 
 @Advice.OnMethodExit(suppress = Throwable.class)
@@ -906,8 +951,8 @@ finally [closed](https://github.com/DataDog/dd-trace-java/blob/3fe1b2d6010e50f61
 
 ### Capture controls and context switches
 
-To propagate context to asynchronous work and keep its trace open, use `Context.capture()` to create a
-continuation. The continuation adds a pending reference to the trace, delaying normal completion until
+To propagate context to asynchronous work and keep its trace open, use `Context.current().capture()`
+or `context.capture()` for an explicit context. The continuation adds a pending reference to the trace, delaying normal completion until
 it is resolved. Resume it when the work runs and close the returned scope, or release it if the work
 never runs. If multiple tasks share a continuation, call `hold()` immediately after capture so the
 first task to finish does not release it before the others resume it. Release the hold explicitly
@@ -922,8 +967,9 @@ When capture is disabled, `capture()` returns a no-op continuation.
 > In advice, use `isContextCaptureEnabled()` and `setContextCaptureEnabled(boolean)` from
 > [`Java8BytecodeBridge`](instrumentation_design_guidelines.md#3-static-interface-methods-in-advice).
 
-`attach()` and `swap()` still work when capture is disabled. Attaching a different context resets the
-execution unit's flags and enables capture. Closing its scope restores the previous flags. Attaching
+`attach()` and `swap()` still work when capture is disabled. Automatically attaching a different context
+resets the execution unit's flags and enables capture; `manualAttach()` inherits the capture setting.
+Closing its scope restores the previous flags. Attaching
 the current context leaves flags unchanged, and closing its scope does not restore them. To disable
 capture temporarily outside an attached scope, save the previous setting and restore it in `finally`.
 

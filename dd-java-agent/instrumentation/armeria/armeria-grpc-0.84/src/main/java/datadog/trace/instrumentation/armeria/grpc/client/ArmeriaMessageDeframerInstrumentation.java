@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.extendsClass;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
@@ -88,7 +87,7 @@ public class ArmeriaMessageDeframerInstrumentation
         AgentSpan span =
             InstrumentationContext.get(ClientCall.class, AgentSpan.class).get(clientCall);
         if (null != span) {
-          return activateSpan(span);
+          return span.attachWithContext();
         }
       }
       return null;

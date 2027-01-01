@@ -16,6 +16,7 @@ import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge;
 import java.util.Arrays;
 import net.bytebuddy.asm.Advice;
 
@@ -88,7 +89,7 @@ public class EnableWallclockProfilingInstrumentation extends InstrumenterModule.
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static boolean before() {
-      AgentSpan span = AgentTracer.activeSpan();
+      AgentSpan span = Java8BytecodeBridge.currentSpan();
       if (span == null) {
         AgentTracer.get().getProfilingContext().onAttach();
         return true;

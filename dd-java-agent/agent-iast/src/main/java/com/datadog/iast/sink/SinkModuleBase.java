@@ -26,7 +26,6 @@ import datadog.trace.api.iast.Taintable;
 import datadog.trace.api.iast.telemetry.IastMetric;
 import datadog.trace.api.iast.telemetry.IastMetricCollector;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.instrumentation.iastinstrumenter.IastExclusionTrie;
 import datadog.trace.instrumentation.iastinstrumenter.SourceMapperImpl;
 import datadog.trace.util.Strings;
@@ -55,7 +54,7 @@ public abstract class SinkModuleBase {
   }
 
   protected void report(final Vulnerability vulnerability) {
-    report(AgentTracer.activeSpan(), vulnerability);
+    report(AgentSpan.current(), vulnerability);
   }
 
   protected void report(@Nullable final AgentSpan span, final Vulnerability vulnerability) {
@@ -67,7 +66,7 @@ public abstract class SinkModuleBase {
   }
 
   protected void report(final VulnerabilityType type, final Evidence evidence) {
-    report(AgentTracer.activeSpan(), type, evidence);
+    report(AgentSpan.current(), type, evidence);
   }
 
   protected void report(
@@ -83,7 +82,7 @@ public abstract class SinkModuleBase {
    * the evidence is only built once there is quota to report it.
    */
   protected void report(final VulnerabilityType type, final String evidenceValue) {
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
       return;
     }
@@ -188,7 +187,7 @@ public abstract class SinkModuleBase {
       return null;
     }
 
-    final AgentSpan span = AgentTracer.activeSpan();
+    final AgentSpan span = AgentSpan.current();
     if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
       return null;
     }
@@ -268,7 +267,7 @@ public abstract class SinkModuleBase {
 
       // in case we have an injection let's check if we can report it and exit early if not
       if (!spanFetched && valueRanges != null && valueRanges.length > 0) {
-        span = AgentTracer.activeSpan();
+        span = AgentSpan.current();
         spanFetched = true;
         if (!overheadController.consumeQuota(Operations.REPORT_VULNERABILITY, span, type)) {
           return null;

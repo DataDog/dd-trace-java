@@ -18,8 +18,6 @@ import spock.lang.Shared
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 import static datadog.trace.instrumentation.kafka_clients38.KafkaDecorator.KAFKA_PRODUCE
 
@@ -193,28 +191,28 @@ class KafkaClientCustomPropagationConfigTest extends InstrumentationSpecificatio
     container1.setupMessageListener(new MessageListener<String, String>() {
         @Override
         void onMessage(ConsumerRecord<String, String> record) {
-          records1.add(activeSpan())
+          records1.add(AgentSpan.current())
         }
       })
 
     container2.setupMessageListener(new MessageListener<String, String>() {
         @Override
         void onMessage(ConsumerRecord<String, String> record) {
-          records2.add(activeSpan())
+          records2.add(AgentSpan.current())
         }
       })
 
     container3.setupMessageListener(new MessageListener<String, String>() {
         @Override
         void onMessage(ConsumerRecord<String, String> record) {
-          records3.add(activeSpan())
+          records3.add(AgentSpan.current())
         }
       })
 
     container4.setupMessageListener(new MessageListener<String, String>() {
         @Override
         void onMessage(ConsumerRecord<String, String> record) {
-          records4.add(activeSpan())
+          records4.add(AgentSpan.current())
         }
       })
 
@@ -234,7 +232,7 @@ class KafkaClientCustomPropagationConfigTest extends InstrumentationSpecificatio
     Headers header = new RecordHeaders()
 
     AgentSpan span = startSpan("kafka", KAFKA_PRODUCE)
-    activateSpan(span).withCloseable {
+    span.attachWithContext().withCloseable {
       for (String topic : SHARED_TOPIC) {
         ProducerRecord record = new ProducerRecord<>(
           topic,

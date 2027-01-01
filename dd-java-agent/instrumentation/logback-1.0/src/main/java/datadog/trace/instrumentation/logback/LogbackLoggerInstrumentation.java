@@ -6,8 +6,8 @@
 package datadog.trace.instrumentation.logback;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static java.util.Collections.singletonMap;
 import static net.bytebuddy.matcher.ElementMatchers.isBootstrapClassLoader;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
@@ -70,7 +70,7 @@ public class LogbackLoggerInstrumentation extends InstrumenterModule.ContextTrac
       if (event == null) {
         return;
       }
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
 
       if (span != null && traceConfig(span).isLogsInjectionEnabled()) {
         InstrumentationContext.get(ILoggingEvent.class, AgentSpanContext.class)

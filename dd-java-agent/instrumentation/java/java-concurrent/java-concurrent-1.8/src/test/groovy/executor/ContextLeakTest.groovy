@@ -1,7 +1,7 @@
 package executor
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import datadog.trace.agent.test.InstrumentationSpecification
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
@@ -22,7 +22,7 @@ class ContextLeakTest extends InstrumentationSpecification {
     }
     // submit a probe to check if the span is active or not
     tpe.submit {
-      parentSpanActive.set(AgentTracer.activeSpan()?.operationName == "span")
+      parentSpanActive.set(AgentSpan.current()?.operationName == "span")
     }.get()
 
     then: "the prestart time span did not leak into the worker"

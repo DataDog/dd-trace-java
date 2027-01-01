@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.caffeine;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 
 import datadog.context.ContextScope;
@@ -10,7 +9,7 @@ public class BoundedLocalCacheAdvice {
 
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static ContextScope enter() {
-    return activateSpan(noopSpan());
+    return noopSpan().attachWithContext();
   }
 
   @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

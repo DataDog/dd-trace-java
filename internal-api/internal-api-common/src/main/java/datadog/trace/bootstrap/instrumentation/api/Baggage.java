@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 
 /** Baggage are key/value store which propagate alongside {@link Context}. */
 public class Baggage implements ImplicitContextKeyed {
-  private static final ContextKey<Baggage> CONTEXT_KEY = named("baggage-key");
+  private static final ContextKey<Baggage> BAGGAGE_KEY = named("baggage-key");
   private final Map<String, String> items;
 
   /**
@@ -23,13 +23,22 @@ public class Baggage implements ImplicitContextKeyed {
   private String w3cHeader;
 
   /**
+   * Extracts the baggage from the current {@link Context}.
+   *
+   * @return the current baggage if existing, {@code null} otherwise.
+   */
+  public static @Nullable Baggage current() {
+    return Context.current().get(BAGGAGE_KEY);
+  }
+
+  /**
    * Gets baggage from context.
    *
    * @param context The context to get baggage from.
    * @return The baggage from the given context if any, {@code null} if none.
    */
   public static @Nullable Baggage fromContext(Context context) {
-    return context.get(CONTEXT_KEY);
+    return context.get(BAGGAGE_KEY);
   }
 
   /**
@@ -118,6 +127,6 @@ public class Baggage implements ImplicitContextKeyed {
 
   @Override
   public Context storeInto(@Nonnull Context context) {
-    return context.with(CONTEXT_KEY, this);
+    return context.with(BAGGAGE_KEY, this);
   }
 }

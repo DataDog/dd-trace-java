@@ -24,13 +24,13 @@ public class BlackholeSpanTest extends DDCoreJavaSpecification {
     CoreTracer tracer = tracerBuilder().withProperties(props).writer(writer).build();
     try {
       AgentSpan root = tracer.startSpan("test", "root");
-      ContextScope scope1 = tracer.activateSpan(root);
+      ContextScope scope1 = tracer.attach(tracer.currentContext().with(root));
       AgentSpan bh;
       AgentSpan ignored;
       AgentSpan child;
       try {
         bh = tracer.blackholeSpan();
-        ContextScope scope2 = tracer.activateSpan(bh);
+        ContextScope scope2 = tracer.attach(tracer.currentContext().with(bh));
         try {
           ignored = tracer.startSpan("test", "ignored");
           ignored.finish();

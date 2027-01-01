@@ -1,13 +1,13 @@
 package datadog.trace.instrumentation.jaxrs;
 
 import static datadog.context.Context.current;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.jaxrs.InjectAdapter.SETTER;
 import static datadog.trace.instrumentation.jaxrs.JaxRsClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.jaxrs.JaxRsClientDecorator.JAX_RS_CLIENT;
 import static datadog.trace.instrumentation.jaxrs.JaxRsClientDecorator.JAX_RS_CLIENT_CALL;
 
+import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import javax.annotation.Priority;
@@ -24,10 +24,11 @@ public class ClientTracingFilter implements ClientRequestFilter, ClientResponseF
   @Override
   public void filter(final ClientRequestContext requestContext) {
     final AgentSpan span = startSpan(JAX_RS_CLIENT.toString(), JAX_RS_CLIENT_CALL);
-    try (final ContextScope scope = activateSpan(span)) {
+    final Context context = current().with(span);
+    try (final ContextScope scope = context.attach()) {
       DECORATE.afterStart(span);
       DECORATE.onRequest(span, requestContext);
-      DECORATE.injectContext(current().with(span), requestContext.getHeaders(), SETTER);
+      DECORATE.injectContext(context, requestContext.getHeaders(), SETTER);
       requestContext.setProperty(SPAN_PROPERTY_NAME, span);
     }
   }

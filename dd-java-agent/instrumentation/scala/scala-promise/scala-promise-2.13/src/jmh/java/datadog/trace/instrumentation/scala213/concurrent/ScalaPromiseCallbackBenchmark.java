@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.scala213.concurrent;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.emptyList;
 
@@ -88,7 +86,7 @@ public class ScalaPromiseCallbackBenchmark {
     AgentSpan span = startSpan("benchmark", "scala.preflight");
     OrdinaryCallback ordinary = new OrdinaryCallback();
     Promise<Object> promise = Promise$.MODULE$.apply();
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       promise.future().onComplete(ordinary, executor);
     }
     promise.complete(result);
@@ -126,7 +124,7 @@ public class ScalaPromiseCallbackBenchmark {
     AgentSpan span = startSpan("benchmark", "scala.callback");
     FinishingCallback callback =
         exclude ? new SkippingFinishingCallback(span) : new FinishingCallback(span);
-    try (ContextScope ignored = activateSpan(span)) {
+    try (ContextScope ignored = span.attachWithContext()) {
       promise.future().onComplete(callback, executor);
     }
     if (!completed) {
@@ -160,7 +158,7 @@ public class ScalaPromiseCallbackBenchmark {
 
     @Override
     public Object apply(Try<Object> result) {
-      active = activeSpan();
+      active = AgentSpan.current();
       calls++;
       value = result.get();
       span.finish();
@@ -180,7 +178,7 @@ public class ScalaPromiseCallbackBenchmark {
 
     @Override
     public Object apply(Try<Object> result) {
-      span = activeSpan();
+      span = AgentSpan.current();
       return null;
     }
   }

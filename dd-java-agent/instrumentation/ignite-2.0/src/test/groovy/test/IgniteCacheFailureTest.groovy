@@ -1,8 +1,8 @@
 package test
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import static datadog.trace.agent.test.utils.TraceUtils.basicSpan
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 
 import datadog.trace.api.DDSpanTypes
 import datadog.trace.bootstrap.instrumentation.api.Tags
@@ -27,7 +27,7 @@ abstract class IgniteCacheFailureTest extends IgniteBaseTest {
     cache = igniteClient.getOrCreateCache("testCache")
     def cleanupSpan = runUnderTrace("cleanup") {
       cache.clear()
-      activeSpan()
+      AgentSpan.current()
     }
 
     TEST_WRITER.waitUntilReported(cleanupSpan as DDSpan)

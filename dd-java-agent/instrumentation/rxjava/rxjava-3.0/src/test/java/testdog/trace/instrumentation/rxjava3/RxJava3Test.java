@@ -6,8 +6,6 @@ import static datadog.trace.agent.test.assertions.TagsMatcher.error;
 import static datadog.trace.agent.test.assertions.TagsMatcher.tag;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.assertions.Matchers.validates;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -80,10 +78,10 @@ class RxJava3Test extends AbstractInstrumentationTest {
     @Trace(operationName = "trace-parent", resourceName = "trace-parent")
     @SuppressWarnings("unchecked")
     static Object assemblePublisherUnderTrace(Supplier<Object> publisherSupplier) {
-      traceParentId = activeSpan().getSpanId();
+      traceParentId = AgentSpan.current().getSpanId();
       AgentSpan span = startSpan("test", "publisher-parent");
       publisherParentId = span.getSpanId();
-      ContextScope scope = activateSpan(span);
+      ContextScope scope = span.attachWithContext();
 
       Object publisher = publisherSupplier.get();
       try {
@@ -102,10 +100,10 @@ class RxJava3Test extends AbstractInstrumentationTest {
 
     @Trace(operationName = "trace-parent", resourceName = "trace-parent")
     static void cancelUnderTrace(Supplier<Object> publisherSupplier) {
-      traceParentId = activeSpan().getSpanId();
+      traceParentId = AgentSpan.current().getSpanId();
       AgentSpan span = startSpan("test", "publisher-parent");
       publisherParentId = span.getSpanId();
-      ContextScope scope = activateSpan(span);
+      ContextScope scope = span.attachWithContext();
 
       // Normalize every reactive type to a Flowable so a single Subscriber can cancel the
       // subscription right away, exercising the cancellation path of each instrumentation.
@@ -148,7 +146,7 @@ class RxJava3Test extends AbstractInstrumentationTest {
 
     @Trace(operationName = "trace-parent", resourceName = "trace-parent")
     static Object runUnderTraceParent(Supplier<Object> work) {
-      traceParentId = activeSpan().getSpanId();
+      traceParentId = AgentSpan.current().getSpanId();
       return work.get();
     }
   }
@@ -498,7 +496,7 @@ class RxJava3Test extends AbstractInstrumentationTest {
 
       AgentSpan intermediate = startSpan("test", "intermediate");
       Worker.intermediateId = intermediate.getSpanId();
-      ContextScope scope = activateSpan(intermediate);
+      ContextScope scope = intermediate.attachWithContext();
       try {
         if (publisher instanceof Maybe) {
           return ((Maybe<Integer>) publisher).map(Worker::addTwo);

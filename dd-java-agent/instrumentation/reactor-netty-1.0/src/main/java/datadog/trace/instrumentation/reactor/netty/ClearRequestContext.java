@@ -54,7 +54,14 @@ public class ClearRequestContext implements Consumer<Connection> {
       return false; // Leave a live client span for Netty's error/close handler to finish.
     }
     if (attribute.compareAndSet(stored, null)) {
-      channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).compareAndSet(restoredParent, null);
+      Attribute<Context> parentAttribute = channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY);
+      Context parentContext = parentAttribute.get();
+      AgentSpan parentSpan = AgentSpan.fromContext(parentContext);
+      // Match the parent span to clear only this request's context.
+      // Netty uses a no-op span when the request has no parent.
+      if (parentSpan == parent || parentSpan == restoredParent) {
+        parentAttribute.compareAndSet(parentContext, null);
+      }
     }
     return true;
   }

@@ -4,7 +4,7 @@ import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.api.iast.propagation.PropagationModule;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import scala.Option;
@@ -41,7 +41,7 @@ public class TaintSingleParameterFunction<Magnet>
       value = option.get();
     }
 
-    IastContext ctx = IastContext.Provider.get(AgentTracer.activeSpan());
+    IastContext ctx = IastContext.Provider.get(AgentSpan.current());
     if (ctx == null) {
       return v1;
     }

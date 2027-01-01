@@ -9,17 +9,21 @@ import datadog.trace.api.llmobs.LLMObs;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.CoreTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * The agent manifest is carried inside the metadata tag under the reserved {@code _dd} namespace,
  * so metadata annotations and manifest annotations must not destroy each other in either order.
  */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class DDLLMObsSpanMetadataTest {
 
   private static final String METADATA_TAG = "_ml_obs_tag.metadata";

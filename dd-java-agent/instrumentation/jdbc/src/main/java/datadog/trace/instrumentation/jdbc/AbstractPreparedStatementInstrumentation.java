@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.nameStartsWith;
 import static datadog.trace.api.KnownTags.DD_DBM_TRACE_INJECTED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jdbc.JDBCDecorator.DATABASE_QUERY;
@@ -109,7 +108,7 @@ public abstract class AbstractPreparedStatementInstrumentation extends Instrumen
         DECORATE.onPreparedStatement(span, queryInfo);
         DECORATE.withBaseHash(span, dbInfo, oracleServiceHash);
 
-        return activateSpan(span);
+        return span.attachWithContext();
       } catch (SQLException e) {
         logSQLException(e);
         // if we can't get the connection for any reason

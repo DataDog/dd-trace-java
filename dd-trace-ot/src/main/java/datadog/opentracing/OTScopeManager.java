@@ -40,7 +40,7 @@ class OTScopeManager implements ScopeManager {
     }
 
     final AgentSpan agentSpan = converter.toAgentSpan(span);
-    final ContextScope agentScope = tracer.activateManualSpan(agentSpan);
+    final ContextScope agentScope = tracer.manualAttach(tracer.currentContext().with(agentSpan));
 
     return converter.toScope(agentScope, finishSpanOnClose);
   }
@@ -52,7 +52,7 @@ class OTScopeManager implements ScopeManager {
   @Deprecated
   @Override
   public Scope active() {
-    AgentSpan agentSpan = tracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.fromContext(tracer.currentContext());
     if (null == agentSpan) {
       return null;
     }
@@ -62,7 +62,7 @@ class OTScopeManager implements ScopeManager {
 
   @Override
   public Span activeSpan() {
-    return converter.toSpan(tracer.activeSpan());
+    return converter.toSpan(AgentSpan.fromContext(tracer.currentContext()));
   }
 
   static class OTScope implements Scope, TraceScope {
@@ -129,7 +129,7 @@ class OTScopeManager implements ScopeManager {
 
     @Override
     public void close() {
-      if (agentSpan == tracer.activeSpan()) {
+      if (agentSpan == AgentSpan.fromContext(tracer.currentContext())) {
         if (InstrumenterConfig.get().isLegacyContextManagerEnabled()) {
           tracer.closeActive();
         } else if (!unsupportedCloseLogged) {

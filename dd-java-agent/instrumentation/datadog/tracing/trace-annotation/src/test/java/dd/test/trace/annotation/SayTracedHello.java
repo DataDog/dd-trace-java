@@ -1,9 +1,8 @@
 package dd.test.trace.annotation;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.api.Trace;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -12,57 +11,57 @@ public class SayTracedHello {
 
   @Trace
   public static String sayHello() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
     return "hello!";
   }
 
   @Trace(resourceName = "WORLD")
   public static String sayHelloOnlyResourceSet() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
     return "hello!";
   }
 
   @Trace(operationName = "SAY_HA")
   public static String sayHA() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
-    activeSpan().setSpanType("DB");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setSpanType("DB");
     return "HA!!";
   }
 
   @Trace(operationName = "SAY_HA", resourceName = "EARTH")
   public static String sayHAWithResource() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
-    activeSpan().setSpanType("DB");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setSpanType("DB");
     return "HA EARTH!!";
   }
 
   @Trace(operationName = "NEW_TRACE")
   public static String sayHELLOsayHA() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test2");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test2");
     return sayHello() + sayHA();
   }
 
   @Trace(operationName = "NEW_TRACE", resourceName = "WORLD")
   public static String sayHELLOsayHAWithResource() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test2");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test2");
     return sayHello() + sayHA();
   }
 
   @Trace(operationName = "NEW_TRACE", resourceName = "WORLD")
   public static String sayHELLOsayHAMixedResourceChildren() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test2");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test2");
     return sayHello() + sayHAWithResource();
   }
 
   @Trace(measured = true)
   public static String sayHelloMeasured() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
     return "hello!";
   }
 
   @Trace(noParent = true)
   public static String sayHelloNoParent() {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
     return "hello!";
   }
 
@@ -78,7 +77,7 @@ public class SayTracedHello {
 
   @Trace
   public static CompletableFuture<String> sayHelloFuture(CountDownLatch latch) {
-    activeSpan().setTag(DDTags.SERVICE_NAME, "test");
+    AgentSpan.current().setTag(DDTags.SERVICE_NAME, "test");
     return CompletableFuture.supplyAsync(() -> {
       try {
         latch.await();

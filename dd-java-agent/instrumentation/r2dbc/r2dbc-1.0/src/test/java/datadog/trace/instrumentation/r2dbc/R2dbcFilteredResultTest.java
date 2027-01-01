@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.r2dbc;
 import static datadog.trace.agent.test.assertions.SpanMatcher.span;
 import static datadog.trace.agent.test.assertions.TraceMatcher.SORT_BY_START_TIME;
 import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.r2dbc.R2dbcInstrumentationTest.H2_QUERY;
 import static java.util.Collections.singletonList;
@@ -33,7 +32,7 @@ class R2dbcFilteredResultTest extends AbstractInstrumentationTest {
                     .create())
             .block(TIMEOUT);
     DDSpan parent = (DDSpan) startSpan("test", "parent");
-    try (ContextScope scope = activateSpan(parent)) {
+    try (ContextScope scope = parent.attachWithContext()) {
       assertEquals(
           singletonList(42),
           Flux.from(connection.createStatement("SELECT 42").execute())

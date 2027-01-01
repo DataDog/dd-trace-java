@@ -1,6 +1,5 @@
 package test.camel;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,18 +41,18 @@ class CamelLifecycleTest extends AbstractCamelTest {
             public void configure() {
               from("direct:outer")
                   .routeId("outer")
-                  .process(exchange -> outer.set((DDSpan) activeSpan()))
+                  .process(exchange -> outer.set((DDSpan) AgentSpan.current()))
                   .to("direct:inner")
                   .process(exchange -> {
                     assertNull(exchange.getProperty("business"));
                     assertTrue(inner.get().isFinished(), "the nested route has returned");
                     assertFalse(outer.get().isFinished());
-                    assertSame(outer.get(), activeSpan());
+                    assertSame(outer.get(), AgentSpan.current());
                   });
 
               from("direct:inner")
                   .routeId("inner")
-                  .process(exchange -> inner.set((DDSpan) activeSpan()))
+                  .process(exchange -> inner.set((DDSpan) AgentSpan.current()))
                   .removeProperties("*");
             }
           });
@@ -85,7 +84,7 @@ class CamelLifecycleTest extends AbstractCamelTest {
               from("seda:hop?concurrentConsumers=1")
                   .routeId("hop")
                   .process(exchange -> {
-                    observed.add((DDSpan) activeSpan());
+                    observed.add((DDSpan) AgentSpan.current());
                     int remaining = exchange.getMessage().getBody(Integer.class) - 1;
                     exchange.getMessage().setBody(remaining);
                     if (remaining == 0) {
@@ -144,11 +143,11 @@ class CamelLifecycleTest extends AbstractCamelTest {
             public void configure() {
               from("direct:outer")
                   .routeId("outer")
-                  .process(exchange -> outer.set(activeSpan()))
+                  .process(exchange -> outer.set(AgentSpan.current()))
                   .loop(invocations)
                   .to("direct:inner")
                   .process(exchange -> {
-                    assertSame(outer.get(), activeSpan());
+                    assertSame(outer.get(), AgentSpan.current());
                     assertSame(unitOfWork.get(), exchange.getUnitOfWork());
                     assertFalse(unitOfWork.get().done, "the outer exchange must still be live");
                     retainedAfterNestedRoutes.add(unitOfWork.get().retainedRouteSynchronizations());
@@ -222,12 +221,12 @@ class CamelLifecycleTest extends AbstractCamelTest {
             public void configure() {
               from("direct:stopping")
                   .routeId("stopping")
-                  .process(exchange -> outer.set((DDSpan) activeSpan()))
+                  .process(exchange -> outer.set((DDSpan) AgentSpan.current()))
                   .to("direct:inner")
                   .process(exchange -> {
                     assertTrue(inner.get().isFinished(), "the nested route has returned");
                     assertFalse(outer.get().isFinished());
-                    assertSame(outer.get(), activeSpan());
+                    assertSame(outer.get(), AgentSpan.current());
                     DDSpan span = (DDSpan) startSpan("test", "after-inner");
                     afterInner.set(span);
                     span.finish();
@@ -235,7 +234,7 @@ class CamelLifecycleTest extends AbstractCamelTest {
               from("direct:inner")
                   .routeId("inner")
                   .process(exchange -> {
-                    inner.set((DDSpan) activeSpan());
+                    inner.set((DDSpan) AgentSpan.current());
                     stopping.set(true);
                   });
             }

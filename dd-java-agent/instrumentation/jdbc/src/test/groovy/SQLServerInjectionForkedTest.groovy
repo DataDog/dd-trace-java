@@ -112,7 +112,7 @@ class SQLServerMutedContextInfoForkedTest extends InjectionForkedTest {
     TraceUtils.runUnderTrace("parent") {
       (connection.createStatement() as TestStatement).executeQuery(query)
     }
-    def scope = AgentTracer.activateSpan(AgentTracer.blackholeSpan())
+    def scope = AgentTracer.blackholeSpan().attachWithContext()
     try {
       (connection.createStatement() as TestStatement).executeQuery(query)
     } finally {

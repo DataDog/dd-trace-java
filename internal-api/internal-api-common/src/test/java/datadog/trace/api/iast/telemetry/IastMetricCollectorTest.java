@@ -6,7 +6,10 @@ import static datadog.trace.api.iast.telemetry.IastMetric.TRACE_METRIC_PREFIX;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,6 +24,8 @@ import datadog.trace.api.iast.telemetry.IastMetricCollector.IastMetricData;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer.TracerAPI;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -36,9 +41,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class IastMetricCollectorTest {
 
   private static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
@@ -58,9 +65,10 @@ class IastMetricCollectorTest {
     ctx = mock(RequestContext.class);
     when(ctx.getData(IAST)).thenReturn(iastCtx);
     span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getRequestContext()).thenReturn(ctx);
     api = mock(TracerAPI.class);
-    when(api.activeSpan()).thenReturn(span);
+    when(api.currentContext()).thenReturn(span);
     AgentTracer.forceRegister(api);
   }
 
@@ -163,11 +171,12 @@ class IastMetricCollectorTest {
     IastMetricCollector.add(requestMetric, tag, value);
 
     // request metrics require access to the request context
-    verify(api).activeSpan();
+    verify(api).currentContext();
     verify(span).getRequestContext();
     verify(ctx).getData(IAST);
     verify(iastCtx).getMetricCollector();
     verify(requestCollector).addMetric(requestMetric, tag, value);
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(api, span, ctx, iastCtx, requestCollector);
 
     clearInvocations(api, span, ctx, iastCtx, requestCollector);
@@ -177,6 +186,7 @@ class IastMetricCollectorTest {
     verify(ctx).getData(IAST);
     verify(iastCtx).getMetricCollector();
     verify(requestCollector).addMetric(requestMetric, tag, value);
+    verify(span, atLeast(0)).get(any());
     verifyNoMoreInteractions(api, span, ctx, iastCtx, requestCollector);
   }
 

@@ -174,7 +174,7 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
 
     AgentSpan span = tracer.startSpan("test", "op");
-    ContextScope active = tracer.activateSpan(span);
+    ContextScope active = tracer.attach(tracer.currentContext().with(span));
     // Same-span reuse resolves the continuation before resume() returns.
     ContextContinuation continuation = tracer.capture(span);
     ContextScope reused = continuation.resume();
@@ -469,8 +469,8 @@ class ScopeDiagnosticsIntegrationTest {
     ScopeDiagnostics.startRecording();
     AgentSpan outerSpan = tracer.startSpan("test", "outer");
     AgentSpan innerSpan = tracer.startSpan("test", "inner");
-    ContextScope outer = tracer.activateSpan(outerSpan);
-    ContextScope inner = tracer.activateSpan(innerSpan);
+    ContextScope outer = tracer.attach(tracer.currentContext().with(outerSpan));
+    ContextScope inner = tracer.attach(tracer.currentContext().with(innerSpan));
     try {
       assertEquals(0, ScopeDiagnostics.report().closeWrongThreadCount());
       String closingThread = Thread.currentThread().getName();

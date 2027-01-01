@@ -163,7 +163,7 @@ abstract class MutedInjectionTest extends InjectionTest {
   String executeMuted() {
     def connection = new TestConnection(false)
     def statement = connection.createStatement() as TestStatement
-    def scope = AgentTracer.activateSpan(AgentTracer.blackholeSpan())
+    def scope = AgentTracer.blackholeSpan().attachWithContext()
     try {
       statement.executeQuery(query)
     } finally {

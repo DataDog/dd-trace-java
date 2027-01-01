@@ -1,7 +1,5 @@
 package datadog.trace.instrumentation.azure.cosmos;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -51,11 +49,11 @@ class TracingCosmosSubscriberTest extends AbstractInstrumentationTest {
 
     AgentSpan parent = startSpan("test", "parent");
     AgentSpan request;
-    try (ContextScope ignored = activateSpan(parent)) {
+    try (ContextScope ignored = parent.attachWithContext()) {
       Context parentContext = Context.current();
       request = startSpan("azure-cosmos", "cosmosdb.query");
       // TracingCosmosMono subscribes with the request span active
-      try (ContextScope active = activateSpan(request)) {
+      try (ContextScope active = request.attachWithContext()) {
         new TracingCosmosSubscriber(downstream, request, parentContext).onSubscribe(transport);
       }
     }
@@ -68,7 +66,7 @@ class TracingCosmosSubscriberTest extends AbstractInstrumentationTest {
   }
 
   private static long activeSpanId() {
-    AgentSpan span = activeSpan();
+    AgentSpan span = AgentSpan.current();
     return span == null ? 0 : span.getSpanId();
   }
 }

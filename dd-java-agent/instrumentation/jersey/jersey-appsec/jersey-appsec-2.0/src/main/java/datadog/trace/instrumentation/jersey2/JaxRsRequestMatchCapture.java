@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.jersey2;
 import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import datadog.trace.api.appsec.route.JaxRsRequestMatch;
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
@@ -62,7 +61,7 @@ public final class JaxRsRequestMatchCapture {
   public static void capture(Object routingContext, URI baseUri, ResourceMethod resourceMethod) {
     try {
       if (baseUri != null) {
-        capture(activeSpan(), routingContext, baseUri, handlingMethod(resourceMethod));
+        capture(AgentSpan.current(), routingContext, baseUri, handlingMethod(resourceMethod));
       }
     } catch (Throwable t) {
       log.debug(EXCLUDE_TELEMETRY, "Failed to capture the JAX-RS request match", t);

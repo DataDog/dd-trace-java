@@ -8,7 +8,6 @@ import org.hibernate.ReplicationMode
 import org.hibernate.Session
 import spock.lang.Shared
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan
 
@@ -467,7 +466,7 @@ class SessionTest extends AbstractHibernateTest {
   def "test hibernate overlapping Sessions"() {
     setup:
 
-    ContextScope scope = activateSpan(startSpan("test", "overlapping Sessions"))
+    ContextScope scope = startSpan("test", "overlapping Sessions").attachWithContext()
 
     def session1 = sessionFactory.openSession()
     session1.beginTransaction()

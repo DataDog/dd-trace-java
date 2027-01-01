@@ -5,10 +5,9 @@ import static datadog.trace.agent.tooling.InstrumenterModule.TargetSystem.CONTEX
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.hasInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jms.JMSDecorator.JMS_PRODUCE;
 import static datadog.trace.instrumentation.jms.JMSDecorator.PRODUCER_DECORATE;
@@ -115,7 +114,7 @@ public final class JMSMessageProducerInstrumentation
       if (JMSDecorator.canInject(message) && TIME_IN_QUEUE_ENABLED && null != producerState) {
         SETTER.injectTimeInQueue(message, producerState);
       }
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -138,7 +137,7 @@ public final class JMSMessageProducerInstrumentation
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static void onEnter(
         @Advice.Argument(0) final Message message, @Advice.This final MessageProducer producer) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span == null) return;
       if (JMSDecorator.canInject(message) && Config.get().isJmsPropagationEnabled()) {
         MessageProducerState producerState =
@@ -188,7 +187,7 @@ public final class JMSMessageProducerInstrumentation
           SETTER.injectTimeInQueue(message, producerState);
         }
       }
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
@@ -212,7 +211,7 @@ public final class JMSMessageProducerInstrumentation
     public static void onEnter(
         @Advice.Argument(0) final Destination destination,
         @Advice.Argument(1) final Message message) {
-      AgentSpan span = activeSpan();
+      AgentSpan span = currentSpan();
       if (span == null) return;
       if (JMSDecorator.canInject(message) && Config.get().isJmsPropagationEnabled()) {
         String destinationName = PRODUCER_DECORATE.getDestinationName(destination);

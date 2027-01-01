@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +23,8 @@ import datadog.trace.api.gateway.RequestContextSlot;
 import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.net.URI;
@@ -28,6 +32,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -41,6 +46,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * outcome of the blocking action is reported to the {@link AppSecContext}, which resolves the block
  * tag of the {@code rasp.rule.match} metric.
  */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class FileIORaspHelperBlockingTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -78,6 +84,7 @@ class FileIORaspHelperBlockingTest {
     when(reqCtx.<Object>getData(RequestContextSlot.APPSEC)).thenReturn(appSecCtx);
 
     AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getRequestContext()).thenReturn(reqCtx);
 
     @SuppressWarnings("unchecked")
@@ -89,7 +96,7 @@ class FileIORaspHelperBlockingTest {
     when(callbackProvider.getCallback(EVENTS.fileWritten())).thenReturn((ctx, path) -> flow);
 
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     when(tracer.getCallbackProvider(RequestContextSlot.APPSEC)).thenReturn(callbackProvider);
     AgentTracer.forceRegister(tracer);
   }

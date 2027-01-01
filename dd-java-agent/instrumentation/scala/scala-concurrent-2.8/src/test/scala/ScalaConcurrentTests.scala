@@ -1,6 +1,6 @@
+import datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentSpan
 import datadog.trace.agent.test.InstrumentationSpecification.blockUntilChildSpansFinished
 import datadog.trace.api.Trace
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer.{activeSpan}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration._
@@ -24,7 +24,7 @@ class ScalaConcurrentTests {
     }
     badFuture.onComplete(t => tracedChild("bad complete"))
 
-    blockUntilChildSpansFinished(activeSpan(), 4)
+    blockUntilChildSpansFinished(currentSpan(), 4)
     return 5
   }
 
@@ -39,7 +39,7 @@ class ScalaConcurrentTests {
       }.onComplete(_ => tracedChild("callback"))
     )
 
-    blockUntilChildSpansFinished(activeSpan(), 1)
+    blockUntilChildSpansFinished(currentSpan(), 1)
     return 2
   }
 
@@ -65,7 +65,7 @@ class ScalaConcurrentTests {
     afterPromise2.onComplete(_ => tracedChild("keptPromise2"))
     failedAfterPromise.onComplete(_ => tracedChild("brokenPromise"))
 
-    blockUntilChildSpansFinished(activeSpan(), 4)
+    blockUntilChildSpansFinished(currentSpan(), 4)
     return 5
   }
 
@@ -92,7 +92,7 @@ class ScalaConcurrentTests {
     )
     Await.result(completedVal, 30.seconds)
 
-    blockUntilChildSpansFinished(activeSpan(), 3)
+    blockUntilChildSpansFinished(currentSpan(), 3)
     return 4
   }
 
@@ -115,12 +115,12 @@ class ScalaConcurrentTests {
       case e: Exception => {}
     }
 
-    blockUntilChildSpansFinished(activeSpan(), 1)
+    blockUntilChildSpansFinished(currentSpan(), 1)
     return 2
   }
 
   @Trace
   def tracedChild(opName: String): Unit = {
-    activeSpan().setSpanName(opName)
+    currentSpan().setSpanName(opName)
   }
 }

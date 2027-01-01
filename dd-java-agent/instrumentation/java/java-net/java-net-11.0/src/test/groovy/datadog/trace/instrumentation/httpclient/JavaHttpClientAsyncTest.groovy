@@ -1,5 +1,6 @@
 package datadog.trace.instrumentation.httpclient
 
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
@@ -10,7 +11,6 @@ import java.util.concurrent.atomic.AtomicReference
 import static datadog.trace.agent.test.server.http.TestHttpServer.httpServer
 import static datadog.trace.agent.test.utils.PortUtils.UNUSABLE_PORT
 import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static java.util.concurrent.TimeUnit.SECONDS
 
 import java.net.http.HttpRequest
@@ -58,10 +58,10 @@ class JavaHttpClientAsyncTest extends JavaHttpClientTest {
 
     when:
     def downstream = runUnderTrace("caller") {
-      caller.set(activeSpan())
+      caller.set(AgentSpan.current())
       def response = client.sendAsync(HttpRequest.newBuilder(uri).build(), handler)
       response.handle { result, error ->
-        callbackParent.set(activeSpan())
+        callbackParent.set(AgentSpan.current())
         runUnderTrace("downstream") { }
         [result, error]
       }
@@ -122,7 +122,7 @@ class JavaHttpClientAsyncTest extends JavaHttpClientTest {
 
     @Override
     void onNext(List<ByteBuffer> bytes) {
-      receivedUnderClient &= activeSpan()?.operationName?.toString() == "http.request"
+      receivedUnderClient &= AgentSpan.current()?.operationName?.toString() == "http.request"
       delegate.onNext(bytes)
     }
 
@@ -133,7 +133,7 @@ class JavaHttpClientAsyncTest extends JavaHttpClientTest {
 
     @Override
     void onComplete() {
-      bodyParent.set(activeSpan())
+      bodyParent.set(AgentSpan.current())
       runUnderTrace("body") { }
       delegate.onComplete()
     }

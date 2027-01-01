@@ -7,7 +7,6 @@ import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static datadog.trace.api.DDTags.LANGUAGE_TAG_KEY;
 import static datadog.trace.api.DDTags.LANGUAGE_TAG_VALUE;
 import static datadog.trace.api.config.TraceInstrumentationConfig.HTTP_SERVER_ROUTE_BASED_NAMING;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE;
 import static datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities.HTTP_PATH_NORMALIZER;
 import static datadog.trace.bootstrap.instrumentation.api.ResourceNamePriorities.HTTP_SERVER_CONFIG_PATTERN_MATCH;
@@ -19,6 +18,7 @@ import static datadog.trace.test.junit.utils.assertions.Matchers.matches;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 
 import datadog.trace.agent.test.AbstractInstrumentationTest;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -54,17 +54,17 @@ public class JakartaRsRoutePropagationTest extends AbstractInstrumentationTest {
     runUnderTrace(
         "netty.request",
         () -> {
-          activeSpan().setTag(Tags.COMPONENT, "netty");
-          activeSpan().setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
-          HTTP_RESOURCE_DECORATOR.withRoute(activeSpan(), "POST", initialRoute);
-          activeSpan().setResourceName(initialResource, priority);
+          AgentSpan.current().setTag(Tags.COMPONENT, "netty");
+          AgentSpan.current().setTag(Tags.SPAN_KIND, Tags.SPAN_KIND_SERVER);
+          HTTP_RESOURCE_DECORATOR.withRoute(AgentSpan.current(), "POST", initialRoute);
+          AgentSpan.current().setResourceName(initialResource, priority);
           return runUnderTrace(
               "vertx.route-handler",
               () -> {
-                activeSpan().setTag(Tags.COMPONENT, "vertx");
+                AgentSpan.current().setTag(Tags.COMPONENT, "vertx");
                 if (handlerKind != null) {
-                  activeSpan().setTag(Tags.SPAN_KIND, handlerKind);
-                  activeSpan().setTag(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
+                  AgentSpan.current().setTag(Tags.SPAN_KIND, handlerKind);
+                  AgentSpan.current().setTag(LANGUAGE_TAG_KEY, LANGUAGE_TAG_VALUE);
                 }
                 NestedResource subResource = resource.call();
                 if (subResource != null) {

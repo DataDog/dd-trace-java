@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.liberty.appsec;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 
 import com.ibm.ws.http.channel.internal.inbound.HttpInboundServiceContextImpl;
 import com.ibm.wsspi.bytebuffer.WsByteBuffer;
@@ -63,7 +62,7 @@ public class LibertyBlockingHelper {
     }
 
     if (span == null) {
-      span = activeSpan();
+      span = AgentSpan.current();
     }
     if (span == null) {
       return null;

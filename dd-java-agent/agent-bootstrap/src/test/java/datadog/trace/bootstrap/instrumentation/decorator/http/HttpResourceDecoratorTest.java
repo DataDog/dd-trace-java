@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import datadog.context.ContextScope;
 import datadog.trace.api.normalize.HttpResourceNames;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.core.CoreTracer;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import java.lang.reflect.Method;
@@ -45,7 +44,7 @@ class HttpResourceDecoratorTest {
     AgentSpan span = tracer.startSpan("test", "test");
 
     // when
-    ContextScope scope = AgentTracer.activateSpan(span);
+    ContextScope scope = span.attachWithContext();
     decorator().withRoute(span, "GET", "/not-the-resource-name");
     scope.close();
     span.finish();

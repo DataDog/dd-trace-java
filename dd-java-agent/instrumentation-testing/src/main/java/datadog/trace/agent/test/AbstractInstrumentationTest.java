@@ -236,7 +236,7 @@ public abstract class AbstractInstrumentationTest {
   }
 
   protected void blockUntilChildSpansFinished(int numberOfSpans) {
-    blockUntilChildSpansFinished(tracer.activeSpan(), numberOfSpans);
+    blockUntilChildSpansFinished(AgentSpan.current(), numberOfSpans);
   }
 
   static void blockUntilChildSpansFinished(AgentSpan span, int numberOfSpans) {

@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.jaxws2;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.declaresAnnotation;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.HierarchyMatchers.implementsInterface;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromScope;
 import static datadog.trace.instrumentation.jaxws2.WebServiceProviderDecorator.DECORATE;
@@ -67,7 +66,7 @@ public final class WebServiceProviderInstrumentation extends InstrumenterModule.
       span.setMeasured(true);
       DECORATE.onJaxWsSpan(span, thiz.getClass(), method);
       DECORATE.afterStart(span);
-      return activateSpan(span);
+      return span.attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

@@ -5,7 +5,6 @@ import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_EXPERIMENTAL_FEAT
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_OPENLINEAGE_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_DATABRICKS_TASK_IDLE_TIMEOUT_SECONDS;
 import static datadog.trace.api.config.GeneralConfig.DATA_JOBS_SPARK_SPAN_LINKS_ENABLED;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -172,7 +171,7 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   void ignoresAmbientActiveSpan() throws Exception {
     AgentSpan ambient = startSpan("test", "ambient");
     DDTraceId reservedTraceId;
-    try (ContextScope ignored = activateSpan(ambient)) {
+    try (ContextScope ignored = ambient.attachWithContext()) {
       MinimalSparkListener listener =
           new MinimalSparkListener(new SparkConf(false), "ambient-context", "test");
       reservedTraceId = listener.getTraceIdForOpenLineage();

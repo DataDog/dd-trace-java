@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -39,7 +38,6 @@ import datadog.trace.api.scopemanager.ExtendedScopeListener;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
-import datadog.trace.bootstrap.instrumentation.api.NoopScope;
 import datadog.trace.bootstrap.instrumentation.api.ProfilingContextIntegration;
 import datadog.trace.common.writer.ListWriter;
 import datadog.trace.core.CoreTracer;
@@ -286,7 +284,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
   @Test
   void nonDdspanActivationResultsInAContinuableScope() {
-    ContextScope scope = scopeManager.activateSpan(noopSpan());
+    ContextScope scope = scopeManager.attach(scopeManager.currentContext().with(noopSpan()));
 
     assertSame(scope, scopeManager.active());
     assertInstanceOf(ContinuableScope.class, scope);
@@ -297,18 +295,14 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   }
 
   @Test
-  void activatingNullSpanReturnsNoopScopeAndDoesNotCorruptStack() {
-    ContextScope nullScope = scopeManager.activateSpan(null);
-
-    assertInstanceOf(NoopScope.class, nullScope);
+  void activatingNullSpanWithoutScopeDoesNotCorruptStack() {
+    tracer.activateSpanWithoutScope(null);
     assertNull(scopeManager.active());
-
-    nullScope.close();
 
     // a subsequent activation on the same thread must not NPE, even though the noop
     // activation above never pushed a scope with a null context onto the stack
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     assertSame(scope, scopeManager.active());
     assertSame(span, AgentSpan.fromContext(scope.context()));
@@ -328,7 +322,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void simpleScopeAndSpanLifecycle() throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     assertSame(span, AgentSpan.fromScope(scope));
     assertFalse(spanFinished(AgentSpan.fromScope(scope)));
@@ -354,9 +348,9 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void setsParentAsCurrentUponClose() {
     AgentSpan parentSpan = tracer.buildSpan("test", "parent").start();
-    ContextScope parentScope = tracer.activateSpan(parentSpan);
+    ContextScope parentScope = tracer.attach(tracer.currentContext().with(parentSpan));
     AgentSpan childSpan = tracer.buildSpan("test", "child").start();
-    ContextScope childScope = tracer.activateSpan(childSpan);
+    ContextScope childScope = tracer.attach(tracer.currentContext().with(childSpan));
 
     assertSame(childScope, scopeManager.active());
     assertEquals(
@@ -377,9 +371,9 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void setsParentAsCurrentUponCloseWithNoopChild() {
     AgentSpan parentSpan = tracer.buildSpan("test", "parent").start();
-    ContextScope parentScope = tracer.activateSpan(parentSpan);
+    ContextScope parentScope = tracer.attach(tracer.currentContext().with(parentSpan));
     AgentSpan childSpan = noopSpan();
-    ContextScope childScope = tracer.activateSpan(childSpan);
+    ContextScope childScope = tracer.attach(tracer.currentContext().with(childSpan));
 
     assertSame(childScope, scopeManager.active());
 
@@ -393,7 +387,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void captureReturnsNoopContinuationWhenDisabled() {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    tracer.activateSpan(span);
+    tracer.attach(tracer.currentContext().with(span));
     Context.setCaptureEnabled(false);
     ContextContinuation continuation = Context.current().capture();
 
@@ -411,7 +405,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void continuationCancelDoesNotCloseParentScope() {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
 
     assertNotNull(continuation);
@@ -425,7 +419,8 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void testContinuationDoesNotHaveHardReferenceOnScope() throws InterruptedException {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    AtomicReference<ContextScope> scopeRef = new AtomicReference<>(tracer.activateSpan(span));
+    AtomicReference<ContextScope> scopeRef =
+        new AtomicReference<>(tracer.attach(tracer.currentContext().with(span)));
     ContextContinuation continuation = Context.current().capture();
 
     assertNotNull(continuation);
@@ -449,7 +444,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   void hardReferenceOnContinuationDoesNotPreventTraceFromReporting(boolean autoClose)
       throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
 
     assertNotNull(continuation);
@@ -472,9 +467,9 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void continuationRestoresTrace() throws Exception {
     AgentSpan parentSpan = tracer.buildSpan("test", "parent").start();
-    ContextScope parentScope = tracer.activateSpan(parentSpan);
+    ContextScope parentScope = tracer.attach(tracer.currentContext().with(parentSpan));
     AgentSpan childSpan = tracer.buildSpan("test", "child").start();
-    ContextScope childScope = tracer.activateSpan(childSpan);
+    ContextScope childScope = tracer.attach(tracer.currentContext().with(childSpan));
 
     ContextContinuation continuation = Context.current().capture();
     childScope.close();
@@ -527,7 +522,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   void continuationAllowsAddingSpansEvenAfterOtherSpansWereCompleted() throws Exception {
     // creating and activating a continuation
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
     scope.close();
     span.finish();
@@ -543,7 +538,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     // creating a new child span under a continued scope
     AgentSpan childSpan = tracer.buildSpan("test", "child").start();
-    ContextScope childScope = tracer.activateSpan(childSpan);
+    ContextScope childScope = tracer.attach(tracer.currentContext().with(childSpan));
     childScope.close();
     childSpan.finish();
 
@@ -567,13 +562,13 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     when(profilingContext.newScopeState(any())).thenReturn(localState);
     clearInvocations(profilingContext);
 
-    ContextScope scope1 = scopeManager.activateSpan(span);
+    ContextScope scope1 = scopeManager.attach(scopeManager.currentContext().with(span));
 
     assertEvents(Arrays.asList(ACTIVATE));
     verify(profilingContext, times(1)).newScopeState(any());
     clearInvocations(profilingContext);
 
-    ContextScope scope2 = scopeManager.activateSpan(span);
+    ContextScope scope2 = scopeManager.attach(scopeManager.currentContext().with(span));
 
     // Activating the same span multiple times does not create a new scope
     assertEvents(Arrays.asList(ACTIVATE));
@@ -596,13 +591,13 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void openingAndClosingMultipleScopes() {
     AgentSpan span = tracer.buildSpan("test", "foo").start();
-    ContextScope continuableScope = tracer.activateSpan(span);
+    ContextScope continuableScope = tracer.attach(tracer.currentContext().with(span));
 
     assertInstanceOf(ContinuableScope.class, continuableScope);
     assertEvents(Arrays.asList(ACTIVATE));
 
     AgentSpan childSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope childDDScope = tracer.activateSpan(childSpan);
+    ContextScope childDDScope = tracer.attach(tracer.currentContext().with(childSpan));
 
     assertInstanceOf(ContinuableScope.class, childDDScope);
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
@@ -621,10 +616,10 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void closingScopeOutOfOrderSimple() {
     AgentSpan firstSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope firstScope = tracer.activateSpan(firstSpan);
+    ContextScope firstScope = tracer.attach(tracer.currentContext().with(firstSpan));
 
     AgentSpan secondSpan = tracer.buildSpan("test", "bar").start();
-    ContextScope secondScope = tracer.activateSpan(secondSpan);
+    ContextScope secondScope = tracer.attach(tracer.currentContext().with(secondSpan));
 
     firstSpan.finish();
     firstScope.close();
@@ -655,13 +650,13 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void closingScopeOutOfOrderComplex() {
     // Events are checked twice in each case to ensure a call to
-    // scopeManager.active() or tracer.activeSpan() doesn't change the count
+    // scopeManager.active() or AgentSpan.current() doesn't change the count
 
     AgentSpan firstSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope firstScope = tracer.activateSpan(firstSpan);
+    ContextScope firstScope = tracer.attach(tracer.currentContext().with(firstSpan));
 
     assertEvents(Arrays.asList(ACTIVATE));
-    assertSame(firstSpan, tracer.activeSpan());
+    assertSame(firstSpan, AgentSpan.current());
     assertSame(firstScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE));
     verify(profilingContext, times(1)).onRootSpanStarted(any());
@@ -672,10 +667,10 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     clearInvocations(profilingContext);
 
     AgentSpan secondSpan = tracer.buildSpan("test", "bar").start();
-    ContextScope secondScope = tracer.activateSpan(secondSpan);
+    ContextScope secondScope = tracer.attach(tracer.currentContext().with(secondSpan));
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
-    assertSame(secondSpan, tracer.activeSpan());
+    assertSame(secondSpan, AgentSpan.current());
     assertSame(secondScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
     verify(profilingContext, times(1)).encodeOperationName("bar");
@@ -684,10 +679,10 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     clearInvocations(profilingContext);
 
     AgentSpan thirdSpan = tracer.buildSpan("test", "quux").start();
-    ContextScope thirdScope = tracer.activateSpan(thirdSpan);
+    ContextScope thirdScope = tracer.attach(tracer.currentContext().with(thirdSpan));
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE));
-    assertSame(thirdSpan, tracer.activeSpan());
+    assertSame(thirdSpan, AgentSpan.current());
     assertSame(thirdScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE));
     verify(profilingContext, times(1)).encodeOperationName("quux");
@@ -698,7 +693,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     secondScope.close();
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE));
-    assertSame(thirdSpan, tracer.activeSpan());
+    assertSame(thirdSpan, AgentSpan.current());
     assertSame(thirdScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE));
     verifyNoMoreInteractions(profilingContext);
@@ -707,7 +702,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     thirdScope.close();
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE, CLOSE, CLOSE, ACTIVATE));
-    assertSame(firstSpan, tracer.activeSpan());
+    assertSame(firstSpan, AgentSpan.current());
     assertSame(firstScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE, ACTIVATE, CLOSE, CLOSE, ACTIVATE));
     verifyNoMoreInteractions(profilingContext);
@@ -727,21 +722,21 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     AgentSpan span = tracer.buildSpan("test", "test").start();
     clearInvocations(profilingContext);
 
-    ContextScope scope1 = scopeManager.activateSpan(span);
+    ContextScope scope1 = scopeManager.attach(scopeManager.currentContext().with(span));
 
     assertEvents(Arrays.asList(ACTIVATE));
 
-    ContextScope scope2 = scopeManager.activateSpan(span);
+    ContextScope scope2 = scopeManager.attach(scopeManager.currentContext().with(span));
 
     // Activating the same span multiple times does not create a new scope
     assertEvents(Arrays.asList(ACTIVATE));
     clearInvocations(profilingContext);
 
     AgentSpan thirdSpan = tracer.buildSpan("test", "quux").start();
-    ContextScope thirdScope = tracer.activateSpan(thirdSpan);
+    ContextScope thirdScope = tracer.attach(tracer.currentContext().with(thirdSpan));
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
-    assertSame(thirdSpan, tracer.activeSpan());
+    assertSame(thirdSpan, AgentSpan.current());
     assertSame(thirdScope, scopeManager.active());
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
     verify(profilingContext, times(1)).encodeOperationName("quux");
@@ -772,7 +767,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void closingAContinuedScopeOutOfOrderCancelsTheContinuation() throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
     scope.close();
     span.finish();
@@ -784,7 +779,8 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope continuedScope = continuation.resume();
 
     AgentSpan secondSpan = tracer.buildSpan("test", "test2").start();
-    ContextScope secondScope = (ContinuableScope) tracer.activateSpan(secondSpan);
+    ContextScope secondScope =
+        (ContinuableScope) tracer.attach(tracer.currentContext().with(secondSpan));
 
     assertSame(secondScope, scopeManager.active());
 
@@ -807,7 +803,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     tracer.addTraceInterceptor(interceptor);
 
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     scope.close();
     span.finish();
 
@@ -823,7 +819,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     // completing another scope lifecycle
     AgentSpan span2 = tracer.buildSpan("test", "test").start();
-    ContextScope scope2 = tracer.activateSpan(span2);
+    ContextScope scope2 = tracer.attach(tracer.currentContext().with(span2));
 
     assertSame(scope2, scopeManager.active());
 
@@ -848,7 +844,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     tracer.addTraceInterceptor(interceptor);
 
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
     scope.close();
     span.finish();
@@ -873,7 +869,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     // completing another async scope lifecycle
     AgentSpan span2 = tracer.buildSpan("test", "test").start();
-    ContextScope scope2 = tracer.activateSpan(span2);
+    ContextScope scope2 = tracer.attach(tracer.currentContext().with(span2));
     ContextContinuation continuation2 = Context.current().capture();
 
     assertNotNull(continuation2);
@@ -899,7 +895,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     AgentSpan span = tracer.buildSpan("test", "test").start();
     long start = System.nanoTime();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     AtomicReference<ContextContinuation> continuation =
         new AtomicReference<>(Context.current().capture());
     scope.close();
@@ -942,7 +938,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   void scopeListenerShouldBeNotifiedAboutTheCurrentlyActiveScope() {
     AgentSpan span = tracer.buildSpan("test", "test").start();
 
-    ContextScope scope = scopeManager.activateSpan(span);
+    ContextScope scope = scopeManager.attach(scopeManager.currentContext().with(span));
 
     assertEvents(Arrays.asList(ACTIVATE));
 
@@ -964,7 +960,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   void extendedScopeListenerShouldBeNotifiedAboutTheCurrentlyActiveScope() {
     AgentSpan span = tracer.buildSpan("test", "test").start();
 
-    ContextScope scope = scopeManager.activateSpan(span);
+    ContextScope scope = scopeManager.attach(scopeManager.currentContext().with(span));
 
     assertEvents(Arrays.asList(ACTIVATE));
 
@@ -1012,13 +1008,13 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     scopeManager.addScopeListener(secondEventCountingListener);
 
     AgentSpan span = tracer.buildSpan("test", "foo").start();
-    ContextScope continuableScope = tracer.activateSpan(span);
+    ContextScope continuableScope = tracer.attach(tracer.currentContext().with(span));
 
     assertEvents(Arrays.asList(ACTIVATE));
     assertEquals(Arrays.asList(ACTIVATE), secondEventCountingListener.events);
 
     AgentSpan childSpan = tracer.buildSpan("test", "foo").start();
-    ContextScope childDDScope = tracer.activateSpan(childSpan);
+    ContextScope childDDScope = tracer.attach(tracer.currentContext().with(childSpan));
 
     assertEvents(Arrays.asList(ACTIVATE, ACTIVATE));
     assertEquals(Arrays.asList(ACTIVATE, ACTIVATE), secondEventCountingListener.events);
@@ -1058,9 +1054,9 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
       final int taskIndex = i;
       futures[i] =
           executor.submit(() -> {
-            ContextScope scope = tracer.activateSpan(span);
+            ContextScope scope = tracer.attach(tracer.currentContext().with(span));
             AgentSpan child = tracer.buildSpan("test", "foo" + taskIndex).start();
-            ContextScope childScope = tracer.activateSpan(child);
+            ContextScope childScope = tracer.attach(tracer.currentContext().with(child));
             try {
               Thread.sleep(100);
             } catch (InterruptedException ignored) {
@@ -1088,29 +1084,29 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
-    assertSame(span, scopeManager.activeSpan());
+    assertNotSame(context, scopeManager.currentContext());
+    assertSame(span, AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(Context.root(), scopeManager.currentContext());
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -1121,29 +1117,29 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     ContextScope scope = span.captureWithContext().resume();
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
-    assertSame(span, scopeManager.activeSpan());
+    assertNotSame(context, scopeManager.currentContext());
+    assertSame(span, AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(Context.root(), scopeManager.currentContext());
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -1154,31 +1150,31 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextScope contextScope = scopeManager.attach(context);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
-    ContextScope innerScope = tracer.activateSpan(span);
-    ContextScope scope = tracer.activeSpan().captureWithContext().resume();
+    ContextScope innerScope = tracer.attach(tracer.currentContext().with(span));
+    ContextScope scope = AgentSpan.current().captureWithContext().resume();
     innerScope.close();
 
     assertSame(scope, scopeManager.active());
-    assertNotEquals(context, scopeManager.currentContext());
-    assertSame(span, scopeManager.activeSpan());
+    assertNotSame(context, scopeManager.currentContext());
+    assertSame(span, AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     scope.close();
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context, scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(context, scopeManager.currentContext());
+    assertNull(AgentSpan.current());
     assertEquals("test-value", scopeManager.currentContext().get(testKey));
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
-    assertNull(scopeManager.activeSpan());
+    assertSame(Context.root(), scopeManager.currentContext());
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -1187,42 +1183,42 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     AgentSpan span2 = tracer.buildSpan("test2", "test2").start();
     AgentSpan span3 = tracer.buildSpan("test3", "test3").start();
 
-    assertNull(scopeManager.activeSpan());
+    assertNull(AgentSpan.current());
 
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span1);
+    tracer.attach(tracer.currentContext().with(span1));
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span2);
+    tracer.attach(tracer.currentContext().with(span2));
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span1);
+    tracer.attach(tracer.currentContext().with(span1));
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span2);
+    tracer.attach(tracer.currentContext().with(span2));
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span2);
+    tracer.attach(tracer.currentContext().with(span2));
     tracer.checkpointActiveForRollback();
-    tracer.activateSpan(span1);
-    tracer.activateSpan(span2);
-    tracer.activateSpan(span3);
+    tracer.attach(tracer.currentContext().with(span1));
+    tracer.attach(tracer.currentContext().with(span2));
+    tracer.attach(tracer.currentContext().with(span3));
 
-    assertSame(span3, scopeManager.activeSpan());
-
-    tracer.rollbackActiveToCheckpoint();
-    assertSame(span2, scopeManager.activeSpan());
+    assertSame(span3, AgentSpan.current());
 
     tracer.rollbackActiveToCheckpoint();
-    assertSame(span2, scopeManager.activeSpan());
+    assertSame(span2, AgentSpan.current());
 
     tracer.rollbackActiveToCheckpoint();
-    assertSame(span1, scopeManager.activeSpan());
+    assertSame(span2, AgentSpan.current());
 
     tracer.rollbackActiveToCheckpoint();
-    assertSame(span2, scopeManager.activeSpan());
+    assertSame(span1, AgentSpan.current());
 
     tracer.rollbackActiveToCheckpoint();
-    assertSame(span1, scopeManager.activeSpan());
+    assertSame(span2, AgentSpan.current());
 
     tracer.rollbackActiveToCheckpoint();
-    assertNull(scopeManager.activeSpan());
+    assertSame(span1, AgentSpan.current());
+
+    tracer.rollbackActiveToCheckpoint();
+    assertNull(AgentSpan.current());
   }
 
   @Test
@@ -1234,28 +1230,28 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
     ContextHandle swappedOut = scopeManager.swap(Context.root());
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertSame(Context.root(), scopeManager.currentContext());
 
     scopeManager.swap(context1);
 
     assertNotNull(scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertSame(context1, scopeManager.currentContext());
 
     scopeManager.swap(swappedOut);
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertSame(Context.root(), scopeManager.currentContext());
 
     ContextScope contextScope = scopeManager.attach(context1);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertSame(context1, scopeManager.currentContext());
 
     swappedOut = scopeManager.swap(context2);
 
     assertNotNull(scopeManager.active());
     assertNotSame(contextScope, scopeManager.active());
-    assertEquals(context2, scopeManager.currentContext());
+    assertSame(context2, scopeManager.currentContext());
     assertEquals("first-value", swappedOut.get(testKey));
 
     Context context3 = context1.with(testKey, "third-value");
@@ -1263,23 +1259,23 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
 
     assertNotNull(scopeManager.active());
     assertNotSame(contextScope, scopeManager.active());
-    assertEquals(context3, scopeManager.currentContext());
+    assertSame(context3, scopeManager.currentContext());
 
     scopeManager.swap(swappedOut);
 
     assertSame(contextScope, scopeManager.active());
-    assertEquals(context1, scopeManager.currentContext());
+    assertSame(context1, scopeManager.currentContext());
 
     contextScope.close();
 
     assertNull(scopeManager.active());
-    assertEquals(Context.root(), scopeManager.currentContext());
+    assertSame(Context.root(), scopeManager.currentContext());
   }
 
   @Test
   void captureViaContextContinuationAPIHoldsTrace() throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
 
     // Context.current().capture() routes through ContinuableScopeManager.capture(Context)
     ContextContinuation continuation = Context.current().capture();
@@ -1296,7 +1292,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void continuationResumeActivatesSpan() throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
     scope.close();
     span.finish();
@@ -1317,7 +1313,7 @@ class ScopeManagerForkedTest extends DDCoreJavaSpecification {
   @Test
   void continuationReleaseIsSameAsCancel() throws Exception {
     AgentSpan span = tracer.buildSpan("test", "test").start();
-    ContextScope scope = tracer.activateSpan(span);
+    ContextScope scope = tracer.attach(tracer.currentContext().with(span));
     ContextContinuation continuation = Context.current().capture();
     scope.close();
     span.finish();

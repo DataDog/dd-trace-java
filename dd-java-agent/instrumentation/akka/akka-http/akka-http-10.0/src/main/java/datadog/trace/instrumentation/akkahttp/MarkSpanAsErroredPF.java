@@ -4,7 +4,6 @@ import akka.http.scaladsl.server.RequestContext;
 import akka.http.scaladsl.server.RouteResult;
 import akka.japi.JavaPartialFunction;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import scala.Function1;
 import scala.concurrent.Future;
 
@@ -22,7 +21,7 @@ public class MarkSpanAsErroredPF
   @Override
   public Function1<RequestContext, Future<RouteResult>> apply(Throwable x, boolean isCheck)
       throws Exception {
-    AgentSpan agentSpan = AgentTracer.activeSpan();
+    AgentSpan agentSpan = AgentSpan.current();
     if (agentSpan != null) {
       agentSpan.addThrowable(x);
     }

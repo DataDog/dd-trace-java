@@ -1,10 +1,11 @@
 package datadog.trace.instrumentation.vertx_redis_client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
+import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.spanFromContext;
 import static datadog.trace.instrumentation.vertx_redis_client.VertxRedisClientDecorator.DECORATE;
 
+import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
@@ -101,16 +102,17 @@ public class RedisAPICallAdvice {
       return null;
     }
 
-    final AgentSpan parentSpan = activeSpan();
+    final Context parentContext = currentContext();
+    final AgentSpan parentSpan = spanFromContext(parentContext);
     final AgentSpan clientSpan = DECORATE.startAndDecorateSpan(method.getName());
     ContextContinuation parentContinuation =
-        null == parentSpan ? noopSpan().captureWithContext() : parentSpan.captureWithContext();
+        null == parentSpan ? parentContext.with(noopSpan()).capture() : parentContext.capture();
     /*
     Opens a new scope.
     The potential racy condition when the handler may be added to an already finished task is handled
     by RedisAPIImplSendAdvice.
     */
-    ContextScope scope = activateSpan(clientSpan);
+    ContextScope scope = parentContext.with(clientSpan).attach();
     ResponseHandlerWrapper respHandler =
         new ResponseHandlerWrapper(handler, clientSpan, parentContinuation);
     handler = respHandler;

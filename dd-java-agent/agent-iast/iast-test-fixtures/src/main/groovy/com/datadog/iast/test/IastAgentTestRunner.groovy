@@ -10,7 +10,6 @@ import datadog.trace.api.gateway.RequestContextSlot
 import datadog.trace.api.iast.IastContext
 import datadog.trace.api.iast.SourceTypes
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan
-import datadog.trace.bootstrap.instrumentation.api.AgentTracer
 import datadog.trace.bootstrap.instrumentation.api.TagContext
 import datadog.trace.core.DDSpan
 
@@ -47,7 +46,7 @@ class IastAgentTestRunner extends InstrumentationSpecification implements IastRe
     def ddctx = new TagContext().withRequestContextDataIast(iastCtx)
     AgentSpan span = TEST_TRACER.startSpan("test", "test-iast-span", ddctx)
     try {
-      AgentTracer.activateSpan(span).withCloseable cl
+      span.attachWithContext().withCloseable cl
     } finally {
       reqEndCb.apply(span.requestContext, span)
       span.finish()

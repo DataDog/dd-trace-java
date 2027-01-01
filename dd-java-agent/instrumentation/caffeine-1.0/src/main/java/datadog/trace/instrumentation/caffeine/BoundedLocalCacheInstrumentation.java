@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.caffeine;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 
@@ -35,7 +34,7 @@ public final class BoundedLocalCacheInstrumentation extends InstrumenterModule.T
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope enter() {
-      return activateSpan(noopSpan());
+      return noopSpan().attachWithContext();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)

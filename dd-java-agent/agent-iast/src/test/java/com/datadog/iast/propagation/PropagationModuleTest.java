@@ -31,10 +31,13 @@ import com.datadog.iast.taint.Ranges;
 import com.datadog.iast.taint.TaintUtils;
 import com.datadog.iast.taint.TaintedObject;
 import com.datadog.iast.taint.TaintedObjects;
+import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.Taintable;
 import datadog.trace.api.iast.propagation.PropagationModule;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.lang.ref.Reference;
 import java.lang.reflect.Field;
 import java.util.Date;
@@ -45,11 +48,13 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class PropagationModuleTest extends IastModuleImplJavaTestBase {
 
   private static final int MAX_VALUE_LENGTH = Config.get().getIastTruncationMaxValueLength();
@@ -289,13 +294,13 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   @ParameterizedTest(name = "{0} without span")
   @MethodSource("withoutSpanArguments")
   void withoutSpan(String description, Consumer<PropagationModule> call) {
-    doReturn(null).when(tracer).activeSpan();
+    doReturn(Context.root()).when(tracer).currentContext();
 
     // when
     call.accept(module);
 
     // then
-    verify(tracer).activeSpan();
+    verify(tracer).currentContext();
     verifyNoMoreInteractions(tracer);
     verifyNoInteractions(span, reqCtx, traceSegment, reporter, overheadController);
   }

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.grizzly.client;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.grizzly.client.ClientDecorator.DECORATE;
 
 import com.ning.http.client.AsyncHandler;
@@ -30,7 +29,7 @@ public class AsyncHandlerAdapter<T> implements AsyncHandler<T> {
 
   @Override
   public STATE onBodyPartReceived(HttpResponseBodyPart httpResponseBodyPart) throws Exception {
-    try (final ContextScope ignored = activateSpan(clientSpan)) {
+    try (final ContextScope ignored = clientSpan.attachWithContext()) {
       return delegate.onBodyPartReceived(httpResponseBodyPart);
     }
   }
@@ -38,7 +37,7 @@ public class AsyncHandlerAdapter<T> implements AsyncHandler<T> {
   @Override
   public STATE onStatusReceived(HttpResponseStatus httpResponseStatus) throws Exception {
     responseBuilder = responseBuilder.accumulate(httpResponseStatus);
-    try (final ContextScope ignored = activateSpan(clientSpan)) {
+    try (final ContextScope ignored = clientSpan.attachWithContext()) {
       return delegate.onStatusReceived(httpResponseStatus);
     }
   }
@@ -46,7 +45,7 @@ public class AsyncHandlerAdapter<T> implements AsyncHandler<T> {
   @Override
   public STATE onHeadersReceived(HttpResponseHeaders httpResponseHeaders) throws Exception {
     responseBuilder = responseBuilder.accumulate(httpResponseHeaders);
-    try (final ContextScope ignored = activateSpan(clientSpan)) {
+    try (final ContextScope ignored = clientSpan.attachWithContext()) {
       return delegate.onHeadersReceived(httpResponseHeaders);
     }
   }
@@ -55,7 +54,7 @@ public class AsyncHandlerAdapter<T> implements AsyncHandler<T> {
   public T onCompleted() throws Exception {
     try {
       final T response;
-      try (ContextScope ignored = (parentSpan != null ? activateSpan(parentSpan) : null)) {
+      try (ContextScope ignored = (parentSpan != null ? parentSpan.attachWithContext() : null)) {
         response = delegate.onCompleted();
       }
       if (response instanceof Response) {

@@ -1,6 +1,5 @@
 package datadog.trace.instrumentation.r2dbc;
 
-import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.DBM_ALWAYS_APPEND_SQL_COMMENT;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.DECORATE;
@@ -8,6 +7,7 @@ import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.INJECT_COMMENT;
 import static datadog.trace.instrumentation.r2dbc.R2dbcDecorator.stringOption;
 
 import datadog.trace.bootstrap.ContextStore;
+import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.dbm.SQLCommenter;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactoryOptions;
@@ -55,7 +55,8 @@ public final class R2dbcSqlCommentInjector {
     String dbType = DECORATE.getDbType(options);
     String dbService = DECORATE.getDbService(options);
     if (dbService != null) {
-      dbService = traceConfig(activeSpan()).getServiceMapping().getOrDefault(dbService, dbService);
+      dbService =
+          traceConfig(AgentSpan.current()).getServiceMapping().getOrDefault(dbService, dbService);
     }
     String hostname = stringOption(options, ConnectionFactoryOptions.HOST);
     String dbName = stringOption(options, ConnectionFactoryOptions.DATABASE);

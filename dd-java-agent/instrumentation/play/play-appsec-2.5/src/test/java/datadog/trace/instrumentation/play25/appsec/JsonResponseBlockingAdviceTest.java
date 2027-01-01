@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
+import datadog.context.Context;
 import datadog.trace.api.appsec.AppSecContext;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.api.gateway.CallbackProvider;
@@ -25,12 +27,15 @@ import datadog.trace.api.internal.TraceSegment;
 import datadog.trace.bootstrap.CallDepthThreadLocalMap;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
+import datadog.trace.test.junit.utils.context.AllowContextTestingExtension;
+import datadog.trace.test.junit.utils.context.LegacyContextTestingExtension;
 import java.util.Collections;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import play.api.libs.json.JsValue;
 import play.api.libs.json.Json$;
 import play.mvc.StatusHeader;
@@ -43,6 +48,7 @@ import play.mvc.StatusHeader;
  * already flagged content about to be sent to the client, so a failed commit must still abort the
  * request rather than let the flagged body through.
  */
+@ExtendWith({AllowContextTestingExtension.class, LegacyContextTestingExtension.class})
 class JsonResponseBlockingAdviceTest {
 
   private static final Flow.Action.RequestBlockingAction RBA =
@@ -67,6 +73,7 @@ class JsonResponseBlockingAdviceTest {
     appSecCtx = mock(AppSecContext.class);
     when(reqCtx.getData(RequestContextSlot.APPSEC)).thenReturn(appSecCtx);
     AgentSpan span = mock(AgentSpan.class);
+    lenient().when(span.get(any())).thenCallRealMethod();
     when(span.getRequestContext()).thenReturn(reqCtx);
 
     BiFunction<RequestContext, Object, Flow<Void>> callback =
@@ -78,7 +85,7 @@ class JsonResponseBlockingAdviceTest {
     when(cbp.getCallback(EVENTS.responseBody())).thenReturn(callback);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
-    when(tracer.activeSpan()).thenReturn(span);
+    when(tracer.currentContext()).thenReturn(span);
     AgentTracer.forceRegister(tracer);
   }
 
@@ -191,6 +198,7 @@ class JsonResponseBlockingAdviceTest {
   @Test
   void handleResponseBodyJsValueDoesNothingWithoutCallbackProvider() {
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
+    lenient().when(tracer.currentContext()).thenReturn(Context.root());
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(null);
     AgentTracer.forceRegister(tracer);
     JsValue content = Json$.MODULE$.parse("{\"key\":\"value\"}");
@@ -208,6 +216,7 @@ class JsonResponseBlockingAdviceTest {
     CallbackProvider cbp = mock(CallbackProvider.class);
     when(cbp.getCallback(EVENTS.responseBody())).thenReturn(null);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
+    lenient().when(tracer.currentContext()).thenReturn(Context.root());
     when(tracer.getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
     AgentTracer.forceRegister(tracer);
     JsValue content = Json$.MODULE$.parse("{\"key\":\"value\"}");
